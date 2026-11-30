@@ -27,6 +27,14 @@ The default dark appearance uses Glacier Night blue surfaces and one accent. Lay
 
 New defaults apply when a preference is absent. Keep explicit saved border, color, theme, animation speed, and timing preferences; do not overwrite them just because the defaults changed.
 
+### Built-in application images
+
+Use this style for every application PNG in the default theme, including the generic application icon. Home and Launcher use the same images at their respective sizes.
+
+- Export a 256 × 256 px RGBA PNG. Center a flat, borderless `#17303B` rounded square measuring 224 × 224 px, with a 48 px corner radius and 16 px of transparent padding on each side.
+- Center one simple symbol on the square. Draw it in `#E6F1F4` with `#63D3E5` for its accent detail. Use 16 px strokes with rounded ends and joins. Keep the artwork flat and use solid colors.
+- Check the symbol at 16 px for the Launcher details list and at 32 px or larger for the grids. Check the transparent corners on dark and light backgrounds.
+
 ### OpenCode source reference
 
 The implementation reference is `anomalyco/opencode` at commit `5b131f5995a9f7fad458c59a7a5e39686237beb8`, inspected on 2026-11-13. Use its terminal components, not its desktop/web CSS:

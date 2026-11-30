@@ -23,6 +23,7 @@ The default manifest contains 24 items: 20 text assets, 3 TOML art sets, and 1 c
 - Default image bytes are shared through a static asset table; validation, repair, and in-memory fallback reuse the same data.
 - Hosts without image support can load every catalog, font, and text asset without reading PNG payloads. Reload preserves this choice; normal and recovery loaders still require declared images.
 - `app_icons.toml` defines ASCII artwork and optional images by built-in application ID. Home and Launcher use the same application catalog.
+- The bundled images in `app_icons/` are 256 × 256 px PNGs with transparent padding. Follow the [built-in icon requirements](../../docs/UI-requirements.md#built-in-application-images) when replacing or adding one.
 - Older themes can still supply their former icon files. The loader combines them in memory by app ID, using explicit Launcher entries when both files define the same app. Older default themes receive missing icons from the bundled theme.
 - All assets contribute to dimension calculations; updating assets may change the minimum terminal size.
 
