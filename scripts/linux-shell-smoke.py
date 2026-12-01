@@ -1250,12 +1250,13 @@ def main() -> int:
             raise SystemExit("the initial Shell frame was not synchronized")
         check_synchronized_repaints(output[first_frame:], "startup")
 
-        # A bare PTY has no graphics responder. Acknowledge the real warning
-        # before testing Appearance keyboard navigation.
-        if b"No terminal graphics response" in output:
+        # A bare PTY may report neither image nor full color support.
+        for warning in (b"No terminal graphics response", b"Full color unavailable"):
+            if warning not in output:
+                continue
             os.write(master, b"\r")
             if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-                raise SystemExit("shell did not settle after the graphics warning")
+                raise SystemExit(f"shell did not settle after {warning!r}")
             # A quiet gap can occur before the close animation starts. Do not
             # send Language's Enter while the warning still owns keyboard input.
             deadline = time.monotonic() + 0.8

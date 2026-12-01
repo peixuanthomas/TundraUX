@@ -521,8 +521,10 @@ fn startup_graphics_policy_only_warns_for_unverified_protocols() {
         )
     };
     let mut unsupported = new_state();
+    unsupported.terminal_capabilities.color = ui::ColorCapability::Ansi;
     unsupported
         .apply_terminal_graphics_startup_policy(&ui::TerminalGraphicsProbeStatus::Unsupported);
+    unsupported.warn_if_full_color_unavailable();
     assert_eq!(
         unsupported
             .to_notification_view_model()
@@ -530,6 +532,13 @@ fn startup_graphics_policy_only_warns_for_unverified_protocols() {
             .title,
         "Terminal graphics unsupported"
     );
+    unsupported.apply_input(InputEvent::from_key_label("Enter"));
+    assert_eq!(
+        unsupported.to_notification_view_model().unwrap().title,
+        "Full color unavailable"
+    );
+    unsupported.apply_input(InputEvent::from_key_label("Enter"));
+    assert!(unsupported.to_notification_view_model().is_none());
 
     let mut no_response = new_state();
     no_response.apply_terminal_graphics_startup_policy(

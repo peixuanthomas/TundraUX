@@ -103,6 +103,11 @@ settings-border-color = 边框颜色
 settings-border-color-help = 选择标准颜色或输入 #RRGGBB。
 settings-accent-color = 强调色
 settings-accent-color-help = 用于选中项和焦点，必须与边框颜色不同。
+settings-color-mode = 颜色模式
+settings-color-full = 全彩
+settings-color-classic = 经典色
+settings-color-mode-help = 在全彩与终端的 16 种经典色之间切换。
+settings-color-mode-unavailable = 当前终端仅可使用经典色。
 settings-animation = 动画
 settings-motion = 动效
 settings-full = 完整
@@ -295,6 +300,7 @@ settings-field-name =
         [BorderShape] { settings-border-shape }
         [BorderColor] { settings-border-color }
         [AccentColor] { settings-accent-color }
+        [ColorMode] { settings-color-mode }
         [MotionPreference] { settings-motion }
         [AnimationSpeed] { settings-animation-speed }
         [AnimationAdvanced] { settings-animation-advanced }

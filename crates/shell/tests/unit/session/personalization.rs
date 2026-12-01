@@ -83,7 +83,10 @@ fn linux_state(manager: &StorageManager, images: bool) -> ShellSession {
             inherited_auth: None,
             session_snapshot: None,
             language: None,
-            terminal_image_support: images,
+            terminal_capabilities: ui::RenderCapabilities {
+                image_protocol: images,
+                ..Default::default()
+            },
             explorer: None,
             diagnostics: None,
             editor: ShellEditorTaskRuntime::unavailable(),
@@ -161,6 +164,77 @@ fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices
         assert_eq!(reopened.active_screen(), ShellScreen::Home);
         assert!(!reopened.graphical_icons_enabled());
     }
+}
+
+#[test]
+fn color_mode_switches_live_and_an_ansi_terminal_preserves_the_preference() {
+    use storage::ColorMode;
+    use ui::ColorCapability::{Ansi, TrueColor};
+    let (_guard, manager, session) = fixture(false);
+    let mut state = linux_state(&manager, false);
+    state.attach_system_session(session.clone());
+    state.open_settings();
+    let item = |state: &ShellSession| {
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .cards
+            .into_iter()
+            .flat_map(|card| card.items)
+            .find(|item| item.field == ui::SettingsField::ColorMode)
+            .unwrap()
+    };
+    let index = state
+        .to_settings_view_model()
+        .unwrap()
+        .cards
+        .iter()
+        .flat_map(|card| &card.items)
+        .position(|item| item.field == ui::SettingsField::ColorMode)
+        .unwrap();
+    state.select_settings_field_at(index);
+    for (key, expected, color) in [
+        ("Enter", ColorMode::Classic, Ansi),
+        (" ", ColorMode::Full, TrueColor),
+    ] {
+        state.apply_input(InputEvent::from_key_label(key));
+        assert_eq!(state.render_capabilities().color, color);
+        assert!(item(&state).enabled);
+        assert_eq!(
+            manager
+                .load_profile(&session.username)
+                .unwrap()
+                .unwrap()
+                .appearance
+                .color_mode,
+            expected
+        );
+        state.warn_if_full_color_unavailable();
+        assert!(state.to_notification_view_model().is_none());
+    }
+    state.terminal_capabilities.color = Ansi;
+    assert_eq!(state.render_capabilities().color, Ansi);
+    let disabled = item(&state);
+    assert!(!disabled.enabled);
+    assert_eq!(disabled.value, i18n::tr!("settings-color-classic"));
+    state.apply_input(InputEvent::from_key_label("Enter"));
+    state.apply_input(InputEvent::from_key_label(" "));
+    assert_eq!(
+        manager
+            .load_profile(&session.username)
+            .unwrap()
+            .unwrap()
+            .appearance
+            .color_mode,
+        ColorMode::Full
+    );
+    state.warn_if_full_color_unavailable();
+    assert_eq!(
+        state.to_notification_view_model().unwrap().title,
+        i18n::tr!("shell-terminal-full-color-unavailable")
+    );
+    state.apply_input(InputEvent::from_key_label("Enter"));
+    assert!(state.to_notification_view_model().is_none());
 }
 
 #[test]

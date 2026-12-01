@@ -258,6 +258,7 @@ fn toml_and_json_documents_round_trip() {
             border_color: BorderColor::Rgb(0x38, 0xBD, 0xF8),
             accent_color: BorderColor::LightMagenta,
             icon_display_mode: IconDisplayMode::Ascii,
+            color_mode: storage::ColorMode::Classic,
             motion_preference: MotionPreference::Reduced,
             animation_speed_percent: 125,
             animation_timings: storage::AnimationTimingsConfig::default(),
@@ -325,6 +326,7 @@ fn toml_and_json_documents_round_trip() {
     assert!(config_contents.contains("border_color = \"#38BDF8\""));
     assert!(config_contents.contains("accent_color = \"light-magenta\""));
     assert!(config_contents.contains("icon_display_mode = \"ascii\""));
+    assert!(config_contents.contains("color_mode = \"classic\""));
     assert!(config_contents.contains("motion_preference = \"reduced\""));
     assert!(config_contents.contains("theme = \"light\""));
     assert!(config_contents.contains("size_format = \"bytes\""));

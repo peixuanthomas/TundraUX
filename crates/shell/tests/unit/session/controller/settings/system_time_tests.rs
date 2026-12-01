@@ -84,7 +84,7 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
             &storage::AppearanceConfig::default(),
             true,
             "glacier",
-            false,
+            Default::default(),
             &[],
             Some(time),
         )

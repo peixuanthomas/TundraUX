@@ -121,7 +121,12 @@ def run_case(binary, language, color, motion, sizes, samples):
                 assert smoke.wait_for_output(master, output, b"any other key cancels: ", child, 5)
                 send(b"y")
             current = snapshot()
+            saw_color_warning = False
             for _ in range(12):
+                saw_color_warning |= any(
+                    title in line for title in ("Full color unavailable", "当前终端不支持全彩")
+                    for line in current["lines"]
+                )
                 if current["page"] == "Home" and not has_modal(current):
                     break
                 if current["page"] == "FirstRunSetup" and not has_modal(current):
@@ -140,6 +145,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                 smoke.read_available(master, output, 0.1)
                 current = snapshot()
             current = until(lambda frame: frame["page"] == "Home" and not has_modal(frame))
+            assert saw_color_warning == (color == "ansi"), "unexpected startup color warning"
             settings_label, launcher_label = (("设置", "启动器") if language == "zh-CN"
                                                else ("Settings", "Launcher"))
             tap(current, home_entry(current, settings_label))
@@ -147,6 +153,32 @@ def run_case(binary, language, color, motion, sizes, samples):
             motion_id = "page/settings.field.motionpreference"
             current = until(lambda frame: any(item["id"] == motion_id and item["actionable"]
                                               for item in frame["nodes"]))
+            color_id = "page/settings.field.colormode"
+            full, classic = ("全彩", "经典色") if language == "zh-CN" else ("Full color", "Classic colors")
+            color_button = node(current, color_id)
+            assert color_button["enabled"] == (color == "truecolor")
+            assert (full if color == "truecolor" else classic) in color_button["text"]
+            if color == "truecolor":
+                tap(current, color_id)
+                current = until(lambda frame: classic in node(frame, color_id)["text"])
+                assert node(current, color_id)["actionable"]
+                close_tool(current)
+                current = until(lambda frame: frame["page"] == "Home" and not frame["animation_running"])
+                assert smoke.wait_for_output_quiet(master, output, child)
+                offset = len(output)
+                current = resize(121, 36)
+                assert smoke.wait_for_output_quiet(master, output, child)
+                repaint = output[offset:]
+                assert smoke.FRAME_BEGIN in repaint
+                rgb = re.search(rb"\x1b\[[0-9;]*(?:38|48);2;", repaint)
+                assert not rgb, f"Classic Home emitted RGB: {repaint[rgb.start():rgb.start()+120]!r}"
+                tap(current, home_entry(current, settings_label))
+                current = until(lambda frame: any(item["id"] == color_id and classic in item["text"]
+                                                  for item in frame["nodes"]))
+                tap(current, color_id)
+                current = until(lambda frame: full in node(frame, color_id)["text"])
+            else:
+                assert not color_button["actionable"]
             expected_motion = ({"full": "完整", "reduced": "减少"} if language == "zh-CN"
                                else {"full": "Full", "reduced": "Reduced"})[motion]
 

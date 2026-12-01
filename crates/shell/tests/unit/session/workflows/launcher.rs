@@ -37,7 +37,10 @@ fn launcher_keeps_cached_icons_until_explicit_theme_refresh() {
         assets,
         ShellRuntimeServices {
             language: None,
-            terminal_image_support: true,
+            terminal_capabilities: ui::RenderCapabilities {
+                image_protocol: true,
+                ..Default::default()
+            },
             explorer: None,
             diagnostics: None,
             editor: ShellEditorTaskRuntime::unavailable(),

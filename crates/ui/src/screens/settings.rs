@@ -137,6 +137,7 @@ pub enum SettingsField {
     BorderShape,
     BorderColor,
     AccentColor,
+    ColorMode,
     MotionPreference,
     AnimationSpeed,
     AnimationAdvanced,

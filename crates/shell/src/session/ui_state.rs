@@ -662,7 +662,7 @@ pub struct UiSessionState {
     pub(super) terminal_size: (u16, u16),
     pub(super) terminal_flags: ShellTerminalFlags,
     pub(super) default_icon_display_mode: storage::IconDisplayMode,
-    pub(super) terminal_image_support: bool,
+    pub(super) terminal_capabilities: ui::RenderCapabilities,
     pub(super) terminal_image_cell_size: [u16; 2],
     pub(super) editor_media_colors: ([u8; 3], [u8; 3]),
     pub(super) terminal_text_sizing_support: bool,
@@ -726,6 +726,18 @@ impl std::ops::DerefMut for ShellSession {
 }
 
 impl ShellSession {
+    pub(super) fn render_capabilities(&self) -> ui::RenderCapabilities {
+        let mut capabilities = self.terminal_capabilities;
+        if self
+            .app
+            .active_appearance()
+            .is_some_and(|appearance| appearance.color_mode == storage::ColorMode::Classic)
+        {
+            capabilities.color = ui::ColorCapability::Ansi;
+        }
+        capabilities
+    }
+
     pub fn app_state(&self) -> &app::AppState {
         &self.app
     }

@@ -36,7 +36,7 @@ impl ShellSession {
                     appearance,
                     global_enabled,
                     self.ascii_assets.theme_id(),
-                    self.terminal_image_support,
+                    self.terminal_capabilities,
                     &self.language_options(),
                     (self.platform_kind == PlatformKind::Linux).then_some(&state.system_time),
                 )
@@ -363,7 +363,7 @@ pub(in crate::session) fn settings_cards(
     appearance: &storage::AppearanceConfig,
     global_enabled: bool,
     asset_theme_id: &str,
-    image_icons_supported: bool,
+    terminal: ui::RenderCapabilities,
     languages: &[app::SetupLanguageOption],
     native_time: Option<&SystemTimeSettings>,
 ) -> Vec<ui::SettingsCardViewModel> {
@@ -426,7 +426,7 @@ pub(in crate::session) fn settings_cards(
                         Field::Theme,
                         i18n::tr!("settings-theme"),
                         if asset_theme_id == ui::DEFAULT_THEME_ID {
-                            match (appearance.icon_display_mode, image_icons_supported) {
+                            match (appearance.icon_display_mode, terminal.image_protocol) {
                                 (storage::IconDisplayMode::Image, true) => {
                                     i18n::tr!("settings-default-image-icons")
                                 }
@@ -472,6 +472,27 @@ pub(in crate::session) fn settings_cards(
                         i18n::tr!("settings-accent-color-help"),
                         Kind::Palette,
                     ),
+                    {
+                        let supported = terminal.color == ui::ColorCapability::TrueColor;
+                        Item::new(
+                            Field::ColorMode,
+                            i18n::tr!("settings-color-mode"),
+                            i18n::tr!(if supported
+                                && appearance.color_mode == storage::ColorMode::Full
+                            {
+                                "settings-color-full"
+                            } else {
+                                "settings-color-classic"
+                            }),
+                            i18n::tr!(if supported {
+                                "settings-color-mode-help"
+                            } else {
+                                "settings-color-mode-unavailable"
+                            }),
+                            Kind::Cycle,
+                        )
+                        .enabled(supported)
+                    },
                 ],
             ),
             Card::new(

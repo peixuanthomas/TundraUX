@@ -24,6 +24,12 @@ fn missing_icon_mode_uses_the_platform_default_and_saved_modes_are_preserved() {
 }
 
 #[test]
+fn old_profiles_default_to_full_color() {
+    let appearance: AppearanceConfig = serde_json::from_str("{}").unwrap();
+    assert_eq!(appearance.color_mode, ColorMode::Full);
+}
+
+#[test]
 fn animation_speed_defaults_and_clamps_when_loaded() {
     let missing: AppearanceConfig = serde_json::from_str("{}").expect("default appearance");
     let below: AppearanceConfig =

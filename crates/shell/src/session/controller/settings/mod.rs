@@ -38,6 +38,7 @@ pub(in crate::session) const APPEARANCE_SETTINGS_FIELDS: &[ui::SettingsField] = 
     ui::SettingsField::BorderShape,
     ui::SettingsField::BorderColor,
     ui::SettingsField::AccentColor,
+    ui::SettingsField::ColorMode,
     ui::SettingsField::MotionPreference,
     ui::SettingsField::AnimationSpeed,
     ui::SettingsField::AnimationAdvanced,
@@ -165,7 +166,7 @@ impl ShellSession {
     }
 
     pub fn set_terminal_image_support(&mut self, supported: bool) {
-        self.terminal_image_support = supported;
+        self.terminal_capabilities.image_protocol = supported;
     }
 
     pub fn set_terminal_text_sizing_support(&mut self, supported: bool) {
@@ -179,7 +180,7 @@ impl ShellSession {
             .map_or(self.default_icon_display_mode, |appearance| {
                 appearance.icon_display_mode
             });
-        self.terminal_image_support
+        self.terminal_capabilities.image_protocol
             && self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID
             && mode == storage::IconDisplayMode::Image
     }
@@ -793,6 +794,18 @@ impl ShellSession {
             .as_ref()
             .unwrap()
             .selected_field;
+        if field == ui::SettingsField::ColorMode {
+            if self.terminal_capabilities.color == ui::ColorCapability::TrueColor
+                && let Some(mut appearance) = self.app.active_appearance().cloned()
+            {
+                appearance.color_mode = match appearance.color_mode {
+                    storage::ColorMode::Full => storage::ColorMode::Classic,
+                    storage::ColorMode::Classic => storage::ColorMode::Full,
+                };
+                self.save_settings_appearance(appearance, settings_saved_field(field));
+            }
+            return;
+        }
         if field == ui::SettingsField::BorderShape {
             let Some(mut appearance) = self.app.active_appearance().cloned() else {
                 return;

@@ -334,6 +334,19 @@ impl ShellSession {
         true
     }
 
+    pub(in crate::session) fn warn_if_full_color_unavailable(&mut self) {
+        if self.terminal_capabilities.color == ui::ColorCapability::Ansi {
+            self.notify_problem_modal(
+                i18n::msg!("shell-terminal-full-color-unavailable"),
+                i18n::msg!("shell-terminal-using-classic-colors"),
+                ui::NotificationTone::Warning,
+                vec![
+                    ShellNotificationAction::new("continue", i18n::msg!("shell-continue")).cancel(),
+                ],
+            );
+        }
+    }
+
     pub(in crate::session) fn apply_terminal_graphics_startup_policy(
         &mut self,
         status: &ui::TerminalGraphicsProbeStatus,

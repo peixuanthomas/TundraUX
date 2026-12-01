@@ -236,7 +236,7 @@ Restoring an existing window creates no startup sample. Page-specific background
 
 AppHosts without terminal image support skip PNG file reads while loading all catalogs, clock glyphs, and text artwork before their first frame. Hosts with image support keep all image bytes available for appearance changes.
 
-Shell sends the detected color mode to each AppHost so controls use the terminal's ANSI or truecolor styles.
+**Settings → Appearance → Color mode** switches the desktop and open app windows between full color and the terminal’s 16 classic colors. The choice is saved per user. When startup detects only classic colors, Shell shows a warning and disables the switch for that session.
 
 `app-startup-presented` is a separate event recorded after successful terminal output. Its `total_us` runs from sending `SpawnApp` through that output; `accepted_us` retains the earlier acceptance measurement, `accepted_to_present_us` measures the remaining Shell wait, and `terminal_output_us` includes composition, terminal diffing, image retirement, cursor updates, and output for that draw. `starting_shown` records whether a Starting placeholder was actually output before the first application frame. These fields measure output completion, not a terminal emulator's pixel presentation.
 

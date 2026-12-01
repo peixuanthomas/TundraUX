@@ -891,7 +891,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         ascii_assets,
         ShellRuntimeServices {
             language: Some(language_runtime.clone()),
-            terminal_image_support: terminal_graphics_probe.protocol().is_some(),
+            terminal_capabilities: shell_render_capabilities(terminal_graphics_probe),
             explorer: explorer_task_runtime,
             diagnostics: diagnostics_task_runtime,
             editor: ShellEditorTaskRuntime::new_managed(shell_watchdog.clone()),
@@ -941,6 +941,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     if show_terminal_graphics_notice {
         state.apply_terminal_graphics_startup_policy(terminal_graphics_probe.status());
     }
+    state.warn_if_full_color_unavailable();
     state.launcher_task_runtime = Some(ShellLauncherTaskRuntime::new_managed(
         std::sync::Arc::clone(&platform),
         shell_watchdog.clone(),
@@ -950,7 +951,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         .picker()
         .map_or((8, 16), ui::EditorImagePicker::cell_size);
     state.terminal_image_cell_size = [terminal_cell_size.0, terminal_cell_size.1];
-    state.set_editor_media_theme(&theme, shell_render_capabilities(terminal_graphics_probe));
+    state.set_editor_media_theme(&theme);
     command_line_hosts.set_cell_size(terminal_cell_size.0, terminal_cell_size.1);
     let mut script_hosts = super::script_host::ScriptHosts::new(shell_watchdog.clone());
     script_hosts.set_cell_size(terminal_cell_size.0, terminal_cell_size.1);
@@ -1135,7 +1136,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
 
             let accent = theme
                 .tokens()
-                .for_capability(shell_render_capabilities(terminal_graphics_probe).color)
+                .for_capability(state.render_capabilities().color)
                 .accent;
             if state.poll_input_keyboard(Instant::now()) {
                 redraw.request_redraw();
@@ -1186,10 +1187,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 redraw.request_redraw();
             }
             if theme_reloader.poll_at(frame_now, &mut theme, &mut state) {
-                state.set_editor_media_theme(
-                    &theme,
-                    shell_render_capabilities(terminal_graphics_probe),
-                );
+                state.set_editor_media_theme(&theme);
                 background_changed = true;
             }
             background_changed |= state.advance_clock_background();
@@ -1235,7 +1233,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     &theme,
                     motion_frame,
                     motion_transitions,
-                    shell_render_capabilities(terminal_graphics_probe),
+                    state.render_capabilities(),
                 );
                 let aspect = if state.content_screen() == ShellScreen::Clock {
                     crossterm::terminal::window_size()
@@ -1304,7 +1302,12 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                         terminal_size_requirement.validate((bounds.width, bounds.height))
                         && workspace.is_none()
                     {
-                        compositor.render_size_notice(frame, error, &theme);
+                        let context = ui::RenderContext::from_theme(
+                            &theme,
+                            motion_frame,
+                            state.render_capabilities(),
+                        );
+                        compositor.render_size_notice(frame, error, &context.compatibility_theme());
                     } else if state.screen_saver_active() {
                         if screen_saver_display.is_none() {
                             compositor.cancel_for_bounds_change();
@@ -1319,7 +1322,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                                     language.render(&message)
                                 }),
                                 (bounds.width, bounds.height),
-                                Some(platform::terminal_supports_true_color()),
+                                Some(
+                                    state.render_capabilities().color
+                                        == ui::ColorCapability::TrueColor,
+                                ),
                             ) {
                                 Ok(display) => screen_saver_display = Some(display),
                                 Err(error) => weather_error = Some(io::Error::other(error)),
@@ -1629,7 +1635,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     let context = ui::RenderContext::from_theme(
                         &theme,
                         redraw.frame(Instant::now(), animation_speed_percent(&state)),
-                        shell_render_capabilities(terminal_graphics_probe),
+                        state.render_capabilities(),
                     );
                     compositor.synchronize_after_input(&state, &context);
                     if let Some(routed) = compositor.take_deferred_close(&state) {

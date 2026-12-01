@@ -616,7 +616,7 @@ impl ShellSession {
             border_shape: self.pages.setup.setup_border_shape,
             border_color: self.pages.setup.setup_theme_color,
             accent_color: self.pages.setup.setup_accent_color,
-            icon_display_mode: if self.terminal_image_support {
+            icon_display_mode: if self.terminal_capabilities.image_protocol {
                 self.default_icon_display_mode
             } else {
                 storage::IconDisplayMode::Ascii
@@ -711,7 +711,7 @@ impl ShellSession {
             system_status_dashboard,
         } = profile;
         if self.platform_kind == PlatformKind::Linux
-            && !self.terminal_image_support
+            && !self.terminal_capabilities.image_protocol
             && self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID
             && appearance.icon_display_mode == storage::IconDisplayMode::Image
         {

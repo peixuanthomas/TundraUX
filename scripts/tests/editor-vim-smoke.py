@@ -267,9 +267,10 @@ def main():
                 shell.wait("any other key cancels:")
                 shell.send(b"y")
             shell.wait("Language", timeout=25)
-            if "No terminal graphics response" in shell.screen():
-                shell.send(b"\r")
-                shell.wait("No terminal graphics response", present=False)
+            for warning in ("No terminal graphics response", "Full color unavailable"):
+                if warning in shell.screen():
+                    shell.send(b"\r")
+                    shell.wait(warning, present=False)
             shell.send(b"\r")
             shell.wait("Frame shape")
             shell.send(F10)
@@ -541,9 +542,10 @@ def main():
                 shell.wait("any other key cancels:")
                 shell.send(b"y")
             shell.wait("Explorer", timeout=25)
-            if "No terminal graphics response" in shell.screen():
-                shell.send(b"\r")
-                shell.wait("No terminal graphics response", present=False)
+            for warning in ("No terminal graphics response", "Full color unavailable"):
+                if warning in shell.screen():
+                    shell.send(b"\r")
+                    shell.wait(warning, present=False)
             current = shell.until_snapshot(lambda frame: frame["page"] == "Home" and any(
                 "home.entry." in node["id"] and node["name"] == "Launcher" and node["actionable"]
                 for node in frame["nodes"]))

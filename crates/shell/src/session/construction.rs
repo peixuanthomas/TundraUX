@@ -73,7 +73,7 @@ impl ShellSession {
             ascii_assets,
             ShellRuntimeServices {
                 language: None,
-                terminal_image_support: false,
+                terminal_capabilities: Default::default(),
                 explorer: explorer_task_runtime,
                 diagnostics: diagnostics_task_runtime,
                 editor: editor_task_runtime,
@@ -249,7 +249,7 @@ impl ShellSession {
             default_icon_display_mode: storage::IconDisplayMode::default_for_platform(
                 startup.platform_kind,
             ),
-            terminal_image_support: runtime_services.terminal_image_support,
+            terminal_capabilities: runtime_services.terminal_capabilities,
             terminal_image_cell_size: [8, 16],
             editor_media_colors: ui::ThemeTokens::glacier_night().editor_media_colors(),
             terminal_text_sizing_support: false,

@@ -1083,7 +1083,7 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
             inherited_auth: None,
             session_snapshot: None,
             language: None,
-            terminal_image_support: false,
+            terminal_capabilities: Default::default(),
             explorer: None,
             diagnostics: None,
             editor: ShellEditorTaskRuntime::unavailable(),

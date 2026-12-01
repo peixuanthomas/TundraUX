@@ -3,7 +3,7 @@ use crate::session::*;
 
 impl ShellSession {
     pub(super) fn editor_image_protocol(&self) -> ui::EditorImageProtocolStatus {
-        if self.terminal_image_support {
+        if self.terminal_capabilities.image_protocol {
             ui::EditorImageProtocolStatus::Available
         } else {
             ui::EditorImageProtocolStatus::Unsupported
@@ -14,21 +14,18 @@ impl ShellSession {
         &self,
     ) -> Option<app::editor::reading_media::ReadingMediaStyle> {
         let (foreground, background) = self.editor_media_colors;
-        self.terminal_image_support
-            .then_some(app::editor::reading_media::ReadingMediaStyle {
+        self.terminal_capabilities.image_protocol.then_some(
+            app::editor::reading_media::ReadingMediaStyle {
                 foreground,
                 background,
                 cell_size: self.terminal_image_cell_size,
-            })
+            },
+        )
     }
 
-    pub(in crate::session) fn set_editor_media_theme(
-        &mut self,
-        theme: &ui::TundraTheme,
-        capabilities: ui::RenderCapabilities,
-    ) {
+    pub(in crate::session) fn set_editor_media_theme(&mut self, theme: &ui::TundraTheme) {
         self.editor_media_colors =
-            ui::RenderContext::from_theme(theme, Default::default(), capabilities)
+            ui::RenderContext::from_theme(theme, Default::default(), self.render_capabilities())
                 .theme
                 .editor_media_colors();
     }

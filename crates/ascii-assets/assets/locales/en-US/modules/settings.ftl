@@ -103,6 +103,11 @@ settings-border-color = Border color
 settings-border-color-help = Choose a standard color or enter #RRGGBB.
 settings-accent-color = Accent color
 settings-accent-color-help = Used for selection and focus; must differ from the border.
+settings-color-mode = Color mode
+settings-color-full = Full color
+settings-color-classic = Classic colors
+settings-color-mode-help = Switch between full color and the 16 standard terminal colors.
+settings-color-mode-unavailable = This terminal only offers classic colors.
 settings-animation = Animation
 settings-motion = Motion
 settings-full = Full
@@ -295,6 +300,7 @@ settings-field-name =
         [BorderShape] { settings-border-shape }
         [BorderColor] { settings-border-color }
         [AccentColor] { settings-accent-color }
+        [ColorMode] { settings-color-mode }
         [MotionPreference] { settings-motion }
         [AnimationSpeed] { settings-animation-speed }
         [AnimationAdvanced] { settings-animation-advanced }

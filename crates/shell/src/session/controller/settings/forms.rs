@@ -16,7 +16,7 @@ impl ShellSession {
             return;
         }
         let selected_index = self.settings_picker_initial_index(kind);
-        let image_icons_supported = self.terminal_image_support;
+        let image_icons_supported = self.terminal_capabilities.image_protocol;
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.picker = Some(SettingsPickerState {
@@ -65,7 +65,7 @@ impl ShellSession {
             ui::SettingsPickerKind::SystemTimeServers => 0,
             ui::SettingsPickerKind::Theme => 0,
             ui::SettingsPickerKind::DefaultThemeIcons => {
-                if !self.terminal_image_support {
+                if !self.terminal_capabilities.image_protocol {
                     0
                 } else {
                     self.app

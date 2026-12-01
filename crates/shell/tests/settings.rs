@@ -121,9 +121,7 @@ fn numeric_settings_wait_for_confirmation_and_escape_discards_changes() {
     let manager = initialize_profiles(&platform);
     let mut state = start_as_system_user(&platform, "AdminUser");
     open_settings_from_home(&mut state, &platform);
-    for _ in 0..5 {
-        press(&mut state, &platform, "Down");
-    }
+    select_field(&mut state, &platform, SettingsField::AnimationSpeed);
     let saved_speed = || {
         manager
             .load_profile("AdminUser")
@@ -1359,6 +1357,50 @@ fn editor_settings_save_normalized_explorer_open_suffixes() {
 }
 
 #[test]
+fn color_mode_is_restored_for_the_user_who_selected_it() {
+    let fixture = FixtureRoot::new("color-mode");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_field(&mut state, &platform, SettingsField::ColorMode);
+    press(&mut state, &platform, "Enter");
+
+    let mut reopened = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut reopened, &platform);
+    let button = reopened
+        .to_settings_view_model()
+        .unwrap()
+        .cards
+        .into_iter()
+        .flat_map(|card| card.items)
+        .find(|item| item.field == SettingsField::ColorMode)
+        .unwrap();
+    assert!(button.enabled);
+    assert_eq!(button.value, "Classic colors");
+    assert_eq!(
+        manager
+            .load_profile("AdminUser")
+            .unwrap()
+            .unwrap()
+            .appearance
+            .color_mode,
+        storage::ColorMode::Full
+    );
+    select_field(&mut reopened, &platform, SettingsField::ColorMode);
+    press(&mut reopened, &platform, " ");
+    assert_eq!(
+        manager
+            .load_profile("NormalUser")
+            .unwrap()
+            .unwrap()
+            .appearance
+            .color_mode,
+        storage::ColorMode::Full
+    );
+}
+
+#[test]
 fn appearance_changes_apply_only_to_the_current_system_user() {
     let fixture = FixtureRoot::new("user-permissions");
     let platform = mock_platform(fixture.path());
@@ -1405,9 +1447,7 @@ fn advanced_animation_phases_save_per_user_and_restore_with_speed_defaults() {
     let manager = initialize_profiles(&platform);
     let mut state = start_as_system_user(&platform, "NormalUser");
     open_settings_from_home(&mut state, &platform);
-    for _ in 0..5 {
-        press(&mut state, &platform, "Down");
-    }
+    select_field(&mut state, &platform, SettingsField::AnimationSpeed);
     press(&mut state, &platform, "Enter");
     adjust_number(&mut state, &platform, true);
     press(&mut state, &platform, "Enter");
@@ -1479,10 +1519,7 @@ fn advanced_animation_phases_save_per_user_and_restore_with_speed_defaults() {
 
     let mut reopened = start_as_system_user(&platform, "NormalUser");
     open_settings_from_home(&mut reopened, &platform);
-    press(&mut reopened, &platform, "Home");
-    for _ in 0..4 {
-        press(&mut reopened, &platform, "Down");
-    }
+    select_field(&mut reopened, &platform, SettingsField::MotionPreference);
     press(&mut reopened, &platform, "Enter");
     press(&mut reopened, &platform, "End");
     press(&mut reopened, &platform, "Up");
@@ -1511,9 +1548,7 @@ fn animation_form_cancels_drafts_and_validates_all_fields_before_saving() {
     let manager = initialize_profiles(&platform);
     let mut state = start_as_system_user(&platform, "NormalUser");
     open_settings_from_home(&mut state, &platform);
-    for _ in 0..6 {
-        press(&mut state, &platform, "Down");
-    }
+    select_field(&mut state, &platform, SettingsField::AnimationAdvanced);
     press(&mut state, &platform, "Enter");
     let original = manager.load_profile("NormalUser").unwrap();
     press(&mut state, &platform, "Ctrl+A");
@@ -1605,9 +1640,7 @@ fn animation_speed_is_per_user_adjustable_and_has_a_default_button() {
     let mut state = start_as_system_user(&platform, "NormalUser");
 
     open_settings_from_home(&mut state, &platform);
-    for _ in 0..5 {
-        press(&mut state, &platform, "Down");
-    }
+    select_field(&mut state, &platform, SettingsField::AnimationSpeed);
     let model = state.to_settings_view_model().unwrap();
     assert_eq!(model.selected_field, SettingsField::AnimationSpeed);
     let speed = model

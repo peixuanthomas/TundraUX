@@ -94,7 +94,6 @@ struct AppHostSession {
     scripts: script_host::ScriptHosts,
     terminal: Terminal<TestBackend>,
     theme: ui::TundraTheme,
-    render_capabilities: ui::RenderCapabilities,
     theme_reloader: UserThemeReloader,
     redraw: RedrawScheduler,
     next_service_sync: Instant,
@@ -204,7 +203,15 @@ impl AppHostSession {
             ascii_assets,
             ShellRuntimeServices {
                 language,
-                terminal_image_support: init.image_cell_size.is_some(),
+                terminal_capabilities: ui::RenderCapabilities {
+                    color: if init.ansi_colors {
+                        ui::ColorCapability::Ansi
+                    } else {
+                        ui::ColorCapability::TrueColor
+                    },
+                    image_protocol: init.image_cell_size.is_some(),
+                    ..Default::default()
+                },
                 explorer,
                 diagnostics,
                 editor: ShellEditorTaskRuntime::new_managed(watchdog.clone()),
@@ -232,19 +239,10 @@ impl AppHostSession {
             _ => None,
         };
         let theme = ui::TundraTheme::default_dark();
-        let render_capabilities = ui::RenderCapabilities {
-            color: if init.ansi_colors {
-                ui::ColorCapability::Ansi
-            } else {
-                ui::ColorCapability::TrueColor
-            },
-            image_protocol: init.image_cell_size.is_some(),
-            ..Default::default()
-        };
         if let Some([width, height]) = init.image_cell_size {
             state.terminal_image_cell_size = [width.max(1), height.max(1)];
         }
-        state.set_editor_media_theme(&theme, render_capabilities);
+        state.set_editor_media_theme(&theme);
         let activation_started = Instant::now();
         launch.activate(&mut state, platform.as_ref());
         timings.launch_activate_us = activation_started.elapsed().as_micros() as u64;
@@ -273,7 +271,6 @@ impl AppHostSession {
             terminal: Terminal::new(TestBackend::new(terminal_size.0, terminal_size.1))
                 .unwrap_or_else(|error| match error {}),
             theme,
-            render_capabilities,
             theme_reloader: UserThemeReloader::new(storage, now),
             redraw,
             watchdog,
@@ -629,15 +626,17 @@ impl AppHostSession {
             .theme_reloader
             .poll_at(now, &mut self.theme, &mut self.state)
         {
-            self.state
-                .set_editor_media_theme(&self.theme, self.render_capabilities);
+            self.state.set_editor_media_theme(&self.theme);
             changed = true;
         }
-        let (terminal_changed, event) = self.command_lines.poll(
-            &mut self.state,
-            self.platform.as_ref(),
-            self.theme.tokens().accent,
-        );
+        let accent = self
+            .theme
+            .tokens()
+            .for_capability(self.state.render_capabilities().color)
+            .accent;
+        let (terminal_changed, event) =
+            self.command_lines
+                .poll(&mut self.state, self.platform.as_ref(), accent);
         self.command_line_event(event);
         changed |= self.vim.poll(&mut self.state, self.platform.as_ref())
             | self.scripts.poll(&mut self.state, self.platform.as_ref())
@@ -836,7 +835,7 @@ impl AppHostSession {
             &self.theme,
             self.redraw.frame(now, animation_speed_percent(&self.state)),
             self.redraw.transitions(now),
-            self.render_capabilities,
+            self.state.render_capabilities(),
         )
     }
 
