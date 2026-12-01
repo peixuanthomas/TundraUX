@@ -457,8 +457,25 @@ pub(in crate::session) fn settings_cards(
                     .enabled(asset_theme_id == ui::DEFAULT_THEME_ID),
                 ],
             ),
-            Card::new(
-                i18n::tr!("settings-visual-style"),
+            Card::new(i18n::tr!("settings-visual-style"), {
+                let palette = crate::startup::appearance_theme(appearance)
+                    .tokens()
+                    .for_capability(if full_color {
+                        ui::ColorCapability::TrueColor
+                    } else {
+                        ui::ColorCapability::Ansi
+                    });
+                let color_row = |field, label, color| {
+                    Item::new(
+                        field,
+                        label,
+                        terminal
+                            .terminal_colors
+                            .color_code(color, field != Field::BackgroundColor),
+                        "",
+                        Kind::ReadOnly,
+                    )
+                };
                 vec![
                     Item::new(
                         Field::BorderShape,
@@ -494,8 +511,23 @@ pub(in crate::session) fn settings_cards(
                         Kind::Picker,
                     )
                     .enabled(full_color),
-                ],
-            ),
+                    color_row(
+                        Field::BorderColor,
+                        i18n::tr!("settings-border-color"),
+                        palette.border,
+                    ),
+                    color_row(
+                        Field::AccentColor,
+                        i18n::tr!("settings-accent-color"),
+                        palette.accent,
+                    ),
+                    color_row(
+                        Field::BackgroundColor,
+                        i18n::tr!("settings-background-color"),
+                        palette.canvas,
+                    ),
+                ]
+            }),
             Card::new(
                 i18n::tr!("settings-animation"),
                 super::animation::items(appearance),
@@ -1068,14 +1100,8 @@ pub(in crate::session) fn settings_picker_options(
         ui::SettingsPickerKind::ColorScheme => ascii_assets::color_schemes()
             .iter()
             .map(|scheme| {
-                ui::SettingsPickerOptionViewModel::new(
-                    color_scheme_label(&scheme.id),
-                    format!(
-                        "#{:06X}  #{:06X}  #{:06X}",
-                        scheme.canvas, scheme.surface, scheme.accent
-                    ),
-                )
-                .with_keywords([scheme.id.clone(), scheme.id.replace('-', " ")])
+                ui::SettingsPickerOptionViewModel::new(color_scheme_label(&scheme.id), "")
+                    .with_keywords([scheme.id.clone(), scheme.id.replace('-', " ")])
             })
             .collect(),
         ui::SettingsPickerKind::Theme => vec![ui::SettingsPickerOptionViewModel::new(

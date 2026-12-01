@@ -38,6 +38,9 @@ pub(in crate::session) const APPEARANCE_SETTINGS_FIELDS: &[ui::SettingsField] = 
     ui::SettingsField::BorderShape,
     ui::SettingsField::ColorMode,
     ui::SettingsField::ColorScheme,
+    ui::SettingsField::BorderColor,
+    ui::SettingsField::AccentColor,
+    ui::SettingsField::BackgroundColor,
     ui::SettingsField::MotionPreference,
     ui::SettingsField::AnimationSpeed,
     ui::SettingsField::AnimationAdvanced,
@@ -763,6 +766,9 @@ impl ShellSession {
             ui::SettingsField::CheckUpdates => self.begin_update_check(),
             ui::SettingsField::StartUpdate => self.open_update_confirmation(),
             ui::SettingsField::ApplicationList
+            | ui::SettingsField::BorderColor
+            | ui::SettingsField::AccentColor
+            | ui::SettingsField::BackgroundColor
             | ui::SettingsField::InstalledVersion
             | ui::SettingsField::RemoteVersion
             | ui::SettingsField::UpdateGitTree => {}

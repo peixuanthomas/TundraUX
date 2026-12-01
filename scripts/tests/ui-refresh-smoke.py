@@ -159,22 +159,27 @@ def run_case(binary, language, color, motion, sizes, samples):
             assert color_button["enabled"] == (color == "truecolor")
             assert (full if color == "truecolor" else classic) in color_button["text"]
             scheme_id = "page/settings.field.colorscheme"
-            assert not any(item["id"].endswith((".bordercolor", ".accentcolor")) for item in current["nodes"])
+            assert not any(item["role"] == "button" and item["id"].endswith(
+                (".bordercolor", ".accentcolor", ".backgroundcolor")) for item in current["nodes"])
             assert node(current, scheme_id)["enabled"] == (color == "truecolor")
             if color == "truecolor":
                 tap(current, scheme_id)
                 current = until(lambda frame: any(item["id"].endswith("settings.picker.0") for item in frame["nodes"]))
                 first = next(item for item in current["nodes"] if item["id"].endswith("settings.picker.0"))
+                assert all("#" not in item["name"] for item in current["nodes"]
+                           if item["role"] == "listitem" and "settings.picker." in item["id"])
                 x, y = smoke.control_position(current, first["id"])
                 send(f"\x1b[<65;{x};{y}M".encode() * 8)
                 night = "黑夜" if language == "zh-CN" else "Night"
                 def night_row(frame):
                     return next((item for item in frame["nodes"] if item["role"] == "listitem"
-                                 and item["name"].split("  ", 1)[0] == night), None)
+                                 and item["name"] == night), None)
                 current = until(night_row)
                 assert not any(item["selected"] for item in current["nodes"] if "settings.picker." in item["id"])
                 tap(current, night_row(current)["id"])
                 current = until(lambda frame: any(item["id"] == scheme_id and night in item["text"] for item in frame["nodes"]))
+                for code in ("#555555", "#F2E3A9", "#000000"):
+                    assert any(code in line for line in current["lines"]), code
                 tap(current, scheme_id)
                 until(night_row)
                 send(b"matcha")

@@ -61,7 +61,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `settings.ftl` | Top bar contents and alignment, Command Line shell choices, animation phase fields, validation, reset, save, and cancel actions |
 | `settings.ftl`, `ui-settings.ftl` | Update mode, build selection, Git tree, update notes, and confirmation |
 | `help.ftl` | Keyboard navigation between settings categories and page controls |
-| `settings.ftl` | Classic color and text icon descriptions, settings reset and full user data reset confirmations |
+| `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |
 | `shell-messages.ftl` | Startup notice when the terminal only offers classic colors |
 | `ui-style-preview.ftl`, `ui-test.ftl` | Neutral compact Tea preview, one-character task feedback, and primary and danger sample-action labels |
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |

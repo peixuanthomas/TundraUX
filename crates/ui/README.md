@@ -91,7 +91,7 @@ Enter moves to the next field and submits from the last field; Space or a tap to
 
 ### Lists and page layouts
 
-`SelectionList` and `SelectionListItem` reuse the command palette with configurable titles, placeholders, grouped rows, and stable option IDs. `selection_matches` and `selection_search_areas` provide the common filtering and header geometry for specialized Settings, form-choice, and dashboard pickers. Search opens focused above the list; disabled and empty results cannot activate hidden values. Theme previews and the timezone map remain available. Action menus do not add search.
+`SelectionList` and `SelectionListItem` reuse the command palette with configurable titles, placeholders, grouped rows, and stable option IDs. `selection_matches` and `selection_search_areas` provide the common filtering and header geometry for specialized Settings, form-choice, and dashboard pickers. Search opens focused above the list; disabled and empty results cannot activate hidden values. The color scheme list shows only names. Appearance displays the active border, accent, and background hex codes in read-only rows. The timezone picker includes a map. Action menus do not add search.
 
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
 - `SidebarWorkspaceLayout` provides a padded navigation surface, list, and detail columns, switching to top navigation and a vertical layout in narrow windows.

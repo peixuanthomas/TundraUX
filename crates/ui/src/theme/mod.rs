@@ -84,6 +84,15 @@ impl TerminalColors {
             .unwrap()
     }
 
+    /// Formats a display color using the terminal's palette when available.
+    pub fn color_code(self, color: Color, foreground: bool) -> String {
+        let resolved = self.resolve(color, foreground);
+        match color_rgb(resolved) {
+            Some((r, g, b)) => format!("#{r:02X}{g:02X}{b:02X}"),
+            None => resolved.to_string(),
+        }
+    }
+
     fn resolve(self, color: Color, foreground: bool) -> Color {
         let index = match color {
             Color::Reset => {

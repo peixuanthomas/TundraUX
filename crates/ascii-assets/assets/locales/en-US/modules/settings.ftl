@@ -100,6 +100,7 @@ settings-rounded = Rounded
 settings-square = Square
 settings-border-shape-help = Choose rounded or square card borders.
 settings-border-color = Border color
+settings-background-color = Background color
 settings-border-color-help = Choose a standard color or enter #RRGGBB.
 settings-accent-color = Accent color
 settings-accent-color-help = Used for selection and focus; must differ from the border.

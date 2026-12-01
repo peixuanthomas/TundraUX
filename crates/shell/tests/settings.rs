@@ -1431,6 +1431,7 @@ fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
     open_settings_from_home(&mut state, &platform);
     select_field(&mut state, &platform, SettingsField::ColorScheme);
     let model = state.to_settings_view_model().unwrap();
+    assert_color_rows(&model, ["#800000", "#63D3E5", "#071116"]);
     assert!(
         model
             .cards
@@ -1439,16 +1440,14 @@ fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
             .any(|i| i.field == SettingsField::ColorScheme && i.value == "Previous custom colors")
     );
     press(&mut state, &platform, "Enter");
-    assert_eq!(
-        state
-            .to_settings_view_model()
-            .unwrap()
-            .picker
-            .unwrap()
-            .options
-            .len(),
-        ascii_assets::color_schemes().len()
-    );
+    let options = state
+        .to_settings_view_model()
+        .unwrap()
+        .picker
+        .unwrap()
+        .options;
+    assert_eq!(options.len(), ascii_assets::color_schemes().len());
+    assert!(options.iter().all(|option| option.detail.is_empty()));
     press(&mut state, &platform, "Esc");
     assert!(
         manager
@@ -1470,12 +1469,46 @@ fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
         .unwrap()
         .appearance;
     assert_eq!(appearance.color_scheme.as_deref(), Some("matcha-latte"));
+    assert_color_rows(
+        &state.to_settings_view_model().unwrap(),
+        ["#647C50", "#305A35", "#DCE6B8"],
+    );
+    for field in [
+        SettingsField::BorderColor,
+        SettingsField::AccentColor,
+        SettingsField::BackgroundColor,
+    ] {
+        select_field(&mut state, &platform, field);
+        let before = state.to_settings_view_model().unwrap();
+        for key in ["Enter", " "] {
+            press(&mut state, &platform, key);
+            assert_eq!(state.to_settings_view_model().unwrap(), before);
+        }
+    }
     let mut reopened = start_as_system_user(&platform, "NormalUser");
     open_settings_from_home(&mut reopened, &platform);
     select_field(&mut reopened, &platform, SettingsField::ColorScheme);
     press(&mut reopened, &platform, "Enter");
     let picker = reopened.to_settings_view_model().unwrap().picker.unwrap();
     assert_eq!(picker.options[picker.selected_index].label, "Matcha Latte");
+}
+
+fn assert_color_rows(model: &ui::SettingsViewModel, expected: [&str; 3]) {
+    let fields = [
+        SettingsField::BorderColor,
+        SettingsField::AccentColor,
+        SettingsField::BackgroundColor,
+    ];
+    for (field, code) in fields.into_iter().zip(expected) {
+        let row = model
+            .cards
+            .iter()
+            .flat_map(|card| &card.items)
+            .find(|item| item.field == field)
+            .unwrap();
+        assert_eq!(row.kind, ui::SettingsControlKind::ReadOnly);
+        assert_eq!(row.value, code);
+    }
 }
 
 #[test]
@@ -1500,6 +1533,10 @@ fn color_mode_is_restored_for_the_user_who_selected_it() {
         .unwrap();
     assert!(button.enabled);
     assert_eq!(button.value, "Classic colors");
+    assert_color_rows(
+        &reopened.to_settings_view_model().unwrap(),
+        ["#FFFFFF", "#008000", "#000000"],
+    );
     assert_eq!(
         manager
             .load_profile("AdminUser")

@@ -100,6 +100,7 @@ settings-rounded = 圆角
 settings-square = 直角
 settings-border-shape-help = 选择圆角或直角卡片边框。
 settings-border-color = 边框颜色
+settings-background-color = 背景色
 settings-border-color-help = 选择标准颜色或输入 #RRGGBB。
 settings-accent-color = 强调色
 settings-accent-color-help = 用于选中项和焦点，必须与边框颜色不同。
