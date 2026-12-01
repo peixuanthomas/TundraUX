@@ -36,9 +36,8 @@ const AUTO_ADMIN_POLICIES: [storage::AutoAdminPolicy; 3] = [
 pub(in crate::session) const APPEARANCE_SETTINGS_FIELDS: &[ui::SettingsField] = &[
     ui::SettingsField::Theme,
     ui::SettingsField::BorderShape,
-    ui::SettingsField::BorderColor,
-    ui::SettingsField::AccentColor,
     ui::SettingsField::ColorMode,
+    ui::SettingsField::ColorScheme,
     ui::SettingsField::MotionPreference,
     ui::SettingsField::AnimationSpeed,
     ui::SettingsField::AnimationAdvanced,
@@ -756,11 +755,10 @@ impl ShellSession {
                     self.set_settings_error(i18n::msg!("settings-icon-theme-only"))
                 }
             }
-            ui::SettingsField::BorderColor => {
-                self.open_settings_picker(ui::SettingsPickerKind::BorderColor)
-            }
-            ui::SettingsField::AccentColor => {
-                self.open_settings_picker(ui::SettingsPickerKind::AccentColor)
+            ui::SettingsField::ColorScheme => {
+                if self.render_capabilities().color == ui::ColorCapability::TrueColor {
+                    self.open_settings_picker(ui::SettingsPickerKind::ColorScheme)
+                }
             }
             ui::SettingsField::Language => {
                 self.open_settings_picker(ui::SettingsPickerKind::Language)
@@ -1014,10 +1012,6 @@ impl ShellSession {
         revision: Option<u64>,
     ) -> bool {
         let message = message.into();
-        if appearance.border_color == appearance.accent_color {
-            self.set_settings_error(i18n::msg!("settings-accent-distinct"));
-            return false;
-        }
         let Some(storage) = self.storage_manager.clone() else {
             self.set_settings_error(i18n::msg!("settings-storage-unavailable"));
             return false;

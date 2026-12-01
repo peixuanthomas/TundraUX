@@ -551,20 +551,8 @@ impl ShellSession {
                         ShellComponent::SetupAppearanceShape,
                     ),
                     (
-                        ui::SetupField::AppearanceThemeColor,
-                        ShellComponent::SetupAppearanceThemeColor,
-                    ),
-                    (
-                        ui::SetupField::AppearanceThemeCustom,
-                        ShellComponent::SetupAppearanceThemeCustom,
-                    ),
-                    (
-                        ui::SetupField::AppearanceAccentColor,
-                        ShellComponent::SetupAppearanceAccentColor,
-                    ),
-                    (
-                        ui::SetupField::AppearanceAccentCustom,
-                        ShellComponent::SetupAppearanceAccentCustom,
+                        ui::SetupField::AppearanceColorScheme,
+                        ShellComponent::SetupAppearanceColorScheme,
                     ),
                     (
                         ui::SetupField::AppearanceSubmit,

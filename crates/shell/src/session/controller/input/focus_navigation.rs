@@ -166,10 +166,7 @@ impl ShellSession {
                 }
                 ui::SetupStep::Appearance => vec![
                     ShellComponent::SetupAppearanceShape,
-                    ShellComponent::SetupAppearanceThemeColor,
-                    ShellComponent::SetupAppearanceThemeCustom,
-                    ShellComponent::SetupAppearanceAccentColor,
-                    ShellComponent::SetupAppearanceAccentCustom,
+                    ShellComponent::SetupAppearanceColorScheme,
                     ShellComponent::SetupAppearanceSubmit,
                 ],
             };

@@ -163,7 +163,7 @@ Embedded terminals can raise their window minimum while running. The workspace u
 
 When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
 
-The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default surfaces use the Glacier Night blue palette.
+The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default Tundra surfaces are deep blue with a cyan accent.
 
 Floating toasts preserve keyboard focus and block pointer input in the area they cover until they disappear. External control reports targets with covered click points as unavailable during that time.
 
@@ -236,7 +236,7 @@ Restoring an existing window creates no startup sample. Page-specific background
 
 AppHosts without terminal image support skip PNG file reads while loading all catalogs, clock glyphs, and text artwork before their first frame. Hosts with image support keep all image bytes available for appearance changes.
 
-**Settings → Appearance → Color mode** switches the desktop and open app windows between full and classic colors. Classic uses a black background, white window borders and text, green highlights, red danger buttons, and text icons on Home and Launcher. Switching back to full color restores the user's colors and icon choice. When startup detects only classic colors, Shell shows a warning and disables the switch for that session.
+**Settings → Appearance → Color mode** switches the desktop and open app windows between full and classic colors. Classic uses a black background, white window borders and text, green highlights, red danger buttons, and text icons on Home and Launcher. In full color, **Color scheme** offers Tundra and 20 built-in palettes. Existing users retain their previous border and accent colors until they select a scheme. Switching back to full color restores the user's colors and icon choice. When startup detects only classic colors, Shell shows a warning and disables the switch for that session.
 
 `app-startup-presented` is a separate event recorded after successful terminal output. Its `total_us` runs from sending `SpawnApp` through that output; `accepted_us` retains the earlier acceptance measurement, `accepted_to_present_us` measures the remaining Shell wait, and `terminal_output_us` includes composition, terminal diffing, image retirement, cursor updates, and output for that draw. `starting_shown` records whether a Starting placeholder was actually output before the first application frame. These fields measure output completion, not a terminal emulator's pixel presentation.
 

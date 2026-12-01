@@ -1,6 +1,6 @@
 use super::*;
 use ratatui::{Terminal, backend::TestBackend, style::Color};
-use ui::{InputPhase, KeyEvent, KeyModifiers, MouseEvent, RenderCapabilities};
+use ui::{InputPhase, KeyEvent, KeyModifiers, MouseEvent, RenderCapabilities, TundraTheme};
 
 fn key(key: Key) -> InputEvent {
     InputEvent::Key(KeyEvent::new(key))

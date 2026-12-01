@@ -36,7 +36,10 @@ fn prepare_shell_startup_uses_windows_mock_app_paths() {
     assert!(startup.storage_report.warnings.is_empty());
     assert_eq!(startup.app_config.home_mode, None);
     assert_eq!(startup.app_config.border_shape, UiBorderShape::Rounded);
-    assert_eq!(startup.app_config.accent_color, ratatui::style::Color::Cyan);
+    assert_eq!(
+        startup.app_config.accent_color,
+        ui::TundraTheme::default_dark().accent_color
+    );
     assert_eq!(startup.restored_session, None);
 }
 
@@ -64,9 +67,12 @@ fn prepare_shell_startup_uses_default_theme_before_personalization() {
     assert_eq!(startup.app_config.border_shape, UiBorderShape::Rounded);
     assert_eq!(
         startup.app_config.border_color,
-        ratatui::style::Color::White
+        ui::TundraTheme::default_dark().border_color
     );
-    assert_eq!(startup.app_config.accent_color, ratatui::style::Color::Cyan);
+    assert_eq!(
+        startup.app_config.accent_color,
+        ui::TundraTheme::default_dark().accent_color
+    );
 }
 
 #[test]

@@ -9,7 +9,7 @@ use shell::{
     HomeModeOverride, InputEvent, InputKey, InputModifiers, InputPhase, KeyInput, PointerButton,
     ShellComponent, ShellLaunchConfig, ShellScreen, ShellSession, prepare_shell_startup,
 };
-use storage::{BorderColor, BorderShape, ClockEntryRecord, ClockProfile};
+use storage::{BorderShape, ClockEntryRecord, ClockProfile};
 
 fn default_config() -> ShellLaunchConfig {
     ShellLaunchConfig {
@@ -86,130 +86,39 @@ fn macos_uses_the_native_process_username() {
 }
 
 #[test]
-fn appearance_setup_validates_custom_colors_and_persists_all_choices() {
+fn appearance_setup_previews_and_saves_the_selected_scheme() {
     let fixture = FixtureRoot::new("first-run-appearance");
     let platform = mock_platform(fixture.path());
-    let startup = prepare_shell_startup(&platform).expect("startup");
-    let manager = startup.storage_manager.clone().expect("storage manager");
+    let startup = prepare_shell_startup(&platform).unwrap();
+    let manager = startup.storage_manager.clone().unwrap();
     let mut state = ShellSession::new_with_startup(default_config(), (120, 40), startup);
-
     advance_to_appearance(&mut state);
     assert_eq!(
         setup_hit_components(&state),
         vec![
             ShellComponent::SetupAppearanceShape,
-            ShellComponent::SetupAppearanceThemeColor,
-            ShellComponent::SetupAppearanceThemeCustom,
-            ShellComponent::SetupAppearanceAccentColor,
-            ShellComponent::SetupAppearanceAccentCustom,
+            ShellComponent::SetupAppearanceColorScheme,
             ShellComponent::SetupAppearanceSubmit,
         ]
     );
-
-    state.apply_input(InputEvent::from_key_label("Right"));
-    assert_eq!(
-        state.to_setup_view_model().border_shape,
-        ui::BorderShape::Square
-    );
-
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupCustomColorDialog
-    );
-    clear_setup_custom_color(&mut state);
-    type_text(&mut state, "#38BDF8");
-    assert!(state.to_setup_view_model().custom_color_valid);
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().theme_color_value, "#38BDF8");
-
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    clear_setup_custom_color(&mut state);
-    type_text(&mut state, "#12GG00");
-    assert!(!state.to_setup_view_model().custom_color_valid);
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupCustomColorDialog
-    );
-    assert_eq!(
-        state.to_setup_view_model().custom_color_error.as_deref(),
-        Some("Invalid color. Use #RRGGBB or a supported color name.")
-    );
-    clear_setup_custom_color(&mut state);
-    type_text(&mut state, "#AABBCC");
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupAppearanceSubmit
-    );
-    state.apply_input(InputEvent::from_key_label("Enter"));
-
+    for key in ["Right", "Tab", "Left"] {
+        state.apply_input(InputEvent::from_key_label(key));
+    }
+    let model = state.to_setup_view_model();
+    assert_eq!(model.color_scheme, 20);
+    let selected = &ascii_assets::color_schemes()[20];
+    let context = ui::setup_render_context(&model, &ui::RenderContext::default());
+    let [_, r, g, b] = selected.canvas.to_be_bytes();
+    assert_eq!(context.theme.canvas, ratatui::style::Color::Rgb(r, g, b));
+    for key in ["Tab", "Enter"] {
+        state.apply_input(InputEvent::from_key_label(key));
+    }
     assert_eq!(state.active_screen(), ShellScreen::Home);
     let profile = manager.load_profile("operator").unwrap().unwrap();
     assert_eq!(profile.appearance.border_shape, BorderShape::Square);
     assert_eq!(
-        profile.appearance.border_color,
-        BorderColor::Rgb(0x38, 0xBD, 0xF8)
-    );
-    assert_eq!(
-        profile.appearance.accent_color,
-        BorderColor::Rgb(0xAA, 0xBB, 0xCC)
-    );
-}
-
-#[test]
-fn appearance_setup_prevents_matching_theme_and_accent_colors() {
-    let (_fixture, mut state) = fresh_setup_state("first-run-distinct-colors");
-
-    advance_to_appearance(&mut state);
-
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupAppearanceThemeColor
-    );
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupAppearanceThemeCustom
-    );
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupCustomColorDialog
-    );
-    clear_setup_custom_color(&mut state);
-    type_text(&mut state, "#38BDF8");
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().theme_color_value, "#38BDF8");
-
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    state.apply_input(InputEvent::from_key_label("Tab"));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupAppearanceAccentCustom
-    );
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    clear_setup_custom_color(&mut state);
-    type_text(&mut state, "#38BDF8");
-    let model = state.to_setup_view_model();
-    assert!(model.custom_color_conflicts_with_theme);
-    assert!(!model.custom_color_valid);
-
-    state.apply_input(account_modified_key(InputKey::Enter, InputModifiers::CTRL));
-    assert_eq!(
-        state.focused_component(),
-        ShellComponent::SetupCustomColorDialog
-    );
-    assert_eq!(
-        state.to_setup_view_model().custom_color_error.as_deref(),
-        Some("Accent color must be different from the theme color.")
+        profile.appearance.color_scheme.as_deref(),
+        Some(selected.id.as_str())
     );
 }
 
@@ -384,24 +293,9 @@ fn function_key(number: u8) -> InputEvent {
     ))
 }
 
-fn account_modified_key(key: InputKey, modifiers: InputModifiers) -> InputEvent {
-    InputEvent::Key(KeyInput::with_modifiers(key, modifiers))
-}
-
 fn type_text(state: &mut ShellSession, text: &str) {
     for character in text.chars() {
         state.apply_input(InputEvent::from_key_label(character.to_string()));
-    }
-}
-
-fn clear_setup_custom_color(state: &mut ShellSession) {
-    let length = state
-        .to_setup_view_model()
-        .custom_color_input
-        .chars()
-        .count();
-    for _ in 0..length {
-        state.apply_input(InputEvent::from_key_label("Backspace"));
     }
 }
 
@@ -410,14 +304,6 @@ fn rect_center(area: ratatui::layout::Rect) -> (u16, u16) {
         area.x.saturating_add(area.width / 2),
         area.y.saturating_add(area.height / 2),
     )
-}
-
-fn fresh_setup_state(case: &str) -> (FixtureRoot, ShellSession) {
-    let fixture = FixtureRoot::new(case);
-    let platform = mock_platform(fixture.path());
-    let startup = prepare_shell_startup(&platform).expect("startup");
-    let state = ShellSession::new_with_startup(default_config(), (120, 40), startup);
-    (fixture, state)
 }
 
 fn setup_hit_components(state: &ShellSession) -> Vec<ShellComponent> {
@@ -430,7 +316,7 @@ fn setup_hit_components(state: &ShellSession) -> Vec<ShellComponent> {
             matches!(
                 component,
                 ShellComponent::SetupAppearanceShape
-                    | ShellComponent::SetupAppearanceThemeColor
+                    | ShellComponent::SetupAppearanceColorScheme
                     | ShellComponent::SetupAppearanceThemeCustom
                     | ShellComponent::SetupAppearanceAccentColor
                     | ShellComponent::SetupAppearanceAccentCustom

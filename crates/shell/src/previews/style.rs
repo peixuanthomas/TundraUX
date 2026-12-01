@@ -9,14 +9,14 @@ use std::{
 use crossterm::event;
 use tachyonfx::{CellFilter, Effect, Interpolation, Motion, fx};
 use ui::{
-    InputEvent, Key, MotionFrame, RenderCapabilities, RenderContext, TundraTheme,
+    InputEvent, Key, MotionFrame, RenderCapabilities, RenderContext,
     components::{
         Button, ComponentEvent, Dialog, DialogAction, List, ListItem, TextInput, contains_point,
     },
     style_preview::{PreviewLayout, PreviewView, UiStyleVersion, preview_layout, render_preview},
 };
 
-use crate::{ShellAppConfig, TerminalGuard, crossterm_event_to_input};
+use crate::{TerminalGuard, crossterm_event_to_input};
 
 const FRAME: Duration = ui::ANIMATION_FRAME_INTERVAL;
 const STAGE: Duration = Duration::from_millis(1200);
@@ -33,11 +33,7 @@ pub fn run_ui_style_preview(
             "view-ui-style requires an interactive terminal (stdin and stdout)",
         ));
     }
-    let config = ShellAppConfig::from_appearance(appearance);
-    let theme = TundraTheme::default_dark()
-        .with_border_shape(config.border_shape)
-        .with_border_color(config.border_color)
-        .with_accent_color(config.accent_color);
+    let theme = crate::startup::appearance_theme(appearance);
     let reduced = matches!(
         appearance.motion_preference,
         storage::MotionPreference::Reduced

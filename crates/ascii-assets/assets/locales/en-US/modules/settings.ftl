@@ -299,6 +299,7 @@ settings-field-name =
         [CursorHorizontalStep] { settings-horizontal-maximum }
         [CursorVerticalStep] { settings-vertical-maximum }
         [BorderShape] { settings-border-shape }
+        [ColorScheme] { settings-color-scheme }
         [BorderColor] { settings-border-color }
         [AccentColor] { settings-accent-color }
         [ColorMode] { settings-color-mode }
@@ -505,3 +506,28 @@ settings-top-bar-align-right = Right
 settings-top-bar-show-help = Show Help button
 settings-top-bar-show-time = Show time
 settings-top-bar-show-esc = Show Back button
+settings-color-scheme = Color scheme
+settings-color-scheme-help = Choose a built-in palette for backgrounds, controls and accents.
+settings-legacy-colors = Previous custom colors
+color-scheme-tundra = Tundra
+color-scheme-midnight-bloom = Midnight Bloom
+color-scheme-grape-soda = Grape Soda
+color-scheme-peacock = Peacock
+color-scheme-electric-dream = Electric Dream
+color-scheme-cherry-cola = Cherry Cola
+color-scheme-rose-gold = Rosé Gold
+color-scheme-steel-sky = Steel Sky
+color-scheme-tropical-punch = Tropical Punch
+color-scheme-volcanic = Volcanic
+color-scheme-cotton-candy = Cotton Candy
+color-scheme-matcha-latte = Matcha Latte
+color-scheme-deep-ocean = Deep Ocean
+color-scheme-coral-reef = Coral Reef
+color-scheme-lilac-haze = Lilac Haze
+color-scheme-desert-sand = Desert Sand
+color-scheme-neon-citrus = Neon Citrus
+color-scheme-sea-glass = Sea Glass
+color-scheme-watermelon = Watermelon
+color-scheme-mango-tango = Mango Tango
+color-scheme-aurora-night = Aurora Night
+settings-scheme-choice = Color scheme · { $name }

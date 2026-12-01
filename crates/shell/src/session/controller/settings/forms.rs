@@ -6,7 +6,8 @@ impl ShellSession {
         self.begin_workspace_draft();
         if !matches!(
             kind,
-            ui::SettingsPickerKind::Theme
+            ui::SettingsPickerKind::ColorScheme
+                | ui::SettingsPickerKind::Theme
                 | ui::SettingsPickerKind::DefaultThemeIcons
                 | ui::SettingsPickerKind::BorderColor
                 | ui::SettingsPickerKind::AccentColor
@@ -63,6 +64,16 @@ impl ShellSession {
                 .position(|shell| *shell == config.command_line.shell.for_current_platform())
                 .unwrap(),
             ui::SettingsPickerKind::SystemTimeServers => 0,
+            ui::SettingsPickerKind::ColorScheme => self
+                .app
+                .active_appearance()
+                .and_then(|a| a.color_scheme.as_deref())
+                .and_then(|id| {
+                    ascii_assets::color_schemes()
+                        .iter()
+                        .position(|s| s.id == id)
+                })
+                .unwrap_or(0),
             ui::SettingsPickerKind::Theme => 0,
             ui::SettingsPickerKind::DefaultThemeIcons => {
                 if !self.terminal_capabilities.image_protocol {
@@ -271,6 +282,25 @@ impl ShellSession {
             return;
         }
         match picker.kind {
+            ui::SettingsPickerKind::ColorScheme => {
+                let Some(mut appearance) = self.app.active_appearance().cloned() else {
+                    return;
+                };
+                let Some(scheme) = option
+                    .source_index
+                    .and_then(|index| ascii_assets::color_schemes().get(index))
+                else {
+                    return;
+                };
+                appearance.color_scheme = Some(scheme.id.clone());
+                if self.save_settings_appearance(
+                    appearance,
+                    settings_saved_field(ui::SettingsField::ColorScheme),
+                ) && let Some(state) = self.pages.settings.settings_state.as_mut()
+                {
+                    state.picker = None;
+                }
+            }
             ui::SettingsPickerKind::AutoAdmin
             | ui::SettingsPickerKind::ScreenTimeout
             | ui::SettingsPickerKind::TopBarStatusAlignment

@@ -146,6 +146,7 @@ impl ShellSession {
             return;
         }
         let defaults = storage::AppearanceConfig::default();
+        self.pages.setup.setup_color_scheme = 0;
         self.pages.setup.setup_border_shape = defaults.border_shape;
         self.pages.setup.setup_theme_color = defaults.border_color;
         self.pages.setup.setup_accent_color = defaults.accent_color;
@@ -206,20 +207,8 @@ impl ShellSession {
                 ShellComponent::SetupAppearanceShape,
             ),
             (
-                ui::SetupField::AppearanceThemeColor,
-                ShellComponent::SetupAppearanceThemeColor,
-            ),
-            (
-                ui::SetupField::AppearanceThemeCustom,
-                ShellComponent::SetupAppearanceThemeCustom,
-            ),
-            (
-                ui::SetupField::AppearanceAccentColor,
-                ShellComponent::SetupAppearanceAccentColor,
-            ),
-            (
-                ui::SetupField::AppearanceAccentCustom,
-                ShellComponent::SetupAppearanceAccentCustom,
+                ui::SetupField::AppearanceColorScheme,
+                ShellComponent::SetupAppearanceColorScheme,
             ),
             (
                 ui::SetupField::AppearanceSubmit,
@@ -333,31 +322,9 @@ impl ShellSession {
                 }
                 self.focus_setup_component(target);
             }
-            ShellComponent::SetupAppearanceThemeColor
-            | ShellComponent::SetupAppearanceAccentColor => {
-                {
-                    let main = self.touch_setup_viewport().content;
-                    let field = if target == ShellComponent::SetupAppearanceThemeColor {
-                        ui::SetupField::AppearanceThemeColor
-                    } else {
-                        ui::SetupField::AppearanceAccentColor
-                    };
-                    if let Some((index, _)) = ui::setup_appearance_palette_option_areas(main, field)
-                        .into_iter()
-                        .find(|(_, area)| rect_contains(*area, coordinates))
-                    {
-                        self.set_setup_standard_color(field, index);
-                    }
-                }
+            ShellComponent::SetupAppearanceColorScheme => {
                 self.focus_setup_component(target);
-            }
-            ShellComponent::SetupAppearanceThemeCustom => {
-                self.focus_setup_component(target);
-                self.open_setup_custom_color(ui::SetupCustomColorTarget::Theme);
-            }
-            ShellComponent::SetupAppearanceAccentCustom => {
-                self.focus_setup_component(target);
-                self.open_setup_custom_color(ui::SetupCustomColorTarget::Accent);
+                self.setup_select_appearance_choice(1);
             }
             ShellComponent::SetupAppearanceSubmit => {
                 self.focus_setup_component(target);
@@ -377,66 +344,14 @@ impl ShellSession {
                     storage::BorderShape::Square => storage::BorderShape::Rounded,
                 };
             }
-            field @ (ui::SetupField::AppearanceThemeColor
-            | ui::SetupField::AppearanceAccentColor) => {
-                let options = ui::setup_standard_color_options();
-                if options.is_empty() {
-                    return;
-                }
-                let current_value = match field {
-                    ui::SetupField::AppearanceThemeColor => {
-                        self.pages.setup.setup_theme_color.to_string()
-                    }
-                    _ => self.pages.setup.setup_accent_color.to_string(),
-                };
-                let current = options
-                    .iter()
-                    .position(|option| option.value.eq_ignore_ascii_case(&current_value));
-                let mut next =
-                    current.unwrap_or_else(|| if delta < 0 { 0 } else { options.len() - 1 });
-                for _ in 0..options.len() {
-                    next = (next as isize + delta).rem_euclid(options.len() as isize) as usize;
-                    let Ok(candidate) = options[next].value.parse::<storage::BorderColor>() else {
-                        continue;
-                    };
-                    if field == ui::SetupField::AppearanceAccentColor
-                        && candidate == self.pages.setup.setup_theme_color
-                    {
-                        continue;
-                    }
-                    self.set_setup_standard_color(field, next);
-                    break;
-                }
+            ui::SetupField::AppearanceColorScheme => {
+                let count = ascii_assets::color_schemes().len() as isize;
+                let current = self.pages.setup.setup_color_scheme as isize;
+                self.pages.setup.setup_color_scheme = (current + delta).rem_euclid(count) as usize;
             }
             _ => return,
         }
         self.pages.common.error_message = None;
-    }
-
-    pub(in crate::session) fn set_setup_standard_color(
-        &mut self,
-        field: ui::SetupField,
-        index: usize,
-    ) {
-        let options = ui::setup_standard_color_options();
-        let Some(option) = options.get(index) else {
-            return;
-        };
-        let Ok(color) = option.value.parse::<storage::BorderColor>() else {
-            return;
-        };
-        match field {
-            ui::SetupField::AppearanceThemeColor => {
-                self.pages.setup.setup_theme_color = color;
-                self.ensure_setup_accent_differs();
-            }
-            ui::SetupField::AppearanceAccentColor
-                if color != self.pages.setup.setup_theme_color =>
-            {
-                self.pages.setup.setup_accent_color = color;
-            }
-            _ => {}
-        }
     }
 
     pub(in crate::session) fn ensure_setup_accent_differs(&mut self) {
@@ -454,31 +369,11 @@ impl ShellSession {
 
     pub(in crate::session) fn activate_setup_appearance_control(&mut self) {
         match self.pages.setup.setup_focused_field {
-            ui::SetupField::AppearanceThemeCustom => {
-                self.open_setup_custom_color(ui::SetupCustomColorTarget::Theme);
-            }
-            ui::SetupField::AppearanceAccentCustom => {
-                self.open_setup_custom_color(ui::SetupCustomColorTarget::Accent);
-            }
+            ui::SetupField::AppearanceColorScheme => self.setup_select_appearance_choice(1),
             ui::SetupField::AppearanceSubmit => self.finish_first_run_setup(),
             _ => self.move_setup_appearance_focus(1),
         }
         self.refresh_hit_map();
-    }
-
-    pub(in crate::session) fn open_setup_custom_color(
-        &mut self,
-        target: ui::SetupCustomColorTarget,
-    ) {
-        self.capture_modal_focus_context();
-        self.pages.setup.setup_custom_color_target = Some(target);
-        self.pages.setup.setup_custom_color_editing = Default::default();
-        self.pages.setup.setup_custom_color_input = match target {
-            ui::SetupCustomColorTarget::Theme => self.pages.setup.setup_theme_color.to_string(),
-            ui::SetupCustomColorTarget::Accent => self.pages.setup.setup_accent_color.to_string(),
-        };
-        self.pages.setup.setup_custom_color_error = None;
-        self.synchronize_overlay_focus();
     }
 
     pub(in crate::session) fn append_setup_custom_color_char(&mut self, character: char) {
@@ -605,14 +500,12 @@ impl ShellSession {
         ) else {
             return;
         };
-        if self.pages.setup.setup_theme_color == self.pages.setup.setup_accent_color {
-            self.pages.setup.setup_focused_field = ui::SetupField::AppearanceAccentColor;
-            self.pages.common.focused_component = ShellComponent::SetupAppearanceAccentColor;
-            self.pages.common.error_message = Some(i18n::msg!("account-accent-must-differ").into());
-            self.notify_status(i18n::msg!("account-setup-incomplete"));
-            return;
-        }
         let appearance = storage::AppearanceConfig {
+            color_scheme: Some(
+                ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
+                    .id
+                    .clone(),
+            ),
             border_shape: self.pages.setup.setup_border_shape,
             border_color: self.pages.setup.setup_theme_color,
             accent_color: self.pages.setup.setup_accent_color,

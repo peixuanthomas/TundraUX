@@ -5,7 +5,6 @@ use crate::support::terminal_output;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
-use ratatui::style::Color;
 use ui::{
     SetupField, SetupStep, SetupViewModel, TundraTheme, setup_language_options,
     setup_timezone_options,
@@ -108,10 +107,7 @@ fn sample_model_with_timezone(
         focused_field: SetupField::AppearanceShape,
         defaults_available: false,
         border_shape: ui::BorderShape::Rounded,
-        theme_color: Color::White,
-        theme_color_value: "white".to_string(),
-        accent_color: Color::Cyan,
-        accent_color_value: "cyan".to_string(),
+        color_scheme: 0,
         custom_color_target: None,
         custom_color_editing: Default::default(),
         custom_color_input: String::new(),
@@ -139,7 +135,7 @@ fn defaults_action_stays_visible_below_scrolling_setup_at_minimum_size() {
 #[test]
 fn appearance_values_remain_current_while_only_the_active_field_has_keyboard_focus() {
     let mut model = sample_model(SetupStep::Appearance, None);
-    model.focused_field = SetupField::AppearanceThemeColor;
+    model.focused_field = SetupField::AppearanceColorScheme;
     let main = Rect::new(0, 1, 108, 18);
     let capture = ui::automation::FrameCapture::begin(Rect::new(0, 0, 108, 20), "setup");
     let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
@@ -156,9 +152,10 @@ fn appearance_values_remain_current_while_only_the_active_field_has_keyboard_foc
     let selected_color = snapshot
         .nodes
         .iter()
-        .find(|node| node.id.ends_with("/setup.appearance.theme.white"))
+        .find(|node| node.id.ends_with("/setup.appearance.color-scheme"))
         .unwrap();
     assert!(selected_color.selected && selected_color.focused);
+    assert!(selected_color.name.contains("Tundra"));
     assert_eq!(
         snapshot
             .nodes

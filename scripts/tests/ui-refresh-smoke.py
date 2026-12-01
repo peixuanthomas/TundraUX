@@ -158,10 +158,21 @@ def run_case(binary, language, color, motion, sizes, samples):
             color_button = node(current, color_id)
             assert color_button["enabled"] == (color == "truecolor")
             assert (full if color == "truecolor" else classic) in color_button["text"]
+            scheme_id = "page/settings.field.colorscheme"
+            assert not any(item["id"].endswith((".bordercolor", ".accentcolor")) for item in current["nodes"])
+            assert node(current, scheme_id)["enabled"] == (color == "truecolor")
             if color == "truecolor":
+                tap(current, scheme_id)
+                until(lambda frame: any("settings.picker." in item["id"] for item in frame["nodes"]))
+                send(b"matcha")
+                name = "抹茶拿铁" if language == "zh-CN" else "Matcha Latte"
+                until(lambda frame: any(name in line for line in frame["lines"]))
+                send(b"\r")
+                current = until(lambda frame: any(item["id"] == scheme_id and name in item["text"] for item in frame["nodes"]))
                 tap(current, color_id)
                 current = until(lambda frame: classic in node(frame, color_id)["text"])
                 assert node(current, color_id)["actionable"]
+                assert not node(current, scheme_id)["enabled"]
                 close_tool(current)
                 current = until(lambda frame: frame["page"] == "Home" and not frame["animation_running"])
                 assert smoke.wait_for_output_quiet(master, output, child)
@@ -177,6 +188,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                                                   for item in frame["nodes"]))
                 tap(current, color_id)
                 current = until(lambda frame: full in node(frame, color_id)["text"])
+                assert name in node(current, scheme_id)["text"]
             else:
                 assert not color_button["actionable"]
             expected_motion = ({"full": "完整", "reduced": "减少"} if language == "zh-CN"

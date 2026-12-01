@@ -4,7 +4,7 @@ This is the shared design and acceptance contract for the whole interface: start
 
 ## Visual language and density
 
-The default dark appearance uses Glacier Night blue surfaces and one accent. Layout and control hierarchy follow the OpenCode terminal interface. Theme overrides and explicit saved appearance choices stay supported.
+The default Tundra appearance uses deep blue surfaces and a cyan accent. Full color offers 20 additional built-in schemes. Between adjacent buttons, each fill covers half of the separator. Layout and control hierarchy follow the OpenCode terminal interface. Theme overrides and explicit saved appearance choices stay supported.
 
 | Token | Default | Use |
 | --- | --- | --- |

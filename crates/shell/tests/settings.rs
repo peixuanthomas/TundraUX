@@ -1357,6 +1357,68 @@ fn editor_settings_save_normalized_explorer_open_suffixes() {
 }
 
 #[test]
+fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
+    let fixture = FixtureRoot::new("legacy-color-scheme");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    manager
+        .update_profile("NormalUser", |p| {
+            p.appearance.color_scheme = None;
+            p.appearance.border_color = storage::BorderColor::Red;
+        })
+        .unwrap();
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_field(&mut state, &platform, SettingsField::ColorScheme);
+    let model = state.to_settings_view_model().unwrap();
+    assert!(
+        model
+            .cards
+            .iter()
+            .flat_map(|c| &c.items)
+            .any(|i| i.field == SettingsField::ColorScheme && i.value == "Previous custom colors")
+    );
+    press(&mut state, &platform, "Enter");
+    assert_eq!(
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap()
+            .options
+            .len(),
+        21
+    );
+    press(&mut state, &platform, "Esc");
+    assert!(
+        manager
+            .load_profile("NormalUser")
+            .unwrap()
+            .unwrap()
+            .appearance
+            .color_scheme
+            .is_none()
+    );
+    press(&mut state, &platform, "Enter");
+    for ch in "matcha".chars() {
+        press(&mut state, &platform, &ch.to_string());
+    }
+    press(&mut state, &platform, "Enter");
+    let appearance = manager
+        .load_profile("NormalUser")
+        .unwrap()
+        .unwrap()
+        .appearance;
+    assert_eq!(appearance.color_scheme.as_deref(), Some("matcha-latte"));
+    let mut reopened = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut reopened, &platform);
+    select_field(&mut reopened, &platform, SettingsField::ColorScheme);
+    press(&mut reopened, &platform, "Enter");
+    let picker = reopened.to_settings_view_model().unwrap().picker.unwrap();
+    assert_eq!(picker.options[picker.selected_index].label, "Matcha Latte");
+}
+
+#[test]
 fn color_mode_is_restored_for_the_user_who_selected_it() {
     let fixture = FixtureRoot::new("color-mode");
     let platform = mock_platform(fixture.path());

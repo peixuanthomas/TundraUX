@@ -299,6 +299,7 @@ settings-field-name =
         [CursorHorizontalStep] { settings-horizontal-maximum }
         [CursorVerticalStep] { settings-vertical-maximum }
         [BorderShape] { settings-border-shape }
+        [ColorScheme] { settings-color-scheme }
         [BorderColor] { settings-border-color }
         [AccentColor] { settings-accent-color }
         [ColorMode] { settings-color-mode }
@@ -501,3 +502,28 @@ settings-top-bar-align-right = 右对齐
 settings-top-bar-show-help = 显示帮助按钮
 settings-top-bar-show-time = 显示时间
 settings-top-bar-show-esc = 显示返回按钮
+settings-color-scheme = 配色方案
+settings-color-scheme-help = 选择应用背景、页面底面和重点色使用的内置方案。
+settings-legacy-colors = 原有自定义配色
+color-scheme-tundra = Tundra
+color-scheme-midnight-bloom = 午夜花开
+color-scheme-grape-soda = 葡萄汽水
+color-scheme-peacock = 孔雀
+color-scheme-electric-dream = 电光梦境
+color-scheme-cherry-cola = 樱桃可乐
+color-scheme-rose-gold = 玫瑰金
+color-scheme-steel-sky = 钢蓝天空
+color-scheme-tropical-punch = 热带果饮
+color-scheme-volcanic = 火山
+color-scheme-cotton-candy = 棉花糖
+color-scheme-matcha-latte = 抹茶拿铁
+color-scheme-deep-ocean = 深海
+color-scheme-coral-reef = 珊瑚礁
+color-scheme-lilac-haze = 丁香薄雾
+color-scheme-desert-sand = 沙丘
+color-scheme-neon-citrus = 霓虹青柠
+color-scheme-sea-glass = 海玻璃
+color-scheme-watermelon = 西瓜
+color-scheme-mango-tango = 芒果探戈
+color-scheme-aurora-night = 极光之夜
+settings-scheme-choice = 配色方案 · { $name }

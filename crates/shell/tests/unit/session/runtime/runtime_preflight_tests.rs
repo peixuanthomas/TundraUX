@@ -784,10 +784,20 @@ fn theme_reloader_applies_active_user_changes_and_recovers_from_invalid_profiles
     storage
         .update_profile("AdminUser", |profile| profile.appearance = appearance)
         .unwrap();
+    storage
+        .update_profile("AdminUser", |profile| {
+            profile.appearance.color_scheme = Some("matcha-latte".into())
+        })
+        .unwrap();
     let recovery_at = failure_at + THEME_RELOAD_INTERVAL;
     reloader.last_observed = None;
     reloader.next_check = recovery_at;
     reloader.poll_at(recovery_at, &mut theme, &mut state);
+    let expected =
+        ui::TundraTheme::from_color_scheme(ascii_assets::color_scheme("matcha-latte").unwrap());
+    assert_eq!(theme.background, expected.background);
+    assert_eq!(theme.tokens().surface, expected.tokens().surface);
+    assert_eq!(theme.accent_color, expected.accent_color);
     assert!(state.to_notification_view_model().is_none());
 
     platform::cleanup_temp_path(&root).expect("clean test root");

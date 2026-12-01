@@ -9,12 +9,12 @@ use ratatui::layout::Rect;
 use ui::{
     FrostMotion, InputEvent, Key, MotionFrame, MotionTimings, MouseButton, MouseEventKind,
     RenderContext, ScreenKeyboardAction, ScreenKeyboardLayout, ScreenKeyboardModifiers,
-    ScreenKeyboardViewModel, TundraTheme,
+    ScreenKeyboardViewModel,
     components::{ButtonFrame, ButtonRegion},
 };
 
 use crate::session::{ScreenCompositor, text_clipboard::SessionTextClipboard};
-use crate::{ShellAppConfig, TerminalGuard, crossterm_event_to_input};
+use crate::{TerminalGuard, crossterm_event_to_input};
 use ui::components::TextClipboard;
 
 pub(crate) mod physical;
@@ -79,11 +79,7 @@ pub fn run_screen_keyboard(
             "screen-keyboard-terminal-required"
         )));
     }
-    let config = ShellAppConfig::from_appearance(appearance);
-    let theme = TundraTheme::default_dark()
-        .with_border_shape(config.border_shape)
-        .with_border_color(config.border_color)
-        .with_accent_color(config.accent_color);
+    let theme = crate::startup::appearance_theme(appearance);
     let mut terminal = TerminalGuard::enter(output)?;
     let mut model = ScreenKeyboardState::default();
     let clipboard = SessionTextClipboard::standalone();

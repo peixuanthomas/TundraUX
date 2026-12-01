@@ -398,13 +398,13 @@ pub(in crate::session) fn settings_cards(
     };
     let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
     let full_color = supports_full_color && appearance.color_mode == storage::ColorMode::Full;
-    let saved_color = |color| {
-        let value = settings_color_label(color);
-        if full_color {
-            value
-        } else {
-            i18n::tr!("settings-full-color-value", value = value)
+    let scheme_name = match appearance.color_scheme.as_deref() {
+        None if appearance.border_color != storage::AppearanceConfig::default().border_color
+            || appearance.accent_color != storage::AppearanceConfig::default().accent_color =>
+        {
+            i18n::tr!("settings-legacy-colors")
         }
+        id => color_scheme_label(id.unwrap_or("tundra")),
     };
     match state.category {
         ui::SettingsCategory::Reset => vec![Card::new(
@@ -471,20 +471,6 @@ pub(in crate::session) fn settings_cards(
                         Kind::Cycle,
                     ),
                     Item::new(
-                        Field::BorderColor,
-                        i18n::tr!("settings-border-color"),
-                        saved_color(appearance.border_color),
-                        i18n::tr!("settings-border-color-help"),
-                        Kind::Palette,
-                    ),
-                    Item::new(
-                        Field::AccentColor,
-                        i18n::tr!("settings-accent-color"),
-                        saved_color(appearance.accent_color),
-                        i18n::tr!("settings-accent-color-help"),
-                        Kind::Palette,
-                    ),
-                    Item::new(
                         Field::ColorMode,
                         i18n::tr!("settings-color-mode"),
                         i18n::tr!(if full_color {
@@ -500,6 +486,14 @@ pub(in crate::session) fn settings_cards(
                         Kind::Cycle,
                     )
                     .enabled(supports_full_color),
+                    Item::new(
+                        Field::ColorScheme,
+                        i18n::tr!("settings-color-scheme"),
+                        scheme_name,
+                        i18n::tr!("settings-color-scheme-help"),
+                        Kind::Picker,
+                    )
+                    .enabled(full_color),
                 ],
             ),
             Card::new(
@@ -1017,6 +1011,11 @@ pub(in crate::session) fn settings_cards(
     }
 }
 
+pub(in crate::session) fn color_scheme_label(id: &str) -> String {
+    let id = ascii_assets::color_scheme(id).map_or("tundra", |scheme| &scheme.id);
+    i18n::tr!(format!("color-scheme-{id}"))
+}
+
 pub(in crate::session) fn settings_picker_options(
     picker: &SettingsPickerState,
     languages: &[app::SetupLanguageOption],
@@ -1064,6 +1063,19 @@ pub(in crate::session) fn settings_picker_options(
             .iter()
             .map(|(label, value)| {
                 ui::SettingsPickerOptionViewModel::new(label.clone(), value.clone())
+            })
+            .collect(),
+        ui::SettingsPickerKind::ColorScheme => ascii_assets::color_schemes()
+            .iter()
+            .map(|scheme| {
+                ui::SettingsPickerOptionViewModel::new(
+                    color_scheme_label(&scheme.id),
+                    format!(
+                        "#{:06X}  #{:06X}  #{:06X}",
+                        scheme.canvas, scheme.surface, scheme.accent
+                    ),
+                )
+                .with_keywords([scheme.id.clone(), scheme.id.replace('-', " ")])
             })
             .collect(),
         ui::SettingsPickerKind::Theme => vec![ui::SettingsPickerOptionViewModel::new(
@@ -1151,6 +1163,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-edit-servers"),
+        ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),
         ui::SettingsPickerKind::Theme => i18n::tr!("settings-choose-theme"),
         ui::SettingsPickerKind::DefaultThemeIcons => i18n::tr!("settings-default-theme"),
         ui::SettingsPickerKind::Language => i18n::tr!("settings-choose-language"),
@@ -1169,6 +1182,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-servers"),
+        ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),
         ui::SettingsPickerKind::Theme => i18n::tr!("settings-theme"),
         ui::SettingsPickerKind::DefaultThemeIcons => i18n::tr!("settings-default-icon-mode"),
         ui::SettingsPickerKind::BorderColor => i18n::tr!("settings-border-color"),
@@ -1187,15 +1201,6 @@ pub(in crate::session) fn language_label(
         .find(|option| option.code == code)
         .map(|option| format!("{} ({})", option.label, option.code))
         .unwrap_or_else(|| code.to_string())
-}
-
-pub(super) fn settings_color_label(color: storage::BorderColor) -> String {
-    let value = color.to_string();
-    ui::setup_standard_color_options()
-        .into_iter()
-        .find(|option| option.value == value)
-        .map(|option| option.label)
-        .unwrap_or(value)
 }
 
 pub(in crate::session) fn timezone_label(id: &str) -> String {

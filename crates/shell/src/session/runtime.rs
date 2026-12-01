@@ -699,10 +699,7 @@ impl UserThemeReloader {
             if !user_changed {
                 return false;
             }
-            let app_config = ShellAppConfig::default();
-            theme.border_shape = app_config.border_shape;
-            theme.border_color = app_config.border_color;
-            theme.accent_color = app_config.accent_color;
+            *theme = ui::TundraTheme::default_dark();
             state
                 .app
                 .dispatch_at(app::AppCommand::SetActiveAppearance(None), now);
@@ -729,10 +726,7 @@ impl UserThemeReloader {
         self.active_username = active_username;
         match result {
             Ok(appearance) => {
-                let app_config = ShellAppConfig::from_appearance(&appearance);
-                theme.border_shape = app_config.border_shape;
-                theme.border_color = app_config.border_color;
-                theme.accent_color = app_config.accent_color;
+                *theme = crate::startup::appearance_theme(&appearance);
                 state
                     .app
                     .dispatch_at(app::AppCommand::SetActiveAppearance(Some(appearance)), now);

@@ -97,6 +97,7 @@ pub enum SettingsFocus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsField {
+    ColorScheme,
     ApplicationList,
     CommandLineShell,
     AutoAdmin,
@@ -281,6 +282,7 @@ impl SettingsCardViewModel {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPickerKind {
+    ColorScheme,
     AutoAdmin,
     ScreenTimeout,
     TopBarStatusAlignment,
@@ -1299,6 +1301,8 @@ fn render_picker(
     let rows = picker_rows_area(list, picker.options.len());
     let visible = usize::from(list.height);
     let start = picker.window_start.min(picker.options.len());
+    let show_swatches = picker.kind == SettingsPickerKind::ColorScheme && rows.width >= 48;
+    let label_width = usize::from(rows.width.saturating_sub(if show_swatches { 9 } else { 2 }));
     let items = picker
         .options
         .iter()
@@ -1311,10 +1315,7 @@ fn render_picker(
             };
             ComponentListItem::new(
                 format!("settings.picker.{}", option.source_index.unwrap_or(index)),
-                truncate(
-                    &format!("{}{detail}", option.label),
-                    usize::from(rows.width.saturating_sub(2)),
-                ),
+                truncate(&format!("{}{detail}", option.label), label_width),
             )
             .disabled(!option.enabled)
             .tone(if option.enabled {
@@ -1330,6 +1331,26 @@ fn render_picker(
     component_list.set_focused(true);
     component_list.set_selected(Some(picker.selected_index));
     component_list.render_borderless_frame(frame, rows, theme);
+    if show_swatches {
+        for (row, option) in picker.options.iter().skip(start).take(visible).enumerate() {
+            let Some(scheme) = option
+                .source_index
+                .and_then(|index| ascii_assets::color_schemes().get(index))
+            else {
+                continue;
+            };
+            let mut x = rows.right() - 7;
+            for value in [scheme.canvas, scheme.surface, scheme.accent] {
+                frame.buffer_mut().set_string(
+                    x,
+                    rows.y + row as u16,
+                    "  ",
+                    Style::default().bg(ratatui::style::Color::from_u32(value)),
+                );
+                x += 2;
+            }
+        }
+    }
     if picker.options.is_empty() {
         frame.render_widget(
             Paragraph::new(i18n::tr!("management-empty")).style(theme.muted_style()),

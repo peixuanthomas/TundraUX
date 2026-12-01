@@ -817,8 +817,8 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::SetupAppearanceShape => {
             i18n::msg!("shell-component-setup-appearance-shape")
         }
-        ShellComponent::SetupAppearanceThemeColor => {
-            i18n::msg!("shell-component-setup-appearance-theme-color")
+        ShellComponent::SetupAppearanceColorScheme => {
+            i18n::msg!("settings-color-scheme")
         }
         ShellComponent::SetupAppearanceThemeCustom => {
             i18n::msg!("shell-component-setup-appearance-theme-custom")

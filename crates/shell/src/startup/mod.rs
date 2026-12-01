@@ -75,30 +75,29 @@ pub struct ShellAppConfig {
 
 impl Default for ShellAppConfig {
     fn default() -> Self {
+        let theme = ui::TundraTheme::default_dark();
         Self {
             home_mode: None,
             border_shape: ui::BorderShape::Rounded,
-            border_color: ratatui::style::Color::White,
-            accent_color: ratatui::style::Color::Cyan,
+            border_color: theme.border_color,
+            accent_color: theme.accent_color,
         }
     }
 }
 
-impl ShellAppConfig {
-    pub(crate) fn from_appearance(appearance: &storage::AppearanceConfig) -> Self {
-        let border_shape = match appearance.border_shape {
-            storage::BorderShape::Rounded => ui::BorderShape::Rounded,
-            storage::BorderShape::Square => ui::BorderShape::Square,
-        };
-        let border_color = ui_theme_color(appearance.border_color);
-        let accent_color = ui_theme_color(appearance.accent_color);
-        Self {
-            border_shape,
-            border_color,
-            accent_color,
-            ..Self::default()
-        }
-    }
+pub(crate) fn appearance_theme(appearance: &storage::AppearanceConfig) -> ui::TundraTheme {
+    let theme = match appearance.color_scheme.as_deref() {
+        Some(id) => ascii_assets::color_scheme(id)
+            .map(ui::TundraTheme::from_color_scheme)
+            .unwrap_or_default(),
+        None => ui::TundraTheme::default_dark()
+            .with_border_color(ui_theme_color(appearance.border_color))
+            .with_accent_color(ui_theme_color(appearance.accent_color)),
+    };
+    theme.with_border_shape(match appearance.border_shape {
+        storage::BorderShape::Rounded => ui::BorderShape::Rounded,
+        storage::BorderShape::Square => ui::BorderShape::Square,
+    })
 }
 
 pub(crate) const fn ui_theme_color(color: storage::BorderColor) -> ratatui::style::Color {

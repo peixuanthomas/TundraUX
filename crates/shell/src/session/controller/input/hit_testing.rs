@@ -496,23 +496,8 @@ pub(in crate::session) fn setup_hit_regions(
                 layer: ShellHitLayer::AppContent,
             },
             ShellHitRegion {
-                component: ShellComponent::SetupAppearanceThemeColor,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceThemeColor),
-                layer: ShellHitLayer::AppContent,
-            },
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceThemeCustom,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceThemeCustom),
-                layer: ShellHitLayer::AppContent,
-            },
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceAccentColor,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceAccentColor),
-                layer: ShellHitLayer::AppContent,
-            },
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceAccentCustom,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceAccentCustom),
+                component: ShellComponent::SetupAppearanceColorScheme,
+                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceColorScheme),
                 layer: ShellHitLayer::AppContent,
             },
             ShellHitRegion {
@@ -535,7 +520,7 @@ pub(in crate::session) fn setup_field_for_component(
         ShellComponent::SetupLanguage => Some(ui::SetupField::LanguageList),
         ShellComponent::SetupTimezone => Some(ui::SetupField::TimezoneList),
         ShellComponent::SetupAppearanceShape => Some(ui::SetupField::AppearanceShape),
-        ShellComponent::SetupAppearanceThemeColor => Some(ui::SetupField::AppearanceThemeColor),
+        ShellComponent::SetupAppearanceColorScheme => Some(ui::SetupField::AppearanceColorScheme),
         ShellComponent::SetupAppearanceThemeCustom => Some(ui::SetupField::AppearanceThemeCustom),
         ShellComponent::SetupAppearanceAccentColor => Some(ui::SetupField::AppearanceAccentColor),
         ShellComponent::SetupAppearanceAccentCustom => Some(ui::SetupField::AppearanceAccentCustom),
@@ -549,7 +534,7 @@ pub(in crate::session) fn setup_component_for_field(field: ui::SetupField) -> Sh
         ui::SetupField::LanguageList => ShellComponent::SetupLanguage,
         ui::SetupField::TimezoneList => ShellComponent::SetupTimezone,
         ui::SetupField::AppearanceShape => ShellComponent::SetupAppearanceShape,
-        ui::SetupField::AppearanceThemeColor => ShellComponent::SetupAppearanceThemeColor,
+        ui::SetupField::AppearanceColorScheme => ShellComponent::SetupAppearanceColorScheme,
         ui::SetupField::AppearanceThemeCustom => ShellComponent::SetupAppearanceThemeCustom,
         ui::SetupField::AppearanceAccentColor => ShellComponent::SetupAppearanceAccentColor,
         ui::SetupField::AppearanceAccentCustom => ShellComponent::SetupAppearanceAccentCustom,
@@ -568,10 +553,7 @@ pub(in crate::session) fn setup_component_active_for_step(
             | (
                 ui::SetupStep::Appearance,
                 ShellComponent::SetupAppearanceShape
-                    | ShellComponent::SetupAppearanceThemeColor
-                    | ShellComponent::SetupAppearanceThemeCustom
-                    | ShellComponent::SetupAppearanceAccentColor
-                    | ShellComponent::SetupAppearanceAccentCustom
+                    | ShellComponent::SetupAppearanceColorScheme
                     | ShellComponent::SetupAppearanceSubmit
                     | ShellComponent::SetupCustomColorDialog
             )

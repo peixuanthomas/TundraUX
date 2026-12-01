@@ -7,7 +7,7 @@ use super::{SetupCustomColorTarget, SetupField, SetupStep, SetupViewModel};
 use crate::components::{Button, ButtonEmphasis, DialogLayout, List, ListItem, Scrollbar, Surface};
 use crate::screens::shell::centered_rect;
 use crate::timezone_map::{TimezoneMapWidget, boundary_id_for_timezone};
-use crate::{RenderContext, TundraTheme, setup_standard_color_options};
+use crate::{RenderContext, TundraTheme};
 
 const SETUP_WIDE_MAP_MIN_WIDTH: u16 = 90;
 const SETUP_WIDE_MAP_MIN_HEIGHT: u16 = 14;
@@ -20,23 +20,17 @@ const SETUP_LANGUAGE_LIST_LINE: u16 = 1;
 const SETUP_APPEARANCE_SHAPE_LINE: u16 = 1;
 const SETUP_APPEARANCE_SHAPE_HEIGHT: u16 = 3;
 const SETUP_APPEARANCE_THEME_LINE: u16 = 4;
-const SETUP_APPEARANCE_PALETTE_HEIGHT: u16 = 4;
-const SETUP_APPEARANCE_THEME_CUSTOM_LINE: u16 = 8;
-const SETUP_APPEARANCE_ACCENT_LINE: u16 = 10;
-const SETUP_APPEARANCE_ACCENT_CUSTOM_LINE: u16 = 14;
-const SETUP_APPEARANCE_PREVIEW_LINE: u16 = 16;
+const SETUP_APPEARANCE_PREVIEW_LINE: u16 = 6;
 const SETUP_APPEARANCE_PREVIEW_HEIGHT: u16 = 3;
-const SETUP_APPEARANCE_SUBMIT_LINE: u16 = 20;
-const SETUP_APPEARANCE_ERROR_LINE: u16 = 22;
+const SETUP_APPEARANCE_SUBMIT_LINE: u16 = 10;
+const SETUP_APPEARANCE_ERROR_LINE: u16 = 12;
 const SETUP_APPEARANCE_BUTTON_GAP: u16 = 1;
 
 pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> RenderContext {
     let theme = context.compatibility_theme();
     let appearance_theme = if model.step == SetupStep::Appearance {
-        theme
+        TundraTheme::from_color_scheme(&ascii_assets::color_schemes()[model.color_scheme])
             .with_border_shape(model.border_shape)
-            .with_border_color(model.theme_color)
-            .with_accent_color(model.accent_color)
     } else {
         theme
     };
@@ -93,7 +87,7 @@ pub fn setup_viewport(main: Rect, model: &SetupViewModel) -> super::AuthViewport
             .min(200)
             .saturating_add(9),
         SetupStep::Timezone => 15,
-        SetupStep::Appearance => 27,
+        SetupStep::Appearance => 15,
     };
     super::auth_viewport(main, minimum, model.scroll_offset)
 }
@@ -361,39 +355,19 @@ fn render_setup_appearance_page(
     );
 
     render_setup_shape_buttons(frame, area, model, context);
-    render_setup_color_palette(
+    let scheme = &ascii_assets::color_schemes()[model.color_scheme];
+    let field = SetupField::AppearanceColorScheme;
+    render_setup_inline_button(
         frame,
-        area,
-        model,
-        SetupField::AppearanceThemeColor,
-        i18n::tr!("ui-auth-theme-color"),
-        &model.theme_color_value,
-        context,
-    );
-    render_setup_custom_color_button(
-        frame,
-        area,
-        model,
-        SetupField::AppearanceThemeCustom,
-        &i18n::tr!("ui-auth-use-a-custom-theme-color"),
-        context,
-    );
-    render_setup_color_palette(
-        frame,
-        area,
-        model,
-        SetupField::AppearanceAccentColor,
-        i18n::tr!("ui-auth-accent-color"),
-        &model.accent_color_value,
-        context,
-    );
-    render_setup_custom_color_button(
-        frame,
-        area,
-        model,
-        SetupField::AppearanceAccentCustom,
-        &i18n::tr!("ui-auth-use-a-custom-accent-color"),
-        context,
+        setup_appearance_field_area(area, field),
+        "setup.appearance.color-scheme",
+        i18n::tr!(
+            "settings-scheme-choice",
+            name = i18n::tr!(format!("color-scheme-{}", scheme.id))
+        ),
+        model.focused_field == field,
+        false,
+        theme,
     );
 
     let preview = setup_appearance_preview_area(area);
@@ -407,8 +381,8 @@ fn render_setup_appearance_page(
         frame.render_widget(
             Paragraph::new(i18n::tr!(
                 "ui-auth-appearance-preview",
-                theme = model.theme_color_value.clone(),
-                accent = model.accent_color_value.clone()
+                theme = format!("#{:06X}", scheme.border),
+                accent = format!("#{:06X}", scheme.accent)
             )),
             inner,
         );
@@ -468,73 +442,9 @@ fn render_setup_shape_buttons(
         button.set_focused(focused && selected);
         button.render_borderless_frame(frame, button_area, theme);
     }
-}
-
-fn render_setup_color_palette(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    field: SetupField,
-    title: String,
-    selected_value: &str,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    let outer = setup_appearance_field_area(area, field);
-    if outer.width == 0 || outer.height == 0 {
-        return;
-    }
-
-    let focused = model.focused_field == field;
-    render_focused_surface(frame, outer, &title, focused, model.border_shape, context);
-
-    for (index, button_area) in setup_appearance_palette_option_areas(area, field) {
-        let option = &setup_standard_color_options()[index];
-        let selected = option.value.eq_ignore_ascii_case(selected_value);
-        let disabled =
-            field == SetupField::AppearanceAccentColor && option.color == model.theme_color;
-        let field_id = match field {
-            SetupField::AppearanceThemeColor => "theme",
-            SetupField::AppearanceAccentColor => "accent",
-            _ => "color",
-        };
-        let mut button = Button::new(
-            format!("setup.appearance.{field_id}.{}", option.value),
-            &option.label,
-        );
-        button = button.with_current(selected);
-        button.set_focused(focused && selected);
-        button.set_disabled(disabled);
-        let mut option_theme = theme.clone();
-        if context.capabilities.color == crate::ColorCapability::TrueColor {
-            option_theme.foreground = option.color;
-        }
-        button.render_borderless_frame(frame, button_area, &option_theme);
-    }
-}
-
-fn render_setup_custom_color_button(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    field: SetupField,
-    label: &str,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    let focused = model.focused_field == field;
-    render_setup_inline_button(
-        frame,
-        setup_appearance_field_area(area, field),
-        match field {
-            SetupField::AppearanceThemeCustom => "setup.appearance.theme-custom",
-            SetupField::AppearanceAccentCustom => "setup.appearance.accent-custom",
-            _ => "setup.appearance.custom-color",
-        },
-        label.to_string(),
-        focused,
-        false,
-        theme,
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        setup_appearance_shape_option_areas(area).map(|(_, rect)| rect),
     );
 }
 
@@ -748,15 +658,7 @@ pub fn setup_language_list_area(main: Rect, language_count: usize) -> Rect {
 pub fn setup_appearance_field_area(main: Rect, field: SetupField) -> Rect {
     let (line, height) = match field {
         SetupField::AppearanceShape => (SETUP_APPEARANCE_SHAPE_LINE, SETUP_APPEARANCE_SHAPE_HEIGHT),
-        SetupField::AppearanceThemeColor => {
-            (SETUP_APPEARANCE_THEME_LINE, SETUP_APPEARANCE_PALETTE_HEIGHT)
-        }
-        SetupField::AppearanceThemeCustom => (SETUP_APPEARANCE_THEME_CUSTOM_LINE, 1),
-        SetupField::AppearanceAccentColor => (
-            SETUP_APPEARANCE_ACCENT_LINE,
-            SETUP_APPEARANCE_PALETTE_HEIGHT,
-        ),
-        SetupField::AppearanceAccentCustom => (SETUP_APPEARANCE_ACCENT_CUSTOM_LINE, 1),
+        SetupField::AppearanceColorScheme => (SETUP_APPEARANCE_THEME_LINE, 1),
         SetupField::AppearanceSubmit => (SETUP_APPEARANCE_SUBMIT_LINE, 1),
         _ => (SETUP_APPEARANCE_SHAPE_LINE, 0),
     };
@@ -782,49 +684,6 @@ pub fn setup_appearance_shape_option_areas(main: Rect) -> [(crate::BorderShape, 
             Rect::new(square_x, inner.y, square_width, inner.height.min(1)),
         ),
     ]
-}
-
-pub fn setup_appearance_palette_option_areas(main: Rect, field: SetupField) -> Vec<(usize, Rect)> {
-    if !matches!(
-        field,
-        SetupField::AppearanceThemeColor | SetupField::AppearanceAccentColor
-    ) {
-        return Vec::new();
-    }
-
-    let outer = setup_appearance_field_area(main, field);
-    let inner = super::common::auth_content_area(outer);
-    if inner.width == 0 || inner.height == 0 {
-        return Vec::new();
-    }
-
-    let right = inner.x.saturating_add(inner.width);
-    let bottom = inner.y.saturating_add(inner.height);
-    let mut x = inner.x;
-    let mut y = inner.y;
-    let mut areas = Vec::new();
-    for (index, option) in setup_standard_color_options().iter().enumerate() {
-        let desired_width =
-            u16::try_from(unicode_width::UnicodeWidthStr::width(option.label.as_str()))
-                .unwrap_or(u16::MAX)
-                .saturating_add(3);
-        if x > inner.x && x.saturating_add(desired_width) > right {
-            x = inner.x;
-            y = y.saturating_add(1);
-        }
-        if y >= bottom {
-            break;
-        }
-        let width = desired_width.min(right.saturating_sub(x));
-        if width == 0 {
-            break;
-        }
-        areas.push((index, Rect::new(x, y, width, 1)));
-        x = x
-            .saturating_add(width)
-            .saturating_add(SETUP_APPEARANCE_BUTTON_GAP);
-    }
-    areas
 }
 
 fn setup_appearance_preview_area(main: Rect) -> Rect {
