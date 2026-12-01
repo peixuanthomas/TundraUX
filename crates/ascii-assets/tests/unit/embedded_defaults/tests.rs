@@ -32,7 +32,8 @@ fn embedded_default_theme_covers_required_ascii_assets_and_images() {
         );
     }
     assert!(!embedded.iter().any(|(key, _)| key.contains("diagnostics")));
-    assert_eq!(embedded.len(), required.len() + 16);
+    assert!(embedded.contains(&("color_schemes", "color_schemes.toml")));
+    assert_eq!(embedded.len(), required.len() + 16 + 1);
     assert_eq!(
         EMBEDDED_DEFAULT_THEME_FILES
             .iter()

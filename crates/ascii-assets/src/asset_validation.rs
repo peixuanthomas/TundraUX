@@ -131,11 +131,11 @@ pub fn check_default_theme(root: &Path) -> DefaultThemeCheckReport {
         })
         .collect::<Vec<_>>();
 
-    for file in EMBEDDED_DEFAULT_THEME_FILES.iter().filter(|file| {
-        Path::new(file.relative_path)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-    }) {
+    let required = required_assets();
+    for file in EMBEDDED_DEFAULT_THEME_FILES
+        .iter()
+        .filter(|file| !required.iter().any(|asset| asset.key == file.key))
+    {
         let path = resolver.asset_path(crate::DEFAULT_THEME_ID, file.relative_path);
         let result = validate_default_theme_file(&resolver, file);
         checks.push(match result {
