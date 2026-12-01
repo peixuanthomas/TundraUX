@@ -30,6 +30,8 @@
 | `settings`, `timezone_map`, `clock/`, `system_status/` | Configuration controls, update and timezone screens, clock forms, and dashboard widgets |
 | `logs/`, `diagnostics/`, `notifications/`, `help`, `panic`, `screen_keyboard` | Log browsing, check and repair results, notifications, localized F1 shortcuts, fatal-error display, and virtual keyboard geometry |
 
+Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
+
 Screens with separate `model.rs`, `layout.rs`, and `render.rs` keep the data, rectangles, and drawing code together. Reuse the layout result wherever pointer targets, focus, or an embedded viewport need to match the display.
 
 The notification panel sits under the header. Its full status and single column of cards share a scrollable area. Dismiss, open-log, clear-all, and close buttons use the same rectangles for drawing, keyboard navigation, mouse input, and automation.

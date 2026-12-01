@@ -357,6 +357,13 @@ pub struct SettingsPickerViewModel {
     pub searchable: bool,
 }
 
+impl SettingsPickerViewModel {
+    pub fn viewport_start(&self, visible: usize) -> usize {
+        self.window_start
+            .min(self.options.len().saturating_sub(visible))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsColorEditorViewModel {
     pub editing: crate::components::TextEditState,
@@ -629,7 +636,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         picker_list = Some(list);
         let visible_rows = usize::from(list.height);
         let rows = picker_rows_area(list, picker.options.len());
-        let start = picker.window_start.min(picker.options.len());
+        let start = picker.viewport_start(visible_rows);
         let end = start.saturating_add(visible_rows).min(picker.options.len());
         picker_options.extend((start..end).map(|index| SettingsPickerOptionLayout {
             index,
@@ -1300,7 +1307,7 @@ fn render_picker(
     );
     let rows = picker_rows_area(list, picker.options.len());
     let visible = usize::from(list.height);
-    let start = picker.window_start.min(picker.options.len());
+    let start = picker.viewport_start(visible);
     let show_swatches = picker.kind == SettingsPickerKind::ColorScheme && rows.width >= 48;
     let label_width = usize::from(rows.width.saturating_sub(if show_swatches { 9 } else { 2 }));
     let items = picker

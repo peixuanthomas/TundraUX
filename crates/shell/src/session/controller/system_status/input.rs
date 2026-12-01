@@ -439,25 +439,27 @@ impl ShellSession {
 
         let command = match mouse.kind {
             ui::MouseEventKind::Moved => ShellCommand::Hover(hit_target),
-            ui::MouseEventKind::Scroll(ScrollDirection::Up)
-                if matches!(hit, Some(ui::SystemStatusHitTarget::PickerItem(_))) =>
+            ui::MouseEventKind::Scroll(
+                direction @ (ScrollDirection::Up | ScrollDirection::Down),
+            ) if matches!(
+                hit,
+                Some(
+                    ui::SystemStatusHitTarget::PickerItem(_)
+                        | ui::SystemStatusHitTarget::SizePickerItem(_)
+                )
+            ) =>
             {
-                ShellCommand::SystemStatusPickerPrevious
-            }
-            ui::MouseEventKind::Scroll(ScrollDirection::Down)
-                if matches!(hit, Some(ui::SystemStatusHitTarget::PickerItem(_))) =>
-            {
-                ShellCommand::SystemStatusPickerNext
-            }
-            ui::MouseEventKind::Scroll(ScrollDirection::Up)
-                if matches!(hit, Some(ui::SystemStatusHitTarget::SizePickerItem(_))) =>
-            {
-                ShellCommand::SystemStatusSizePickerPrevious
-            }
-            ui::MouseEventKind::Scroll(ScrollDirection::Down)
-                if matches!(hit, Some(ui::SystemStatusHitTarget::SizePickerItem(_))) =>
-            {
-                ShellCommand::SystemStatusSizePickerNext
+                let delta = if direction == ScrollDirection::Up {
+                    -3
+                } else {
+                    3
+                };
+                ShellCommand::SystemStatusPickerScrollTo(
+                    layout
+                        .picker_viewport_start
+                        .saturating_add_signed(delta)
+                        .min(layout.picker_max_start),
+                )
             }
             ui::MouseEventKind::Scroll(ScrollDirection::Up)
                 if !modal_open && diagnostics_active =>

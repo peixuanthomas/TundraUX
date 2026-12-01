@@ -607,6 +607,7 @@ impl ShellSession {
             .iter()
             .position(|kind| self.system_status_picker_kind_enabled(*kind))
             .expect("addable widget checked");
+        self.pages.system_status.system_status_picker_window_start = None;
         self.pages.system_status.system_status_add_picker = Some(SystemStatusAddPickerState {
             selected,
             anchor,
@@ -631,6 +632,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn edit_system_status_picker(&mut self, input: InputEvent) {
+        self.pages.system_status.system_status_picker_window_start = None;
         if let Some(picker) = self.pages.system_status.system_status_add_picker.as_mut() {
             picker
                 .editing
@@ -668,6 +670,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_system_status_add_picker(&mut self, delta: isize) {
+        self.pages.system_status.system_status_picker_window_start = None;
         let Some(current) = self
             .pages
             .system_status
@@ -878,6 +881,7 @@ impl ShellSession {
         self.pages.system_status.system_status_dashboard_focus =
             ui::SystemStatusDashboardFocus::Size;
         self.pages.system_status.system_status_add_picker = None;
+        self.pages.system_status.system_status_picker_window_start = None;
         self.pages.system_status.system_status_size_picker = Some(SystemStatusSizePickerState {
             selected,
             anchor,
@@ -915,6 +919,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_system_status_size_picker(&mut self, delta: isize) {
+        self.pages.system_status.system_status_picker_window_start = None;
         if let Some(picker) = self.pages.system_status.system_status_size_picker.as_mut() {
             let model = ui::SystemStatusSizePickerViewModel {
                 selected: picker.selected,

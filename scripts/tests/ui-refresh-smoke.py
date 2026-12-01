@@ -163,7 +163,20 @@ def run_case(binary, language, color, motion, sizes, samples):
             assert node(current, scheme_id)["enabled"] == (color == "truecolor")
             if color == "truecolor":
                 tap(current, scheme_id)
-                until(lambda frame: any("settings.picker." in item["id"] for item in frame["nodes"]))
+                current = until(lambda frame: any(item["id"].endswith("settings.picker.0") for item in frame["nodes"]))
+                first = next(item for item in current["nodes"] if item["id"].endswith("settings.picker.0"))
+                x, y = smoke.control_position(current, first["id"])
+                send(f"\x1b[<65;{x};{y}M".encode() * 8)
+                night = "黑夜" if language == "zh-CN" else "Night"
+                def night_row(frame):
+                    return next((item for item in frame["nodes"] if item["role"] == "listitem"
+                                 and item["name"].split("  ", 1)[0] == night), None)
+                current = until(night_row)
+                assert not any(item["selected"] for item in current["nodes"] if "settings.picker." in item["id"])
+                tap(current, night_row(current)["id"])
+                current = until(lambda frame: any(item["id"] == scheme_id and night in item["text"] for item in frame["nodes"]))
+                tap(current, scheme_id)
+                until(night_row)
                 send(b"matcha")
                 name = "抹茶拿铁" if language == "zh-CN" else "Matcha Latte"
                 until(lambda frame: any(name in line for line in frame["lines"]))

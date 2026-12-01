@@ -246,6 +246,7 @@ pub enum ShellCommand {
     SystemStatusPickerInput(InputEvent),
     SystemStatusPickerPrevious,
     SystemStatusPickerNext,
+    SystemStatusPickerScrollTo(usize),
     SystemStatusPickerSelect(usize),
     SystemStatusPickerActivate,
     SystemStatusPickerActivateAt(usize),

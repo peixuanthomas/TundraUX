@@ -385,57 +385,42 @@ impl ShellSession {
                 ScrollDirection::Down => 3,
                 ScrollDirection::Left | ScrollDirection::Right => return,
             };
-            if self.active_overlay_descriptor().is_none()
-                && let Some(graph) = self
-                    .current_settings_layout()
-                    .and_then(|layout| layout.update_content)
-                    .and_then(|content| content.graph)
-                && graph
-                    .rows
-                    .contains((input.position.column, input.position.row).into())
-            {
-                self.settings_update_state.git_offset = graph
-                    .offset
-                    .saturating_add_signed(delta)
-                    .min(graph.total.saturating_sub(graph.capacity));
-                self.refresh_hit_map();
+            let Some(layout) = self.current_settings_layout() else {
+                return;
+            };
+            let point = input.coordinates();
+            if let Some(list) = layout.picker_list {
+                if rect_contains(list, point) {
+                    self.handle_touch_pages_pointer(input);
+                }
                 return;
             }
-            if self.active_overlay_descriptor().is_none()
-                && self.current_settings_layout().is_some_and(|layout| {
-                    layout.applications.is_some_and(|applications| {
-                        applications
-                            .list
-                            .contains((input.position.column, input.position.row).into())
-                    })
-                })
-            {
-                self.select_settings_application_delta(if delta < 0 { -1 } else { 1 });
-                self.refresh_hit_map();
-                return;
+            if self.active_overlay_descriptor().is_none() {
+                if let Some(graph) = layout.update_content.and_then(|content| content.graph)
+                    && rect_contains(graph.rows, point)
+                {
+                    self.settings_update_state.git_offset = graph
+                        .offset
+                        .saturating_add_signed(delta)
+                        .min(graph.total.saturating_sub(graph.capacity));
+                    self.refresh_hit_map();
+                    return;
+                }
+                if layout
+                    .applications
+                    .is_some_and(|apps| rect_contains(apps.list, point))
+                {
+                    self.select_settings_application_delta(delta.signum());
+                    self.refresh_hit_map();
+                    return;
+                }
+                if rect_contains(layout.category, point) {
+                    self.select_settings_category_delta(delta.signum());
+                    self.refresh_hit_map();
+                    return;
+                }
             }
-            if self.active_overlay_descriptor().is_none()
-                && self.current_settings_layout().is_some_and(|layout| {
-                    layout
-                        .category
-                        .contains((input.position.column, input.position.row).into())
-                })
-            {
-                self.select_settings_category_delta(if delta < 0 { -1 } else { 1 });
-                self.refresh_hit_map();
-                return;
-            }
-            if self
-                .pages
-                .settings
-                .settings_state
-                .as_ref()
-                .is_some_and(|state| state.picker.is_some())
-            {
-                self.select_settings_picker_delta(delta);
-            } else {
-                self.scroll_settings(delta as i16);
-            }
+            self.scroll_settings(delta as i16);
             self.refresh_hit_map();
             return;
         }

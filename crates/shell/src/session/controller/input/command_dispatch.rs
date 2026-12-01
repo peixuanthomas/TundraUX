@@ -1620,6 +1620,10 @@ impl ShellSession {
                 self.move_system_status_add_picker(1);
                 ShellAction::Redraw
             }
+            ShellCommand::SystemStatusPickerScrollTo(start) => {
+                self.pages.system_status.system_status_picker_window_start = Some(start);
+                ShellAction::Redraw
+            }
             ShellCommand::SystemStatusPickerSelect(index) => {
                 self.select_system_status_picker_item(index);
                 ShellAction::Redraw

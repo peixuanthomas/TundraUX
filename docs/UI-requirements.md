@@ -145,7 +145,7 @@ Use one three-column form with direct input and Tab navigation. Each phase accep
 
 ## Screen keyboard, forms, and selection dialogs
 
-- Object and option selection dialogs always have a top search input, focused initially. Filter names, descriptions, and command keywords case-insensitively while keeping original IDs and disabled states. Up/Down selects results, Enter confirms, and Esc closes. Empty results cannot activate a previous selection. Keep specialized previews such as theme colors and the timezone map. Compact right-click and More action menus do not add search.
+- Object and option selection dialogs always have a top search input, focused initially. Filter names, descriptions, and command keywords case-insensitively while keeping original IDs and disabled states. Up/Down selects results, Enter confirms, and Esc closes. The mouse wheel scrolls the list while the current selection stays in place. Empty results cannot activate a previous selection. Keep specialized previews such as theme colors and the timezone map. Compact right-click and More action menus do not add search.
 - Place the screen-keyboard entry directly after the status area. The expanded keyboard clips the page above it. In an app window, the last key row fits inside the content area, above the window frame and the bottom window bar. The header follows the user's display settings. AA adjusts only the topmost dialog.
 - Keep forms and action buttons above the keyboard. If the terminal cannot fit them, ask the user to enlarge it instead of covering required fields.
 - Place Paste at the left end of the keyboard's bottom row and Hide at the right. Physical-key feedback and mouse-latched modifiers use separate state; clear both on focus loss or resize.

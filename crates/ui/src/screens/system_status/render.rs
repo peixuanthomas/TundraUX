@@ -198,10 +198,8 @@ fn render_overlays(
             })
             .collect();
         let selected = indices.iter().position(|index| *index == p.selected);
-        let start = selected.map_or(0, |selected| {
-            List::automatic_viewport_start(selected, usize::from(rows.height))
-        });
-        let mut list = List::new("system-status.size-list", items).with_viewport_start(start);
+        let mut list = List::new("system-status.size-list", items)
+            .with_viewport_start(l.picker_viewport_start);
         list.set_selected(selected);
         list.set_focused(true);
         list.render_borderless_with_context(rows, frame.buffer_mut(), context);

@@ -68,6 +68,7 @@ pub struct SystemStatusLayout {
     pub widgets: Vec<SystemStatusWidgetLayout>,
     pub picker_items: Vec<SystemStatusRowLayout>,
     pub picker_viewport_start: usize,
+    pub picker_max_start: usize,
     pub size_picker_items: Vec<SystemStatusRowLayout>,
     pub(super) picker_chrome: Option<DialogLayout>,
     pub(super) size_picker_chrome: Option<DialogLayout>,
@@ -374,6 +375,16 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         })
         .collect();
     let mut picker_viewport_start = 0;
+    let mut picker_max_start = 0;
+    let mut picker_start = |selected, total: usize, height| {
+        picker_max_start = total.saturating_sub(height);
+        picker_viewport_start = model
+            .dashboard
+            .picker_window_start
+            .unwrap_or_else(|| crate::components::List::automatic_viewport_start(selected, height))
+            .min(picker_max_start);
+        picker_viewport_start
+    };
     let mut picker_chrome = None;
     let picker_items = model
         .dashboard
@@ -393,13 +404,10 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 .iter()
                 .position(|index| *index == p.selected)
                 .unwrap_or(0);
-            picker_viewport_start = crate::components::List::automatic_viewport_start(
-                selected,
-                usize::from(rows.height),
-            );
+            let start = picker_start(selected, indices.len(), usize::from(rows.height));
             indices
                 .into_iter()
-                .skip(picker_viewport_start)
+                .skip(start)
                 .take(usize::from(rows.height))
                 .enumerate()
                 .map(|(row, index)| SystemStatusRowLayout {
@@ -426,10 +434,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 .iter()
                 .position(|index| *index == picker.selected)
                 .unwrap_or(0);
-            let start = crate::components::List::automatic_viewport_start(
-                selected,
-                usize::from(rows.height),
-            );
+            let start = picker_start(selected, indices.len(), usize::from(rows.height));
             indices
                 .into_iter()
                 .skip(start)
@@ -514,6 +519,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         widgets,
         picker_items,
         picker_viewport_start,
+        picker_max_start,
         size_picker_items,
         picker_chrome,
         size_picker_chrome,

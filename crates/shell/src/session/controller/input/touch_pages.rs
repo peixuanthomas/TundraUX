@@ -166,7 +166,7 @@ impl ShellSession {
                                 .then(|| Rect::new(list.right() - 1, list.y, 1, list.height)),
                             picker.options.len(),
                             usize::from(list.height),
-                            picker.window_start,
+                            picker.viewport_start(usize::from(list.height)),
                         );
                     } else if layout.overlay_apply.is_none() && layout.update_confirmation.is_none()
                     {
@@ -416,6 +416,7 @@ impl ShellSession {
                     _ => return,
                 };
                 let kind = match self.active_screen() {
+                    ShellScreen::Settings => TouchScroll::SettingsPicker,
                     ShellScreen::FirstRunSetup => TouchScroll::SetupPage,
                     _ => return,
                 };

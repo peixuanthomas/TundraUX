@@ -1150,10 +1150,6 @@ pub(in crate::session) fn color_picker_initial_index(color: storage::BorderColor
         .unwrap_or_else(|| ui::setup_standard_color_options().len())
 }
 
-pub(in crate::session) fn settings_picker_visible_rows(terminal_height: u16) -> usize {
-    usize::from(terminal_height.saturating_sub(10).clamp(4, 18))
-}
-
 pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
     match kind {
         ui::SettingsPickerKind::AutoAdmin => i18n::tr!("aa-policy"),

@@ -1682,7 +1682,7 @@ fn system_status_modal_focus_traps_and_restores_page_focus() {
 }
 
 #[test]
-fn system_status_picker_wheel_moves_selection_without_editing_or_scrolling_dashboard() {
+fn system_status_picker_wheel_scrolls_only_the_open_list() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 12),
@@ -1707,27 +1707,20 @@ fn system_status_picker_wheel_moves_selection_without_editing_or_scrolling_dashb
         .unwrap()
         .selected;
     let (_, layout) = state.system_status_layout().unwrap();
+    let first = layout.picker_viewport_start;
     let area = layout.picker_items[0].area;
     state.apply_input(InputEvent::mouse_scroll(
         ScrollDirection::Down,
         (area.x, area.y),
     ));
-    let next = state
-        .pages
-        .system_status
-        .system_status_add_picker
-        .as_ref()
-        .unwrap()
-        .selected;
-    assert_ne!(next, selected);
     let (model, layout) = state.system_status_layout().unwrap();
-    assert!(model.dashboard.picker.as_ref().unwrap().items[next].enabled);
-    let area = layout
-        .picker_items
-        .iter()
-        .find(|row| row.index == next)
-        .unwrap()
-        .area;
+    assert_eq!(model.dashboard.picker.as_ref().unwrap().selected, selected);
+    assert_eq!(
+        layout.picker_viewport_start,
+        (first + 3).min(layout.picker_max_start)
+    );
+    assert!(layout.picker_viewport_start > first);
+    let area = layout.picker_items[0].area;
     for kind in [
         ui::MouseEventKind::Moved,
         ui::MouseEventKind::Down(PointerButton::Right),
@@ -1744,7 +1737,7 @@ fn system_status_picker_wheel_moves_selection_without_editing_or_scrolling_dashb
                 .as_ref()
                 .unwrap()
                 .selected,
-            next
+            selected
         );
     }
     state.apply_input(InputEvent::mouse_scroll(
@@ -1793,7 +1786,7 @@ fn system_status_picker_wheel_moves_selection_without_editing_or_scrolling_dashb
             .as_ref()
             .unwrap()
             .selected,
-        (selected + 1) % 3
+        selected
     );
     state.apply_input(InputEvent::mouse_scroll(
         ScrollDirection::Up,

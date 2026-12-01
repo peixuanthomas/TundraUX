@@ -369,6 +369,7 @@ impl ShellSession {
                     editing: picker.editing.clone(),
                     selected: picker.selected,
                 }),
+            picker_window_start: self.pages.system_status.system_status_picker_window_start,
             picker_anchor: self
                 .pages
                 .system_status

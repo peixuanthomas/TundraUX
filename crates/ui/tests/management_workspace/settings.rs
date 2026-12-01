@@ -458,7 +458,7 @@ fn picker_options_take_hit_priority_and_respect_the_visible_window() {
         editing: Default::default(),
         kind: SettingsPickerKind::Timezone,
         title: "Choose timezone".to_string(),
-        query: "tok".to_string(),
+        query: String::new(),
         options: vec![
             SettingsPickerOptionViewModel::new("UTC", "Coordinated Universal Time"),
             SettingsPickerOptionViewModel::new("Tokyo", "Asia/Tokyo"),
@@ -476,8 +476,18 @@ fn picker_options_take_hit_priority_and_respect_the_visible_window() {
             .iter()
             .map(|option| option.index)
             .collect::<Vec<_>>(),
-        vec![1, 2]
+        vec![0, 1, 2]
     );
+
+    let picker = model.picker.as_mut().unwrap();
+    for index in 3..30 {
+        picker.options.push(SettingsPickerOptionViewModel::new(
+            format!("Zone {index}"),
+            "",
+        ));
+    }
+    let layout = settings_layout(Rect::new(0, 0, 120, 32), &model);
+    assert_eq!(layout.picker_options[0].index, 1);
     let option = layout.picker_options[0];
     assert_eq!(
         settings_hit_test(&layout, (option.area.x, option.area.y)),

@@ -1357,6 +1357,66 @@ fn editor_settings_save_normalized_explorer_open_suffixes() {
 }
 
 #[test]
+fn picker_wheel_scrolls_visible_rows_without_changing_the_choice() {
+    let fixture = FixtureRoot::new("picker-wheel");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_field(&mut state, &platform, SettingsField::ColorScheme);
+    press(&mut state, &platform, "Enter");
+    let main = match ui::compute_shell_layout(Rect::new(0, 0, 120, 40)) {
+        ui::ShellLayout::Full { main, .. } | ui::ShellLayout::Compact(main) => main,
+    };
+    let layout =
+        |state: &ShellSession| ui::settings_layout(main, &state.to_settings_view_model().unwrap());
+    let picker = |state: &ShellSession| state.to_settings_view_model().unwrap().picker.unwrap();
+    let list = layout(&state).picker_list.unwrap();
+    let point = (list.x, list.y);
+    let wheel = |state: &mut ShellSession, direction, point| {
+        state.apply_input_with_platform(InputEvent::mouse_scroll(direction, point), &platform);
+    };
+    let original = picker(&state).selected_index;
+    let max_start = picker(&state).options.len() - usize::from(list.height);
+    assert!(max_start > 0);
+    wheel(
+        &mut state,
+        shell::ScrollDirection::Down,
+        (list.x, list.y - 1),
+    );
+    assert_eq!(picker(&state).window_start, 0);
+    for _ in 0..max_start {
+        wheel(&mut state, shell::ScrollDirection::Down, point);
+    }
+    assert_eq!(picker(&state).selected_index, original);
+    assert_eq!(layout(&state).picker_options[0].index, max_start);
+    wheel(&mut state, shell::ScrollDirection::Up, point);
+    assert!(picker(&state).window_start < max_start);
+    assert_eq!(picker(&state).selected_index, original);
+    press(&mut state, &platform, "Down");
+    assert_eq!(picker(&state).selected_index, original + 1);
+    for _ in 0..max_start {
+        wheel(&mut state, shell::ScrollDirection::Down, point);
+    }
+    let last = layout(&state).picker_options.last().unwrap().area;
+    let point = (last.x, last.y);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(ui::MouseButton::Left, point),
+        &platform,
+    );
+    state.apply_input_with_platform(
+        InputEvent::mouse_up(ui::MouseButton::Left, point),
+        &platform,
+    );
+    let appearance = manager
+        .load_profile("NormalUser")
+        .unwrap()
+        .unwrap()
+        .appearance;
+    assert_eq!(appearance.color_scheme.as_deref(), Some("night"));
+}
+
+#[test]
 fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
     let fixture = FixtureRoot::new("legacy-color-scheme");
     let platform = mock_platform(fixture.path());

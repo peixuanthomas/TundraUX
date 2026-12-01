@@ -242,7 +242,10 @@ impl ShellSession {
             .map(|picker| settings_picker_options(picker, &self.language_options()))
             .map(|options| options.len())
             .unwrap_or(0);
-        let visible = settings_picker_visible_rows(self.terminal_size.1);
+        let visible = self
+            .current_settings_layout()
+            .and_then(|layout| layout.picker_list)
+            .map_or(1, |list| usize::from(list.height).max(1));
         if let Some(state) = self.pages.settings.settings_state.as_mut()
             && let Some(picker) = state.picker.as_mut()
             && count > 0

@@ -327,6 +327,14 @@ fn add_picker_viewport_hit_rows_match_absolute_rendered_items() {
         Some(SystemStatusHitTarget::PickerItem(9))
     );
     assert!(render(100, 12, &m).contains(&m.dashboard.picker.as_ref().unwrap().items[9].label));
+    m.dashboard.picker_window_start = Some(0);
+    let layout = system_status_layout(main, &m);
+    let first = layout.picker_items[0].area;
+    assert_eq!(
+        system_status_hit_test(&layout, (first.x, first.y)),
+        Some(SystemStatusHitTarget::PickerItem(0))
+    );
+    assert!(render(100, 12, &m).contains(&m.dashboard.picker.as_ref().unwrap().items[0].label));
 }
 fn widget(
     kind: SystemStatusWidgetKind,
