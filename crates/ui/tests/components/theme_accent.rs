@@ -72,7 +72,9 @@ fn reported_palette_drives_accents_pressed_color_and_default_colors() {
             ..RenderCapabilities::ansi()
         },
     );
-    assert_eq!(ansi.theme.accent, Color::Red);
+    assert_eq!(ansi.theme.accent, Color::Green);
+    assert_eq!(ansi.theme.canvas, Color::Black);
+    assert_eq!(ansi.theme.text, Color::White);
 }
 
 #[test]
@@ -81,6 +83,11 @@ fn named_accents_survive_terminal_capability_and_legacy_theme_resolution() {
         for (accent, focus) in ANSI_ACCENTS {
             let theme = TundraTheme::default().with_accent_color(accent);
             let context = RenderContext::from_theme(&theme, MotionFrame::default(), capabilities);
+            let (accent, focus) = if capabilities == RenderCapabilities::ansi() {
+                (Color::Green, Color::LightGreen)
+            } else {
+                (accent, focus)
+            };
             assert_eq!(context.theme.accent, accent, "{capabilities:?}");
             assert_eq!(context.theme.focus, focus, "accent={accent:?}");
             let legacy = context.compatibility_theme();
@@ -96,21 +103,32 @@ fn named_accents_survive_terminal_capability_and_legacy_theme_resolution() {
 
 #[test]
 fn compatibility_tokens_retain_resolved_surfaces_and_semantic_colors() {
-    let theme = TundraTheme::default()
-        .with_accent_color(Color::Magenta)
-        .with_border_color(Color::Blue);
+    let theme = TundraTheme {
+        background: Color::Yellow,
+        accent_color: Color::Magenta,
+        border_color: Color::Blue,
+        border_shape: ui::BorderShape::Square,
+        ..Default::default()
+    };
     for capabilities in [RenderCapabilities::ansi(), RenderCapabilities::default()] {
         let context = RenderContext::from_theme(&theme, MotionFrame::default(), capabilities);
         let tokens = context.compatibility_theme().tokens();
         assert_eq!(tokens, context.theme);
-        assert_eq!(tokens.accent, Color::Magenta);
-        assert_eq!(tokens.border, Color::Blue);
+        assert_eq!(tokens.border_shape, ui::BorderShape::Square);
         if capabilities == RenderCapabilities::ansi() {
-            assert_eq!(tokens.surface, Color::DarkGray);
+            assert_eq!(tokens.canvas, Color::Black);
+            assert_eq!(tokens.surface, Color::Black);
             assert_eq!(tokens.raised, Color::Black);
+            assert_eq!(tokens.control_background(), Color::Black);
+            assert_eq!(tokens.text, Color::White);
+            assert_eq!(tokens.border, Color::White);
+            assert_eq!(tokens.accent, Color::Green);
             assert_eq!(tokens.success, Color::Green);
             assert_eq!(tokens.danger, Color::LightRed);
         } else {
+            assert_eq!(tokens.accent, Color::Magenta);
+            assert_eq!(tokens.border, Color::Blue);
+            assert_eq!(tokens.canvas, Color::Yellow);
             assert_eq!(tokens.surface, Color::Rgb(0x0D, 0x1B, 0x22));
             assert_eq!(tokens.raised, Color::Rgb(0x13, 0x26, 0x2F));
             assert_eq!(tokens.success, Color::Rgb(121, 214, 155));
@@ -177,6 +195,10 @@ fn shared_button_frames_keep_terminal_colors_in_every_interaction_state() {
                         let actual = buffer[(1, 1)].bg;
                         let normal = context.theme.surface;
                         match state {
+                            "hovered" if capabilities == RenderCapabilities::ansi() => {
+                                assert_eq!(actual, Color::Black);
+                                assert_eq!(buffer[(1, 1)].fg, Color::Green);
+                            }
                             "normal" | "focused" => assert_eq!(actual, normal),
                             "current" => {
                                 assert_eq!(actual, context.theme.selected_row_background())
@@ -235,6 +257,12 @@ fn ansi_components_keep_titles_neutral_and_show_focus_for_every_user_accent() {
         let mut button = Button::new("save", "Save");
         button.state.selected = true;
         button.render_surface(area, &mut buffer, &context.compatibility_theme());
-        assert_eq!(buffer[(0, 1)].fg, accent);
+        assert_eq!(buffer[(0, 1)].fg, Color::White);
+        assert_eq!(
+            button
+                .surface_style(area, &context.compatibility_theme())
+                .fg,
+            Some(Color::Green)
+        );
     }
 }

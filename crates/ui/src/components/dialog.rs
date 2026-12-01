@@ -2,7 +2,7 @@ use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{HorizontalAlignment, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Clear, Paragraph, Widget, Wrap};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget, Wrap};
 
 use crate::{RenderContext, TundraTheme};
 
@@ -113,6 +113,24 @@ impl DialogLayout {
                 .bg(context.theme.surface),
         );
         buffer.set_style(self.band, Style::default().bg(context.theme.raised));
+        if context.capabilities.color == crate::ColorCapability::Ansi && self.header.x > self.area.x
+        {
+            // Compact dialogs use the first and last rows for controls.
+            let borders = if self.header.y > self.area.y {
+                Borders::ALL
+            } else {
+                Borders::LEFT | Borders::RIGHT
+            };
+            Block::default()
+                .borders(borders)
+                .border_type(context.theme.border_shape.border_type())
+                .border_style(
+                    Style::default()
+                        .fg(context.theme.border)
+                        .bg(context.theme.canvas),
+                )
+                .render(self.area, buffer);
+        }
         Paragraph::new(title)
             .style(Style::default().add_modifier(Modifier::BOLD))
             .render(self.header, buffer);
@@ -265,6 +283,7 @@ impl Dialog {
         let selected_action = clamp_index(0, actions.len());
         let mut dialog = Self {
             close_button: Button::new(format!("{}.close", id.as_str()), Key::Escape.label())
+                .with_emphasis(super::ButtonEmphasis::Close)
                 .with_bracketed_label(false)
                 .with_centered_label(true),
             id,

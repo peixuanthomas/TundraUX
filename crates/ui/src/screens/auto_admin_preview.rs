@@ -105,7 +105,10 @@ pub fn render_auto_admin_preview(
     context: &RenderContext,
 ) {
     let (layout, warning) = auto_admin_preview_layout(bounds, model, style);
-    render_auto_admin_frame(frame, bounds, &layout, warning, style, None);
+    let main = match crate::compute_shell_layout(bounds) {
+        crate::ShellLayout::Full { main, .. } | crate::ShellLayout::Compact(main) => main,
+    };
+    render_auto_admin_frame_in_area(frame, main, &layout, warning, style, None, context);
     super::auto_admin::render_auto_admin_contents(
         frame,
         &layout,
@@ -115,20 +118,6 @@ pub fn render_auto_admin_preview(
     );
 }
 
-pub(super) fn render_auto_admin_frame(
-    frame: &mut Frame<'_>,
-    bounds: Rect,
-    layout: &AutoAdminLayout,
-    warning: Rect,
-    style: AutoAdminPreviewStyle,
-    title_override: Option<&str>,
-) {
-    let main = match crate::compute_shell_layout(bounds) {
-        crate::ShellLayout::Full { main, .. } | crate::ShellLayout::Compact(main) => main,
-    };
-    render_auto_admin_frame_in_area(frame, main, layout, warning, style, title_override);
-}
-
 pub(super) fn render_auto_admin_frame_in_area(
     frame: &mut Frame<'_>,
     main: Rect,
@@ -136,6 +125,7 @@ pub(super) fn render_auto_admin_frame_in_area(
     warning: Rect,
     style: AutoAdminPreviewStyle,
     title_override: Option<&str>,
+    context: &RenderContext,
 ) {
     // Keep the page recognizable while making it clearly inactive. Explicit
     // foreground/background values also work when a terminal ignores DIM.
@@ -181,12 +171,28 @@ pub(super) fn render_auto_admin_frame_in_area(
             " AA / AutoAdmin / 03 ",
         ),
     };
+    let classic = context.capabilities.color == crate::ColorCapability::Ansi;
+    let (border_color, background, warning_color, divider) = if classic {
+        let warning = if style == AutoAdminPreviewStyle::Danger {
+            context.theme.danger
+        } else {
+            context.theme.warning
+        };
+        (
+            context.theme.border,
+            context.theme.canvas,
+            warning,
+            context.theme.border,
+        )
+    } else {
+        (accent, background, accent, Color::Yellow)
+    };
     frame.render_widget(Clear, layout.dialog);
     frame.render_widget(
         Block::bordered()
             .border_type(border)
             .title(title_override.unwrap_or(title))
-            .border_style(Style::default().fg(accent))
+            .border_style(Style::default().fg(border_color))
             .style(Style::default().fg(Color::White).bg(background)),
         layout.dialog,
     );
@@ -208,10 +214,12 @@ pub(super) fn render_auto_admin_frame_in_area(
             i18n::tr!("aa-preview-review")
         ),
     };
-    let mut banner = Paragraph::new(text)
-        .wrap(Wrap { trim: false })
-        .style(Style::default().fg(accent).add_modifier(Modifier::BOLD));
-    if style == AutoAdminPreviewStyle::Danger {
+    let mut banner = Paragraph::new(text).wrap(Wrap { trim: false }).style(
+        Style::default()
+            .fg(warning_color)
+            .add_modifier(Modifier::BOLD),
+    );
+    if style == AutoAdminPreviewStyle::Danger && !classic {
         banner = banner.style(
             Style::default()
                 .fg(Color::White)
@@ -222,7 +230,7 @@ pub(super) fn render_auto_admin_frame_in_area(
         banner = banner.block(
             Block::default()
                 .borders(Borders::LEFT)
-                .border_style(Style::default().fg(Color::Yellow)),
+                .border_style(Style::default().fg(divider)),
         );
         if layout.dialog.width >= 70 && !warning.is_empty() {
             let badge = Rect::new(
@@ -235,8 +243,8 @@ pub(super) fn render_auto_admin_frame_in_area(
                 "\n    /\\    /\\\n   /  \\  /  \\\n   |--|  |--|\n   |  |  |  |\n\n   AutoAdmin\n\n   {}",
                 i18n::tr!("aa-preview-gate")
             )).wrap(Wrap { trim: false })
-                .block(Block::default().borders(Borders::RIGHT).border_style(Style::default().fg(accent)))
-                .style(Style::default().fg(accent).add_modifier(Modifier::BOLD)), badge);
+                .block(Block::default().borders(Borders::RIGHT).border_style(Style::default().fg(border_color)))
+                .style(Style::default().fg(border_color).add_modifier(Modifier::BOLD)), badge);
         }
     }
     frame.render_widget(banner, warning);

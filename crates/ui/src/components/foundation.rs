@@ -155,12 +155,19 @@ pub(crate) fn row_style(
         background = tokens.interaction_background(background, state.active);
     }
     let mut style = Style::default().fg(tokens.text).bg(background);
-    if state.focused && theme.keyboard_focus_visible() {
+    let focused = state.focused && theme.keyboard_focus_visible();
+    if focused {
         style = style
             .fg(tokens.accent)
             .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
     }
     if theme.color_capability == crate::ColorCapability::Ansi {
+        if state.selected || state.hovered || focused {
+            style = style.fg(tokens.focus);
+        }
+        if state.selected {
+            style = style.add_modifier(Modifier::BOLD);
+        }
         style = style.fg(crate::theme::readable_foreground(
             style.fg.unwrap(),
             background,
@@ -176,8 +183,7 @@ pub(crate) fn row_marker(state: ComponentState, theme: &TundraTheme) -> Span<'st
         return Span::styled(" ", style);
     }
     if state.selected {
-        let accent =
-            crate::theme::readable_foreground(tokens.accent, tokens.selected_row_background());
+        let accent = theme.readable_foreground_on(tokens.accent, tokens.selected_row_background());
         Span::styled("▌", style.fg(accent))
     } else if state.focused && theme.keyboard_focus_visible() {
         Span::styled("▌", style.fg(tokens.focus))

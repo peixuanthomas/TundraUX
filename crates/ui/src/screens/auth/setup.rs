@@ -506,7 +506,9 @@ fn render_setup_color_palette(
         button.set_focused(focused && selected);
         button.set_disabled(disabled);
         let mut option_theme = theme.clone();
-        option_theme.foreground = option.color;
+        if context.capabilities.color == crate::ColorCapability::TrueColor {
+            option_theme.foreground = option.color;
+        }
         button.render_borderless_frame(frame, button_area, &option_theme);
     }
 }

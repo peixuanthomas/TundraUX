@@ -87,6 +87,7 @@ pub fn render_time_sync_failure_dialog_contextual(
         layout.body,
     );
     Button::new("shell.time-sync.close", close)
+        .with_emphasis(crate::components::ButtonEmphasis::Close)
         .with_bracketed_label(false)
         .with_background(context.theme.surface)
         .render_borderless_frame(frame, layout.close, &DialogLayout::close_theme(context));

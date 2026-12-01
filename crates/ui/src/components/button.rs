@@ -92,6 +92,7 @@ pub enum ButtonEmphasis {
     #[default]
     Normal,
     Primary,
+    Close,
     Danger,
 }
 
@@ -536,6 +537,9 @@ impl Button {
         if state.disabled {
             return theme.disabled_style();
         }
+        if theme.color_capability == crate::ColorCapability::Ansi {
+            return theme.border_style();
+        }
         if self.emphasis == ButtonEmphasis::Danger {
             let style = self.style_for_state(state, theme, false);
             return theme.border_style().fg(style.fg.unwrap());
@@ -565,8 +569,61 @@ impl Button {
             return self.background.map_or(style, |color| style.bg(color));
         }
 
-        let tokens = theme.tokens();
         let focused = state.focused || (state.selected && !self.current);
+        let mut style = if theme.color_capability == crate::ColorCapability::Ansi {
+            self.classic_style(state, focused, &theme.tokens())
+        } else {
+            self.full_color_style(state, focused, surface, theme)
+        };
+        if self.current || state.active || focused || self.emphasis == ButtonEmphasis::Primary {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        if focused {
+            style = style.add_modifier(Modifier::UNDERLINED);
+        }
+        style
+    }
+
+    fn classic_style(
+        &self,
+        state: ComponentState,
+        focused: bool,
+        tokens: &crate::ThemeTokens,
+    ) -> Style {
+        let danger = matches!(
+            self.emphasis,
+            ButtonEmphasis::Close | ButtonEmphasis::Danger
+        );
+        if state.active {
+            return tokens.filled_style(if danger { tokens.danger } else { tokens.accent });
+        }
+        if danger && state.hovered {
+            return tokens.filled_style(Color::Red);
+        }
+        let foreground = if danger {
+            tokens.danger
+        } else if state.hovered && (self.current || self.emphasis == ButtonEmphasis::Primary) {
+            tokens.focus
+        } else if self.current
+            || focused
+            || state.hovered
+            || self.emphasis == ButtonEmphasis::Primary
+        {
+            tokens.accent
+        } else {
+            tokens.text
+        };
+        Style::default().fg(foreground).bg(tokens.canvas)
+    }
+
+    fn full_color_style(
+        &self,
+        state: ComponentState,
+        focused: bool,
+        surface: bool,
+        theme: &TundraTheme,
+    ) -> Style {
+        let tokens = theme.tokens();
         let base = if self.current {
             tokens.selected_row_background()
         } else {
@@ -596,7 +653,7 @@ impl Button {
                 } else {
                     accent
                 };
-                tokens.filled_style(fill).add_modifier(Modifier::BOLD)
+                tokens.filled_style(fill)
             }
             ButtonEmphasis::Danger => {
                 let brightness = if state.active {
@@ -606,36 +663,25 @@ impl Button {
                 } else {
                     0
                 };
-                if theme.color_capability == crate::ColorCapability::Ansi && brightness > 0 {
-                    let fill = if state.active {
-                        tokens.danger
-                    } else {
-                        Color::Red
-                    };
-                    tokens.filled_style(fill)
+                let red = if brightness > 0 {
+                    crate::theme::lighten(tokens.danger, brightness)
                 } else {
-                    let red = if brightness > 0 {
-                        crate::theme::lighten(tokens.danger, brightness)
-                    } else {
-                        tokens.danger
-                    };
-                    let neutral = if focused {
-                        self.focus_fill.unwrap_or(base)
-                    } else {
-                        base
-                    };
-                    let neutral = if crate::theme::readable_foreground(red, neutral) == red {
-                        neutral
-                    } else {
-                        tokens.filled_style(red).fg.unwrap()
-                    };
-                    Style::default().bg(neutral).fg(red)
-                }
+                    tokens.danger
+                };
+                let neutral = if focused {
+                    self.focus_fill.unwrap_or(base)
+                } else {
+                    base
+                };
+                let neutral = if crate::theme::readable_foreground(red, neutral) == red {
+                    neutral
+                } else {
+                    tokens.filled_style(red).fg.unwrap()
+                };
+                Style::default().bg(neutral).fg(red)
             }
-            ButtonEmphasis::Normal if self.pressed_fill && state.active => {
-                tokens.filled_style(pressed)
-            }
-            ButtonEmphasis::Normal => Style::default().bg(background).fg(if state.active {
+            _ if self.pressed_fill && state.active => tokens.filled_style(pressed),
+            _ => Style::default().bg(background).fg(if state.active {
                 pressed
             } else if state.hovered || focused {
                 accent
@@ -643,12 +689,6 @@ impl Button {
                 tokens.text
             }),
         };
-        if self.current || state.active || focused {
-            style = style.add_modifier(Modifier::BOLD);
-        }
-        if focused {
-            style = style.add_modifier(Modifier::UNDERLINED);
-        }
         if (state.active || state.hovered)
             && !self.pressed_fill
             && self.emphasis != ButtonEmphasis::Danger

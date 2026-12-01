@@ -114,6 +114,9 @@ pub(crate) fn render_notification_overlay_context(
         .with_label_alignment(HorizontalAlignment::Center)
         .with_background(theme.background)
         .with_focus_fill(Some(context.theme.accent_soft));
+        if context.capabilities.color == crate::ColorCapability::Ansi && action.danger {
+            button.emphasis = crate::components::ButtonEmphasis::Danger;
+        }
         button.state.selected = action.selected;
         button.render_borderless_frame(frame, action_layout.area, theme);
     }

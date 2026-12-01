@@ -607,6 +607,7 @@ fn window_buttons(window: &WorkspaceWindowViewModel) -> Vec<PanelButton> {
         )
         .emphasis(ButtonEmphasis::Danger),
         PanelButton::new(WorkspaceAction::Close(id), i18n::tr!("ui-workspace-close"))
+            .emphasis(ButtonEmphasis::Close)
             .enabled(!window.closing),
         PanelButton::new(
             WorkspaceAction::Maximize(id),

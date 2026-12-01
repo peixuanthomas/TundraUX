@@ -180,7 +180,8 @@ impl ShellSession {
             .map_or(self.default_icon_display_mode, |appearance| {
                 appearance.icon_display_mode
             });
-        self.terminal_capabilities.image_protocol
+        self.render_capabilities().color == ui::ColorCapability::TrueColor
+            && self.terminal_capabilities.image_protocol
             && self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID
             && mode == storage::IconDisplayMode::Image
     }

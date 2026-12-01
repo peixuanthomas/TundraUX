@@ -168,6 +168,7 @@ impl Surface {
                     Style::default()
                         .fg(
                             if self.focused
+                                && context.capabilities.color == crate::ColorCapability::TrueColor
                                 && context
                                     .buttons
                                     .as_ref()

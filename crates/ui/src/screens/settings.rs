@@ -1192,6 +1192,7 @@ fn render_update_confirmation(
     let chrome = update_confirmation_chrome(dialog);
     chrome.render_frame(frame, &confirmation.title, context);
     Button::new("settings.update.close", "×")
+        .with_emphasis(ButtonEmphasis::Close)
         .with_bracketed_label(false)
         .with_centered_label(true)
         .with_capture_name(i18n::tr!("ui-settings-touch-cancel"))

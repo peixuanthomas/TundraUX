@@ -1234,7 +1234,15 @@ fn render_launcher_confirmation(
         "launcher.confirmation.confirm",
         format!("Y {}", dialog.confirm_label),
     )
-    .with_emphasis(crate::components::ButtonEmphasis::Primary);
+    .with_emphasis(
+        if dialog.kind == LauncherConfirmationKind::Remove
+            && theme.color_capability == crate::ColorCapability::Ansi
+        {
+            crate::components::ButtonEmphasis::Danger
+        } else {
+            crate::components::ButtonEmphasis::Primary
+        },
+    );
     confirm.state.selected = dialog.confirm_selected;
     confirm.render_inline_frame(frame, layout.confirm, theme);
 

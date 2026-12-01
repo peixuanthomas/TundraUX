@@ -142,6 +142,7 @@ impl CommandPalette {
         results.set_focused(false);
         Self {
             close_button: Button::new(format!("{}.close", id.as_str()), Key::Escape.label())
+                .with_emphasis(super::ButtonEmphasis::Close)
                 .with_bracketed_label(false),
             id,
             commands,

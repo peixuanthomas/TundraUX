@@ -554,7 +554,19 @@ fn ordinary_buttons_keep_a_visible_surface_and_stable_hit_area_across_input_stat
                 .unwrap();
             let edge = &buffer[(area.right() - 1, area.y)];
             backgrounds.push(edge.bg);
-            if !hovered {
+            if capabilities == RenderCapabilities::ansi() {
+                if !pressed {
+                    assert_eq!(edge.bg, Color::Black);
+                    assert_eq!(
+                        label.fg,
+                        if hovered || focused {
+                            Color::Green
+                        } else {
+                            Color::White
+                        }
+                    );
+                }
+            } else if !hovered {
                 assert_ne!(edge.bg, buffer[(0, 0)].bg);
             }
             assert_eq!(label.bg, edge.bg);
@@ -566,7 +578,11 @@ fn ordinary_buttons_keep_a_visible_surface_and_stable_hit_area_across_input_stat
             backgrounds.try_into().unwrap();
         assert_eq!(normal, focused);
         assert_eq!(normal, released);
-        assert_ne!(normal, hovered);
+        if capabilities == RenderCapabilities::ansi() {
+            assert_eq!(normal, hovered);
+        } else {
+            assert_ne!(normal, hovered);
+        }
         assert_ne!(normal, pressed);
         assert_ne!(hovered, pressed);
     }

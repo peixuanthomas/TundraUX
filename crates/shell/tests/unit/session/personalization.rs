@@ -171,7 +171,14 @@ fn color_mode_switches_live_and_an_ansi_terminal_preserves_the_preference() {
     use storage::ColorMode;
     use ui::ColorCapability::{Ansi, TrueColor};
     let (_guard, manager, session) = fixture(false);
-    let mut state = linux_state(&manager, false);
+    manager
+        .update_profile(&session.username, |profile| {
+            profile.appearance.icon_display_mode = storage::IconDisplayMode::Image;
+            profile.appearance.accent_color = storage::BorderColor::Magenta;
+            profile.appearance.border_color = storage::BorderColor::Blue;
+        })
+        .unwrap();
+    let mut state = linux_state(&manager, true);
     state.attach_system_session(session.clone());
     state.open_settings();
     let item = |state: &ShellSession| {
@@ -199,21 +206,23 @@ fn color_mode_switches_live_and_an_ansi_terminal_preserves_the_preference() {
     ] {
         state.apply_input(InputEvent::from_key_label(key));
         assert_eq!(state.render_capabilities().color, color);
+        assert_eq!(state.graphical_icons_enabled(), expected == ColorMode::Full);
         assert!(item(&state).enabled);
-        assert_eq!(
-            manager
-                .load_profile(&session.username)
-                .unwrap()
-                .unwrap()
-                .appearance
-                .color_mode,
-            expected
-        );
+        let saved = manager
+            .load_profile(&session.username)
+            .unwrap()
+            .unwrap()
+            .appearance;
+        assert_eq!(saved.color_mode, expected);
+        assert_eq!(saved.accent_color, storage::BorderColor::Magenta);
+        assert_eq!(saved.border_color, storage::BorderColor::Blue);
+        assert_eq!(saved.icon_display_mode, storage::IconDisplayMode::Image);
         state.warn_if_full_color_unavailable();
         assert!(state.to_notification_view_model().is_none());
     }
     state.terminal_capabilities.color = Ansi;
     assert_eq!(state.render_capabilities().color, Ansi);
+    assert!(!state.graphical_icons_enabled());
     let disabled = item(&state);
     assert!(!disabled.enabled);
     assert_eq!(disabled.value, i18n::tr!("settings-color-classic"));

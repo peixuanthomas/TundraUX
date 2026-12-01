@@ -345,7 +345,7 @@ impl List {
                 if !state.disabled && item.tone != ComponentTone::Default {
                     let foreground = item.tone.color(&tokens);
                     let foreground = if theme.color_capability == crate::ColorCapability::Ansi {
-                        crate::theme::readable_foreground(foreground, style.bg.unwrap())
+                        theme.readable_foreground_on(foreground, style.bg.unwrap())
                     } else {
                         foreground
                     };
@@ -382,7 +382,7 @@ impl List {
             let background = row_style(state, theme, background).bg.unwrap();
             Span::styled(
                 marker,
-                Style::default().fg(crate::theme::readable_foreground(tokens.accent, background)),
+                Style::default().fg(theme.readable_foreground_on(tokens.accent, background)),
             )
         };
         let widget = RatatuiList::new(items)

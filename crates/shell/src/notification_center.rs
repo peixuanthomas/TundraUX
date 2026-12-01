@@ -9,6 +9,7 @@ pub struct ShellNotificationAction {
     pub label: LocalizedText,
     pub shortcut: Option<InputKey>,
     pub cancel: bool,
+    destructive: bool,
     pub follow_up: Option<ShellCommand>,
 }
 
@@ -19,6 +20,7 @@ impl ShellNotificationAction {
             label: label.into(),
             shortcut: None,
             cancel: false,
+            destructive: false,
             follow_up: None,
         }
     }
@@ -34,6 +36,25 @@ impl ShellNotificationAction {
     }
 
     pub fn with_follow_up(mut self, command: ShellCommand) -> Self {
+        use ShellCommand::*;
+        self.destructive = matches!(
+            command,
+            ExplorerConfirmDelete
+                | ExplorerConfirmDumpTrash
+                | ClockDeleteEntry(_)
+                | DeleteLauncherWindow(_)
+                | SettingsResetConfirmed(_)
+                | EditorDiscardAndClose
+                | PageCloseCancelTasks(_)
+                | ManagementDiscardForm(..)
+                | PowerOff
+                | Reboot
+                | ConfirmWindowClose
+                | ConfirmCommandLineClose(_)
+                | ConfirmExit
+                | RequestExit
+                | Restart
+        );
         self.follow_up = Some(command);
         self
     }
@@ -243,13 +264,11 @@ impl NotificationBindings {
                         &action.id,
                         action.label.render_current(),
                     );
-                    if let Some(shortcut) = binding
-                        .and_then(|binding| {
-                            binding.actions.iter().find(|bound| bound.id == action.id)
-                        })
-                        .and_then(ShellNotificationAction::shortcut_label)
-                    {
-                        view = view.with_shortcut(shortcut);
+                    if let Some(bound) = binding.and_then(|binding| {
+                        binding.actions.iter().find(|bound| bound.id == action.id)
+                    }) {
+                        view.shortcut = bound.shortcut_label();
+                        view.danger |= bound.destructive;
                     }
                     view.selected(action.selected).cancel(action.cancel)
                 })

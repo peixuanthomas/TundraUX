@@ -439,6 +439,8 @@ pub(super) fn render_auto_admin_contents(
         let mut button = Button::new(id, label);
         if id == "aa.kill" {
             button = button.with_emphasis(ButtonEmphasis::Danger);
+        } else if id == "aa.close" {
+            button = button.with_emphasis(ButtonEmphasis::Close);
         }
         button.set_disabled(!match id {
             "aa.kill" => model.can_kill,

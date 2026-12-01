@@ -123,7 +123,8 @@ pub fn render_workspace_pane_frame(
     } else {
         context.theme.surface
     };
-    let border = if focused {
+    let classic = context.capabilities.color == crate::ColorCapability::Ansi;
+    let border = if focused && !classic {
         context.theme.accent
     } else {
         context.theme.border
@@ -146,7 +147,11 @@ pub fn render_workspace_pane_frame(
             &["click"],
         );
         let text = fit_cell(&format!(" {title}"), usize::from(area.width));
-        let foreground = crate::theme::readable_foreground(context.theme.text, background);
+        let foreground = if focused && classic {
+            context.theme.accent
+        } else {
+            crate::theme::readable_foreground(context.theme.text, background)
+        };
         frame.render_widget(
             Paragraph::new(text).style(
                 Style::default()

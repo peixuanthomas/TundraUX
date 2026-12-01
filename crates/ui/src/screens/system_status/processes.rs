@@ -15,9 +15,15 @@ pub(super) fn render_processes(
     context: &RenderContext,
 ) {
     let summary = layout.detail_summary_area;
+    let classic = context.capabilities.color == crate::ColorCapability::Ansi;
+    let memory_color = if classic {
+        context.theme.text
+    } else {
+        Color::Magenta
+    };
     for (row, kind, color) in [
         (0, SystemStatusWidgetKind::Cpu, Color::Green),
-        (1, SystemStatusWidgetKind::Memory, Color::Magenta),
+        (1, SystemStatusWidgetKind::Memory, memory_color),
     ] {
         if row >= summary.height {
             continue;
@@ -48,7 +54,11 @@ pub(super) fn render_processes(
                 context.theme.warning,
             ),
             _ => (
-                i18n::tr!("ui-system-status-process-colors"),
+                i18n::tr!(if classic {
+                    "ui-system-status-process-sort-help"
+                } else {
+                    "ui-system-status-process-colors"
+                }),
                 context.theme.muted,
             ),
         };
@@ -112,9 +122,22 @@ pub(super) fn render_processes(
             return Row::default();
         };
         let cpu = row[2].trim_end_matches('%').parse::<f32>().ok();
+        let selected = model.selected_index() == Some(row_layout.index);
+        let label = if classic && selected {
+            context.theme.focus
+        } else {
+            context.theme.text
+        };
         let cpu_color = match cpu {
-            Some(value) if value >= 80.0 => Color::Red,
+            Some(value) if value >= 80.0 => {
+                if classic {
+                    context.theme.danger
+                } else {
+                    Color::Red
+                }
+            }
             Some(value) if value >= 40.0 => Color::Yellow,
+            Some(_) if classic => label,
             Some(_) => Color::Green,
             None => context.theme.muted,
         };
@@ -124,8 +147,11 @@ pub(super) fn render_processes(
             row[3].clone(),
             row[1].clone(),
         ];
-        let colors = [Color::Cyan, cpu_color, Color::Magenta, context.theme.text];
-        let selected = model.selected_index() == Some(row_layout.index);
+        let colors = if classic {
+            [label, cpu_color, label, label]
+        } else {
+            [Color::Cyan, cpu_color, memory_color, context.theme.text]
+        };
         if crate::automation::enabled() {
             let _row = crate::automation::scope(
                 &format!("row.{}", row[0]),

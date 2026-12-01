@@ -59,6 +59,10 @@ fn complete_window_edges_and_actions_share_geometry_in_both_languages() {
         let buffer = terminal.backend().buffer();
         for point in [(0, 5), (107, 5), (1, 18), (0, 1), (107, 18)] {
             assert!(!buffer[point].symbol().trim().is_empty(), "{point:?}");
+            assert_eq!(
+                (buffer[point].fg, buffer[point].bg),
+                (Color::White, Color::Black)
+            );
         }
         assert!(snapshot.lines[1].contains("日志 e\u{0301}"));
         let actions = [
@@ -82,7 +86,16 @@ fn complete_window_edges_and_actions_share_geometry_in_both_languages() {
             assert!(node.actionable);
             assert_eq!((node.rect.x, node.rect.width), (rect.x, rect.width));
             assert_eq!(pane.controls.hit_at((rect.x, rect.y)), Some(action));
-            assert!(!matches!(buffer[(rect.x, rect.y)].bg, Color::Rgb(..)));
+            let cell = &buffer[(rect.x, rect.y)];
+            assert_eq!(cell.bg, Color::Black);
+            assert_eq!(
+                cell.fg,
+                if action == WorkspaceWindowAction::Close {
+                    Color::LightRed
+                } else {
+                    Color::White
+                }
+            );
         }
         let mut restored = None;
         terminal

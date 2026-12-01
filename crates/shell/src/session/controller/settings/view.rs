@@ -396,6 +396,16 @@ pub(in crate::session) fn settings_cards(
         )
         .enabled(enabled)
     };
+    let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
+    let full_color = supports_full_color && appearance.color_mode == storage::ColorMode::Full;
+    let saved_color = |color| {
+        let value = settings_color_label(color);
+        if full_color {
+            value
+        } else {
+            i18n::tr!("settings-full-color-value", value = value)
+        }
+    };
     match state.category {
         ui::SettingsCategory::Reset => vec![Card::new(
             i18n::tr!("settings-reset"),
@@ -426,11 +436,13 @@ pub(in crate::session) fn settings_cards(
                         Field::Theme,
                         i18n::tr!("settings-theme"),
                         if asset_theme_id == ui::DEFAULT_THEME_ID {
-                            match (appearance.icon_display_mode, terminal.image_protocol) {
-                                (storage::IconDisplayMode::Image, true) => {
-                                    i18n::tr!("settings-default-image-icons")
-                                }
-                                _ => i18n::tr!("settings-default-ascii-icons"),
+                            if full_color
+                                && terminal.image_protocol
+                                && appearance.icon_display_mode == storage::IconDisplayMode::Image
+                            {
+                                i18n::tr!("settings-default-image-icons")
+                            } else {
+                                i18n::tr!("settings-default-ascii-icons")
                             }
                         } else {
                             asset_theme_id.to_string()
@@ -461,38 +473,33 @@ pub(in crate::session) fn settings_cards(
                     Item::new(
                         Field::BorderColor,
                         i18n::tr!("settings-border-color"),
-                        settings_color_label(appearance.border_color),
+                        saved_color(appearance.border_color),
                         i18n::tr!("settings-border-color-help"),
                         Kind::Palette,
                     ),
                     Item::new(
                         Field::AccentColor,
                         i18n::tr!("settings-accent-color"),
-                        settings_color_label(appearance.accent_color),
+                        saved_color(appearance.accent_color),
                         i18n::tr!("settings-accent-color-help"),
                         Kind::Palette,
                     ),
-                    {
-                        let supported = terminal.color == ui::ColorCapability::TrueColor;
-                        Item::new(
-                            Field::ColorMode,
-                            i18n::tr!("settings-color-mode"),
-                            i18n::tr!(if supported
-                                && appearance.color_mode == storage::ColorMode::Full
-                            {
-                                "settings-color-full"
-                            } else {
-                                "settings-color-classic"
-                            }),
-                            i18n::tr!(if supported {
-                                "settings-color-mode-help"
-                            } else {
-                                "settings-color-mode-unavailable"
-                            }),
-                            Kind::Cycle,
-                        )
-                        .enabled(supported)
-                    },
+                    Item::new(
+                        Field::ColorMode,
+                        i18n::tr!("settings-color-mode"),
+                        i18n::tr!(if full_color {
+                            "settings-color-full"
+                        } else {
+                            "settings-color-classic"
+                        }),
+                        i18n::tr!(if supports_full_color {
+                            "settings-color-mode-help"
+                        } else {
+                            "settings-color-mode-unavailable"
+                        }),
+                        Kind::Cycle,
+                    )
+                    .enabled(supports_full_color),
                 ],
             ),
             Card::new(

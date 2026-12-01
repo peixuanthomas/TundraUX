@@ -43,6 +43,7 @@ ui-system-status-pid = PID
 ui-system-status-process = Process
 ui-system-status-cpu = CPU
 ui-system-status-process-colors = CPU: green <40% / yellow ≥40% / red ≥80% · purple: memory · Click CPU / memory headers to sort (C / M)
+ui-system-status-process-sort-help = Click CPU or memory to sort (C / M). CPU usage is yellow at 40% and red at 80%.
 ui-system-status-memory = Memory
 ui-system-status-check = Check
 ui-system-status-log = Log

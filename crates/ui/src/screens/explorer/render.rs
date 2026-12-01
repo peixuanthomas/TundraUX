@@ -147,10 +147,12 @@ fn render_explorer_path_bar(
     render_explorer_button(
         frame,
         layout.address_button,
-        "explorer.address.edit",
-        fit_cell(
-            &i18n::tr!("ui-explorer-edit-button"),
-            usize::from(layout.address_button.width),
+        Button::new(
+            "explorer.address.edit",
+            fit_cell(
+                &i18n::tr!("ui-explorer-edit-button"),
+                usize::from(layout.address_button.width),
+            ),
         ),
         model.focus == ExplorerFocus::Address && !model.address_editing,
         true,
@@ -566,10 +568,12 @@ fn render_explorer_footer(
         render_explorer_button(
             frame,
             cancel,
-            "explorer.operation.cancel",
-            fit_cell(
-                &format!("{icon} {}", operation.cancel_label),
-                usize::from(cancel.width),
+            Button::new(
+                "explorer.operation.cancel",
+                fit_cell(
+                    &format!("{icon} {}", operation.cancel_label),
+                    usize::from(cancel.width),
+                ),
             ),
             model.focus == ExplorerFocus::CancelOperation,
             true,
@@ -602,11 +606,7 @@ pub fn render_explorer_overlay(
     }
     let mut overlay_context = context.clone();
     if matches!(overlay, ExplorerOverlayViewModel::ContextMenu(_)) {
-        // ANSI controls and selected rows both use blue.
-        overlay_context.theme.surface = match context.capabilities.color {
-            crate::ColorCapability::TrueColor => context.theme.control_background(),
-            crate::ColorCapability::Ansi => context.theme.canvas,
-        };
+        overlay_context.theme.surface = context.theme.control_background();
     }
     let context = &overlay_context;
     let title = match overlay {
@@ -705,8 +705,11 @@ pub fn render_explorer_overlay(
                     ExplorerOverlayControl::OptionsClose => render_explorer_button(
                         frame,
                         control.area,
-                        "explorer.options.close",
-                        format!("Esc {}", options.close_label),
+                        Button::new(
+                            "explorer.options.close",
+                            format!("Esc {}", options.close_label),
+                        )
+                        .with_emphasis(ButtonEmphasis::Close),
                         model.overlay_selection == options.options.len(),
                         control.enabled,
                         footer_theme,
@@ -748,23 +751,24 @@ pub fn render_explorer_overlay(
                 );
             }
             for control in &overlay_layout.controls {
+                let permissions = control.control == ExplorerOverlayControl::PropertiesPermissions;
+                let button = if permissions {
+                    Button::new(
+                        "explorer.properties.permissions",
+                        i18n::tr!("permissions-edit"),
+                    )
+                } else {
+                    Button::new(
+                        "explorer.properties.close",
+                        format!("Esc {}", properties.close_label),
+                    )
+                    .with_emphasis(ButtonEmphasis::Close)
+                };
                 render_explorer_button(
                     frame,
                     control.area,
-                    if control.control == ExplorerOverlayControl::PropertiesPermissions {
-                        "explorer.properties.permissions"
-                    } else {
-                        "explorer.properties.close"
-                    },
-                    if control.control == ExplorerOverlayControl::PropertiesPermissions {
-                        i18n::tr!("permissions-edit")
-                    } else {
-                        format!("Esc {}", properties.close_label)
-                    },
-                    (control.control == ExplorerOverlayControl::PropertiesPermissions
-                        && model.overlay_selection == 0)
-                        || (control.control == ExplorerOverlayControl::PropertiesClose
-                            && model.overlay_selection == 1),
+                    button,
+                    model.overlay_selection == usize::from(!permissions),
                     control.enabled,
                     footer_theme,
                 );
@@ -844,8 +848,7 @@ fn render_explorer_conflict_dialog(
 fn render_explorer_button(
     frame: &mut Frame<'_>,
     area: Rect,
-    id: impl Into<crate::components::ComponentId>,
-    label: impl Into<String>,
+    mut button: Button,
     emphasized: bool,
     enabled: bool,
     theme: &TundraTheme,
@@ -854,7 +857,6 @@ fn render_explorer_button(
         return;
     }
 
-    let mut button = Button::new(id, label);
     button.set_disabled(!enabled);
     button.set_focused(emphasized);
     button.state.selected = emphasized;

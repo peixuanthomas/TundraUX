@@ -7,16 +7,20 @@ pub struct NotificationActionViewModel {
     pub shortcut: Option<String>,
     pub selected: bool,
     pub cancel: bool,
+    pub danger: bool,
 }
 
 impl NotificationActionViewModel {
     pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        let id = id.into();
+        let danger = matches!(id.as_str(), "close" | "exit" | "restart");
         Self {
-            id: id.into(),
+            id,
             label: label.into(),
             shortcut: None,
             selected: false,
             cancel: false,
+            danger,
         }
     }
 

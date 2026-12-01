@@ -243,7 +243,7 @@ impl DataTable {
             if !state.disabled && tone != ComponentTone::Default {
                 let foreground = tone.color(&tokens);
                 let foreground = if theme.color_capability == crate::ColorCapability::Ansi {
-                    crate::theme::readable_foreground(foreground, style.bg.unwrap())
+                    theme.readable_foreground_on(foreground, style.bg.unwrap())
                 } else {
                     foreground
                 };

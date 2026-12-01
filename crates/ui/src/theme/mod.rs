@@ -207,57 +207,48 @@ impl ThemeTokens {
     pub fn control_background(&self) -> Color {
         match self.raised {
             Color::Rgb(..) => lighten(self.raised, 5),
-            _ => Color::Blue,
+            _ => self.raised,
         }
     }
 
     pub fn selected_row_background(&self) -> Color {
         match self.raised {
             Color::Rgb(..) => lighten(self.raised, 8),
-            _ => Color::Blue,
+            _ => self.canvas,
         }
     }
 
     pub(crate) fn interaction_background(&self, base: Color, pressed: bool) -> Color {
         match base {
             Color::Rgb(..) => lighten(base, if pressed { 10 } else { 5 }),
-            _ if pressed => Color::Gray,
-            Color::Blue => Color::Black,
-            _ => Color::Blue,
+            _ if pressed => self.accent,
+            _ => base,
         }
     }
 
-    /// Uses the explicitly limited ANSI palette when true colour is not
-    /// available. The mapping intentionally stays stable across terminals:
-    /// black, blue and gray surfaces, the user's named ANSI accent with a
-    /// brighter focus, green success, yellow warning, and light-red danger.
+    /// Classic colors use a fixed palette regardless of the saved appearance.
     pub fn for_capability(self, capability: ColorCapability) -> Self {
         if capability == ColorCapability::TrueColor {
             return self;
         }
 
-        let accent = ansi_accent(self.accent);
-        let ansi = |color, fallback| match color {
-            Color::Rgb(..) | Color::Indexed(_) => fallback,
-            color => color,
-        };
         Self {
             border_shape: self.border_shape,
-            canvas: ansi(self.canvas, Color::Black),
-            editor_canvas: ansi(self.editor_canvas, Color::Black),
-            surface: ansi(self.surface, Color::DarkGray),
-            raised: ansi(self.raised, Color::Black),
-            border: ansi(self.border, Color::DarkGray),
-            text: ansi(self.text, Color::White),
-            muted: ansi(self.muted, Color::Gray),
-            accent,
-            accent_soft: Color::DarkGray,
-            accent_strong: ansi(self.accent_strong, accent),
-            focus: ansi(self.focus, lighten(accent, 42)),
-            success: ansi(self.success, Color::Green),
-            warning: ansi(self.warning, Color::Yellow),
-            danger: ansi(self.danger, Color::LightRed),
-            shadow: ansi(self.shadow, Color::Black),
+            canvas: Color::Black,
+            editor_canvas: Color::Black,
+            surface: Color::Black,
+            raised: Color::Black,
+            border: Color::White,
+            text: Color::White,
+            muted: Color::Gray,
+            accent: Color::Green,
+            accent_soft: Color::Black,
+            accent_strong: Color::LightGreen,
+            focus: Color::LightGreen,
+            success: Color::Green,
+            warning: Color::Yellow,
+            danger: Color::LightRed,
+            shadow: Color::Black,
         }
     }
 }
@@ -710,6 +701,9 @@ impl RenderContext {
     }
 
     fn apply_transition_colors(&mut self) {
+        if self.capabilities.color == ColorCapability::Ansi {
+            return;
+        }
         let Some(transition) = self
             .transitions
             .overlay
@@ -904,6 +898,14 @@ impl TundraTheme {
     }
 
     pub fn tokens(&self) -> ThemeTokens {
+        if self.color_capability == ColorCapability::Ansi
+            && let Some(mut tokens) = self.resolved_tokens
+        {
+            // Local labels can carry status colors; the classic accent and surfaces stay fixed.
+            tokens.text = self.foreground;
+            tokens.border_shape = self.border_shape;
+            return tokens;
+        }
         let mut tokens = self
             .resolved_tokens
             .unwrap_or_default()
@@ -940,7 +942,10 @@ impl TundraTheme {
 
     pub fn selectable_border_style(&self, selected: bool) -> Style {
         let tokens = self.tokens();
-        let color = if selected && self.keyboard_focus_visible() {
+        let color = if selected
+            && self.keyboard_focus_visible()
+            && self.color_capability == ColorCapability::TrueColor
+        {
             tokens.focus
         } else {
             tokens.border
@@ -963,49 +968,31 @@ impl TundraTheme {
 
     pub(crate) fn button_hover_fill(&self) -> Color {
         let accent = self.button_accent_color();
-        if self.color_capability == ColorCapability::Ansi {
-            return self.tokens().interaction_background(accent, false);
-        }
         color_rgb(accent).map_or(accent, |(r, g, b)| lighten(Color::Rgb(r, g, b), 14))
     }
 
     /// Press feedback: move each RGB channel 35% toward white.
     pub fn button_pressed_color(&self) -> Color {
+        if self.color_capability == ColorCapability::Ansi {
+            return self.tokens().accent_strong;
+        }
         self.buttons.as_ref().map_or_else(
             || {
-                if self.color_capability == ColorCapability::Ansi {
-                    let accent = self.button_accent_color();
-                    return match lighten(accent, 35) {
-                        Color::Black => Color::DarkGray,
-                        Color::DarkGray => Color::Gray,
-                        color if color == accent => Color::White,
-                        color => color,
-                    };
-                }
                 color_rgb(self.accent_color).map_or(self.accent_color, |(r, g, b)| {
                     lighten(Color::Rgb(r, g, b), 35)
                 })
             },
-            |frame| {
-                if self.color_capability == ColorCapability::Ansi {
-                    ansi_accent(frame.pressed_color)
-                } else {
-                    frame.pressed_color
-                }
-            },
+            |frame| frame.pressed_color,
         )
     }
 
     pub fn button_accent_color(&self) -> Color {
-        let accent = self
-            .buttons
-            .as_ref()
-            .map_or(self.accent_color, |frame| frame.accent);
         if self.color_capability == ColorCapability::Ansi {
-            ansi_accent(accent)
-        } else {
-            accent
+            return self.tokens().accent;
         }
+        self.buttons
+            .as_ref()
+            .map_or(self.accent_color, |frame| frame.accent)
     }
 
     /// Unavailable actions use neutral gray in both true-color and ANSI
@@ -1023,6 +1010,16 @@ impl TundraTheme {
 
     pub fn body_style(&self) -> Style {
         Style::default().fg(self.foreground).bg(self.background)
+    }
+
+    pub(crate) fn readable_foreground_on(&self, preferred: Color, background: Color) -> Color {
+        let preferred =
+            if self.color_capability == ColorCapability::Ansi && preferred == Color::Green {
+                Color::LightGreen
+            } else {
+                preferred
+            };
+        readable_foreground(preferred, background)
     }
 
     /// Retain a configured text color when it meets normal-text contrast;
@@ -1210,24 +1207,4 @@ pub(crate) fn lighten(color: Color, amount: u8) -> Color {
         channel.saturating_add(((255_u16 - u16::from(channel)) * u16::from(amount) / 100) as u8)
     };
     Color::Rgb(lift(red), lift(green), lift(blue))
-}
-
-fn ansi_accent(color: Color) -> Color {
-    match color {
-        Color::Rgb(red, green, blue) if red > green.saturating_add(32) && red > blue => {
-            Color::LightRed
-        }
-        Color::Rgb(red, green, blue)
-            if green > red.saturating_add(24) && green > blue.saturating_add(24) =>
-        {
-            Color::Green
-        }
-        Color::Rgb(red, green, blue) if red.saturating_add(green) > blue.saturating_add(90) => {
-            Color::Yellow
-        }
-        Color::Rgb(..) | Color::Indexed(_) => Color::Cyan,
-        // Named colors already belong to the terminal's ANSI palette. Passing
-        // them through preserves the user's hue and normal/bright selection.
-        color => color,
-    }
 }

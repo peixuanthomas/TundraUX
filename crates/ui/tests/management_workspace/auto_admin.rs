@@ -264,6 +264,31 @@ fn stop_controls_fit_and_the_warning_explains_damage_in_both_languages() {
 }
 
 #[test]
+fn classic_admin_dialogs_keep_white_borders_on_black() {
+    let bounds = Rect::new(0, 0, 120, 40);
+    let model = model(true, false);
+    let context = RenderContext::from_theme(
+        &TundraTheme::default(),
+        MotionFrame::default(),
+        RenderCapabilities::ansi(),
+    );
+    let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+    for style in [
+        ui::AutoAdminPreviewStyle::Caution,
+        ui::AutoAdminPreviewStyle::Danger,
+        ui::AutoAdminPreviewStyle::Authorization,
+    ] {
+        terminal
+            .draw(|frame| ui::render_auto_admin_preview(frame, bounds, &model, style, &context))
+            .unwrap();
+        let (layout, _) = ui::auto_admin_preview_layout(bounds, &model, style);
+        let corner = &terminal.backend().buffer()[(layout.dialog.x, layout.dialog.y)];
+        assert_eq!(corner.fg, ratatui::style::Color::White);
+        assert_eq!(corner.bg, ratatui::style::Color::Black);
+    }
+}
+
+#[test]
 fn auto_admin_and_previews_show_close_only_after_the_task_ends() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let bounds = Rect::new(0, 0, 120, 40);

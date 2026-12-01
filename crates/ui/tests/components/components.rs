@@ -1045,11 +1045,12 @@ fn every_button_variant_uses_the_global_accent_for_keyboard_hover_and_press() {
                     }
                 }
                 if variant != 1 {
-                    let border = if keyboard || hover {
-                        expected
-                    } else {
-                        theme.border_color
-                    };
+                    let border =
+                        if capability == RenderCapabilities::default() && (keyboard || hover) {
+                            expected
+                        } else {
+                            theme.border_color
+                        };
                     assert_eq!(buffer[(0, 0)].fg, border);
                 }
             }

@@ -80,7 +80,7 @@ fn ordinary_key_legends_meet_contrast_without_losing_custom_colors_or_feedback()
         (
             TundraTheme::default_dark(),
             ui::RenderCapabilities::ansi(),
-            Color::DarkGray,
+            Color::White,
         ),
         (
             TundraTheme::default_dark().with_border_color(Color::Black),
@@ -129,7 +129,14 @@ fn ordinary_key_legends_meet_contrast_without_losing_custom_colors_or_feedback()
             assert_eq!(released[center(q)].fg, ordinary);
             assert_eq!(released[center(q)].bg, context.theme.canvas);
             if layout.bordered_buttons {
-                assert_eq!(released[(q.x, q.y)].fg, Color::DarkGray);
+                assert_eq!(
+                    released[(q.x, q.y)].fg,
+                    if capabilities == ui::RenderCapabilities::ansi() {
+                        Color::White
+                    } else {
+                        Color::DarkGray
+                    }
+                );
             }
         }
     }

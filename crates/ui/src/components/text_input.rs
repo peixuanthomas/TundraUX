@@ -442,7 +442,7 @@ impl TextInput {
                     .is_some_and(|range| range.contains(&text_index));
             let style = if is_cursor {
                 Style::default()
-                    .fg(crate::theme::readable_foreground(tokens.accent, background))
+                    .fg(theme.readable_foreground_on(tokens.accent, background))
                     .add_modifier(Modifier::BOLD | Modifier::SLOW_BLINK)
             } else if selected {
                 selected_style
@@ -471,7 +471,8 @@ impl TextInput {
                     .hover_position
                     .is_some_and(|(x, y)| contains_point(area, x, y))
             });
-        let border = if !self.state.disabled
+        let border = if theme.color_capability == crate::ColorCapability::TrueColor
+            && !self.state.disabled
             && ((self.state.focused && theme.keyboard_focus_visible()) || hovered)
         {
             crate::theme::readable_foreground(tokens.accent, style.bg.unwrap())
@@ -532,7 +533,7 @@ impl TextInput {
             tokens.text
         };
         Style::default()
-            .fg(crate::theme::readable_foreground(foreground, background))
+            .fg(theme.readable_foreground_on(foreground, background))
             .bg(background)
             .remove_modifier(Modifier::SLOW_BLINK)
     }

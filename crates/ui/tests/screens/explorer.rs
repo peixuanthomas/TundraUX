@@ -449,7 +449,7 @@ fn explorer_context_menu_is_modal_and_hit_testable() {
 }
 
 #[test]
-fn explorer_context_menu_background_stands_out_from_the_file_list() {
+fn explorer_context_menu_and_its_selection_stand_out_from_the_file_list() {
     let mut model = sample_model();
     let area = Rect::new(0, 0, 110, 28);
     let table = explorer_layout(area, &model).table_body;
@@ -515,14 +515,33 @@ fn explorer_context_menu_background_stands_out_from_the_file_list() {
                 .unwrap();
             let buffer = terminal.backend().buffer();
             let menu_bg = buffer[(panel.x, panel.y)].bg;
-            assert_ne!(menu_bg, buffer[(panel.x - 1, panel.y)].bg);
+            let classic = capabilities == ui::RenderCapabilities::ansi();
+            if classic {
+                let edge = &buffer[(panel.x, header.y)];
+                assert_eq!(menu_bg, ratatui::style::Color::Black);
+                assert_eq!(edge.fg, ratatui::style::Color::White);
+                assert!(!edge.symbol().trim().is_empty());
+            } else {
+                assert_ne!(menu_bg, buffer[(panel.x - 1, panel.y)].bg);
+            }
             assert_eq!(buffer[(header.x, header.y)].bg, menu_bg);
             assert_eq!(buffer[(panel.right() - 1, panel.bottom() - 1)].bg, menu_bg);
             for control in &overlay.controls[1..] {
                 assert_eq!(buffer[(control.area.x + 2, control.area.y)].bg, menu_bg);
             }
             let selected = overlay.controls[0].area;
-            assert_ne!(buffer[(selected.x + 2, selected.y)].bg, menu_bg);
+            let label = &buffer[(selected.x + 2, selected.y)];
+            if classic {
+                assert_eq!(label.bg, menu_bg);
+                assert_eq!(label.fg, context.theme.focus);
+                assert!(
+                    label
+                        .modifier
+                        .contains(ratatui::style::Modifier::UNDERLINED)
+                );
+            } else {
+                assert_ne!(label.bg, menu_bg);
+            }
         }
     }
 }

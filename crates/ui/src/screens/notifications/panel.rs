@@ -1,7 +1,7 @@
 use super::layout::wrap_notification_text;
 use super::model::{NotificationTone, NotificationViewModel, notification_tone_prefix};
 use crate::RenderContext;
-use crate::components::{Button, Scrollbar};
+use crate::components::{Button, ButtonEmphasis, Scrollbar};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -263,6 +263,11 @@ impl NotificationPanelLayout {
                 .with_bracketed_label(false)
                 .with_background(colors.raised)
                 .with_focus_fill(Some(colors.accent_soft));
+            if context.capabilities.color == crate::ColorCapability::Ansi
+                && !matches!(action, Action::Open(_))
+            {
+                button.emphasis = ButtonEmphasis::Danger;
+            }
             if let Some(name) = name {
                 button = button.with_capture_name(name);
             }

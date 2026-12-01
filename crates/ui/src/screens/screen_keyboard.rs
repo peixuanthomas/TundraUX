@@ -894,6 +894,7 @@ pub fn render_screen_keyboard_aa_test(
         Rect::default(),
         crate::AutoAdminPreviewStyle::Authorization,
         Some(" AutoAdmin (AA) "),
+        context,
     );
     let theme = context.compatibility_theme();
     frame.render_widget(
