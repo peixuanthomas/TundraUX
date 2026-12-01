@@ -56,6 +56,8 @@ SessionServices shares configuration, profile, clock, system status, and file op
 
 Interactive saves deliver completion to the original session, page, and draft. Pending saves participate in the close check. A failure cancels an ordinary close and keeps its error visible. An explicit **Stop and close** applies to the current request. Dropping a shared operation's task owner cancels and wakes the worker without blocking the UI thread; the process waits for managed work after its event loop ends.
 
+When you choose **Exit TundraUX** with Command Line open, its close prompt takes keyboard and mouse focus. Press Esc to keep the session running or choose **Stop and close** to continue exiting.
+
 ## Redraw and background work
 
 Background controllers report whether they consumed content, layout, notification, or task changes. The Shell and AppHost merge those results into redraw requests without cloning the whole session or comparing hit maps. Input requests an immediate frame; unchanged polls keep the existing frame and controls. Shell checks the header clock once per second while it is visible and requests a frame when the displayed date or minute changes. Visible Clock pages redraw each second. Alarms, notifications, keyboard feedback, recovery, and live queries run on their own schedule. Hidden or undersized AppHosts continue tasks and child-terminal polling but skip rendering. Active background work and native child adapters retain a 16ms fallback alongside result notifications for completion and process-state checks; idle hosts do not use that timer. System metric snapshots redraw System Status and actual alert changes; unrelated static pages retain their existing frames.

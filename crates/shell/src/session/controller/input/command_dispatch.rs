@@ -261,6 +261,9 @@ impl ShellSession {
                     | ShellCommand::Reboot
             )
         {
+            // Window close prompts need the workspace to own keyboard and pointer input.
+            self.dismiss_power_menu(received_at);
+            self.close_launcher();
             self.window_global_request = Some(routed.command);
             return ShellAction::Redraw;
         }
@@ -452,12 +455,10 @@ impl ShellSession {
                 self.app.dispatch_at(command, received_at)
             }
             ShellCommand::CancelExit => {
-                self.notification_dismiss_modal_by_key(EXIT_CONFIRM_NOTIFICATION_KEY);
-                self.cancel_exit_confirmation();
+                self.dismiss_power_menu(received_at);
                 self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-ready")));
                 self.refresh_hit_map();
-                self.app
-                    .dispatch_at(app::AppCommand::CancelExit, received_at)
+                ShellAction::Redraw
             }
             ShellCommand::OpenLatestCrashReport => {
                 if !self.diagnostics_can_view_details() {
@@ -725,10 +726,7 @@ impl ShellSession {
             ShellCommand::OpenPageHelp => self.open_page_help(),
             ShellCommand::ToggleTasks => {
                 if self.active_screen() == ShellScreen::ExitConfirm {
-                    self.notification_dismiss_modal_by_key(EXIT_CONFIRM_NOTIFICATION_KEY);
-                    self.cancel_exit_confirmation();
-                    self.app
-                        .dispatch_at(app::AppCommand::CancelExit, received_at);
+                    self.dismiss_power_menu(received_at);
                 }
                 self.toggle_tasks();
                 ShellAction::Redraw

@@ -98,7 +98,7 @@ fn reset_discards_old_paths_and_wrong_page_close_is_ignored() {
     assert_eq!(state.screen_stack().len(), 3);
     state.reset_navigation(ShellScreen::FirstRunSetup);
     state.enter_screen(ShellScreen::ExitConfirm);
-    state.cancel_exit_confirmation();
+    state.dismiss_power_menu(Instant::now());
     assert_eq!(state.screen_stack(), &[ShellScreen::FirstRunSetup]);
     state.reset_navigation(ShellScreen::Home);
     state.enter_screen(ShellScreen::Launcher);
@@ -331,6 +331,29 @@ fn setup_goes_to_each_previous_step_and_stays_on_language() {
         assert!(state.back_action().is_none());
         back(&mut state, false);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
+    }
+}
+
+#[test]
+fn confirming_exit_releases_input_to_open_windows() {
+    for caller in [ShellScreen::Home, ShellScreen::Launcher] {
+        let mut state = state();
+        while state.notification_dismiss_active_modal_without_response() {}
+        state.windows_active = true;
+        state.enter_screen(caller);
+        state.refresh_hit_map();
+        let title = state.frame_layout.unwrap().title;
+        let point = (title.x + 1, title.y);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
+
+        state.apply_input(InputEvent::key(InputKey::Char('y')));
+        assert_eq!(state.window_global_request, Some(ShellCommand::ConfirmExit));
+        assert!(!state.shutdown_requested());
+        assert_eq!(state.active_screen(), ShellScreen::Home);
+        assert!(state.interactive_overlays().is_empty());
+        assert!(!state.app.snapshot().exit_confirmation_requested);
     }
 }
 
