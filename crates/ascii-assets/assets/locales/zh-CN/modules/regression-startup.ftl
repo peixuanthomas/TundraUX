@@ -65,8 +65,8 @@ startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> 
     字段与取值：
     automation.enabled：true | false（默认 false；本机 Shell 控制）
     border-shape：rounded | square
-    border-color：default | 颜色名（如 light-cyan）| #RRGGBB
-    accent-color：default | 颜色名 | #RRGGBB
+    border-color：只读，显示旧版保存的颜色
+    accent-color：只读，显示旧版保存的颜色
     icon-mode：ascii | image（image 需要终端图形支持）
     motion：full | reduced
     animation-speed：50..200，步长 25，默认 100（百分比）
@@ -80,7 +80,7 @@ startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> 
     tundra-cli config set animation-speed 125
     tundra-cli config set weather-location "Shanghai, China"
     tundra-cli config reset weather-location
-    tundra-cli config set accent-color "#38bdf8"
+    tundra-cli config get theme
     修改当前操作系统用户的配置；运行中的 TundraUX 需重启后生效。
 startup-cli-packages-help = list [--scope installed|search|updates] 列出已安装、搜索或可更新的软件包；search TEXT 搜索。
     source-add --name NAME --url URL 添加软件源；APT 另需 --suite SUITE --components main --signed-by /key，DNF 使用 --gpgkey URL。

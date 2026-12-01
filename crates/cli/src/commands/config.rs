@@ -1,10 +1,7 @@
 use std::io::Write;
 
 use platform::Platform;
-use storage::{
-    AccentColor, AppearanceConfig, BorderColor, BorderShape, StorageConfig, StorageLayout,
-    StorageManager,
-};
+use storage::{BorderShape, StorageConfig, StorageLayout, StorageManager};
 
 use crate::arguments::{ConfigAction, ConfigField, ConfigUpdate};
 
@@ -261,20 +258,6 @@ fn apply_config_update(config: &mut StorageConfig, update: ConfigUpdate) -> Resu
                 border_shape_name(border_shape)
             ))
         }
-        ConfigUpdate::BorderColor(value) => {
-            let value = clean_config_value("border-color", value)?;
-            let color = value
-                .parse::<BorderColor>()
-                .map_err(|error| error.to_string())?;
-            config.appearance.border_color = color;
-            Ok(format!("Updated border color: {color}"))
-        }
-        ConfigUpdate::AccentColor(value) => {
-            let value = clean_config_value("accent-color", value)?;
-            let color = parse_accent_color(&value)?;
-            config.appearance.accent_color = color;
-            Ok(format!("Updated accent color: {color}"))
-        }
         ConfigUpdate::Language(value) => {
             let language = resolve_language(&value)?;
             config.language = language.code.clone();
@@ -307,16 +290,6 @@ fn write_theme_summary(output: &mut impl Write, config: &StorageConfig) {
     );
     let _ = writeln!(output, "border-color = {}", config.appearance.border_color);
     let _ = writeln!(output, "accent-color = {}", config.appearance.accent_color);
-}
-
-fn parse_accent_color(value: &str) -> Result<AccentColor, String> {
-    if value.eq_ignore_ascii_case("default") {
-        Ok(AppearanceConfig::default().accent_color)
-    } else {
-        value
-            .parse::<AccentColor>()
-            .map_err(|error| error.to_string())
-    }
 }
 
 const fn border_shape_name(border_shape: BorderShape) -> &'static str {
@@ -423,15 +396,11 @@ fn reset_config_field(config: &mut StorageConfig, field: ConfigField) {
     let defaults = StorageConfig::default();
     match field {
         ConfigField::AutomationEnabled => config.automation.enabled = false,
-        ConfigField::Theme => unreachable!("read-only field rejected by parser"),
+        ConfigField::Theme | ConfigField::BorderColor | ConfigField::AccentColor => {
+            unreachable!("read-only field rejected by parser")
+        }
         ConfigField::BorderShape => {
             config.appearance.border_shape = defaults.appearance.border_shape
-        }
-        ConfigField::BorderColor => {
-            config.appearance.border_color = defaults.appearance.border_color
-        }
-        ConfigField::AccentColor => {
-            config.appearance.accent_color = defaults.appearance.accent_color
         }
         ConfigField::Language => config.language = defaults.language,
         ConfigField::Timezone | ConfigField::Address => config.timezone = defaults.timezone,
@@ -470,7 +439,7 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
                 ConfigField::AutomationEnabled => "true, false".into(),
                 ConfigField::BorderShape => "rounded, square".to_string(),
                 ConfigField::BorderColor | ConfigField::AccentColor => {
-                    format!("default, #RRGGBB, {}", BorderColor::NAMED_VALUES.join(", "))
+                    "Read-only legacy value. Choose a color scheme in Appearance settings".into()
                 }
                 ConfigField::IconMode => "ascii, image".into(),
                 ConfigField::Motion => "full, reduced".into(),
@@ -482,8 +451,7 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
                 }
                 ConfigField::UpdateMode => "release, beta (Linux only)".into(),
                 ConfigField::Theme => {
-                    "Read-only summary; use border-shape, border-color, accent-color or icon-mode"
-                        .into()
+                    "Read-only summary. Choose a color scheme in Appearance settings".into()
                 }
                 ConfigField::Language | ConfigField::Timezone | ConfigField::Address => {
                     unreachable!()

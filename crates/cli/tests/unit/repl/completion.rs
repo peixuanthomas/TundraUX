@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn selected_candidates_preview_only_the_suffix_and_wrap() {
-    let line = "/config set border-";
+    let line = "/config get border-";
     assert_eq!(
         command_hint(line, line.len(), &[], None)
             .unwrap()

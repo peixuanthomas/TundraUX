@@ -51,20 +51,20 @@ Use `tundra-cli <command> --help` or `tundra-cli help <command>` for the argumen
 `config set` supports:
 
 - `automation.enabled`: `true` / `false`, controls external CLI input.
-- `border-shape`, `border-color`, `accent-color`, `icon-mode`: appearance.
+- `border-shape`, `icon-mode`: appearance.
 - `motion`: `full` / `reduced`.
 - `animation-speed`: multiples of 25 from 50–200; default 100.
 - `language`, `timezone`, `address`, `weather-location`: language, timezone, and weather location.
 - `update-mode`: `release` / `beta` on Linux.
 
-`theme` is a read-only summary. Restart an existing Shell after changing settings through the CLI; the external-control switch in Settings takes effect immediately. Use `auto` for `weather-location`, or `config reset weather-location`, to restore location selection based on timezone.
+`theme` is a read-only summary. The legacy `border-color` and `accent-color` fields are read-only. Choose a color scheme in **Settings → Appearance**. Restart an existing Shell after changing settings through the CLI; the external-control switch in Settings takes effect immediately. Use `auto` for `weather-location`, or `config reset weather-location`, to restore location selection based on timezone.
 
 Common examples:
 
 ```sh
 tundra-cli config set timezone Asia/Shanghai
 tundra-cli config set border-shape rounded
-tundra-cli config set accent-color "#38bdf8"
+tundra-cli config get theme
 tundra-cli config set motion reduced
 tundra-cli config set animation-speed 125
 tundra-cli config set weather-location "Shanghai, China"

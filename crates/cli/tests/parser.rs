@@ -9,7 +9,7 @@ use cli::{
 };
 use platform::mock::{MockCall, MockPlatform, UnsupportedPlatform};
 use platform::{Platform, PlatformKind, UserDirs, build_macos_app_paths, build_windows_app_paths};
-use storage::{BorderColor, BorderShape, StorageLayout, StorageManager};
+use storage::{BorderShape, StorageLayout, StorageManager};
 use watchdog::{
     BoundaryKind, BoundarySpec, ProcessWatchdog, RecoveryOutcome, WatchdogConfig, WatchdogRuntime,
 };
@@ -445,15 +445,11 @@ fn config_args_parse_safe_get_and_set_commands() {
     );
     assert_eq!(
         parse_args(["config", "set", "border_color", "#aBc123"]),
-        Ok(CliCommand::Config(ConfigAction::Set(
-            ConfigUpdate::BorderColor("#aBc123".to_string())
-        )))
+        Err(CliError::ReadOnlyConfigField("border_color".into()))
     );
     assert_eq!(
         parse_args(["config", "set", "accent_color", "light-magenta"]),
-        Ok(CliCommand::Config(ConfigAction::Set(
-            ConfigUpdate::AccentColor("light-magenta".to_string())
-        )))
+        Err(CliError::ReadOnlyConfigField("accent_color".into()))
     );
     assert_eq!(
         parse_args(["config", "set", "address", "New", "York"]),
@@ -719,190 +715,9 @@ fn config_set_border_theme_fields_normalizes_and_preserves_default_profile() {
         BorderShape::Square
     );
 
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let exit_code = run_with_platform(
-        ["config", "set", "border-color", "LiGhT-CyAn"],
-        &platform,
-        &mut stdout,
-        &mut stderr,
-    );
-
-    assert_eq!(exit_code, 0);
-    assert!(stderr.is_empty());
     assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated border color: light-cyan\n"
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_config()
-            .expect("config")
-            .appearance
-            .border_color,
-        BorderColor::LightCyan
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_profile("operator")
-            .expect("profile reload"),
+        opened.manager.load_profile("operator").unwrap(),
         profile_before
-    );
-}
-
-#[test]
-fn config_border_color_accepts_hex_and_default_then_reports_canonical_values() {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let tree = TempTree::new("config-border-color-canonical-values");
-    let platform = mock_windows_platform(tree.path());
-    let app_paths = platform.app_paths().expect("mock app paths");
-    let opened = StorageManager::open(app_paths).expect("storage initializes");
-
-    assert_eq!(
-        run_with_platform(
-            ["config", "set", "border-color", "#aBc123"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated border color: #ABC123\n"
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_config()
-            .expect("config")
-            .appearance
-            .border_color,
-        BorderColor::Rgb(0xAB, 0xC1, 0x23)
-    );
-
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    assert_eq!(
-        run_with_platform(
-            ["config", "set", "border-color", "default"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated border color: white\n"
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_config()
-            .expect("config")
-            .appearance
-            .border_color,
-        BorderColor::White
-    );
-}
-
-#[test]
-fn config_accent_color_accepts_hex_and_default_then_reports_canonical_values() {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let tree = TempTree::new("config-accent-color-canonical-values");
-    let platform = mock_windows_platform(tree.path());
-    let app_paths = platform.app_paths().expect("mock app paths");
-    let opened = StorageManager::open(app_paths).expect("storage initializes");
-
-    assert_eq!(
-        run_with_platform(
-            ["config", "set", "accent-color", "#aBc123"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated accent color: #ABC123\n"
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_config()
-            .expect("config")
-            .appearance
-            .accent_color,
-        BorderColor::Rgb(0xAB, 0xC1, 0x23)
-    );
-
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    assert_eq!(
-        run_with_platform(
-            ["config", "set", "accent-color", "default"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated accent color: #63D3E5\n"
-    );
-    assert_eq!(
-        opened
-            .manager
-            .load_config()
-            .expect("config")
-            .appearance
-            .accent_color,
-        BorderColor::Rgb(0x63, 0xD3, 0xE5)
-    );
-
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    assert_eq!(
-        run_with_platform(
-            ["config", "set", "accent-color", "LiGhT-MaGeNtA"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "Saved. Restart TundraUX to apply settings to an already running UI.\nUpdated accent color: light-magenta\n"
-    );
-
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    assert_eq!(
-        run_with_platform(
-            ["config", "get", "accent-color"],
-            &platform,
-            &mut stdout,
-            &mut stderr,
-        ),
-        0
-    );
-    assert!(stderr.is_empty());
-    assert_eq!(
-        String::from_utf8(stdout).expect("config output should be utf8"),
-        "accent-color = light-magenta\n"
     );
 }
 
@@ -917,7 +732,7 @@ fn config_rejects_invalid_border_values_without_writing_config() {
     for args in [
         ["config", "set", "border-shape", "pill"],
         ["config", "set", "border-color", "#12345G"],
-        ["config", "set", "accent-color", "#12345G"],
+        ["config", "set", "accent-color", "#123456"],
     ] {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
@@ -953,8 +768,8 @@ fn config_set_theme_is_read_only_and_does_not_write_config() {
     assert_eq!(exit_code, 2);
     assert!(stdout.is_empty());
     let stderr = String::from_utf8(stderr).expect("config error should be utf8");
-    assert!(stderr.contains("read-only summary"));
-    assert!(stderr.contains("accent-color instead"));
+    assert!(stderr.contains("read-only"));
+    assert!(stderr.contains("Appearance settings"));
     assert_eq!(
         fs::read(&opened.manager.layout().config_path).expect("config file remains readable"),
         config_before

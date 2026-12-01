@@ -107,8 +107,6 @@ pub enum ConfigField {
 pub enum ConfigUpdate {
     AutomationEnabled(String),
     BorderShape(String),
-    BorderColor(String),
-    AccentColor(String),
     Language(String),
     Timezone(String),
     Address(String),
@@ -157,7 +155,7 @@ impl fmt::Display for CliError {
             Self::MissingArgument(argument) => write!(formatter, "missing argument: {argument}"),
             Self::ReadOnlyConfigField(field) => write!(
                 formatter,
-                "config field {field:?} is a read-only summary; set border-shape, border-color, or accent-color instead"
+                "config field {field:?} is read-only. Choose a color scheme in Appearance settings"
             ),
             Self::UnknownCommand(command) => write!(formatter, "unknown command: {command}"),
             Self::UnknownDebugCommand(command) => write!(
@@ -353,11 +351,14 @@ fn parse_config_args(args: &[String]) -> Result<ConfigAction, CliError> {
         "set" => parse_config_set(&args[1..]),
         "reset" => match &args[1..] {
             [field] => {
-                let field = parse_config_field(field)?;
-                if field == ConfigField::Theme {
-                    return Err(CliError::ReadOnlyConfigField("theme".into()));
+                let parsed = parse_config_field(field)?;
+                if matches!(
+                    parsed,
+                    ConfigField::Theme | ConfigField::BorderColor | ConfigField::AccentColor
+                ) {
+                    return Err(CliError::ReadOnlyConfigField(field.clone()));
                 }
-                Ok(ConfigAction::Reset(field))
+                Ok(ConfigAction::Reset(parsed))
             }
             [] => Err(CliError::MissingArgument("config field; run config help")),
             [_, extra, ..] => Err(CliError::UnexpectedArgument(extra.clone())),
@@ -389,10 +390,10 @@ fn parse_config_set(args: &[String]) -> Result<ConfigAction, CliError> {
         ConfigField::AutomationEnabled => {
             Ok(ConfigAction::Set(ConfigUpdate::AutomationEnabled(value)))
         }
-        ConfigField::Theme => Err(CliError::ReadOnlyConfigField(field.clone())),
+        ConfigField::Theme | ConfigField::BorderColor | ConfigField::AccentColor => {
+            Err(CliError::ReadOnlyConfigField(field.clone()))
+        }
         ConfigField::BorderShape => Ok(ConfigAction::Set(ConfigUpdate::BorderShape(value))),
-        ConfigField::BorderColor => Ok(ConfigAction::Set(ConfigUpdate::BorderColor(value))),
-        ConfigField::AccentColor => Ok(ConfigAction::Set(ConfigUpdate::AccentColor(value))),
         ConfigField::Language => Ok(ConfigAction::Set(ConfigUpdate::Language(value))),
         ConfigField::Timezone => Ok(ConfigAction::Set(ConfigUpdate::Timezone(value))),
         ConfigField::Address => Ok(ConfigAction::Set(ConfigUpdate::Address(value))),

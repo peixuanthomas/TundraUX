@@ -69,8 +69,8 @@ startup-cli-config-help = Usage: tundra-cli config [get [field] | set <field> <v
     Fields and values:
     { "  " }automation.enabled true | false (default false; local Shell control)
     { "  " }border-shape       rounded | square
-    { "  " }border-color       default | named color (e.g. light-cyan) | #RRGGBB
-    { "  " }accent-color       default | named color | #RRGGBB
+    { "  " }border-color       read-only legacy value
+    { "  " }accent-color       read-only legacy value
     { "  " }icon-mode          ascii | image (image needs terminal graphics support)
     { "  " }motion             full | reduced
     { "  " }animation-speed    50..200 percent, in steps of 25; default 100
@@ -84,7 +84,7 @@ startup-cli-config-help = Usage: tundra-cli config [get [field] | set <field> <v
     { "  " }tundra-cli config set animation-speed 125
     { "  " }tundra-cli config set weather-location "Shanghai, China"
     { "  " }tundra-cli config reset weather-location
-    { "  " }tundra-cli config set accent-color "#38bdf8"
+    { "  " }tundra-cli config get theme
     Changes use the current OS user's config. Restart a running TundraUX UI to apply them.
 startup-cli-packages-help = list [--scope installed|search|updates]; search TEXT; source-add --name NAME --url URL [APT: --suite SUITE --components main --signed-by /key; DNF: --gpgkey URL]. sources add/enable/disable/remove are aliases. Source changes output drafts; --apply --expected-version saves. Script changes retain current config; --config-policy replace is APT-only. Arch install/upgrade always upgrades the full system.
 

@@ -15,7 +15,7 @@ fn editing_or_moving_the_cursor_resets_the_selected_completion() {
     let helper = PromptDisplay::new(None);
     let history = MemHistory::new();
     let context = rustyline::Context::new(&history);
-    let line = "/config set border-";
+    let line = "/config get border-";
     helper.hint(line, line.len(), &context).unwrap();
     helper.selection.lock().unwrap().index = Some(1);
     assert_eq!(
@@ -41,7 +41,7 @@ fn editing_or_moving_the_cursor_resets_the_selected_completion() {
         None
     );
     helper.selection.lock().unwrap().index = Some(1);
-    let edited = "/config set border-c";
+    let edited = "/config get border-c";
     assert_eq!(
         helper
             .hint(edited, edited.len(), &context)

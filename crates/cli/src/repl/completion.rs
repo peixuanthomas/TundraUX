@@ -457,7 +457,10 @@ fn next_words(words: &[String]) -> Vec<String> {
         ["/config", verb] if matches!(*verb, "get" | "set" | "reset" | "options") => {
             return CONFIG_FIELDS
                 .iter()
-                .filter(|field| **field != "theme" || matches!(*verb, "get" | "options"))
+                .filter(|field| {
+                    !matches!(**field, "theme" | "border-color" | "accent-color")
+                        || matches!(*verb, "get" | "options")
+                })
                 .map(|field| field.to_string())
                 .collect();
         }
