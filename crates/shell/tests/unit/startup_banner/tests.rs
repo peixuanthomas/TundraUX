@@ -29,6 +29,7 @@ fn zero_timing_sequence_still_renders_logo_and_clears_screen() {
     .expect("zero-duration frost sequence");
 
     let output = String::from_utf8(output).unwrap();
+    assert!(output.contains(&ansi_foreground(Color::White)));
     assert!(output.contains(first_visible_line.trim_end()));
     assert!(output.ends_with(CLEAR_SCREEN));
 }

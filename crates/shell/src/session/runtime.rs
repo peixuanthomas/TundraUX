@@ -230,11 +230,7 @@ pub fn run_fullscreen_blocking_managed_with_outcome(
     let _terminal_graphics_worker =
         spawn_terminal_graphics_probe_worker(terminal_graphics_sender, &shell_watchdog)
             .map_err(io::Error::other)?;
-    display_startup_banner_with_assets_colored(
-        guard.terminal_mut().backend_mut(),
-        &ascii_assets,
-        startup.app_config.border_color,
-    )?;
+    display_startup_banner_with_assets(guard.terminal_mut().backend_mut(), &ascii_assets)?;
     let mut language_runtime = language_worker
         .join()
         .map_err(io::Error::other)?
@@ -875,7 +871,6 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 .ok()
         });
     let theme_storage = startup.storage_manager.clone();
-    let startup_border_color = startup.app_config.border_color;
     let mut theme = ui::TundraTheme::default_dark();
     let settings_services_config = system_services_config_for_startup(&startup);
     let mut state = ShellSession::new_with_runtime_services(
@@ -909,11 +904,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         state.previous_session_report(previous.crashed, previous.report_path);
     }
     if state.active_screen() == ShellScreen::FirstRunSetup {
-        display_first_run_banner_with_assets_colored(
-            guard.terminal_mut().backend_mut(),
-            &state.ascii_assets,
-            startup_border_color,
-        )?;
+        display_first_run_banner_with_assets(guard.terminal_mut().backend_mut(), &state.ascii_assets)?;
     }
     if let Some(report) = startup_resource_report {
         state.report_graphical_resource_recovery(&report);

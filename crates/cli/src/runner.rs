@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 
 use platform::Platform;
-use storage::{BorderColor, StorageConfig, StorageLayout, StorageManager};
+use storage::{StorageConfig, StorageLayout, StorageManager};
 use watchdog::{AppWatchdog, ProcessWatchdog};
 
 use crate::arguments::{CliCommand, parse_args};
@@ -194,11 +194,9 @@ where
         }
         Ok(CliCommand::Paths) => run_paths(platform, stdout, stderr),
         Ok(CliCommand::Doctor) => run_doctor(platform, stdout, stderr, asset_root),
-        Ok(CliCommand::TestFrost) => {
-            run_configured_animation_preview(platform, stderr, "frost", |color| {
-                shell::run_frost_animation_preview_with_color(stdout, color)
-            })
-        }
+        Ok(CliCommand::TestFrost) => run_animation_preview(stderr, "frost", || {
+            shell::run_frost_animation_preview(stdout)
+        }),
         Ok(CliCommand::TestAaStyle(style)) => run_animation_preview(stderr, "AA style", || {
             shell::run_auto_admin_style_preview(stdout, style)
         }),
@@ -232,11 +230,9 @@ where
                 1
             }
         },
-        Ok(CliCommand::TestMatrix) => {
-            run_configured_animation_preview(platform, stderr, "Matrix", |color| {
-                shell::run_matrix_animation_preview_with_color(stdout, color)
-            })
-        }
+        Ok(CliCommand::TestMatrix) => run_animation_preview(stderr, "Matrix", || {
+            shell::run_matrix_animation_preview(stdout)
+        }),
         Ok(CliCommand::UiStyleHelp) => match write_ui_style_help(stdout) {
             Ok(()) => 0,
             Err(error) => {
@@ -343,40 +339,4 @@ where
             1
         }
     }
-}
-
-fn run_configured_animation_preview<Stderr, Launcher, LaunchError>(
-    platform: &dyn Platform,
-    stderr: &mut Stderr,
-    name: &str,
-    launcher: Launcher,
-) -> i32
-where
-    Stderr: Write,
-    Launcher: FnOnce(BorderColor) -> Result<(), LaunchError>,
-    LaunchError: fmt::Display,
-{
-    let color = match configured_border_color(platform) {
-        Ok(color) => color,
-        Err(error) => {
-            let _ = writeln!(
-                stderr,
-                "ERROR: could not load theme for {name} preview: {error}"
-            );
-            return 1;
-        }
-    };
-    run_animation_preview(stderr, name, || launcher(color))
-}
-
-fn configured_border_color(platform: &dyn Platform) -> Result<BorderColor, String> {
-    let paths = platform.app_paths().map_err(|error| error.to_string())?;
-    let storage = StorageManager::from_layout(StorageLayout::from_app_paths(&paths));
-    if !storage.layout().config_path.exists() {
-        return Ok(StorageConfig::default().appearance.border_color);
-    }
-    storage
-        .load_config()
-        .map(|config| config.appearance.border_color)
-        .map_err(|error| error.to_string())
 }

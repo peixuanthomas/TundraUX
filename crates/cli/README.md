@@ -18,6 +18,8 @@
 
 `config get border-color` and `config get accent-color` read legacy configuration values. Select a full-color scheme in **Settings → Appearance**.
 
+The `debug test-frost` and `debug test-matrix` previews show the same white logo as startup.
+
 Normal REPL input is passed to the system command interpreter. Tundra commands use the `/` prefix. The built-in Command Line shows how to get help (`/help`) and leave (`exit`) in the workspace language. The session retains its working directory and exported environment variables without changing the Tundra main process or system environment configuration.
 
 The built-in Command Line reads the shell selected in Settings when a session opens. A standalone `tundra-cli repl` uses the platform default.
