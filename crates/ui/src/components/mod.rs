@@ -40,7 +40,7 @@ mod toast;
 mod update_activity;
 
 pub use busy_indicator::BusyIndicator;
-pub use button::{Button, ButtonEmphasis, ButtonFrame, ButtonRegion};
+pub use button::{Button, ButtonEmphasis, ButtonFrame, ButtonRegion, fill_button_gaps};
 pub use command_palette::{CommandPalette, CommandPaletteCommand};
 pub use command_status::CommandStatus;
 pub use context_menu::{ContextMenu, ContextMenuItem};

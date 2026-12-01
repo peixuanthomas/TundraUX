@@ -252,7 +252,7 @@ impl Dialog {
             .render(layout.body, buffer);
 
         let theme = DialogLayout::footer_theme(context);
-        for (index, action_area) in actions {
+        for &(index, action_area) in &actions {
             let action = &self.actions[index];
             let mut button = self
                 .buttons
@@ -271,6 +271,7 @@ impl Dialog {
             button.state.selected = self.selected_action == Some(index);
             button.render_borderless(action_area, buffer, &theme);
         }
+        super::fill_button_gaps(buffer, actions.into_iter().map(|(_, area)| area));
     }
 
     pub fn new(

@@ -213,6 +213,10 @@ impl PageActionBar {
             button.state.selected = self.selected.as_ref() == Some(&action.id);
             button.render_borderless_frame(frame, action_layout.area, &theme);
         }
+        super::fill_button_gaps(
+            frame.buffer_mut(),
+            layout.actions.iter().map(|action| action.area),
+        );
     }
 
     pub fn hit(&self, layout: &PageActionBarLayout, x: u16, y: u16) -> Option<PageActionHit> {

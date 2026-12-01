@@ -95,7 +95,7 @@ pub(crate) fn render_notification_overlay_context(
     }
     let footer_theme = DialogLayout::footer_theme(context);
     let close_theme = DialogLayout::close_theme(context);
-    for action_layout in layout.actions {
+    for action_layout in &layout.actions {
         let Some(action) = model.actions.get(action_layout.index) else {
             continue;
         };
@@ -120,6 +120,10 @@ pub(crate) fn render_notification_overlay_context(
         button.state.selected = action.selected;
         button.render_borderless_frame(frame, action_layout.area, theme);
     }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        layout.actions.iter().map(|action| action.area),
+    );
 }
 
 fn render_notification_too_small(frame: &mut Frame<'_>, area: Rect, theme: &TundraTheme) {

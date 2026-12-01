@@ -627,6 +627,19 @@ impl ScreenCompositor {
                 capture.set_group("keyboard", "keyboard", area, workspace_overlay || modal);
             }
             screen_keyboard::render_keyboard_launcher(frame, area, false, false, context);
+            ui::components::fill_button_gaps(
+                frame.buffer_mut(),
+                [
+                    layout.status_message,
+                    Some(area),
+                    layout
+                        .help_button
+                        .or(layout.time_button)
+                        .or(layout.back_button),
+                ]
+                .into_iter()
+                .flatten(),
+            );
         }
         let mut displayed_status = chrome.status.clone();
         if prepared.notification.is_none()

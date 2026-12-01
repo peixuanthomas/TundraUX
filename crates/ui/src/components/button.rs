@@ -87,6 +87,42 @@ impl ButtonFrame {
     }
 }
 
+/// Fills the narrow separator between neighboring controls with their painted backgrounds.
+pub fn fill_button_gaps(buffer: &mut Buffer, areas: impl IntoIterator<Item = Rect>) {
+    let mut previous: Option<Rect> = None;
+    for current in areas.into_iter().filter(|area| !area.is_empty()) {
+        if let Some(other) = previous {
+            let (left, right) = if current.x > other.x {
+                (other, current)
+            } else {
+                (current, other)
+            };
+            let gap = right.x.saturating_sub(left.right());
+            if left.y == right.y && left.height == right.height && (1..=2).contains(&gap) {
+                for y in left.y..left.bottom() {
+                    let (Some(a), Some(b)) = (
+                        buffer.cell((left.x, y)),
+                        buffer.cell((right.x, y)),
+                    ) else {
+                        continue;
+                    };
+                    let (a, b) = (a.bg, b.bg);
+                    for offset in 0..gap {
+                        let cell = &mut buffer[(left.right() + offset, y)];
+                        cell.reset();
+                        if gap == 1 && a != b {
+                            cell.set_symbol("▌").set_fg(a).set_bg(b);
+                        } else {
+                            cell.set_bg(if offset == 0 { a } else { b });
+                        }
+                    }
+                }
+            }
+        }
+        previous = Some(current);
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ButtonEmphasis {
     #[default]

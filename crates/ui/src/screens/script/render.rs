@@ -229,6 +229,10 @@ pub fn render_script_contextual_with_terminal_images(
         };
         button.render_inline_frame(frame, *rect, &pane_theme);
     }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        layout.actions.iter().map(|(_, rect)| *rect),
+    );
     if !layout.expression_input.is_empty() {
         let mut input = model
             .expression

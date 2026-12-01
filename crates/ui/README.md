@@ -131,7 +131,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 
 Text fields and forms use the host's scoped `TextClipboard` for Ctrl+C, Ctrl+X, and Ctrl+V. Cut waits for a successful write. Password fields accept paste and keep their contents out of copy and cut.
 
-The default Glacier Night palette uses `#071116` for canvas, `#0D1B22` for surfaces, `#13262F` for raised surfaces, `#E6F1F4` for text, `#8EA7B0` for muted text, `#63D3E5` for accent, and `#29434E` for borders. Ordinary buttons have a visible control surface and plain labels. Primary actions use accent fill, while danger actions retain semantic color. Current-item and multi-selection backgrounds remain independent of keyboard focus. Explicit saved appearance settings remain supported.
+The default Tundra palette uses `#071116` for canvas, `#0D1B22` for surfaces, `#13262F` for raised surfaces, `#E6F1F4` for text, `#8EA7B0` for muted text, `#63D3E5` for accent, and `#29434E` for borders. Ordinary buttons have a visible control surface and plain labels. Primary actions use accent fill, while danger actions retain semantic color. Current-item and multi-selection backgrounds remain independent of keyboard focus. Full color also offers 20 built-in schemes. Each sets the canvas, page surfaces, text, borders and accent. Adjacent buttons share the separator, including a half-cell of each fill when their backgrounds differ.
 
 Compatibility themes retain resolved surface colors and the frame's terminal color capability, so page renderers use the same layered palette and ANSI output remains free of RGB colors. `Surface`, `Button`, and `List` accept an explicit background when embedded in a sidebar, dialog, or action band.
 

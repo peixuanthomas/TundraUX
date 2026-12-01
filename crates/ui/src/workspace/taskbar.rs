@@ -244,4 +244,8 @@ pub fn render_workspace_taskbar(
             );
         }
     }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        taskbar.hits.iter().map(|(_, area)| *area),
+    );
 }

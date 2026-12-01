@@ -52,6 +52,15 @@ pub fn render_explorer_content(
     Surface::new().render_frame(frame, layout.path_bar, context);
     render_explorer_toolbar(frame, &layout, model, assets, theme);
     render_explorer_path_bar(frame, &layout, model, &DialogLayout::body_theme(context));
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        layout
+            .toolbar_buttons
+            .iter()
+            .filter(|button| ExplorerToolbarAction::PATH_ACTIONS.contains(&button.action))
+            .map(|button| button.area)
+            .chain(layout.breadcrumbs.first().map(|crumb| crumb.area)),
+    );
     render_explorer_sidebar(frame, &layout, model, assets, context, theme);
     render_explorer_table(frame, &layout, model, assets, context);
     render_explorer_footer(frame, &layout, model, assets, context);
@@ -99,6 +108,10 @@ pub fn render_explorer_content(
             button.set_focused(model.focus == ExplorerFocus::SavePicker(focus));
             button.render_inline_frame(frame, area, theme);
         }
+        crate::components::fill_button_gaps(
+            frame.buffer_mut(),
+            [layout.save_button, layout.save_cancel],
+        );
     }
 }
 

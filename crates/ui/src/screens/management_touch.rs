@@ -2283,6 +2283,10 @@ pub fn render_management_overlay(
         button.set_focused(form.selected == form.fields.len() + index);
         button.render_borderless_frame(frame, *area, theme);
     }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        layout.form_buttons.iter().map(|(_, area)| *area),
+    );
     for bar in &layout.scrollbars {
         if matches!(
             bar.target,

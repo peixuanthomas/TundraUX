@@ -188,4 +188,12 @@ pub fn render_workspace_pane_frame(
         frame.render_widget(Clear, area);
         button.render_borderless_frame(frame, area, &theme);
     }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        [
+            pane.controls.minimize,
+            pane.controls.split,
+            pane.controls.close,
+        ],
+    );
 }

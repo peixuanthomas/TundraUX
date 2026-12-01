@@ -230,6 +230,20 @@ pub fn render_shell_chrome_with_status_focus(
         button.state.selected = chrome.status.time_button_selected;
         button.render_borderless_frame(frame, area, &theme);
     }
+    if !layout.is_compact() {
+        crate::components::fill_button_gaps(
+            frame.buffer_mut(),
+            [
+                Some(layout.title),
+                layout.status_message,
+                layout.help_button,
+                layout.time_button,
+                layout.back_button,
+            ]
+            .into_iter()
+            .flatten(),
+        );
+    }
 }
 
 fn status_presentation(status: &crate::StatusViewModel, theme: &TundraTheme) -> (String, Style) {

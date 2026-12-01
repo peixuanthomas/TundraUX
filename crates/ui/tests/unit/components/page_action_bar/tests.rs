@@ -201,3 +201,32 @@ fn required_actions_are_not_truncated_after_three_rows() {
         );
     }
 }
+
+#[test]
+fn light_action_bar_splits_the_separator_between_different_button_fills() {
+    use ratatui::{Terminal, backend::TestBackend};
+    let scheme = ascii_assets::color_scheme("matcha-latte").unwrap();
+    let theme = crate::TundraTheme::from_color_scheme(scheme);
+    let context = crate::RenderContext::from_theme(&theme, Default::default(), Default::default());
+    let bar = bar(five_actions());
+    let mut terminal = Terminal::new(TestBackend::new(80, 5)).unwrap();
+    let frame = terminal
+        .draw(|frame| {
+            bar.render(frame, frame.area(), &context);
+        })
+        .unwrap();
+    let actions = bar.layout(frame.area).actions;
+    for pair in actions.windows(2) {
+        let (left, right) = (pair[1].area, pair[0].area);
+        let y = left.y;
+        assert_eq!(left.right() + 1, right.x);
+        let a = frame.buffer[(left.right() - 1, y)].bg;
+        let b = frame.buffer[(right.x, y)].bg;
+        let seam = &frame.buffer[(left.right(), y)];
+        assert_eq!(seam.bg, b);
+        if a != b {
+            assert_eq!(seam.symbol(), "▌");
+            assert_eq!(seam.fg, a);
+        }
+    }
+}
