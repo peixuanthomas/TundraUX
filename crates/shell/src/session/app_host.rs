@@ -885,7 +885,7 @@ impl AppHostSession {
         frame.back_action = self.state.back_action();
         if !frame.modal && !self.state.input_keyboard_open() && !self.compositor.toast_visible() {
             frame.headings = headings.finish();
-            images.extend(icons.finish());
+            images.extend(icons.finish(&frame));
         }
         let mut next_ids = std::collections::HashSet::new();
         let mut total_bytes = 0;

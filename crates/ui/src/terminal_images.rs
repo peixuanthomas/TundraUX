@@ -1,7 +1,7 @@
 //! Image preparation stays separate from child protocols and terminal I/O.
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use image::{DynamicImage, Pixel, Rgba, RgbaImage, imageops::FilterType};
 use ratatui::Frame;
@@ -21,11 +21,11 @@ mod kitty;
 
 const CACHE_BUDGET: usize = 128 * 1024 * 1024;
 const FITTED_PREVIEW_BUDGET: usize = 16 * 1024 * 1024;
+const ALPHA_CACHE_MAX_ENTRIES: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct ImageKey {
     id: u64,
-    preview_id: Option<u64>,
     data: usize,
     source: [u32; 4],
     image_size: (u32, u32),
@@ -34,11 +34,24 @@ struct ImageKey {
     source_cell_size: [u16; 2],
     crop: [u32; 4],
     size: Size,
-    position: Option<(u16, u16)>,
     backend: Option<EditorGraphicsProtocol>,
     cell_size: (u16, u16),
     tmux: bool,
     backgrounds: Vec<[Color; 2]>,
+}
+
+#[derive(Clone)]
+struct PreviewPlacement {
+    id: u64,
+    key: ImageKey,
+    area: Rect,
+}
+
+#[derive(PartialEq, Eq)]
+enum PieceStatus {
+    Finished,
+    Pending,
+    OverBudget,
 }
 
 struct PreparedImage {
@@ -56,6 +69,7 @@ pub struct WorkspaceImageRequest {
     key: ImageKey,
     image: TerminalImageFragment,
     bytes: usize,
+    working: usize,
 }
 
 impl PartialEq for WorkspaceImageRequest {
@@ -74,16 +88,19 @@ impl WorkspaceImageRequest {
     }
 }
 
-/// One page's native placements and bounded cache of fitted preview pixels.
+/// One page's image placements, source opacity, and fitted preview pixels.
 #[derive(Default)]
 pub struct TerminalImageCache {
     entries: HashMap<ImageKey, PreparedImage>,
     failed: HashSet<ImageKey>,
+    image_alpha: HashMap<usize, (Weak<[u8]>, bool)>,
+    image_alpha_bytes: usize,
     cleanup: Vec<u8>,
     workspace_origin: Option<Rect>,
     workspace_images: Vec<workspace_protocol::Image>,
     fitted_previews: HashMap<(u64, u32, u32), (u64, Arc<[u8]>)>,
     fitted_preview_bytes: usize,
+    preview_placements: Vec<PreviewPlacement>,
 }
 
 impl TerminalImageCache {
@@ -94,6 +111,13 @@ impl TerminalImageCache {
         terminal: &CommandLineTerminalSnapshot,
         picker: Option<&EditorImagePicker>,
     ) {
+        struct VisibleImage<'a> {
+            image: &'a TerminalImageFragment,
+            bounds: Rect,
+            pieces: Vec<Rect>,
+            overlaps: bool,
+        }
+
         let clipped = area.intersection(frame.area());
         let viewport = Rect::new(
             clipped.x.saturating_sub(area.x),
@@ -102,27 +126,72 @@ impl TerminalImageCache {
             clipped.height,
         );
         let mut used = HashSet::new();
-        let mut images = terminal.images.iter().collect::<Vec<_>>();
-        let raster_layers = images.iter().any(|image| {
-            !image.area.intersection(viewport).is_empty()
-                && (image.padding != [0; 4]
-                    || image.rgba.chunks_exact(4).any(|pixel| pixel[3] != 255))
-        }) || images.iter().enumerate().any(|(index, image)| {
-            images[index + 1..].iter().any(|other| {
-                !image
-                    .area
-                    .intersection(other.area)
-                    .intersection(viewport)
-                    .is_empty()
+        let mut images = terminal
+            .images
+            .iter()
+            .filter_map(|image| {
+                let bounds = image.area.intersection(viewport);
+                let pieces = visible_pieces(image, bounds, terminal);
+                (!pieces.is_empty()).then_some(VisibleImage {
+                    image,
+                    bounds,
+                    pieces,
+                    overlaps: false,
+                })
             })
-        });
-        // Native payloads clear cells or use spanning placeholders, so layers must compose first.
-        let picker = picker.filter(|_| !raster_layers);
-        images.sort_by_key(|image| image.z_index);
-        for image in images {
-            let visible = image.area.intersection(viewport);
-            let pieces = visible_pieces(image, visible, terminal);
-            if !raster_layers && let Some(origin) = self.workspace_origin {
+            .collect::<Vec<_>>();
+        if !self.image_alpha.is_empty() {
+            let visible_sources = images
+                .iter()
+                .map(|visible| visible.image.rgba.as_ptr() as usize)
+                .collect::<HashSet<_>>();
+            self.image_alpha
+                .retain(|data, _| visible_sources.contains(data));
+            self.image_alpha_bytes = self
+                .image_alpha
+                .values()
+                .map(|(rgba, _)| rgba.as_ptr().len())
+                .sum();
+        }
+        let native_requested = picker.is_some() || self.workspace_origin.is_some();
+        if native_requested && images.len() > 1 {
+            // Native payloads clear cells or span placeholders; only overlapping layers must compose together.
+            let mut by_x = (0..images.len()).collect::<Vec<_>>();
+            by_x.sort_unstable_by_key(|&index| images[index].bounds.x);
+            for (position, &a) in by_x.iter().enumerate() {
+                for &b in &by_x[position + 1..] {
+                    let left = &images[a];
+                    let right = &images[b];
+                    if right.bounds.x >= left.bounds.right() {
+                        break;
+                    }
+                    if (!left.overlaps || !right.overlaps)
+                        && left.bounds.intersects(right.bounds)
+                        && left
+                            .pieces
+                            .iter()
+                            .any(|a| right.pieces.iter().any(|b| a.intersects(*b)))
+                    {
+                        images[a].overlaps = true;
+                        images[b].overlaps = true;
+                    }
+                }
+            }
+        }
+        images.sort_by_key(|visible| visible.image.z_index);
+        for VisibleImage {
+            image,
+            pieces,
+            overlaps,
+            ..
+        } in images
+        {
+            let native = native_requested
+                && !overlaps
+                && image.padding == [0; 4]
+                && !self.resource_has_alpha(&image.rgba);
+            let picker = picker.filter(|_| native);
+            if native && let Some(origin) = self.workspace_origin {
                 self.capture_workspace_image(area, origin, image, &pieces, None);
             }
             let mut canvas = None;
@@ -151,7 +220,7 @@ impl TerminalImageCache {
                 } else {
                     0
                 };
-                if self.cached_bytes().saturating_add(key_bytes) > CACHE_BUDGET {
+                if key_bytes != 0 && self.cached_bytes().saturating_add(key_bytes) > CACHE_BUDGET {
                     self.retain_used(&used);
                     if self.cached_bytes().saturating_add(key_bytes) > CACHE_BUDGET {
                         continue;
@@ -169,11 +238,27 @@ impl TerminalImageCache {
                     working,
                     &mut used,
                     None,
-                    Color::Reset,
+                    None,
                 );
             }
         }
         self.retain_used(&used);
+    }
+
+    fn resource_has_alpha(&mut self, rgba: &Arc<[u8]>) -> bool {
+        let data = rgba.as_ptr() as usize;
+        if let Some((_, alpha)) = self.image_alpha.get(&data) {
+            return *alpha;
+        }
+        let alpha = rgba.chunks_exact(4).any(|pixel| pixel[3] != 255);
+        if self.image_alpha.len() < ALPHA_CACHE_MAX_ENTRIES
+            && self.image_alpha_bytes.saturating_add(rgba.len()) <= CACHE_BUDGET
+        {
+            // Weak ownership prevents stale address hits after Arc::make_mut but pins the allocation.
+            self.image_alpha.insert(data, (Arc::downgrade(rgba), alpha));
+            self.image_alpha_bytes += rgba.len();
+        }
+        alpha
     }
 
     /// Collects native image placements in pane-local coordinates while retaining raster fallback.
@@ -329,6 +414,7 @@ impl TerminalImageCache {
     }
 
     /// The encoder returns `None` while a placement is pending. Editor previews can keep the preceding image.
+    /// Returns whether retiring stale entries may have made more requests admissible.
     pub fn render_workspace_with(
         &mut self,
         frame: &mut Frame<'_>,
@@ -337,9 +423,11 @@ impl TerminalImageCache {
         picker: &EditorImagePicker,
         background: Color,
         mut encode: Option<&mut WorkspaceEncoder<'_>>,
-    ) {
+    ) -> bool {
         let viewport = area.intersection(frame.area());
         let mut used = HashSet::new();
+        let mut budget_blocked = false;
+        let previous_previews = std::mem::take(&mut self.preview_placements);
         for asset in images {
             let image = TerminalImageFragment {
                 image_id: asset.image_id,
@@ -379,9 +467,13 @@ impl TerminalImageCache {
                 else {
                     continue;
                 };
-                let mut key = ImageKey::new(&image, crop, piece, frame, Some(picker));
-                key.preview_id = asset.preview_id;
-                let pending = self.render_piece(
+                let key = ImageKey::new(&image, crop, piece, frame, Some(picker));
+                let preview = asset.preview_id.map(|id| PreviewPlacement {
+                    id,
+                    key: key.clone(),
+                    area: piece,
+                });
+                let status = self.render_piece(
                     frame,
                     &image,
                     &mut canvas,
@@ -391,31 +483,34 @@ impl TerminalImageCache {
                     working,
                     &mut used,
                     encode.as_deref_mut(),
-                    background,
+                    asset.preview_id.map(|_| background),
                 );
-                if let Some(key) = pending
-                    && let Some(preview_id) = key.preview_id
-                {
-                    clear_preview(frame, piece, background);
-                    let previous = self.entries.iter().find_map(|(old, prepared)| {
-                        let (x, y) = old.position?;
-                        let placement = Rect::new(x, y, old.size.width, old.size.height);
-                        (old.preview_id == Some(preview_id)
-                            && old.backend == key.backend
-                            && old.cell_size == key.cell_size
-                            && old.tmux == key.tmux
-                            && placement.intersection(piece) == placement)
-                            .then_some((old, prepared, placement))
-                    });
-                    if let Some((old, prepared, placement)) = previous {
-                        frame.render_widget(Image::new(&prepared.protocol), placement);
-                        used.insert(old.clone());
+                budget_blocked |= status == PieceStatus::OverBudget;
+                if let Some(preview) = preview {
+                    if status == PieceStatus::Pending {
+                        clear_preview(frame, piece, background);
+                        if let Some(old) = previous_previews.iter().find(|old| {
+                            old.id == preview.id
+                                && old.key.backend == preview.key.backend
+                                && old.key.cell_size == preview.key.cell_size
+                                && old.key.tmux == preview.key.tmux
+                                && old.area.intersection(piece) == old.area
+                                && self.entries.contains_key(&old.key)
+                        }) {
+                            render_protocol(frame, &self.entries[&old.key].protocol, old.area);
+                            used.insert(old.key.clone());
+                            self.preview_placements.push(old.clone());
+                        }
+                    } else if self.entries.contains_key(&preview.key) {
+                        self.preview_placements.push(preview);
                     }
                 }
             }
         }
+        let entries = self.entries.len();
         self.retain_used(&used);
         self.failed.retain(|key| used.contains(key));
+        budget_blocked && self.entries.len() < entries
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -430,12 +525,12 @@ impl TerminalImageCache {
         working: usize,
         used: &mut HashSet<ImageKey>,
         encode: Option<&mut WorkspaceEncoder<'_>>,
-        background: Color,
-    ) -> Option<ImageKey> {
+        preview_background: Option<Color>,
+    ) -> PieceStatus {
         if !self.entries.contains_key(&key) {
             if self.failed.contains(&key) {
                 used.insert(key);
-                return None;
+                return PieceStatus::Finished;
             }
             let needed = |cache: &Self| {
                 let source = if cache
@@ -454,9 +549,13 @@ impl TerminalImageCache {
                     .saturating_add(working)
             };
             if needed(self) > CACHE_BUDGET {
+                if encode.is_some() {
+                    // Later placements may still use these entries. Recheck after the draw.
+                    return PieceStatus::OverBudget;
+                }
                 self.retain_used(used);
                 if needed(self) > CACHE_BUDGET {
-                    return None;
+                    return PieceStatus::Finished;
                 }
             }
             let prepared = if let Some(encode) = encode {
@@ -464,26 +563,27 @@ impl TerminalImageCache {
                     key: key.clone(),
                     image: image.clone(),
                     bytes: stored,
+                    working,
                 };
                 match encode(&request) {
                     Some(EncodedWorkspaceImage(Some(prepared))) => prepared,
                     Some(EncodedWorkspaceImage(None)) => {
                         self.failed.insert(key.clone());
                         used.insert(key);
-                        return None;
+                        return PieceStatus::Finished;
                     }
-                    None => return Some(key),
+                    None => return PieceStatus::Pending,
                 }
             } else {
                 let Some(prepared) = prepare_image(image, &key, canvas, stored) else {
-                    return None;
+                    return PieceStatus::Finished;
                 };
                 prepared
             };
             self.entries.insert(key.clone(), prepared);
         }
         let prepared = self.entries.get_mut(&key).unwrap();
-        if key.preview_id.is_some() {
+        if let Some(background) = preview_background {
             clear_preview(frame, target, background);
         }
         let raster = key.backend.is_none();
@@ -503,7 +603,7 @@ impl TerminalImageCache {
                 }
             }
         }
-        frame.render_widget(Image::new(&prepared.protocol), target);
+        render_protocol(frame, &prepared.protocol, target);
         if let Some(mut upload) = prepared.kitty_upload.take() {
             let cell = &mut frame.buffer_mut()[(target.x, target.y)];
             upload.push_str(cell.symbol());
@@ -512,11 +612,61 @@ impl TerminalImageCache {
         for (position, cell) in transparent {
             frame.buffer_mut()[position] = cell;
         }
-        None
+        PieceStatus::Finished
+    }
+
+    /// Selects unique work in draw order without exceeding the cache and encoding budget.
+    pub fn workspace_image_batch(
+        &self,
+        requests: Vec<WorkspaceImageRequest>,
+        limit: usize,
+    ) -> Vec<WorkspaceImageRequest> {
+        if requests.is_empty() || limit == 0 {
+            return Vec::new();
+        }
+        // Publish the first cold result without waiting for a whole batch.
+        let limit = if self.entries.is_empty() && self.failed.is_empty() {
+            1
+        } else {
+            limit
+        };
+        let mut selected = Vec::new();
+        let mut data = HashSet::new();
+        let mut bytes = self.cached_bytes_with_data(&mut data);
+        let mut working = 0;
+        for request in requests {
+            if selected.len() == limit {
+                break;
+            }
+            if selected.contains(&request) {
+                continue;
+            }
+            let source = request.image.rgba.as_ptr() as usize;
+            let source_bytes = if data.contains(&source) {
+                0
+            } else {
+                request.image.rgba.len()
+            };
+            let next_bytes = bytes
+                .saturating_add(source_bytes)
+                .saturating_add(request.bytes);
+            // Results accumulate, but the worker only encodes one placement at a time.
+            let next_working = working.max(request.working);
+            if next_bytes.saturating_add(next_working) <= CACHE_BUDGET {
+                bytes = next_bytes;
+                working = next_working;
+                data.insert(source);
+                selected.push(request);
+            }
+        }
+        selected
     }
 
     fn cached_bytes(&self) -> usize {
-        let mut data = HashSet::new();
+        self.cached_bytes_with_data(&mut HashSet::new())
+    }
+
+    fn cached_bytes_with_data(&self, data: &mut HashSet<usize>) -> usize {
         self.entries.values().fold(0_usize, |bytes, entry| {
             bytes.saturating_add(entry.bytes).saturating_add(
                 if data.insert(entry._rgba.as_ptr() as usize) {
@@ -540,7 +690,10 @@ impl TerminalImageCache {
     }
 
     pub fn clear(&mut self) {
+        self.preview_placements.clear();
         self.failed.clear();
+        self.image_alpha.clear();
+        self.image_alpha_bytes = 0;
         for (_, image) in self.entries.drain() {
             append_cleanup(&mut self.cleanup, image.kitty);
         }
@@ -562,7 +715,6 @@ impl ImageKey {
     ) -> Self {
         Self {
             id: image.image_id,
-            preview_id: None,
             data: image.rgba.as_ptr() as usize,
             source: image.source,
             image_size: (image.width, image.height),
@@ -571,7 +723,6 @@ impl ImageKey {
             source_cell_size: image.cell_size,
             crop,
             size: target.as_size(),
-            position: picker.map(|_| (target.x, target.y)),
             backend: picker.and_then(EditorImagePicker::protocol),
             cell_size: picker.map_or((1, 2), EditorImagePicker::cell_size),
             tmux: picker.is_some_and(EditorImagePicker::is_tmux),
@@ -583,6 +734,37 @@ impl ImageKey {
             } else {
                 Vec::new()
             },
+        }
+    }
+}
+
+pub(crate) fn render_protocol(frame: &mut Frame<'_>, protocol: &Protocol, area: Rect) {
+    frame.render_widget(Image::new(protocol), area);
+    let size = protocol.size();
+    if size.width != 1
+        || size.height > area.height
+        || area.is_empty()
+        || area.x.saturating_add(1) >= frame.area().right()
+    {
+        return;
+    }
+    let rows = match protocol {
+        Protocol::Kitty(_) => size.height,
+        Protocol::Sixel(_) | Protocol::ITerm2(_) => 1,
+        Protocol::Halfblocks(_) => return,
+    };
+    // Crossterm assumes the next column follows a write to the anchor without a cursor move.
+    for y in area.y..area.y.saturating_add(rows) {
+        if let Some(cell) = frame.buffer_mut().cell_mut((area.x, y))
+            && cell.symbol().contains('\x1b')
+        {
+            let symbol = format!(
+                "{}\x1b[{};{}H",
+                cell.symbol(),
+                u32::from(y) + 1,
+                u32::from(area.x) + 2
+            );
+            cell.set_symbol(&symbol);
         }
     }
 }
@@ -989,3 +1171,7 @@ fn append_cleanup(output: &mut Vec<u8>, kitty: Option<(u32, bool)>) {
 #[cfg(test)]
 #[path = "../tests/unit/terminal_images.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/terminal_image_batch.rs"]
+mod batch_tests;

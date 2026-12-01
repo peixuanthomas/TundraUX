@@ -1,5 +1,9 @@
 use super::*;
 use ratatui::{Terminal, backend::TestBackend, style::Style};
+use workspace_protocol::{
+    LayoutGeneration, Rect as WorkspaceRect, Size as WorkspaceSize, WindowFrame,
+};
+
 #[test]
 fn rgba_preparation_rejects_wrong_buffer_length() {
     let error = rgba_image(2, 3, vec![0; 23]).unwrap_err();
@@ -91,7 +95,7 @@ fn workspace_icons_center_and_capture_the_same_pixels_as_the_fallback() {
     let mut previous = None;
     for background in [Color::Black, Color::Black, Color::Blue] {
         let capture = WorkspaceIconCapture::begin(content);
-        terminal
+        let rendered = terminal
             .draw(|frame| {
                 frame
                     .buffer_mut()
@@ -99,7 +103,9 @@ fn workspace_icons_center_and_capture_the_same_pixels_as_the_fallback() {
                 image.render_centered(frame, area);
             })
             .unwrap();
-        let images = capture.finish();
+        let source =
+            crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, content, None);
+        let images = capture.finish(&source);
         let [asset] = &images[..] else {
             panic!("expected one icon placement")
         };
@@ -120,6 +126,145 @@ fn workspace_icons_center_and_capture_the_same_pixels_as_the_fallback() {
 }
 
 #[test]
+fn workspace_icon_visibility_keeps_final_text_and_styles_uncovered() {
+    let content = Rect::new(2, 1, 12, 8);
+    let area = Rect::new(5, 3, 4, 3);
+    let icon = EditorImagePicker::for_workspace(2, 4)
+        .prepare_rgba(8, 12, [25, 100, 200, 255].repeat(96), area)
+        .unwrap();
+    let mut worker = Terminal::new(TestBackend::new(16, 10)).unwrap();
+    let capture = WorkspaceIconCapture::begin(content);
+    let rendered = worker
+        .draw(|frame| {
+            icon.render(frame, area);
+            let buffer = frame.buffer_mut();
+            buffer[(4, 3)].set_symbol("界");
+            buffer[(6, 3)].set_symbol("!");
+            buffer[(7, 3)].set_bg(Color::Red);
+        })
+        .unwrap();
+    let source =
+        crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, content, None);
+    assert!(source.cells[2 * usize::from(content.width) + 3].skip);
+    let images = capture.finish(&source);
+    assert_eq!(images.len(), 1);
+    assert_eq!(
+        images[0].visible,
+        [
+            WorkspaceRect {
+                x: 6,
+                y: 2,
+                width: 1,
+                height: 1,
+            },
+            WorkspaceRect {
+                x: 3,
+                y: 3,
+                width: 4,
+                height: 2,
+            },
+        ]
+    );
+}
+
+#[test]
+fn workspace_icon_visibility_coalesces_only_matching_adjacent_runs() {
+    let content = Rect::new(0, 1, 14, 6);
+    let area = Rect::new(3, 2, 4, 4);
+    let icon = EditorImagePicker::for_workspace(2, 4)
+        .prepare_rgba(8, 16, [25, 100, 200, 255].repeat(128), area)
+        .unwrap();
+    let mut worker = Terminal::new(TestBackend::new(14, 8)).unwrap();
+    let capture = WorkspaceIconCapture::begin(content);
+    let rendered = worker
+        .draw(|frame| {
+            icon.render(frame, area);
+            for (y, x) in (area.y..area.bottom()).zip([4, 5, 4, 4]) {
+                frame.buffer_mut()[(x, y)].set_symbol("!");
+            }
+        })
+        .unwrap();
+    let source =
+        crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, content, None);
+    let images = capture.finish(&source);
+    let pieces = images[0]
+        .visible
+        .iter()
+        .map(|piece| [piece.x, piece.y, piece.width, piece.height])
+        .collect::<Vec<_>>();
+    assert_eq!(
+        pieces,
+        [
+            [3, 1, 1, 1],
+            [5, 1, 2, 1],
+            [3, 2, 2, 1],
+            [6, 2, 1, 1],
+            [3, 3, 1, 2],
+            [5, 3, 2, 2]
+        ]
+    );
+}
+
+#[test]
+fn workspace_icon_visibility_gives_overlap_to_the_last_drawn_icon() {
+    let content = Rect::new(0, 1, 14, 6);
+    let left_area = Rect::new(3, 2, 4, 2);
+    let right_area = Rect { x: 4, ..left_area };
+    let picker = EditorImagePicker::for_workspace(2, 4);
+    let rgba = [25, 100, 200, 255].repeat(64);
+    let left_icon = picker.prepare_rgba(8, 8, rgba.clone(), left_area).unwrap();
+    let right_icon = picker.prepare_rgba(8, 8, rgba, right_area).unwrap();
+    let mut worker = Terminal::new(TestBackend::new(14, 8)).unwrap();
+    let capture = WorkspaceIconCapture::begin(content);
+    let rendered = worker
+        .draw(|frame| {
+            left_icon.render(frame, left_area);
+            left_icon.render(frame, right_area);
+            right_icon.render(frame, right_area);
+        })
+        .unwrap();
+    let source =
+        crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, content, None);
+    let images = capture.finish(&source);
+    let [left, right] = &images[..] else {
+        panic!("expected two icon placements")
+    };
+    let PreparedImage::Workspace(top) = &right_icon.image else {
+        unreachable!()
+    };
+    assert_eq!(
+        right.image_id,
+        top.raster.borrow().as_ref().unwrap().image_id
+    );
+    assert_eq!(
+        left.visible,
+        [WorkspaceRect {
+            width: 1,
+            ..left.area
+        }]
+    );
+    assert_eq!(right.visible, [right.area]);
+}
+
+#[test]
+fn workspace_icon_visibility_requires_matching_frame_dimensions_and_cells() {
+    let content = Rect::new(0, 1, 14, 6);
+    let area = Rect::new(10, 5, 4, 2);
+    let icon = EditorImagePicker::for_workspace(2, 4)
+        .prepare_rgba(8, 8, [25, 100, 200, 255].repeat(64), area)
+        .unwrap();
+    let mut worker = Terminal::new(TestBackend::new(14, 8)).unwrap();
+    for frame in [
+        WindowFrame::new(LayoutGeneration(1), WorkspaceSize::new(14, 5)),
+        WindowFrame::with_cells(LayoutGeneration(1), WorkspaceSize::new(14, 6), Vec::new()),
+    ] {
+        let capture = WorkspaceIconCapture::begin(content);
+        worker.draw(|frame| icon.render(frame, area)).unwrap();
+        assert!(capture.finish(&frame).is_empty());
+    }
+}
+
+#[test]
 fn workspace_icon_stays_inside_the_host_pane_when_encoded_natively() {
     let mut worker = Terminal::new(TestBackend::new(14, 8)).unwrap();
     let picker = EditorImagePicker::for_workspace(2, 4);
@@ -127,11 +272,14 @@ fn workspace_icon_stays_inside_the_host_pane_when_encoded_natively() {
     let image = picker
         .prepare_rgba(8, 8, [25, 100, 200, 255].repeat(64), area)
         .unwrap();
-    let capture = WorkspaceIconCapture::begin(Rect::new(0, 1, 14, 6));
-    worker
+    let content = Rect::new(0, 1, 14, 6);
+    let capture = WorkspaceIconCapture::begin(content);
+    let rendered = worker
         .draw(|frame| image.render_centered(frame, area))
         .unwrap();
-    let images = capture.finish();
+    let source =
+        crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, content, None);
+    let images = capture.finish(&source);
     let native =
         EditorImagePicker::from_terminal_capabilities(EditorGraphicsProtocol::Iterm2, 2, 4, false);
     let mut host = Terminal::new(TestBackend::new(30, 12)).unwrap();

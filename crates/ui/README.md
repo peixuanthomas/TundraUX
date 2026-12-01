@@ -162,7 +162,9 @@ Default acceleration/constant-speed/deceleration phases are page `[40, 80, 40]`,
 
 ## Child terminals and images
 
-`TerminalImageFragment` describes RGBA data, source cropping, content-area coordinates, pixel margins, and layers. `TerminalImageCache` clips and caches Kitty, Sixel, and iTerm2 images by viewport. An app host captures the visible image placements alongside its rasterized cells. Shell rebuilds native graphics in the pane and retires native resources when the pane moves, closes, or becomes obscured.
+`TerminalImageFragment` describes RGBA data, source cropping, content-area coordinates, pixel margins, and layers. `TerminalImageCache` clips and caches Kitty, Sixel, and iTerm2 images by viewport. An app host captures the visible image placements alongside its rasterized cells. Shell places the images in the pane. Placements of the same source asset with the same crop, size and backend share one encoding across positions. Kitty placements share one uploaded image until the last visible placement disappears. Sixel and iTerm2 reuse the encoded bytes when a new location needs painting.
+
+See the [multi-image measurements](../../docs/performance-terminal-images.md) for reproducible cold, scroll, and adjacent-text workloads.
 
 For large pictures fitted to the pane, the editor sends a raster at the terminal's measured resolution and reuses it on redraw. Markdown previews reuse that fitted raster even when the viewport crops a picture or the editor briefly returns to Source. Zoom and larger windows can still use the original pixels. Shell crops unpadded native images and uses CPU vector instructions for resizing when available. Kitty and iTerm2 can enlarge the crop in the terminal. Kitty also compresses large crops when this reduces the transfer size.
 
@@ -170,7 +172,7 @@ While a worker encodes an editor preview, the pane keeps the previous native pic
 
 Home and Launcher tiles resolve the same themed ASCII artwork and image by built-in application ID. Image layout uses the terminal's measured cell size. iTerm2 packets specify the target in terminal cells so images fill the assigned area when a font measurement differs from the terminal's actual cell size. WezTerm on Windows displays each image after the cursor used to place it is hidden. App hosts send icon pixels and pane-local placement to Shell, with half-block cells for frames where an overlay covers the pane. Transparent pixels blend with the tile's current background before both representations are generated.
 
-Text terminals, dialog occlusion, layout transitions, and transparent or overlapping images use character-block compositing. Snapshots preserve wide characters, italics, and native cursor shapes; the editor's Vim region shares rendering, PTY sizing, and mouse coordinates through `editor_vim_terminal_area`.
+`WorkspaceIconCapture::finish(&frame)` checks the completed workspace frame so that later text, wide characters and other icons keep their visible cells. Text terminals, dialog occlusion and layout transitions use character-block compositing. Within child terminals, intersecting image layers, transparent pixels and padded images use character blocks while independent opaque images can use native graphics. Snapshots preserve wide characters, italics, and native cursor shapes; the editor's Vim region shares rendering, PTY sizing, and mouse coordinates through `editor_vim_terminal_area`.
 
 Markdown preview graphics use the same pane-local placements as standalone images. The editor lays out prepared pixels alongside a readable cell fallback, crops placements when the viewport scrolls, and leaves selected text uncovered. App hosts send native heading text, level, style, and location as structured data. Shell generates OSC 66 only when the complete heading fits in the visible pane.
 

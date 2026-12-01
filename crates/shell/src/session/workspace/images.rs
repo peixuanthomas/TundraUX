@@ -1,17 +1,25 @@
 use super::*;
 use app::background::Latest;
+use std::sync::atomic::Ordering;
 use ui::{EncodedWorkspaceImage, TerminalImageCache, WorkspaceImageRequest};
+
+const MAX_BATCH_IMAGES: usize = 32;
 
 #[derive(Default)]
 pub(in crate::session) struct PaneImages {
     pub(in crate::session) cache: TerminalImageCache,
-    request: Option<WorkspaceImageRequest>,
-    encoding: Latest<EncodedWorkspaceImage>,
+    requests: Vec<WorkspaceImageRequest>,
+    encoding: Latest<Vec<EncodedWorkspaceImage>>,
+    redraw_when_idle: bool,
 }
 
 impl PaneImages {
     pub(in crate::session) fn ready(&self) -> bool {
-        self.encoding.ready() || (self.request.is_some() && !self.encoding.busy())
+        if self.requests.is_empty() {
+            self.redraw_when_idle && !self.encoding.busy()
+        } else {
+            self.encoding.ready() || !self.encoding.busy()
+        }
     }
 
     pub(super) fn render(
@@ -27,43 +35,77 @@ impl PaneImages {
             self.cache.render_workspace(frame, area, images, picker);
             return;
         };
-        let mut result = self.encoding.take().or_else(|| {
-            (self.request.is_some() && !self.encoding.busy()).then(EncodedWorkspaceImage::default)
-        });
-        let completed = result.is_some();
+        let encoded = self.encoding.take();
+        let took_result = encoded.is_some();
+        let mut completed = if took_result || (!self.requests.is_empty() && !self.encoding.busy()) {
+            let mut encoded = encoded.unwrap_or_default().into_iter();
+            std::mem::take(&mut self.requests)
+                .into_iter()
+                .map(|request| (request, encoded.next().unwrap_or_default()))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         let mut current_visible = false;
-        let mut next = None;
-        self.cache.render_workspace_with(
+        let mut candidates = Vec::new();
+        let check_after_retiring = self.cache.render_workspace_with(
             frame,
             area,
             images,
             picker,
             background,
             Some(&mut |request| {
-                if self.request.as_ref() == Some(request) {
-                    current_visible = true;
-                    result.take()
-                } else {
-                    next.get_or_insert_with(|| request.clone());
-                    None
+                if let Some((_, image)) = completed.iter_mut().find(|(job, _)| job == request) {
+                    return Some(std::mem::take(image));
                 }
+                if self.requests.contains(request) {
+                    current_visible = true;
+                } else if !current_visible {
+                    candidates.push(request.clone());
+                }
+                None
             }),
         );
-        if current_visible && !completed && self.encoding.busy() {
+        drop(completed);
+        if current_visible {
             return;
         }
-        if let Some(request) = next {
-            let work = request.clone();
-            self.request = Some(request);
-            if self
-                .encoding
-                .submit_in(group, move |_| work.encode())
-                .is_err()
-            {
-                platform::task_events::notify();
-            }
-        } else if self.request.take().is_some() {
+        if !self.requests.is_empty() {
+            self.requests.clear();
             self.encoding.cancel();
+        }
+        let had_candidates = !candidates.is_empty();
+        let next = self
+            .cache
+            .workspace_image_batch(candidates, MAX_BATCH_IMAGES);
+        let check_budget =
+            next.is_empty() && (check_after_retiring || took_result && had_candidates);
+        if check_budget {
+            platform::task_events::notify();
+        }
+        // Cancelled work can still be inside an encoder with its scratch space allocated.
+        self.redraw_when_idle =
+            check_budget || (!next.is_empty() && !took_result && self.encoding.busy());
+        if self.redraw_when_idle || next.is_empty() {
+            return;
+        }
+        let work = next.clone();
+        self.requests = next;
+        if self
+            .encoding
+            .submit_in(group, move |cancelled| {
+                work.iter()
+                    .take_while(|_| !cancelled.load(Ordering::Acquire))
+                    .map(WorkspaceImageRequest::encode)
+                    .collect()
+            })
+            .is_err()
+        {
+            platform::task_events::notify();
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/session/workspace_image_latency.rs"]
+mod latency_tests;
