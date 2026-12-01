@@ -168,7 +168,7 @@ impl ThemeTokens {
             .bg(background)
     }
 
-    /// The Glacier Night base palette.
+    /// The Tundra base palette.
     pub const fn glacier_night() -> Self {
         Self {
             border_shape: BorderShape::Rounded,
@@ -816,7 +816,7 @@ impl BorderShape {
 }
 
 /// Compatibility facade for existing screen models. Its default values are
-/// Glacier Night, and all richer token roles are available through `tokens()`.
+/// Tundra, and all richer token roles are available through `tokens()`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TundraTheme {
     pub color_capability: ColorCapability,
@@ -880,6 +880,36 @@ impl TundraTheme {
             border_color: tokens.border,
             border_shape: BorderShape::Rounded,
         }
+    }
+
+    pub fn from_color_scheme(scheme: &ascii_assets::ColorScheme) -> Self {
+        let mut theme = Self::default_dark();
+        let mut tokens = ThemeTokens::glacier_night();
+        tokens.canvas = Color::from_u32(scheme.canvas);
+        tokens.surface = Color::from_u32(scheme.surface);
+        tokens.raised = Color::from_u32(scheme.raised);
+        tokens.text = Color::from_u32(scheme.text);
+        tokens.muted = Color::from_u32(scheme.muted);
+        tokens.border = Color::from_u32(scheme.border);
+        tokens.danger = Color::from_u32(scheme.danger);
+        tokens = tokens.with_accent(Color::from_u32(scheme.accent));
+        if scheme.id != "tundra" {
+            tokens.editor_canvas = tokens.canvas;
+            tokens.focus = tokens.accent;
+            if contrast_text(tokens.surface) == Some(Color::Black) {
+                tokens.success = Color::Rgb(0x19, 0x58, 0x32);
+                tokens.warning = Color::Rgb(0x75, 0x45, 0x0b);
+                tokens.accent_strong = tokens.accent;
+            }
+        }
+        theme.background = tokens.canvas;
+        theme.foreground = tokens.text;
+        theme.accent_color = tokens.accent;
+        theme.muted = tokens.muted;
+        theme.border_color = tokens.border;
+        theme.error = tokens.danger;
+        theme.resolved_tokens = Some(tokens);
+        theme
     }
 
     pub fn with_border_shape(mut self, border_shape: BorderShape) -> Self {

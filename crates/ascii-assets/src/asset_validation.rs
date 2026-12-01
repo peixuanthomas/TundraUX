@@ -197,6 +197,9 @@ pub(crate) fn validate_default_theme_file(
     resolver: &AssetResolver,
     file: &EmbeddedDefaultThemeFile,
 ) -> Result<(), AssetError> {
+    if file.key == "color_schemes" {
+        return crate::color_schemes::validate(resolver);
+    }
     if let Some(asset) = required_assets().iter().find(|asset| asset.key == file.key) {
         return validate_required_asset(resolver, crate::DEFAULT_THEME_ID, asset);
     }

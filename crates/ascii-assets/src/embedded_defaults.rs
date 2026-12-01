@@ -24,6 +24,7 @@ macro_rules! embedded_default_theme_file {
 // Keep one allocation shared by validation, recovery, and lookup. A `const`
 // can materialize the entire table (including PNG bytes) at each use site.
 pub(crate) static EMBEDDED_DEFAULT_THEME_FILES: &[EmbeddedDefaultThemeFile] = &[
+    embedded_default_theme_file!("color_schemes", "color_schemes.toml"),
     embedded_default_theme_file!("banner", "banner.toml"),
     embedded_default_theme_file!("explorer_icons", "explorer_icons.toml"),
     embedded_default_theme_file!("app_icons", "app_icons.toml"),

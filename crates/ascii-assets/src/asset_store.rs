@@ -91,6 +91,9 @@ impl AsciiAssetStore {
         theme_id: &str,
         load_images: bool,
     ) -> Result<Self, AssetError> {
+        if theme_id == DEFAULT_THEME_ID {
+            crate::color_schemes::validate(&resolver)?;
+        }
         let banners = load_art_set(&resolver, theme_id, "banner", "banner.toml")?;
         let explorer_icons = load_explorer_icons(&resolver, theme_id)?;
         let mut icon_resolver = resolver.clone();

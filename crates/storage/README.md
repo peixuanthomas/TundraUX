@@ -51,7 +51,7 @@ Unsupported schemas are rejected without rewriting their contents. If a current 
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.
 - Default page/dialog/menu phases are `[40, 80, 40]`, `[45, 90, 45]`, and `[30, 60, 30]` milliseconds. Existing explicit values and animation speed remain effective; reduced motion bypasses transitions.
-- The default border is Glacier Night `#29434E`, and the accent is `#63D3E5`. Missing preferences use current defaults and explicit colors remain supported.
+- `appearance.color_scheme` stores the selected built-in scheme ID. Profiles without it keep their saved border and accent colors until a scheme is selected. Tundra defaults to a `#29434E` border and a `#63D3E5` accent.
 - Launcher's `order` stores a unified ID order, `custom` stores names, icons, commands, and exit options, and `terminal` stores argument arrays and working directories.
 
 `StorageManager::reset_settings` restores the default configuration and the signed-in user's appearance, dashboard, Home order, and Launcher view. It preserves custom Launcher entries, pinned Home shortcuts, other profiles, alarms, recovery drafts, and history.

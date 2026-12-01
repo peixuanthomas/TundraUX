@@ -259,6 +259,7 @@ fn toml_and_json_documents_round_trip() {
             accent_color: BorderColor::LightMagenta,
             icon_display_mode: IconDisplayMode::Ascii,
             color_mode: storage::ColorMode::Classic,
+            color_scheme: Some("midnight-bloom".into()),
             motion_preference: MotionPreference::Reduced,
             animation_speed_percent: 125,
             animation_timings: storage::AnimationTimingsConfig::default(),

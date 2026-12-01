@@ -450,3 +450,35 @@ fn automatic_recovery_completes_custom_image_dependencies_without_overwriting_th
         .expect("reloading retains the complete fallback dependency graph");
     assert!(store.app_icon_image_bytes("explorer").is_some());
 }
+
+#[test]
+fn recovers_the_full_color_catalog_and_uses_embedded_colors_if_blocked() {
+    let temp = TempDir::new("recover-color-schemes");
+    let root = temp.path();
+    let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root).unwrap();
+    assert!(
+        report
+            .repaired
+            .iter()
+            .any(|file| file.key == "color_schemes")
+    );
+    let path = root.join("themes/default/color_schemes.toml");
+    let healthy = fs::read_to_string(&path).unwrap();
+    assert_eq!(crate::color_schemes().len(), 21);
+    for damaged in [
+        healthy.replacen("0x071116", "0x000000", 1),
+        "[[scheme]]".into(),
+    ] {
+        assert_ne!(damaged, healthy);
+        fs::write(&path, damaged).unwrap();
+        let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root).unwrap();
+        assert_eq!(report.repaired.len(), 1);
+        assert_eq!(report.repaired[0].key, "color_schemes");
+        assert_eq!(fs::read_to_string(&path).unwrap(), healthy);
+    }
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root).unwrap();
+    assert_eq!(report.fallback.len(), 1);
+    assert_eq!(report.fallback[0].key, "color_schemes");
+}

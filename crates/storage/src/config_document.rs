@@ -295,6 +295,8 @@ pub struct AppearanceConfig {
     pub accent_color: AccentColor,
     pub icon_display_mode: IconDisplayMode,
     pub color_mode: ColorMode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_scheme: Option<String>,
     /// Controls terminal UI transitions.  It is deliberately per-user so an
     /// accessibility preference never changes another user's session.
     #[serde(default)]
@@ -319,6 +321,7 @@ impl Default for AppearanceConfig {
             accent_color: BorderColor::Rgb(0x63, 0xd3, 0xe5),
             icon_display_mode: IconDisplayMode::default(),
             color_mode: ColorMode::default(),
+            color_scheme: None,
             motion_preference: MotionPreference::Full,
             animation_speed_percent: DEFAULT_ANIMATION_SPEED_PERCENT,
             animation_timings: crate::AnimationTimingsConfig::DEFAULT,

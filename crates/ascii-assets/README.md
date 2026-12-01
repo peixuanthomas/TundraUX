@@ -17,6 +17,7 @@
 
 The default manifest contains 24 items: 20 text assets, 3 TOML art sets, and 1 clock font.
 
+- `themes/default/color_schemes.toml` holds Tundra and 20 full-color schemes. Automatic recovery restores missing or damaged colors from the executable and uses its embedded copy when the directory is read-only.
 - Text assets contain only printable ASCII; TOML art sets use schema v1.
 - Images support GIF, JPEG, PNG, and WebP; paths must be relative paths within the asset root.
 - Language resources live in `locales/<code>/`, containing `manifest.toml` and recursively read `.ftl` files.

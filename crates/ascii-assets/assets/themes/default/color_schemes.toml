@@ -1,0 +1,230 @@
+[[scheme]]
+id = "tundra"
+canvas = 0x071116
+surface = 0x0D1B22
+raised = 0x13262F
+text = 0xE6F1F4
+muted = 0x8EA7B0
+accent = 0x63D3E5
+border = 0x29434E
+danger = 0xF27D89
+
+[[scheme]]
+id = "midnight-bloom"
+canvas = 0x0A0A1F
+surface = 0x2A1650
+raised = 0x392452
+text = 0xFAEFFF
+muted = 0xC6ACD5
+accent = 0xFFC2E0
+border = 0x8057A3
+danger = 0xFF879F
+
+[[scheme]]
+id = "grape-soda"
+canvas = 0x2E1065
+surface = 0x40156E
+raised = 0x522277
+text = 0xF3E8FF
+muted = 0xD7B1F0
+accent = 0xD69BFF
+border = 0x9466B3
+danger = 0xFF9DAA
+
+[[scheme]]
+id = "peacock"
+canvas = 0x072D29
+surface = 0x0B3D2E
+raised = 0x12514D
+text = 0xE1FAF5
+muted = 0xA2CFC8
+accent = 0x6BE2EB
+border = 0x488C8A
+danger = 0xFF9D96
+
+[[scheme]]
+id = "electric-dream"
+canvas = 0x191737
+surface = 0x25234E
+raised = 0x343263
+text = 0xE8F8FF
+muted = 0xBAC3EF
+accent = 0x00F5D4
+border = 0x696BAC
+danger = 0xFF9FCD
+
+[[scheme]]
+id = "cherry-cola"
+canvas = 0x2A0A0D
+surface = 0x491018
+raised = 0x6E1B28
+text = 0xFFE4E1
+muted = 0xEDB4B5
+accent = 0xFFADAA
+border = 0x994852
+danger = 0xFF9690
+
+[[scheme]]
+id = "rose-gold"
+canvas = 0xF8D7C9
+surface = 0xFFF4EC
+raised = 0xE8C7BC
+text = 0x442834
+muted = 0x674752
+accent = 0x794451
+border = 0xA87679
+danger = 0x963445
+
+[[scheme]]
+id = "steel-sky"
+canvas = 0xCBD5E1
+surface = 0xF1F5F9
+raised = 0xC1CEDD
+text = 0x0F172A
+muted = 0x3B4C61
+accent = 0x304662
+border = 0x61758D
+danger = 0x952A42
+
+[[scheme]]
+id = "tropical-punch"
+canvas = 0x341538
+surface = 0x501B51
+raised = 0x66255B
+text = 0xFFF4D1
+muted = 0xF5C4CF
+accent = 0xFFE14D
+border = 0xB06A8C
+danger = 0xFF9C99
+
+[[scheme]]
+id = "volcanic"
+canvas = 0x0D0D0D
+surface = 0x3A0A0A
+raised = 0x51241E
+text = 0xFFF0DE
+muted = 0xEBB69E
+accent = 0xFFB347
+border = 0x985040
+danger = 0xFF9080
+
+[[scheme]]
+id = "cotton-candy"
+canvas = 0xFFD6EC
+surface = 0xEEF5FF
+raised = 0xD6C7EB
+text = 0x332543
+muted = 0x604A68
+accent = 0x6D3977
+border = 0x947BA3
+danger = 0x96344F
+
+[[scheme]]
+id = "matcha-latte"
+canvas = 0xDCE6B8
+surface = 0xF7F3E3
+raised = 0xCDDBAB
+text = 0x213B27
+muted = 0x455B40
+accent = 0x305A35
+border = 0x647C50
+danger = 0x922F38
+
+[[scheme]]
+id = "deep-ocean"
+canvas = 0x0A1A4A
+surface = 0x102D5A
+raised = 0x1B416B
+text = 0xE0F7FF
+muted = 0xA8D2E8
+accent = 0x7FD4F5
+border = 0x4479A2
+danger = 0xFF989D
+
+[[scheme]]
+id = "coral-reef"
+canvas = 0xFFB4A2
+surface = 0xFFE5D9
+raised = 0xF2BCAC
+text = 0x472735
+muted = 0x6A3D46
+accent = 0x782344
+border = 0xA85B67
+danger = 0x8B2036
+
+[[scheme]]
+id = "lilac-haze"
+canvas = 0xDCC8FF
+surface = 0xF6F0FF
+raised = 0xD5C8EC
+text = 0x30234F
+muted = 0x58486D
+accent = 0x463485
+border = 0x8273A1
+danger = 0x942E4A
+
+[[scheme]]
+id = "desert-sand"
+canvas = 0xF4D6A0
+surface = 0xFFF5E1
+raised = 0xEBCCA4
+text = 0x482820
+muted = 0x69503D
+accent = 0x813F2F
+border = 0x976B4D
+danger = 0x922D35
+
+[[scheme]]
+id = "neon-citrus"
+canvas = 0x072D36
+surface = 0x0A414A
+raised = 0x14515A
+text = 0xF4FFD8
+muted = 0xB4DDC8
+accent = 0xB8F94A
+border = 0x478C83
+danger = 0xFFACA2
+
+[[scheme]]
+id = "sea-glass"
+canvas = 0xC7F2E3
+surface = 0xF2FFF9
+raised = 0xBFE2D8
+text = 0x203F42
+muted = 0x3B5D5B
+accent = 0x2F5D62
+border = 0x658E88
+danger = 0x993947
+
+[[scheme]]
+id = "watermelon"
+canvas = 0xFFE3E3
+surface = 0xFFF4F1
+raised = 0xF5CAD0
+text = 0x462733
+muted = 0x65444E
+accent = 0x1F7040
+border = 0xA17680
+danger = 0x9E2947
+
+[[scheme]]
+id = "mango-tango"
+canvas = 0xFFE1A0
+surface = 0xFFF1B8
+raised = 0xF2CC8A
+text = 0x442535
+muted = 0x68503D
+accent = 0x8E1F4A
+border = 0x946943
+danger = 0x9B2B37
+
+[[scheme]]
+id = "aurora-night"
+canvas = 0x0B1033
+surface = 0x201942
+raised = 0x302659
+text = 0xD6FFE9
+muted = 0xB5C5DF
+accent = 0x4FF0B4
+border = 0x68579A
+danger = 0xFF99AD

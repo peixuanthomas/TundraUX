@@ -7,6 +7,8 @@ mod asset_restore;
 mod asset_store;
 mod asset_validation;
 mod clock_font;
+mod color_schemes;
+pub use color_schemes::{ColorScheme, color_scheme, color_schemes};
 mod embedded_defaults;
 
 pub use artwork::{AppIcon, AppIconCatalog, ArtItem, ArtSet, ExplorerIcon, TextArt};
