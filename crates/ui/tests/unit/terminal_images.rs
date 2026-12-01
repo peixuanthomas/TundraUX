@@ -351,6 +351,14 @@ fn rich_text_rows_keep_the_source_pixels_when_clipped_on_multiple_sides() {
     let mut cache = TerminalImageCache::default();
     let mut encodes = 0;
     for (first, y) in [(1, 1), (2, 2), (0, 1)] {
+        if first == 2 {
+            terminal
+                .draw(|frame| {
+                    cache.render_workspace(frame, frame.area(), &[], probe.picker().unwrap())
+                })
+                .unwrap();
+            image.rgba = Arc::from(image.rgba.as_ref());
+        }
         image.rows.as_mut().unwrap().first = first;
         image.source[1] = u32::from(first) * 2;
         image.area.y = y;
@@ -384,6 +392,90 @@ fn rich_text_rows_keep_the_source_pixels_when_clipped_on_multiple_sides() {
         }
     }
     assert_eq!(encodes, 1);
+}
+
+#[test]
+fn cached_scroll_rows_preserve_adjacent_text_and_yield_to_visible_requests() {
+    let image = |id, x| {
+        let area = workspace_protocol::Rect {
+            x,
+            y: 1,
+            width: 1,
+            height: 2,
+        };
+        workspace_protocol::Image {
+            image_id: id,
+            preview_id: Some(id),
+            rows: Some(workspace_protocol::ImageRows { first: 1, total: 3 }),
+            width: 8,
+            height: 48,
+            rgba: Arc::from([16, 32, 48, 255].repeat(8 * 48)),
+            source: [0, 16, 8, 32],
+            padding: [0; 4],
+            cell_size: [8, 16],
+            area,
+            visible: vec![area],
+            z_index: 0,
+        }
+    };
+    for backend in [
+        EditorGraphicsProtocol::Kitty,
+        EditorGraphicsProtocol::Iterm2,
+        EditorGraphicsProtocol::Sixel,
+    ] {
+        let picker = picker(backend, false);
+        let mut terminal = Terminal::new(TestBackend::new(6, 4)).unwrap();
+        let mut cache = TerminalImageCache::default();
+        let visible = image(1, 2);
+        let offscreen = image(2, 4);
+        terminal
+            .draw(|frame| {
+                cache.render_workspace(frame, frame.area(), &[visible.clone(), offscreen], &picker);
+            })
+            .unwrap();
+        let cached = cache.cached_bytes();
+        cache
+            .entries
+            .iter_mut()
+            .find(|(key, _)| key.id == 2)
+            .unwrap()
+            .1
+            .bytes += CACHE_BUDGET - cached;
+
+        let images = [image(3, 0), visible];
+        for (expected_retry, expected_requests) in [(true, 0), (false, 1)] {
+            let mut retry = false;
+            let mut requests = 0;
+            terminal
+                .draw(|frame| {
+                    frame.buffer_mut()[(3, 1)].set_symbol("X");
+                    frame.buffer_mut()[(3, 2)].set_symbol("Y");
+                    retry = cache.render_workspace_with(
+                        frame,
+                        frame.area(),
+                        &images,
+                        &picker,
+                        Color::Black,
+                        Some(&mut |request| {
+                            requests += 1;
+                            Some(request.encode())
+                        }),
+                    );
+                })
+                .unwrap();
+            assert_eq!((retry, requests), (expected_retry, expected_requests));
+            let buffer = terminal.backend().buffer();
+            for (row, text) in [(1, "X"), (2, "Y")] {
+                let symbol = buffer[(2, row)].symbol();
+                assert!(
+                    symbol.ends_with(&format!("\x1b[{};4H", row + 1)),
+                    "{backend:?}"
+                );
+                assert!(!symbol.contains("a=T"));
+                assert_eq!(buffer[(3, row)].symbol(), text);
+            }
+        }
+    }
 }
 
 #[test]
@@ -598,6 +690,12 @@ fn workspace_round_trip_clips_native_picture_and_cleans_up_kitty() {
             shell.backend().buffer()[(6, 4)].symbol().contains(prefix),
             "{protocol:?}"
         );
+        // The adjacent X can follow the protocol anchor without another Crossterm MoveTo.
+        assert!(
+            shell.backend().buffer()[(6, 4)]
+                .symbol()
+                .ends_with("\x1b[5;8H")
+        );
         assert_eq!(shell.backend().buffer()[(7, 4)].symbol(), "X");
 
         if protocol == EditorGraphicsProtocol::Kitty {
@@ -618,25 +716,70 @@ fn workspace_round_trip_clips_native_picture_and_cleans_up_kitty() {
                     shell_cache.render_workspace(frame, Rect::new(6, 3, 4, 3), &images, &picker);
                 })
                 .unwrap();
+            assert!(shell_cache.take_cleanup().is_empty());
+            assert_eq!(
+                shell_cache
+                    .entries
+                    .values()
+                    .next()
+                    .unwrap()
+                    .kitty
+                    .unwrap()
+                    .0,
+                id
+            );
+            assert!(!shell.backend().buffer()[(7, 4)].symbol().contains("_G"));
+            shell_cache.clear();
             assert_eq!(
                 shell_cache.take_cleanup(),
                 format!("\x1b_Ga=d,d=I,i={id}\x1b\\").as_bytes()
             );
-            let next = shell_cache
-                .entries
-                .values()
-                .next()
-                .unwrap()
-                .kitty
-                .unwrap()
-                .0;
-            assert_ne!(next, id);
-            shell_cache.clear();
-            assert_eq!(
-                shell_cache.take_cleanup(),
-                format!("\x1b_Ga=d,d=I,i={next}\x1b\\").as_bytes()
-            );
         }
+    }
+}
+
+#[test]
+fn repeated_native_images_share_encoding_until_the_last_placement_disappears() {
+    let pane = Rect::new(0, 0, 8, 2);
+    let mut capture = TerminalImageCache::default();
+    let mut image = fragment();
+    capture.capture_workspace_image(pane, pane, &image, &[image.area], Some(1), None);
+    image.area.x += 4;
+    capture.capture_workspace_image(pane, pane, &image, &[image.area], Some(2), None);
+    let placements = capture.take_workspace_images();
+    for backend in [
+        EditorGraphicsProtocol::Kitty,
+        EditorGraphicsProtocol::Iterm2,
+        EditorGraphicsProtocol::Sixel,
+    ] {
+        let mut terminal = Terminal::new(TestBackend::new(8, 2)).unwrap();
+        let picker = picker(backend, false);
+        let mut cache = TerminalImageCache::default();
+        let mut images = placements.clone();
+        terminal
+            .draw(|frame| cache.render_workspace(frame, frame.area(), &images, &picker))
+            .unwrap();
+        assert_eq!(cache.entries.len(), 1);
+        if backend == EditorGraphicsProtocol::Kitty {
+            let buffer = terminal.backend().buffer();
+            assert!(buffer[(1, 1)].symbol().contains("a=T"));
+            assert!(buffer[(5, 1)].symbol().contains('\u{10eeee}'));
+            assert!(!buffer[(5, 1)].symbol().contains("a=T"));
+        }
+        images.remove(0);
+        terminal
+            .draw(|frame| cache.render_workspace(frame, frame.area(), &images, &picker))
+            .unwrap();
+        assert_eq!(terminal.backend().buffer()[(1, 1)].symbol(), " ");
+        assert!(cache.take_cleanup().is_empty());
+        images.clear();
+        terminal
+            .draw(|frame| cache.render_workspace(frame, frame.area(), &images, &picker))
+            .unwrap();
+        assert_eq!(
+            cache.take_cleanup().is_empty(),
+            backend != EditorGraphicsProtocol::Kitty
+        );
     }
 }
 
@@ -965,6 +1108,134 @@ fn overlapping_native_images_keep_both_layers_when_their_payload_anchors_coincid
             "{protocol:?}"
         );
     }
+}
+
+#[test]
+fn independent_opaque_images_stay_native_beside_overlapping_and_transparent_images() {
+    let mut snapshot = CommandLineTerminalSnapshot::blank(12, 1);
+    let opaque = fragment();
+    for (x, z_index) in [(0, 0), (1, 1), (2, 2), (4, 0), (6, 0), (8, 0), (10, 0)] {
+        let mut image = TerminalImageFragment {
+            area: Rect::new(x, 0, 2, 1),
+            z_index,
+            ..opaque.clone()
+        };
+        if x == 4 || x == 10 {
+            Arc::make_mut(&mut image.rgba)[3] = 0;
+        } else if x == 6 {
+            image.padding[0] = 1;
+        }
+        snapshot.images.push(image);
+    }
+
+    for (protocol, prefix) in [
+        (EditorGraphicsProtocol::Kitty, "\x1b_G"),
+        (EditorGraphicsProtocol::Sixel, "\x1bP"),
+        (EditorGraphicsProtocol::Iterm2, "\x1b]1337;File=inline=1"),
+    ] {
+        let mut cache = TerminalImageCache::default();
+        let mut screen = Terminal::new(TestBackend::new(10, 1)).unwrap();
+        screen
+            .draw(|frame| {
+                cache.render(
+                    frame,
+                    Rect::new(0, 0, 12, 1),
+                    &snapshot,
+                    Some(&picker(protocol, false)),
+                );
+            })
+            .unwrap();
+        let buffer = screen.backend().buffer();
+        assert!(buffer[(8, 0)].symbol().contains(prefix), "{protocol:?}");
+        assert!((0..8).all(|x| !buffer[(x, 0)].symbol().contains('\x1b')));
+
+        screen
+            .draw(|frame| {
+                cache.capture_workspace(frame.area());
+                cache.render(frame, Rect::new(0, 0, 12, 1), &snapshot, None);
+            })
+            .unwrap();
+        let captured = cache.take_workspace_images();
+        assert_eq!(captured.len(), 1);
+        assert_eq!(captured[0].area.x, 8);
+    }
+}
+
+#[test]
+fn text_occluded_cells_do_not_create_false_image_overlaps() {
+    let mut snapshot = CommandLineTerminalSnapshot::blank(3, 1);
+    snapshot.set_cell(
+        1,
+        0,
+        CommandLineCell {
+            symbol: "X".into(),
+            ..Default::default()
+        },
+    );
+    snapshot.images.push(TerminalImageFragment {
+        area: Rect::new(0, 0, 3, 1),
+        z_index: -1,
+        ..fragment()
+    });
+    snapshot.images.push(TerminalImageFragment {
+        area: Rect::new(1, 0, 1, 1),
+        ..fragment()
+    });
+
+    let mut cache = TerminalImageCache::default();
+    let mut screen = Terminal::new(TestBackend::new(3, 1)).unwrap();
+    screen
+        .draw(|frame| {
+            cache.capture_workspace(frame.area());
+            cache.render(frame, frame.area(), &snapshot, None);
+        })
+        .unwrap();
+    let captured = cache.take_workspace_images();
+    assert_eq!(captured.len(), 2);
+    assert_eq!(captured[0].visible.len(), 2);
+    assert_eq!(captured[0].visible[0].x, 0);
+    assert_eq!(captured[0].visible[1].x, 2);
+    assert_eq!(captured[1].visible[0].x, 1);
+}
+
+#[test]
+fn alpha_classification_reuses_immutable_pixels_and_has_a_fixed_capacity() {
+    let mut cache = TerminalImageCache::default();
+    let mut rgba: Arc<[u8]> = Arc::from([16, 32, 48, 255]);
+    assert!(!cache.resource_has_alpha(&rgba));
+    assert!(!cache.resource_has_alpha(&rgba.clone()));
+    assert_eq!(cache.image_alpha.len(), 1);
+    assert_eq!(Arc::strong_count(&rgba), 1);
+
+    Arc::make_mut(&mut rgba)[3] = 0;
+    assert!(cache.resource_has_alpha(&rgba));
+    for _ in 0..ALPHA_CACHE_MAX_ENTRIES {
+        assert!(!cache.resource_has_alpha(&Arc::from([16, 32, 48, 255])));
+        assert!(cache.image_alpha.len() <= ALPHA_CACHE_MAX_ENTRIES);
+    }
+    cache.clear();
+    assert!(cache.image_alpha.is_empty());
+    assert_eq!(cache.image_alpha_bytes, 0);
+}
+
+#[test]
+fn alpha_classification_drops_when_an_image_leaves_the_viewport() {
+    let mut cache = TerminalImageCache::default();
+    let mut screen = Terminal::new(TestBackend::new(4, 2)).unwrap();
+    let mut snapshot = CommandLineTerminalSnapshot::blank(4, 2);
+    snapshot.images.push(fragment());
+    let picker = picker(EditorGraphicsProtocol::Kitty, false);
+    screen
+        .draw(|frame| cache.render(frame, frame.area(), &snapshot, Some(&picker)))
+        .unwrap();
+    assert_eq!(Arc::weak_count(&snapshot.images[0].rgba), 1);
+
+    snapshot.images[0].area.x = 4;
+    screen
+        .draw(|frame| cache.render(frame, frame.area(), &snapshot, Some(&picker)))
+        .unwrap();
+    assert_eq!(Arc::weak_count(&snapshot.images[0].rgba), 0);
+    assert_eq!(cache.image_alpha_bytes, 0);
 }
 
 #[test]

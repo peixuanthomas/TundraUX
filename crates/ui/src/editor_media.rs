@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use image::{DynamicImage, Pixel, Rgba, RgbaImage};
 use pic_scale::{ImageStore, ImageStoreMut, ImageStoreScaling, ResamplingFunction, ScalingOptions};
 use ratatui::Frame;
+use ratatui::buffer::Cell;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Color, Modifier};
 use ratatui_image::FontSize;
@@ -16,6 +17,8 @@ use ratatui_image::protocol::halfblocks::Halfblocks;
 use ratatui_image::protocol::iterm2::Iterm2;
 use ratatui_image::protocol::kitty::Kitty;
 use ratatui_image::protocol::sixel::Sixel;
+
+use crate::workspace::capture_color;
 
 pub const EDITOR_IMAGE_MAX_PIXELS: u64 = 20_000_000;
 static NEXT_KITTY_IMAGE_ID: AtomicU32 = AtomicU32::new(1);
@@ -329,7 +332,9 @@ impl PreparedEditorImage {
 
     pub fn render(&self, frame: &mut Frame<'_>, area: Rect) {
         match &self.image {
-            PreparedImage::Native(protocol) => frame.render_widget(Image::new(protocol), area),
+            PreparedImage::Native(protocol) => {
+                crate::terminal_images::render_protocol(frame, protocol, area)
+            }
             PreparedImage::Workspace(icon) => icon.render(frame, area),
         }
     }
@@ -357,6 +362,11 @@ struct WorkspaceIconRaster {
     image_id: u64,
     rgba: Arc<[u8]>,
     fallback: Protocol,
+}
+
+struct CapturedWorkspaceIcon {
+    image: workspace_protocol::Image,
+    fallback: Vec<Cell>,
 }
 
 impl WorkspaceIcon {
@@ -407,33 +417,40 @@ impl WorkspaceIcon {
             if content.intersection(area) != area {
                 return;
             }
-            let area = workspace_protocol::Rect {
-                x: area.x - content.x,
-                y: area.y - content.y,
-                width: area.width,
-                height: area.height,
-            };
+            let buffer = frame.buffer_mut();
+            let fallback = area
+                .positions()
+                .map(|position| buffer[position].clone())
+                .collect();
             let (width, height) = self.source.dimensions();
-            images.push(workspace_protocol::Image {
-                image_id: cached.image_id,
-                preview_id: None,
-                rows: None,
-                width,
-                height,
-                rgba: cached.rgba.clone(),
-                source: [0, 0, width, height],
-                padding: [0; 4],
-                cell_size: self.cell_size,
-                area,
-                visible: vec![area],
-                z_index: 0,
+            images.push(CapturedWorkspaceIcon {
+                image: workspace_protocol::Image {
+                    image_id: cached.image_id,
+                    preview_id: None,
+                    rows: None,
+                    width,
+                    height,
+                    rgba: cached.rgba.clone(),
+                    source: [0, 0, width, height],
+                    padding: [0; 4],
+                    cell_size: self.cell_size,
+                    area: workspace_protocol::Rect {
+                        x: area.x - content.x,
+                        y: area.y - content.y,
+                        width: area.width,
+                        height: area.height,
+                    },
+                    visible: Vec::new(),
+                    z_index: 0,
+                },
+                fallback,
             });
         });
     }
 }
 
 thread_local! {
-    static WORKSPACE_ICONS: RefCell<Option<(Rect, Vec<workspace_protocol::Image>)>> = const { RefCell::new(None) };
+    static WORKSPACE_ICONS: RefCell<Option<(Rect, Vec<CapturedWorkspaceIcon>)>> = const { RefCell::new(None) };
 }
 
 pub struct WorkspaceIconCapture;
@@ -444,8 +461,75 @@ impl WorkspaceIconCapture {
         Self
     }
 
-    pub fn finish(self) -> Vec<workspace_protocol::Image> {
-        WORKSPACE_ICONS.with_borrow_mut(|capture| capture.take().unwrap().1)
+    /// Keeps only icon cells that survived drawing in the same captured content area.
+    /// An incompatible frame keeps only the cell fallback.
+    pub fn finish(self, frame: &workspace_protocol::WindowFrame) -> Vec<workspace_protocol::Image> {
+        let (content, captured) =
+            WORKSPACE_ICONS.with_borrow_mut(|capture| capture.take().unwrap());
+        if captured.is_empty()
+            || frame.size != workspace_protocol::Size::new(content.width, content.height)
+            || frame.cells.len() != frame.size.area()
+        {
+            return Vec::new();
+        }
+        let mut covered = vec![false; frame.cells.len()];
+        let stride = usize::from(frame.size.width);
+        let mut images = Vec::with_capacity(captured.len());
+        for CapturedWorkspaceIcon {
+            mut image,
+            fallback,
+        } in captured.into_iter().rev()
+        {
+            let area = image.area;
+            let columns = usize::from(area.width);
+            // Only the latest piece starting at a column can touch the next run.
+            let mut last_runs = vec![None::<usize>; columns];
+            for (dy, row) in fallback.chunks_exact(columns).enumerate() {
+                let y = area.y + dy as u16;
+                let offset = usize::from(y) * stride + usize::from(area.x);
+                let mut start = None;
+                for (dx, expected) in row.iter().map(Some).chain([None]).enumerate() {
+                    let x = area.x + dx as u16;
+                    let visible = expected.is_some_and(|expected| {
+                        let index = offset + dx;
+                        let cell = &frame.cells[index];
+                        // A later icon owns its cells even when its fallback looks identical.
+                        !std::mem::replace(&mut covered[index], true)
+                            && !cell.skip
+                            && cell.symbol == expected.symbol()
+                            && cell.foreground == capture_color(expected.fg)
+                            && cell.background == capture_color(expected.bg)
+                            && cell.underline_color == capture_color(expected.underline_color)
+                            && cell.modifiers == expected.modifier.bits()
+                    });
+                    if visible {
+                        start.get_or_insert(x);
+                    } else if let Some(left) = start.take() {
+                        let width = x - left;
+                        let last = &mut last_runs[usize::from(left - area.x)];
+                        if let Some(piece) = last.map(|index| &mut image.visible[index])
+                            && piece.width == width
+                            && piece.y + piece.height == y
+                        {
+                            piece.height += 1;
+                        } else {
+                            *last = Some(image.visible.len());
+                            image.visible.push(workspace_protocol::Rect {
+                                x: left,
+                                y,
+                                width,
+                                height: 1,
+                            });
+                        }
+                    }
+                }
+            }
+            if !image.visible.is_empty() {
+                images.push(image);
+            }
+        }
+        images.reverse();
+        images
     }
 }
 

@@ -766,7 +766,7 @@ fn resize_retains_only_the_last_presented_complete_frame_and_freezes_its_control
 }
 
 #[test]
-fn native_image_encoding_keeps_cells_visible_and_discards_a_superseded_placement() {
+fn native_image_encoding_presents_visible_batch_results_and_discards_stale_ones() {
     use watchdog::{WatchdogConfig, WatchdogRuntime};
     let dir = tempfile::tempdir().unwrap();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
@@ -793,7 +793,7 @@ fn native_image_encoding_keeps_cells_visible_and_discards_a_superseded_placement
         false,
         false,
     );
-    let mut terminal = Terminal::new(TestBackend::new(8, 2)).unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(15, 2)).unwrap();
     let mut pane = PaneImages::default();
     let image_at = |x| {
         let area = workspace_protocol::Rect {
@@ -817,24 +817,45 @@ fn native_image_encoding_keeps_cells_visible_and_discards_a_superseded_placement
             z_index: 0,
         }
     };
-    let previous = image_at(1);
-    let current = image_at(4);
-    let mut present = |pane: &mut PaneImages, image: &workspace_protocol::Image| {
+    let invalid_at = |x| workspace_protocol::Image {
+        rgba: Arc::from([255_u8; 4]),
+        ..image_at(x)
+    };
+    let warm = image_at(1);
+    let first_attempt = [invalid_at(3), warm.clone(), image_at(11)];
+    let previous = [
+        warm.clone(),
+        image_at(5),
+        image_at(7),
+        image_at(9),
+        invalid_at(13),
+    ];
+    let current = [
+        warm,
+        previous[2].clone(),
+        previous[3].clone(),
+        previous[4].clone(),
+        image_at(11),
+    ];
+    let positions = [1, 3, 5, 7, 9, 11, 13];
+    let fallback = ["A", "B", "C", "D", "E", "F", "G"];
+    let mut present = |pane: &mut PaneImages, images: &[workspace_protocol::Image]| {
         terminal
             .draw(|frame| {
-                frame.buffer_mut()[(1, 0)].set_symbol("A");
-                frame.buffer_mut()[(4, 0)].set_symbol("B");
+                for (x, symbol) in positions.into_iter().zip(fallback) {
+                    frame.buffer_mut()[(x, 0)].set_symbol(symbol);
+                }
                 pane.render(
                     frame,
                     frame.area(),
-                    std::slice::from_ref(image),
+                    images,
                     probe.picker().unwrap(),
                     ratatui::style::Color::Black,
                     Some(&group),
                 );
             })
             .unwrap();
-        [1, 4].map(|x| terminal.backend().buffer()[(x, 0)].symbol().to_string())
+        positions.map(|x| terminal.backend().buffer()[(x, 0)].symbol().to_string())
     };
     let wait = |pane: &PaneImages| {
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -843,13 +864,30 @@ fn native_image_encoding_keeps_cells_visible_and_discards_a_superseded_placement
             std::thread::sleep(Duration::from_millis(1));
         }
     };
-    assert_eq!(present(&mut pane, &previous), ["A", "B"]);
+    let native = |symbol: &str| symbol.contains("\x1b]1337;File=");
+    assert_eq!(present(&mut pane, &first_attempt), fallback);
     wait(&pane);
-    assert_eq!(present(&mut pane, &current), ["A", "B"]);
+    assert_eq!(present(&mut pane, &first_attempt), fallback);
+    wait(&pane);
+    let warmed = present(&mut pane, &first_attempt);
+    assert!(native(&warmed[0]));
+    assert_eq!(warmed[1], "B");
+    assert!(native(&warmed[5]));
+
+    let pending = present(&mut pane, &previous);
+    assert_eq!(&pending[1..], &fallback[1..]);
     wait(&pane);
     let cells = present(&mut pane, &current);
-    assert_eq!(cells[0], "A");
-    assert!(cells[1].contains("\x1b]1337;File="));
+    assert_eq!(cells[2], "C");
+    assert!(native(&cells[3]));
+    assert!(native(&cells[4]));
+    assert_eq!(cells[5], "F");
+    assert_eq!(cells[6], "G");
+    wait(&pane);
+    let cells = present(&mut pane, &current);
+    assert!(native(&cells[5]));
+    assert_eq!(present(&mut pane, &current)[6], "G");
+    assert!(!pane.ready());
     drop(pane);
     runtime.shutdown().unwrap();
 }
