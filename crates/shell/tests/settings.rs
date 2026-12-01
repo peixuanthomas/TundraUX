@@ -1387,7 +1387,7 @@ fn legacy_colors_last_until_the_user_confirms_a_builtin_scheme() {
             .unwrap()
             .options
             .len(),
-        21
+        ascii_assets::color_schemes().len()
     );
     press(&mut state, &platform, "Esc");
     assert!(

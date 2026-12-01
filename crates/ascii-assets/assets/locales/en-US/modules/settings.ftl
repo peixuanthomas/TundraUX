@@ -530,4 +530,5 @@ color-scheme-sea-glass = Sea Glass
 color-scheme-watermelon = Watermelon
 color-scheme-mango-tango = Mango Tango
 color-scheme-aurora-night = Aurora Night
+color-scheme-night = Night
 settings-scheme-choice = Color scheme · { $name }

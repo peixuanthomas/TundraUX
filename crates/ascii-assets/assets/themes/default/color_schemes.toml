@@ -228,3 +228,14 @@ muted = 0xB5C5DF
 accent = 0x4FF0B4
 border = 0x68579A
 danger = 0xFF99AD
+
+[[scheme]]
+id = "night"
+canvas = 0x000000
+surface = 0x101010
+raised = 0x212121
+text = 0xD6D6D6
+muted = 0xA1A1A1
+accent = 0xF2E3A9
+border = 0x555555
+danger = 0xFFA39B

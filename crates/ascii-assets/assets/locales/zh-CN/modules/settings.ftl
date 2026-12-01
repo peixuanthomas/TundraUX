@@ -526,4 +526,5 @@ color-scheme-sea-glass = 海玻璃
 color-scheme-watermelon = 西瓜
 color-scheme-mango-tango = 芒果探戈
 color-scheme-aurora-night = 极光之夜
+color-scheme-night = 黑夜
 settings-scheme-choice = 配色方案 · { $name }

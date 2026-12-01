@@ -464,9 +464,15 @@ fn recovers_the_full_color_catalog_and_uses_embedded_colors_if_blocked() {
     );
     let path = root.join("themes/default/color_schemes.toml");
     let healthy = fs::read_to_string(&path).unwrap();
-    assert_eq!(crate::color_schemes().len(), 21);
+    assert_eq!(crate::color_schemes().len(), 22);
+    let night = crate::color_scheme("night").unwrap();
+    assert_eq!(
+        (night.canvas, night.text, night.accent),
+        (0x000000, 0xD6D6D6, 0xF2E3A9)
+    );
     for damaged in [
         healthy.replacen("0x071116", "0x000000", 1),
+        healthy.replacen("0xF2E3A9", "0xFFFFFF", 1),
         "[[scheme]]".into(),
     ] {
         assert_ne!(damaged, healthy);
