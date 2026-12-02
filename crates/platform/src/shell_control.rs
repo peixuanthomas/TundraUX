@@ -450,8 +450,10 @@ impl Server {
         let socket_dir = if Path::new(&info.endpoint) == ui_socket_path(directory, &info.session)
             && Path::new(&info.endpoint).parent() != Some(directory)
         {
+            use std::os::unix::fs::PermissionsExt;
             Some(
                 tempfile::Builder::new()
+                    .permissions(fs::Permissions::from_mode(0o700))
                     .prefix(&format!(".tux-ui-{}", info.session))
                     .rand_bytes(0)
                     .tempdir_in("/tmp")?,
