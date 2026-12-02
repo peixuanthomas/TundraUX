@@ -34,7 +34,7 @@ Settings and dashboard pickers use the same first visible row for drawing and hi
 
 Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
 
-First-run setup has a progress rail for language and time, theme and border, and icons and motion. Its time, window, and icon samples reflect the current choices. The language and theme controls, list scrollbars, and bottom actions use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.
+First-run setup has a progress rail for language and time, theme and border, and icons and motion. Completed steps can be reopened from the rail. The wheel scrolls choice lists while preserving the selected value. The time, window, and icon samples reflect the current choices. Image previews use the same native icon rendering as Home. Controls use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.
 
 Screens with separate `model.rs`, `layout.rs`, and `render.rs` keep the data, rectangles, and drawing code together. Reuse the layout result wherever pointer targets, focus, or an embedded viewport need to match the display.
 
@@ -161,8 +161,6 @@ use ui::animate::{self, Clock};
 ```
 
 Callers retain animation state and advance the clock with the same `MotionFrame` for each frame. Keyboard and pointer actions share transitions and take effect immediately. New navigation, reversal, or resize interrupts active motion; reduced motion goes directly to the target. Idle UI has no animation timer, and slow output skips missed frames instead of catching up.
-
-After guided first-run setup, the Home aurora takes 720ms at the default speed. It sweeps the active accent around the real Home icons and fades on the current tile. The same effect uses the classic accent in ANSI, and leaves all text and image cells in place.
 
 Defaults are 160ms for pages, 180ms for dialogs and details, and 120ms for menus. The keyboard expands over 160ms. Progress graphics interpolate for 200ms without overshoot while numeric values update immediately. Busy indicators occupy one character with an 80ms step; visible truecolor loading labels refresh at 20Hz for the sweep. ANSI keeps the spinner without RGB interpolation. Animation speed applies to both, and reduced motion uses a static ellipsis with no animation timer.
 
