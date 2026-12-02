@@ -76,7 +76,7 @@ The shared Button, Theme, and RenderContext own control states. Pages pass focus
 | Click completed | Clear pressed and hover feedback until actual pointer movement |
 
 - Show keyboard focus initially. Valid keyboard navigation moves focus immediately; actual mouse movement, taps, drags, or scrolling hide the indicator while keeping logical focus.
-- In a choice list, the mouse wheel moves the visible rows just like dragging that list's scrollbar. Scrolling preserves the selected value and its preview, even when the selected row goes out of view. Clicking a row or using the selection keys changes the choice.
+- The mouse wheel scrolls the choice list under the pointer like dragging its scrollbar. In first-time setup, rolling the wheel over empty space scrolls the focused list if it can scroll. The selected value and its preview stay the same even when the selected row goes out of view. Clicking a row or using the selection keys changes the choice.
 - A stationary pointer must not highlight another button or reclaim emphasis after keyboard input. Repeated reports of the same coordinates do not switch input methods.
 - Activate a button only after pressing and releasing within the same target. Dragging outside, losing focus, resizing, or changing pages cancels the pending action.
 - A double click needs a released left click followed within 500ms by a second press on the same file, icon, or control. Allow movement of one terminal cell on each axis within that target. A change of page or window, scrolling, dragging, keyboard input, focus loss, and resizing clear the pair.
