@@ -363,6 +363,25 @@ pub(super) struct CachedLauncherIcon {
     pub(super) image: ui::PreparedEditorImage,
 }
 
+impl CachedLauncherIcon {
+    pub(super) fn prepare(
+        picker: &ui::EditorImagePicker,
+        bytes: &[u8],
+        area: Rect,
+    ) -> Option<Self> {
+        let image = picker.prepare_bytes(bytes, area).ok()?;
+        Some(Self { area, image })
+    }
+
+    pub(super) fn render(&self, frame: &mut ratatui::Frame<'_>, area: Rect) -> bool {
+        if self.area != area {
+            return false;
+        }
+        self.image.render_centered(frame, area);
+        true
+    }
+}
+
 pub(super) struct LauncherIconRuntime {
     pub(super) picker: ui::EditorImagePicker,
     pub(super) requests: mpsc::Sender<LauncherIconRequest>,
@@ -566,23 +585,13 @@ impl LauncherIconRuntime {
             self.home_prepared.remove(entry.icon_identity());
             let prepared = model
                 .home_icon_image_bytes_for_label(entry.icon_identity())
-                .ok_or_else(|| "Home icon asset is not cached".to_string())
-                .and_then(|bytes| {
-                    self.picker
-                        .prepare_bytes(bytes, icon_area)
-                        .map_err(|error| error.to_string())
-                });
+                .and_then(|bytes| CachedLauncherIcon::prepare(&self.picker, bytes, icon_area));
             match prepared {
-                Ok(image) => {
-                    self.home_prepared.insert(
-                        entry.icon_identity().to_string(),
-                        CachedLauncherIcon {
-                            area: icon_area,
-                            image,
-                        },
-                    );
+                Some(icon) => {
+                    self.home_prepared
+                        .insert(entry.icon_identity().to_string(), icon);
                 }
-                Err(_) => {
+                None => {
                     self.home_unavailable
                         .insert(entry.icon_identity().to_string());
                 }
@@ -599,11 +608,7 @@ impl ui::LauncherIconRenderer for LauncherIconRuntime {
         // A resize can land between preparation and Terminal::draw. A fixed-size
         // image protocol must never paint an obsolete allocation; use the page's
         // text fallback until the next preparation pass catches up.
-        if icon.area != area {
-            return false;
-        }
-        icon.image.render_centered(frame, area);
-        true
+        icon.render(frame, area)
     }
 }
 
@@ -615,11 +620,7 @@ impl ui::HomeIconRenderer for LauncherIconRuntime {
         // A resize can land between preparation and Terminal::draw. A fixed-size
         // image protocol must never paint an obsolete allocation; use the page's
         // text fallback until the next preparation pass catches up.
-        if icon.area != area {
-            return false;
-        }
-        icon.image.render_centered(frame, area);
-        true
+        icon.render(frame, area)
     }
 }
 

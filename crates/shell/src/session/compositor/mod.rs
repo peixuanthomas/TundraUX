@@ -4,6 +4,7 @@ use super::*;
 use ratatui::Frame;
 
 mod screen_keyboard;
+mod setup_icons;
 
 pub(super) enum ScreenViewModel {
     Home(Box<ui::HomeViewModel>),
@@ -110,6 +111,7 @@ pub(crate) struct ScreenCompositor {
     appearance: Option<(ui::ThemeTokens, u64)>,
     keyboard_open: bool,
     terminal_image_picker: Option<ui::EditorImagePicker>,
+    setup_icons: setup_icons::SetupIcons,
     terminal_images: std::collections::HashMap<(PageInstanceId, u8), ui::TerminalImageCache>,
     workspace_images:
         std::collections::HashMap<workspace_protocol::SessionId, workspace::PaneImages>,
@@ -134,6 +136,7 @@ impl ScreenCompositor {
     }
 
     pub(super) fn set_terminal_image_picker(&mut self, picker: Option<ui::EditorImagePicker>) {
+        self.setup_icons.clear(&mut self.terminal_image_cleanup);
         for cache in self.terminal_images.values_mut() {
             cache.clear();
             self.terminal_image_cleanup.extend(cache.take_cleanup());
@@ -187,10 +190,12 @@ impl ScreenCompositor {
         display: &mut weathr::EmbeddedDisplay,
     ) -> io::Result<()> {
         self.toast_area = None;
+        self.setup_icons.clear(&mut self.terminal_image_cleanup);
         self.clear_workspace_images();
         let bounds = frame.area();
         let buffer = display.render((bounds.width, bounds.height))?;
         frame.buffer_mut().merge(buffer);
+        self.setup_icons.repaint(frame);
         self.snapshot = self.capture_enabled.then(|| {
             let capture = ui::automation::FrameCapture::begin(bounds, "screen_saver");
             let mut snapshot = capture.finish(frame.buffer_mut());
@@ -242,6 +247,18 @@ impl ScreenCompositor {
             &context,
         );
         let layout = state.input_keyboard_content_layout(layout);
+        if let ScreenViewModel::Setup(model) = &page
+            && model.native_icon_previews_enabled()
+            && state.interactive_overlays().is_empty()
+            && !state.input_keyboard_open()
+            && state.input_keyboard_layout().keyboard.is_empty()
+            && let Some(picker) = self.terminal_image_picker.as_ref()
+        {
+            self.setup_icons
+                .prepare(layout.main, model, picker, &mut self.terminal_image_cleanup);
+        } else {
+            self.setup_icons.clear(&mut self.terminal_image_cleanup);
+        }
         if state.graphical_icons_enabled()
             && !layout.is_compact()
             && let Some(icons) = icons
@@ -274,6 +291,7 @@ impl ScreenCompositor {
         theme: &ui::TundraTheme,
     ) {
         self.toast_area = None;
+        self.setup_icons.clear(&mut self.terminal_image_cleanup);
         self.clear_workspace_images();
         for cache in self.terminal_images.values_mut() {
             cache.clear();
@@ -283,6 +301,7 @@ impl ScreenCompositor {
             .capture_enabled
             .then(|| ui::automation::FrameCapture::begin(frame.area(), "terminal_size"));
         super::runtime::render_terminal_size_notice(frame, error, theme);
+        self.setup_icons.repaint(frame);
         self.snapshot = capture.map(|capture| capture.finish(frame.buffer_mut()));
     }
 
@@ -815,6 +834,24 @@ impl ScreenCompositor {
         {
             windows.render_overlay(frame, context, capture.as_ref(), !overlays.is_empty());
         }
+        let setup_icon_model = match content {
+            ui::ScreenContent::Setup(model)
+                if visible_content
+                    && native_images_allowed
+                    && !workspace_overlay
+                    && !self.motion.is_running()
+                    && model.native_icon_previews_enabled() =>
+            {
+                Some((model, layout.main))
+            }
+            _ => None,
+        };
+        self.setup_icons.render(
+            frame,
+            setup_icon_model,
+            context.theme.surface,
+            &mut self.terminal_image_cleanup,
+        );
         state.button_regions = buttons.regions();
         self.next_redraw_in = [
             prepared

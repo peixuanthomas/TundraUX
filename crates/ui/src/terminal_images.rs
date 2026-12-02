@@ -1323,7 +1323,7 @@ fn visible_pieces(
     pieces
 }
 
-fn append_cleanup(output: &mut Vec<u8>, kitty: Option<(u32, bool)>) {
+pub(crate) fn append_cleanup(output: &mut Vec<u8>, kitty: Option<(u32, bool)>) {
     if let Some((id, tmux)) = kitty {
         let mut command = String::new();
         let _ = write!(command, "\x1b_Ga=d,d=I,i={id}\x1b\\");

@@ -83,7 +83,7 @@ pub struct SetupViewModel {
     pub color_scheme: usize,
     pub theme_window_start: usize,
     pub icon_support: SetupIconSupport,
-    pub icon_previews: super::SetupIconPreviews,
+    pub icon_assets: Option<crate::RuntimeAsciiAssets>,
     pub image_icons: bool,
     pub reduced_motion: bool,
     pub saving: bool,
@@ -198,6 +198,17 @@ impl SetupViewModel {
 
     pub(super) fn shows_image_icons(&self) -> bool {
         self.image_icons && self.icon_support == SetupIconSupport::Available
+    }
+
+    pub fn native_icon_previews_enabled(&self) -> bool {
+        self.step == SetupStep::IconsMotion
+            && self.color_mode == SetupColorMode::Full
+            && self.full_color_available
+            && self.shows_image_icons()
+            && self
+                .icon_assets
+                .as_ref()
+                .is_some_and(|assets| assets.theme_id() == crate::DEFAULT_THEME_ID)
     }
 
     pub(super) fn scheme(&self) -> &'static ascii_assets::ColorScheme {

@@ -3,8 +3,8 @@ use crate::support::terminal_output;
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Color};
 use ui::{
     BorderShape, ColorCapability, RenderContext, RuntimeAsciiAssets, SetupColorMode, SetupField,
-    SetupIconPreviews, SetupIconSupport, SetupStep, SetupViewModel, setup_language_options,
-    setup_layout, setup_timezone_options,
+    SetupIconSupport, SetupStep, SetupViewModel, setup_language_options, setup_layout,
+    setup_timezone_options,
 };
 
 const WINDOW: Rect = Rect::new(0, 0, 108, 20);
@@ -33,7 +33,7 @@ fn sample_model(step: SetupStep) -> SetupViewModel {
         color_scheme: 0,
         theme_window_start: 0,
         icon_support: SetupIconSupport::Available,
-        icon_previews: SetupIconPreviews::default(),
+        icon_assets: None,
         image_icons: true,
         reduced_motion: false,
         saving: false,
@@ -250,16 +250,19 @@ fn window_sample_uses_selected_border_and_classic_colors() {
 }
 
 #[test]
-fn icon_preview_uses_real_art_and_keeps_image_choice_in_classic_colors() {
+fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_classic_colors() {
     let assets = RuntimeAsciiAssets::load_default().unwrap();
     let mut model = sample_model(SetupStep::IconsMotion);
-    model.icon_previews = SetupIconPreviews::prepare(&assets, true);
+    model.icon_assets = Some(assets);
+    assert!(model.native_icon_previews_enabled());
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
-    assert!(terminal_output(&terminal).contains('▀'));
+    assert!(!terminal_output(&terminal).contains('▀'));
+    assert!(terminal_output(&terminal).contains("|_____|"));
     model.color_mode = SetupColorMode::Classic;
     draw(&mut terminal, WINDOW, &model);
-    assert!(!terminal_output(&terminal).contains('▀'));
+    assert!(terminal_output(&terminal).contains("|_____|"));
+    assert!(!model.native_icon_previews_enabled());
     assert!(model.image_icons && model.option_enabled(SetupField::Icons, 0));
 
     for (support, message) in [
@@ -273,6 +276,7 @@ fn icon_preview_uses_real_art_and_keeps_image_choice_in_classic_colors() {
         ),
     ] {
         model.icon_support = support;
+        assert!(!model.native_icon_previews_enabled());
         let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
         draw(&mut terminal, WINDOW, &model);
         let snapshot = capture.finish(terminal.backend().buffer());

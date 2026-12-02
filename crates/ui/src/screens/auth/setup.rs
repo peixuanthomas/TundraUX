@@ -5,13 +5,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
 use super::layout::{content_rows, next_label};
-use super::preview::SAMPLE_APP_IDS;
 use super::{
     SetupColorMode, SetupField, SetupIconSupport, SetupLayout, SetupStep, SetupViewModel,
     setup_layout,
 };
 use crate::components::{Button, ButtonEmphasis, Scrollbar, Surface};
 use crate::{ColorCapability, RenderContext, TundraTheme};
+
+const SAMPLE_APP_IDS: [&str; 2] = ["builtin.explorer", "builtin.settings"];
 
 pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> RenderContext {
     let mut capabilities = context.capabilities;
@@ -516,6 +517,32 @@ fn render_window_preview(
     }
 }
 
+pub fn setup_icon_preview_areas(area: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
+    let layout = setup_layout(area, model);
+    icon_preview_tiles(padded(layout.preview, 2)).map(|(id, tile)| {
+        let art = layout
+            .viewport
+            .project(content_rows(tile, 1, 4))
+            .unwrap_or_default();
+        (id, art)
+    })
+}
+
+fn icon_preview_tiles(preview: Rect) -> [(&'static str, Rect); 2] {
+    let width = preview.width / 2;
+    let [first, second] = SAMPLE_APP_IDS;
+    [
+        (
+            first,
+            Rect::new(preview.x, preview.y, width, preview.height),
+        ),
+        (
+            second,
+            Rect::new(preview.x + width, preview.y, width, preview.height),
+        ),
+    ]
+}
+
 fn render_interaction_preview(
     frame: &mut Frame<'_>,
     layout: &SetupLayout,
@@ -530,28 +557,16 @@ fn render_interaction_preview(
         i18n::tr!("ui-auth-app-preview"),
         style,
     );
-    let width = preview.width / 2;
-    let show_image =
-        model.shows_image_icons() && context.capabilities.color == ColorCapability::TrueColor;
-    for (index, id) in SAMPLE_APP_IDS.into_iter().enumerate() {
-        let tile = Rect::new(
-            preview.x + index as u16 * width,
-            preview.y,
-            width,
-            preview.height,
-        );
-        let Some(art) = layout
-            .viewport
-            .project(content_rows(tile, 1, 4))
-            .filter(|area| !area.is_empty())
-        else {
-            continue;
-        };
-        let icon = &model.icon_previews.0[index];
-        if !(show_image && icon.render_image(frame, art, context.theme.surface)) {
+    for (id, tile) in icon_preview_tiles(preview) {
+        if let Some(art) = layout.viewport.project(content_rows(tile, 1, 4))
+            && let Some(icon) = model
+                .icon_assets
+                .as_ref()
+                .and_then(|assets| assets.app_icon(id))
+        {
             frame.render_widget(
                 Paragraph::new(
-                    icon.text
+                    icon.lines()
                         .iter()
                         .map(|text| Line::from(text.as_str()))
                         .collect::<Vec<_>>(),

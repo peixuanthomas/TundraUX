@@ -65,6 +65,78 @@ fn text(buffer: &Buffer, area: Rect) -> String {
 }
 
 #[test]
+fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
+    let mut state = session();
+    state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    state.pages.setup.setup_step = ui::SetupStep::IconsMotion;
+    state.pages.setup.setup_color_mode = storage::ColorMode::Full;
+    state.pages.setup.setup_icon_display_mode = storage::IconDisplayMode::Image;
+    state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
+    let probe = ui::TerminalGraphicsProbe::from_terminal_capabilities(
+        ui::EditorGraphicsProtocol::Kitty,
+        8,
+        16,
+        false,
+        false,
+    );
+    state.set_setup_graphics_support(probe.status());
+    let mut compositor = ScreenCompositor::default();
+    compositor.set_terminal_image_picker(probe.picker().cloned());
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let paint = |state: &mut ShellSession,
+                 compositor: &mut ScreenCompositor,
+                 terminal: &mut Terminal<TestBackend>| {
+        let prepared = compositor.prepare(
+            state,
+            &host,
+            Instant::now(),
+            Default::default(),
+            home_frame(state, 0, true).context,
+            None,
+        );
+        let mut uploads = 0;
+        terminal
+            .draw(|frame| {
+                compositor.render(frame, state, &prepared, None, None);
+                uploads = frame
+                    .buffer_mut()
+                    .content()
+                    .iter()
+                    .filter(|cell| cell.symbol().contains("a=T,U=1,f=32,t=d,s=64,v=64,"))
+                    .count();
+            })
+            .unwrap();
+        uploads
+    };
+    let removals = |compositor: &mut ScreenCompositor| {
+        String::from_utf8(compositor.take_terminal_image_cleanup())
+            .unwrap()
+            .matches("\x1b_Ga=d,d=I,i=")
+            .count()
+    };
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 2);
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 0);
+    assert_eq!(removals(&mut compositor), 0);
+
+    state.terminal_size = (132, 40);
+    terminal.backend_mut().resize(132, 40);
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 2);
+    assert_eq!(removals(&mut compositor), 2);
+
+    state.help_open = true;
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 0);
+    assert_eq!(removals(&mut compositor), 2);
+    state.help_open = false;
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 2);
+
+    state.pages.setup.setup_icon_display_mode = storage::IconDisplayMode::Ascii;
+    assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 0);
+    assert_eq!(removals(&mut compositor), 2);
+    assert!(text(terminal.backend().buffer(), Rect::new(0, 0, 132, 40)).contains("|_____|"));
+}
+
+#[test]
 fn settled_frames_do_not_schedule_themselves_when_hit_maps_refresh() {
     for screen in [ShellScreen::Home, ShellScreen::CommandLine] {
         let mut state = session();

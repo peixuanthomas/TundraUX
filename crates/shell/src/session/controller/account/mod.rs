@@ -7,7 +7,6 @@ impl ShellSession {
         &mut self,
         status: &ui::TerminalGraphicsProbeStatus,
     ) {
-        let was_available = self.setup_icon_support() == ui::SetupIconSupport::Available;
         self.setup_icon_support = Some(match status {
             ui::TerminalGraphicsProbeStatus::Verified(_) => ui::SetupIconSupport::Available,
             ui::TerminalGraphicsProbeStatus::Unsupported => ui::SetupIconSupport::Unsupported,
@@ -15,12 +14,8 @@ impl ShellSession {
                 ui::SetupIconSupport::Unresponsive
             }
         });
-        let available = self.setup_icon_support() == ui::SetupIconSupport::Available;
-        self.terminal_capabilities.image_protocol = available;
-        if self.content_screen() == ShellScreen::FirstRunSetup && was_available != available {
-            self.setup_icon_previews =
-                ui::SetupIconPreviews::prepare(&self.ascii_assets, available);
-        }
+        self.terminal_capabilities.image_protocol =
+            self.setup_icon_support() == ui::SetupIconSupport::Available;
         self.refresh_hit_map();
     }
 
@@ -497,10 +492,6 @@ impl ShellSession {
                     .position(|option| option.id == *timezone)
                     .unwrap_or(0);
                 self.pages.setup.setup_icon_display_mode = self.default_icon_display_mode;
-                self.setup_icon_previews = ui::SetupIconPreviews::prepare(
-                    &self.ascii_assets,
-                    self.setup_icon_support() == ui::SetupIconSupport::Available,
-                );
                 self.sync_setup_list_window();
                 self.pending_personalization_session = Some(session);
                 self.notify_status(i18n::msg!("account-first-sign-in-setup"));

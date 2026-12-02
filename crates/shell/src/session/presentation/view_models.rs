@@ -1489,7 +1489,7 @@ impl ShellSession {
             icon_support: self.setup_icon_support(),
             image_icons: self.setup_icon_support() == ui::SetupIconSupport::Available
                 && setup.setup_icon_display_mode == storage::IconDisplayMode::Image,
-            icon_previews: self.setup_icon_previews.clone(),
+            icon_assets: Some(self.ascii_assets.clone()),
             reduced_motion: setup.setup_motion_preference.reduced(),
             system_timezone,
             local_time,

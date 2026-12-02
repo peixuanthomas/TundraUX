@@ -252,7 +252,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         color_scheme: 0,
         theme_window_start: 0,
         icon_support: SetupIconSupport::Available,
-        icon_previews: Default::default(),
+        icon_assets: None,
         image_icons: true,
         reduced_motion: false,
         saving: false,

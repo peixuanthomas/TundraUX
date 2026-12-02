@@ -251,7 +251,6 @@ impl ShellSession {
             ),
             terminal_capabilities: runtime_services.terminal_capabilities,
             setup_icon_support: None,
-            setup_icon_previews: Default::default(),
             terminal_image_cell_size: [8, 16],
             editor_media_colors: ui::ThemeTokens::glacier_night().editor_media_colors(),
             terminal_text_sizing_support: false,
