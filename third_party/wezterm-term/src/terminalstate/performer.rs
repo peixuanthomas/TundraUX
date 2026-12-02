@@ -1,4 +1,4 @@
-use crate::terminal::{Alert, Progress};
+use crate::terminal::{Alert, CellAttributeFilter, Progress};
 use crate::terminalstate::{
     default_color_map, CharSet, MouseEncoding, TabStop, UnicodeVersionStackEntry,
 };
@@ -32,6 +32,7 @@ use wezterm_escape_parser::{
 /// the terminal state and the embedding/host terminal interface
 pub(crate) struct Performer<'a> {
     pub state: &'a mut TerminalState,
+    pub cell_attributes: Option<&'a CellAttributeFilter<'a>>,
     print: String,
 }
 
@@ -59,6 +60,7 @@ impl<'a> Performer<'a> {
     pub fn new(state: &'a mut TerminalState) -> Self {
         Self {
             state,
+            cell_attributes: None,
             print: String::new(),
         }
     }
@@ -180,7 +182,7 @@ impl<'a> Performer<'a> {
         for (index, g) in Graphemes::new(text).enumerate() {
             let g = self.remap_grapheme(g);
 
-            let (pen, mut previous_width) = match &continued {
+            let (mut pen, mut previous_width) = match &continued {
                 Some((_, column, width, attrs)) if index == 0 => {
                     self.cursor.x = *column;
                     self.wrap_next = false;
@@ -298,6 +300,9 @@ impl<'a> Performer<'a> {
                 g,
                 self.pen
             );
+            if let Some(filter) = self.cell_attributes {
+                filter(x, y, print_width, &mut pen);
+            }
             self.screen_mut()
                 .set_cell_grapheme(x, y, g, print_width, pen, seqno);
 

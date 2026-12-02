@@ -19,6 +19,8 @@ wezterm-escape-parser = { package = "tattoy-wezterm-escape-parser", version = "=
 wezterm-cell = { package = "tattoy-wezterm-cell", version = "0.1.0-1", features = ["std", "use_image"] }
 wezterm-surface = { package = "tattoy-wezterm-surface", version = "=0.1.0-fork.2", features = ["std", "appdata", "use_image"] }
 termwiz = { package = "tattoy-termwiz", version = "=0.24.0-fork.2", features = ["use_image"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 runtime-log = { path = "../runtime-log" }
 platform = { path = "../platform" }
 ui = { path = "../ui" }
@@ -31,4 +33,5 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [dev-dependencies]
+base64 = "0.22"
 watchdog = { path = "../watchdog", features = ["test-support"] }

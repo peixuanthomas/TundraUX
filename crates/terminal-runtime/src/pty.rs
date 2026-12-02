@@ -467,6 +467,19 @@ impl PtyProcess {
             .reported_minimum_size()
     }
 
+    /// Applies an adapter's full control report to the matching live cell viewport.
+    /// Returns false for stale dimensions, a closed terminal, or an unchanged report.
+    pub fn set_reported_controls(&self, json: &[u8], columns: u16, rows: u16) -> io::Result<bool> {
+        let mut parser = lock_io(&self.parser)?;
+        if parser.size() != (rows, columns) || !parser.set_reported_controls(json)? {
+            return Ok(false);
+        }
+        self.output_revision.fetch_add(1, Ordering::Release);
+        drop(parser);
+        platform::task_events::notify();
+        Ok(true)
+    }
+
     /// Returns false when the child has not requested mouse input or the event
     /// belongs to the host controls outside its terminal content.
     pub fn send_mouse(
@@ -492,11 +505,11 @@ impl PtyProcess {
         let master = master
             .as_ref()
             .ok_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "terminal PTY is closed"))?;
-        if lock_io(&self.parser)?.size() == (size.rows, size.cols) {
+        let mut parser = lock_io(&self.parser)?;
+        if parser.size() == (size.rows, size.cols) {
             return Ok(());
         }
         master.resize(size).map_err(portable_error)?;
-        let mut parser = lock_io(&self.parser)?;
         parser.resize(size.cols, size.rows);
         self.output_revision.fetch_add(1, Ordering::Release);
         Ok(())
@@ -516,60 +529,35 @@ impl PtyProcess {
     }
 
     pub fn snapshot_if_changed(&self, previous_revision: u64) -> Option<(TerminalSnapshot, u64)> {
-        self.refresh_synchronized_output();
-        if self.output_revision.load(Ordering::Acquire) == previous_revision {
-            return None;
-        }
-        Some(self.snapshot_with_revision())
+        let (mut parser, revision) = self.snapshot_parser();
+        (revision != previous_revision).then(|| (parser.snapshot(), revision))
     }
 
     pub fn ui_snapshot_if_changed(
         &self,
         previous_revision: u64,
     ) -> Option<(ui::CommandLineTerminalSnapshot, u64)> {
-        self.refresh_synchronized_output();
-        if self.output_revision.load(Ordering::Acquire) == previous_revision {
-            return None;
-        }
-        Some(self.ui_snapshot_with_revision())
+        let (mut parser, revision) = self.snapshot_parser();
+        (revision != previous_revision).then(|| (parser.ui_snapshot(), revision))
     }
 
-    fn refresh_synchronized_output(&self) {
-        if self
-            .parser
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .refresh_sync()
-        {
+    fn snapshot_parser(&self) -> (std::sync::MutexGuard<'_, Emulator>, u64) {
+        // If the reader panicked, keep displaying the last screen instead of panicking.
+        let mut parser = self.parser.lock().unwrap_or_else(|e| e.into_inner());
+        if parser.refresh_sync() {
             self.output_revision.fetch_add(1, Ordering::Release);
         }
+        (parser, self.output_revision.load(Ordering::Acquire))
     }
 
     pub fn ui_snapshot_with_revision(&self) -> (ui::CommandLineTerminalSnapshot, u64) {
-        let mut parser = self
-            .parser
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        (
-            parser.ui_snapshot(),
-            self.output_revision.load(Ordering::Acquire),
-        )
+        let (mut parser, revision) = self.snapshot_parser();
+        (parser.ui_snapshot(), revision)
     }
 
     pub fn snapshot_with_revision(&self) -> (TerminalSnapshot, u64) {
-        // A poisoned parser only indicates that the reader panicked. Keep the
-        // runtime usable and show the last valid state instead of panicking in
-        // the shell UI.
-        match self.parser.lock() {
-            Ok(mut parser) => (
-                parser.snapshot(),
-                self.output_revision.load(Ordering::Acquire),
-            ),
-            Err(poisoned) => (
-                poisoned.into_inner().snapshot(),
-                self.output_revision.load(Ordering::Acquire),
-            ),
-        }
+        let (mut parser, revision) = self.snapshot_parser();
+        (parser.snapshot(), revision)
     }
 
     pub fn try_wait(&self) -> io::Result<Option<PtyExitStatus>> {
@@ -577,10 +565,7 @@ impl PtyProcess {
         let status = child.try_wait()?.map(PtyExitStatus::from_portable);
         drop(child);
         if status.is_some() {
-            let mut parser = self.parser.lock().unwrap_or_else(|e| e.into_inner());
-            if parser.stop_minimum_size_reports() {
-                self.output_revision.fetch_add(1, Ordering::Release);
-            }
+            self.finish_output();
         } else {
             self.input.check_error()?;
         }
@@ -619,6 +604,7 @@ impl PtyProcess {
     /// preserving the final bytes that may still have been buffered by the
     /// pseudo-terminal.
     pub fn snapshot_after_exit(mut self) -> TerminalSnapshot {
+        self.finish_output();
         self.close_pty_handles();
         self.join_reader_bounded(Duration::from_millis(250));
         self.join_writer_bounded(Duration::from_millis(250));
@@ -626,6 +612,7 @@ impl PtyProcess {
     }
 
     pub fn ui_snapshot_after_exit(mut self) -> ui::CommandLineTerminalSnapshot {
+        self.finish_output();
         self.close_pty_handles();
         self.join_reader_bounded(Duration::from_millis(250));
         self.join_writer_bounded(Duration::from_millis(250));
@@ -635,6 +622,7 @@ impl PtyProcess {
     /// Cleans up the process tree and drains output before retaining its parser.
     pub fn into_output(mut self) -> io::Result<TerminalOutput> {
         self.force_terminate()?;
+        self.finish_output();
         self.close_pty_handles();
         if !self.join_reader_bounded(Duration::from_millis(500)) {
             return Err(io::Error::new(
@@ -651,6 +639,13 @@ impl PtyProcess {
         Ok(TerminalOutput {
             parser: Arc::clone(&self.parser),
         })
+    }
+
+    fn finish_output(&self) {
+        let mut parser = self.parser.lock().unwrap_or_else(|e| e.into_inner());
+        if parser.finish_output() {
+            self.output_revision.fetch_add(1, Ordering::Release);
+        }
     }
 
     fn close_pty_handles(&mut self) {

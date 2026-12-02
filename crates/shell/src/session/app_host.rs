@@ -919,7 +919,12 @@ impl AppHostSession {
         if let Some(snapshot) = self.compositor.snapshot.take() {
             frame.page = snapshot.page;
             frame.animation_running = snapshot.animation_running;
-            ui::capture_workspace_controls(&mut frame, content, &snapshot.nodes);
+            ui::capture_workspace_controls(
+                &mut frame,
+                content,
+                &snapshot.nodes,
+                &self.compositor.workspace_masks,
+            );
         }
         frame.keyboard_available = self.state.keyboard_launcher_area().is_some();
         frame.status = self.state.displayed_status.clone().unwrap_or_default();

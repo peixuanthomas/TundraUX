@@ -466,7 +466,7 @@ ui-control-stale = 界面已变化，请重新执行 tundra-cli ui snapshot 获�
 ui-control-target = 目标不存在或不能接收此输入。
 ui-control-protocol = 不支持此控制协议版本。
 ui-control-timeout = 等待 Shell 或目标超时。
-ui-control-help = 用法：tundra-cli ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait> [选项]
+ui-control-help = 用法：tundra-cli ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run> [选项]
     通用：--session ID、--snapshot 编号、--timeout 毫秒（默认 5000）
     click/move/scroll：--id ID 或 --x 列 --y 行；click：--button left|right|middle、--double
     drag：--from-id ID 或 --from-x 列 --from-y 行；--to-id ID 或 --to-x 列 --to-y 行；--duration 毫秒
@@ -475,12 +475,13 @@ ui-control-help = 用法：tundra-cli ui <sessions|snapshot|wake|click|move|drag
     text 文字 或 text --stdin：向当前焦点输入文字
     wait --id ID：--state present|absent|actionable（默认 actionable）
     wake：关闭空闲天气，返回进入 Shell 后的快照。
+    run SCRIPT.py [--session ID] [-- ARGS...]：运行可导入 tundra_ui 的 Python 3.7 或更高版本脚本。
     drag 也支持 --button；时长范围为 16..10000 毫秒，滚动次数为 1..1000。
     多会话必须指定 --session。超时后不会重放输入。
     用户操作后需重新执行 snapshot 或 wait，使用 --snapshot 时也一样。
     移动鼠标或界面自动刷新不会使快照失效。
     text -- 文字 可输入以短横线开头的文字；sessions 不接受选项。
-    坐标从 (0,0) 开始。输出为 JSON，协议版本为 1。
+    坐标从 (0,0) 开始。run 直接使用脚本的输出，其他命令输出协议版本为 1 的 JSON。
     在“设置 → 系统”开启，或启动前执行 config set automation.enabled true。
 
 ui-control-no-session = 没有可控制的 Shell。请开启外部 CLI 控制并启动 Shell。
@@ -489,6 +490,9 @@ ui-control-session-missing = 指定的 Shell 会话不可用。
 ui-control-invalid-arguments = UI 命令参数不正确，请查看 tundra-cli ui --help。
 ui-control-input-failed = 无法从标准输入读取文字。
 ui-control-busy = 另一个外部输入正在执行，请稍后重试。
+ui-control-python-missing = tundra-cli ui run 需要 Python 3.7 或更高版本。请安装并将其加入 PATH。
+ui-control-python-start-failed = 无法启动 Python 脚本：{ $reason }
+ui-control-script-unavailable = Python 脚本无法调用 tundra-cli。
 
 settings-screen-timeout = 屏幕超时时间
 settings-screen-timeout-never = 永不

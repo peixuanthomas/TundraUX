@@ -91,6 +91,7 @@ impl Workspace {
                     rendered,
                     context,
                     !controls_blocked && current,
+                    pane.id,
                 );
                 if let Some(picker) = picker
                     && !rendered.modal

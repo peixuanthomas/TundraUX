@@ -67,6 +67,8 @@ pub struct VimHost {
     terminal: Arc<TerminalSnapshot>,
     terminal_revision: u64,
     size: Cell<(u16, u16)>,
+    controls_generation: Cell<u64>,
+    requested_controls_generation: u64,
 }
 
 impl std::fmt::Debug for VimHost {
@@ -140,6 +142,8 @@ impl VimHost {
             terminal: Arc::new(terminal),
             terminal_revision,
             size: Cell::new((config.columns.max(1), config.rows.max(1))),
+            controls_generation: Cell::new(0),
+            requested_controls_generation: 0,
         };
         for buffer in config.initial_buffers {
             host.open_buffer(buffer)?;
@@ -247,6 +251,8 @@ impl VimHost {
         if self.size.get() != size {
             self.running()?.resize(size.0, size.1)?;
             self.size.set(size);
+            self.controls_generation
+                .set(self.controls_generation.get().wrapping_add(1));
         }
         Ok(())
     }
@@ -296,6 +302,16 @@ impl VimHost {
         {
             self.terminal = Arc::new(terminal);
             self.terminal_revision = revision;
+        }
+        let generation = self.controls_generation.get();
+        if self.pty.is_some()
+            && self.authenticated
+            && self.stream.is_some()
+            && self.requested_controls_generation != generation
+        {
+            let (columns, rows) = self.size.get();
+            self.queue(serde_json::json!({"op": "refresh_controls", "columns": columns, "rows": rows, "generation": generation}))?;
+            self.requested_controls_generation = generation;
         }
         if self.authenticated && self.stream.is_none() && self.exit.is_none() && !self.state.exiting
         {
@@ -474,6 +490,20 @@ impl VimHost {
                         .and_then(|id| id.parse().ok())
                     {
                         ping_ids.push(id);
+                    }
+                }
+                Some("controls") => {
+                    let (columns, rows) = self.size.get();
+                    if message.get("columns").and_then(|value| value.as_u64())
+                        == Some(u64::from(columns))
+                        && message.get("rows").and_then(|value| value.as_u64())
+                            == Some(u64::from(rows))
+                        && message.get("generation").and_then(|value| value.as_u64())
+                            == Some(self.controls_generation.get())
+                        && let Some(report) = message.get("report").and_then(|value| value.as_str())
+                        && let Some(pty) = &self.pty
+                    {
+                        let _ = pty.set_reported_controls(report.as_bytes(), columns, rows);
                     }
                 }
                 _ => {}

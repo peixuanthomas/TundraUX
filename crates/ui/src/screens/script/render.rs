@@ -42,13 +42,14 @@ pub fn render_script_contextual_with_terminal_images(
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, context);
-    crate::render_editor_contextual_with_terminal_images(
+    crate::screens::editor::render_editor_contextual_with_terminal_focus(
         frame,
         layout.editor_area,
         &model.decorated_editor(),
         context,
         editor_images,
         picker,
+        model.focus == ScriptPane::Source,
     );
     for (pane, rect) in &layout.panes {
         Surface::new()
@@ -59,12 +60,18 @@ pub fn render_script_contextual_with_terminal_images(
     }
     if !layout.output_area.is_empty() {
         if let Some(output) = &model.output {
-            crate::screens::command_line::render_native_terminal_snapshot_with_images(
+            let focused =
+                model.focus == ScriptPane::Output && model.output_clipboard.menu.is_none();
+            crate::screens::command_line::render_native_terminal_surface_with_images(
                 frame,
                 layout.output_area,
                 output,
                 &theme,
-                model.focus == ScriptPane::Output && model.output_clipboard.menu.is_none(),
+                crate::screens::command_line::TerminalSurface {
+                    id: "script-output",
+                    focused,
+                    accepts_controls: focused && model.state.status.is_active(),
+                },
                 output_images,
                 picker.filter(|_| model.output_clipboard.menu.is_none()),
             );

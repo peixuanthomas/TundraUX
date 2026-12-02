@@ -107,7 +107,7 @@ fn minimum_size_reports_are_consumed_without_rendering_or_recording() {
     assert_eq!(text(&mut terminal), "beforeafter");
 
     terminal.process(report);
-    assert!(terminal.stop_minimum_size_reports());
+    assert!(terminal.finish_output());
     terminal.process(report);
     assert_eq!(terminal.reported_minimum_size(), None);
 }
@@ -145,6 +145,336 @@ fn invalid_minimum_size_reports_and_other_variables_preserve_the_latest_size() {
     assert_eq!(terminal.reported_minimum_size(), previous);
     assert!(text(&mut terminal).is_empty());
     assert!(replies.lock().unwrap().is_empty());
+}
+
+fn controls_osc(json: &[u8], terminator: &str) -> String {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    format!(
+        "\x1b]1337;SetUserVar=TUNDRA_UI_CONTROLS={}{terminator}",
+        STANDARD.encode(json)
+    )
+}
+
+#[test]
+fn reported_controls_replace_the_previous_report_without_becoming_output() {
+    let (mut terminal, _writer, replies) = terminal(4, 20);
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"primary","name":"Open","role":"button","rect":{"x":1,"y":2,"width":5,"height":1}}]}"#,
+        "\x1b\\",
+    );
+    for chunk in report.as_bytes()[..report.len() - 2].chunks(3) {
+        assert!(terminal.process(chunk).is_empty());
+        assert!(terminal.snapshot().controls.is_empty());
+    }
+    assert!(
+        terminal
+            .process(&report.as_bytes()[report.len() - 2..])
+            .is_empty()
+    );
+    let actual = terminal.snapshot();
+    assert_eq!(actual.controls.len(), 1);
+    let control = &actual.controls[0];
+    assert_eq!(control.id, "primary");
+    assert_eq!(control.name, "Open");
+    assert_eq!(control.role, "button");
+    assert_eq!(control.rect, ratatui::layout::Rect::new(1, 2, 5, 1));
+    assert!(control.enabled && control.actionable);
+    assert!(!control.focused && !control.sensitive && !actual.mouse_reporting);
+    assert_eq!(
+        terminal.ui_snapshot(),
+        crate::snapshot::to_ui_snapshot(&actual)
+    );
+
+    let report = controls_osc(
+        "{\"version\":1,\"controls\":[{\"id\":\"other\",\"name\":\"选项\",\"role\":\"host-window\",\"enabled\":false,\"actionable\":false,\"focused\":true,\"rect\":{\"x\":18,\"y\":2,\"width\":4,\"height\":2}},{\"id\":\"offscreen\",\"name\":\"Offscreen\",\"role\":\"button\",\"rect\":{\"x\":22,\"y\":0,\"width\":2,\"height\":1}}]}".as_bytes(),
+        "\x07",
+    );
+    assert_eq!(
+        terminal.process(format!("left{report}right").as_bytes()),
+        b"leftright"
+    );
+    assert_eq!(text(&mut terminal), "leftright");
+    assert!(replies.lock().unwrap().is_empty());
+    let snapshot = terminal.ui_snapshot();
+    assert_eq!(snapshot.controls.len(), 1);
+    let control = &snapshot.controls[0];
+    assert_eq!(control.id, "other");
+    assert_eq!(control.name, "选项");
+    assert_eq!(control.role, "host-window");
+    assert_eq!(
+        control.rect.right(),
+        22,
+        "preserve partial clipping evidence for UI"
+    );
+    assert!(!control.enabled && !control.actionable && control.focused);
+    for clear in [br#"{"version":1,"controls":[]}"#.as_slice(), b""] {
+        terminal.process(report.as_bytes());
+        assert!(
+            terminal
+                .process(controls_osc(clear, "\x07").as_bytes())
+                .is_empty()
+        );
+        assert!(terminal.snapshot().controls.is_empty());
+    }
+}
+
+#[test]
+fn malformed_and_oversize_reports_do_not_replace_existing_metadata() {
+    let (mut terminal, _writer, _) = terminal(4, 20);
+    let make_control = |id: &str| {
+        format!(
+            r#"{{"id":{id},"name":"OK","role":"button","rect":{{"x":0,"y":0,"width":2,"height":1}}}}"#
+        )
+    };
+    let wrap = |controls: &str| format!(r#"{{"version":1,"controls":[{controls}]}}"#);
+    let control = make_control(r#""old""#);
+    let json = wrap(&control);
+    let report = controls_osc(json.as_bytes(), "\x07");
+    terminal.process(report.as_bytes());
+    let initial = terminal.snapshot();
+    let many = |count: u32| {
+        (0..count)
+            .map(|i| make_control(&format!(r#""id{i}""#)))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    terminal.process(controls_osc(wrap(&many(64)).as_bytes(), "\x07").as_bytes());
+    assert_eq!(terminal.snapshot().controls.len(), 64);
+    terminal.process(report.as_bytes());
+    let mut oversized = json.clone();
+    oversized.extend(std::iter::repeat_n(' ', 16 * 1024));
+    for invalid in [
+        "{".into(),
+        json.replace("\"version\":1", "\"version\":2"),
+        json.replace("\"version\":1", "\"version\":1,\"version\":1"),
+        json.replace("\"button\"", "\"BUTTON\""),
+        json.replace("\"OK\"", "\"\\u001b[31m\""),
+        json.replace("\"OK\"", &format!("\"{}\"", "a".repeat(257))),
+        json.replace("\"width\":2", "\"width\":0"),
+        json.replace("\"width\":2", "\"width\":2,\"width\":2"),
+        json.replace("\"x\":0", "\"x\":65535"),
+        json.replace("\"y\":0", "\"y\":-1"),
+        json.replace("\"role\":", "\"enabled\":\"yes\",\"role\":"),
+        json.replace("\"role\":", "\"host_action\":\"quit\",\"role\":"),
+        wrap(&make_control(r#""host:close""#)),
+        wrap(&make_control(&format!("\"{}\"", "a".repeat(65)))),
+        wrap(&format!("{control},{control}")),
+        wrap(&many(65)),
+        oversized,
+    ] {
+        assert!(
+            terminal
+                .process(controls_osc(invalid.as_bytes(), "\x07").as_bytes())
+                .is_empty()
+        );
+        assert_eq!(
+            terminal.snapshot(),
+            initial,
+            "accepted malformed report: {invalid:.120}"
+        );
+    }
+    assert!(
+        terminal
+            .process(b"\x1b]1337;SetUserVar=TUNDRA_UI_CONTROLS=!\x07")
+            .is_empty()
+    );
+    assert!(
+        terminal
+            .process(controls_osc(&[0xff], "\x07").as_bytes())
+            .is_empty()
+    );
+    assert_eq!(terminal.snapshot(), initial);
+}
+
+#[test]
+fn reported_metadata_tracks_published_screen_and_the_actual_mouse_mode() {
+    let (mut terminal, _writer, _replies) = terminal(4, 20);
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"button","name":"Open","role":"button","rect":{"x":1,"y":0,"width":5,"height":1}}]}"#,
+        "\x07",
+    );
+    terminal.process(b"before\x1b[?2026h\r\x1b[2Kafter\x1b[?1000;1002h\x1b[?1000l");
+    terminal.process(report.as_bytes());
+    let frozen = terminal.snapshot();
+    assert!(frozen.controls.is_empty());
+    assert!(!frozen.mouse_reporting);
+    assert_eq!(text(&mut terminal), "before");
+    terminal.process(b"\x1b[?2026l");
+    assert_eq!(text(&mut terminal), "after");
+    assert_eq!(terminal.snapshot().controls[0].id, "button");
+    assert!(terminal.ui_snapshot().mouse_reporting);
+    assert!(
+        !terminal
+            .send_mouse(ui::MouseEvent::down(20, 0, ui::MouseButton::Left))
+            .unwrap()
+    );
+    terminal.process(b"\x1b[?1002l");
+    assert_eq!(terminal.snapshot().controls.len(), 1);
+    assert!(!terminal.ui_snapshot().mouse_reporting);
+
+    terminal.process(b"\x1b[?2026h");
+    terminal.process(controls_osc(b"", "\x07").as_bytes());
+    assert_eq!(terminal.ui_snapshot().controls.len(), 1);
+    terminal.synchronized = Some(Instant::now() - SYNC_TIMEOUT);
+    assert!(terminal.refresh_sync());
+    assert!(terminal.ui_snapshot().controls.is_empty());
+}
+
+#[test]
+fn history_is_noninteractive_but_contains_correct_automation_masks() {
+    let (mut terminal, _writer, _) = terminal(3, 20);
+    terminal.process(b"history\r\nprivate\r\nbottom\x1b[?1000h");
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"private","name":"private name","role":"textbox","sensitive":true,"rect":{"x":0,"y":1,"width":7,"height":1}}]}"#,
+        "\x07",
+    );
+    terminal.process(report.as_bytes());
+    let live = terminal.snapshot();
+    assert!(live.controls[0].name.is_empty());
+    assert!(live.mouse_reporting);
+    let declared = ratatui::layout::Rect::new(0, 1, 7, 1);
+    assert!(live.sensitive_regions.contains(&declared));
+    assert_eq!(text(&mut terminal), "historyprivatebottom");
+    terminal.process(b"\r\nnext");
+    assert!(terminal.set_scrollback(1));
+    let history = terminal.ui_snapshot();
+    assert!(history.controls.is_empty());
+    assert!(!history.mouse_reporting);
+    assert_eq!(history.sensitive_regions.as_ref(), &[declared]);
+    assert!(
+        !terminal
+            .send_mouse(ui::MouseEvent::down(0, 0, ui::MouseButton::Left))
+            .unwrap()
+    );
+    assert!(terminal.set_scrollback(0));
+    assert_eq!(terminal.snapshot().controls.len(), 1);
+
+    assert!(terminal.finish_output());
+    terminal.process(report.as_bytes());
+    let retained = terminal.ui_snapshot();
+    assert!(retained.controls.is_empty());
+    assert!(!retained.mouse_reporting);
+    assert!(
+        retained
+            .sensitive_regions
+            .contains(&ratatui::layout::Rect::new(0, 0, 7, 1))
+    );
+    assert!(!terminal.finish_output());
+}
+
+#[test]
+fn terminal_resize_reset_and_screen_switch_invalidate_declarations() {
+    let (mut terminal, _writer, _) = terminal(4, 20);
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"editor","name":"Edit","role":"editor","rect":{"x":1,"y":0,"width":5,"height":1}}]}"#,
+        "\x07",
+    );
+    terminal.process(report.as_bytes());
+    terminal.set_cell_size(12, 18);
+    assert_eq!(terminal.ui_snapshot().controls.len(), 1);
+    terminal.resize(19, 4);
+    assert!(terminal.snapshot().controls.is_empty());
+    for reset in [
+        b"\x1b[?1049h".as_slice(),
+        b"\x1b[?1049l",
+        b"\x1bc",
+        b"\x1b[777;0z",
+        b"\x1b[777;1;0z",
+        b"\x1b[777;1;1z",
+    ] {
+        terminal.process(report.as_bytes());
+        assert_eq!(terminal.snapshot().controls.len(), 1);
+        terminal.process(reset);
+        assert!(terminal.ui_snapshot().controls.is_empty());
+    }
+}
+
+#[test]
+fn annotated_cells_stay_masked_after_resize_exit_and_alternate_screen() {
+    let (mut terminal, _writer, _) = terminal(3, 20);
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"secret","name":"Secret","role":"textbox","sensitive":true,"rect":{"x":0,"y":0,"width":9,"height":1}}]}"#,
+        "\x07",
+    );
+    terminal.process(report.as_bytes());
+    terminal.process("pass秘密!".as_bytes());
+    terminal.process(b"\x1b[777;1;0z\x1b[?1049h");
+    assert!(terminal.snapshot().sensitive_regions.is_empty());
+    terminal.process(b"\x1b[?1049l");
+    let sensitive = |snapshot: &TerminalSnapshot| {
+        for (y, row) in snapshot.cells.iter().enumerate() {
+            for (x, cell) in row.iter().enumerate() {
+                if !cell.text.trim().is_empty() {
+                    let width = if cell.wide { 2 } else { 1 };
+                    assert!(
+                        snapshot.sensitive_regions.iter().any(|rect| {
+                            rect.top() <= y as u16
+                                && (y as u16) < rect.bottom()
+                                && rect.left() <= x as u16
+                                && x as u16 + width <= rect.right()
+                        }),
+                        "unmasked cell {x},{y}: {cell:?}"
+                    );
+                }
+            }
+        }
+    };
+    assert!(terminal.snapshot().controls.is_empty());
+    sensitive(&terminal.snapshot());
+    terminal.resize(5, 3);
+    sensitive(&terminal.snapshot());
+    terminal.finish_output();
+    sensitive(&terminal.snapshot());
+}
+
+#[test]
+fn final_buffered_reports_mask_output_without_reviving_controls() {
+    let (mut terminal, _writer, _) = terminal(3, 20);
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"secret","name":"Secret","role":"textbox","sensitive":true,"rect":{"x":0,"y":0,"width":5,"height":1}}]}"#,
+        "\x07",
+    );
+    terminal.finish_output();
+    terminal.process(format!("{report}\x1b[?1000hfinal").as_bytes());
+    terminal.finish_output();
+    let snapshot = terminal.ui_snapshot();
+    assert!(snapshot.controls.is_empty());
+    assert!(!snapshot.mouse_reporting);
+    assert_eq!(
+        snapshot.sensitive_regions.as_ref(),
+        &[ratatui::layout::Rect::new(0, 0, 5, 1)]
+    );
+    assert_eq!(text(&mut terminal), "final");
+}
+
+#[test]
+fn sensitive_text_scrolled_in_the_same_read_retains_its_mask() {
+    let report = controls_osc(
+        br#"{"version":1,"controls":[{"id":"secret","name":"Secret","role":"textbox","sensitive":true,"rect":{"x":0,"y":0,"width":5,"height":1}}]}"#,
+        "\x07",
+    );
+    for (columns, output) in [
+        (20, "final\r\nother\r\nscroll\r\nlast"),
+        (5, "finalotherjustkeepprinting"),
+    ] {
+        let (mut terminal, _writer, _) = terminal(2, columns);
+        terminal.process(format!("{report}{output}").as_bytes());
+        assert!(terminal.set_scrollback(usize::MAX));
+        let snapshot = terminal.ui_snapshot();
+        assert!(snapshot.controls.is_empty());
+        assert!(
+            snapshot
+                .sensitive_regions
+                .contains(&ratatui::layout::Rect::new(0, 0, 5, 1))
+        );
+        assert_eq!(
+            snapshot.cells[..5]
+                .iter()
+                .map(|cell| cell.symbol.as_str())
+                .collect::<String>(),
+            "final"
+        );
+    }
 }
 
 #[test]

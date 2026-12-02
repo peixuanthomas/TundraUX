@@ -27,6 +27,23 @@ struct Projection {
     clip: Rect,
 }
 
+impl Projection {
+    fn apply(self, rect: Rect) -> Rect {
+        let x = i32::from(rect.x) + self.x;
+        let y = i32::from(rect.y) + self.y;
+        let left = x.max(i32::from(self.clip.x));
+        let top = y.max(i32::from(self.clip.y));
+        let right = (x + i32::from(rect.width)).min(i32::from(self.clip.right()));
+        let bottom = (y + i32::from(rect.height)).min(i32::from(self.clip.bottom()));
+        Rect::new(
+            left.max(0) as u16,
+            top.max(0) as u16,
+            (right - left).max(0) as u16,
+            (bottom - top).max(0) as u16,
+        )
+    }
+}
+
 /// Starts collection only for frames the host intends to export.
 pub struct FrameCapture;
 
@@ -81,26 +98,47 @@ impl FrameCapture {
         self.finish_capture(None)
     }
 
+    pub fn has_sensitive_regions(&self) -> bool {
+        CAPTURE.with_borrow(|capture| {
+            capture
+                .as_ref()
+                .is_some_and(|capture| !capture.masks.is_empty())
+        })
+    }
+
+    /// Transfers automation-only masks to the host when exporting worker controls without text.
+    pub fn take_masks(&self) -> Vec<Rect> {
+        CAPTURE.with_borrow_mut(|capture| {
+            capture
+                .as_mut()
+                .map_or_else(Vec::new, |capture| std::mem::take(&mut capture.masks))
+        })
+    }
+
     fn finish_capture(self, buffer: Option<&Buffer>) -> Snapshot {
         let mut capture = CAPTURE
             .with_borrow_mut(Option::take)
             .expect("active frame capture");
         attach_containers(&mut capture.nodes);
         let lines = buffer.map_or_else(Vec::new, |buffer| {
-            let mut sensitive = capture.masks;
-            sensitive.extend(
-                capture
-                    .nodes
-                    .iter()
-                    .filter(|node| node.sensitive)
-                    .map(|node| area(node.rect)),
+            let sensitive = covered_cells(
+                buffer,
+                capture.masks.into_iter().chain(
+                    capture
+                        .nodes
+                        .iter()
+                        .filter(|node| node.sensitive)
+                        .map(|node| area(node.rect)),
+                ),
             );
             let lines = buffer_lines(buffer, capture.bounds, &sensitive);
             let full_text = lines.join("\n");
             for node in &mut capture.nodes {
                 node.text = if node.sensitive {
                     "••••".into()
-                } else if node.role == "heading" {
+                } else if node.role == "heading"
+                    && !is_terminal_control(&node.id, node.parent.as_deref())
+                {
                     node.name.clone()
                 } else if area(node.rect) == capture.bounds {
                     full_text.clone()
@@ -131,6 +169,7 @@ pub(crate) fn import_workspace_controls(
     destination: Rect,
     clip: Rect,
     actionable: bool,
+    session_id: workspace_protocol::SessionId,
 ) {
     CAPTURE.with_borrow_mut(|active| {
         let Some(capture) = active.as_mut() else {
@@ -181,7 +220,14 @@ pub(crate) fn import_workspace_controls(
             if rect.is_empty() {
                 continue;
             }
-            let mut entry = node(qualify(&control.id), &control.role, &control.name, rect);
+            let terminal_control = is_terminal_control(&control.id, control.parent.as_deref());
+            let id = if terminal_control {
+                let id = control.id.strip_prefix("page/").unwrap_or(&control.id);
+                format!("session/{session_id}/{id}")
+            } else {
+                qualify(&control.id)
+            };
+            let mut entry = node(id, &control.role, &control.name, rect);
             entry.parent = Some(
                 control
                     .parent
@@ -191,12 +237,16 @@ pub(crate) fn import_workspace_controls(
             entry.enabled = control.enabled;
             entry.selected = control.selected;
             entry.sensitive = control.sensitive;
-            entry.actionable = actionable
+            let available = actionable
                 && !capture.blocked
-                && control.actionable
                 && rect.width == control.rect.width
                 && rect.height == control.rect.height;
-            entry.focused = entry.actionable && control.focused;
+            entry.actionable = available && control.actionable;
+            entry.focused = if terminal_control {
+                available && legacy_ids && entry.enabled && control.focused
+            } else {
+                entry.actionable && control.focused
+            };
             if entry.actionable {
                 entry.actions.clone_from(&control.actions);
             }
@@ -213,6 +263,16 @@ impl Drop for FrameCapture {
 
 pub fn enabled() -> bool {
     CAPTURE.with_borrow(Option::is_some)
+}
+
+pub(crate) fn mask(rect: Rect) {
+    CAPTURE.with_borrow_mut(|capture| {
+        let Some(capture) = capture else { return };
+        let rect = capture.transform.apply(rect);
+        if !rect.is_empty() {
+            capture.masks.push(rect);
+        }
+    });
 }
 
 pub(crate) fn with_unblocked_controls(draw: impl FnOnce()) {
@@ -245,29 +305,39 @@ pub fn node(id: impl Into<String>, role: &str, name: impl Into<String>, rect: Re
     )
 }
 
+pub(crate) fn is_terminal_control(id: &str, parent: Option<&str>) -> bool {
+    parent.is_some_and(|parent| {
+        let part = parent.rsplit('/').next().unwrap_or_default();
+        part == "terminal" || part.starts_with("terminal.")
+    }) && id
+        .rsplit('/')
+        .next()
+        .is_some_and(|part| part.starts_with("control."))
+}
+
 fn area(rect: shell_control::Rect) -> Rect {
     Rect::new(rect.x, rect.y, rect.width, rect.height)
 }
 
 /// Records a control using its existing stable component ID and painted rectangle.
-pub fn record(mut node: Node) {
+pub fn record(node: Node) {
+    record_in(node, None);
+}
+
+pub(crate) fn record_terminal_control(node: Node, surface: &str) {
+    record_in(node, Some(surface));
+}
+
+fn record_in(mut node: Node, terminal_surface: Option<&str>) {
     CAPTURE.with_borrow_mut(|capture| {
         let Some(capture) = capture else { return };
         let original = area(node.rect);
-        let projection = capture.transform;
-        let x = i32::from(original.x) + projection.x;
-        let y = i32::from(original.y) + projection.y;
-        let left = x.max(i32::from(projection.clip.x));
-        let top = y.max(i32::from(projection.clip.y));
-        let right = (x + i32::from(original.width)).min(i32::from(projection.clip.right()));
-        let bottom = (y + i32::from(original.height)).min(i32::from(projection.clip.bottom()));
-        let clipped = Rect::new(
-            left.max(0) as u16,
-            top.max(0) as u16,
-            (right - left).max(0) as u16,
-            (bottom - top).max(0) as u16,
-        );
-        let base = if node.id.is_empty() {
+        let clipped = capture.transform.apply(original);
+        let base = if let Some(surface) = terminal_surface
+            && let Some((layer, _)) = capture.parent.rsplit_once('/')
+        {
+            format!("{layer}/{surface}/{}", node.id)
+        } else if node.id.is_empty() {
             format!("{}/{}", capture.parent, node.role)
         } else {
             format!("{}/{}", capture.parent, node.id)
@@ -286,12 +356,10 @@ pub fn record(mut node: Node) {
             width: clipped.width,
             height: clipped.height,
         };
-        node.focused &= node.enabled && !capture.blocked;
-        node.actionable &= node.enabled
-            && !capture.blocked
-            && clipped.width == original.width
-            && clipped.height == original.height
-            && !clipped.is_empty();
+        let fully_visible = clipped.width == original.width && clipped.height == original.height;
+        node.focused &=
+            node.enabled && !capture.blocked && (terminal_surface.is_none() || fully_visible);
+        node.actionable &= node.enabled && !capture.blocked && fully_visible && !clipped.is_empty();
         if !node.actionable {
             node.actions.clear();
         }
@@ -329,12 +397,19 @@ pub fn scope(id: &str, role: &str, name: &str, rect: Rect) -> CaptureScope {
     if !enabled() {
         return CaptureScope(None);
     }
+    let mut group = node(id, role, name, rect);
+    group.actionable = false;
+    scope_node(group)
+}
+
+pub(crate) fn scope_node(group: Node) -> CaptureScope {
+    if !enabled() {
+        return CaptureScope(None);
+    }
     let previous = CAPTURE.with_borrow(|capture| {
         let capture = capture.as_ref().unwrap();
         (capture.parent.clone(), capture.nodes.len())
     });
-    let mut group = node(id, role, name, rect);
-    group.actionable = false;
     record(group);
     CAPTURE.with_borrow_mut(|capture| {
         let capture = capture.as_mut().unwrap();
@@ -402,7 +477,7 @@ fn is_container(node: &Node) -> bool {
             | "row"
             | "tablist"
             | "navigation"
-    )
+    ) && !is_terminal_control(&node.id, node.parent.as_deref())
 }
 
 fn contains(outer: shell_control::Rect, inner: shell_control::Rect) -> bool {
@@ -437,22 +512,34 @@ fn attach_containers(nodes: &mut [Node]) {
     }
 }
 
-fn buffer_lines(buffer: &Buffer, rect: Rect, sensitive: &[Rect]) -> Vec<String> {
+fn covered_cells(buffer: &Buffer, regions: impl Iterator<Item = Rect>) -> Vec<bool> {
+    let mut covered = vec![false; buffer.content.len()];
+    for region in regions {
+        let rect = region.intersection(buffer.area);
+        if rect.is_empty() {
+            continue;
+        }
+        for y in rect.y..rect.bottom() {
+            let start = buffer.index_of(rect.x, y);
+            covered[start..start + usize::from(rect.width)].fill(true);
+        }
+    }
+    covered
+}
+
+fn buffer_lines(buffer: &Buffer, rect: Rect, sensitive: &[bool]) -> Vec<String> {
     let rect = rect.intersection(buffer.area);
     (rect.y..rect.bottom())
         .map(|y| {
             let mut line = String::with_capacity(usize::from(rect.width));
             let mut x = rect.x;
             while x < rect.right() {
-                let cell = &buffer[(x, y)];
+                let index = buffer.index_of(x, y);
+                let cell = &buffer.content[index];
                 let symbol = cell.symbol();
                 let width = cell.cell_width().max(1);
-                if sensitive.iter().any(|area| {
-                    y >= area.y
-                        && y < area.bottom()
-                        && x < area.right()
-                        && x.saturating_add(width) > area.x
-                }) {
+                let span = usize::from(width.min(buffer.area.right() - x));
+                if sensitive[index..index + span].contains(&true) {
                     line.push_str(&"*".repeat(usize::from(width.min(rect.right() - x))));
                 } else if symbol.contains('\u{1b}') {
                     line.push_str(&" ".repeat(usize::from(width.min(rect.right() - x))));
@@ -468,30 +555,25 @@ fn buffer_lines(buffer: &Buffer, rect: Rect, sensitive: &[Rect]) -> Vec<String> 
         .collect()
 }
 
-fn capture_visible_text(nodes: &mut Vec<Node>, buffer: &Buffer, bounds: Rect, sensitive: &[Rect]) {
+fn capture_visible_text(nodes: &mut Vec<Node>, buffer: &Buffer, bounds: Rect, sensitive: &[bool]) {
     let original_len = nodes.len();
-    let row_width = usize::from(bounds.width);
-    let index = |x: u16, y: u16| usize::from(y - bounds.y) * row_width + usize::from(x - bounds.x);
-    let mut covered = vec![false; row_width * usize::from(bounds.height)];
-    // Mark control coverage once instead of searching every control for each cell.
-    for rect in nodes
-        .iter()
-        .filter(|node| !is_container(node))
-        .map(|node| area(node.rect).intersection(bounds))
-        .filter(|rect| !rect.is_empty())
-    {
-        for y in rect.y..rect.bottom() {
-            let start = index(rect.x, y);
-            covered[start..start + usize::from(rect.width)].fill(true);
-        }
-    }
+    let covered = covered_cells(
+        buffer,
+        nodes
+            .iter()
+            .filter(|node| !is_container(node))
+            .map(|node| area(node.rect)),
+    );
     for y in bounds.y..bounds.bottom() {
         let mut x = bounds.x;
         while x < bounds.right() {
             let cell = &buffer[(x, y)];
             let symbol = cell.symbol();
             let width = cell.cell_width().max(1);
-            if covered[index(x, y)] || symbol.trim().is_empty() || symbol.contains('\u{1b}') {
+            if covered[buffer.index_of(x, y)]
+                || symbol.trim().is_empty()
+                || symbol.contains('\u{1b}')
+            {
                 x = x.saturating_add(width);
                 continue;
             }
@@ -515,7 +597,7 @@ fn capture_visible_text(nodes: &mut Vec<Node>, buffer: &Buffer, bounds: Rect, se
                 .saturating_add(parent.rect.width)
                 .min(bounds.right());
             x = x.saturating_add(width);
-            while x < end && !covered[index(x, y)] {
+            while x < end && !covered[buffer.index_of(x, y)] {
                 x = x.saturating_add(buffer[(x, y)].cell_width().max(1));
             }
             let rect = Rect::new(start, y, x.saturating_sub(start), 1);

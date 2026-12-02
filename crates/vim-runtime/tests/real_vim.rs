@@ -22,8 +22,9 @@ fn until(host: &mut VimHost, predicate: impl Fn(&VimPoll) -> bool) -> VimPoll {
         }
         assert!(
             Instant::now() < deadline,
-            "Vim did not reach expected state: {:?}\n{}",
+            "Vim did not reach expected state: {:?}\ncontrols: {:?}\n{}",
             poll.state,
+            poll.terminal.controls,
             poll.terminal
                 .cells
                 .iter()
@@ -51,6 +52,177 @@ fn buffer_text(poll: &VimPoll, host_id: u64) -> &str {
         .find(|buffer| buffer.host_id == Some(host_id))
         .unwrap()
         .text
+}
+
+#[test]
+#[ignore = "requires a full bundled Vim and PTY/loopback access"]
+fn real_vim_reports_live_editing_windows() {
+    use ratatui::layout::Rect;
+    use ui::{MouseButton, MouseEvent};
+
+    let root = tempfile::tempdir().unwrap();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.path().join("reports"),
+        root.path().join("fallback"),
+        root.path().join("data"),
+        "vim-runtime-controls-test",
+        env!("CARGO_PKG_VERSION"),
+    ))
+    .unwrap();
+    let app = process
+        .register_app(AppDescriptor::new(
+            AppId::from_static("vim-runtime-controls-test"),
+            "Vim controls test",
+            env!("CARGO_PKG_VERSION"),
+            AppCriticality::Optional,
+        ))
+        .unwrap();
+    let tasks = app.task_group("vim");
+    let program = std::env::var_os("TUNDRA_TEST_VIM")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/vim/vim")
+        });
+    let mut config = VimConfig::new(&program);
+    config.runtime_path = Some(program.parent().unwrap().join("runtime"));
+    config.user_config = false;
+    let mut input = BufferInput::new(10, "first window\n".repeat(24));
+    input.path = Some(root.path().join("first-中文.txt"));
+    config.initial_buffers.push(input);
+    let mut host = VimHost::spawn(config, &tasks).unwrap();
+
+    let one = until(&mut host, |poll| {
+        poll.terminal.controls.len() == 1 && poll.terminal.controls[0].name == "first-中文.txt"
+    });
+    let original = &one.terminal.controls[0];
+    assert!(original.id.starts_with("vim-window-"));
+    assert_eq!(original.role, "editor");
+    assert_eq!(original.rect, Rect::new(0, 0, 108, 18));
+    assert!(original.focused && original.enabled && !original.sensitive);
+
+    if cfg!(unix) {
+        host.send_bytes(b":silent !true\r3G").unwrap();
+        until(&mut host, |poll| {
+            poll.terminal.cursor_row == 2
+                && poll.terminal.controls.first().is_some_and(|control| {
+                    control.id == original.id && control.actionable && control.focused
+                })
+        });
+    }
+
+    host.send_bytes(b":rightbelow vnew second.txt\r").unwrap();
+    let split = until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2
+            && poll.terminal.controls[1].name == "second.txt"
+            && poll.terminal.controls[1].focused
+    });
+    let (left, right) = (&split.terminal.controls[0], &split.terminal.controls[1]);
+    assert_eq!(left.id, original.id);
+    assert!(!left.focused);
+    assert_eq!(left.rect, Rect::new(0, 0, 53, 18));
+    assert_eq!(right.rect, Rect::new(54, 0, 54, 18));
+
+    if cfg!(unix) {
+        let target = left.rect;
+        let (x, y) = (target.x + target.width / 2, target.y + target.height / 2);
+        let ready = until(&mut host, |poll| poll.terminal.mouse_reporting);
+        assert!(ready.terminal.controls[0].actionable);
+        assert!(
+            host.send_mouse(
+                &MouseEvent::down(x, y, MouseButton::Left),
+                Rect::new(0, 0, 108, 20)
+            )
+            .unwrap()
+        );
+        assert!(
+            host.send_mouse(
+                &MouseEvent::up(x, y, MouseButton::Left),
+                Rect::new(0, 0, 108, 20)
+            )
+            .unwrap()
+        );
+    } else {
+        host.send_bytes(b"\x17h").unwrap();
+    }
+    until(&mut host, |poll| {
+        poll.terminal
+            .controls
+            .first()
+            .is_some_and(|control| control.focused)
+    });
+
+    host.send_bytes(b"\x17K").unwrap();
+    let moved = until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2 && poll.terminal.controls[0].rect.width == 108
+    });
+    assert_eq!(moved.terminal.controls[0].id, original.id);
+    assert_eq!(moved.terminal.controls[1].id, right.id);
+    assert!(moved.terminal.controls[1].rect.y >= moved.terminal.controls[0].rect.bottom());
+
+    host.send_bytes(b":set mouse=\r").unwrap();
+    until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2
+            && poll
+                .terminal
+                .controls
+                .iter()
+                .all(|control| !control.actionable)
+    });
+    host.send_bytes(b":set mouse=a\r").unwrap();
+    until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2
+            && poll
+                .terminal
+                .controls
+                .iter()
+                .all(|control| control.actionable)
+    });
+
+    host.send_bytes(b":let g:test_popup = popup_create('overlay', {'line': 2, 'col': 1})\r")
+        .unwrap();
+    until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2
+            && !poll.terminal.controls[0].actionable
+            && poll.terminal.controls[1].actionable
+    });
+    host.send_bytes(b":call popup_close(g:test_popup)\r:tabnew third.txt\r")
+        .unwrap();
+    let new_tab = until(&mut host, |poll| {
+        poll.terminal.controls.len() == 1 && poll.terminal.controls[0].name == "third.txt"
+    });
+    assert_eq!(new_tab.terminal.controls[0].rect, Rect::new(0, 1, 108, 17));
+    assert!(new_tab.terminal.controls[0].focused);
+
+    host.resize(124, 36).unwrap();
+    let resized = until(&mut host, |poll| {
+        poll.terminal
+            .controls
+            .first()
+            .is_some_and(|control| control.rect.width == 124)
+    });
+    assert_eq!(
+        resized.terminal.controls[0].id,
+        new_tab.terminal.controls[0].id
+    );
+    assert_eq!(resized.terminal.controls[0].rect, Rect::new(0, 1, 124, 33));
+    host.send_bytes(b"gT").unwrap();
+    until(&mut host, |poll| {
+        poll.terminal.controls.len() == 2
+            && poll.terminal.controls[0].id == original.id
+            && poll.terminal.controls[1].id == right.id
+    });
+    host.send_bytes(b":close\r").unwrap();
+    until(&mut host, |poll| {
+        poll.terminal.controls.len() == 1 && poll.terminal.controls[0].id == right.id
+    });
+
+    host.request_close(true).unwrap();
+    let exited = until(&mut host, |poll| poll.exit.is_some());
+    assert!(exited.exit.unwrap().success);
+    assert!(exited.terminal.controls.is_empty());
+    drop(host);
+    drop(tasks);
+    runtime.shutdown().unwrap();
 }
 
 #[test]

@@ -79,7 +79,10 @@ fn recorded_output_survives_beyond_the_terminal_scrollback_without_osc_controls(
     let recorder = TaskRecorder::new(store.clone(), summary).unwrap();
     let mut text = "中文输出\r\n".repeat(3000).into_bytes();
     text.extend_from_slice(
-        b"\x1b]52;c;blocked\x07\x1b]1337;SetUserVar=TUNDRA_MIN_SIZE=MTIweDQw\x07END",
+        b"\x1b]52;c;blocked\x07\x1b]1337;SetUserVar=TUNDRA_MIN_SIZE=MTIweDQw\x07",
+    );
+    text.extend_from_slice(
+        b"\x1b]1337;SetUserVar=TUNDRA_UI_CONTROLS=eyJ2ZXJzaW9uIjoxLCJjb250cm9scyI6W119\x07END",
     );
     let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(Box::new(
         CollectingWriter(Arc::new(Mutex::new(Vec::new()))),
@@ -96,6 +99,7 @@ fn recorded_output_survives_beyond_the_terminal_scrollback_without_osc_controls(
     assert_eq!(archived.matches("中文输出").count(), 3000);
     assert!(!archived.contains("blocked"));
     assert!(!archived.contains("TUNDRA_MIN_SIZE"));
+    assert!(!archived.contains("TUNDRA_UI_CONTROLS"));
     assert!(archived.ends_with("END"));
     platform::cleanup_temp_path(&root).unwrap();
 }
@@ -185,6 +189,120 @@ IFS= read -r next
     assert_eq!(pty.reported_minimum_size(), None);
     assert!(pty.snapshot_if_changed(revision).is_some());
     drop(pty);
+    drop(tasks);
+    runtime.shutdown().unwrap();
+    platform::cleanup_temp_path(&root).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
+fn pty_controls_advance_the_snapshot_revision_and_retained_output_is_not_actionable() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use std::time::Instant;
+    use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
+
+    let root =
+        platform::create_temp_dir(&std::env::temp_dir().join("TundraUX"), "pty-controls").unwrap();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.join("reports"),
+        root.join("fallback"),
+        root.join("data"),
+        "pty-controls-test",
+        env!("CARGO_PKG_VERSION"),
+    ))
+    .unwrap();
+    let app = process
+        .register_app(AppDescriptor::new(
+            AppId::from_static("terminal.controls-test"),
+            "PTY controls test",
+            env!("CARGO_PKG_VERSION"),
+            AppCriticality::Optional,
+        ))
+        .unwrap();
+    let tasks = app.task_group("terminal");
+
+    let ready = br#"{"version":1,"controls":[{"id":"ready","name":"Ready","role":"button","rect":{"x":0,"y":0,"width":5,"height":1}}]}"#;
+    let final_report = br#"{"version":1,"controls":[{"id":"final","name":"Final","role":"textbox","sensitive":true,"rect":{"x":0,"y":0,"width":5,"height":1}}]}"#;
+    let script = format!(
+        "stty -echo\nprintf '\\033[?1000h\\033]1337;SetUserVar=TUNDRA_UI_CONTROLS={}\\007'\nIFS= read -r next\nprintf '\\033]1337;SetUserVar=TUNDRA_UI_CONTROLS={}\\007final'",
+        STANDARD.encode(ready),
+        STANDARD.encode(final_report),
+    );
+    let pty = PtyProcess::spawn(
+        PtyConfig {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into()],
+            env: Vec::new(),
+            cwd: None,
+            columns: 20,
+            rows: 4,
+            scrollback_lines: 0,
+        },
+        &tasks,
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (live, revision) = loop {
+        if let Some((snapshot, revision)) = pty.ui_snapshot_if_changed(0)
+            && !snapshot.controls.is_empty()
+        {
+            break (snapshot, revision);
+        }
+        assert!(
+            Instant::now() < deadline,
+            "missing live metadata-only revision"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(live.mouse_reporting);
+    assert_eq!(live.controls[0].id, "ready");
+    assert!(live.cells.iter().all(|cell| cell.symbol.trim().is_empty()));
+    assert_eq!(pty.snapshot().controls, live.controls);
+    assert!(pty.ui_snapshot_if_changed(revision).is_none());
+
+    pty.resize(21, 4).unwrap();
+    let (resized, resized_revision) = pty.ui_snapshot_if_changed(revision).unwrap();
+    assert!(resized.controls.is_empty());
+    assert!(!pty.set_reported_controls(ready, 20, 4).unwrap());
+    assert!(pty.ui_snapshot_if_changed(resized_revision).is_none());
+    assert!(pty.set_reported_controls(ready, 21, 4).unwrap());
+    assert!(!pty.set_reported_controls(ready, 21, 4).unwrap());
+    assert_eq!(
+        pty.ui_snapshot_if_changed(resized_revision)
+            .unwrap()
+            .0
+            .controls,
+        live.controls
+    );
+
+    pty.write(b"next\n").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(status) = pty.try_wait().unwrap() {
+            assert!(status.success);
+            break;
+        }
+        assert!(Instant::now() < deadline, "terminal child did not exit");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(pty.snapshot().controls.is_empty());
+    assert!(!pty.set_reported_controls(ready, 21, 4).unwrap());
+    let retained = pty.ui_snapshot_after_exit();
+    assert!(retained.controls.is_empty());
+    assert!(!retained.mouse_reporting);
+    assert_eq!(
+        retained.sensitive_regions.as_ref(),
+        &[ratatui::layout::Rect::new(0, 0, 5, 1)]
+    );
+    assert_eq!(
+        retained.cells[..5]
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect::<String>(),
+        "final"
+    );
+
     drop(tasks);
     runtime.shutdown().unwrap();
     platform::cleanup_temp_path(&root).unwrap();

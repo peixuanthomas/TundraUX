@@ -6,8 +6,11 @@ use shell_control::{Action, Button, Phase, Request, Response, SessionInfo, Targe
 
 use crate::CliError;
 
+mod script;
+pub use script::UiScript;
+
 pub(crate) const VERBS: &[&str] = &[
-    "sessions", "snapshot", "wake", "click", "move", "drag", "scroll", "key", "text", "wait",
+    "sessions", "snapshot", "wake", "click", "move", "drag", "scroll", "key", "text", "wait", "run",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +18,7 @@ pub enum UiCommand {
     Help,
     Sessions,
     Control(UiRequest),
+    Run(UiScript),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +54,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         return Err(CliError::InvalidUiArgument);
     }
     if matches!(args, [help] if matches!(help.as_str(), "--help" | "-h")
-        || (help == "help" && !matches!(verb.as_str(), "key" | "text")))
+        || (help == "help" && !matches!(verb.as_str(), "key" | "text" | "run")))
     {
         return Ok(UiCommand::Help);
     }
@@ -60,6 +64,9 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         } else {
             Err(CliError::InvalidUiArgument)
         };
+    }
+    if verb == "run" {
+        return script::parse(args).map(UiCommand::Run);
     }
 
     let mut options = BTreeMap::new();
@@ -213,6 +220,9 @@ pub(crate) fn allowed_options(verb: &str) -> Vec<&'static str> {
     if verb == "sessions" || !VERBS.contains(&verb) {
         return Vec::new();
     }
+    if verb == "run" {
+        return vec!["--session"];
+    }
     let mut flags = vec!["--session", "--snapshot", "--timeout"];
     flags.extend_from_slice(match verb {
         "click" => &["--id", "--x", "--y", "--button", "--double"],
@@ -316,11 +326,14 @@ pub(crate) fn invalid_arguments(output: &mut impl Write) -> i32 {
 pub(crate) fn run_ui(
     platform: &dyn platform::Platform,
     output: &mut impl Write,
+    stderr: &mut impl Write,
     command: UiCommand,
 ) -> i32 {
-    if command == UiCommand::Help {
-        return i32::from(help(output).is_err());
-    }
+    let command = match command {
+        UiCommand::Help => return i32::from(help(output).is_err()),
+        UiCommand::Run(script) => return script::run(script, stderr),
+        command => command,
+    };
     let sessions = platform
         .app_paths()
         .map_err(|error| unavailable(error.to_string()))

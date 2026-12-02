@@ -19,9 +19,101 @@ let s:importing = 0
 let s:deferred = []
 let s:initialized = 0
 let s:last_state = ''
+let s:last_controls = []
+let s:controls_size = []
+let s:controls_generation = 0
+let s:controls_over_pty = !has('win32') && exists('*echoraw') && exists('*base64_encode')
+let s:unnamed = exists('*gettext') ? gettext('[No Name]') : '[No Name]'
+let s:filename_whitespace = " \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
 
 function! s:Send(message) abort
   call ch_sendraw(s:channel, json_encode(a:message) . "\n")
+endfunction
+
+function! s:MouseCanTarget() abort
+  if s:busy || s:writing || !empty(getcmdwintype()) || !empty(state('maosSw')) || pumvisible()
+    return 0
+  endif
+  let mode = mode(1)
+  if mode =~# '^n\%(i.\)\?$'
+    let mouse_mode = 'n'
+  elseif mode =~# '^[iR]'
+    let mouse_mode = 'i'
+  elseif mode =~# "^[vVsS\<C-V>\<C-S>]"
+    let mouse_mode = 'v'
+  else
+    return 0
+  endif
+  return &mouse =~# '[a' . mouse_mode . ']' || (&mouse =~# 'h' && &l:buftype ==# 'help')
+endfunction
+
+function! s:PublishControls() abort
+  let size = [&columns, &lines]
+  if s:exiting || (!empty(s:controls_size) && size !=# s:controls_size)
+    return
+  endif
+  let s:controls_size = []
+  let tab = tabpagenr()
+  let focused = win_getid()
+  let mouse = s:MouseCanTarget()
+  let popups = exists('*popup_list')
+        \ ? filter(map(popup_list(), {_, id -> popup_getpos(id)}), {_, pos -> get(pos, 'visible', 0)}) : []
+  let controls = []
+  for info in getwininfo()
+    if info.tabnr != tab || info.width < 1 || info.height < 1
+          \ || getbufvar(info.bufnr, '&buftype') !~# '^\%(\|acwrite\)$'
+      continue
+    endif
+    let x = info.wincol - 1
+    let y = info.winrow - 1 + get(info, 'winbar', 0)
+    let right = x + info.width
+    let bottom = y + info.height
+    let actionable = mouse
+    let covered = 0
+    for popup in popups
+      let px = popup.col - 1
+      let py = popup.line - 1
+      if px < right && py < bottom && px + popup.width > x && py + popup.height > y
+        let actionable = 0
+        let covered = px <= x && py <= y && px + popup.width >= right && py + popup.height >= bottom
+        if covered
+          break
+        endif
+      endif
+    endfor
+    if covered
+      continue
+    endif
+    let name = strtrans(fnamemodify(bufname(info.bufnr), ':t'))
+    if strlen(name) > 256
+      let name = strcharpart(name, 0, charidx(name, 256, v:true))
+    endif
+    call add(controls, {'id': 'vim-window-' . info.winid, 'role': 'editor',
+          \ 'name': empty(trim(name, s:filename_whitespace)) ? s:unnamed : name,
+          \ 'rect': {'x': x, 'y': y, 'width': info.width, 'height': info.height},
+          \ 'actionable': actionable ? v:true : v:false,
+          \ 'focused': info.winid == focused ? v:true : v:false})
+  endfor
+  if [size, controls] ==# s:last_controls
+    return
+  endif
+  let s:last_controls = [size, copy(controls)]
+  let report = json_encode({'version': 1, 'controls': controls})
+  while len(controls) > 64 || strlen(report) > 16384
+    call remove(controls, controls[-1].focused ? -2 : -1)
+    let report = json_encode({'version': 1, 'controls': controls})
+  endwhile
+  " Put the actionable report after the redraw on the PTY stream.
+  if mouse
+    redraw
+  endif
+  if s:controls_over_pty
+    call echoraw("\<Esc>]1337;SetUserVar=TUNDRA_UI_CONTROLS=" . base64_encode(str2blob([report])) . "\<Esc>\\")
+  else
+    " Windows Vim uses the console API and does not pass arbitrary OSC through.
+    call s:Send({'kind': 'controls', 'columns': size[0], 'rows': size[1],
+          \ 'generation': s:controls_generation, 'report': report})
+  endif
 endfunction
 
 function! s:Record(info, force) abort
@@ -200,6 +292,12 @@ endfunction
 
 function! s:Receive(channel, raw) abort
   let message = json_decode(a:raw)
+  if get(message, 'op', '') ==# 'refresh_controls'
+    let s:controls_size = [message.columns, message.rows]
+    let s:controls_generation = message.generation
+    let s:last_controls = []
+    return
+  endif
   if get(message, 'op', '') ==# 'ping'
     call s:Send({'kind': 'pong', 'ping': message.ping})
     return
@@ -378,6 +476,7 @@ function! s:Tick(timer) abort
     endwhile
     call s:Changed()
   endif
+  call s:PublishControls()
 endfunction
 
 set encoding=utf-8 showmode showcmd ruler laststatus=2 mouse=a
@@ -398,6 +497,7 @@ augroup TundraVimBridge
   autocmd FileAppendCmd * call s:Write(expand('<afile>'), 0, 1)
   autocmd BufDelete * call s:Removed(expand('<abuf>'))
   autocmd VimLeavePre * call s:Leaving()
+  autocmd ShellCmdPost,ShellFilterPost,TermChanged,VimResume * let s:last_controls = []
   autocmd TextChanged,TextChangedI,CursorMoved,CursorMovedI,ModeChanged * call s:Changed()
 augroup END
 call s:Protect()
