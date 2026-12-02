@@ -179,7 +179,6 @@ impl ShellSession {
             repaired_resource_paths: Vec::new(),
             fallback_resource_paths: Vec::new(),
             home_mode,
-            first_run_aurora_pending: false,
             ascii_assets,
             navigation: ShellNavigation::new(ShellScreen::Home),
             storage_manager: startup.storage_manager.clone(),

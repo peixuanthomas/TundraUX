@@ -321,7 +321,6 @@ impl MotionTimings {
     pub const POPOVER: Duration = Duration::from_millis(120);
     pub const DIALOG: Duration = Duration::from_millis(180);
     pub const PAGE: Duration = Duration::from_millis(160);
-    pub const FIRST_RUN_AURORA: Duration = Duration::from_millis(720);
     pub const TOAST_ENTER: Duration = Duration::from_millis(200);
     pub const TOAST_EXIT: Duration = Duration::from_millis(150);
 

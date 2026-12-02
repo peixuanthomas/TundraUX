@@ -321,7 +321,6 @@ impl ScreenCompositor {
             .count();
         let resized = state.terminal_size != (bounds.width, bounds.height);
         if resized {
-            state.take_first_run_aurora();
             state.details_motion = None;
             state.screen_keyboard.pressed = None;
             state.screen_keyboard.physical.clear();
@@ -793,21 +792,6 @@ impl ScreenCompositor {
                 &terminal_areas,
             );
         }
-        let first_run_aurora = state.take_first_run_aurora();
-        if visible_content
-            && overlays.is_empty()
-            && !workspace_overlay
-            && state.content_screen() == ShellScreen::Home
-            && let ui::ScreenContent::Home(home) = content
-        {
-            if first_run_aurora {
-                self.motion.start_first_run_aurora(context.motion);
-            }
-            self.motion
-                .render_first_run_aurora(frame.buffer_mut(), layout.main, home, context);
-        } else {
-            self.motion.cancel_first_run_aurora();
-        }
         if let (Some(toast), Some(area)) = (&self.toast, toast_area) {
             if let Some(capture) = &mut capture {
                 capture.set_group("toast", "status", area, false);
@@ -1006,8 +990,6 @@ impl ScreenCompositor {
         platform: &dyn Platform,
         received_at: Instant,
     ) -> Option<InputEvent> {
-        self.motion
-            .finish_first_run_aurora_before_input(state, &input);
         if matches!(input, InputEvent::FocusLost) || state.screen_saver.active {
             self.toast_pressed_buttons.clear();
         }

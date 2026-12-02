@@ -385,7 +385,6 @@ impl ShellSession {
             scheme = draft.setup_color_scheme;
         }
         appearance.color_scheme = Some(ascii_assets::color_schemes()[scheme].id.clone());
-        let aurora = !use_defaults && !appearance.motion_preference.reduced();
         let language = self.selected_setup_language_value();
         let timezone = (self.platform_kind != PlatformKind::Linux)
             .then(|| self.selected_setup_timezone_value());
@@ -440,9 +439,6 @@ impl ShellSession {
                 Ok((session, config, profile)) => {
                     state.replace_storage_config(config);
                     state.open_home_for_session(session, profile);
-                    if aurora {
-                        state.start_first_run_aurora();
-                    }
                 }
                 Err(error) => state.report_personalization_save_error(error),
             }

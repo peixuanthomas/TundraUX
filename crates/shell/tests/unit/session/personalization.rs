@@ -165,8 +165,6 @@ fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices
         );
         assert_eq!(state.app.active_appearance(), Some(&record.appearance));
         assert!(!state.graphical_icons_enabled());
-        assert!(state.take_first_run_aurora());
-        assert!(!state.take_first_run_aurora());
         assert_eq!(manager.load_config().unwrap(), expected_config);
         // Completion survives a new shell process/session.
         let mut reopened = linux_state(&manager, images);
@@ -174,7 +172,6 @@ fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices
         assert_eq!(reopened.active_screen(), ShellScreen::Home);
         assert!(!reopened.graphical_icons_enabled());
         assert_eq!(reopened.app.active_appearance(), Some(&record.appearance));
-        assert!(!reopened.take_first_run_aurora());
     }
 }
 
@@ -298,7 +295,6 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
         assert!(state.to_setup_view_model().reduced_motion);
         state.apply_input(InputEvent::from_key_label("Enter"));
         assert_eq!(state.active_screen(), ShellScreen::Home);
-        assert!(!state.take_first_run_aurora());
 
         let appearance = manager
             .load_profile(&session.username)
@@ -322,7 +318,99 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
 }
 
 #[test]
-fn setup_f9_keeps_locale_and_saves_default_appearance_without_aurora() {
+fn finishing_setup_shows_interactive_home_without_scheduling_a_transition() {
+    use ratatui::{Terminal, backend::TestBackend};
+    use storage::MotionPreference::{Full, Reduced};
+
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let platform = platform::mock::UnsupportedPlatform;
+    for (finish_key, draft_motion, saved_motion) in [
+        (InputKey::Enter, Full, Full),
+        (InputKey::Enter, Reduced, Reduced),
+        (InputKey::F(9), Reduced, Full),
+    ] {
+        let (_guard, manager, session) = fixture(true);
+        let mut state = linux_state(&manager, false);
+        state.terminal_size = (108, 20);
+        state.attach_system_session(session);
+        advance_to_theme(&mut state);
+        advance_to_icons(&mut state);
+        focus_setup(&mut state, ShellComponent::SetupMotion);
+        if draft_motion == Reduced {
+            state.apply_input(InputEvent::key(InputKey::Right));
+        }
+        assert_eq!(
+            state.to_setup_view_model().reduced_motion,
+            draft_motion == Reduced
+        );
+
+        let context = |state: &ShellSession| {
+            ui::RenderContext::from_theme(
+                &ui::TundraTheme::default_dark(),
+                ui::MotionFrame {
+                    reduced_motion: super::runtime::reduced_motion_enabled(state),
+                    ..Default::default()
+                },
+                state.render_capabilities(),
+            )
+        };
+        let now = Instant::now();
+        let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+        let mut draw = |compositor: &mut ScreenCompositor, state: &mut ShellSession| {
+            let _language = i18n::enter_snapshot(state.language.clone());
+            let prepared =
+                compositor.prepare(state, &host, now, Default::default(), context(state), None);
+            let mut running = false;
+            terminal
+                .draw(|frame| running = compositor.render(frame, state, &prepared, None, None))
+                .unwrap();
+            running
+        };
+        let mut compositor = ScreenCompositor::default();
+        draw(&mut compositor, &mut state);
+        let finish = compositor
+            .prepare_input(&mut state, InputEvent::key(finish_key), &platform, now)
+            .unwrap();
+        assert!(
+            !compositor
+                .dispatch_input(&mut state, finish, &platform, now)
+                .1
+        );
+        assert_eq!(state.active_screen(), ShellScreen::Home);
+        assert_eq!(
+            state.app.active_appearance().unwrap().motion_preference,
+            saved_motion
+        );
+        compositor.synchronize_after_input(&state, &context(&state));
+
+        assert!(!draw(&mut compositor, &mut state));
+        assert_eq!(compositor.next_redraw_in(), None);
+        let target = state
+            .button_regions
+            .iter()
+            .find(|region| region.id.as_str() == "home.entry.1" && !region.disabled)
+            .expect("the first Home frame contains its clickable shortcut")
+            .area;
+        let point = (target.x + target.width / 2, target.y + target.height / 2);
+        assert_eq!(state.selected_home_entry_index(), 0);
+        for input in [
+            InputEvent::mouse_down(PointerButton::Left, point),
+            InputEvent::mouse_up(PointerButton::Left, point),
+        ] {
+            if let Some(input) = compositor.prepare_input(&mut state, input, &platform, now) {
+                assert!(
+                    !compositor
+                        .dispatch_input(&mut state, input, &platform, now)
+                        .1
+                );
+            }
+        }
+        assert_eq!(state.selected_home_entry_index(), 1);
+    }
+}
+
+#[test]
+fn setup_f9_keeps_locale_and_saves_default_appearance() {
     let (_guard, manager, session) = fixture(true);
     let mut state = linux_state(&manager, true);
     state.attach_system_session(session.clone());
@@ -354,7 +442,6 @@ fn setup_f9_keeps_locale_and_saves_default_appearance_without_aurora() {
 
     state.apply_input(InputEvent::key(InputKey::F(9)));
     assert_eq!(state.active_screen(), ShellScreen::Home);
-    assert!(!state.take_first_run_aurora());
     assert_eq!(manager.load_config().unwrap().language, language);
     let appearance = manager
         .load_profile(&session.username)
@@ -494,7 +581,6 @@ fn save_failure_keeps_linux_personalization_pending_and_allows_retry() {
     assert!(failed.error.is_some());
     assert!(!failed.saving);
     assert_eq!(failed.border_shape, ui::BorderShape::Square);
-    assert!(!state.take_first_run_aurora());
     assert_eq!(manager.load_config().unwrap(), original_config);
     std::fs::remove_dir(profiles_path).unwrap();
     std::fs::rename(backup, profiles_path).unwrap();
@@ -503,7 +589,6 @@ fn save_failure_keeps_linux_personalization_pending_and_allows_retry() {
     assert_eq!(state.active_screen(), ShellScreen::Home);
     let saved = manager.load_profile("peixuan").unwrap().unwrap();
     assert_eq!(saved.appearance.border_shape, storage::BorderShape::Square);
-    assert!(state.take_first_run_aurora());
 }
 
 #[test]
@@ -524,7 +609,6 @@ fn config_save_failure_keeps_linux_setup_pending_and_allows_retry() {
     let failed = state.to_setup_view_model();
     assert!(failed.error.is_some());
     assert!(!failed.saving);
-    assert!(!state.take_first_run_aurora());
     assert!(manager.load_profile("peixuan").unwrap().is_none());
     std::fs::remove_dir(config_path).unwrap();
     std::fs::rename(backup, config_path).unwrap();

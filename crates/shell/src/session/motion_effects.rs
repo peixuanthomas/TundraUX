@@ -105,7 +105,6 @@ pub(super) struct ShellMotionEffects {
     page_origin: Option<Rect>,
     overlay_origin: ui::RevealOrigin,
     timings: storage::AnimationTimingsConfig,
-    first_run_aurora: ui::FrostMotion,
 }
 
 impl ShellMotionEffects {
@@ -608,62 +607,11 @@ impl ShellMotionEffects {
     }
 
     pub(super) fn next_redraw_in(&self, frame: ui::MotionFrame) -> Option<Duration> {
-        let surfaces = self.is_running().then(|| {
-            let remaining = self.overlay_gate.max(self.page_gate);
-            ui::MotionTimings::resolve(frame, remaining).min(ui::ANIMATION_FRAME_INTERVAL)
-        });
-        [surfaces, self.first_run_aurora.next_redraw_in(frame)]
-            .into_iter()
-            .flatten()
-            .min()
-    }
-
-    pub(super) fn start_first_run_aurora(&mut self, frame: ui::MotionFrame) {
-        let phases = ui::MotionPhases {
-            cruise: ui::MotionTimings::FIRST_RUN_AURORA,
-            ..Default::default()
-        };
-        self.first_run_aurora.begin_with_phases(frame, phases);
-    }
-
-    pub(super) fn render_first_run_aurora(
-        &self,
-        buffer: &mut Buffer,
-        main: Rect,
-        home: &ui::HomeViewModel,
-        context: &ui::RenderContext,
-    ) {
-        if self.first_run_aurora.requests_redraw(context.motion) {
-            let progress = self.first_run_aurora.progress(context.motion, true);
-            ui::render_home_aurora(buffer, main, home, context, progress);
+        if !self.is_running() {
+            return None;
         }
-    }
-
-    pub(super) fn cancel_first_run_aurora(&mut self) {
-        self.first_run_aurora.cancel();
-    }
-
-    pub(super) fn finish_first_run_aurora_before_input(
-        &mut self,
-        state: &mut ShellSession,
-        input: &InputEvent,
-    ) {
-        let interrupt = match input {
-            InputEvent::Key(key) => key.phase.is_press_like(),
-            InputEvent::Mouse(mouse) => match mouse.kind {
-                ui::MouseEventKind::Moved => {
-                    state.interaction.pointer_position != Some(mouse.coordinates())
-                }
-                ui::MouseEventKind::Up(_) => false,
-                _ => true,
-            },
-            InputEvent::Paste(_) | InputEvent::Resize { .. } | InputEvent::FocusLost => true,
-            _ => false,
-        };
-        if interrupt {
-            state.take_first_run_aurora();
-            self.cancel_first_run_aurora();
-        }
+        let remaining = self.overlay_gate.max(self.page_gate);
+        Some(ui::MotionTimings::resolve(frame, remaining).min(ui::ANIMATION_FRAME_INTERVAL))
     }
 
     pub(super) fn cancel_for_bounds_change(&mut self) {
@@ -884,7 +832,6 @@ impl ShellMotionEffects {
     }
 
     fn clear(&mut self) {
-        self.cancel_first_run_aurora();
         self.manager = EffectManager::default();
         self.overlay_snapshot = None;
         self.overlay_gate = Duration::ZERO;
