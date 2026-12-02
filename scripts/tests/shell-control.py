@@ -340,7 +340,8 @@ def main():
             key("Enter")
             until(lambda current: current["page"] == "Home")
             launcher = node_by(snapshot(), lambda node: "home.entry." in node["id"] and node["name"] == "Launcher")
-            click(launcher["id"], double=True)
+            # Home opens Launcher on the first click; a second click lands inside it.
+            click(launcher["id"])
             until(lambda current: current["page"] == "Launcher")
             print("PASS: external input reached the embedded terminal and its output appeared in snapshots")
             click("chrome/shell.back")

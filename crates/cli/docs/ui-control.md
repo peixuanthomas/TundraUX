@@ -177,6 +177,7 @@ cargo test --locked -p cli --test ui_commands --test command_info
 cargo test --locked -p cli --features native-tests --test ui_commands
 cargo test --locked -p cli --lib ui_commands_complete
 python3 scripts/tests/shell-control.py target/debug/tundra-shell
+python3 scripts/tests/ui-script-smoke.py target/debug/tundra-shell
 ```
 
-Default tests cover argument validation, help, and JSON errors. Native tests use local IPC, temporary directories, and mock Shells to check session selection, input sent only once, waiting, and timeouts. The Linux native runner tests also require Python and check script I/O, traceback, and session binding. Linux PTY tests validate real screens and input.
+Default tests cover argument validation, help, and JSON errors. Native tests use local IPC, temporary directories, and mock Shells to check session selection, input sent only once, waiting, and timeouts. The Linux native runner tests also require Python and check script I/O, traceback, and session binding. The Linux PTY script test compares the mouse input delivered to a child program by ID and coordinate clicks and uses the bundled Vim to edit two splits.
