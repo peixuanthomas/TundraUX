@@ -18,4 +18,6 @@ could connect to a PTY, and supply bytes to the model via the
 The entrypoint to the crate is the [Terminal](terminal/struct.Terminal.html)
 struct.
 
+See [TundraUX patches](TUNDRA_PATCH.md) for embedding changes, including the optional hook for annotating printed cells.
+
 License: MIT

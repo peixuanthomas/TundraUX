@@ -16,7 +16,9 @@ use wezterm_term::{
     CellAttributes, Hyperlink, Intensity, Terminal, TerminalConfiguration, TerminalSize, Underline,
 };
 
+mod controls;
 mod images;
+use controls::ControlReport;
 use images::DecodedImage;
 
 pub(crate) type SharedWriter = Arc<Mutex<Box<dyn Write + Send>>>;
@@ -24,6 +26,7 @@ type WriterRef = Weak<Mutex<Box<dyn Write + Send>>>;
 const SYNC_TIMEOUT: Duration = Duration::from_millis(200);
 const MARKER_PREFIX: &str = "tundra-command-status:";
 const MINIMUM_SIZE_VARIABLE: &str = "TUNDRA_MIN_SIZE";
+const CONTROLS_VARIABLE: &str = "TUNDRA_UI_CONTROLS";
 
 #[derive(Clone)]
 struct ChildWriter(WriterRef);
@@ -113,7 +116,8 @@ pub(crate) struct Emulator {
     scrollback: usize,
     cell_size: (u16, u16),
     reported_minimum_size: Option<(u16, u16)>,
-    minimum_size_reports_enabled: bool,
+    reports_enabled: bool,
+    control_report: ControlReport,
     application_cursor: bool,
     mouse_mode: MouseProtocolMode,
     mouse_encoding: MouseProtocolEncoding,
@@ -144,7 +148,8 @@ impl Emulator {
             scrollback: 0,
             cell_size: (8, 16),
             reported_minimum_size: None,
-            minimum_size_reports_enabled: true,
+            reports_enabled: true,
+            control_report: ControlReport::default(),
             application_cursor: false,
             mouse_mode: MouseProtocolMode::None,
             mouse_encoding: MouseProtocolEncoding::Default,
@@ -172,9 +177,25 @@ impl Emulator {
         self.reported_minimum_size
     }
 
-    pub(crate) fn stop_minimum_size_reports(&mut self) -> bool {
-        self.minimum_size_reports_enabled = false;
-        self.reported_minimum_size.take().is_some()
+    pub(crate) fn set_reported_controls(&mut self, json: &[u8]) -> io::Result<bool> {
+        if !self.reports_enabled {
+            return Ok(false);
+        }
+        self.apply_control_report(json)
+    }
+
+    fn apply_control_report(&mut self, json: &[u8]) -> io::Result<bool> {
+        let (rows, columns) = self.size();
+        let mut report = ControlReport::parse(json, columns, rows)?;
+        if !self.reports_enabled {
+            report.stop();
+        }
+        report.mark_sensitive_cells(&mut self.terminal);
+        if report == self.control_report {
+            return Ok(false);
+        }
+        self.control_report = report;
+        Ok(true)
     }
 
     pub(crate) fn set_cell_size(&mut self, width: u16, height: u16) {
@@ -185,6 +206,9 @@ impl Emulator {
 
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) {
         self.release_sync();
+        if self.size() != (rows.max(1), columns.max(1)) {
+            self.control_report = ControlReport::default();
+        }
         self.terminal
             .resize(terminal_size(columns, rows, self.cell_size));
         self.scrollback = self.scrollback.min(self.scrollback_rows());
@@ -221,7 +245,8 @@ impl Emulator {
     }
 
     pub(crate) fn send_mouse(&mut self, mouse: ui::MouseEvent) -> io::Result<bool> {
-        if !self.terminal.is_mouse_grabbed() {
+        let (rows, columns) = self.size();
+        if !self.mouse_reporting() || mouse.row() >= rows || mouse.column() >= columns {
             return Ok(false);
         }
         use ui::{MouseEventKind as Kind, ScrollDirection};
@@ -294,9 +319,8 @@ impl Emulator {
                     name,
                     value,
                 }) = osc.as_ref()
-                && name == MINIMUM_SIZE_VARIABLE
             {
-                if self.minimum_size_reports_enabled {
+                if self.reports_enabled && name == MINIMUM_SIZE_VARIABLE {
                     if value.is_empty() {
                         self.reported_minimum_size = None;
                     } else if let Some((columns, rows)) = value.split_once('x')
@@ -309,6 +333,10 @@ impl Emulator {
                     {
                         self.reported_minimum_size = Some((columns.get(), rows.get()));
                     }
+                }
+                if name == CONTROLS_VARIABLE {
+                    self.flush_actions(&mut pending);
+                    let _ = self.apply_control_report(value.as_bytes());
                 }
                 continue;
             }
@@ -327,16 +355,19 @@ impl Emulator {
                     match sequence.to_string().as_str() {
                         "777;0z" => {
                             self.flush_actions(&mut pending);
+                            self.control_report = ControlReport::default();
                             self.start_marker();
                             continue;
                         }
                         "777;1;0z" => {
                             self.flush_actions(&mut pending);
+                            self.control_report = ControlReport::default();
                             self.finish_marker(true);
                             continue;
                         }
                         "777;1;1z" => {
                             self.flush_actions(&mut pending);
+                            self.control_report = ControlReport::default();
                             self.finish_marker(false);
                             continue;
                         }
@@ -378,6 +409,24 @@ impl Emulator {
                         let _ = self.write(format!("\x1b[?2026;{state}$y").as_bytes());
                         continue;
                     }
+                    Mode::SetDecPrivateMode(DecPrivateMode::Code(
+                        DecPrivateModeCode::EnableAlternateScreen
+                        | DecPrivateModeCode::OptEnableAlternateScreen
+                        | DecPrivateModeCode::ClearAndEnableAlternateScreen,
+                    ))
+                    | Mode::ResetDecPrivateMode(DecPrivateMode::Code(
+                        DecPrivateModeCode::EnableAlternateScreen
+                        | DecPrivateModeCode::OptEnableAlternateScreen
+                        | DecPrivateModeCode::ClearAndEnableAlternateScreen,
+                    )) => {
+                        self.flush_actions(&mut pending);
+                        let alternate = self.terminal.is_alt_screen_active();
+                        self.terminal.perform_actions(vec![action]);
+                        if self.terminal.is_alt_screen_active() != alternate {
+                            self.control_report = ControlReport::default();
+                        }
+                        continue;
+                    }
                     _ => self.track_mode(mode),
                 }
             }
@@ -391,6 +440,7 @@ impl Emulator {
                 self.mouse_mode = MouseProtocolMode::None;
                 self.mouse_encoding = MouseProtocolEncoding::Default;
                 self.release_sync();
+                self.control_report = ControlReport::default();
                 self.markers.clear();
                 self.pending_marker = None;
             }
@@ -404,7 +454,18 @@ impl Emulator {
 
     fn flush_actions(&mut self, actions: &mut Vec<Action>) {
         if !actions.is_empty() {
-            self.terminal.perform_actions(std::mem::take(actions));
+            let actions = std::mem::take(actions);
+            let report = &self.control_report;
+            if report.has_sensitive_regions() {
+                self.terminal.perform_actions_with_cell_attributes(
+                    actions,
+                    Some(&|x, y, width, attrs| {
+                        report.mark_if_sensitive(x, y, width, attrs);
+                    }),
+                );
+            } else {
+                self.terminal.perform_actions(actions);
+            }
         }
     }
 
@@ -469,10 +530,11 @@ impl Emulator {
                 self.next_marker += 1;
                 let id = self.next_marker;
                 // Cell metadata follows reflow and scrollback; it is never a host hyperlink.
-                cell.attrs_mut()
-                    .set_hyperlink(Some(Arc::new(Hyperlink::new(format!(
-                        "{MARKER_PREFIX}{id}"
-                    )))));
+                let mut link = Hyperlink::new(format!("{MARKER_PREFIX}{id}"));
+                if controls::sensitive_cell(cell.attrs()) {
+                    link = controls::with_sensitive_cell(&link);
+                }
+                cell.attrs_mut().set_hyperlink(Some(Arc::new(link)));
                 self.markers.insert(
                     id,
                     CommandMarker {
@@ -529,6 +591,9 @@ impl Emulator {
         let next = rows.min(self.scrollback_rows());
         let changed = self.scrollback != next;
         self.scrollback = next;
+        if changed {
+            self.release_sync();
+        }
         changed
     }
 
@@ -540,7 +605,11 @@ impl Emulator {
     pub(crate) fn finish_output(&mut self) -> bool {
         let synchronized = self.synchronized.is_some();
         self.release_sync();
-        self.stop_minimum_size_reports() || synchronized
+        let minimum_size = self.reported_minimum_size.take();
+        let controls = self.control_report.stop();
+        let mouse_reporting = self.mouse_reporting();
+        self.reports_enabled = false;
+        minimum_size.is_some() || controls || mouse_reporting || synchronized
     }
 
     pub(crate) fn refresh_sync(&mut self) -> bool {
@@ -554,8 +623,37 @@ impl Emulator {
         false
     }
 
+    fn snapshot_first_row(&self, rows: u16) -> usize {
+        self.terminal
+            .screen()
+            .scrollback_rows()
+            .saturating_sub(usize::from(rows))
+            .saturating_sub(self.scrollback)
+    }
+
+    fn mouse_reporting(&self) -> bool {
+        self.reports_enabled && self.scrollback == 0 && self.terminal.is_mouse_grabbed()
+    }
+
+    fn visible_controls(&self) -> Arc<[ui::TerminalControl]> {
+        if self.scrollback == 0 {
+            self.control_report.controls.clone()
+        } else {
+            Arc::default()
+        }
+    }
+
+    fn live_sensitive_regions(&self, rows: u16, columns: u16) -> Vec<ratatui::layout::Rect> {
+        if self.reports_enabled && self.scrollback == 0 {
+            self.control_report
+                .live_sensitive_regions(rows, columns)
+                .collect()
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn snapshot(&mut self) -> TerminalSnapshot {
-        self.refresh_sync();
         if let Some(snapshot) = &self.frozen {
             return snapshot.clone();
         }
@@ -563,7 +661,6 @@ impl Emulator {
     }
 
     pub(crate) fn ui_snapshot(&mut self) -> ui::CommandLineTerminalSnapshot {
-        self.refresh_sync();
         if let Some(snapshot) = &self.frozen {
             return crate::snapshot::to_ui_snapshot(snapshot);
         }
@@ -575,6 +672,8 @@ impl Emulator {
             cursor: false,
             command_status: None,
         };
+        let start = self.snapshot_first_row(rows);
+        let mut masks = self.live_sensitive_regions(rows, columns);
         let mut snapshot = ui::CommandLineTerminalSnapshot {
             columns,
             rows,
@@ -583,14 +682,11 @@ impl Emulator {
             scrollback_offset: self.scrollback,
             cells: vec![blank; usize::from(columns) * usize::from(rows)],
             images: Vec::new(),
+            controls: self.visible_controls(),
+            mouse_reporting: self.mouse_reporting(),
+            sensitive_regions: Arc::default(),
         };
         let mut cursor_on_continuation = false;
-        let start = self
-            .terminal
-            .screen()
-            .scrollback_rows()
-            .saturating_sub(usize::from(rows))
-            .saturating_sub(self.scrollback);
         self.terminal
             .screen()
             .with_phys_lines(start..start + usize::from(rows), |lines| {
@@ -602,6 +698,13 @@ impl Emulator {
                         }
                         let converted =
                             cell_snapshot(cell.str(), cell.width(), cell.attrs(), &self.markers);
+                        controls::push_cell_mask(
+                            &mut masks,
+                            cell.attrs(),
+                            x as u16,
+                            y as u16,
+                            cell.width().min(usize::from(columns) - x) as u16,
+                        );
                         snapshot.cells[y * usize::from(columns) + x] = ui::CommandLineCell {
                             symbol: converted.text,
                             style: ui::CommandLineCellStyle {
@@ -638,6 +741,7 @@ impl Emulator {
             snapshot.cells[cursor.y as usize * usize::from(columns) + cursor.x].cursor = true;
         }
         snapshot.images = self.snapshot_images();
+        snapshot.sensitive_regions = masks.into();
         snapshot
     }
 
@@ -646,12 +750,8 @@ impl Emulator {
         let cursor = self.terminal.cursor_pos();
         let blank = cell_snapshot("", 1, &CellAttributes::default(), &self.markers);
         let mut cells = vec![vec![blank; usize::from(columns)]; usize::from(rows)];
-        let start = self
-            .terminal
-            .screen()
-            .scrollback_rows()
-            .saturating_sub(usize::from(rows))
-            .saturating_sub(self.scrollback);
+        let start = self.snapshot_first_row(rows);
+        let mut masks = self.live_sensitive_regions(rows, columns);
         self.terminal
             .screen()
             .with_phys_lines(start..start + usize::from(rows), |lines| {
@@ -663,6 +763,13 @@ impl Emulator {
                         }
                         cells[y][x] =
                             cell_snapshot(cell.str(), cell.width(), cell.attrs(), &self.markers);
+                        controls::push_cell_mask(
+                            &mut masks,
+                            cell.attrs(),
+                            x as u16,
+                            y as u16,
+                            cell.width().min(usize::from(columns) - x) as u16,
+                        );
                         for continuation in x + 1..(x + cell.width()).min(usize::from(columns)) {
                             cells[y][continuation].wide_continuation = true;
                         }
@@ -685,6 +792,9 @@ impl Emulator {
             mouse_protocol_encoding: self.mouse_encoding,
             title: String::new(),
             images: self.snapshot_images(),
+            controls: self.visible_controls(),
+            mouse_reporting: self.mouse_reporting(),
+            sensitive_regions: masks.into(),
         }
     }
 }

@@ -365,6 +365,9 @@ pub(super) fn render(
                     scrollback_offset: 0,
                     cells: Vec::new(),
                     images: vec![fragment],
+                    controls: Default::default(),
+                    mouse_reporting: false,
+                    sensitive_regions: Default::default(),
                 },
                 Some(picker),
             );

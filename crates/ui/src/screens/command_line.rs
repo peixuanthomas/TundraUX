@@ -111,6 +111,19 @@ impl std::fmt::Debug for TerminalImageFragment {
     }
 }
 
+/// Optional child-reported control metadata in zero-based, live PTY coordinates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalControl {
+    pub id: String,
+    pub role: String,
+    pub name: String,
+    pub rect: Rect,
+    pub enabled: bool,
+    pub actionable: bool,
+    pub sensitive: bool,
+    pub focused: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandLineTerminalSnapshot {
     pub columns: u16,
@@ -125,6 +138,10 @@ pub struct CommandLineTerminalSnapshot {
     /// partially read parser snapshot safe to display.
     pub cells: Vec<CommandLineCell>,
     pub images: Vec<TerminalImageFragment>,
+    pub controls: Arc<[TerminalControl]>,
+    pub mouse_reporting: bool,
+    /// Sensitive areas in the visible viewport, for automation text capture only.
+    pub sensitive_regions: Arc<[Rect]>,
 }
 
 impl CommandLineTerminalSnapshot {
@@ -137,6 +154,9 @@ impl CommandLineTerminalSnapshot {
             scrollback_offset: 0,
             cells: vec![CommandLineCell::default(); usize::from(columns) * usize::from(rows)],
             images: Vec::new(),
+            controls: Arc::default(),
+            mouse_reporting: false,
+            sensitive_regions: Arc::default(),
         }
     }
 
@@ -425,7 +445,14 @@ pub fn render_command_line_content_with_images(
         };
         (message, style)
     });
-    render_terminal_snapshot_cells(frame, content_area, model.terminal.as_ref(), theme);
+    render_terminal_snapshot_cells(
+        frame,
+        content_area,
+        model.terminal.as_ref(),
+        theme,
+        matches!(model.process_state, CommandLineProcessState::Running)
+            && model.clipboard.menu.is_none(),
+    );
     images.render(
         frame,
         content_area,
@@ -537,8 +564,77 @@ pub(crate) fn render_terminal_snapshot(
     snapshot: &CommandLineTerminalSnapshot,
     theme: &TundraTheme,
 ) {
-    render_terminal_snapshot_cells(frame, area, snapshot, theme);
+    render_terminal_snapshot_cells(frame, area, snapshot, theme, false);
     TerminalImageCache::default().render(frame, area, snapshot, None);
+}
+
+pub(crate) struct TerminalSurface {
+    pub id: &'static str,
+    pub focused: bool,
+    pub accepts_controls: bool,
+}
+
+fn capture_terminal(
+    area: Rect,
+    clip: Rect,
+    snapshot: &CommandLineTerminalSnapshot,
+    surface: TerminalSurface,
+) {
+    use crate::automation;
+    if !automation::enabled() || area.intersection(clip).is_empty() {
+        return;
+    }
+    let mut terminal = automation::node("terminal", "terminal", "", area);
+    terminal.focused = surface.focused;
+    terminal.actions = ["click", "text", "key", "scroll"].map(String::from).into();
+    let _scope = automation::scope_node(terminal);
+    let viewport = Rect::new(
+        0,
+        0,
+        area.width.min(snapshot.columns),
+        area.height.min(snapshot.rows),
+    );
+    let project = |rect: Rect| {
+        let local = rect.intersection(viewport);
+        Rect::new(
+            area.x.saturating_add(local.x),
+            area.y.saturating_add(local.y),
+            local.width,
+            local.height,
+        )
+        .intersection(clip)
+    };
+    for &rect in &*snapshot.sensitive_regions {
+        automation::mask(project(rect));
+    }
+    if snapshot.scrollback_offset != 0 {
+        return;
+    }
+    for control in &*snapshot.controls {
+        let rect = project(control.rect);
+        if rect.is_empty() {
+            continue;
+        }
+        let name = if control.sensitive { "" } else { &control.name };
+        let mut entry = automation::node(
+            format!("control.{}", control.id),
+            control.role.as_str(),
+            name,
+            rect,
+        );
+        let available = surface.accepts_controls
+            && control.enabled
+            && rect.width == control.rect.width
+            && rect.height == control.rect.height;
+        entry.enabled = control.enabled;
+        entry.sensitive = control.sensitive;
+        entry.focused = available && control.focused;
+        entry.actionable = available && control.actionable && snapshot.mouse_reporting;
+        if entry.actionable {
+            entry.actions.push("click".into());
+        }
+        automation::record_terminal_control(entry, surface.id);
+    }
 }
 
 fn render_terminal_snapshot_cells(
@@ -546,25 +642,34 @@ fn render_terminal_snapshot_cells(
     area: Rect,
     snapshot: &CommandLineTerminalSnapshot,
     theme: &TundraTheme,
+    accepts_controls: bool,
 ) {
-    crate::automation::control(
-        "terminal",
-        "terminal",
-        "",
+    capture_terminal(
         area,
-        crate::components::ComponentState {
+        frame.area(),
+        snapshot,
+        TerminalSurface {
+            id: "terminal",
             focused: true,
-            ..Default::default()
+            accepts_controls,
         },
-        &["click", "text", "key", "scroll"],
     );
-    let lines = (0..snapshot.rows)
+    let fixed_cells = !snapshot.controls.is_empty() || !snapshot.sensitive_regions.is_empty();
+    let rows = if fixed_cells {
+        snapshot.rows.min(area.height)
+    } else {
+        snapshot.rows
+    };
+    let lines = (0..rows)
         .map(|row| terminal_snapshot_line(snapshot, row, theme, true))
         .collect::<Vec<_>>();
+    let paragraph = Paragraph::new(lines);
     frame.render_widget(
-        Paragraph::new(lines)
-            .alignment(HorizontalAlignment::Left)
-            .wrap(Wrap { trim: false }),
+        if fixed_cells {
+            paragraph
+        } else {
+            paragraph.wrap(Wrap { trim: false })
+        },
         area,
     );
 }
@@ -578,17 +683,32 @@ pub fn render_native_terminal_snapshot_with_images(
     images: &mut TerminalImageCache,
     picker: Option<&EditorImagePicker>,
 ) {
-    crate::automation::control(
-        "terminal",
-        "terminal",
-        "",
+    render_native_terminal_surface_with_images(
+        frame,
         area,
-        crate::components::ComponentState {
+        snapshot,
+        theme,
+        TerminalSurface {
+            id: "terminal",
             focused,
-            ..Default::default()
+            accepts_controls: focused,
         },
-        &["click", "text", "key", "scroll"],
+        images,
+        picker,
     );
+}
+
+pub(crate) fn render_native_terminal_surface_with_images(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    snapshot: &CommandLineTerminalSnapshot,
+    theme: &TundraTheme,
+    surface: TerminalSurface,
+    images: &mut TerminalImageCache,
+    picker: Option<&EditorImagePicker>,
+) {
+    let focused = surface.focused;
+    capture_terminal(area, frame.area(), snapshot, surface);
     let lines = (0..snapshot.rows.min(area.height))
         .map(|row| terminal_snapshot_line(snapshot, row, theme, false))
         .collect::<Vec<_>>();

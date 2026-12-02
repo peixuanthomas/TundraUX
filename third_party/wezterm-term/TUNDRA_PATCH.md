@@ -45,3 +45,7 @@ The Unicode regressions in
 `crates/terminal-runtime/tests/unit/emulator.rs` compare whole, every two-part
 split and bytewise output, including CJK, accents, emoji, right-margin wrapping,
 insert mode, and attributes changed between a base and its combining mark.
+
+## Printed cell attributes
+
+`Terminal::perform_actions_with_cell_attributes` lets the embedder annotate a printed grapheme at its final cell coordinates. TundraUX uses this while a child TUI has declared a sensitive field. If a single write wraps and scrolls the field into history, the annotation follows the glyph. Ordinary `perform_actions` callers use the original attributes.

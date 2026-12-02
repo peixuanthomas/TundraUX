@@ -117,6 +117,7 @@ pub(crate) struct ScreenCompositor {
     pub(super) capture_enabled: bool,
     pub(super) capture_workspace_images: bool,
     pub(super) snapshot: Option<shell_control::Snapshot>,
+    pub(super) workspace_masks: Vec<Rect>,
     sensitive_frame: bool,
     next_redraw_in: Option<Duration>,
 }
@@ -835,7 +836,10 @@ impl ScreenCompositor {
         .min();
         let animation_running = self.next_redraw_in.is_some() || prepared.rainbow_running();
         self.snapshot = capture.map(|capture| {
-            let mut snapshot = if matches!(state.window_owner, window_launch::WindowOwner::App(_)) {
+            let has_masks = capture.has_sensitive_regions();
+            let app_window = state.window_owner.is_app();
+            let mut snapshot = if app_window {
+                self.workspace_masks = capture.take_masks();
                 capture.finish_controls()
             } else {
                 capture.finish(frame.buffer_mut())
@@ -874,12 +878,18 @@ impl ScreenCompositor {
                 }
             }
             let layout_animating = keyboard_animating || details_animating || script_animating;
-            let sensitive = snapshot.nodes.iter().any(|node| node.sensitive);
+            let sensitive = has_masks || snapshot.nodes.iter().any(|node| node.sensitive);
             if layout_animating {
                 for node in &mut snapshot.nodes {
                     node.actionable = false;
+                    node.actions.clear();
                 }
                 if sensitive || self.sensitive_frame {
+                    if app_window {
+                        // During a transition, sensitive cells may still be painted at their old position.
+                        self.workspace_masks.clear();
+                        self.workspace_masks.push(bounds);
+                    }
                     snapshot.lines.iter_mut().for_each(String::clear);
                     for node in &mut snapshot.nodes {
                         node.text.clear();

@@ -3,7 +3,9 @@ use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
 use ratatui::layout::Rect;
 use ratatui::style::{Color as RenderedColor, Modifier, Style};
 use ratatui::widgets::Clear;
-use workspace_protocol::{Cell, Color, ControlNode, Cursor, LayoutGeneration, Size, WindowFrame};
+use workspace_protocol::{
+    Cell, Color, ControlNode, Cursor, LayoutGeneration, SessionId, Size, WindowFrame,
+};
 
 use crate::{ColorCapability, RenderContext, automation};
 
@@ -71,28 +73,38 @@ pub fn capture_workspace_controls(
     frame: &mut WindowFrame,
     content: Rect,
     nodes: &[shell_control::Node],
+    masks: &[Rect],
 ) {
     let content = Rect::new(content.x, content.y, frame.size.width, frame.size.height);
+    let relative = |clipped: Rect| workspace_protocol::Rect {
+        x: clipped.x - content.x,
+        y: clipped.y - content.y,
+        width: clipped.width,
+        height: clipped.height,
+    };
+    frame.masks.extend(
+        masks
+            .iter()
+            .map(|rect| rect.intersection(content))
+            .filter(|rect| !rect.is_empty())
+            .map(relative),
+    );
     for node in nodes {
         let rect = Rect::new(node.rect.x, node.rect.y, node.rect.width, node.rect.height);
         let clipped = rect.intersection(content);
         if clipped.is_empty() {
             continue;
         }
-        let relative = workspace_protocol::Rect {
-            x: clipped.x - content.x,
-            y: clipped.y - content.y,
-            width: clipped.width,
-            height: clipped.height,
-        };
-        if node.sensitive {
+        let relative = relative(clipped);
+        if node.sensitive && !frame.masks.contains(&relative) {
             frame.masks.push(relative);
         }
         let group = node.id.split('/').next();
+        let terminal_control = automation::is_terminal_control(&node.id, node.parent.as_deref());
         if !matches!(
             group,
             Some("page" | "page-overlay" | "modal" | "authorization" | "toast" | "keyboard")
-        ) || node.role == "text"
+        ) || (node.role == "text" && !terminal_control)
         {
             continue;
         }
@@ -108,7 +120,8 @@ pub fn capture_workspace_controls(
                 String::new()
             },
             rect: relative,
-            focused: actionable && node.focused,
+            focused: node.focused
+                && (actionable || terminal_control && node.enabled && clipped == rect),
             selected: node.selected,
             enabled: node.enabled,
             actionable,
@@ -129,6 +142,7 @@ pub fn render_workspace_frame(
     source: &WindowFrame,
     context: &RenderContext,
     actionable: bool,
+    session_id: SessionId,
 ) {
     let target = area.intersection(frame.area());
     if target.is_empty() || source.cells.len() != source.size.area() {
@@ -177,7 +191,7 @@ pub fn render_workspace_frame(
             }
         }
     }
-    automation::import_workspace_controls(source, area, visible, actionable);
+    automation::import_workspace_controls(source, area, visible, actionable, session_id);
 }
 
 pub(crate) fn capture_color(color: RenderedColor) -> Color {

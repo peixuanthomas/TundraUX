@@ -9,7 +9,7 @@ use ui::{
     RenderCapabilities, RenderContext, TundraTheme, automation, capture_workspace_controls,
     capture_workspace_frame, render_workspace_frame,
 };
-use workspace_protocol::{Color as WireColor, LayoutGeneration, Size};
+use workspace_protocol::{Color as WireColor, LayoutGeneration, SessionId, Size};
 
 #[test]
 fn frame_cells_translate_and_clip_at_wide_character_boundaries() {
@@ -38,7 +38,14 @@ fn frame_cells_translate_and_clip_at_wide_character_boundaries() {
     terminal
         .draw(|target| {
             target.buffer_mut()[(6, 1)].set_symbol("N");
-            render_workspace_frame(target, Rect::new(2, 1, 4, 1), &frame, &context, true);
+            render_workspace_frame(
+                target,
+                Rect::new(2, 1, 4, 1),
+                &frame,
+                &context,
+                true,
+                SessionId(1),
+            );
         })
         .unwrap();
     let buffer = terminal.backend().buffer();
@@ -77,7 +84,7 @@ fn frame_dto_keeps_pane_snapshot_ids_and_password_masks() {
     let controls = capture.finish_controls();
     assert!(controls.lines.is_empty());
     let mut frame = capture_workspace_frame(LayoutGeneration(9), &source, area, None);
-    capture_workspace_controls(&mut frame, area, &controls.nodes);
+    capture_workspace_controls(&mut frame, area, &controls.nodes, &[]);
     assert_eq!(frame.masks.len(), 1);
     assert_eq!(frame.cells[0].symbol, "s");
     assert!(
@@ -96,9 +103,9 @@ fn frame_dto_keeps_pane_snapshot_ids_and_password_masks() {
             let other = Rect::new(10, 2, 8, 2);
             let context = RenderContext::default();
             capture.set_group("page", "page", active, false);
-            render_workspace_frame(target, active, &frame, &context, true);
+            render_workspace_frame(target, active, &frame, &context, true, SessionId(8));
             capture.set_group("session/9", "page", other, false);
-            render_workspace_frame(target, other, &frame, &context, false);
+            render_workspace_frame(target, other, &frame, &context, false, SessionId(9));
             snapshot = Some(capture.finish(target.buffer_mut()));
         })
         .unwrap();
@@ -125,4 +132,140 @@ fn frame_dto_keeps_pane_snapshot_ids_and_password_masks() {
         .unwrap();
     assert!(!inactive.actionable && !inactive.focused);
     assert!(!snapshot.lines.join("\n").contains("secret"));
+}
+
+#[test]
+fn terminal_reports_keep_session_ids_across_focus_and_project_independent_masks() {
+    let context = RenderContext::default();
+    let content = Rect::new(1, 1, 10, 2);
+    let bounds = Rect::new(0, 0, 32, 8);
+    let secret = "secret";
+    let worker = |mouse_reporting| {
+        let mut output = ui::CommandLineTerminalSnapshot::blank(content.width, content.height);
+        output.mouse_reporting = mouse_reporting;
+        output.sensitive_regions = [Rect::new(0, 1, 6, 1)].into();
+        let open = ui::TerminalControl {
+            id: "open".into(),
+            name: "Open".into(),
+            role: "text".into(),
+            rect: Rect::new(4, 0, 4, 1),
+            enabled: true,
+            actionable: true,
+            sensitive: false,
+            focused: true,
+        };
+        output.controls = [
+            ui::TerminalControl {
+                id: "group".into(),
+                role: "group".into(),
+                rect: Rect::new(0, 0, 10, 1),
+                actionable: false,
+                focused: false,
+                ..open.clone()
+            },
+            open,
+        ]
+        .into();
+        let model = ui::CommandLineViewModel::new(output);
+        let mut worker = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+        let capture = automation::FrameCapture::begin(bounds, "command_line");
+        capture.set_group("page", "page", content, false);
+        worker
+            .draw(|frame| {
+                ui::render_command_line_content(frame, content, Some(content), &model, &context);
+                frame
+                    .buffer_mut()
+                    .set_string(content.x, content.y + 1, secret, Style::default());
+            })
+            .unwrap();
+        assert!(capture.has_sensitive_regions());
+        let masks = capture.take_masks();
+        let controls = capture.finish_controls();
+        let buffer = worker.backend().buffer();
+        let mut frame = capture_workspace_frame(LayoutGeneration(9), buffer, content, None);
+        capture_workspace_controls(&mut frame, content, &controls.nodes, &masks);
+        assert_eq!(
+            frame.masks,
+            [workspace_protocol::Rect {
+                x: 0,
+                y: 1,
+                width: 6,
+                height: 1
+            }]
+        );
+        assert_eq!(frame.cells[usize::from(content.width)].symbol, "s");
+        frame
+    };
+    let keyboard_only = worker(false);
+    let mouse = worker(true);
+
+    for (focus, second_width, second_current, control_width, control_actionable) in [
+        (SessionId(8), 10, true, 4, true),
+        (SessionId(9), 10, true, 4, true),
+        (SessionId(9), 6, true, 2, false),
+        (SessionId(9), 10, false, 4, false),
+    ] {
+        let mut shell = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+        let capture = automation::FrameCapture::begin(bounds, "command_line");
+        let first_area = Rect::new(2, 3, 10, 2);
+        let second_area = Rect::new(16, 3, second_width, 2);
+        shell
+            .draw(|frame| {
+                for (id, area, source, current) in [
+                    (SessionId(8), first_area, &keyboard_only, true),
+                    (SessionId(9), second_area, &mouse, second_current),
+                ] {
+                    let group = if id == focus {
+                        "page".into()
+                    } else {
+                        format!("session/{id}")
+                    };
+                    capture.set_group(&group, "page", area, false);
+                    render_workspace_frame(frame, area, source, &context, current, id);
+                }
+            })
+            .unwrap();
+        assert!(capture.has_sensitive_regions());
+        let snapshot = capture.finish(shell.backend().buffer());
+        let get = |id: &str| snapshot.nodes.iter().find(|node| node.id == id).unwrap();
+        let first = get("session/8/terminal/control.open");
+        assert_eq!(first.role, "text");
+        assert_eq!(
+            first.parent.as_deref(),
+            Some(if focus == SessionId(8) {
+                "page/terminal"
+            } else {
+                "session/8/terminal"
+            })
+        );
+        assert_eq!(
+            (first.rect.x, first.rect.y),
+            (first_area.x + 4, first_area.y)
+        );
+        assert_eq!(first.focused, focus == SessionId(8));
+        assert!(!first.actionable);
+        let second = get("session/9/terminal/control.open");
+        assert_eq!(
+            second.parent.as_deref(),
+            Some(if focus == SessionId(9) {
+                "page/terminal"
+            } else {
+                "session/9/terminal"
+            })
+        );
+        assert_eq!(
+            (second.rect.x, second.rect.y),
+            (second_area.x + 4, second_area.y)
+        );
+        assert_eq!(second.rect.width, control_width);
+        assert_eq!(second.actionable, control_actionable);
+        assert_eq!(second.focused, focus == SessionId(9) && control_actionable);
+        assert_eq!(snapshot.lines[4].matches("******").count(), 2);
+        assert!(
+            !snapshot
+                .nodes
+                .iter()
+                .any(|node| node.text.contains(secret) || node.name.contains(secret))
+        );
+    }
 }

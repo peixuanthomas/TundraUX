@@ -203,7 +203,9 @@ The Shell compositor selects the pane frame for the current layout, draws its ce
 
 After external CLI control is enabled in Settings → System, the same operating-system user can use `tundra-cli ui` to read controls and screen content, or send clicks, drags, scrolling, keys, and text.
 
-`session/automation.rs` sends requests through the normal input flow, and the compositor captures snapshots from actual rendered frames. The focused window retains its `page/` control IDs. Other visible windows use `session/<id>/` prefixes. Real user actions invalidate old snapshots, requiring another `snapshot` or `wait`. Passwords remain masked in exported content. See [CLI control](../cli/docs/ui-control.md) for the protocol and examples.
+`tundra-cli ui run flow.py` binds a Python script to a running Shell. It can read the rendered screen, wait for controls and click either a control ID or a terminal cell. Real user actions invalidate old snapshots, requiring another `snapshot` or `wait`. See [CLI control](../cli/docs/ui-control.md) for the script interface and examples.
+
+`session/automation.rs` sends requests through the normal input flow. The compositor translates each embedded terminal's reported controls into the same screen coordinates used for physical mouse input. These control IDs retain the window's `session/<id>/` prefix across focus changes. Native controls keep the focused window’s `page/` IDs and other visible windows’ `session/<id>/` prefixes. AppHosts send sensitive regions alongside their cells so the final exported frame masks those regions after clipping and composition.
 
 Disabling external control waits for the setting's persistence receipt before completing the initiating request with `closed`. The receipt survives its Settings page closing, remains scoped to the Shell session and authorization revision, and prevents an older configuration cache from reopening control. A failed save leaves control available and exposes its error; unrelated background saves do not delay input confirmation.
 

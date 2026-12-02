@@ -1,4 +1,5 @@
 //! Safe structured output for terminal rendering.
+use std::sync::Arc;
 pub use vt100::CursorStyle as TerminalCursorStyle;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalColor {
@@ -48,6 +49,9 @@ pub struct TerminalSnapshot {
     pub mouse_protocol_encoding: vt100::MouseProtocolEncoding,
     pub title: String,
     pub images: Vec<ui::TerminalImageFragment>,
+    pub controls: Arc<[ui::TerminalControl]>,
+    pub mouse_reporting: bool,
+    pub sensitive_regions: Arc<[ratatui::layout::Rect]>,
 }
 
 impl TerminalSnapshot {
@@ -111,6 +115,10 @@ impl TerminalSnapshot {
             // parser API supplies a title from another safe source.
             title: screen.title().to_owned(),
             images: Vec::new(),
+            controls: Arc::default(),
+            mouse_reporting: scrollback_offset == 0
+                && screen.mouse_protocol_mode() != vt100::MouseProtocolMode::None,
+            sensitive_regions: Arc::default(),
         }
     }
 }
@@ -153,6 +161,9 @@ pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> ui::CommandLineTerminalSna
         scrollback_offset: snapshot.scrollback_offset,
         cells,
         images: snapshot.images.clone(),
+        controls: snapshot.controls.clone(),
+        mouse_reporting: snapshot.mouse_reporting,
+        sensitive_regions: snapshot.sensitive_regions.clone(),
     }
 }
 
@@ -199,6 +210,10 @@ pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> ui::CommandLineTer
         scrollback_offset,
         cells,
         images: Vec::new(),
+        controls: Arc::default(),
+        mouse_reporting: scrollback_offset == 0
+            && screen.mouse_protocol_mode() != vt100::MouseProtocolMode::None,
+        sensitive_regions: Arc::default(),
     }
 }
 

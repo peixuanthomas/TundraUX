@@ -81,6 +81,9 @@ pub trait DownloadHandler: Send + Sync {
     fn save_to_downloads(&self, name: Option<String>, data: Vec<u8>);
 }
 
+/// Adjusts a printed grapheme's attributes at its final column, visible row, and cell width.
+pub type CellAttributeFilter<'a> = dyn Fn(usize, VisibleRowIndex, usize, &mut CellAttributes) + 'a;
+
 /// Represents an instance of a terminal emulator.
 pub struct Terminal {
     /// The terminal model/state
@@ -174,9 +177,19 @@ impl Terminal {
     }
 
     pub fn perform_actions(&mut self, actions: Vec<wezterm_escape_parser::Action>) {
+        self.perform_actions_with_cell_attributes(actions, None);
+    }
+
+    /// Applies an embedder's cell annotations as text is painted, before it can wrap or scroll.
+    pub fn perform_actions_with_cell_attributes(
+        &mut self,
+        actions: Vec<wezterm_escape_parser::Action>,
+        filter: Option<&CellAttributeFilter<'_>>,
+    ) {
         self.state.increment_seqno();
         {
             let mut performer = Performer::new(&mut self.state);
+            performer.cell_attributes = filter;
             for action in actions {
                 performer.perform(action);
             }

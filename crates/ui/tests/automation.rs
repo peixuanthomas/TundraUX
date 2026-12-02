@@ -22,6 +22,34 @@ fn assert_secret_absent(snapshot: &Snapshot, secret: &str) {
     }
 }
 
+fn reported_control(id: &str, rect: Rect) -> ui::TerminalControl {
+    ui::TerminalControl {
+        id: id.into(),
+        role: "button".into(),
+        name: id.into(),
+        rect,
+        enabled: true,
+        actionable: true,
+        sensitive: false,
+        focused: false,
+    }
+}
+
+fn write_terminal_line(snapshot: &mut ui::CommandLineTerminalSnapshot, row: u16, text: &str) {
+    let mut column = 0;
+    for character in text.chars() {
+        snapshot.set_cell(
+            column,
+            row,
+            ui::CommandLineCell {
+                symbol: character.to_string(),
+                ..Default::default()
+            },
+        );
+        column += unicode_width::UnicodeWidthChar::width(character).unwrap_or(0) as u16;
+    }
+}
+
 #[test]
 fn offset_capture_keeps_uncovered_text_and_clips_controls_without_duplicates() {
     use ratatui::style::Style;
@@ -314,34 +342,26 @@ fn aa_secret_is_hidden_while_real_terminal_text_and_wide_characters_remain_visib
 
 #[test]
 fn native_vim_canvas_exports_its_visible_terminal_and_obeys_group_blocking() {
-    fn write_line(snapshot: &mut ui::CommandLineTerminalSnapshot, row: u16, text: &str) {
-        let mut column = 0;
-        for character in text.chars() {
-            snapshot.set_cell(
-                column,
-                row,
-                ui::CommandLineCell {
-                    symbol: character.to_string(),
-                    ..Default::default()
-                },
-            );
-            column += unicode_width::UnicodeWidthChar::width(character).unwrap_or(0) as u16;
-        }
-    }
-
     let bounds = Rect::new(0, 0, 80, 24);
     let area = Rect::new(3, 2, 60, 18);
     let canvas = ui::editor_vim_terminal_area(area);
     let mut output = ui::CommandLineTerminalSnapshot::blank(canvas.width + 8, canvas.height + 1);
-    write_line(&mut output, 0, "中文A native Vim");
-    write_line(&mut output, 1, "E486: Pattern not found: missing");
-    write_line(
+    write_terminal_line(&mut output, 0, "中文A native Vim");
+    write_terminal_line(&mut output, 1, "E486: Pattern not found: missing");
+    write_terminal_line(
         &mut output,
         canvas.height - 2,
         "-- INSERT --                 3,5",
     );
-    write_line(&mut output, canvas.height - 1, ":%s/old/new/g");
-    write_line(&mut output, canvas.height, "hidden terminal row");
+    write_terminal_line(&mut output, canvas.height - 1, ":%s/old/new/g");
+    write_terminal_line(&mut output, canvas.height, "hidden terminal row");
+    output.mouse_reporting = true;
+    output.controls = [ui::TerminalControl {
+        role: "editor".into(),
+        focused: true,
+        ..reported_control("edit", Rect::new(1, 3, 7, 2))
+    }]
+    .into();
     output.set_cell(
         canvas.width,
         0,
@@ -426,6 +446,11 @@ fn native_vim_canvas_exports_its_visible_terminal_and_obeys_group_blocking() {
             assert!(!snapshot.lines.join("\n").contains(hidden));
         }
         assert!(!native.text.contains('X'));
+        let edit = find(&snapshot, "/terminal/control.edit");
+        assert_eq!(edit.parent.as_deref(), Some(native.id.as_str()));
+        assert_eq!(edit.role, "editor");
+        assert_eq!((edit.rect.x, edit.rect.y), (canvas.x + 1, canvas.y + 3));
+        assert_eq!((edit.actionable, edit.focused), (!blocked, !blocked));
         assert!(
             !snapshot
                 .nodes
@@ -440,6 +465,172 @@ fn native_vim_canvas_exports_its_visible_terminal_and_obeys_group_blocking() {
         assert_eq!(
             terminal.get_cursor_position().unwrap(),
             (canvas.x + cursor_column, canvas.y + cursor_row).into()
+        );
+    }
+}
+
+#[test]
+fn command_line_projects_live_cells_and_masks_sensitive_names_and_text() {
+    let bounds = Rect::new(0, 0, 32, 10);
+    let area = Rect::new(3, 2, 12, 4);
+    let mut output = ui::CommandLineTerminalSnapshot::blank(14, 5);
+    write_terminal_line(&mut output, 0, " Open     more");
+    write_terminal_line(&mut output, 1, "         Right");
+    write_terminal_line(&mut output, 2, "   secret!");
+    output.scrollback_rows = 5;
+    output.mouse_reporting = true;
+    output.controls = [
+        ui::TerminalControl {
+            name: "Open file".into(),
+            focused: true,
+            ..reported_control("open", Rect::new(1, 0, 4, 1))
+        },
+        reported_control("partial", Rect::new(9, 1, 5, 1)),
+        reported_control("scrollbar", Rect::new(11, 0, 1, 1)),
+        reported_control("process-message", Rect::new(0, 3, 2, 1)),
+        ui::TerminalControl {
+            enabled: false,
+            focused: true,
+            ..reported_control("disabled", Rect::new(0, 1, 1, 1))
+        },
+        ui::TerminalControl {
+            name: "secret!".into(),
+            sensitive: true,
+            role: "textbox".into(),
+            ..reported_control("password", Rect::new(3, 2, 7, 1))
+        },
+    ]
+    .into();
+    output.sensitive_regions = [Rect::new(3, 2, 7, 1)].into();
+
+    for (blocked, mouse_reporting, offset, exited) in [
+        (false, true, 0, false),
+        (true, true, 0, false),
+        (false, false, 0, false),
+        (false, true, 3, false),
+        (false, true, 0, true),
+    ] {
+        let mut visible = output.clone();
+        visible.mouse_reporting = mouse_reporting;
+        visible.scrollback_offset = offset;
+        let mut model = ui::CommandLineViewModel::new(visible);
+        model.message = Some("Terminal status".into());
+        if exited {
+            model.process_state = ui::CommandLineProcessState::Exited { code: 0 };
+        }
+        let capture = FrameCapture::begin(bounds, "command_line");
+        capture.set_group("page", "page", area, blocked);
+        let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+        terminal
+            .draw(|frame| {
+                ui::render_command_line_content(
+                    frame,
+                    area,
+                    Some(area),
+                    &model,
+                    &RenderContext::default(),
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(area.x + 3, area.y + 2)].symbol(), "s");
+        let snapshot = capture.finish(buffer);
+        assert_secret_absent(&snapshot, "secret!");
+        assert!(snapshot.lines.iter().any(|line| line.contains("*******")));
+        if offset != 0 {
+            assert!(
+                !snapshot
+                    .nodes
+                    .iter()
+                    .any(|node| node.id.contains("/control."))
+            );
+            continue;
+        }
+        let open = find(&snapshot, "/terminal/control.open");
+        assert_eq!(open.parent.as_deref(), Some("page/terminal"));
+        assert_eq!(open.name, "Open file");
+        assert_eq!(open.text, "Open");
+        assert_eq!((open.rect.x, open.rect.y), (area.x + 1, area.y));
+        assert_eq!(open.focused, !blocked && !exited);
+        assert_eq!(open.actionable, !blocked && !exited && mouse_reporting);
+        assert_eq!(
+            open.actions,
+            if open.actionable {
+                vec!["click"]
+            } else {
+                vec![]
+            }
+        );
+        let partial = find(&snapshot, "/terminal/control.partial");
+        assert_eq!((partial.rect.width, partial.text.as_str()), (2, "Ri"));
+        assert!(!partial.actionable);
+        let disabled = find(&snapshot, "/terminal/control.disabled");
+        assert!(!disabled.enabled && !disabled.focused && !disabled.actionable);
+        let password = find(&snapshot, "/terminal/control.password");
+        assert!(password.sensitive && password.name.is_empty());
+        assert_eq!(password.text, "••••");
+        for hidden in ["control.scrollbar", "control.process-message"] {
+            assert!(!snapshot.nodes.iter().any(|node| node.id.ends_with(hidden)));
+        }
+    }
+}
+
+#[test]
+fn script_source_and_output_reports_use_separate_ids_and_input_focus() {
+    use app::script::{ScriptState, ScriptStatus};
+    let bounds = Rect::new(0, 0, 140, 36);
+    let mut output = ui::CommandLineTerminalSnapshot::blank(4, 4);
+    output.mouse_reporting = true;
+    output.controls = [ui::TerminalControl {
+        focused: true,
+        ..reported_control("same", Rect::new(0, 0, 4, 1))
+    }]
+    .into();
+    let output = std::sync::Arc::new(output);
+    let mut editor = ui::EditorViewModel::source("test.sh", "#!/bin/sh");
+    editor.vim_terminal = Some(output.clone());
+    let mut script = ui::ScriptViewModel::new(editor, ScriptState::default());
+    script.state.status = ScriptStatus::Running;
+    script.output = Some(output);
+    for focus in [ui::ScriptPane::Source, ui::ScriptPane::Output] {
+        script.focus = focus;
+        let capture = FrameCapture::begin(bounds, "script");
+        capture.set_group("page", "page", bounds, false);
+        let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+        let mut layout = None;
+        terminal
+            .draw(|frame| {
+                layout = Some(ui::render_script_contextual(
+                    frame,
+                    bounds,
+                    &script,
+                    &RenderContext::default(),
+                ));
+            })
+            .unwrap();
+        let layout = layout.unwrap();
+        let snapshot = capture.finish(terminal.backend().buffer());
+        let source = find(&snapshot, "/terminal/control.same");
+        let output = find(&snapshot, "/script-output/control.same");
+        assert_eq!(source.parent.as_deref(), Some("page/terminal"));
+        assert_eq!(output.parent.as_deref(), Some("page/terminal.2"));
+        assert_eq!(
+            (output.rect.x, output.rect.y),
+            (layout.output_area.x, layout.output_area.y)
+        );
+        assert_eq!(
+            (source.focused, source.actionable),
+            (
+                focus == ui::ScriptPane::Source,
+                focus == ui::ScriptPane::Source
+            )
+        );
+        assert_eq!(
+            (output.focused, output.actionable),
+            (
+                focus == ui::ScriptPane::Output,
+                focus == ui::ScriptPane::Output
+            )
         );
     }
 }

@@ -6085,6 +6085,7 @@ dependencies = [
 name = "terminal-runtime"
 version = "2.1.0"
 dependencies = [
+ "base64",
  "crossterm",
  "libc",
  "platform",
@@ -6092,6 +6093,8 @@ dependencies = [
  "ratatui",
  "ratatui-crossterm",
  "runtime-log",
+ "serde",
+ "serde_json",
  "tattoy-termwiz",
  "tattoy-wezterm-cell",
  "tattoy-wezterm-escape-parser",

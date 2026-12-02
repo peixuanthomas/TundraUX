@@ -37,6 +37,9 @@ fn snapshot_handles_partial_cell_vectors_without_panicking() {
             ..CommandLineCell::default()
         }],
         images: Vec::new(),
+        controls: Default::default(),
+        mouse_reporting: false,
+        sensitive_regions: Default::default(),
     };
     assert_eq!(snapshot.cell(0, 0).unwrap().symbol, "A");
     assert!(snapshot.cell(1, 0).is_none());

@@ -8,7 +8,7 @@
 | --- | --- |
 | [`session`](src/session.rs) | `TerminalGuard`, host modes and restoration, color and graphics capability detection |
 | [`pty`](src/pty.rs), [`process_tree_linux`](src/process_tree_linux.rs) | Start the child, resize, read output, and clean up the process tree, including Linux-specific ownership and termination logic. |
-| [`emulator`](src/emulator.rs), [`emulator/images`](src/emulator/images.rs) | In-memory WezTerm state, protocol replies and synchronized updates; decode and track child image placements within limits. |
+| [`emulator`](src/emulator.rs), [`emulator/controls`](src/emulator/controls.rs), [`emulator/images`](src/emulator/images.rs) | In-memory WezTerm state, protocol replies and synchronized updates, with bounded control reports and child image placements. |
 | [`input`](src/input.rs), [`input_queue`](src/input_queue.rs) | Encode input for the child's current mode and serialize input and replies through a bounded supervised writer. |
 | [`snapshot`](src/snapshot.rs) | Convert parsed cells, cursor, scrollback, and image state into shared renderable snapshots. |
 | [`ansi`](src/ansi.rs) | Encode ANSI foreground colors used by terminal hosts. |
@@ -49,6 +49,23 @@ Child-program output enters the WezTerm in-memory terminal rather than operating
 `ui_snapshot_with_revision`, `ui_snapshot_if_changed`, and `ui_snapshot_after_exit` can generate UI snapshots directly. Static frames reuse an `Arc`, updating on output, resize, or post-exit refresh. Snapshots preserve per-cell styles, italics, and DECSCUSR cursor shapes.
 
 Kitty keyboard negotiation supports presses, repeats, releases, and extended keys. Kitty, Sixel, and iTerm2 images are parsed into shared RGBA data and crop rectangles, with an image-decoding budget of 20 million pixels and 80 million bytes; text task history does not store image payloads. Synchronized updates publish the screen after the end sequence or a 200ms timeout. Image tests replay the UI’s inline PNG output through the WezTerm parser and check its full source rectangle, final position, and cursor visibility during partial writes.
+
+### Child UI control reports
+
+An application can optionally describe controls visibly drawn in its PTY. Send `OSC 1337;SetUserVar=TUNDRA_UI_CONTROLS=<base64>` using standard Base64 of UTF-8 JSON, followed by BEL (`\x07`) or ST (`\x1b\\`). For example, the decoded payload can be:
+
+```json
+{"version":1,"controls":[{"id":"open","role":"button","name":"Open","rect":{"x":0,"y":0,"width":4,"height":1},"enabled":true,"actionable":true,"sensitive":false,"focused":false}]}
+```
+
+- Coordinates are zero-based cells from the current PTY's top left. Rectangles have positive width and height and must fit `u16` coordinates and extents. Completely offscreen entries are omitted. Partially visible entries can be shown as metadata but cannot receive a named automation click.
+- Each valid report replaces the preceding report. `{"version":1,"controls":[]}` or an empty value clears it. Invalid reports leave existing reports in place. Limits are 16 KiB of decoded JSON and 64 controls. IDs must be unique and match `[A-Za-z0-9][A-Za-z0-9_.-]*`, at most 64 bytes. Names are UTF-8 strings of at most 256 bytes without control characters. Use an empty name for an unlabeled control. Role names match `[a-z][a-z0-9-]*` with a 32-byte limit. Snapshots preserve the supplied role, such as `button`, `textbox`, or `editor`.
+- If omitted, `enabled` and `actionable` are true, while `sensitive` and `focused` are false. Reports cannot grant host capabilities. Enabled, actionable controls are eligible for a named click only when fully visible and the live child has requested mouse input. Clicks use the ordinary mouse input path. A focused report does not move host focus.
+- The report travels with screen cells, mouse mode, and the output revision, including during synchronized output. Changes can refresh automation without text changing. Reports are never printed or recorded as task output. Apps that do not report anything keep normal keyboard, mouse, and text capture behavior.
+- Resize, terminal reset, alternate-screen switches, command boundaries in the embedded prompt, and child exit invalidate targets. Scrollback never exposes live targets. Send a fresh report after layout changes.
+- `sensitive` suppresses the supplied name in automation and masks the declared cells from automation text capture. Marked cells stay masked when they scroll, reflow, or remain in an exited terminal. Announce sensitivity before painting the text or bracket the report and the drawing in a synchronized update. This does not change normal rendering, clipboard behavior, or task recording. Applications should never print secrets in clear text when they need those other paths protected.
+
+Trusted native adapters can use `PtyProcess::set_reported_controls` with the decoded payload and its matching viewport size. It uses the same validation and frame publication as OSC reports.
 
 ## Command Line host
 

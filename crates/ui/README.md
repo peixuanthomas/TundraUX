@@ -192,7 +192,9 @@ When external control is enabled, `automation::FrameCapture` collects the contro
 2. Controls record their IDs, names, regions, focus, selection, disabled status, and sensitive status using the actual layout.
 3. AppHosts capture the control hierarchy and sensitive rectangles with their pane cells. Shell reads the visible text once from the final composed buffer when it exports the snapshot.
 
-Password regions are consistently masked in both controls and full-screen text; child terminals export parsed visible text. Capture only describes the screen; application operations still run through Shell's normal input flow.
+Child terminals that send control declarations add nodes beneath their existing terminal node. Their zero-based PTY rectangles use the same viewport as drawing and pointer input, including scrollbars, status rows, Vim's mode switch, and Script pane offsets. Worker terminals qualify child IDs with their session ID so identical declarations in two panes remain distinct across focus switches. Terminal text without declarations is still available as before.
+
+Only fully visible, enabled controls in a live input surface can expose a click, and the PTY must be accepting mouse reports. Scrollback does not show live controls, and blocked or retained frames cannot activate them. Sensitive declarations omit their reported names and mask their cells in exported control text and full-screen text, including across worker composition. This does not change the terminal's displayed cells or clipboard. Capture only describes the screen. All interactions still use Shell's normal input flow.
 
 ## Validation
 

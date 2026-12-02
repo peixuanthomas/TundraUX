@@ -42,6 +42,18 @@ pub fn render_editor_contextual_with_terminal_images(
     images: &mut crate::TerminalImageCache,
     picker: Option<&crate::EditorImagePicker>,
 ) -> EditorLayout {
+    render_editor_contextual_with_terminal_focus(frame, area, model, context, images, picker, true)
+}
+
+pub(crate) fn render_editor_contextual_with_terminal_focus(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &EditorViewModel,
+    context: &RenderContext,
+    images: &mut crate::TerminalImageCache,
+    picker: Option<&crate::EditorImagePicker>,
+    terminal_focused: bool,
+) -> EditorLayout {
     let theme = &context.compatibility_theme();
     let layout = editor_layout(area, model);
     frame.render_widget(Clear, area);
@@ -62,7 +74,7 @@ pub fn render_editor_contextual_with_terminal_images(
             layout.canvas,
             terminal,
             theme,
-            true,
+            terminal_focused,
             images,
             picker,
         );
