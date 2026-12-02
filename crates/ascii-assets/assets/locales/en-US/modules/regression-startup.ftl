@@ -13,7 +13,6 @@ launch-setting-syntax = Use --set field=value.
 launch-unknown-setting = Unknown configuration field { $field }.
 launch-invalid-setting = Invalid value for configuration field { $field }.
 launch-linux-only = { $field } is available on Linux only.
-launch-config-reset-overlap = Move the selected configuration outside the directories being reset first.
 launch-locked = Set by launch options
 launch-shell-help = Usage: tundra-shell [OPTIONS]
     Start the fullscreen UI. Omit --user to use the system account's existing data.

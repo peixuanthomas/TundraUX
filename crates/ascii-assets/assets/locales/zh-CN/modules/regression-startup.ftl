@@ -13,7 +13,6 @@ launch-setting-syntax = 请使用 --set 字段=值。
 launch-unknown-setting = 未知配置字段 { $field }。
 launch-invalid-setting = 配置字段 { $field } 的值无效。
 launch-linux-only = { $field } 仅适用于 Linux。
-launch-config-reset-overlap = 选用的配置文件位于要清除的目录中。请先将文件移到目录外。
 launch-locked = 由启动参数指定
 launch-shell-help = 用法：tundra-shell [选项]
     启动全屏界面。省略 --user 时使用当前系统账号的已有数据。

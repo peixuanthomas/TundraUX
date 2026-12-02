@@ -56,35 +56,39 @@ pub struct StorageResetReport {
 /// All candidates are validated before the first filesystem mutation so an
 /// invalid layout cannot produce a partial reset.
 pub fn reset_saved_content(paths: &AppPaths) -> Result<StorageResetReport, io::Error> {
-    let mut candidates = vec![
+    let candidates = [
         paths.owned_config_path(),
         paths.data_path(),
         paths.cache_path(),
         paths.logs_path(),
         paths.temp_path(),
     ];
-
     validate_candidates(&candidates)?;
-    if crate::selected_config::external(paths.config_path()) {
-        let selected = paths.config_path().canonicalize()?;
-        if paths.owned_config_path().try_exists()?
-            && paths.owned_config_path().canonicalize()? == selected
-        {
-            candidates.remove(0);
-        }
-        for candidate in &candidates {
-            if candidate.try_exists()? && selected.starts_with(candidate.canonicalize()?) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    i18n::tr!("launch-config-reset-overlap"),
-                ));
-            }
-        }
-    }
-
+    let selected = crate::selected_config::external(paths.config_path())
+        .then(|| paths.config_path().canonicalize())
+        .transpose()?;
     let mut removed_paths = Vec::new();
     for path in candidates {
-        if path.try_exists()? {
+        if !path.try_exists()? {
+            continue;
+        }
+        if let Some(selected) = &selected
+            && !fs::symlink_metadata(path)?.file_type().is_symlink()
+            && let Ok(relative) = selected.strip_prefix(path.canonicalize()?)
+        {
+            // Keep the selected file and each directory needed to reach it.
+            let mut directory = path.to_owned();
+            for component in relative.components() {
+                for entry in fs::read_dir(&directory)? {
+                    let entry = entry?;
+                    if entry.file_name() != component.as_os_str() {
+                        remove_path(&entry.path())?;
+                        removed_paths.push(entry.path());
+                    }
+                }
+                directory.push(component);
+            }
+        } else {
             remove_path(path)?;
             removed_paths.push(path.to_path_buf());
         }

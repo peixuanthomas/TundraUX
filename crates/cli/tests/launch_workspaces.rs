@@ -368,4 +368,17 @@ fn standalone_commands_report_bad_inputs_and_preserve_external_directory_permiss
         .output()
         .unwrap();
     assert!(String::from_utf8_lossy(&help.stdout).contains("选择独立的用户数据"));
+    let nested = user.root.join("state/custom");
+    fs::create_dir_all(&nested).unwrap();
+    let kept = nested.join("keep.toml");
+    fs::copy(&config, &kept).unwrap();
+    fs::write(nested.join("old.txt"), "reset me").unwrap();
+    let reset = user.cli(&["--config", kept.to_str().unwrap(), "reset"]);
+    assert!(
+        reset.status.success(),
+        "{}",
+        String::from_utf8_lossy(&reset.stderr)
+    );
+    assert_eq!(fs::read(&kept).unwrap(), fs::read(&config).unwrap());
+    assert!(!nested.join("old.txt").exists());
 }

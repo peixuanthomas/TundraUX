@@ -60,7 +60,7 @@ Unsupported schemas are rejected without rewriting their contents. If a current 
 
 `StorageManager::reset_settings` restores the default configuration and the signed-in user's appearance, dashboard, Home order, and Launcher view. It preserves custom Launcher entries, pinned Home shortcuts, other profiles, alarms, recovery drafts, and history.
 
-`reset_saved_content` removes the application configuration, state, cache, logs, and temporary files, then recreates the default storage documents. Shell closes the windows before applying either reset and restarts afterward.
+`reset_saved_content` removes the application configuration, state, cache, logs, and temporary files, then recreates the default storage documents. A selected `--config` file survives a user-data reset, including when it is inside the user's data directory. Shell closes the windows before applying either reset and restarts afterward.
 
 ## Validation
 
