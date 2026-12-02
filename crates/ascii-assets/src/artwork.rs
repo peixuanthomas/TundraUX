@@ -180,7 +180,7 @@ pub(crate) fn load_text_art(
 ) -> Result<TextArt, AssetError> {
     let source = read_asset_to_string(resolver, theme_id, key, relative_path)?;
     let lines = split_preserved_lines(&source);
-    ensure_ascii_lines(key, "text art", &lines)?;
+    validate_art_lines(key, "text art", &lines)?;
     let (width, height) = measure_lines(&lines);
     if height == 0 {
         return Err(AssetError::InvalidAsset {
@@ -380,7 +380,7 @@ pub(crate) fn load_art_set(
                 });
             }
         };
-        ensure_ascii_lines(key, &format!("art item {item_key}"), &lines)?;
+        validate_art_lines(key, &format!("art item {item_key}"), &lines)?;
         let (width, height) = measure_lines(&lines);
         if height == 0 {
             return Err(AssetError::InvalidAsset {
@@ -476,22 +476,29 @@ fn measure_lines(lines: &[String]) -> (usize, usize) {
     )
 }
 
-fn ensure_ascii_lines(asset: &str, description: &str, lines: &[String]) -> Result<(), AssetError> {
-    if !lines_are_printable_ascii(lines) {
+pub(crate) fn validate_art_lines(
+    asset: &str,
+    description: &str,
+    lines: &[String],
+) -> Result<(), AssetError> {
+    let banner = asset == "banner";
+    if !lines
+        .iter()
+        .flat_map(|line| line.chars())
+        .all(|ch| ch == ' ' || ch.is_ascii_graphic() || (banner && matches!(ch, '▀' | '▄' | '█')))
+    {
+        let allowed = if banner {
+            "printable ASCII or ▀, ▄, █"
+        } else {
+            "printable ASCII characters only"
+        };
         return Err(AssetError::InvalidAsset {
             asset: asset.to_string(),
-            message: format!("{description} must contain printable ASCII characters only"),
+            message: format!("{description} must contain {allowed}"),
         });
     }
 
     Ok(())
-}
-
-pub(crate) fn lines_are_printable_ascii(lines: &[String]) -> bool {
-    lines.iter().all(|line| {
-        line.bytes()
-            .all(|byte| byte == b' ' || byte.is_ascii_graphic())
-    })
 }
 
 pub(crate) fn pad_lines(mut lines: Vec<String>) -> Vec<String> {

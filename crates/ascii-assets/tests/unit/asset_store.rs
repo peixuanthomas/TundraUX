@@ -11,7 +11,11 @@ fn default_store_loads_canonical_assets() {
     let store = AsciiAssetStore::load_with_root(CANONICAL_ASSETS_DIR, DEFAULT_THEME_ID)
         .expect("canonical assets should load");
 
-    assert_eq!(store.banner_lines("tundraux").unwrap().len(), 7);
+    let banner = store.banner_lines("tundraux").unwrap();
+    assert_eq!(banner.len(), 20);
+    assert_eq!(banner[0].trim(), "▄▄");
+    assert!(banner[12].is_empty());
+    assert!(banner[13].starts_with("ooooooooooooo"));
     let explorer = store
         .app_icon_catalog()
         .icon("explorer")
@@ -88,7 +92,7 @@ fn default_store_loads_canonical_assets() {
         store.max_asset_dimensions(),
         AssetDimensions {
             width: 96,
-            height: 10,
+            height: 20,
         }
     );
 }

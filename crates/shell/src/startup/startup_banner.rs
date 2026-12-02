@@ -158,8 +158,11 @@ fn render_frame(
     }
     let indent = " ".repeat(left_padding);
     write!(output, "{}", ansi_foreground(color))?;
-    for line in frame {
-        write!(output, "{indent}{}\r\n", line.trim_end())?;
+    for (row, line) in frame.iter().enumerate() {
+        if row > 0 {
+            write!(output, "\r\n")?;
+        }
+        write!(output, "{indent}{}", line.trim_end())?;
     }
     write!(output, "\x1B[0m")?;
     output.flush()

@@ -78,7 +78,7 @@ fn zero_timing_sequence_renders_white_banner_and_resets_the_terminal() {
 
     let output = String::from_utf8(output).unwrap();
     assert!(output.contains(&MatrixTone::Banner(Color::White).ansi()));
-    assert!(output.contains(first_visible_line.trim_end()));
+    assert!(output.contains(first_visible_line.trim()));
     assert!(output.ends_with(&format!("{RESET_STYLE}{CLEAR_SCREEN}")));
 }
 

@@ -9,14 +9,18 @@ fn assets() -> ui::RuntimeAsciiAssets {
 }
 
 #[test]
-fn zero_timing_sequence_still_renders_logo_and_clears_screen() {
+fn frost_holds_the_complete_banner_at_minimum_terminal_size() {
     let assets = assets();
-    let first_visible_line = assets
-        .banner_lines(BANNER_ASSET_KEY)
-        .unwrap()
+    let lines = assets.banner_lines(BANNER_ASSET_KEY).unwrap();
+    let (width, height) = ShellTerminalSizeRequirement::from_assets(&assets).as_terminal_size();
+    let indent = " ".repeat(
+        (usize::from(width) - lines.iter().map(|line| line.chars().count()).max().unwrap()) / 2,
+    );
+    let expected = lines
         .iter()
-        .find(|line| !line.trim().is_empty())
-        .unwrap();
+        .map(|line| format!("{indent}{line}"))
+        .collect::<Vec<_>>()
+        .join("\r\n");
     let mut output = Vec::new();
 
     display_startup_banner_with_timing_and_size_check(
@@ -24,13 +28,15 @@ fn zero_timing_sequence_still_renders_logo_and_clears_screen() {
         &assets,
         StartupBannerTiming::ZERO,
         Color::White,
-        || Ok((120, 40)),
+        || Ok((width, height)),
     )
     .expect("zero-duration frost sequence");
 
     let output = String::from_utf8(output).unwrap();
-    assert!(output.contains(&ansi_foreground(Color::White)));
-    assert!(output.contains(first_visible_line.trim_end()));
+    assert!(output.contains(&format!(
+        "{CLEAR_SCREEN}{}{expected}\x1B[0m",
+        ansi_foreground(Color::White)
+    )));
     assert!(output.ends_with(CLEAR_SCREEN));
 }
 

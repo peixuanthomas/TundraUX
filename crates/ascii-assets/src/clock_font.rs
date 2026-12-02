@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::artwork::{lines_are_printable_ascii, pad_lines, read_asset_to_string};
+use crate::artwork::{pad_lines, read_asset_to_string, validate_art_lines};
 use crate::asset_error::AssetError;
 use crate::asset_resolver::AssetResolver;
 
@@ -82,14 +82,7 @@ pub(crate) fn load_clock_font(
                 ),
             });
         }
-        if !lines_are_printable_ascii(&lines) {
-            return Err(AssetError::InvalidAsset {
-                asset: key.to_string(),
-                message: format!(
-                    "clock font glyph {glyph_key:?} must contain printable ASCII characters only"
-                ),
-            });
-        }
+        validate_art_lines(key, &format!("clock font glyph {glyph_key:?}"), &lines)?;
         glyphs.insert(ch, pad_lines(lines));
     }
 
