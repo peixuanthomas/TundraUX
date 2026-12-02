@@ -98,8 +98,9 @@ ui-help-clock-manage = Manage entries
 ui-help-clock-create = Create alarm or timer
 ui-help-clock-confirm = Confirm or cancel
 
-ui-help-auth-submit = Continue or sign in
-ui-help-auth-back = Back
+ui-help-auth-submit = Continue or open Home on the last step
+ui-help-auth-back = Previous step
+ui-help-auth-defaults = Open Home with the default appearance
 ui-help-auth-focus = Switch field
 
 ui-help-editor-title = Editor

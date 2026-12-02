@@ -904,7 +904,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         state.previous_session_report(previous.crashed, previous.report_path);
     }
     if state.active_screen() == ShellScreen::FirstRunSetup {
-        display_first_run_banner_with_assets(guard.terminal_mut().backend_mut(), &state.ascii_assets)?;
+        display_first_run_banner_with_assets(
+            guard.terminal_mut().backend_mut(),
+            &state.ascii_assets,
+        )?;
     }
     if let Some(report) = startup_resource_report {
         state.report_graphical_resource_recovery(&report);
@@ -923,6 +926,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         &*system_status_snapshots.borrow_and_update(),
     ));
     state.set_terminal_text_sizing_support(terminal_graphics_probe.text_sizing_protocol());
+    state.set_setup_graphics_support(terminal_graphics_probe.status());
     if show_terminal_graphics_notice {
         state.apply_terminal_graphics_startup_policy(terminal_graphics_probe.status());
     }
@@ -1185,7 +1189,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 reduced_motion_enabled(&state),
             );
             let desktop_visible = !state.screen_saver_active()
-                && (workspace.is_some()
+                && ((workspace.is_some() && state.shell_chrome_visible())
                     || terminal_size_requirement
                         .validate(state.terminal_size())
                         .is_ok());
@@ -1203,9 +1207,24 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     ui::compute_shell_layout(Rect::new(0, 0, width, height)),
                     ui::ShellLayout::Full { .. }
                 );
-            redraw.observe_header_clock(frame_now, header_clock_visible, || {
-                state.app.current_clock_display()
-            });
+            let setup_clock_visible = desktop_visible
+                && state.content_screen() == ShellScreen::FirstRunSetup
+                && state.pages.setup.setup_step == ui::SetupStep::LanguageTime;
+            redraw.observe_header_clock(
+                frame_now,
+                header_clock_visible || setup_clock_visible,
+                || {
+                    if setup_clock_visible {
+                        let now = Utc::now();
+                        return time::ClockDisplay {
+                            date: now.date_naive(),
+                            time: now.time(),
+                            warning: None,
+                        };
+                    }
+                    state.app.current_clock_display()
+                },
+            );
             if if state.screen_saver_active() {
                 frame_now >= next_weather_frame
             } else {
@@ -1252,6 +1271,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     .as_ref()
                     .filter(|_| {
                         !state.screen_saver_active()
+                            && state.shell_chrome_visible()
                             && !state.input_keyboard_open()
                             && state.interactive_overlays().is_empty()
                             && !compositor.toast_visible()
@@ -1285,7 +1305,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     }
                     if let Err(error) =
                         terminal_size_requirement.validate((bounds.width, bounds.height))
-                        && workspace.is_none()
+                        && (workspace.is_none() || !state.shell_chrome_visible())
                     {
                         let context = ui::RenderContext::from_theme(
                             &theme,
@@ -1338,7 +1358,8 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 }
                 write_terminal_image_cleanup(&mut compositor, update.terminal_mut().backend_mut())?;
                 next_weather_frame = frame_now + Duration::from_millis(33);
-                let cursor_style = if let Some(windows) = &workspace
+                let cursor_style = if state.shell_chrome_visible()
+                    && let Some(windows) = &workspace
                     && let Some(shape) = windows.cursor_shape()
                 {
                     workspace_cursor_style(shape)
@@ -1518,7 +1539,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                         }
                         continue;
                     }
-                    if workspace.is_none()
+                    if (workspace.is_none() || !state.shell_chrome_visible())
                         && terminal_size_requirement
                             .validate(state.terminal_size())
                             .is_err()
@@ -1533,8 +1554,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                         state.screen_keyboard.physical.observe(*key, received_at);
                     }
                     let input = crossterm_event_to_input(terminal_event);
-                    if let Some(windows) = workspace.as_mut()
-                        && !state.screen_saver_active()
+                    if !state.screen_saver_active()
+                        && state.shell_chrome_visible()
+                        && let Some(windows) = workspace.as_mut()
                     {
                         let same_pane_hover = windows.is_same_pane_hover(&input);
                         if windows.input(&input, &mut state)? {

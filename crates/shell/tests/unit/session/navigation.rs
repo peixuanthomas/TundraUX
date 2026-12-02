@@ -315,19 +315,28 @@ fn power_title_supports_keyboard_and_keeps_a_covered_popup_after_cancel() {
 }
 
 #[test]
-fn setup_goes_to_each_previous_step_and_stays_on_language() {
+fn setup_goes_to_each_previous_step_and_stays_on_language_and_time() {
     for platform in [PlatformKind::Linux, PlatformKind::Windows] {
         let mut state = state();
         while state.notification_dismiss_active_modal_without_response() {}
         state.platform_kind = platform;
         state.reset_navigation(ShellScreen::FirstRunSetup);
-        state.pages.setup.setup_step = ui::SetupStep::Appearance;
-        back(&mut state, true);
-        if platform == PlatformKind::Windows {
-            assert_eq!(state.pages.setup.setup_step, ui::SetupStep::Timezone);
-            back(&mut state, false);
-        }
-        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::Language);
+        state.pages.setup.setup_step = ui::SetupStep::IconsMotion;
+        state.refresh_hit_map();
+        let area = state
+            .hit_map()
+            .regions()
+            .iter()
+            .find(|region| region.component == ShellComponent::SetupBack)
+            .expect("setup has its own Previous button")
+            .area;
+        let point = (area.x + area.width / 2, area.y + area.height / 2);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::IconsMotion);
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::ThemeFrame);
+        back(&mut state, false);
+        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::LanguageTime);
         assert!(state.back_action().is_none());
         back(&mut state, false);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);

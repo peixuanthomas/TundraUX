@@ -464,23 +464,17 @@ fn screen_keyboard_actual_colors_follow_input_and_theme_in_rgb_and_ansi() {
     let layout = layout();
     let now = Instant::now();
     let left = MouseButton::Left;
-    for (capabilities, accent, pressed, normal) in [
+    let theme = TundraTheme::default_dark()
+        .with_accent_color(Color::Rgb(32, 64, 96))
+        .with_border_color(Color::Rgb(140, 160, 180));
+    for (capabilities, accent, normal) in [
         (
             RenderCapabilities::default(),
             Color::Rgb(32, 64, 96),
-            Color::Rgb(32, 64, 96),
             Color::Rgb(140, 160, 180),
         ),
-        (
-            RenderCapabilities::ansi(),
-            Color::Cyan,
-            Color::Cyan,
-            Color::Gray,
-        ),
+        (RenderCapabilities::ansi(), Color::Green, Color::White),
     ] {
-        let theme = TundraTheme::default_dark()
-            .with_accent_color(accent)
-            .with_border_color(normal);
         let context = RenderContext::from_theme(&theme, Default::default(), capabilities);
         let mut state = ScreenKeyboardState::default();
         assert_eq!(
@@ -501,11 +495,11 @@ fn screen_keyboard_actual_colors_follow_input_and_theme_in_rgb_and_ansi() {
         assert_eq!(
             key_colors(&state, &layout, context.clone(), 'w'),
             (
-                context.theme.filled_style(pressed).fg.unwrap(),
+                context.theme.filled_style(accent).fg.unwrap(),
                 if layout.bordered_buttons {
-                    pressed
+                    accent
                 } else {
-                    context.theme.filled_style(pressed).fg.unwrap()
+                    context.theme.filled_style(accent).fg.unwrap()
                 }
             )
         );

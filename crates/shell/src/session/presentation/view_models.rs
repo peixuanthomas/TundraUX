@@ -1438,15 +1438,21 @@ impl ShellSession {
 
     pub fn to_setup_view_model(&self) -> ui::SetupViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let custom_color = self
-            .pages
-            .setup
-            .setup_custom_color_input
-            .parse::<storage::BorderColor>()
-            .ok();
-        let custom_color_conflicts_with_theme = self.pages.setup.setup_custom_color_target
-            == Some(ui::SetupCustomColorTarget::Accent)
-            && custom_color == Some(self.pages.setup.setup_theme_color);
+        let setup = &self.pages.setup;
+        let system_timezone = self.platform_kind == PlatformKind::Linux;
+        let full_color_available = self.setup_full_color_available();
+        let now = Utc::now();
+        let local_time = if system_timezone {
+            now.with_timezone(&chrono::Local)
+                .format("%H:%M")
+                .to_string()
+        } else {
+            let timezone = self
+                .selected_setup_timezone_value()
+                .parse::<chrono_tz::Tz>()
+                .unwrap_or(chrono_tz::UTC);
+            now.with_timezone(&timezone).format("%H:%M").to_string()
+        };
 
         ui::SetupViewModel {
             scroll_offset: self.pages.common.page_touch.setup_scroll,
@@ -1464,25 +1470,29 @@ impl ShellSession {
             selected_timezone_index: self.pages.setup.setup_selected_timezone_index,
             timezone_window_start: self.pages.setup.setup_timezone_window_start,
             focused_field: self.pages.setup.setup_focused_field,
-            defaults_available: self.setup_defaults_available(),
+
             border_shape: match self.pages.setup.setup_border_shape {
                 storage::BorderShape::Rounded => ui::BorderShape::Rounded,
                 storage::BorderShape::Square => ui::BorderShape::Square,
             },
             color_scheme: self.pages.setup.setup_color_scheme,
-            custom_color_target: self.pages.setup.setup_custom_color_target,
-            custom_color_input: self.pages.setup.setup_custom_color_input.clone(),
-            custom_color_editing: self.pages.setup.setup_custom_color_editing.clone(),
-            custom_color_valid: !self.pages.setup.setup_custom_color_input.trim().is_empty()
-                && custom_color.is_some()
-                && !custom_color_conflicts_with_theme,
-            custom_color_conflicts_with_theme,
-            custom_color_error: self
-                .pages
-                .setup
-                .setup_custom_color_error
-                .as_ref()
-                .map(i18n::LocalizedText::render_current),
+            theme_window_start: self.pages.setup.setup_theme_window_start,
+            full_color_available,
+            color_mode: if full_color_available
+                && setup.setup_color_mode == storage::ColorMode::Full
+            {
+                ui::SetupColorMode::Full
+            } else {
+                ui::SetupColorMode::Classic
+            },
+            icon_support: self.setup_icon_support(),
+            image_icons: self.setup_icon_support() == ui::SetupIconSupport::Available
+                && setup.setup_icon_display_mode == storage::IconDisplayMode::Image,
+            icon_previews: self.setup_icon_previews.clone(),
+            reduced_motion: setup.setup_motion_preference.reduced(),
+            system_timezone,
+            local_time,
+            saving: setup.setup_saving,
             error: self
                 .pages
                 .common

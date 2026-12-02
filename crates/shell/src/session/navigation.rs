@@ -623,7 +623,7 @@ impl ShellSession {
                 Some((BackAction::PowerMenu, command(ShellCommand::RequestExit)))
             }
             ShellScreen::FirstRunSetup
-                if self.pages.setup.setup_step != ui::SetupStep::Language =>
+                if self.pages.setup.setup_step != ui::SetupStep::LanguageTime =>
             {
                 Some((
                     BackAction::PreviousPage,

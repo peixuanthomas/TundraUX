@@ -159,7 +159,9 @@ Use one three-column form with direct input and Tab navigation. Each phase accep
 - Packages uses an Installed, Updates, Search sidebar. Settings shares its layout. Tab and Shift+Tab move between controls. Arrows change categories in the focused sidebar. Packages keeps F7/F8/F6 for Installed/Updates/Search.
 - In application settings, Left/Right moves between the application list and its controls. Enter/Space activates controls; arrow navigation does not save options.
 - Numeric options support direct entry or minus/plus controls. AA policy and screen timeout use selection dialogs.
-- First-time setup offers F9 to finish with the default appearance. Home shows the current system username, and Users is available on Linux.
+- First-time setup fills the terminal with its own three-step layout and borderless actions. The progress rail, controls, pointer targets, and automation use the same content area, including when the screen keyboard opens. Standard window controls, header, and taskbar appear on Home.
+- Setup groups language and time, theme and frame, and icons and motion. A negative or missing graphics reply at startup selects ASCII and disables the image button with the matching explanation. F10 on the final step saves and opens Home. Full motion plays a single 720ms aurora across the live Home frame, interruptible by input. Reduced motion and F9 (default appearance) open Home immediately.
+- Home shows the current system username, and Users is available on Linux.
 
 ## Lists and sorting
 

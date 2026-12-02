@@ -7,6 +7,7 @@ mod page;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum KeyboardOwner {
     AutoAdmin(AutoAdminJob),
+    Setup(PageInstanceId),
     CommandLine(PageInstanceId),
     Script(PageInstanceId),
     Management(PageInstanceId, String),
@@ -44,6 +45,10 @@ impl ShellSession {
         if moved {
             self.cancel_auto_admin_pointer();
             self.cancel_management_pointer_gesture();
+            if !self.shell_chrome_visible() {
+                self.interaction.button_capture = None;
+                self.cancel_touch_pages_pointer();
+            }
         }
         self.resize_auto_admin();
         animating
@@ -82,6 +87,10 @@ impl ShellSession {
     fn input_keyboard_owner(&self) -> Option<KeyboardOwner> {
         let owner = if self.auto_admin_visible() {
             self.auto_admin_keyboard_job().map(KeyboardOwner::AutoAdmin)
+        } else if self.active_screen() == ShellScreen::FirstRunSetup
+            && self.interactive_overlays().is_empty()
+        {
+            Some(KeyboardOwner::Setup(self.active_page_id()))
         } else if self.active_screen() == ShellScreen::Editor
             && self.pages.editor.script.enabled
             && self.interactive_overlays().is_empty()
@@ -156,6 +165,9 @@ impl ShellSession {
 
     fn input_keyboard_bounds(&self, visibility: u16) -> Rect {
         let mut bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
+        if !self.shell_chrome_visible() {
+            return bounds;
+        }
         if let ui::ShellLayout::Full { bottom, .. } = ui::compute_shell_layout(bounds) {
             // AppHost sends only the content rows to Shell.
             let slide = if self.window_owner.is_app() {
@@ -178,10 +190,12 @@ impl ShellSession {
 
     pub(super) fn auto_admin_available_area(&self) -> Rect {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
+        let visible = self.auto_admin_visible();
         let mut main = self
             .shell_frame_layout(bounds, None, &ui::RenderContext::default())
+            .with_keyboard_launcher(visible && self.auto_admin_keyboard_job().is_some())
             .main;
-        if self.auto_admin_visible() {
+        if visible {
             let bottom = self.input_keyboard_layout().keyboard.y.min(
                 self.keyboard_launcher_area()
                     .filter(|area| area.y >= main.y)
@@ -206,25 +220,23 @@ impl ShellSession {
         &self,
         layout: ui::ShellFrameLayout,
     ) -> ui::ShellFrameLayout {
-        let layout = layout.with_keyboard_launcher(self.input_keyboard_owner().is_some());
-        if matches!(self.input_keyboard_owner(), Some(KeyboardOwner::Page(..)))
-            && self.input_keyboard_visibility() == 0
-        {
+        let owner = self.input_keyboard_owner();
+        let layout = layout.with_keyboard_launcher(owner.is_some());
+        let visibility = self.input_keyboard_visibility();
+        if visibility == 0 {
             return layout;
         }
         if matches!(
-            self.input_keyboard_owner(),
+            owner,
             Some(
-                KeyboardOwner::CommandLine(_)
+                KeyboardOwner::Setup(_)
+                    | KeyboardOwner::CommandLine(_)
                     | KeyboardOwner::Script(_)
                     | KeyboardOwner::Management(..)
                     | KeyboardOwner::Page(..)
             )
         ) {
-            layout.with_input_keyboard(
-                self.input_keyboard_layout().keyboard,
-                self.input_keyboard_visibility(),
-            )
+            layout.with_input_keyboard(self.input_keyboard_layout().keyboard, visibility)
         } else {
             layout
         }
@@ -244,10 +256,12 @@ impl ShellSession {
         }
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
         let visibility = self.input_keyboard_visibility();
-        if visibility == 0 {
+        if visibility == 0 || !self.shell_chrome_visible() {
             if let Some(area) = self
                 .frame_layout
-                .filter(|layout| layout.bounds == bounds)
+                .filter(|layout| {
+                    layout.bounds == bounds && layout.has_chrome() == self.shell_chrome_visible()
+                })
                 .and_then(|layout| layout.keyboard_launcher)
             {
                 return Some(area);

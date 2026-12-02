@@ -51,6 +51,52 @@ fn closed_keyboard_entry_uses_header_without_covering_page_content() {
 }
 
 #[test]
+fn first_run_keyboard_navigates_setup_at_minimum_size() {
+    let mut state = session();
+    state.terminal_size = (108, 20);
+    state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    state.refresh_hit_map();
+    let initial = state.to_setup_view_model();
+    assert_eq!(initial.step, ui::SetupStep::LanguageTime);
+    assert!(initial.languages.len() >= 2);
+
+    let launcher = state.keyboard_launcher_area().unwrap();
+    let point = (launcher.x, launcher.y);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+    state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+    state.refresh_hit_map();
+    assert!(state.input_keyboard_open());
+    assert_eq!(
+        state.touch_main().bottom(),
+        state.input_keyboard_layout().keyboard.y
+    );
+
+    assert!(click(&mut state, Action::Functions).is_none());
+    let arrow = if initial.selected_language_index == 0 {
+        Action::Down
+    } else {
+        Action::Up
+    };
+    let input = click(&mut state, arrow).unwrap();
+    state.apply_input(input);
+    assert_ne!(
+        initial.selected_language_index,
+        state.to_setup_view_model().selected_language_index
+    );
+    let input = click(&mut state, Action::Function(10)).unwrap();
+    state.apply_input(input);
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert!(state.input_keyboard_open());
+
+    assert!(click(&mut state, Action::ToggleKeyboard).is_none());
+    state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+    state.refresh_hit_map();
+    assert!(!state.input_keyboard_open());
+    assert_eq!(state.touch_main(), Rect::new(0, 1, 108, 19));
+}
+
+#[test]
 fn app_host_keyboard_keeps_bottom_keys_inside_the_window_content() {
     use super::window_launch::{WindowApplication, WindowOwner};
 

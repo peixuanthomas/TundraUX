@@ -641,13 +641,21 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
                 .keyboard_launcher_area()
                 .expect("AA shares the global launcher");
             assert_eq!(original.keyboard_launcher, Some(launcher));
-            if original.is_compact() {
+            if !original.has_chrome() {
+                assert_eq!((launcher.right(), launcher.y), (width, 0));
+            } else if original.is_compact() {
                 assert_eq!(launcher.bottom(), height);
             } else {
                 assert_eq!(launcher.x, original.status_message.unwrap().right());
                 assert_eq!(launcher.y, 0);
             }
             assert!(launcher.intersection(original.main).is_empty());
+            let aa = ui::auto_admin_layout_in(
+                state.auto_admin_available_area(),
+                &state.auto_admin_view().unwrap(),
+            );
+            assert!(!aa.dialog.is_empty());
+            assert!(aa.dialog.intersection(launcher).is_empty());
             assert!(
                 !state
                     .button_regions
@@ -660,11 +668,16 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
             let keyboard = state.input_keyboard_layout();
             let launcher = state.keyboard_launcher_area().unwrap();
             assert_eq!(layout, original);
-            assert_eq!(launcher.bottom(), height);
+            if !layout.has_chrome() && !keyboard.usable {
+                assert_eq!(Some(launcher), original.keyboard_launcher);
+            } else {
+                assert_eq!(launcher.bottom(), height);
+            }
             let aa = ui::auto_admin_layout_in(
                 state.auto_admin_available_area(),
                 &state.auto_admin_view().unwrap(),
             );
+            assert!(!aa.dialog.is_empty());
             assert!(aa.dialog.intersection(keyboard.keyboard).is_empty());
             assert!(aa.dialog.intersection(launcher).is_empty());
             state.toggle_input_keyboard();
@@ -1473,6 +1486,64 @@ fn compositor_resize_uses_actual_frame_geometry_for_chrome_and_hit_map() {
         region.component,
         ShellComponent::StatusBar | ShellComponent::ClockButton
     )));
+}
+
+#[test]
+fn first_run_setup_uses_full_terminal_then_restores_desktop_chrome() {
+    let mut state = session();
+    let mut compositor = ScreenCompositor {
+        capture_enabled: true,
+        ..Default::default()
+    };
+    let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+    state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    let mut setup = home_frame(&state, 0, true);
+    setup.page = ScreenViewModel::Setup(Box::new(state.to_setup_view_model()));
+    draw(&mut compositor, &mut terminal, &mut state, &setup);
+
+    let layout = state.frame_layout.unwrap();
+    let bounds = Rect::new(0, 0, 108, 20);
+    assert!(!layout.has_chrome());
+    assert_eq!(layout.bounds, bounds);
+    assert_eq!(layout.main, Rect::new(0, 1, 108, 19));
+    assert_eq!(state.touch_main(), layout.main);
+    assert_eq!(layout.modal_area(), state.shell_modal_area());
+    assert!(
+        state
+            .hit_map()
+            .regions()
+            .iter()
+            .all(|region| region.layer != crate::ShellHitLayer::ShellChrome)
+    );
+    let snapshot = compositor.snapshot.as_ref().unwrap();
+    assert!(
+        snapshot
+            .nodes
+            .iter()
+            .any(|node| node.id == "keyboard/input.keyboard" && node.actionable)
+    );
+    assert!(
+        snapshot
+            .nodes
+            .iter()
+            .all(|node| !node.id.starts_with("chrome"))
+    );
+
+    state.set_navigation_path(vec![ShellScreen::Home]);
+    let home = home_frame(&state, 50, true);
+    draw(&mut compositor, &mut terminal, &mut state, &home);
+    let layout = state.frame_layout.unwrap();
+    assert!(layout.has_chrome());
+    assert_eq!(layout.main, Rect::new(0, 1, 108, 18));
+    assert!(
+        compositor
+            .snapshot
+            .as_ref()
+            .unwrap()
+            .nodes
+            .iter()
+            .any(|node| node.id == "chrome/shell.power")
+    );
 }
 
 #[test]

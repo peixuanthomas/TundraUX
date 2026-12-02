@@ -25,7 +25,6 @@ pub(in crate::session) fn build_shell_hit_map(
     exit_confirmation_visible: bool,
     active_popup: Option<ShellPopup>,
     setup_model: Option<&ui::SetupViewModel>,
-    setup_custom_color_dialog_visible: bool,
     generation: u64,
     time_sync_dialog_visible: bool,
     notification_modal_component: Option<ShellComponent>,
@@ -84,27 +83,7 @@ pub(in crate::session) fn build_shell_hit_map(
             match content_screen {
                 ShellScreen::FirstRunSetup => {
                     if let Some(model) = setup_model {
-                        let viewport = ui::setup_viewport(main, model);
-                        regions.extend(
-                            setup_hit_regions(viewport.content, model.step, model.languages.len())
-                                .into_iter()
-                                .filter_map(|region| {
-                                    let area = viewport.project(region.area)?;
-                                    Some(ShellHitRegion { area, ..region })
-                                }),
-                        );
-                        if setup_custom_color_dialog_visible {
-                            let dialog = ui::setup_color_viewport(main, model);
-                            if let Some(area) =
-                                dialog.project(ui::setup_custom_color_dialog_area(dialog.content))
-                            {
-                                regions.push(ShellHitRegion {
-                                    component: ShellComponent::SetupCustomColorDialog,
-                                    area,
-                                    layer: ShellHitLayer::AppOverlay,
-                                });
-                            }
-                        }
+                        regions.extend(setup_hit_regions(main, model));
                     }
                 }
                 ShellScreen::Explorer => {
@@ -392,7 +371,6 @@ pub(in crate::session) fn build_shell_hit_map(
         && let ui::ShellLayout::Full { main, .. } = frame_layout.shell
     {
         let surface = match content_screen {
-            ShellScreen::FirstRunSetup => Some(ui::setup_custom_color_dialog_area(main)),
             ShellScreen::Clock => clock_model.and_then(|model| {
                 ui::clock_page_layout(main, model)
                     .create_dialog
@@ -473,91 +451,76 @@ pub(in crate::session) fn build_shell_hit_map(
     ShellHitMap::new(terminal_size, generation, regions)
 }
 
-pub(in crate::session) fn setup_hit_regions(
-    main: Rect,
-    setup_step: ui::SetupStep,
-    language_count: usize,
-) -> impl IntoIterator<Item = ShellHitRegion> {
-    match setup_step {
-        ui::SetupStep::Language => vec![ShellHitRegion {
-            component: ShellComponent::SetupLanguage,
-            area: ui::setup_language_list_area(main, language_count),
-            layer: ShellHitLayer::AppContent,
-        }],
-        ui::SetupStep::Timezone => vec![ShellHitRegion {
-            component: ShellComponent::SetupTimezone,
-            area: ui::setup_timezone_list_area(main),
-            layer: ShellHitLayer::AppContent,
-        }],
-        ui::SetupStep::Appearance => vec![
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceShape,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceShape),
-                layer: ShellHitLayer::AppContent,
-            },
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceColorScheme,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceColorScheme),
-                layer: ShellHitLayer::AppContent,
-            },
-            ShellHitRegion {
-                component: ShellComponent::SetupAppearanceSubmit,
-                area: ui::setup_appearance_field_area(main, ui::SetupField::AppearanceSubmit),
-                layer: ShellHitLayer::AppContent,
-            },
-        ],
+pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 10] = {
+    use ui::SetupField::*;
+    [
+        Language, Timezone, ColorMode, Theme, Border, Icons, Motion, Defaults, Back, Next,
+    ]
+};
+
+fn setup_hit_regions(main: Rect, model: &ui::SetupViewModel) -> Vec<ShellHitRegion> {
+    let layout = ui::setup_layout(main, model);
+    let mut regions = Vec::new();
+    for field in SETUP_FIELDS {
+        let start = setup_list_start(&layout, field);
+        for (index, &area) in layout.options(field).iter().enumerate() {
+            if !area.is_empty() && model.option_enabled(field, start + index) {
+                regions.push(ShellHitRegion {
+                    component: setup_component_for_field(field),
+                    area,
+                    layer: ShellHitLayer::AppContent,
+                });
+            }
+        }
     }
+    regions
 }
 
-pub(in crate::session) fn setup_row_at(rect: Rect, coordinates: CellPosition) -> Option<usize> {
-    rect_contains(rect, coordinates).then(|| coordinates.1.saturating_sub(rect.y) as usize)
+pub(in crate::session) fn setup_option_at(
+    layout: &ui::SetupLayout,
+    field: ui::SetupField,
+    point: CellPosition,
+) -> Option<(usize, Rect)> {
+    let (index, &area) = layout
+        .options(field)
+        .iter()
+        .enumerate()
+        .find(|(_, area)| rect_contains(**area, point))?;
+    Some((index + setup_list_start(layout, field), area))
+}
+
+pub(in crate::session) fn setup_list_start(
+    layout: &ui::SetupLayout,
+    field: ui::SetupField,
+) -> usize {
+    match field {
+        ui::SetupField::Timezone => layout.timezone_start,
+        ui::SetupField::Theme => layout.theme_start,
+        _ => 0,
+    }
 }
 
 pub(in crate::session) fn setup_field_for_component(
     component: ShellComponent,
 ) -> Option<ui::SetupField> {
-    match component {
-        ShellComponent::SetupLanguage => Some(ui::SetupField::LanguageList),
-        ShellComponent::SetupTimezone => Some(ui::SetupField::TimezoneList),
-        ShellComponent::SetupAppearanceShape => Some(ui::SetupField::AppearanceShape),
-        ShellComponent::SetupAppearanceColorScheme => Some(ui::SetupField::AppearanceColorScheme),
-        ShellComponent::SetupAppearanceThemeCustom => Some(ui::SetupField::AppearanceThemeCustom),
-        ShellComponent::SetupAppearanceAccentColor => Some(ui::SetupField::AppearanceAccentColor),
-        ShellComponent::SetupAppearanceAccentCustom => Some(ui::SetupField::AppearanceAccentCustom),
-        ShellComponent::SetupAppearanceSubmit => Some(ui::SetupField::AppearanceSubmit),
-        _ => None,
-    }
+    SETUP_FIELDS
+        .into_iter()
+        .find(|field| setup_component_for_field(*field) == component)
 }
 
 pub(in crate::session) fn setup_component_for_field(field: ui::SetupField) -> ShellComponent {
     match field {
-        ui::SetupField::LanguageList => ShellComponent::SetupLanguage,
-        ui::SetupField::TimezoneList => ShellComponent::SetupTimezone,
-        ui::SetupField::AppearanceShape => ShellComponent::SetupAppearanceShape,
-        ui::SetupField::AppearanceColorScheme => ShellComponent::SetupAppearanceColorScheme,
-        ui::SetupField::AppearanceThemeCustom => ShellComponent::SetupAppearanceThemeCustom,
-        ui::SetupField::AppearanceAccentColor => ShellComponent::SetupAppearanceAccentColor,
-        ui::SetupField::AppearanceAccentCustom => ShellComponent::SetupAppearanceAccentCustom,
-        ui::SetupField::AppearanceSubmit => ShellComponent::SetupAppearanceSubmit,
+        ui::SetupField::Language => ShellComponent::SetupLanguage,
+        ui::SetupField::Timezone => ShellComponent::SetupTimezone,
+        ui::SetupField::ColorMode => ShellComponent::SetupColorMode,
+        ui::SetupField::Theme => ShellComponent::SetupTheme,
+        ui::SetupField::Border => ShellComponent::SetupBorder,
+        ui::SetupField::Icons => ShellComponent::SetupIcons,
+        ui::SetupField::Motion => ShellComponent::SetupMotion,
+        ui::SetupField::Defaults => ShellComponent::SetupDefaults,
+        ui::SetupField::Back => ShellComponent::SetupBack,
+        ui::SetupField::Next => ShellComponent::SetupNext,
     }
-}
-
-pub(in crate::session) fn setup_component_active_for_step(
-    component: ShellComponent,
-    step: ui::SetupStep,
-) -> bool {
-    matches!(
-        (step, component),
-        (ui::SetupStep::Language, ShellComponent::SetupLanguage)
-            | (ui::SetupStep::Timezone, ShellComponent::SetupTimezone)
-            | (
-                ui::SetupStep::Appearance,
-                ShellComponent::SetupAppearanceShape
-                    | ShellComponent::SetupAppearanceColorScheme
-                    | ShellComponent::SetupAppearanceSubmit
-                    | ShellComponent::SetupCustomColorDialog
-            )
-    )
 }
 
 pub(in crate::session) fn setup_language_code_at(

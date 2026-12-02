@@ -2,6 +2,35 @@ use super::{fit_cell, text_width, truncate_status_text};
 use ratatui::text::Line;
 
 #[test]
+fn fullscreen_layout_keeps_keyboard_controls_outside_the_page() {
+    use crate::{ScreenKeyboardSection, ShellFrameLayout};
+    use ratatui::layout::Rect;
+
+    let bounds = Rect::new(0, 0, 108, 20);
+    let standalone = ShellFrameLayout::fullscreen(bounds).with_keyboard_launcher(true);
+    let launcher = standalone.keyboard_launcher.unwrap();
+    assert_eq!(launcher.y, bounds.y);
+    assert_eq!(launcher.right(), bounds.right());
+    assert_eq!(standalone.main, Rect::new(0, 1, 108, 19));
+    assert!(standalone.main.intersection(launcher).is_empty());
+
+    let keyboard = crate::screen_keyboard_input_layout_with_visibility(
+        bounds,
+        true,
+        1_000,
+        false,
+        ScreenKeyboardSection::Letters,
+    );
+    let layout = standalone.with_input_keyboard(keyboard.keyboard, 1_000);
+    assert!(keyboard.usable);
+    assert_eq!(layout.main.bottom(), keyboard.keyboard.y);
+    assert_eq!(keyboard.keyboard.bottom(), bounds.bottom());
+    assert_eq!(layout.modal_area(), layout.main);
+    assert!(layout.status_message.is_none());
+    assert!(layout.workspace_taskbar.is_none());
+}
+
+#[test]
 fn status_message_uses_shared_hover_pressed_and_keyboard_colors() {
     use crate::components::{ButtonFrame, ButtonRegion};
     use crate::{

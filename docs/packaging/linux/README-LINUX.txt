@@ -52,8 +52,9 @@ Shell and CLI reject mismatched real/effective UIDs or GIDs before opening the
 interface. Root startup displays a warning and requires lowercase `y` to
 continue; any other key cancels. Both stdin and stderr must be terminals.
 
-The first launch for a UID opens Appearance setup. Completed setups open Home
-directly, and interrupted setups resume on the next launch. Linux uses the
+The first launch for a UID opens a guide for language, theme, icons and motion.
+Linux uses system time. After saving, future launches open Home directly.
+An interrupted setup opens again on the next launch. Linux uses the
 system account directly and does not add an application password or lock screen.
 
 User Management uses AccountsService, polkit, and libxcrypt (libcrypt.so.1).

@@ -1,267 +1,283 @@
 mod input;
+
 use crate::session::*;
+
 impl ShellSession {
-    pub(in crate::session) fn setup_next_language(&mut self) {
-        let count = self.language_options().len();
-        if count == 0 {
-            return;
+    pub(in crate::session) fn set_setup_graphics_support(
+        &mut self,
+        status: &ui::TerminalGraphicsProbeStatus,
+    ) {
+        let was_available = self.setup_icon_support() == ui::SetupIconSupport::Available;
+        self.setup_icon_support = Some(match status {
+            ui::TerminalGraphicsProbeStatus::Verified(_) => ui::SetupIconSupport::Available,
+            ui::TerminalGraphicsProbeStatus::Unsupported => ui::SetupIconSupport::Unsupported,
+            ui::TerminalGraphicsProbeStatus::NoResponse { .. } => {
+                ui::SetupIconSupport::Unresponsive
+            }
+        });
+        let available = self.setup_icon_support() == ui::SetupIconSupport::Available;
+        self.terminal_capabilities.image_protocol = available;
+        if self.content_screen() == ShellScreen::FirstRunSetup && was_available != available {
+            self.setup_icon_previews =
+                ui::SetupIconPreviews::prepare(&self.ascii_assets, available);
         }
-        self.pages.setup.setup_selected_language_index =
-            (self.pages.setup.setup_selected_language_index + 1) % count;
-        self.pages.common.error_message = None;
+        self.refresh_hit_map();
     }
 
-    pub(in crate::session) fn setup_previous_language(&mut self) {
-        let count = self.language_options().len();
-        if count == 0 {
+    pub(in crate::session) fn setup_icon_support(&self) -> ui::SetupIconSupport {
+        self.setup_icon_support
+            .unwrap_or(if self.terminal_capabilities.image_protocol {
+                ui::SetupIconSupport::Available
+            } else {
+                ui::SetupIconSupport::Unresponsive
+            })
+    }
+
+    pub(in crate::session) fn setup_full_color_available(&self) -> bool {
+        self.terminal_capabilities.color == ui::ColorCapability::TrueColor
+    }
+
+    fn setup_icon_mode(&self, choice: storage::IconDisplayMode) -> storage::IconDisplayMode {
+        if self.setup_icon_support() == ui::SetupIconSupport::Available {
+            choice
+        } else {
+            storage::IconDisplayMode::Ascii
+        }
+    }
+
+    fn select_setup_language(&mut self, index: usize) {
+        let Some(option) = self.language_catalog.options().get(index) else {
+            return;
+        };
+        if option.code == self.language.code() {
+            self.pages.setup.setup_selected_language_index = index;
             return;
         }
-        self.pages.setup.setup_selected_language_index =
-            (self.pages.setup.setup_selected_language_index + count - 1) % count;
+        match self.prepare_language(&option.code) {
+            Ok((catalog, loaded)) => {
+                self.pages.common.error_message = None;
+                self.publish_language(catalog, loaded);
+            }
+            Err(error) => self.report_language_failure(&error),
+        }
+    }
+
+    pub(in crate::session) fn setup_select_language_delta(&mut self, delta: isize) {
+        if !self.setup_field_enabled(ui::SetupField::Language) {
+            return;
+        }
+        let count = self.language_catalog.options().len();
+        if count > 0 {
+            let current = self.pages.setup.setup_selected_language_index as isize;
+            self.select_setup_language((current + delta).rem_euclid(count as isize) as usize);
+            self.ensure_touch_auth_focus_visible();
+            self.refresh_hit_map();
+        }
+    }
+
+    fn select_setup_timezone(&mut self, index: usize) {
+        self.pages.setup.setup_selected_timezone_index = index;
         self.pages.common.error_message = None;
+        self.ensure_touch_auth_focus_visible();
     }
 
     pub(in crate::session) fn setup_select_timezone_delta(&mut self, delta: isize) {
-        let count = app::setup_timezone_options().len();
-        if count == 0 {
-            self.pages.setup.setup_timezone_window_start = 0;
+        if !self.setup_field_enabled(ui::SetupField::Timezone) {
             return;
         }
+        let count = app::setup_timezone_options().len();
+        if count > 0 {
+            self.select_setup_timezone(
+                self.pages
+                    .setup
+                    .setup_selected_timezone_index
+                    .saturating_add_signed(delta)
+                    .min(count - 1),
+            );
+            self.refresh_hit_map();
+        }
+    }
 
-        let current = self
+    pub(in crate::session) fn sync_setup_list_window(&mut self) {
+        self.sync_setup_list_window_in(self.touch_main());
+    }
+
+    pub(in crate::session) fn sync_setup_list_window_in(&mut self, main: Rect) {
+        if self.content_screen() != ShellScreen::FirstRunSetup {
+            return;
+        }
+        use ui::SetupStep;
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(main, &model);
+        let setup = &mut *self.pages.setup;
+        let (selected, start, visible, count) = match model.step {
+            SetupStep::LanguageTime if !model.system_timezone => (
+                setup.setup_selected_timezone_index,
+                &mut setup.setup_timezone_window_start,
+                layout.timezone_visible_rows,
+                model.timezones.len(),
+            ),
+            SetupStep::ThemeFrame => (
+                setup.setup_color_scheme,
+                &mut setup.setup_theme_window_start,
+                layout.theme_visible_rows,
+                ascii_assets::color_schemes().len(),
+            ),
+            _ => return,
+        };
+        let visible = visible.max(1);
+        *start = (*start)
+            .clamp(selected.saturating_add(1).saturating_sub(visible), selected)
+            .min(count.saturating_sub(visible));
+    }
+
+    pub(in crate::session) fn setup_move_list_page(&mut self, direction: isize) {
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &model);
+        let rows = match model.focused_field {
+            ui::SetupField::Timezone => layout.timezone_visible_rows,
+            ui::SetupField::Theme => layout.theme_visible_rows,
+            _ => return,
+        };
+        self.setup_change_choice(direction * rows.max(1) as isize);
+    }
+
+    pub(in crate::session) fn setup_select_theme_delta(&mut self, delta: isize) {
+        let count = ascii_assets::color_schemes().len();
+        let index = self
             .pages
             .setup
-            .setup_selected_timezone_index
-            .min(count - 1) as isize;
-        let next = (current + delta).clamp(0, count as isize - 1) as usize;
-        self.pages.setup.setup_selected_timezone_index = next;
-        self.sync_setup_timezone_window();
-        self.pages.common.error_message = None;
-    }
-
-    pub(in crate::session) fn setup_select_first_timezone(&mut self) {
-        self.pages.setup.setup_selected_timezone_index = 0;
-        self.sync_setup_timezone_window();
-        self.pages.common.error_message = None;
-    }
-
-    pub(in crate::session) fn setup_select_last_timezone(&mut self) {
-        let count = app::setup_timezone_options().len();
-        if count == 0 {
-            return;
-        }
-        self.pages.setup.setup_selected_timezone_index = count - 1;
-        self.sync_setup_timezone_window();
-        self.pages.common.error_message = None;
-    }
-
-    pub(in crate::session) fn sync_setup_timezone_window(&mut self) {
-        let count = app::setup_timezone_options().len();
-        if count == 0 {
-            self.pages.setup.setup_selected_timezone_index = 0;
-            self.pages.setup.setup_timezone_window_start = 0;
-            return;
-        }
-
-        self.pages.setup.setup_selected_timezone_index = self
-            .pages
-            .setup
-            .setup_selected_timezone_index
+            .setup_color_scheme
+            .saturating_add_signed(delta)
             .min(count - 1);
-        let visible_rows = self.setup_timezone_visible_row_count().min(count).max(1);
-        let max_start = count.saturating_sub(visible_rows);
-        self.pages.setup.setup_timezone_window_start =
-            self.pages.setup.setup_timezone_window_start.min(max_start);
-
-        if self.pages.setup.setup_selected_timezone_index
-            < self.pages.setup.setup_timezone_window_start
-        {
-            self.pages.setup.setup_timezone_window_start =
-                self.pages.setup.setup_selected_timezone_index;
+        if self.setup_field_enabled(ui::SetupField::Theme) {
+            self.pages.setup.setup_color_scheme = index;
+            self.pages.common.error_message = None;
+            self.ensure_touch_auth_focus_visible();
+            self.refresh_hit_map();
         }
-
-        let window_end = self
-            .pages
-            .setup
-            .setup_timezone_window_start
-            .saturating_add(visible_rows);
-        if self.pages.setup.setup_selected_timezone_index >= window_end {
-            self.pages.setup.setup_timezone_window_start = self
-                .pages
-                .setup
-                .setup_selected_timezone_index
-                .saturating_add(1)
-                .saturating_sub(visible_rows)
-                .min(max_start);
-        }
-    }
-
-    pub(in crate::session) fn setup_timezone_visible_row_count(&self) -> usize {
-        ui::setup_timezone_visible_rows(self.touch_setup_viewport().content).max(1)
     }
 
     pub(in crate::session) fn setup_previous_step(&mut self) {
-        if self.pages.setup.setup_custom_color_target.is_some() {
+        if !self.setup_field_enabled(ui::SetupField::Back) {
             return;
         }
-        let (step, field, component) = match self.pages.setup.setup_step {
-            ui::SetupStep::Language => return,
-            ui::SetupStep::Appearance if self.platform_kind != PlatformKind::Linux => (
-                ui::SetupStep::Timezone,
-                ui::SetupField::TimezoneList,
-                ShellComponent::SetupTimezone,
-            ),
-            _ => (
-                ui::SetupStep::Language,
-                ui::SetupField::LanguageList,
-                ShellComponent::SetupLanguage,
-            ),
+        let step = match self.pages.setup.setup_step {
+            ui::SetupStep::LanguageTime => return,
+            ui::SetupStep::ThemeFrame => ui::SetupStep::LanguageTime,
+            ui::SetupStep::IconsMotion => ui::SetupStep::ThemeFrame,
         };
-        self.pages.setup.setup_step = step;
-        self.pages.setup.setup_focused_field = field;
-        self.pages.common.focused_component = component;
-        if step == ui::SetupStep::Timezone {
-            self.sync_setup_timezone_window();
-        }
-        self.pages.common.page_touch.setup_scroll = 0;
-        self.pages.common.error_message = None;
-        self.refresh_hit_map();
-    }
-
-    pub(in crate::session) fn setup_defaults_available(&self) -> bool {
-        self.pages.setup.setup_custom_color_target.is_none()
+        self.open_setup_step(step);
     }
 
     pub(in crate::session) fn setup_use_defaults(&mut self) {
-        if !self.setup_defaults_available() {
-            return;
+        if self.setup_field_enabled(ui::SetupField::Defaults) {
+            self.finish_first_run_setup(true);
         }
-        if self.pages.setup.setup_step == ui::SetupStep::Language {
-            self.setup_continue();
-        }
-        if self.pages.setup.setup_step == ui::SetupStep::Timezone {
-            self.setup_continue();
-        }
-        if self.pages.setup.setup_step != ui::SetupStep::Appearance {
-            return;
-        }
-        let defaults = storage::AppearanceConfig::default();
-        self.pages.setup.setup_color_scheme = 0;
-        self.pages.setup.setup_border_shape = defaults.border_shape;
-        self.pages.setup.setup_theme_color = defaults.border_color;
-        self.pages.setup.setup_accent_color = defaults.accent_color;
-        self.finish_first_run_setup();
     }
 
     pub(in crate::session) fn setup_primary_action(&mut self) {
-        if self.pages.setup.setup_custom_color_target.is_some() {
+        if !self.setup_field_enabled(ui::SetupField::Next) {
             return;
         }
         match self.pages.setup.setup_step {
-            ui::SetupStep::Language | ui::SetupStep::Timezone => self.setup_continue(),
-            ui::SetupStep::Appearance => self.finish_first_run_setup(),
+            ui::SetupStep::LanguageTime => self.open_setup_step(ui::SetupStep::ThemeFrame),
+            ui::SetupStep::ThemeFrame => self.open_setup_step(ui::SetupStep::IconsMotion),
+            ui::SetupStep::IconsMotion => self.finish_first_run_setup(false),
         }
     }
 
-    pub(in crate::session) fn setup_continue(&mut self) {
+    fn open_setup_step(&mut self, step: ui::SetupStep) {
+        self.pages.setup.setup_step = step;
         self.pages.common.page_touch.setup_scroll = 0;
-        match self.pages.setup.setup_step {
-            ui::SetupStep::Language => {
-                let code = self.selected_setup_language_value();
-                match self.prepare_language(&code) {
-                    Ok((catalog, loaded)) => self.publish_language(catalog, loaded),
-                    Err(error) => {
-                        self.report_language_failure(&error);
-                        return;
-                    }
-                }
-                if self.platform_kind == PlatformKind::Linux {
-                    self.pages.setup.setup_step = ui::SetupStep::Appearance;
-                    self.pages.setup.setup_focused_field = ui::SetupField::AppearanceShape;
-                    self.pages.common.focused_component = ShellComponent::SetupAppearanceShape;
-                } else {
-                    self.pages.setup.setup_step = ui::SetupStep::Timezone;
-                    self.pages.setup.setup_focused_field = ui::SetupField::TimezoneList;
-                    self.pages.common.focused_component = ShellComponent::SetupTimezone;
-                    self.sync_setup_timezone_window();
-                }
-            }
-            ui::SetupStep::Timezone => {
-                self.pages.setup.setup_step = ui::SetupStep::Appearance;
-                self.pages.setup.setup_focused_field = ui::SetupField::AppearanceShape;
-                self.pages.common.focused_component = ShellComponent::SetupAppearanceShape;
-            }
-            ui::SetupStep::Appearance => {}
-        }
         self.pages.common.error_message = None;
+        self.pages.setup.setup_focused_field = match step {
+            ui::SetupStep::LanguageTime => ui::SetupField::Language,
+            ui::SetupStep::ThemeFrame => ui::SetupField::ColorMode,
+            ui::SetupStep::IconsMotion => ui::SetupField::Icons,
+        };
+        self.pages.common.focused_component = self.setup_active_key_component();
+        self.ensure_touch_auth_focus_visible();
         self.refresh_hit_map();
     }
 
-    pub(in crate::session) fn move_setup_appearance_focus(&mut self, direction: i8) {
-        if self.pages.setup.setup_step != ui::SetupStep::Appearance {
-            return;
-        }
-        let order = [
-            (
-                ui::SetupField::AppearanceShape,
-                ShellComponent::SetupAppearanceShape,
-            ),
-            (
-                ui::SetupField::AppearanceColorScheme,
-                ShellComponent::SetupAppearanceColorScheme,
-            ),
-            (
-                ui::SetupField::AppearanceSubmit,
-                ShellComponent::SetupAppearanceSubmit,
-            ),
-        ];
-        let next = match order
-            .iter()
-            .position(|(field, _)| *field == self.pages.setup.setup_focused_field)
-        {
-            Some(current) => {
-                (current as isize + direction as isize).rem_euclid(order.len() as isize) as usize
-            }
-            None if direction < 0 => order.len().saturating_sub(1),
-            None => 0,
-        };
-        let (field, component) = order[next];
-        self.pages.setup.setup_focused_field = field;
-        self.pages.common.focused_component = component;
-        self.pages.common.error_message = None;
-        self.ensure_touch_auth_focus_visible();
+    fn setup_field_enabled(&self, field: ui::SetupField) -> bool {
+        self.active_screen() == ShellScreen::FirstRunSetup
+            && self.to_setup_view_model().field_enabled(field)
     }
 
-    pub(in crate::session) fn focus_setup_component(&mut self, component: ShellComponent) {
-        if !setup_component_active_for_step(component, self.pages.setup.setup_step) {
+    pub(in crate::session) fn setup_focus_order(&self) -> Vec<ShellComponent> {
+        let model = self.to_setup_view_model();
+        SETUP_FIELDS
+            .into_iter()
+            .filter(|field| model.field_enabled(*field))
+            .map(setup_component_for_field)
+            .collect()
+    }
+
+    pub(in crate::session) fn move_setup_focus(&mut self, direction: isize) {
+        let order = self.setup_focus_order();
+        if order.is_empty() {
             return;
         }
-
-        let Some(field) = setup_field_for_component(component) else {
-            return;
-        };
-
-        self.pages.setup.setup_focused_field = field;
-        self.pages.common.focused_component = component;
-        self.ensure_touch_auth_focus_visible();
+        let next = order
+            .iter()
+            .position(|component| *component == self.setup_active_key_component())
+            .map_or(if direction < 0 { order.len() - 1 } else { 0 }, |current| {
+                (current as isize + direction).rem_euclid(order.len() as isize) as usize
+            });
+        let component = order[next];
+        if let Some(field) = setup_field_for_component(component) {
+            self.pages.setup.setup_focused_field = field;
+            self.pages.common.focused_component = component;
+            self.ensure_touch_auth_focus_visible();
+            self.refresh_hit_map();
+        }
     }
 
     pub(in crate::session) fn setup_active_key_component(&self) -> ShellComponent {
-        match self.pages.setup.setup_step {
-            ui::SetupStep::Language => ShellComponent::SetupLanguage,
-            ui::SetupStep::Timezone => ShellComponent::SetupTimezone,
-            ui::SetupStep::Appearance => {
-                if self.pages.setup.setup_custom_color_target.is_some() {
-                    ShellComponent::SetupCustomColorDialog
-                } else {
-                    let component = setup_component_for_field(self.pages.setup.setup_focused_field);
-                    if setup_component_active_for_step(component, self.pages.setup.setup_step) {
-                        component
-                    } else {
-                        ShellComponent::SetupAppearanceShape
-                    }
-                }
+        setup_component_for_field(self.pages.setup.setup_focused_field)
+    }
+
+    pub(in crate::session) fn setup_change_choice(&mut self, direction: isize) {
+        use ui::SetupField;
+        let field = self.pages.setup.setup_focused_field;
+        match field {
+            SetupField::Language => self.setup_select_language_delta(direction),
+            SetupField::Timezone => self.setup_select_timezone_delta(direction),
+            SetupField::Theme => self.setup_select_theme_delta(direction),
+            SetupField::ColorMode if !self.setup_full_color_available() => {
+                self.activate_setup_option(field, usize::from(direction > 0));
             }
+            SetupField::ColorMode | SetupField::Border | SetupField::Icons | SetupField::Motion => {
+                let setup = &self.pages.setup;
+                let current = match field {
+                    SetupField::ColorMode => {
+                        usize::from(setup.setup_color_mode == storage::ColorMode::Classic)
+                    }
+                    SetupField::Border => {
+                        usize::from(setup.setup_border_shape == storage::BorderShape::Square)
+                    }
+                    SetupField::Icons => usize::from(
+                        self.setup_icon_mode(setup.setup_icon_display_mode)
+                            == storage::IconDisplayMode::Ascii,
+                    ),
+                    SetupField::Motion => usize::from(setup.setup_motion_preference.reduced()),
+                    _ => unreachable!(),
+                };
+                self.activate_setup_option(field, 1 - current);
+            }
+            _ => {}
+        }
+    }
+
+    pub(in crate::session) fn setup_activate_focused(&mut self) {
+        match self.pages.setup.setup_focused_field {
+            ui::SetupField::Back => self.setup_previous_step(),
+            ui::SetupField::Next => self.setup_primary_action(),
+            ui::SetupField::Defaults => self.setup_use_defaults(),
+            ui::SetupField::Language | ui::SetupField::Timezone | ui::SetupField::Theme => {}
+            _ => self.setup_change_choice(1),
         }
     }
 
@@ -270,293 +286,179 @@ impl ShellSession {
         target: ShellComponent,
         coordinates: CellPosition,
     ) {
-        match self.pages.setup.setup_step {
-            ui::SetupStep::Language => {
-                if target == ShellComponent::SetupLanguage
-                    && let Some(index) = self.setup_language_index_at(coordinates)
-                {
-                    self.pages.setup.setup_selected_language_index = index;
-                    self.pages.common.error_message = None;
-                }
-                self.focus_setup_component(ShellComponent::SetupLanguage);
-            }
-            ui::SetupStep::Timezone => {
-                if target == ShellComponent::SetupTimezone
-                    && let Some(index) = self.setup_timezone_index_at(coordinates)
-                {
-                    self.pages.setup.setup_selected_timezone_index = index;
-                    self.sync_setup_timezone_window();
-                    self.pages.common.error_message = None;
-                }
-                self.focus_setup_component(ShellComponent::SetupTimezone);
-            }
-            ui::SetupStep::Appearance => {
-                self.activate_setup_appearance(target, coordinates);
-            }
-        }
-    }
-
-    pub(in crate::session) fn activate_setup_appearance(
-        &mut self,
-        target: ShellComponent,
-        coordinates: CellPosition,
-    ) {
-        if self.pages.setup.setup_custom_color_target.is_some() {
-            return;
-        }
-        self.pages.common.error_message = None;
-
-        match target {
-            ShellComponent::SetupAppearanceShape => {
-                {
-                    let main = self.touch_setup_viewport().content;
-                    for (shape, area) in ui::setup_appearance_shape_option_areas(main) {
-                        if rect_contains(area, coordinates) {
-                            self.pages.setup.setup_border_shape = match shape {
-                                ui::BorderShape::Rounded => storage::BorderShape::Rounded,
-                                ui::BorderShape::Square => storage::BorderShape::Square,
-                            };
-                            break;
-                        }
-                    }
-                }
-                self.focus_setup_component(target);
-            }
-            ShellComponent::SetupAppearanceColorScheme => {
-                self.focus_setup_component(target);
-                self.setup_select_appearance_choice(1);
-            }
-            ShellComponent::SetupAppearanceSubmit => {
-                self.focus_setup_component(target);
-                self.setup_primary_action();
-            }
-            ShellComponent::SetupCustomColorDialog => {}
-            _ => {}
-        }
-        self.refresh_hit_map();
-    }
-
-    pub(in crate::session) fn setup_select_appearance_choice(&mut self, delta: isize) {
-        match self.pages.setup.setup_focused_field {
-            ui::SetupField::AppearanceShape => {
-                self.pages.setup.setup_border_shape = match self.pages.setup.setup_border_shape {
-                    storage::BorderShape::Rounded => storage::BorderShape::Square,
-                    storage::BorderShape::Square => storage::BorderShape::Rounded,
-                };
-            }
-            ui::SetupField::AppearanceColorScheme => {
-                let count = ascii_assets::color_schemes().len() as isize;
-                let current = self.pages.setup.setup_color_scheme as isize;
-                self.pages.setup.setup_color_scheme = (current + delta).rem_euclid(count) as usize;
-            }
-            _ => return,
-        }
-        self.pages.common.error_message = None;
-    }
-
-    pub(in crate::session) fn ensure_setup_accent_differs(&mut self) {
-        if self.pages.setup.setup_accent_color != self.pages.setup.setup_theme_color {
-            return;
-        }
-        if let Some(color) = ui::setup_standard_color_options()
-            .iter()
-            .filter_map(|option| option.value.parse::<storage::BorderColor>().ok())
-            .find(|color| *color != self.pages.setup.setup_theme_color)
-        {
-            self.pages.setup.setup_accent_color = color;
-        }
-    }
-
-    pub(in crate::session) fn activate_setup_appearance_control(&mut self) {
-        match self.pages.setup.setup_focused_field {
-            ui::SetupField::AppearanceColorScheme => self.setup_select_appearance_choice(1),
-            ui::SetupField::AppearanceSubmit => self.finish_first_run_setup(),
-            _ => self.move_setup_appearance_focus(1),
-        }
-        self.refresh_hit_map();
-    }
-
-    pub(in crate::session) fn append_setup_custom_color_char(&mut self, character: char) {
-        if self.pages.setup.setup_custom_color_target.is_none()
-            || character.is_control()
-            || self.pages.setup.setup_custom_color_input.chars().count() >= 32
-        {
-            return;
-        }
-        self.edit_setup_custom_color(&KeyInput::new(InputKey::Char(character)));
-        self.pages.setup.setup_custom_color_error = None;
-    }
-
-    pub(in crate::session) fn setup_custom_color_backspace(&mut self) {
-        if self.pages.setup.setup_custom_color_target.is_some() {
-            self.edit_setup_custom_color(&KeyInput::new(InputKey::Backspace));
-            self.pages.setup.setup_custom_color_error = None;
-        }
-    }
-
-    pub(in crate::session) fn edit_setup_custom_color(&mut self, key: &KeyInput) {
-        let state = &mut *self.pages.setup;
-        state.setup_custom_color_editing.handle_event(
-            &mut state.setup_custom_color_input,
-            InputEvent::Key(key.clone()),
-            Rect::default(),
-        );
-        state.setup_custom_color_error = None;
-    }
-
-    pub(in crate::session) fn apply_setup_custom_color(&mut self) {
-        let Some(target) = self.pages.setup.setup_custom_color_target else {
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &model);
+        let Some(field) = setup_field_for_component(target) else {
             return;
         };
-        let color = match self
-            .pages
-            .setup
-            .setup_custom_color_input
-            .parse::<storage::BorderColor>()
-        {
-            Ok(color) => color,
-            Err(_) => {
-                self.pages.setup.setup_custom_color_error =
-                    Some(i18n::msg!("account-invalid-color").into());
-                return;
-            }
+        let Some((index, _)) = setup_option_at(&layout, field, coordinates) else {
+            return;
         };
-        match target {
-            ui::SetupCustomColorTarget::Theme => {
-                self.pages.setup.setup_theme_color = color;
-                self.ensure_setup_accent_differs();
-            }
-            ui::SetupCustomColorTarget::Accent if color == self.pages.setup.setup_theme_color => {
-                self.pages.setup.setup_custom_color_error =
-                    Some(i18n::msg!("account-accent-must-differ").into());
-                return;
-            }
-            ui::SetupCustomColorTarget::Accent => self.pages.setup.setup_accent_color = color,
-        }
-        self.cancel_setup_custom_color();
+        self.activate_setup_option(field, index);
     }
 
-    pub(in crate::session) fn cancel_setup_custom_color(&mut self) {
-        self.pages.setup.setup_custom_color_target = None;
-        self.pages.setup.setup_custom_color_input.clear();
-        self.pages.setup.setup_custom_color_error = None;
-        self.pages.common.focused_component =
-            setup_component_for_field(self.pages.setup.setup_focused_field);
+    fn activate_setup_option(&mut self, field: ui::SetupField, index: usize) {
+        use ui::SetupField;
+        if !self.to_setup_view_model().option_enabled(field, index)
+            || self.active_screen() != ShellScreen::FirstRunSetup
+        {
+            return;
+        }
+        self.pages.setup.setup_focused_field = field;
+        self.pages.common.focused_component = self.setup_active_key_component();
+        self.pages.common.error_message = None;
+        match field {
+            SetupField::Language => {
+                self.select_setup_language(index);
+                self.ensure_touch_auth_focus_visible();
+            }
+            SetupField::Timezone => self.select_setup_timezone(index),
+            SetupField::ColorMode => {
+                self.pages.setup.setup_color_mode =
+                    [storage::ColorMode::Full, storage::ColorMode::Classic][index]
+            }
+            SetupField::Border => {
+                self.pages.setup.setup_border_shape =
+                    [storage::BorderShape::Rounded, storage::BorderShape::Square][index]
+            }
+            SetupField::Theme => {
+                self.pages.setup.setup_color_scheme = index;
+                self.ensure_touch_auth_focus_visible();
+            }
+            SetupField::Icons => {
+                self.pages.setup.setup_icon_display_mode = [
+                    storage::IconDisplayMode::Image,
+                    storage::IconDisplayMode::Ascii,
+                ][index]
+            }
+            SetupField::Motion => {
+                self.pages.setup.setup_motion_preference = [
+                    storage::MotionPreference::Full,
+                    storage::MotionPreference::Reduced,
+                ][index]
+            }
+            SetupField::Defaults => self.setup_use_defaults(),
+            SetupField::Back => self.setup_previous_step(),
+            SetupField::Next => self.setup_primary_action(),
+        }
         self.refresh_hit_map();
     }
 
-    pub(in crate::session) fn setup_language_index_at(
-        &self,
-        coordinates: CellPosition,
-    ) -> Option<usize> {
-        let viewport = self.touch_setup_viewport();
-        let row = setup_row_at(
-            ui::setup_language_list_area(viewport.content, self.language_catalog.options().len()),
-            viewport.content_point(coordinates)?,
-        )?;
-        (row < self.language_options().len()).then_some(row)
-    }
-
-    pub(in crate::session) fn setup_timezone_index_at(
-        &self,
-        coordinates: CellPosition,
-    ) -> Option<usize> {
-        let viewport = self.touch_setup_viewport();
-        let row = setup_row_at(
-            ui::setup_timezone_list_area(viewport.content),
-            viewport.content_point(coordinates)?,
-        )?;
-        let count = app::setup_timezone_options().len();
-        if count == 0 {
-            return None;
-        }
-
-        let visible_rows = self.setup_timezone_visible_row_count().min(count);
-        let start = self
-            .pages
-            .setup
-            .setup_timezone_window_start
-            .min(count.saturating_sub(visible_rows));
-        let index = start.saturating_add(row);
-        (row < visible_rows && index < count).then_some(index)
+    #[cfg(test)]
+    pub(in crate::session) fn setup_language_index_at(&self, point: CellPosition) -> Option<usize> {
+        let layout = ui::setup_layout(self.touch_main(), &self.to_setup_view_model());
+        setup_option_at(&layout, ui::SetupField::Language, point).map(|(index, _)| index)
     }
 
     pub(in crate::session) fn selected_setup_language_value(&self) -> String {
-        let options = self.language_options();
-        setup_language_code_at(&options, self.pages.setup.setup_selected_language_index)
-            .unwrap_or_else(|| "en-US".to_string())
+        setup_language_code_at(
+            &self.language_options(),
+            self.pages.setup.setup_selected_language_index,
+        )
+        .unwrap_or_else(|| "en-US".to_string())
     }
 
     pub(in crate::session) fn selected_setup_timezone_value(&self) -> String {
-        let options = app::setup_timezone_options();
-        setup_timezone_id_at(&options, self.pages.setup.setup_selected_timezone_index)
-            .unwrap_or_else(|| "UTC".to_string())
+        setup_timezone_id_at(
+            &app::setup_timezone_options(),
+            self.pages.setup.setup_selected_timezone_index,
+        )
+        .unwrap_or_else(|| "UTC".to_string())
     }
 
-    pub(in crate::session) fn finish_first_run_setup(&mut self) {
+    fn finish_first_run_setup(&mut self, use_defaults: bool) {
         let (Some(storage), Some(session)) = (
             self.storage_manager.clone(),
             self.pending_personalization_session.clone(),
         ) else {
             return;
         };
-        let appearance = storage::AppearanceConfig {
-            color_scheme: Some(
-                ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
-                    .id
-                    .clone(),
-            ),
-            border_shape: self.pages.setup.setup_border_shape,
-            border_color: self.pages.setup.setup_theme_color,
-            accent_color: self.pages.setup.setup_accent_color,
-            icon_display_mode: if self.terminal_capabilities.image_protocol {
-                self.default_icon_display_mode
-            } else {
-                storage::IconDisplayMode::Ascii
-            },
-            ..storage::AppearanceConfig::default()
-        };
+        let mut appearance = storage::AppearanceConfig::default();
+        let draft = &self.pages.setup;
+        let mut scheme = 0;
+        appearance.icon_display_mode = self.setup_icon_mode(self.default_icon_display_mode);
+        if !use_defaults {
+            appearance.border_shape = draft.setup_border_shape;
+            appearance.color_mode = draft.setup_color_mode;
+            appearance.icon_display_mode = self.setup_icon_mode(draft.setup_icon_display_mode);
+            appearance.motion_preference = draft.setup_motion_preference;
+            scheme = draft.setup_color_scheme;
+        }
+        appearance.color_scheme = Some(ascii_assets::color_schemes()[scheme].id.clone());
+        let aurora = !use_defaults && !appearance.motion_preference.reduced();
         let language = self.selected_setup_language_value();
         let timezone = (self.platform_kind != PlatformKind::Linux)
             .then(|| self.selected_setup_timezone_value());
+        let session_id = session.session_id.clone();
         let save = move || {
-            let mut config = storage.load_config()?;
+            let previous = storage.load_config()?;
+            let mut config = previous.clone();
             config.language = language;
             if let Some(timezone) = timezone {
                 config.timezone = timezone;
             }
-            // A failed configuration write leaves first-run setup available on retry.
             storage.save_config(&config)?;
             let profile = storage.update_profile(&session.username, |profile| {
                 profile.appearance = appearance;
                 profile.system_status_dashboard =
                     storage::SystemStatusDashboardConfig::for_role(session.role.as_str());
-            })?;
+            });
+            // Another writer may have changed the configuration while the profile was saving.
+            if profile.is_err()
+                && config != previous
+                && let Ok(mut current) = storage.load_config()
+            {
+                let revision = current.session_revision;
+                current.session_revision = config.session_revision;
+                if current == config
+                    && revision
+                        == config
+                            .session_revision
+                            .map(|revision| revision.saturating_add(1))
+                {
+                    current.session_revision = revision;
+                    current.language = previous.language;
+                    current.timezone = previous.timezone;
+                    let _ = storage.save_config(&current);
+                }
+            }
+            let profile = profile?;
+            let config = storage.load_config().unwrap_or(config);
             Ok::<_, storage::StorageError>((session, config, profile))
         };
-        if crate::session_services::SessionServicesClient::current().is_some() {
-            let draft = (*self.pages.setup).clone();
-            let queued =
-                self.submit_workspace_job(save, Result::is_ok, move |state, result| match result {
-                    Ok((session, config, profile)) => {
-                        state.replace_storage_config(config);
-                        if (*state.pages.setup).clone() == draft {
-                            state.open_home_for_session(session, profile);
-                        }
+        let complete = move |state: &mut Self, result| {
+            if state
+                .pending_personalization_session
+                .as_ref()
+                .map(|session| &session.session_id)
+                != Some(&session_id)
+            {
+                return;
+            }
+            state.pages.setup.setup_saving = false;
+            match result {
+                Ok((session, config, profile)) => {
+                    state.replace_storage_config(config);
+                    state.open_home_for_session(session, profile);
+                    if aurora {
+                        state.start_first_run_aurora();
                     }
-                    Err(error) => state.report_personalization_save_error(error),
-                });
-            if let Err(error) = queued {
+                }
+                Err(error) => state.report_personalization_save_error(error),
+            }
+            state.refresh_hit_map();
+        };
+        self.pages.setup.setup_saving = true;
+        self.pages.common.error_message = None;
+        self.refresh_hit_map();
+        if crate::session_services::SessionServicesClient::current().is_some() {
+            if let Err(error) = self.submit_workspace_job(save, Result::is_ok, complete) {
+                self.pages.setup.setup_saving = false;
                 self.report_personalization_save_error(error);
+                self.refresh_hit_map();
             }
         } else {
-            match save() {
-                Ok((session, config, profile)) => {
-                    self.replace_storage_config(config);
-                    self.open_home_for_session(session, profile);
-                }
-                Err(error) => self.report_personalization_save_error(error),
-            }
+            complete(self, save());
         }
     }
 
@@ -581,6 +483,17 @@ impl ShellSession {
                     .iter()
                     .position(|option| option.code == self.language.code())
                     .unwrap_or(0);
+                let timezone = &self.app.storage_config().timezone;
+                self.pages.setup.setup_selected_timezone_index = app::setup_timezone_options()
+                    .iter()
+                    .position(|option| option.id == *timezone)
+                    .unwrap_or(0);
+                self.pages.setup.setup_icon_display_mode = self.default_icon_display_mode;
+                self.setup_icon_previews = ui::SetupIconPreviews::prepare(
+                    &self.ascii_assets,
+                    self.setup_icon_support() == ui::SetupIconSupport::Available,
+                );
+                self.sync_setup_list_window();
                 self.pending_personalization_session = Some(session);
                 self.notify_status(i18n::msg!("account-first-sign-in-setup"));
             }

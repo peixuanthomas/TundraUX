@@ -161,10 +161,10 @@ fn same_language_selection_reloads_disk_and_keeps_retained_messages() {
 }
 
 #[test]
-fn failed_reload_preserves_snapshot_configuration_and_user_input() {
+fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
     let mut f = fixture();
     f.state.save_region_picker_value(Some("zh-CN".into()), None);
-    f.state.pages.setup.setup_custom_color_input = "unchanged input".into();
+    f.state.pages.setup.setup_selected_language_index = 1;
     let snapshot = f.state.language.clone();
     let config = std::fs::read(&f.storage.layout().config_path).unwrap();
     std::fs::write(
@@ -178,10 +178,7 @@ fn failed_reload_preserves_snapshot_configuration_and_user_input() {
         std::fs::read(&f.storage.layout().config_path).unwrap(),
         config
     );
-    assert_eq!(
-        f.state.pages.setup.setup_custom_color_input,
-        "unchanged input"
-    );
+    assert_eq!(f.state.pages.setup.setup_selected_language_index, 1);
     assert!(
         f.state
             .app
@@ -436,25 +433,71 @@ fn discovered_language_rows_share_setup_render_and_mouse_geometry() {
     f.state.save_region_picker_value(Some("en-US".into()), None);
     f.state
         .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    f.state.pages.setup.setup_step = ui::SetupStep::Language;
+    f.state.pages.setup.setup_step = ui::SetupStep::LanguageTime;
     f.state.pages.common.focused_component = ShellComponent::SetupLanguage;
     f.state.refresh_hit_map();
     let count = f.state.language_options().len();
     assert_eq!(count, 3);
-    let viewport = f.state.touch_setup_viewport();
-    let rendered = viewport
-        .project(ui::setup_language_list_area(viewport.content, count))
+    let model = f.state.to_setup_view_model();
+    let layout = ui::setup_layout(f.state.touch_main(), &model);
+    let buttons = layout.options(ui::SetupField::Language);
+    assert_eq!(buttons.len(), count);
+    for (index, button) in buttons.iter().enumerate() {
+        assert!(!button.is_empty());
+        let point = (button.x + button.width / 2, button.y);
+        assert_eq!(
+            f.state.hit_map.target_at(point),
+            Some(ShellComponent::SetupLanguage)
+        );
+        assert_eq!(f.state.setup_language_index_at(point), Some(index));
+    }
+}
+
+#[test]
+fn switching_to_a_wrapped_setup_language_reveals_its_row() {
+    let mut f = fixture();
+    for suffix in 'A'..='X' {
+        let code = format!("zz-X{suffix}");
+        let directory = f.root.join("assets/locales").join(&code);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(
+            directory.join("manifest.toml"),
+            format!("format_version = 1\ncode = \"{code}\"\nnative_name = \"Language {suffix}\"\n"),
+        )
         .unwrap();
-    let region = f
-        .state
-        .hit_map
-        .regions()
-        .iter()
-        .find(|region| region.component == ShellComponent::SetupLanguage)
+        std::fs::write(
+            directory.join("messages.ftl"),
+            format!("resources-recovery-ok = Localized {suffix}\n"),
+        )
         .unwrap();
-    assert_eq!(region.area, rendered);
-    let last_row = (rendered.x, rendered.y + 2);
-    assert_eq!(f.state.setup_language_index_at(last_row), Some(2));
+    }
+    f.state.save_region_picker_value(Some("en-US".into()), None);
+    f.state.terminal_size = (108, 20);
+    f.state
+        .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    let initial = f.state.to_setup_view_model();
+    let last = initial.languages.len() - 1;
+    let layout = ui::setup_layout(f.state.touch_main(), &initial);
+    assert!(layout.options(ui::SetupField::Language)[last].is_empty());
+
+    f.state.apply_input(InputEvent::from_key_label("Up"));
+
+    let selected = f.state.to_setup_view_model();
+    assert_eq!(selected.selected_language_index, last);
+    assert_eq!(f.state.language.code(), "zz-XX");
+    assert_eq!(
+        f.state
+            .language
+            .render(&i18n::msg!("resources-recovery-ok")),
+        "Localized X"
+    );
+    let layout = ui::setup_layout(f.state.touch_main(), &selected);
+    let option = layout.options(ui::SetupField::Language)[last];
+    assert!(!option.is_empty());
+    assert_eq!(
+        f.state.setup_language_index_at((option.x, option.y)),
+        Some(last)
+    );
 }
 
 #[test]

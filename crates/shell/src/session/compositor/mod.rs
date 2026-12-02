@@ -293,8 +293,9 @@ impl ScreenCompositor {
         state: &mut ShellSession,
         prepared: &PreparedFrame,
         icons: Option<&LauncherIconRuntime>,
-        mut workspace: Option<&mut super::workspace::Workspace>,
+        workspace: Option<&mut super::workspace::Workspace>,
     ) -> bool {
+        let mut workspace = workspace.filter(|_| state.shell_chrome_visible());
         let live = state.live_page_ids();
         self.terminal_images.retain(|(id, _), cache| {
             if live.contains(id) {
@@ -335,7 +336,8 @@ impl ScreenCompositor {
             self.keyboard_open = state.input_keyboard_open();
             self.motion.cancel_for_bounds_change();
         }
-        if previous_keyboard != state.input_keyboard_layout().keyboard {
+        let keyboard_moved = previous_keyboard != state.input_keyboard_layout().keyboard;
+        if keyboard_moved {
             self.motion.cancel_for_bounds_change();
         }
         let mut frame_context = prepared.context.clone();
@@ -411,6 +413,10 @@ impl ScreenCompositor {
                     .with_back_button(true, Some(workspace_protocol::BackAction::PreviousPage));
             }
         }
+        let setup = (!layout.has_chrome() && (resized || keyboard_moved)).then(|| {
+            state.ensure_setup_focus_visible_in(layout.main);
+            state.to_setup_view_model()
+        });
         let mut capture = self.capture_enabled.then(|| {
             let page = workspace
                 .as_ref()
@@ -481,6 +487,7 @@ impl ScreenCompositor {
             .as_ref()
             .map(ui::ScreenContent::Script)
             .or_else(|| management.as_ref().map(ui::ScreenContent::Management))
+            .or_else(|| setup.as_ref().map(ui::ScreenContent::Setup))
             .unwrap_or_else(|| prepared.page.content());
         let visible_content =
             !workspace_content && (!layout.is_compact() || content.renders_in_compact());
@@ -605,7 +612,9 @@ impl ScreenCompositor {
                 menu.render_frame(frame, area, &context.compatibility_theme());
             }
         }
-        if let Some(capture) = &mut capture {
+        if layout.has_chrome()
+            && let Some(capture) = &mut capture
+        {
             capture.set_group("chrome", "toolbar", bounds, workspace_overlay || modal);
         }
         ui::render_shell_chrome_with_status_focus(

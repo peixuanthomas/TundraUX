@@ -26,7 +26,7 @@ flowchart TD
 
 `tundra-shell --help` and `--version` only print query results; they do not enter a full-screen session.
 
-First-time setup offers F9 to use the default appearance and start. Appearance can be changed later in Settings.
+First-time setup collects language and time, theme and frame, then icons and motion. The startup graphics probe controls whether image icons can be selected. Finishing the third step saves the preferences and opens Home. Full motion plays a one-time aurora on Home. F9 saves the selected language and display time zone with the default appearance and skips the transition.
 
 Watchdog commands, application data, and shared service requests use separate local connections. Workers verify the peer process identity. Window IDs identify an opening within one run, and layout generations bind input and returned frames to the current viewport.
 
@@ -133,7 +133,7 @@ Page buttons show their shortcuts, and F1 opens help on pages that provide it. F
 | Logs | O/Enter opens, L/M/T filters, C clears, G opens the log directory, F3 toggles expert tools, F10 opens More |
 | System Status | E edits, A adds, F4 changes size, Ctrl+S saves the layout |
 | Clock | N creates, M manages |
-| First-time setup | Enter continues, F9 starts with the default appearance |
+| First-time setup | F10 continues or opens Home on the final step, Alt+Left goes back, F9 starts immediately with the default appearance |
 
 Letters typed in text fields are inserted normally and do not trigger page letter shortcuts.
 

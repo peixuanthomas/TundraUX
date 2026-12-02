@@ -9,7 +9,7 @@ use shell::{
     HomeModeOverride, InputEvent, InputKey, InputModifiers, InputPhase, KeyInput, PointerButton,
     ShellComponent, ShellLaunchConfig, ShellScreen, ShellSession, prepare_shell_startup,
 };
-use storage::{BorderShape, ClockEntryRecord, ClockProfile};
+use storage::{BorderShape, ClockEntryRecord, ClockProfile, ColorMode, MotionPreference};
 
 fn default_config() -> ShellLaunchConfig {
     ShellLaunchConfig {
@@ -36,14 +36,27 @@ fn system_user_starts_with_new_preferences_and_returns_directly_to_home() {
         let manager = startup.storage_manager.clone().unwrap();
         let mut state = ShellSession::new_with_startup(default_config(), (108, 20), startup);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-        assert_eq!(state.to_setup_view_model().step, ui::SetupStep::Language);
+        assert_eq!(
+            state.to_setup_view_model().step,
+            ui::SetupStep::LanguageTime
+        );
         assert!(manager.load_profile(username).unwrap().is_none());
         assert!(manager.load_clock().unwrap().profiles.is_empty());
 
+        focus_setup(&mut state, ShellComponent::SetupTimezone);
+        state.apply_input_with_platform(InputEvent::from_key_label("Down"), &platform);
+        let timezone = state
+            .to_setup_view_model()
+            .selected_timezone()
+            .unwrap()
+            .id
+            .clone();
+        assert_ne!(manager.load_config().unwrap().timezone, timezone);
         state.apply_input_with_platform(function_key(9), &platform);
         assert_eq!(state.active_screen(), ShellScreen::Home);
         assert_eq!(state.auth_session().unwrap().username, username);
         assert!(manager.load_profile(username).unwrap().is_some());
+        assert_eq!(manager.load_config().unwrap().timezone, timezone);
         assert!(state.to_home_view_model().entries().iter().all(|entry| {
             !matches!(
                 entry.icon_identity(),
@@ -86,33 +99,83 @@ fn macos_uses_the_native_process_username() {
 }
 
 #[test]
-fn appearance_setup_previews_and_saves_the_selected_scheme() {
+fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_steps() {
     let fixture = FixtureRoot::new("first-run-appearance");
     let platform = mock_platform(fixture.path());
     let startup = prepare_shell_startup(&platform).unwrap();
     let manager = startup.storage_manager.clone().unwrap();
     let mut state = ShellSession::new_with_startup(default_config(), (120, 40), startup);
-    advance_to_appearance(&mut state);
+    let initial = state.to_setup_view_model();
+    assert_eq!(initial.step, ui::SetupStep::LanguageTime);
+    assert!(!initial.system_timezone);
+    state.apply_input(InputEvent::from_key_label("Down"));
+    focus_setup(&mut state, ShellComponent::SetupTimezone);
+    state.apply_input(InputEvent::from_key_label("Down"));
+    let language_time = state.to_setup_view_model();
+    let language = language_time.selected_language().unwrap().code.clone();
+    let timezone = language_time.selected_timezone().unwrap().id.clone();
+    assert_ne!(language, initial.selected_language().unwrap().code);
+    assert_ne!(timezone, initial.selected_timezone().unwrap().id);
+
+    state.apply_input(InputEvent::from_key_label("Enter"));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    focus_setup(&mut state, ShellComponent::SetupColorMode);
+    state.apply_input(InputEvent::from_key_label("Right"));
+    let classic = state.to_setup_view_model();
+    assert_eq!(classic.color_mode, ui::SetupColorMode::Classic);
+    assert!(!classic.field_enabled(ui::SetupField::Theme));
     assert_eq!(
-        setup_hit_components(&state),
-        vec![
-            ShellComponent::SetupAppearanceShape,
-            ShellComponent::SetupAppearanceColorScheme,
-            ShellComponent::SetupAppearanceSubmit,
-        ]
+        ui::setup_render_context(&classic, &ui::RenderContext::default())
+            .capabilities
+            .color,
+        ui::ColorCapability::Ansi
     );
-    for key in ["Right", "Tab", "Left"] {
-        state.apply_input(InputEvent::from_key_label(key));
-    }
+    state.apply_input(InputEvent::from_key_label("Left"));
+    focus_setup(&mut state, ShellComponent::SetupTheme);
+    state.apply_input(InputEvent::from_key_label("Right"));
+    focus_setup(&mut state, ShellComponent::SetupBorder);
+    state.apply_input(InputEvent::from_key_label("Right"));
     let model = state.to_setup_view_model();
-    assert_eq!(model.color_scheme, 20);
-    let selected = &ascii_assets::color_schemes()[20];
+    assert_ne!(model.color_scheme, initial.color_scheme);
+    let selected = &ascii_assets::color_schemes()[model.color_scheme];
     let context = ui::setup_render_context(&model, &ui::RenderContext::default());
     let [_, r, g, b] = selected.canvas.to_be_bytes();
     assert_eq!(context.theme.canvas, ratatui::style::Color::Rgb(r, g, b));
-    for key in ["Tab", "Enter"] {
-        state.apply_input(InputEvent::from_key_label(key));
+    assert_eq!(
+        context.compatibility_theme().border_shape,
+        ui::BorderShape::Square
+    );
+
+    state.apply_input(function_key(10));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    focus_setup(&mut state, ShellComponent::SetupMotion);
+    state.apply_input(InputEvent::from_key_label("Right"));
+    assert!(state.to_setup_view_model().reduced_motion);
+    for step in [ui::SetupStep::ThemeFrame, ui::SetupStep::LanguageTime] {
+        state.apply_input(InputEvent::from_key_label("Esc"));
+        assert_eq!(state.to_setup_view_model().step, step);
     }
+    let restored = state.to_setup_view_model();
+    assert_eq!(
+        restored.selected_language(),
+        language_time.selected_language()
+    );
+    assert_eq!(
+        restored.selected_timezone(),
+        language_time.selected_timezone()
+    );
+    state.apply_input(InputEvent::from_key_label("Enter"));
+    let restored = state.to_setup_view_model();
+    assert_eq!(restored.color_scheme, model.color_scheme);
+    assert_eq!(restored.border_shape, model.border_shape);
+    state.apply_input(InputEvent::from_key_label("Enter"));
+    assert!(state.to_setup_view_model().reduced_motion);
+    assert!(manager.load_profile("operator").unwrap().is_none());
+    let finish = component_center(&state, ShellComponent::SetupNext);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, finish));
+    assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, finish));
+
     assert_eq!(state.active_screen(), ShellScreen::Home);
     let profile = manager.load_profile("operator").unwrap().unwrap();
     assert_eq!(profile.appearance.border_shape, BorderShape::Square);
@@ -120,6 +183,23 @@ fn appearance_setup_previews_and_saves_the_selected_scheme() {
         profile.appearance.color_scheme.as_deref(),
         Some(selected.id.as_str())
     );
+    assert_eq!(profile.appearance.color_mode, ColorMode::Full);
+    assert_eq!(
+        profile.appearance.motion_preference,
+        MotionPreference::Reduced
+    );
+    let saved_config = manager.load_config().unwrap();
+    assert_eq!(saved_config.language, language);
+    assert_eq!(saved_config.timezone, timezone);
+
+    let startup = prepare_shell_startup(&platform).unwrap();
+    let reopened = ShellSession::new_with_startup(default_config(), (120, 40), startup);
+    assert_eq!(reopened.active_screen(), ShellScreen::Home);
+    assert_eq!(
+        reopened.app_state().active_appearance(),
+        Some(&profile.appearance)
+    );
+    assert_eq!(manager.load_profile("operator").unwrap(), Some(profile));
 }
 
 #[test]
@@ -306,31 +386,14 @@ fn rect_center(area: ratatui::layout::Rect) -> (u16, u16) {
     )
 }
 
-fn setup_hit_components(state: &ShellSession) -> Vec<ShellComponent> {
-    state
-        .hit_map()
-        .regions()
-        .iter()
-        .map(|region| region.component)
-        .filter(|component| {
-            matches!(
-                component,
-                ShellComponent::SetupAppearanceShape
-                    | ShellComponent::SetupAppearanceColorScheme
-                    | ShellComponent::SetupAppearanceThemeCustom
-                    | ShellComponent::SetupAppearanceAccentColor
-                    | ShellComponent::SetupAppearanceAccentCustom
-                    | ShellComponent::SetupAppearanceSubmit
-            )
-        })
-        .collect()
-}
-
-fn advance_to_appearance(state: &mut ShellSession) {
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::Timezone);
-    state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::Appearance);
+fn focus_setup(state: &mut ShellSession, component: ShellComponent) {
+    for _ in 0..6 {
+        if state.focused_component() == component {
+            return;
+        }
+        state.apply_input(InputEvent::from_key_label("Tab"));
+    }
+    panic!("missing setup focus for {component:?}");
 }
 
 fn mock_platform(base: &Path) -> MockPlatform {
