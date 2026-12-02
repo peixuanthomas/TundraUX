@@ -104,6 +104,12 @@ impl User {
         })
     }
 
+    fn setup_step(&self, option: &str) -> Value {
+        self.until(option, |frame| {
+            frame["page"] == "FirstRunSetup" && setup_option(frame, option).is_some()
+        })
+    }
+
     fn open(&self, name: &str, double: bool) {
         let frame = self.snapshot();
         let node = frame["nodes"]
@@ -142,6 +148,7 @@ impl User {
             cmd.arg(path.file_name().unwrap());
         }
         cmd.env("TERM", "xterm-256color");
+        cmd.env("COLORTERM", "truecolor");
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: 40,
@@ -190,6 +197,14 @@ impl User {
     }
 }
 
+fn setup_option<'a>(frame: &'a Value, name: &str) -> Option<&'a Value> {
+    let id = format!("page/setup.{name}");
+    frame["nodes"]
+        .as_array()?
+        .iter()
+        .find(|node| node["id"] == id)
+}
+
 struct Terminal {
     child: Box<dyn portable_pty::Child + Send + Sync>,
     _master: Box<dyn portable_pty::MasterPty + Send>,
@@ -215,16 +230,44 @@ fn named_users_run_together_and_keep_their_settings_on_restart_and_reset() {
     let b = User::new("second");
     let external = b.root.join("demo.toml");
     fs::create_dir_all(&b.root).unwrap();
-    fs::write(
-        &external,
-        "schema_version = 3\n[appearance]\ncolor_scheme = 'night'\n",
-    )
-    .unwrap();
+    let external_config =
+        "schema_version = 3\n[appearance]\ncolor_scheme = 'night'\nborder_shape = 'square'\n";
+    fs::write(&external, external_config).unwrap();
     let _second = b.start(None);
     let first = a.start(Some(&external));
-    a.until("first-run setup", |f| f["page"] == "FirstRunSetup");
+    a.setup_step("language.0");
+    assert_eq!(a.ui(&["key", "F10"])["ok"], true);
+    let theme = a.setup_step("border.square");
+    assert_eq!(
+        setup_option(&theme, "border.square").unwrap()["selected"],
+        true
+    );
+    assert_eq!(
+        setup_option(&theme, "theme.night").unwrap()["selected"],
+        true
+    );
+    assert_eq!(a.ui(&["key", "F10"])["ok"], true);
+    let icons = a.setup_step("icons.ascii");
+    let motion = setup_option(&icons, "motion.reduced").unwrap();
+    assert_eq!(motion["selected"], true);
+    assert_eq!(motion["enabled"], false);
+    assert_eq!(
+        setup_option(&icons, "icons.image").unwrap()["enabled"],
+        false
+    );
+    assert_eq!(
+        setup_option(&icons, "icons.ascii").unwrap()["selected"],
+        true
+    );
+
     let session = a.home()["session"].clone();
     assert_ne!(session, b.home()["session"]);
+    let profiles: Value =
+        serde_json::from_slice(&fs::read(a.root.join("state/profiles.v1.json")).unwrap()).unwrap();
+    assert_eq!(
+        profiles["profiles"][a.name.as_str()]["appearance"]["motion_preference"],
+        "full"
+    );
     a.open("Explorer", false);
     let explorer = a.until("Explorer", |f| f["page"] == "Explorer");
     let close = explorer["nodes"]
@@ -269,10 +312,12 @@ fn named_users_run_together_and_keep_their_settings_on_restart_and_reset() {
         !f["session"].is_null() && f["session"] != session
     });
     a.home();
-    assert!(
-        !fs::read_to_string(&external)
+    assert_eq!(
+        fs::read_to_string(&external)
             .unwrap()
-            .contains("automation")
+            .parse::<toml::Value>()
+            .unwrap(),
+        external_config.parse::<toml::Value>().unwrap()
     );
     drop(first);
     let other_profile = b.root.join("state/profiles.v1.json");

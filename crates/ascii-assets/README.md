@@ -56,7 +56,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents and images, preview errors, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, progress, and errors |
-| `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, the shared terminal-size prompt, and first-time setup including completion with default appearance |
+| `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, the terminal-size prompt, and the three-step setup wizard with time and appearance previews, terminal image messages, and the default-appearance shortcut |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |

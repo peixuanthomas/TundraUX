@@ -812,29 +812,18 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
             i18n::msg!("shell-component-diagnostics-repair-dialog")
         }
         ShellComponent::HomeEdit => i18n::msg!("ui-home-edit"),
+        ShellComponent::SetupReviewLanguageTime => i18n::msg!("ui-auth-language-time"),
+        ShellComponent::SetupReviewThemeFrame => i18n::msg!("ui-auth-theme-frame"),
         ShellComponent::SetupLanguage => i18n::msg!("shell-component-setup-language"),
         ShellComponent::SetupTimezone => i18n::msg!("shell-component-setup-timezone"),
-        ShellComponent::SetupAppearanceShape => {
-            i18n::msg!("shell-component-setup-appearance-shape")
-        }
-        ShellComponent::SetupAppearanceColorScheme => {
-            i18n::msg!("settings-color-scheme")
-        }
-        ShellComponent::SetupAppearanceThemeCustom => {
-            i18n::msg!("shell-component-setup-appearance-theme-custom")
-        }
-        ShellComponent::SetupAppearanceAccentColor => {
-            i18n::msg!("shell-component-setup-appearance-accent-color")
-        }
-        ShellComponent::SetupAppearanceAccentCustom => {
-            i18n::msg!("shell-component-setup-appearance-accent-custom")
-        }
-        ShellComponent::SetupAppearanceSubmit => {
-            i18n::msg!("shell-component-setup-appearance-submit")
-        }
-        ShellComponent::SetupCustomColorDialog => {
-            i18n::msg!("shell-component-setup-custom-color-dialog")
-        }
+        ShellComponent::SetupColorMode => i18n::msg!("settings-color-mode"),
+        ShellComponent::SetupTheme => i18n::msg!("settings-theme"),
+        ShellComponent::SetupBorder => i18n::msg!("settings-border-shape"),
+        ShellComponent::SetupIcons => i18n::msg!("settings-default-icon-mode"),
+        ShellComponent::SetupMotion => i18n::msg!("settings-motion"),
+        ShellComponent::SetupDefaults => i18n::msg!("ui-auth-use-defaults"),
+        ShellComponent::SetupBack => i18n::msg!("ui-auth-touch-back"),
+        ShellComponent::SetupNext => i18n::msg!("regression-setup-next"),
         ShellComponent::Explorer => i18n::msg!("shell-component-explorer"),
         ShellComponent::Launcher => i18n::msg!("shell-component-launcher"),
         ShellComponent::CommandLine => i18n::msg!("shell-component-command-line"),

@@ -140,7 +140,7 @@ impl ShellSession {
         self.scroll_notification_message(0, false);
         self.clamp_settings_scroll();
         self.clamp_system_status_dashboard_scroll();
-        self.sync_setup_timezone_window();
+        self.sync_setup_list_window();
         if self
             .app
             .editor_state()

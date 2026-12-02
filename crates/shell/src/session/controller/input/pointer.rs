@@ -95,6 +95,11 @@ impl ShellSession {
                 })
                 .cloned();
         }
+        if self.active_screen() == ShellScreen::FirstRunSetup
+            && self.interactive_overlays().is_empty()
+        {
+            return self.setup_button_at(point);
+        }
         if let Some(id) = self.notification_active_modal_id() {
             let prefix = format!("notification.{id}.");
             return self

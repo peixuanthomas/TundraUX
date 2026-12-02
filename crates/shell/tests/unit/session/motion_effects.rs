@@ -96,7 +96,7 @@ fn motion_dispatch_consumes_weather_wakeup_and_leaves_entering_surfaces_interact
         let mut buffer = Buffer::filled(full, Cell::new("N"));
         motion.test_frame(Duration::ZERO, &mut buffer, &state);
         state.enter_screen(ShellScreen::ExitConfirm);
-        state.refresh_hit_map();
+        state.show_exit_confirmation_modal(&platform::mock::UnsupportedPlatform);
         motion.update(&state, full, full, None, theme, false);
         buffer = Buffer::filled(full, Cell::new("A"));
         motion.test_frame(Duration::ZERO, &mut buffer, &state);
@@ -136,21 +136,27 @@ fn motion_dispatch_consumes_weather_wakeup_and_leaves_entering_surfaces_interact
     assert_ne!(active.active_screen(), ShellScreen::ExitConfirm);
 
     let (mut clicked, mut clicked_motion) = login_exit_fixture(now);
-    let back = clicked
-        .hit_map
-        .regions()
+    let dialog = clicked.to_notification_view_model().unwrap();
+    let ui::NotificationLayout::Dialog(layout) =
+        ui::notification_layout(clicked.shell_modal_area(), &dialog)
+    else {
+        panic!("exit confirmation must fit the terminal");
+    };
+    let cancel = layout
+        .actions
         .iter()
-        .find(|region| region.component == ShellComponent::BackButton)
+        .find(|action| dialog.actions[action.index].cancel)
         .unwrap()
         .area;
-    let (_, motion_blocked) = dispatch_motion_aware_input(
-        &mut clicked,
-        &mut clicked_motion,
-        InputEvent::mouse_down(PointerButton::Left, (back.x, back.y)),
-        &platform,
-        now,
-    );
-    assert!(!motion_blocked);
+    let point = (cancel.x, cancel.y);
+    for input in [
+        InputEvent::mouse_down(PointerButton::Left, point),
+        InputEvent::mouse_up(PointerButton::Left, point),
+    ] {
+        let (_, motion_blocked) =
+            dispatch_motion_aware_input(&mut clicked, &mut clicked_motion, input, &platform, now);
+        assert!(!motion_blocked);
+    }
     assert_eq!(clicked.screen_saver.last_activity, now);
     assert!(clicked_motion.deferred_close.is_none());
     assert_eq!(clicked.active_screen(), ShellScreen::FirstRunSetup);

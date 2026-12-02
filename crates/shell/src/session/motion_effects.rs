@@ -177,6 +177,8 @@ impl ShellMotionEffects {
         }
 
         let screen = state.content_screen();
+        let setup_to_home =
+            self.screen == Some(ShellScreen::FirstRunSetup) && screen == ShellScreen::Home;
         let previous_origin = self.page_origin;
         let returning = state.screen_stack().len() < self.page_depth;
         let page_changed = self.screen.is_some_and(|previous| previous != screen)
@@ -212,7 +214,7 @@ impl ShellMotionEffects {
             self.outgoing_block_remaining = Duration::ZERO;
             self.active_visual_outgoing = None;
         }
-        if !exit_confirmation && !has_overlay && page_changed {
+        if !exit_confirmation && !has_overlay && page_changed && !setup_to_home {
             let area = page_area;
             if !area.is_empty() {
                 let fx = page_effect(

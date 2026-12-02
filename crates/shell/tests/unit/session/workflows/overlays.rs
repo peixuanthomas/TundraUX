@@ -52,9 +52,22 @@ fn exit_confirmation_keeps_setup_as_the_content_screen() {
 
     state.apply_input(InputEvent::from_key_label("Esc"));
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-    let point = hit_region_center(&state, ShellComponent::TopBar);
-    state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-    let action = state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+    assert!(
+        state
+            .hit_map()
+            .regions()
+            .iter()
+            .all(|region| region.component != ShellComponent::TopBar)
+    );
+    let action = state.apply_routed_event(
+        RoutedEvent {
+            input: InputEvent::Tick,
+            target: RoutedTarget::Global,
+            command: ShellCommand::RequestExit,
+        },
+        &platform::mock::UnsupportedPlatform,
+        Instant::now(),
+    );
 
     assert_eq!(action, ShellAction::Redraw);
     assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
@@ -328,7 +341,7 @@ fn overlay_resolver_categories_share_immediate_input_focus_and_hit_regions() {
 }
 
 #[test]
-fn setup_clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
+fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
     let entering = ui::MotionTransitions {
         overlay: Some(ui::MotionTransition {
             kind: ui::MotionTransitionKind::Dialog,
@@ -350,18 +363,6 @@ fn setup_clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
         panic!("expected full layout");
     };
 
-    state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    state.pages.setup.setup_custom_color_target = Some(ui::SetupCustomColorTarget::Theme);
-    let setup_area = ui::setup_custom_color_dialog_area(main);
-    for motion in [ui::MotionTransitions::default(), entering] {
-        state.refresh_hit_map_with_motion(motion);
-        assert_eq!(
-            overlay_areas_for(&state, ShellComponent::SetupCustomColorDialog),
-            vec![setup_area]
-        );
-    }
-
-    state.pages.setup.setup_custom_color_target = None;
     state.set_navigation_path(vec![ShellScreen::Clock]);
     state.pages.clock.clock_create_state = Some(ClockCreateState::default());
     let clock_model = state.to_clock_view_model();

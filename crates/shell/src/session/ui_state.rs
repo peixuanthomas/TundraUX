@@ -663,6 +663,7 @@ pub struct UiSessionState {
     pub(super) terminal_flags: ShellTerminalFlags,
     pub(super) default_icon_display_mode: storage::IconDisplayMode,
     pub(super) terminal_capabilities: ui::RenderCapabilities,
+    pub(super) setup_icon_support: Option<ui::SetupIconSupport>,
     pub(super) terminal_image_cell_size: [u16; 2],
     pub(super) editor_media_colors: ([u8; 3], [u8; 3]),
     pub(super) terminal_text_sizing_support: bool,

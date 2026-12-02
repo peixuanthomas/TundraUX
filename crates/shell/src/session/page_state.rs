@@ -73,35 +73,35 @@ impl Default for ClockPageState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SetupPageState {
     pub(super) setup_step: ui::SetupStep,
+    pub(super) setup_last_completed_step: Option<ui::SetupStep>,
     pub(super) setup_selected_language_index: usize,
     pub(super) setup_selected_timezone_index: usize,
     pub(super) setup_focused_field: ui::SetupField,
     pub(super) setup_timezone_window_start: usize,
     pub(super) setup_border_shape: storage::BorderShape,
     pub(super) setup_color_scheme: usize,
-    pub(super) setup_theme_color: storage::BorderColor,
-    pub(super) setup_accent_color: storage::AccentColor,
-    pub(super) setup_custom_color_target: Option<ui::SetupCustomColorTarget>,
-    pub(super) setup_custom_color_input: String,
-    pub(super) setup_custom_color_editing: ui::components::TextEditState,
-    pub(super) setup_custom_color_error: Option<i18n::LocalizedText>,
+    pub(super) setup_theme_window_start: usize,
+    pub(super) setup_color_mode: storage::ColorMode,
+    pub(super) setup_icon_display_mode: storage::IconDisplayMode,
+    pub(super) setup_motion_preference: storage::MotionPreference,
+    pub(super) setup_saving: bool,
 }
 impl Default for SetupPageState {
     fn default() -> Self {
         Self {
-            setup_step: ui::SetupStep::Language,
+            setup_step: ui::SetupStep::LanguageTime,
+            setup_last_completed_step: None,
             setup_selected_language_index: 0,
             setup_selected_timezone_index: 0,
-            setup_focused_field: ui::SetupField::LanguageList,
+            setup_focused_field: ui::SetupField::Language,
             setup_timezone_window_start: 0,
             setup_border_shape: storage::AppearanceConfig::default().border_shape,
             setup_color_scheme: 0,
-            setup_theme_color: storage::AppearanceConfig::default().border_color,
-            setup_accent_color: storage::AppearanceConfig::default().accent_color,
-            setup_custom_color_target: None,
-            setup_custom_color_input: String::new(),
-            setup_custom_color_editing: Default::default(),
-            setup_custom_color_error: None,
+            setup_theme_window_start: 0,
+            setup_color_mode: storage::ColorMode::default(),
+            setup_icon_display_mode: storage::IconDisplayMode::default(),
+            setup_motion_preference: storage::MotionPreference::default(),
+            setup_saving: false,
         }
     }
 }

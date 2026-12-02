@@ -109,12 +109,27 @@ pub struct ShellFrameLayout {
 impl ShellFrameLayout {
     pub fn new(bounds: Rect, time_label: Option<&str>, context: &crate::RenderContext) -> Self {
         let mut shell = compute_shell_layout(bounds);
-        let main = match &mut shell {
-            ShellLayout::Full { main, .. } => {
-                *main = context.page_area(*main);
-                *main
-            }
-            ShellLayout::Compact(main) => *main,
+        if let ShellLayout::Full { main, .. } = &mut shell {
+            *main = context.page_area(*main);
+        }
+        Self::from_layout(bounds, shell, time_label).with_back_button(false, None)
+    }
+
+    pub fn fullscreen(bounds: Rect) -> Self {
+        Self::from_layout(
+            bounds,
+            ShellLayout::Full {
+                top: Rect::new(bounds.x, bounds.y, bounds.width, 0),
+                main: bounds,
+                bottom: Rect::new(bounds.x, bounds.bottom(), bounds.width, 0),
+            },
+            None,
+        )
+    }
+
+    fn from_layout(bounds: Rect, shell: ShellLayout, time_label: Option<&str>) -> Self {
+        let main = match shell {
+            ShellLayout::Full { main, .. } | ShellLayout::Compact(main) => main,
         };
         Self {
             bounds,
@@ -137,11 +152,14 @@ impl ShellFrameLayout {
                 }),
             keyboard_width: 0,
         }
-        .with_back_button(false, None)
     }
 
     pub fn is_compact(self) -> bool {
         matches!(self.shell, ShellLayout::Compact(_))
+    }
+
+    pub fn has_chrome(self) -> bool {
+        !matches!(self.shell, ShellLayout::Full { top, .. } if top.is_empty())
     }
 
     /// The keyboard takes over the bottom row and clips the page above it.
@@ -177,12 +195,25 @@ impl ShellFrameLayout {
         self
     }
 
-    /// The keyboard entry follows the status message in the header.
+    /// The keyboard entry follows the status message or gets its own row.
     pub fn with_keyboard_launcher(mut self, available: bool) -> Self {
         if !available || self.keyboard_launcher.is_some() {
             return self;
         }
-        if self.is_compact() {
+        if let ShellLayout::Full { top, bottom, .. } = self.shell
+            && top.is_empty()
+            && !self.main.is_empty()
+        {
+            let row = Rect::new(self.main.x, self.main.y, self.main.width, 1);
+            self.keyboard_launcher = Some(crate::screen_keyboard_launcher_area(row));
+            self.main.y += 1;
+            self.main.height -= 1;
+            self.shell = ShellLayout::Full {
+                top,
+                main: self.main,
+                bottom,
+            };
+        } else if self.is_compact() {
             if !self.main.is_empty() {
                 self.keyboard_launcher = Some(crate::screen_keyboard_launcher_area(self.main));
                 self.main.height = self.main.height.saturating_sub(1);
@@ -196,6 +227,7 @@ impl ShellFrameLayout {
     }
 
     pub fn with_back_button(mut self, visible: bool, action: Option<BackAction>) -> Self {
+        let visible = visible && self.has_chrome();
         self.back_action = action.filter(|_| visible);
         self.back_button = (visible && !self.bounds.is_empty())
             .then(|| {
@@ -251,6 +283,9 @@ impl ShellFrameLayout {
     }
 
     fn layout_header(&mut self) {
+        if !self.has_chrome() {
+            return;
+        }
         let right = self.back_button.map_or(self.bounds.right(), |back| back.x);
         let mut area = Rect::new(
             self.bounds.x,

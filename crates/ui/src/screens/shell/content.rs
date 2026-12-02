@@ -123,7 +123,6 @@ impl ScreenContent<'_> {
     ) {
         let main = layout.main;
         match self {
-            Self::Setup(model) => render_setup_overlay(frame, main, model, context),
             Self::Management(model) => render_management_overlay(frame, main, model, context),
             Self::Explorer(model) => {
                 render_explorer_overlay(frame, main, model, context, &context.compatibility_theme())

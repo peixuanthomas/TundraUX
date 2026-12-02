@@ -21,8 +21,14 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn shell_layout_for(&self, bounds: Rect) -> ui::ShellLayout {
+        self.shell_frame_layout_for(bounds).shell
+    }
+
+    pub(in crate::session) fn shell_frame_layout_for(&self, bounds: Rect) -> ui::ShellFrameLayout {
         self.frame_layout
-            .filter(|layout| layout.bounds == bounds)
+            .filter(|layout| {
+                layout.bounds == bounds && layout.has_chrome() == self.shell_chrome_visible()
+            })
             .unwrap_or_else(|| {
                 self.input_keyboard_content_layout(self.shell_frame_layout(
                     bounds,
@@ -30,7 +36,6 @@ impl ShellSession {
                     &ui::RenderContext::default(),
                 ))
             })
-            .shell
     }
 
     pub(in crate::session) fn refresh_hit_map_with_frame_layout(
@@ -105,7 +110,6 @@ impl ShellSession {
             active_screen == ShellScreen::ExitConfirm,
             self.pages.common.active_popup,
             setup_model.as_ref(),
-            self.pages.setup.setup_custom_color_target.is_some(),
             self.hit_map_generation,
             self.time_sync_dialog_visible,
             self.notification_active_modal_component()
@@ -155,21 +159,7 @@ impl ShellSession {
             return vec![ShellComponent::SystemStatus];
         }
         if self.active_screen() == ShellScreen::FirstRunSetup {
-            return match self.pages.setup.setup_step {
-                ui::SetupStep::Language => vec![ShellComponent::SetupLanguage],
-                ui::SetupStep::Timezone => vec![ShellComponent::SetupTimezone],
-                ui::SetupStep::Appearance
-                    if self.overlay_interaction_ready
-                        && self.pages.setup.setup_custom_color_target.is_some() =>
-                {
-                    vec![ShellComponent::SetupCustomColorDialog]
-                }
-                ui::SetupStep::Appearance => vec![
-                    ShellComponent::SetupAppearanceShape,
-                    ShellComponent::SetupAppearanceColorScheme,
-                    ShellComponent::SetupAppearanceSubmit,
-                ],
-            };
+            return self.setup_focus_order();
         }
         if self.active_screen() == ShellScreen::Explorer {
             return vec![ShellComponent::Explorer];

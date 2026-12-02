@@ -36,28 +36,16 @@ pub enum ShellCommand {
     CopyLatestCrashSummary,
     FocusNext,
     FocusPrevious,
-    SetupPreviousLanguage,
-    SetupNextLanguage,
-    SetupContinue,
     SetupPreviousStep,
     SetupPrimaryAction,
     SetupUseDefaults,
-    SetupPreviousTimezone,
-    SetupNextTimezone,
-    SetupPageTimezoneUp,
-    SetupPageTimezoneDown,
-    SetupFirstTimezone,
-    SetupLastTimezone,
-    SetupFocusNext,
-    SetupFocusPrevious,
-    SetupPreviousAppearanceChoice,
-    SetupNextAppearanceChoice,
-    AppendSetupCustomColorChar(char),
-    SetupCustomColorBackspace,
-    EditSetupCustomColor(KeyInput),
-    ApplySetupCustomColor,
-    CancelSetupCustomColor,
-    SubmitSetupAppearance,
+    SetupLanguageDelta(isize),
+    SetupTimezoneDelta(isize),
+    SetupThemeDelta(isize),
+    SetupListPage(isize),
+    SetupFocus(isize),
+    SetupChoice(isize),
+    SetupActivateFocused,
     ActivateSetup {
         target: ShellComponent,
         coordinates: CellPosition,
@@ -421,7 +409,6 @@ impl ShellCommand {
         matches!(
             self,
             Self::CancelExit
-                | Self::CancelSetupCustomColor
                 | Self::LauncherCancelConfirmation
                 | Self::EditorCancelClose
                 | Self::EditorCancelOpen

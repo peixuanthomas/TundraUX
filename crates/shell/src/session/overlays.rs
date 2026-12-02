@@ -394,11 +394,7 @@ impl ShellSession {
                 immediate: false,
             });
         }
-        let page_dialog = if self.content_screen() == ShellScreen::FirstRunSetup
-            && self.pages.setup.setup_custom_color_target.is_some()
-        {
-            Some(("setup-custom-color", ShellComponent::SetupCustomColorDialog))
-        } else if self.content_screen() == ShellScreen::Clock
+        let page_dialog = if self.content_screen() == ShellScreen::Clock
             && self.pages.clock.clock_create_state.is_some()
         {
             Some(("clock-create", ShellComponent::ClockCreateInput))

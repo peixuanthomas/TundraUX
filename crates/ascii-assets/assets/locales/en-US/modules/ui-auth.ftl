@@ -1,55 +1,56 @@
-# UI auth messages.
+# First-run wizard and shared color names.
 
+ui-auth-first-run-setup = First-run setup
+ui-auth-language-time = Language & time
+ui-auth-theme-frame = Theme & frame
+ui-auth-icons-motion = Icons & motion
+ui-auth-choose-language-time = Choose your language and time
+ui-auth-choose-theme-frame = Choose a theme and border
+ui-auth-choose-icons-motion = Choose icons and motion
+
+ui-auth-display-language = Display language
+ui-auth-display-timezone = Display time zone
+ui-auth-timezone = Time zone
+ui-auth-system-timezone = Follow system time zone
 ui-auth-no-languages-available = No languages available
-ui-auth-no-timezones-available = No timezones available
-ui-auth-theme-color = Theme color
-ui-auth-use-a-custom-theme-color = Use a custom theme color...
-ui-auth-accent-color = Accent color
-ui-auth-use-a-custom-accent-color = Use a custom accent color...
-ui-auth-preview = Preview
-ui-auth-frame-shape = Frame shape
+ui-auth-no-timezones-available = No time zones available
+ui-auth-no-timezone-selected = No time zone selected
+ui-auth-timezone-item = { $name } ({ $id })
+ui-auth-clock-preview = Clock preview
+ui-auth-time-unavailable = Time unavailable
+
+ui-auth-full-color-theme = Full-color theme
+ui-auth-frame-shape = Window border
 ui-auth-rounded = Rounded
 ui-auth-square = Square
-ui-auth-enter-rrggbb-or-a-supported-color-name = Enter a color name or a hex code (#RRGGBB).
-ui-auth-color-code = Color code
-ui-auth-accent-color-must-differ-from-the-theme-color = Accent color must differ from the theme color
-ui-auth-valid-color-press-enter-to-apply = Press Enter to use this color
-ui-auth-enter-a-complete-color-code = Enter a complete color code
-ui-auth-first-run-setup = Initial setup
-ui-auth-no-timezone-selected = No timezone selected
-ui-auth-language = Language
-ui-auth-timezone = Timezone
-ui-auth-appearance = Appearance
+ui-auth-window-preview = Window preview
+ui-auth-window-preview-title = TundraUX
+ui-auth-window-preview-content = Home
+ui-auth-window-preview-active = Open
 
+ui-auth-app-icons = App icons
+ui-auth-app-preview = App icon preview
+ui-auth-images-unsupported = This terminal does not support images.
+ui-auth-images-unresponsive = No response to the terminal image test.
+ui-auth-classic-image-preview = Classic colors display ASCII icons.
+ui-auth-page-transitions = Page transitions
+ui-auth-full-motion = Full motion
+ui-auth-reduced-motion = Reduced motion
+ui-auth-motion-preview = Transition preview
+ui-auth-motion-transition = Pages fade between colors.
+ui-auth-motion-immediate = Pages switch immediately.
+
+ui-auth-use-defaults = F9 Use default look & open Home
+ui-auth-touch-back = Alt+← Back
+ui-auth-next = F10 Next
+ui-auth-open-home = F10 Open Home
+ui-auth-saving = Saving settings…
 ui-auth-error = Error: { $error }
 
-ui-auth-step = Step: { $step }
-
-ui-auth-appearance-preview = Theme: { $theme }    Accent: { $accent }
-
 ui-auth-color-white = White
-
 ui-auth-color-cyan = Cyan
-
 ui-auth-color-blue = Blue
-
 ui-auth-color-green = Green
-
 ui-auth-color-yellow = Yellow
-
 ui-auth-color-magenta = Magenta
-
 ui-auth-color-red = Red
-
-ui-auth-custom-theme-color = Custom theme color
-
-ui-auth-custom-accent-color = Custom accent color
-
-ui-auth-timezone-item = { $name } ({ $id })
-
-ui-auth-timezone-description = { $name } - { $description }
-ui-auth-touch-back = Alt+← Back
-ui-auth-touch-apply = Enter Apply
-ui-auth-touch-cancel = Esc Cancel
-
-ui-auth-use-defaults = F9 Start with the default appearance

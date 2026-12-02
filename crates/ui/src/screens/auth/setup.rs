@@ -1,49 +1,35 @@
 use ratatui::Frame;
-use ratatui::layout::{Constraint, HorizontalAlignment, Layout, Rect};
-use ratatui::text::Line;
+use ratatui::layout::{HorizontalAlignment, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use super::{SetupCustomColorTarget, SetupField, SetupStep, SetupViewModel};
-use crate::components::{Button, ButtonEmphasis, DialogLayout, List, ListItem, Scrollbar, Surface};
-use crate::screens::shell::centered_rect;
-use crate::timezone_map::{TimezoneMapWidget, boundary_id_for_timezone};
-use crate::{RenderContext, TundraTheme};
+use super::layout::{content_rows, next_label};
+use super::{
+    SetupColorMode, SetupField, SetupIconSupport, SetupLayout, SetupStep, SetupViewModel,
+    setup_layout,
+};
+use crate::components::{Button, ButtonEmphasis, Scrollbar, Surface};
+use crate::{ColorCapability, RenderContext, TundraTheme};
 
-const SETUP_WIDE_MAP_MIN_WIDTH: u16 = 90;
-const SETUP_WIDE_MAP_MIN_HEIGHT: u16 = 14;
-const SETUP_CONTROLS_WIDTH: u16 = 48;
-const SETUP_TIMEZONE_HEADER_HEIGHT: u16 = 2;
-const SETUP_TIMEZONE_TOP_GAP_HEIGHT: u16 = 1;
-const SETUP_TIMEZONE_BOTTOM_GAP_HEIGHT: u16 = 1;
-const SETUP_TIMEZONE_FOOTER_HEIGHT: u16 = 3;
-const SETUP_LANGUAGE_LIST_LINE: u16 = 1;
-const SETUP_APPEARANCE_SHAPE_LINE: u16 = 1;
-const SETUP_APPEARANCE_SHAPE_HEIGHT: u16 = 3;
-const SETUP_APPEARANCE_THEME_LINE: u16 = 4;
-const SETUP_APPEARANCE_PREVIEW_LINE: u16 = 6;
-const SETUP_APPEARANCE_PREVIEW_HEIGHT: u16 = 3;
-const SETUP_APPEARANCE_SUBMIT_LINE: u16 = 10;
-const SETUP_APPEARANCE_ERROR_LINE: u16 = 12;
-const SETUP_APPEARANCE_BUTTON_GAP: u16 = 1;
+const SAMPLE_APP_IDS: [&str; 2] = ["builtin.explorer", "builtin.settings"];
 
 pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> RenderContext {
-    let theme = context.compatibility_theme();
-    let appearance_theme = if model.step == SetupStep::Appearance {
-        model
-            .preview_theme
-            .clone()
-            .unwrap_or_else(|| {
-                TundraTheme::from_color_scheme(&ascii_assets::color_schemes()[model.color_scheme])
-            })
-            .with_border_shape(model.border_shape)
+    let mut capabilities = context.capabilities;
+    capabilities.color = if model.color_mode == SetupColorMode::Full && model.full_color_available {
+        ColorCapability::TrueColor
     } else {
-        theme
+        ColorCapability::Ansi
     };
-    let theme = &appearance_theme;
-    RenderContext {
-        theme: theme.tokens().for_capability(context.capabilities.color),
-        ..context.clone()
-    }
+    let theme = model
+        .preview_theme
+        .clone()
+        .unwrap_or_else(|| TundraTheme::from_color_scheme(model.scheme()))
+        .with_border_shape(model.border_shape);
+    let mut preview = RenderContext::from_theme(&theme, context.motion, capabilities);
+    preview.buttons = context.buttons.clone();
+    preview.transitions = context.transitions;
+    preview
 }
 
 pub fn render_setup_content(
@@ -52,766 +38,620 @@ pub fn render_setup_content(
     model: &SetupViewModel,
     context: &RenderContext,
 ) {
-    super::common::render_auth_viewport(
-        frame,
-        setup_viewport(area, model),
-        context,
-        |frame, area, context| render_setup_unscrolled(frame, area, model, context),
-    );
-    if model.defaults_available {
-        let button = Button::new("setup.defaults", i18n::tr!("ui-auth-use-defaults"))
-            .with_emphasis(ButtonEmphasis::Primary);
-        button.render_inline_frame(
-            frame,
-            setup_defaults_area(area),
-            &context.compatibility_theme(),
-        );
-    }
-}
-
-pub fn setup_defaults_area(main: Rect) -> Rect {
-    let inner = super::common::auth_workspace(main, 116);
-    let width = (crate::components::terminal_width(&i18n::tr!("ui-auth-use-defaults")) as u16 + 2)
-        .min(inner.width);
-    Rect::new(
-        inner.right().saturating_sub(width),
-        main.bottom().saturating_sub(1),
-        width,
-        u16::from(main.height > 0),
-    )
-}
-
-pub fn setup_viewport(main: Rect, model: &SetupViewModel) -> super::AuthViewport {
-    let mut main = super::common::auth_workspace(main, 116);
-    if model.defaults_available {
-        main.height = main.height.saturating_sub(1);
-    }
-    let minimum = match model.step {
-        SetupStep::Language => u16::try_from(model.languages.len())
-            .unwrap_or(200)
-            .min(200)
-            .saturating_add(9),
-        SetupStep::Timezone => 15,
-        SetupStep::Appearance => 15,
-    };
-    super::auth_viewport(main, minimum, model.scroll_offset)
-}
-
-pub fn setup_navigation_areas(main: Rect) -> [Rect; 2] {
-    let inner = super::common::auth_content_area(main);
-    if inner.width < 40 && inner.height > 1 {
-        return [
-            Rect::new(inner.x, inner.bottom() - 2, inner.width, 1),
-            Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
-        ];
-    }
-    let y = inner.bottom().saturating_sub(1);
-    let width = inner.width / 2;
-    [
-        Rect::new(inner.x, y, width, u16::from(inner.height > 0)),
-        Rect::new(
-            inner.x + width,
-            y,
-            inner.width - width,
-            u16::from(inner.height > 0),
-        ),
-    ]
-}
-
-pub fn setup_timezone_scrollbar(main: Rect, model: &SetupViewModel) -> Option<Rect> {
-    let list = setup_timezone_list_area(main);
-    (model.timezones.len() > usize::from(list.height) && list.width > 1 && list.height > 0)
-        .then(|| Rect::new(list.right() - 1, list.y, 1, list.height))
-}
-
-pub fn setup_custom_color_actions(main: Rect) -> [Rect; 2] {
-    let layout = DialogLayout::new(setup_custom_color_dialog_area(main), 1, None);
-    let widths = [
-        i18n::tr!("ui-auth-touch-cancel"),
-        i18n::tr!("ui-auth-touch-apply"),
-    ]
-    .map(|label| {
-        (crate::components::terminal_width(&label) as u16 + 2).min(layout.footer.width / 2)
-    });
-    let actions = crate::right_aligned_actions(layout.footer, &widths);
-    [actions[1], actions[0]]
-}
-
-pub fn setup_color_viewport(main: Rect, model: &SetupViewModel) -> super::AuthViewport {
-    super::auth_viewport(main, 10, model.scroll_offset)
-}
-
-fn render_setup_unscrolled(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    if model.step == SetupStep::Timezone
-        && area.width >= SETUP_WIDE_MAP_MIN_WIDTH
-        && area.height >= SETUP_WIDE_MAP_MIN_HEIGHT
-    {
-        let [controls, map] = Layout::horizontal([
-            Constraint::Length(SETUP_CONTROLS_WIDTH),
-            Constraint::Min(30),
-        ])
-        .areas(area);
-        render_setup_controls(frame, area, controls, model, context);
-        render_setup_timezone_map(frame, map, model, theme);
-    } else {
-        render_setup_controls(frame, area, area, model, context);
-    }
-    if matches!(model.step, SetupStep::Language | SetupStep::Timezone) {
-        let [back, next] = setup_navigation_areas(if model.step == SetupStep::Timezone {
-            setup_timezone_controls_area(area)
-        } else {
-            area
-        });
-        let theme = &context.compatibility_theme();
-        let mut previous = Button::new("setup.back", i18n::tr!("ui-auth-touch-back"));
-        previous.set_disabled(model.step == SetupStep::Language);
-        previous.render_inline_frame(frame, back, theme);
-        Button::new("setup.continue", i18n::tr!("regression-setup-next"))
-            .with_emphasis(ButtonEmphasis::Primary)
-            .render_inline_frame(frame, next, theme);
-    }
-}
-
-fn render_setup_controls(
-    frame: &mut Frame<'_>,
-    main: Rect,
-    controls: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    match model.step {
-        SetupStep::Language => render_setup_language_page(frame, controls, model, context),
-        SetupStep::Timezone => render_setup_timezone_page(frame, main, controls, model, context),
-        SetupStep::Appearance => render_setup_appearance_page(frame, controls, model, context),
-    }
-}
-
-fn render_setup_timezone_map(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    theme: &TundraTheme,
-) {
-    let selected_timezone = model.selected_timezone();
-    let selected_timezone_id = selected_timezone.map(|timezone| timezone.id.as_str());
-    let selected_boundary_id = selected_timezone_id.map(boundary_id_for_timezone);
-    let mut widget = TimezoneMapWidget::themed(&[], theme)
-        .selected_timezone_id(selected_timezone_id)
-        .selected_boundary_id(selected_boundary_id);
-
-    if let Some(timezone) = selected_timezone {
-        widget = widget.city(timezone.longitude, timezone.latitude);
-    }
-
-    frame.render_widget(widget, area);
-}
-
-fn render_setup_language_page(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    render_setup_surface(frame, area, context, model.border_shape);
-
-    let content = super::common::auth_content_area(area);
-    frame.render_widget(
-        Paragraph::new(setup_step_heading(model.step, theme)),
-        setup_line_area(area, 0, SETUP_LANGUAGE_LIST_LINE),
-    );
-
-    let list_area = setup_language_list_area(area, model.languages.len());
-    let items = if model.languages.is_empty() {
-        vec![
-            ListItem::new(
-                "setup.language.empty",
-                i18n::tr!("ui-auth-no-languages-available"),
-            )
-            .disabled(true),
-        ]
-    } else {
-        model
-            .languages
-            .iter()
-            .enumerate()
-            .map(|(index, language)| {
-                ListItem::new(
-                    format!("setup.language.{index}"),
-                    format!("{} ({})", language.label, language.code),
-                )
-            })
-            .collect()
-    };
-    let selected = (!model.languages.is_empty())
-        .then_some(model.selected_language_index)
-        .filter(|index| *index < model.languages.len());
-    let mut list = List::new("setup.languages", items);
-    list.set_focused(true);
-    list.set_selected(selected);
-    list.render_borderless_frame(frame, list_area, theme);
-
-    let footer_y = list_area.bottom().saturating_add(1);
-    let [back, _] = setup_navigation_areas(area);
-    let footer = Rect::new(
-        content.x,
-        footer_y,
-        content.width,
-        back.y.saturating_sub(footer_y),
-    );
-    render_setup_error(frame, footer, model, theme);
-}
-
-fn render_setup_timezone_page(
-    frame: &mut Frame<'_>,
-    main: Rect,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    render_setup_surface(frame, area, context, model.border_shape);
-
-    let content = super::common::auth_content_area(area);
-    let list_area = setup_timezone_list_area(main);
-    let visible_rows = setup_timezone_visible_rows(main);
-    let (start, _) = setup_timezone_window_bounds(model, visible_rows);
-
-    let header = Rect::new(
-        content.x,
-        content.y,
-        content.width,
-        SETUP_TIMEZONE_HEADER_HEIGHT.min(content.height),
-    );
-    let footer_y = content.bottom() - SETUP_TIMEZONE_FOOTER_HEIGHT.min(content.height);
-    let [back, _] = setup_navigation_areas(area);
-    let footer = Rect::new(
-        content.x,
-        footer_y,
-        content.width,
-        back.y.saturating_sub(footer_y),
-    );
-
-    frame.render_widget(
-        Paragraph::new(vec![
-            setup_step_heading(model.step, theme),
-            Line::styled(
-                selected_timezone_description_summary(model),
-                theme.muted_style(),
-            ),
-        ]),
-        header,
-    );
-    let items = if model.timezones.is_empty() {
-        vec![
-            ListItem::new(
-                "setup.timezone.empty",
-                i18n::tr!("ui-auth-no-timezones-available"),
-            )
-            .disabled(true),
-        ]
-    } else {
-        model
-            .timezones
-            .iter()
-            .enumerate()
-            .map(|(index, timezone)| {
-                ListItem::new(
-                    format!("setup.timezone.{index}"),
-                    i18n::tr!(
-                        "ui-auth-timezone-item",
-                        name = timezone.localized_label().render_current(),
-                        id = timezone.id.as_str()
-                    ),
-                )
-            })
-            .collect()
-    };
-    let mut list = List::new("setup.timezones", items).with_viewport_start(start);
-    list.set_focused(true);
-    list.set_selected(Some(model.selected_timezone_index));
-    list.render_borderless_frame(frame, list_area, theme);
-    if model.timezones.len() > visible_rows && list_area.width > 0 && list_area.height > 0 {
-        let context = RenderContext::from_theme(theme, Default::default(), Default::default());
-        Scrollbar::new(model.timezones.len(), visible_rows, start)
-            .render_frame(frame, list_area, &context);
-    }
-    render_setup_error(frame, footer, model, theme);
-}
-
-fn render_setup_appearance_page(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    render_setup_surface(frame, area, context, model.border_shape);
-
-    frame.render_widget(
-        Paragraph::new(setup_step_heading(model.step, theme)),
-        setup_line_area(area, 0, SETUP_APPEARANCE_SHAPE_LINE),
-    );
-
-    render_setup_shape_buttons(frame, area, model, context);
-    let scheme = &ascii_assets::color_schemes()[model.color_scheme];
-    let field = SetupField::AppearanceColorScheme;
-    render_setup_inline_button(
-        frame,
-        setup_appearance_field_area(area, field),
-        "setup.appearance.color-scheme",
-        i18n::tr!(
-            "settings-scheme-choice",
-            name = i18n::tr!(format!("color-scheme-{}", scheme.id))
-        ),
-        model.focused_field == field,
-        false,
-        theme,
-    );
-
-    let preview = setup_appearance_preview_area(area);
-    if preview.width > 0 && preview.height > 0 {
-        let surface = Surface::new()
-            .titled(i18n::tr!("ui-auth-preview"))
-            .bordered(true)
-            .border_shape(model.border_shape);
-        let inner = surface.inner(preview);
-        surface.render_frame(frame, preview, context);
-        frame.render_widget(
-            Paragraph::new(i18n::tr!(
-                "ui-auth-appearance-preview",
-                theme = context
-                    .capabilities
-                    .terminal_colors
-                    .color_code(theme.border_color, true),
-                accent = context
-                    .capabilities
-                    .terminal_colors
-                    .color_code(theme.accent_color, true)
-            )),
-            inner,
-        );
-    }
-
-    let submit_focused = model.focused_field == SetupField::AppearanceSubmit;
-    render_setup_inline_button(
-        frame,
-        setup_appearance_field_area(area, SetupField::AppearanceSubmit),
-        "setup.appearance.finish",
-        i18n::tr!("regression-setup-finish"),
-        submit_focused,
-        false,
-        theme,
-    );
-
-    render_setup_error(frame, setup_appearance_error_area(area), model, theme);
-}
-
-fn render_setup_shape_buttons(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &context.compatibility_theme();
-    let field = SetupField::AppearanceShape;
-    let outer = setup_appearance_field_area(area, field);
-    if outer.width == 0 || outer.height == 0 {
-        return;
-    }
-
-    let focused = model.focused_field == field;
-    render_focused_surface(
-        frame,
-        outer,
-        &i18n::tr!("ui-auth-frame-shape"),
-        focused,
-        model.border_shape,
-        context,
-    );
-
-    for (shape, button_area) in setup_appearance_shape_option_areas(area) {
-        let selected = model.border_shape == shape;
-        let label = match shape {
-            crate::BorderShape::Rounded => i18n::tr!("ui-auth-rounded"),
-            crate::BorderShape::Square => i18n::tr!("ui-auth-square"),
-        };
-        let mut button = Button::new(
-            match shape {
-                crate::BorderShape::Rounded => "setup.appearance.shape.rounded",
-                crate::BorderShape::Square => "setup.appearance.shape.square",
-            },
-            label,
-        )
-        .with_current(selected);
-        button.set_focused(focused && selected);
-        button.render_borderless_frame(frame, button_area, theme);
-    }
-    crate::components::fill_button_gaps(
-        frame.buffer_mut(),
-        setup_appearance_shape_option_areas(area).map(|(_, rect)| rect),
-    );
-}
-
-fn render_setup_custom_color_dialog(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    model: &SetupViewModel,
-    context: &RenderContext,
-) {
-    let theme = &DialogLayout::body_theme(context);
-    let dialog = setup_custom_color_dialog_area(area);
-    if dialog.width == 0 || dialog.height == 0 {
-        return;
-    }
-    let target_label = match model.custom_color_target {
-        Some(SetupCustomColorTarget::Theme) => i18n::tr!("ui-auth-custom-theme-color"),
-        Some(SetupCustomColorTarget::Accent) => i18n::tr!("ui-auth-custom-accent-color"),
-        None => return,
-    };
-
-    let chrome = DialogLayout::new(dialog, 1, None);
-    chrome.render_frame(frame, &target_label, context);
-    let inner = chrome.body;
-    let instruction = Rect::new(inner.x, inner.y, inner.width, 1.min(inner.height));
-    frame.render_widget(
-        Paragraph::new(i18n::tr!("ui-auth-enter-rrggbb-or-a-supported-color-name"))
-            .alignment(HorizontalAlignment::Left)
-            .style(theme.muted_style()),
-        instruction,
-    );
-
-    let input_area = setup_custom_color_input_area(area);
-    if input_area.width > 0 && input_area.height > 0 {
-        let mut input = model
-            .custom_color_editing
-            .input(
-                "setup.appearance.custom-color-input",
-                &model.custom_color_input,
-            )
-            .with_capture_name(i18n::tr!("ui-auth-color-code"))
-            .with_placeholder("#38BDF8")
-            .with_cursor_symbol("_");
-        input.set_focused(true);
-        input.render_borderless_frame(frame, input_area, &DialogLayout::footer_theme(context));
-    }
-
-    let feedback = if let Some(error) = &model.custom_color_error {
-        Line::styled(error.clone(), theme.error_style())
-    } else if model.custom_color_conflicts_with_theme {
-        Line::styled(
-            i18n::tr!("ui-auth-accent-color-must-differ-from-the-theme-color"),
-            theme.error_style(),
-        )
-    } else if model.custom_color_valid {
-        Line::styled(
-            i18n::tr!("ui-auth-valid-color-press-enter-to-apply"),
-            theme.title_style(),
-        )
-    } else {
-        Line::styled(
-            i18n::tr!("ui-auth-enter-a-complete-color-code"),
-            theme.muted_style(),
-        )
-    };
-    let feedback_area = Rect::new(
-        inner.x,
-        inner.y.saturating_add(3),
-        inner.width,
-        1.min(inner.height.saturating_sub(3)),
-    );
-    frame.render_widget(
-        Paragraph::new(feedback).alignment(HorizontalAlignment::Left),
-        feedback_area,
-    );
-
-    let [apply, cancel] = setup_custom_color_actions(area);
-    let footer = &DialogLayout::footer_theme(context);
-    let mut apply_button = Button::new("setup.color.apply", i18n::tr!("ui-auth-touch-apply"))
-        .with_emphasis(ButtonEmphasis::Primary);
-    apply_button.set_disabled(!model.custom_color_valid || model.custom_color_conflicts_with_theme);
-    apply_button.render_inline_frame(frame, apply, footer);
-    Button::new("setup.color.cancel", i18n::tr!("ui-auth-touch-cancel"))
-        .render_inline_frame(frame, cancel, footer);
-}
-
-fn render_setup_surface(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    context: &RenderContext,
-    border_shape: crate::BorderShape,
-) {
+    let layout = setup_layout(area, model);
+    let context = setup_render_context(model, context);
+    let theme = context.compatibility_theme();
     Surface::new()
         .background(context.theme.canvas)
-        .titled(i18n::tr!("ui-auth-first-run-setup"))
-        .bordered(false)
-        .border_shape(border_shape)
-        .render_frame(frame, area, context);
-}
+        .render_frame(frame, area, &context);
+    render_progress(frame, &layout, model, &context);
+    let heading = match model.step {
+        SetupStep::LanguageTime => i18n::tr!("ui-auth-choose-language-time"),
+        SetupStep::ThemeFrame => i18n::tr!("ui-auth-choose-theme-frame"),
+        SetupStep::IconsMotion => i18n::tr!("ui-auth-choose-icons-motion"),
+    };
+    render_text(
+        frame,
+        layout.project(layout.heading),
+        heading,
+        theme.title_style(),
+    );
+    let preview = padded(layout.preview, 2);
+    Surface::new()
+        .background(context.theme.surface)
+        .render_frame(frame, layout.project(layout.preview), &context);
+    match model.step {
+        SetupStep::LanguageTime => {
+            render_language_time(frame, &layout, model, &theme, &context);
+            render_clock_preview(frame, &layout, preview, model, &context);
+        }
+        SetupStep::ThemeFrame => {
+            render_theme_frame(frame, &layout, model, &theme, &context);
+            render_window_preview(frame, &layout, preview, model, &context);
+        }
+        SetupStep::IconsMotion => {
+            render_icons_motion(frame, &layout, model, &theme);
+            render_interaction_preview(frame, &layout, preview, model, &context);
+        }
+    }
+    if let Some(track) = layout.viewport.scrollbar {
+        Scrollbar::new(
+            usize::from(layout.viewport.content.height),
+            usize::from(layout.viewport.area.height),
+            usize::from(layout.viewport.offset),
+        )
+        .render_frame(frame, track, &context);
+    }
 
-fn focused_context(context: &RenderContext, focused: bool) -> RenderContext {
-    RenderContext {
-        theme: if focused {
-            crate::ThemeTokens {
-                border: context.theme.focus,
-                ..context.theme
-            }
-        } else {
-            context.theme
-        },
-        ..context.clone()
+    if let Some(error) = &model.error {
+        render_text(
+            frame,
+            layout.error,
+            i18n::tr!("ui-auth-error", error = error),
+            theme.error_style(),
+        );
+    } else if model.saving {
+        render_text(
+            frame,
+            layout.error,
+            i18n::tr!("ui-auth-saving"),
+            theme.muted_style(),
+        );
+    } else if let Some(note) = &model.launch_note {
+        render_text(frame, layout.error, note.clone(), theme.body_style());
+    }
+    for (field, label) in [
+        (SetupField::Defaults, i18n::tr!("ui-auth-use-defaults")),
+        (SetupField::Back, i18n::tr!("ui-auth-touch-back")),
+        (SetupField::Next, next_label(model.step)),
+    ] {
+        render_option(frame, &theme, model, field, 0, layout.field(field), label);
     }
 }
 
-fn render_focused_surface(
+fn render_progress(
     frame: &mut Frame<'_>,
-    area: Rect,
-    title: &str,
-    focused: bool,
-    border_shape: crate::BorderShape,
+    layout: &SetupLayout,
+    model: &SetupViewModel,
     context: &RenderContext,
 ) {
+    let rail = layout.rail;
     Surface::new()
-        .titled(title)
-        .bordered(false)
-        .border_shape(border_shape)
-        .render_frame(frame, area, &focused_context(context, focused));
+        .background(context.theme.raised)
+        .render_frame(frame, layout.project(rail), context);
+    let inner = padded(rail, 1);
+    let header = context
+        .theme
+        .filled_style(context.theme.raised)
+        .add_modifier(Modifier::BOLD);
+    render_text(
+        frame,
+        layout.project(content_rows(inner, 1, 1)),
+        i18n::tr!("ui-auth-first-run-setup"),
+        header,
+    );
+    for step in SetupStep::ALL {
+        let index = step.index();
+        let current = step == model.step;
+        let complete = model.step_completed(step);
+        let background = if current {
+            context.theme.selected_row_background()
+        } else {
+            context.theme.raised
+        };
+        let foreground = if current || complete {
+            context.theme.accent
+        } else {
+            context.theme.muted
+        };
+        let mark = if complete && !current {
+            "✓".to_owned()
+        } else {
+            format!("{:02}", index + 1)
+        };
+        let name = step.name();
+        let label = format!(" {mark:2} {name}");
+        if let Some(field) = step.review_field().filter(|_| complete && !current) {
+            let mut theme = context.compatibility_theme();
+            theme.foreground = foreground;
+            theme.background = background;
+            let mut button = Button::new(model.button_id(field, 0), label)
+                .with_bracketed_label(false)
+                .with_label_alignment(HorizontalAlignment::Left)
+                .with_background(background);
+            button.set_disabled(!model.field_enabled(field));
+            button.set_focused(model.focused_field == field);
+            let area = layout.field(field);
+            if !area.is_empty() {
+                button.render_inline_frame(frame, area, &theme);
+            }
+        } else {
+            render_text(
+                frame,
+                layout.project(layout.rail_step_row(step)),
+                label,
+                Style::new().fg(foreground).bg(background),
+            );
+        }
+    }
 }
 
-fn render_setup_error(
+fn render_language_time(
     frame: &mut Frame<'_>,
-    area: Rect,
+    layout: &SetupLayout,
+    model: &SetupViewModel,
+    theme: &TundraTheme,
+    context: &RenderContext,
+) {
+    render_text(
+        frame,
+        layout.label(SetupField::Language),
+        i18n::tr!("ui-auth-display-language"),
+        theme.muted_style(),
+    );
+    if model.languages.is_empty() {
+        render_text(
+            frame,
+            layout.field(SetupField::Language),
+            i18n::tr!("ui-auth-no-languages-available"),
+            theme.muted_style(),
+        );
+    }
+    for (index, (&area, language)) in layout
+        .options(SetupField::Language)
+        .iter()
+        .zip(&model.languages)
+        .enumerate()
+    {
+        render_option(
+            frame,
+            theme,
+            model,
+            SetupField::Language,
+            index,
+            area,
+            language.label.clone(),
+        );
+    }
+    let label = if model.system_timezone {
+        i18n::tr!("ui-auth-timezone")
+    } else {
+        i18n::tr!("ui-auth-display-timezone")
+    };
+    render_text(
+        frame,
+        layout.label(SetupField::Timezone),
+        label,
+        theme.muted_style(),
+    );
+    if model.system_timezone || model.timezones.is_empty() {
+        let zone = if model.system_timezone {
+            i18n::tr!("ui-auth-system-timezone")
+        } else {
+            i18n::tr!("ui-auth-no-timezones-available")
+        };
+        render_text(
+            frame,
+            content_rows(layout.field(SetupField::Timezone), 0, 1),
+            zone,
+            theme.body_style(),
+        );
+    }
+    for (index, &area) in layout.options(SetupField::Timezone).iter().enumerate() {
+        let index = layout.timezone_start + index;
+        let timezone = &model.timezones[index];
+        let label = i18n::tr!(
+            "ui-auth-timezone-item",
+            name = timezone.localized_name(),
+            id = timezone.id.as_str()
+        );
+        render_option(
+            frame,
+            theme,
+            model,
+            SetupField::Timezone,
+            index,
+            area,
+            label,
+        );
+    }
+    if let Some(track) = layout.timezone_scrollbar {
+        Scrollbar::new(
+            model.timezones.len(),
+            layout.timezone_visible_rows,
+            layout.timezone_start,
+        )
+        .render_frame(frame, track, context);
+    }
+}
+
+fn render_theme_frame(
+    frame: &mut Frame<'_>,
+    layout: &SetupLayout,
+    model: &SetupViewModel,
+    theme: &TundraTheme,
+    context: &RenderContext,
+) {
+    render_choices(
+        frame,
+        layout,
+        model,
+        theme,
+        SetupField::ColorMode,
+        i18n::tr!("settings-color-mode"),
+        [
+            i18n::tr!("settings-color-full"),
+            i18n::tr!("settings-color-classic"),
+        ],
+    );
+    let field = SetupField::Theme;
+    render_text(
+        frame,
+        layout.label(field),
+        i18n::tr!("ui-auth-full-color-theme"),
+        theme.muted_style(),
+    );
+    let schemes = ascii_assets::color_schemes();
+    for (index, &area) in layout.options(field).iter().enumerate() {
+        let index = layout.theme_start + index;
+        let label = i18n::tr!(format!("color-scheme-{}", schemes[index].id));
+        render_option(frame, theme, model, field, index, area, label);
+    }
+    if let Some(track) = layout.theme_scrollbar {
+        Scrollbar::new(schemes.len(), layout.theme_visible_rows, layout.theme_start)
+            .render_frame(frame, track, context);
+    }
+    render_choices(
+        frame,
+        layout,
+        model,
+        theme,
+        SetupField::Border,
+        i18n::tr!("ui-auth-frame-shape"),
+        [i18n::tr!("ui-auth-rounded"), i18n::tr!("ui-auth-square")],
+    );
+}
+
+fn render_icons_motion(
+    frame: &mut Frame<'_>,
+    layout: &SetupLayout,
     model: &SetupViewModel,
     theme: &TundraTheme,
 ) {
-    if let Some(error) = &model.error {
-        frame.render_widget(
-            Paragraph::new(Line::styled(
-                i18n::tr!("ui-auth-error", error = error),
-                theme.error_style(),
-            ))
-            .wrap(Wrap { trim: true }),
-            area,
-        );
-    } else if let Some(note) = &model.launch_note {
-        frame.render_widget(
-            Paragraph::new(note.as_str()).wrap(Wrap { trim: true }),
-            area,
-        );
+    render_choices(
+        frame,
+        layout,
+        model,
+        theme,
+        SetupField::Icons,
+        i18n::tr!("ui-auth-app-icons"),
+        [
+            i18n::tr!("settings-image-icons"),
+            i18n::tr!("settings-ascii-icons"),
+        ],
+    );
+    let reason = match model.icon_support {
+        SetupIconSupport::Available
+            if model.image_icons && theme.color_capability == ColorCapability::Ansi =>
+        {
+            Some(i18n::tr!("ui-auth-classic-image-preview"))
+        }
+        SetupIconSupport::Available => None,
+        SetupIconSupport::Unsupported => Some(i18n::tr!("ui-auth-images-unsupported")),
+        SetupIconSupport::Unresponsive => Some(i18n::tr!("ui-auth-images-unresponsive")),
+    };
+    if let Some(reason) = reason {
+        render_text(frame, layout.icon_reason, reason, theme.muted_style());
+    }
+    render_choices(
+        frame,
+        layout,
+        model,
+        theme,
+        SetupField::Motion,
+        i18n::tr!("ui-auth-page-transitions"),
+        [
+            i18n::tr!("ui-auth-full-motion"),
+            i18n::tr!("ui-auth-reduced-motion"),
+        ],
+    );
+}
+
+fn render_choices(
+    frame: &mut Frame<'_>,
+    layout: &SetupLayout,
+    model: &SetupViewModel,
+    theme: &TundraTheme,
+    field: SetupField,
+    title: String,
+    choices: [String; 2],
+) {
+    render_text(frame, layout.label(field), title, theme.muted_style());
+    for (index, (&area, label)) in layout.options(field).iter().zip(choices).enumerate() {
+        render_option(frame, theme, model, field, index, area, label);
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
-fn render_setup_inline_button(
+fn render_option(
     frame: &mut Frame<'_>,
-    area: Rect,
-    id: &'static str,
-    label: String,
-    focused: bool,
-    disabled: bool,
     theme: &TundraTheme,
+    model: &SetupViewModel,
+    field: SetupField,
+    index: usize,
+    area: Rect,
+    label: String,
 ) {
-    if area.width == 0 || area.height == 0 {
+    if area.is_empty() {
         return;
     }
-
-    // Button's inline renderer centers its label. Padding to the existing row
-    // width preserves the setup page's established left-aligned text without
-    // changing the controller-owned hit rectangle.
-    let label_width = unicode_width::UnicodeWidthStr::width(label.as_str());
-    let padded_label = if label_width < usize::from(area.width) {
-        format!(
-            "{label}{}",
-            " ".repeat(usize::from(area.width) - label_width)
-        )
+    let selected = model.option_selected(field, index);
+    let heading = if matches!(field, SetupField::Timezone | SetupField::Theme) {
+        HorizontalAlignment::Left
     } else {
-        label
+        HorizontalAlignment::Center
     };
-    let mut button = Button::new(id, padded_label);
-    button.set_focused(focused);
-    button.state.selected = focused;
+    let mut button = Button::new(model.button_id(field, index), label)
+        .with_capture_selected(selected)
+        .with_current(selected)
+        .with_label_alignment(heading);
+    let disabled = !model.option_enabled(field, index);
     button.set_disabled(disabled);
-    button.render_borderless_frame(frame, area, theme);
+    let action = matches!(
+        field,
+        SetupField::Defaults | SetupField::Back | SetupField::Next
+    );
+    button.set_focused(!disabled && model.focused_field == field && (selected || action));
+    if field == SetupField::Next {
+        button = button.with_emphasis(ButtonEmphasis::Primary);
+    }
+    button.render_inline_frame(frame, area, theme);
 }
 
-pub fn setup_timezone_list_area(main: Rect) -> Rect {
-    let controls = setup_timezone_controls_area(main);
-    let content = super::common::auth_content_area(controls);
-    let reserved_height = SETUP_TIMEZONE_HEADER_HEIGHT
-        .saturating_add(SETUP_TIMEZONE_TOP_GAP_HEIGHT)
-        .saturating_add(SETUP_TIMEZONE_BOTTOM_GAP_HEIGHT)
-        .saturating_add(SETUP_TIMEZONE_FOOTER_HEIGHT);
-    Rect::new(
-        content.x,
-        content
-            .y
-            .saturating_add(SETUP_TIMEZONE_HEADER_HEIGHT)
-            .saturating_add(SETUP_TIMEZONE_TOP_GAP_HEIGHT),
-        content.width,
-        content.height.saturating_sub(reserved_height),
-    )
-}
-
-pub fn setup_timezone_visible_rows(main: Rect) -> usize {
-    usize::from(setup_timezone_list_area(main).height)
-}
-
-pub fn setup_language_list_area(main: Rect, language_count: usize) -> Rect {
-    setup_line_area(
-        main,
-        SETUP_LANGUAGE_LIST_LINE,
-        setup_rendered_row_count(language_count),
-    )
-}
-
-pub fn setup_appearance_field_area(main: Rect, field: SetupField) -> Rect {
-    let (line, height) = match field {
-        SetupField::AppearanceShape => (SETUP_APPEARANCE_SHAPE_LINE, SETUP_APPEARANCE_SHAPE_HEIGHT),
-        SetupField::AppearanceColorScheme => (SETUP_APPEARANCE_THEME_LINE, 1),
-        SetupField::AppearanceSubmit => (SETUP_APPEARANCE_SUBMIT_LINE, 1),
-        _ => (SETUP_APPEARANCE_SHAPE_LINE, 0),
+fn render_clock_preview(
+    frame: &mut Frame<'_>,
+    layout: &SetupLayout,
+    preview: Rect,
+    model: &SetupViewModel,
+    context: &RenderContext,
+) {
+    let style = preview_style(context);
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 0, 1)),
+        i18n::tr!("ui-auth-clock-preview"),
+        style,
+    );
+    let time = if model.local_time.is_empty() {
+        i18n::tr!("ui-auth-time-unavailable")
+    } else {
+        model.local_time.clone()
     };
-    setup_line_area(main, line, height)
+    let time_style = style.fg(context.theme.accent).add_modifier(Modifier::BOLD);
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 2, 1)),
+        time,
+        time_style,
+    );
+    let zone = if model.system_timezone {
+        i18n::tr!("ui-auth-system-timezone")
+    } else {
+        model.selected_timezone().map_or_else(
+            || i18n::tr!("ui-auth-no-timezone-selected"),
+            |zone| zone.localized_name().render_current(),
+        )
+    };
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 4, 1)),
+        zone,
+        style,
+    );
 }
 
-pub fn setup_appearance_shape_option_areas(main: Rect) -> [(crate::BorderShape, Rect); 2] {
-    let outer = setup_appearance_field_area(main, SetupField::AppearanceShape);
-    let inner = super::common::auth_content_area(outer);
-    let rounded_width = 13.min(inner.width);
-    let square_x = inner
-        .x
-        .saturating_add(rounded_width)
-        .saturating_add(SETUP_APPEARANCE_BUTTON_GAP);
-    let square_width = 12.min(inner.x.saturating_add(inner.width).saturating_sub(square_x));
+fn render_window_preview(
+    frame: &mut Frame<'_>,
+    layout: &SetupLayout,
+    preview: Rect,
+    model: &SetupViewModel,
+    context: &RenderContext,
+) {
+    let style = preview_style(context);
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 0, 1)),
+        i18n::tr!("ui-auth-window-preview"),
+        style,
+    );
+    let window = content_rows(preview, 2, 4);
+    if let Some(window) = layout
+        .viewport
+        .project(window)
+        .filter(|rect| rect.width > 2 && rect.height > 2)
+    {
+        let sample = Surface::new()
+            .bordered(true)
+            .border_shape(model.border_shape)
+            .background(context.theme.canvas)
+            .titled(i18n::tr!("ui-auth-window-preview-title"));
+        sample.render_frame(frame, window, context);
+        let inner = padded(sample.inner(window), 1);
+        let theme = context.compatibility_theme();
+        render_text(
+            frame,
+            content_rows(inner, 0, 1),
+            i18n::tr!("ui-auth-window-preview-content"),
+            theme.body_style(),
+        );
+        let open = i18n::tr!("ui-auth-window-preview-active");
+        let width = (crate::components::terminal_width(&open) as u16 + 2).min(inner.width);
+        let action = Rect::new(
+            inner.x,
+            inner.y + 1,
+            width,
+            inner.height.saturating_sub(1).min(1),
+        );
+        render_text(
+            frame,
+            action,
+            format!(" {open}"),
+            context.theme.filled_style(context.theme.accent),
+        );
+    }
+    let swatches = layout.project(content_rows(preview, 7, 1));
+    if !swatches.is_empty() {
+        let colors = [
+            context.theme.canvas,
+            context.theme.text,
+            context.theme.border,
+            context.theme.accent,
+        ];
+        frame.render_widget(
+            Paragraph::new(Line::from(
+                colors
+                    .into_iter()
+                    .map(|color| Span::styled("    ", Style::new().bg(color)))
+                    .collect::<Vec<_>>(),
+            ))
+            .style(style),
+            swatches,
+        );
+    }
+    let terminal_colors = context.capabilities.terminal_colors;
+    let color_text = context.theme.filled_style(context.theme.surface);
+    for (row, label, color) in [
+        (8, i18n::tr!("settings-border-color"), context.theme.border),
+        (9, i18n::tr!("settings-accent-color"), context.theme.accent),
+    ] {
+        render_text(
+            frame,
+            layout.project(content_rows(preview, row, 1)),
+            format!("{label} {}", terminal_colors.color_code(color, true)),
+            color_text,
+        );
+    }
+}
+
+pub fn setup_icon_preview_areas(area: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
+    let layout = setup_layout(area, model);
+    icon_preview_tiles(padded(layout.preview, 2)).map(|(id, tile)| {
+        let art = layout
+            .viewport
+            .project(content_rows(tile, 1, 4))
+            .unwrap_or_default();
+        (id, art)
+    })
+}
+
+fn icon_preview_tiles(preview: Rect) -> [(&'static str, Rect); 2] {
+    let width = preview.width / 2;
+    let [first, second] = SAMPLE_APP_IDS;
     [
         (
-            crate::BorderShape::Rounded,
-            Rect::new(inner.x, inner.y, rounded_width, inner.height.min(1)),
+            first,
+            Rect::new(preview.x, preview.y, width, preview.height),
         ),
         (
-            crate::BorderShape::Square,
-            Rect::new(square_x, inner.y, square_width, inner.height.min(1)),
+            second,
+            Rect::new(preview.x + width, preview.y, width, preview.height),
         ),
     ]
 }
 
-fn setup_appearance_preview_area(main: Rect) -> Rect {
-    setup_line_area(
-        main,
-        SETUP_APPEARANCE_PREVIEW_LINE,
-        SETUP_APPEARANCE_PREVIEW_HEIGHT,
-    )
-}
-
-fn setup_appearance_error_area(main: Rect) -> Rect {
-    setup_line_area(main, SETUP_APPEARANCE_ERROR_LINE, 2)
-}
-
-pub fn setup_custom_color_dialog_area(main: Rect) -> Rect {
-    centered_rect(main, main.width.min(58), main.height.min(12))
-}
-
-pub fn setup_custom_color_input_area(main: Rect) -> Rect {
-    let dialog = setup_custom_color_dialog_area(main);
-    let inner = DialogLayout::new(dialog, 1, None).body;
-    Rect::new(
-        inner.x,
-        inner.y.saturating_add(1),
-        inner.width,
-        1.min(inner.height.saturating_sub(1)),
-    )
-}
-
-fn setup_timezone_controls_area(main: Rect) -> Rect {
-    if main.width >= SETUP_WIDE_MAP_MIN_WIDTH && main.height >= SETUP_WIDE_MAP_MIN_HEIGHT {
-        Layout::horizontal([
-            Constraint::Length(SETUP_CONTROLS_WIDTH),
-            Constraint::Min(30),
-        ])
-        .split(main)[0]
-    } else {
-        main
-    }
-}
-
-fn setup_line_area(area: Rect, line: u16, desired_height: u16) -> Rect {
-    let content = super::common::auth_content_area(area);
-    if line >= content.height || desired_height == 0 {
-        return Rect::new(
-            content.x,
-            content.y.saturating_add(content.height),
-            content.width,
-            0,
-        );
-    }
-
-    Rect::new(
-        content.x,
-        content.y.saturating_add(line),
-        content.width,
-        desired_height.min(content.height.saturating_sub(line)),
-    )
-}
-
-fn setup_rendered_row_count(count: usize) -> u16 {
-    u16::try_from(count.max(1)).unwrap_or(u16::MAX)
-}
-
-fn setup_timezone_window_bounds(model: &SetupViewModel, visible_rows: usize) -> (usize, usize) {
-    if model.timezones.is_empty() || visible_rows == 0 {
-        return (0, 0);
-    }
-
-    let max_start = model.timezones.len().saturating_sub(visible_rows);
-    let start = model.timezone_window_start.min(max_start);
-
-    let end = start
-        .saturating_add(visible_rows)
-        .min(model.timezones.len());
-    (start, end)
-}
-
-fn selected_timezone_description_summary(model: &SetupViewModel) -> String {
-    model
-        .selected_timezone()
-        .map(|timezone| {
-            i18n::tr!(
-                "ui-auth-timezone-description",
-                name = timezone.localized_label().render_current(),
-                description = timezone.localized_description().render_current()
-            )
-        })
-        .unwrap_or_else(|| i18n::tr!("ui-auth-no-timezone-selected"))
-}
-
-fn setup_step_heading(step: SetupStep, theme: &TundraTheme) -> Line<'static> {
-    let label = match step {
-        SetupStep::Language => i18n::tr!("ui-auth-language"),
-        SetupStep::Timezone => i18n::tr!("ui-auth-timezone"),
-        SetupStep::Appearance => i18n::tr!("ui-auth-appearance"),
-    };
-    Line::styled(i18n::tr!("ui-auth-step", step = label), theme.title_style())
-}
-
-pub fn render_setup_overlay(
+fn render_interaction_preview(
     frame: &mut Frame<'_>,
-    area: Rect,
+    layout: &SetupLayout,
+    preview: Rect,
     model: &SetupViewModel,
     context: &RenderContext,
 ) {
-    if model.step == SetupStep::Appearance && model.custom_color_target.is_some() {
-        super::common::render_auth_overlay_viewport(
-            frame,
-            setup_color_viewport(area, model),
-            context,
-            |frame, area, context| render_setup_custom_color_dialog(frame, area, model, context),
+    let style = preview_style(context);
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 0, 1)),
+        i18n::tr!("ui-auth-app-preview"),
+        style,
+    );
+    for (id, tile) in icon_preview_tiles(preview) {
+        if let Some(art) = layout.viewport.project(content_rows(tile, 1, 4))
+            && let Some(icon) = model
+                .icon_assets
+                .as_ref()
+                .and_then(|assets| assets.app_icon(id))
+        {
+            frame.render_widget(
+                Paragraph::new(
+                    icon.lines()
+                        .iter()
+                        .map(|text| Line::from(text.as_str()))
+                        .collect::<Vec<_>>(),
+                )
+                .alignment(HorizontalAlignment::Center)
+                .style(style),
+                art,
+            );
+        }
+        if let Some(app) = app::BUILT_IN_APPLICATIONS.iter().find(|app| app.id == id) {
+            frame.render_widget(
+                Paragraph::new(app.localized_name().render_current())
+                    .alignment(HorizontalAlignment::Center)
+                    .style(style),
+                layout.project(content_rows(tile, 5, 1)),
+            );
+        }
+    }
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 7, 1)),
+        i18n::tr!("ui-auth-motion-preview"),
+        style,
+    );
+    let area = layout.project(content_rows(preview, 8, 1));
+    let initial = Span::styled("    ", Style::new().bg(context.theme.border));
+    let final_state = Span::styled("    ", Style::new().bg(context.theme.accent));
+    let mut states = vec![initial, Span::raw(" → ")];
+    if !model.reduced_motion {
+        states.extend([
+            Span::styled("    ", Style::new().bg(context.theme.accent_soft)),
+            Span::raw(" → "),
+        ]);
+    }
+    states.push(final_state);
+    frame.render_widget(Paragraph::new(Line::from(states)).style(style), area);
+    let description = if model.reduced_motion {
+        i18n::tr!("ui-auth-motion-immediate")
+    } else {
+        i18n::tr!("ui-auth-motion-transition")
+    };
+    render_text(
+        frame,
+        layout.project(content_rows(preview, 9, 2)),
+        description,
+        style,
+    );
+}
+
+fn render_text(frame: &mut Frame<'_>, area: Rect, text: String, style: Style) {
+    if !area.is_empty() {
+        frame.render_widget(
+            Paragraph::new(text).style(style).wrap(Wrap { trim: false }),
+            area,
         );
     }
+}
+
+fn padded(area: Rect, space: u16) -> Rect {
+    let margin = space.min(area.width / 2);
+    Rect::new(
+        area.x + margin,
+        area.y,
+        area.width - margin * 2,
+        area.height,
+    )
+}
+
+fn preview_style(context: &RenderContext) -> Style {
+    Style::new()
+        .fg(context.theme.muted)
+        .bg(context.theme.surface)
 }

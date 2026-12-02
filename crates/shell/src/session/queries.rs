@@ -30,12 +30,19 @@ impl ShellSession {
         self.app.auth_session().is_some() && !self.is_strict_guest()
     }
 
+    pub(in crate::session) fn shell_chrome_visible(&self) -> bool {
+        self.content_screen() != ShellScreen::FirstRunSetup
+    }
+
     pub(in crate::session) fn shell_frame_layout(
         &self,
         bounds: Rect,
         time_label: Option<&str>,
         context: &ui::RenderContext,
     ) -> ui::ShellFrameLayout {
+        if !self.shell_chrome_visible() {
+            return ui::ShellFrameLayout::fullscreen(bounds);
+        }
         let top_bar = self.app.storage_config().top_bar;
         let mut layout = ui::ShellFrameLayout::new(bounds, time_label, context)
             .with_back_button(top_bar.show_esc, self.back_action())

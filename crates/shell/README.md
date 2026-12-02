@@ -103,7 +103,11 @@ After an AppHost welcomes the Shell, its current viewport and initialization joi
 
 When closing a page with running work, users can continue in the background, cancel and close, or stay on the page. watchdog handles task execution and process supervision; Shell handles the page a task belongs to, cancellation choices, and result presentation.
 
-Click the title on any page to open the power menu, which includes Tasks. Click the status beside the title for the focused app’s full status and this session’s warnings, errors, and critical reports. Each card names its source and can be dismissed individually. Closed and hidden windows keep their history on the desktop. After an abnormal exit, the panel offers that session’s report to users with diagnostics access. **Settings → System → Top bar contents** controls status alignment and the visibility of Help, clock, and Back. First-time setup can finish with default appearance using F9.
+Click the workspace title to open the power menu, which includes Tasks. Click the status beside the title for the focused app’s full status and this session’s warnings, errors, and critical reports. Each card names its source and can be dismissed individually. Closed and hidden windows keep their history on the desktop. After an abnormal exit, the panel offers that session’s report to users with diagnostics access. **Settings → System → Top bar contents** controls status alignment and the visibility of Help, clock, and Back.
+
+First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
+
+The on-screen keyboard opens from the top right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard.
 
 ## Windows
 

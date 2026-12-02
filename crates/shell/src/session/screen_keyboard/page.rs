@@ -57,9 +57,7 @@ impl ShellSession {
                     self.pages.system_status.system_status_add_picker.is_some()
                         || self.pages.system_status.system_status_size_picker.is_some()
                 }
-                Some(ShellComponent::SetupCustomColorDialog | ShellComponent::ClockCreateInput) => {
-                    true
-                }
+                Some(ShellComponent::ClockCreateInput) => true,
                 _ => false,
             };
             return accepts_text.then(|| overlay.id.clone());

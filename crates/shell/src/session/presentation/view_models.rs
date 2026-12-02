@@ -1437,32 +1437,71 @@ impl ShellSession {
     }
 
     pub fn to_setup_view_model(&self) -> ui::SetupViewModel {
-        let _language = i18n::enter_snapshot(self.language.clone());
-        let custom_color = self
-            .pages
-            .setup
-            .setup_custom_color_input
-            .parse::<storage::BorderColor>()
-            .ok();
-        let custom_color_conflicts_with_theme = self.pages.setup.setup_custom_color_target
-            == Some(ui::SetupCustomColorTarget::Accent)
-            && custom_color == Some(self.pages.setup.setup_theme_color);
+        use ui::{SetupField as Field, SetupStep};
 
-        let setup_fields: &[&str] = match self.pages.setup.setup_step {
-            ui::SetupStep::Language => &["language"],
-            ui::SetupStep::Timezone => &["timezone"],
-            ui::SetupStep::Appearance => &[
-                "appearance.border_shape",
-                "appearance.color_scheme",
-                "appearance.border_color",
-                "appearance.accent_color",
+        let _language = i18n::enter_snapshot(self.language.clone());
+        let setup = &self.pages.setup;
+        let setup_fields: &[(&str, Option<Field>)] = match setup.setup_step {
+            SetupStep::LanguageTime => &[
+                ("language", Some(Field::Language)),
+                ("timezone", Some(Field::Timezone)),
+            ],
+            SetupStep::ThemeFrame => &[
+                ("appearance.color_mode", Some(Field::ColorMode)),
+                ("appearance.color_scheme", Some(Field::Theme)),
+                ("appearance.border_shape", Some(Field::Border)),
+                ("appearance.border_color", None),
+                ("appearance.accent_color", None),
+            ],
+            SetupStep::IconsMotion => &[
+                ("appearance.icon_display_mode", Some(Field::Icons)),
+                ("appearance.motion_preference", Some(Field::Motion)),
             ],
         };
         let locked: Vec<_> = setup_fields
             .iter()
             .copied()
-            .filter(|key| storage::fields::locked(key))
+            .filter(|(key, _)| storage::fields::locked(key))
             .collect();
+        let locked_fields: Vec<_> = locked.iter().filter_map(|(_, field)| *field).collect();
+        let system_timezone =
+            self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone");
+        let full_color_available = self.setup_full_color_available();
+        let timezones = self.setup_timezone_options();
+        let selected_timezone_index =
+            if !system_timezone && locked_fields.contains(&Field::Timezone) {
+                let id = &self.app.storage_config().timezone;
+                timezones
+                    .iter()
+                    .position(|option| option.id == *id)
+                    .unwrap_or(setup.setup_selected_timezone_index)
+            } else {
+                setup.setup_selected_timezone_index
+            };
+        let now = Utc::now();
+        let local_time = if system_timezone {
+            now.with_timezone(&chrono::Local)
+                .format("%H:%M")
+                .to_string()
+        } else {
+            let timezone = timezones
+                .get(selected_timezone_index)
+                .and_then(|zone| zone.id.parse::<chrono_tz::Tz>().ok())
+                .unwrap_or(chrono_tz::UTC);
+            now.with_timezone(&timezone).format("%H:%M").to_string()
+        };
+
+        let launch_note = (!locked.is_empty()).then(|| {
+            let keys = locked.iter().map(|(key, _)| *key).collect::<Vec<_>>();
+            format!("{} · {}", i18n::tr!("launch-locked"), keys.join(", "))
+        });
+        let color_mode = if setup.setup_color_mode == storage::ColorMode::Full
+            && (full_color_available || locked_fields.contains(&Field::ColorMode))
+        {
+            ui::SetupColorMode::Full
+        } else {
+            ui::SetupColorMode::Classic
+        };
         ui::SetupViewModel {
             preview_theme: storage::selected_at_launch("appearance").then(|| {
                 let mut appearance = self.app.storage_config().appearance.clone();
@@ -1473,12 +1512,13 @@ impl ShellSession {
                 );
                 crate::startup::appearance_theme(&appearance)
             }),
-            launch_note: (!locked.is_empty())
-                .then(|| format!("{} · {}", i18n::tr!("launch-locked"), locked.join(", "))),
+            launch_note,
+            locked_fields,
             scroll_offset: self.pages.common.page_touch.setup_scroll,
             step: self.pages.setup.setup_step,
+            last_completed_step: setup.setup_last_completed_step,
             languages: self.language_options(),
-            timezones: app::setup_timezone_options()
+            timezones: timezones
                 .into_iter()
                 .map(|mut option| {
                     option.label = option.localized_label().render_current();
@@ -1487,28 +1527,26 @@ impl ShellSession {
                 })
                 .collect(),
             selected_language_index: self.pages.setup.setup_selected_language_index,
-            selected_timezone_index: self.pages.setup.setup_selected_timezone_index,
+            selected_timezone_index,
             timezone_window_start: self.pages.setup.setup_timezone_window_start,
             focused_field: self.pages.setup.setup_focused_field,
-            defaults_available: self.setup_defaults_available(),
+
             border_shape: match self.pages.setup.setup_border_shape {
                 storage::BorderShape::Rounded => ui::BorderShape::Rounded,
                 storage::BorderShape::Square => ui::BorderShape::Square,
             },
             color_scheme: self.pages.setup.setup_color_scheme,
-            custom_color_target: self.pages.setup.setup_custom_color_target,
-            custom_color_input: self.pages.setup.setup_custom_color_input.clone(),
-            custom_color_editing: self.pages.setup.setup_custom_color_editing.clone(),
-            custom_color_valid: !self.pages.setup.setup_custom_color_input.trim().is_empty()
-                && custom_color.is_some()
-                && !custom_color_conflicts_with_theme,
-            custom_color_conflicts_with_theme,
-            custom_color_error: self
-                .pages
-                .setup
-                .setup_custom_color_error
-                .as_ref()
-                .map(i18n::LocalizedText::render_current),
+            theme_window_start: self.pages.setup.setup_theme_window_start,
+            full_color_available,
+            color_mode,
+            icon_support: self.setup_icon_support(),
+            image_icons: self.setup_icon_support() == ui::SetupIconSupport::Available
+                && setup.setup_icon_display_mode == storage::IconDisplayMode::Image,
+            icon_assets: Some(self.ascii_assets.clone()),
+            reduced_motion: setup.setup_motion_preference.reduced(),
+            system_timezone,
+            local_time,
+            saving: setup.setup_saving,
             error: self
                 .pages
                 .common

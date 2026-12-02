@@ -15,7 +15,11 @@ This guide takes you from first launch to everyday tasks. On pages with contextu
 1. Download the archive for your OS and architecture from the project's releases. Check the [release notes](packaging/releases/v2.1.0.md#download-and-installation) for the v2.1.0 formats and the v1 data compatibility notice.
 2. Extract it somewhere permanent. Keep `tundra-shell`, `tundra-cli`, `assets/`, and `vim/` together, plus the installation marker when one is included.
 3. Open a terminal in that directory. On Linux or macOS run `./tundra-shell`; in PowerShell on Windows run `./tundra-shell.exe`. The Linux archive also has `./install-tux.sh`, which puts `tux` on your PATH through `~/.local/bin`. Optional desktop integration and package requirements are in the [Linux runtime guide](packaging/linux/README-LINUX.txt).
-4. Start with a terminal of at least **108 columns × 20 rows**. Pick language and appearance during first-time setup, or press **F9** to accept the defaults. You can change them later in Settings.
+4. Start with a terminal of at least **108 columns × 20 rows**. On first use, choose your language and display time zone, then your theme and window frame, then your app icons and motion. Linux uses the system time zone by default. Press **F10** to continue or open Home on the last step. **F9** opens Home directly with the default appearance.
+
+Click a completed step on the left to revisit it. Your choices stay in place. The mouse wheel scrolls through a list, and clicking a row selects it.
+
+The image icon option is available when the terminal confirms graphics support at startup. Otherwise setup selects ASCII and explains why the image option is disabled. This fallback preserves the icon preference in a file supplied with `--config`. Options supplied with `--set` appear locked for the current run. Finishing setup takes you straight to Home with either motion setting.
 
 Launch as your normal OS user; TundraUX uses that account for file access and saved preferences. Linux system operations that need more permission ask for authorization separately. To build from source instead of using an archive, follow [Building and running](README-TECHNICAL.md#building-and-running).
 

@@ -233,13 +233,19 @@ impl EditorImagePicker {
                     cell_size: [self.font_size.width, self.font_size.height],
                     raster: RefCell::new(None),
                 }),
+                kitty: None,
             });
         };
+        let mut kitty = None;
         let protocol = match kind {
-            EditorGraphicsProtocol::Kitty => Protocol::Kitty(
-                Kitty::new(image, size, next_kitty_image_id(), self.is_tmux)
-                    .map_err(EditorMediaError::Protocol)?,
-            ),
+            EditorGraphicsProtocol::Kitty => {
+                let id = next_kitty_image_id();
+                kitty = Some((id, self.is_tmux));
+                Protocol::Kitty(
+                    Kitty::new(image, size, id, self.is_tmux)
+                        .map_err(EditorMediaError::Protocol)?,
+                )
+            }
             EditorGraphicsProtocol::Sixel => Protocol::Sixel(
                 Sixel::new(image, size, self.is_tmux).map_err(EditorMediaError::Protocol)?,
             ),
@@ -249,6 +255,7 @@ impl EditorImagePicker {
         };
         Ok(PreparedEditorImage {
             image: PreparedImage::Native(protocol),
+            kitty,
         })
     }
 
@@ -311,9 +318,14 @@ enum PreparedImage {
 
 pub struct PreparedEditorImage {
     image: PreparedImage,
+    kitty: Option<(u32, bool)>,
 }
 
 impl PreparedEditorImage {
+    pub fn append_terminal_cleanup(&self, output: &mut Vec<u8>) {
+        crate::terminal_images::append_cleanup(output, self.kitty);
+    }
+
     pub fn protocol(&self) -> Option<EditorGraphicsProtocol> {
         match self.image {
             PreparedImage::Native(Protocol::Kitty(_)) => Some(EditorGraphicsProtocol::Kitty),

@@ -369,8 +369,9 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
             i18n::tr!("ui-help-setup-title"),
             vec![
                 actions(vec![
-                    row("Enter", i18n::tr!("ui-help-auth-submit")),
-                    row("Esc", i18n::tr!("ui-help-auth-back")),
+                    row("F10", i18n::tr!("ui-help-auth-submit")),
+                    row("Alt+←", i18n::tr!("ui-help-auth-back")),
+                    row("F9", i18n::tr!("ui-help-auth-defaults")),
                 ]),
                 advanced(vec![row("Tab / ←→↑↓", i18n::tr!("ui-help-auth-focus"))]),
             ],

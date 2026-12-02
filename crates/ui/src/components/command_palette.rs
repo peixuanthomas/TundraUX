@@ -487,6 +487,7 @@ impl CommandPalette {
         }
         if !reset_selection {
             results.set_hovered(hovered);
+            results.viewport_start = self.results.viewport_start;
         }
         results.state = self.state;
         results.set_focused(self.open && self.state.focused);
@@ -503,6 +504,7 @@ impl CommandPalette {
             results.set_selected(selected_index);
         }
         results.set_hovered(self.results.hovered_index());
+        results.viewport_start = self.results.viewport_start;
         results.state = self.state;
         results
     }

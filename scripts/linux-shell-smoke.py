@@ -31,9 +31,8 @@ from typing import Iterable, Optional
 MOUSE_CAPTURE_SEQUENCE = b"\x1b[?1003h"
 FRAME_BEGIN = b"\x1b[?2026h"
 FRAME_END = b"\x1b[?2026l"
-# Type one ordinary character into the existing Appearance color input. Ratatui
-# may emit only changed cells, so a multi-character value is not a reliable byte
-# marker. Keep this deadline independent of saving preferences and loading Home.
+# One character gives the Launcher search field an unambiguous output marker
+# even when the renderer only writes the cells that changed.
 KEYBOARD_SENTINEL = "Ω".encode("utf-8")
 KEYBOARD_SENTINEL_SEQUENCE = KEYBOARD_SENTINEL
 MOUSE_FLOOD_EVENT_COUNT = int(os.environ.get("TUNDRA_PTY_MOUSE_EVENT_COUNT", "64"))
@@ -1263,28 +1262,39 @@ def main() -> int:
             while time.monotonic() < deadline:
                 read_available(master, output, 0.05)
 
-        # Linux onboarding uses the system timezone and skips account creation.
-        # Match page-specific controls: incremental rendering can split the
-        # step title into multiple cursor writes when letters are unchanged.
-        for next_page, marker in (("Appearance", b"Frame shape"),):
-            page_offset = len(output)
-            os.write(master, b"\r")
-            if not wait_for_output(master, output, marker, child, 5.0, start_offset=page_offset):
-                raise SystemExit(
-                    f"setup did not reach {next_page}; output:\n"
-                    f"{output_diagnostic(output[page_offset:])}"
-                )
-            if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-                raise SystemExit("setup page did not settle")
-
-        os.write(master, b"\t\t\r")
-        if not wait_for_painted_text(master, output, "Custom theme color", child):
-            raise SystemExit("Appearance color input did not open")
-        os.write(master, b"\x7f" * 32)
+        # Wait for each page before advancing so the same key cannot finish two steps.
+        for control in ("setup.language.0", "setup.color.full", "setup.icons.image"):
+            frame = wait_for_snapshot(
+                master, output, child, cli, env, f"missing first-run control {control}",
+                lambda current: current["page"] == "FirstRunSetup" and
+                any(item["id"].endswith("/" + control) for item in current["nodes"]),
+            )
+            if any(item["id"] == "chrome/shell.power" or "workspace.taskbar." in item["id"]
+                   for item in frame["nodes"]):
+                raise SystemExit("first-run setup exposed workspace controls")
+            if control == "setup.icons.image":
+                image = next(item for item in frame["nodes"] if item["id"].endswith("/" + control))
+                if image["enabled"] or image["actionable"]:
+                    raise SystemExit("a bare PTY offered image icons without a graphics response")
+                home_offset = len(output)
+            os.write(master, b"\x1b[21~")
+        wait_for_snapshot(master, output, child, cli, env, "setup did not finish at Home",
+                          lambda current: current["page"] == "Home")
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-            raise SystemExit("Appearance color input did not settle")
-        if KEYBOARD_SENTINEL_SEQUENCE in output:
-            raise SystemExit("keyboard sentinel unexpectedly appears in the initial frame")
+            raise SystemExit("Home did not settle after setup")
+        check_synchronized_repaints(output[home_offset:], "first-run setup to Home")
+
+        launcher_offset = len(output)
+        open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
+        os.write(master, b"\x06")
+        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not receive focus",
+                          lambda current: any(item["id"] == "page/launcher.search" and item["focused"]
+                                              for item in current["nodes"]))
+        if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
+            raise SystemExit("Launcher did not settle")
+        check_synchronized_repaints(output[launcher_offset:], "Home to Launcher")
+        if KEYBOARD_SENTINEL_SEQUENCE in output[launcher_offset:]:
+            raise SystemExit("keyboard sentinel unexpectedly appears before typing in Launcher")
 
         sentinel_offset = len(output)
         flood_duration = write_events_while_draining_output(
@@ -1316,30 +1326,13 @@ def main() -> int:
             )
         sentinel_latency = time.monotonic() - sentinel_started_at
 
-        # Cancel the temporary color, then complete the real first-use workflow.
-        # Saving a profile is a separate assertion, not an input dispatch timer.
+        os.write(master, b"\x7f")
+        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not clear",
+                          lambda current: any(item["id"] == "page/launcher.item.builtin.command-line"
+                                              and item["selected"] for item in current["nodes"]))
         os.write(master, b"\x1b")
-        # Instant transitions can reuse title cells instead of re-emitting a line.
-        # Check the painted dialog rather than requiring contiguous output bytes.
-        if not wait_for_painted_text(
-            master, output, "Custom theme color", child, present=False
-        ):
-            raise SystemExit("Appearance color input did not return to its control")
-        if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-            raise SystemExit("Appearance color input did not close")
-        home_offset = len(output)
-        os.write(master, b"\x1b[21~")
-        if not wait_for_output(
-            master, output, b"Explorer", child, 10.0, start_offset=home_offset
-        ):
-            raise SystemExit(
-                "Appearance setup did not finish at Home; output:\n"
-                f"{output_diagnostic(output[home_offset:])}"
-            )
-
-        if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-            raise SystemExit("Home did not settle before pointer regression")
-        check_synchronized_repaints(output[home_offset:], "first-run setup to Home")
+        wait_for_snapshot(master, output, child, cli, env, "Launcher did not return to Home",
+                          lambda current: current["page"] == "Home")
 
         check_animation_settings(master, output, child, cli, env)
         check_editor_resize(master, slave, output, child, isolated, cli, env)

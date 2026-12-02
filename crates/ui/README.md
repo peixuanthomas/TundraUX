@@ -34,6 +34,8 @@ Settings and dashboard pickers use the same first visible row for drawing and hi
 
 Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
 
+First-run setup has a progress rail for language and time, theme and border, and icons and motion. Completed steps can be reopened from the rail. The wheel scrolls choice lists while preserving the selected value. The time, window, and icon samples reflect the current choices. Image previews use the same native icon rendering as Home. Controls use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.
+
 Screens with separate `model.rs`, `layout.rs`, and `render.rs` keep the data, rectangles, and drawing code together. Reuse the layout result wherever pointer targets, focus, or an embedded viewport need to match the display.
 
 The notification panel sits under the header. Its full status and single column of cards share a scrollable area. Dismiss, open-log, clear-all, and close buttons use the same rectangles for drawing, keyboard navigation, mouse input, and automation.
@@ -41,6 +43,8 @@ The notification panel sits under the header. Its full status and single column 
 ## Workspace frames
 
 Pages render only the content in `ShellFrameLayout.main` and their own overlays. Shell handles the header, window bar, Toast, and modal dialogs, using the same layout for rendering and clicks.
+
+The first-run setup fills the terminal with a single page. The top-right screen-keyboard button has its own row. Expanding the keyboard leaves the wizard and its actions above the keys.
 
 The title at the left opens the power menu, which includes Tasks. Its list of actions is centered in the dialog. The status text can be left-aligned, centered, or right-aligned. Screen keyboard, Help, clock and Back follow it. When **Show Back button** is on, the right edge shows Esc and its current action. A dimmed Esc marks a tool with no return step.
 

@@ -375,7 +375,7 @@ impl ShellSession {
                 self.notification_pointer_capture = None;
                 self.last_resize_event = Some(format!("{width}x{height}"));
                 if self.active_screen() == ShellScreen::FirstRunSetup {
-                    self.sync_setup_timezone_window();
+                    self.ensure_touch_auth_focus_visible();
                 }
                 self.refresh_hit_map();
                 ShellAction::Redraw
@@ -548,18 +548,6 @@ impl ShellSession {
                 )));
                 ShellAction::Redraw
             }
-            ShellCommand::SetupPreviousLanguage => {
-                self.setup_previous_language();
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupNextLanguage => {
-                self.setup_next_language();
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupContinue => {
-                self.setup_continue();
-                ShellAction::Redraw
-            }
             ShellCommand::SetupPreviousStep => {
                 self.setup_previous_step();
                 ShellAction::Redraw
@@ -572,70 +560,32 @@ impl ShellSession {
                 self.setup_primary_action();
                 ShellAction::Redraw
             }
-            ShellCommand::SetupPreviousTimezone => {
-                self.setup_select_timezone_delta(-1);
+            ShellCommand::SetupLanguageDelta(delta) => {
+                self.setup_select_language_delta(delta);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupNextTimezone => {
-                self.setup_select_timezone_delta(1);
+            ShellCommand::SetupTimezoneDelta(delta) => {
+                self.setup_select_timezone_delta(delta);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupPageTimezoneUp => {
-                self.setup_select_timezone_delta(
-                    -(self.setup_timezone_visible_row_count() as isize),
-                );
+            ShellCommand::SetupThemeDelta(delta) => {
+                self.setup_select_theme_delta(delta);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupPageTimezoneDown => {
-                self.setup_select_timezone_delta(self.setup_timezone_visible_row_count() as isize);
+            ShellCommand::SetupListPage(direction) => {
+                self.setup_move_list_page(direction);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupFirstTimezone => {
-                self.setup_select_first_timezone();
+            ShellCommand::SetupFocus(direction) => {
+                self.move_setup_focus(direction);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupLastTimezone => {
-                self.setup_select_last_timezone();
+            ShellCommand::SetupChoice(direction) => {
+                self.setup_change_choice(direction);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupFocusNext => {
-                self.move_setup_appearance_focus(1);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupFocusPrevious => {
-                self.move_setup_appearance_focus(-1);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupPreviousAppearanceChoice => {
-                self.setup_select_appearance_choice(-1);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupNextAppearanceChoice => {
-                self.setup_select_appearance_choice(1);
-                ShellAction::Redraw
-            }
-            ShellCommand::AppendSetupCustomColorChar(character) => {
-                self.append_setup_custom_color_char(character);
-                ShellAction::Redraw
-            }
-            ShellCommand::EditSetupCustomColor(key) => {
-                self.edit_setup_custom_color(&key);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupCustomColorBackspace => {
-                self.setup_custom_color_backspace();
-                ShellAction::Redraw
-            }
-            ShellCommand::ApplySetupCustomColor => {
-                self.apply_setup_custom_color();
-                ShellAction::Redraw
-            }
-            ShellCommand::CancelSetupCustomColor => {
-                self.cancel_setup_custom_color();
-                ShellAction::Redraw
-            }
-            ShellCommand::SubmitSetupAppearance => {
-                self.activate_setup_appearance_control();
+            ShellCommand::SetupActivateFocused => {
+                self.setup_activate_focused();
                 ShellAction::Redraw
             }
             ShellCommand::ActivateSetup {

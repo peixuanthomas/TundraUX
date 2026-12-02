@@ -32,7 +32,6 @@ impl ShellSession {
             ShellComponent::Explorer => self.route_explorer_key(key),
             ShellComponent::Launcher => self.route_launcher_key(key),
             ShellComponent::ClockCreateInput => self.route_clock_key(key),
-            ShellComponent::SetupCustomColorDialog => self.route_setup_key(key),
             ShellComponent::DiagnosticsRepairDialog
                 if self.content_screen() == ShellScreen::SystemStatus =>
             {
@@ -71,7 +70,6 @@ impl ShellSession {
             ShellComponent::Explorer => self.route_explorer_mouse(mouse, hit, at),
             ShellComponent::Launcher => self.route_launcher_mouse(mouse, at),
             ShellComponent::ClockCreateInput => self.route_clock_mouse(mouse, hit),
-            ShellComponent::SetupCustomColorDialog => self.route_setup_mouse(mouse, hit),
             ShellComponent::DiagnosticsRepairDialog
                 if self.content_screen() == ShellScreen::SystemStatus =>
             {

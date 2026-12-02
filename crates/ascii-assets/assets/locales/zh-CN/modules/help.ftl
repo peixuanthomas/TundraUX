@@ -98,8 +98,9 @@ ui-help-clock-manage = 管理条目
 ui-help-clock-create = 创建闹钟或计时器
 ui-help-clock-confirm = 确认或取消
 
-ui-help-auth-submit = 继续或登录
-ui-help-auth-back = 返回
+ui-help-auth-submit = 下一步，最后一步进入首页
+ui-help-auth-back = 返回上一步
+ui-help-auth-defaults = 使用默认外观进入首页
 ui-help-auth-focus = 切换字段
 
 ui-help-editor-title = 编辑器

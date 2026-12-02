@@ -76,6 +76,7 @@ The shared Button, Theme, and RenderContext own control states. Pages pass focus
 | Click completed | Clear pressed and hover feedback until actual pointer movement |
 
 - Show keyboard focus initially. Valid keyboard navigation moves focus immediately; actual mouse movement, taps, drags, or scrolling hide the indicator while keeping logical focus.
+- The mouse wheel scrolls the choice list under the pointer like dragging its scrollbar. In first-time setup, rolling the wheel over empty space scrolls the focused list if it can scroll. The selected value and its preview stay the same even when the selected row goes out of view. Clicking a row or using the selection keys changes the choice.
 - A stationary pointer must not highlight another button or reclaim emphasis after keyboard input. Repeated reports of the same coordinates do not switch input methods.
 - Activate a button only after pressing and releasing within the same target. Dragging outside, losing focus, resizing, or changing pages cancels the pending action.
 - A double click needs a released left click followed within 500ms by a second press on the same file, icon, or control. Allow movement of one terminal cell on each axis within that target. A change of page or window, scrolling, dragging, keyboard input, focus loss, and resizing clear the pair.
@@ -159,7 +160,11 @@ Use one three-column form with direct input and Tab navigation. Each phase accep
 - Packages uses an Installed, Updates, Search sidebar. Settings shares its layout. Tab and Shift+Tab move between controls. Arrows change categories in the focused sidebar. Packages keeps F7/F8/F6 for Installed/Updates/Search.
 - In application settings, Left/Right moves between the application list and its controls. Enter/Space activates controls; arrow navigation does not save options.
 - Numeric options support direct entry or minus/plus controls. AA policy and screen timeout use selection dialogs.
-- First-time setup offers F9 to finish with the default appearance. Home shows the current system username, and Users is available on Linux.
+- First-time setup fills the terminal with its own three-step layout and borderless actions. The progress rail, controls, pointer targets, and automation use the same content area, including when the screen keyboard opens. Standard window controls, header, and taskbar appear on Home.
+- Setup groups language and time, theme and frame, and icons and motion. A completed step in the left rail can be reopened directly. Keep the choices made on all three steps when moving between them.
+- The icon preview uses the same artwork and terminal graphics protocol as Home. A negative or missing graphics reply at startup selects ASCII and disables the image button with the matching explanation.
+- F10 on the final step saves the preferences and opens the interactive Home immediately with either motion setting. F9 opens Home with the default appearance.
+- Home shows the current system username, and Users is available on Linux.
 
 ## Lists and sorting
 

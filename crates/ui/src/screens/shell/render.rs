@@ -159,7 +159,7 @@ pub fn render_shell_chrome_with_status_focus(
     context: &RenderContext,
     status_focused: bool,
 ) {
-    if layout.bounds.is_empty() {
+    if layout.bounds.is_empty() || !layout.has_chrome() {
         return;
     }
     let theme = context.compatibility_theme();

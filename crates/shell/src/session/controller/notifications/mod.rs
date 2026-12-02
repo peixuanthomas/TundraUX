@@ -4,10 +4,7 @@ use i18n::LocalizedText;
 impl ShellSession {
     pub(in crate::session) fn shell_modal_area(&self) -> Rect {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        match self.shell_layout_for(bounds) {
-            ui::ShellLayout::Compact(main) => main,
-            ui::ShellLayout::Full { .. } => bounds,
-        }
+        self.shell_frame_layout_for(bounds).modal_area()
     }
 
     pub(in crate::session) fn handle_notification_scrollbar(&mut self, mouse: MouseInput) -> bool {

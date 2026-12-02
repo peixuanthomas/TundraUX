@@ -236,24 +236,29 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
     );
     let mut setup = SetupViewModel {
         launch_note: None,
+        locked_fields: Vec::new(),
         preview_theme: None,
         scroll_offset: 0,
-        step: SetupStep::Language,
+        step: SetupStep::LanguageTime,
+        last_completed_step: None,
         languages: setup_language_options(),
         timezones: setup_timezone_options(),
         selected_language_index: 0,
         selected_timezone_index: 0,
         timezone_window_start: 0,
-        focused_field: SetupField::LanguageList,
-        defaults_available: false,
+        focused_field: SetupField::Language,
+        system_timezone: false,
+        local_time: "09:30".into(),
+        color_mode: SetupColorMode::Full,
+        full_color_available: true,
         border_shape: BorderShape::Rounded,
         color_scheme: 0,
-        custom_color_target: None,
-        custom_color_editing: Default::default(),
-        custom_color_input: String::new(),
-        custom_color_valid: true,
-        custom_color_conflicts_with_theme: false,
-        custom_color_error: None,
+        theme_window_start: 0,
+        icon_support: SetupIconSupport::Available,
+        icon_assets: None,
+        image_icons: true,
+        reduced_motion: false,
+        saving: false,
         error: None,
     };
     let mut explorer = ExplorerViewModel::new("/tmp", Vec::new(), None);
@@ -330,12 +335,10 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
     ] {
         assert_page_leaves_shell_chrome_untouched(content);
     }
-    for step in [SetupStep::Timezone, SetupStep::Appearance] {
+    for step in [SetupStep::ThemeFrame, SetupStep::IconsMotion] {
         setup.step = step;
         assert_page_leaves_shell_chrome_untouched(ScreenContent::Setup(&setup));
     }
-    setup.custom_color_target = Some(SetupCustomColorTarget::Theme);
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Setup(&setup));
     explorer.overlay = Some(ExplorerOverlayViewModel::Properties(
         ExplorerPropertiesViewModel {
             title: "Properties".into(),
