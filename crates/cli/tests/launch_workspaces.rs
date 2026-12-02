@@ -312,12 +312,10 @@ fn named_users_run_together_and_keep_their_settings_on_restart_and_reset() {
         !f["session"].is_null() && f["session"] != session
     });
     a.home();
+    let saved_config = fs::read_to_string(&external).unwrap();
     assert_eq!(
-        fs::read_to_string(&external)
-            .unwrap()
-            .parse::<toml::Value>()
-            .unwrap(),
-        external_config.parse::<toml::Value>().unwrap()
+        toml::from_str::<toml::Value>(&saved_config).unwrap(),
+        toml::from_str::<toml::Value>(external_config).unwrap()
     );
     drop(first);
     let other_profile = b.root.join("state/profiles.v1.json");
