@@ -73,7 +73,8 @@ startup-cli-debug-help = 用法：tundra-cli debug <command>
     asset：输出测试资源或原始资源文件。
     paths：输出已配置和已解析的应用路径。
     explain：说明 CLI 启动流程及系统/UI 分工。
-    test-frost / test-matrix：仅播放启动或首次启动的横幅动画。
+    test-frost：预览启动时的冰霜横幅动画。
+    test-matrix：预览 Matrix 横幅动画。
     test-watchdog-error / test-watchdog-critical：主动生成错误或严重错误报告。
     test-watchdog-panic：触发真实 panic，丢弃当前会话。
 startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> <value> | reset <field> | options [field]]

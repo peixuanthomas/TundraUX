@@ -22,7 +22,7 @@ Use `tundra-cli --user demo --config ./demo.toml config get` to inspect a named 
 
 `config get border-color` and `config get accent-color` read legacy configuration values. Select a full-color scheme in **Settings → Appearance**.
 
-The `debug test-frost` and `debug test-matrix` previews show the same white logo as startup.
+`debug test-frost` previews the frost animation shown at every startup. `debug test-matrix` plays the Matrix animation on request.
 
 Normal REPL input is passed to the system command interpreter. Tundra commands use the `/` prefix. The built-in Command Line shows how to get help (`/help`) and leave (`exit`) in the workspace language. The session retains its working directory and exported environment variables without changing the Tundra main process or system environment configuration.
 

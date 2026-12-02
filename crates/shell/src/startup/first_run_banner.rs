@@ -77,7 +77,7 @@ impl MatrixTiming {
     };
 }
 
-/// Plays the first-run-only Matrix sequence with the default white Banner.
+/// Plays the Matrix preview with the default white Banner.
 /// Ambient glyphs keep their independent Matrix palette while copies of the
 /// Banner glyphs descend into their final positions before the screen clears.
 pub fn display_first_run_banner_with_assets(
@@ -87,7 +87,7 @@ pub fn display_first_run_banner_with_assets(
     display_first_run_banner_with_assets_colored(output, ascii_assets, Color::White)
 }
 
-/// Plays the first-run-only Matrix sequence using `color` for the assembled
+/// Plays the Matrix preview using `color` for the assembled
 /// logo while preserving the Matrix rain's original green tones.
 pub fn display_first_run_banner_with_assets_colored(
     output: &mut impl Write,

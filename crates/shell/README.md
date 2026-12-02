@@ -13,7 +13,7 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | Location | Responsibility |
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Binary entry: arguments, Linux identity checks, interrupted update recovery, worker dispatch, restart, reset, and updater handoff |
-| [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner`, `startup_banner`, and `first_run_banner` prepare startup visuals. |
+| [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner` and `startup_banner` draw the startup logo. `first_run_banner` provides the manual Matrix preview. |
 | [`process_host/`](src/process_host/) | `guardian` creates workers and recovers the terminal; `client` connects each worker; `transport` handles managed IPC and bounded window codecs; `event_loop` wakes hosts. `delegated` registers Linux CLI children; `desktop` delegates Windows desktop opens to the guardian. |
 | [`input/`](src/input/) | `terminal_events` maps Crossterm into UI events; `terminal_batch` drains and coalesces them. `input_events`, `shell_commands`, `shell_components`, and `shortcuts` define Shell routing vocabulary. |
 | [`session/`](src/session/) | Interactive Shell and AppHost business loops, window and page state, controllers, and frame composition; see the breakdown below. |
@@ -54,7 +54,7 @@ Explorer's asynchronous Rename and Undo completions merge refreshed listings int
 
 ## Worker lifecycle and shared state
 
-Shell attaches to the current system user, initializes assets and storage, and opens first-time setup or Home. The white startup banner shows a glacial ridge above the TundraUX wordmark. The terminal cursor stays hidden from the startup banner into the workspace until a page requests it. Shell owns global input, pane focus, the display, and idle weather. AppHosts own their page state and child processes. Keeping idle weather in the Shell prevents an AppHost from interpreting a wake action in its active dialog.
+Shell attaches to the current system user and initializes assets and storage. Every launch shows the white frost animation with a glacial ridge above the TundraUX wordmark, then opens first-time setup or Home. The terminal cursor stays hidden from the startup banner into the workspace until a page requests it. Shell owns global input, pane focus, the display, and idle weather. AppHosts own their page state and child processes. Keeping idle weather in the Shell prevents an AppHost from interpreting a wake action in its active dialog.
 
 AppHost runs recovery and task cleanup once on normal close, supervisor shutdown, or an IPC error. Explicitly discarded drafts remain discarded. The guardian can terminate an unresponsive window and clean up its children independently. If the Windows Shell stops during an inline image, the guardian releases the terminal display before restoring the original cursor. The embedded Command Line's explicit `/debug test-watchdog-panic` request reaches Shell's fullscreen panic boundary; ordinary command exit codes and AppHost failures stay within their window.
 

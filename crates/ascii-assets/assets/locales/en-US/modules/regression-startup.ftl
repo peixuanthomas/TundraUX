@@ -76,7 +76,7 @@ startup-cli-debug-help = Usage: tundra-cli debug <command>
     { "  " }paths   Print configured and resolved app paths
     { "  " }explain Show CLI startup flow and kernel/UI boundaries
     { "  " }test-frost  Play only the startup frost banner animation
-    { "  " }test-matrix Play only the first-run Matrix banner animation
+    { "  " }test-matrix Preview the Matrix banner animation
     { "  " }test-watchdog-error    Write an intentional error report
     { "  " }test-watchdog-critical Write an intentional critical error report
     { "  " }test-watchdog-panic    Trigger a real panic; the current session is discarded

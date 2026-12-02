@@ -904,12 +904,6 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     if let Some(previous) = process_watchdog.take_previous_session_exit() {
         state.previous_session_report(previous.crashed, previous.report_path);
     }
-    if state.active_screen() == ShellScreen::FirstRunSetup {
-        display_first_run_banner_with_assets(
-            guard.terminal_mut().backend_mut(),
-            &state.ascii_assets,
-        )?;
-    }
     if let Some(report) = startup_resource_report {
         state.report_graphical_resource_recovery(&report);
     } else {

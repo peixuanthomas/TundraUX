@@ -37,7 +37,7 @@ Shell/CLI help and version queries do not start watchdog, read configuration, or
 | `debug ui-test` / `debug screen-keyboard` | Preview shared controls and the on-screen keyboard |
 | `debug view-ui-style [1\|2\|3]` | Preview interface and animation styles |
 | `debug test-rainbow-text` | Preview rainbow text |
-| `debug test-frost` / `debug test-matrix` | Preview startup screens |
+| `debug test-frost` / `debug test-matrix` | Preview the startup frost animation or the optional Matrix animation |
 | `debug test-aa-style1/2/3` | Demonstrate AA styles |
 | `debug test-watchdog-error/critical/panic` | Deliberately generate test failures |
 | `cls` | Clear terminal history and visible contents |
