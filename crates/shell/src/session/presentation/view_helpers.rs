@@ -812,6 +812,8 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
             i18n::msg!("shell-component-diagnostics-repair-dialog")
         }
         ShellComponent::HomeEdit => i18n::msg!("ui-home-edit"),
+        ShellComponent::SetupReviewLanguageTime => i18n::msg!("ui-auth-language-time"),
+        ShellComponent::SetupReviewThemeFrame => i18n::msg!("ui-auth-theme-frame"),
         ShellComponent::SetupLanguage => i18n::msg!("shell-component-setup-language"),
         ShellComponent::SetupTimezone => i18n::msg!("shell-component-setup-timezone"),
         ShellComponent::SetupColorMode => i18n::msg!("settings-color-mode"),

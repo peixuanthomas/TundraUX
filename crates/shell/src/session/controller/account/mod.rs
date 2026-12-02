@@ -182,11 +182,15 @@ impl ShellSession {
         if !self.setup_field_enabled(ui::SetupField::Next) {
             return;
         }
-        match self.pages.setup.setup_step {
-            ui::SetupStep::LanguageTime => self.open_setup_step(ui::SetupStep::ThemeFrame),
-            ui::SetupStep::ThemeFrame => self.open_setup_step(ui::SetupStep::IconsMotion),
-            ui::SetupStep::IconsMotion => self.finish_first_run_setup(false),
-        }
+        let current = self.pages.setup.setup_step;
+        let next = match current {
+            ui::SetupStep::LanguageTime => ui::SetupStep::ThemeFrame,
+            ui::SetupStep::ThemeFrame => ui::SetupStep::IconsMotion,
+            ui::SetupStep::IconsMotion => return self.finish_first_run_setup(false),
+        };
+        let completed = &mut self.pages.setup.setup_last_completed_step;
+        *completed = Some(completed.map_or(current, |step| step.max(current)));
+        self.open_setup_step(next);
     }
 
     fn open_setup_step(&mut self, step: ui::SetupStep) {
@@ -274,7 +278,11 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_activate_focused(&mut self) {
-        match self.pages.setup.setup_focused_field {
+        let field = self.pages.setup.setup_focused_field;
+        match field {
+            ui::SetupField::ReviewLanguageTime | ui::SetupField::ReviewThemeFrame => {
+                self.activate_setup_option(field, 0);
+            }
             ui::SetupField::Back => self.setup_previous_step(),
             ui::SetupField::Next => self.setup_primary_action(),
             ui::SetupField::Defaults => self.setup_use_defaults(),
@@ -310,6 +318,8 @@ impl ShellSession {
         self.pages.common.focused_component = self.setup_active_key_component();
         self.pages.common.error_message = None;
         match field {
+            SetupField::ReviewLanguageTime => self.open_setup_step(ui::SetupStep::LanguageTime),
+            SetupField::ReviewThemeFrame => self.open_setup_step(ui::SetupStep::ThemeFrame),
             SetupField::Language => {
                 self.select_setup_language(index);
                 self.reveal_setup_focus();

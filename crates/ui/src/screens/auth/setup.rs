@@ -128,7 +128,7 @@ fn render_progress(
     for step in SetupStep::ALL {
         let index = step.index();
         let current = step == model.step;
-        let complete = index < model.step.index();
+        let complete = model.step_completed(step);
         let background = if current {
             context.theme.selected_row_background()
         } else {
@@ -139,19 +139,35 @@ fn render_progress(
         } else {
             context.theme.muted
         };
-        let mark = if complete {
+        let mark = if complete && !current {
             "✓".to_owned()
         } else {
             format!("{:02}", index + 1)
         };
-        let area = layout.project(content_rows(inner, 3 + index as u16 * 2, 1));
         let name = step.name();
-        render_text(
-            frame,
-            area,
-            format!(" {mark:2} {name}"),
-            Style::new().fg(foreground).bg(background),
-        );
+        let label = format!(" {mark:2} {name}");
+        if let Some(field) = step.review_field().filter(|_| complete && !current) {
+            let mut theme = context.compatibility_theme();
+            theme.foreground = foreground;
+            theme.background = background;
+            let mut button = Button::new(model.button_id(field, 0), label)
+                .with_bracketed_label(false)
+                .with_label_alignment(HorizontalAlignment::Left)
+                .with_background(background);
+            button.set_disabled(!model.field_enabled(field));
+            button.set_focused(model.focused_field == field);
+            let area = layout.field(field);
+            if !area.is_empty() {
+                button.render_inline_frame(frame, area, &theme);
+            }
+        } else {
+            render_text(
+                frame,
+                layout.project(layout.rail_step_row(step)),
+                label,
+                Style::new().fg(foreground).bg(background),
+            );
+        }
     }
 }
 

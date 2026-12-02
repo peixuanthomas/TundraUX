@@ -451,10 +451,21 @@ pub(in crate::session) fn build_shell_hit_map(
     ShellHitMap::new(terminal_size, generation, regions)
 }
 
-pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 10] = {
+pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 12] = {
     use ui::SetupField::*;
     [
-        Language, Timezone, ColorMode, Theme, Border, Icons, Motion, Defaults, Back, Next,
+        ReviewLanguageTime,
+        ReviewThemeFrame,
+        Language,
+        Timezone,
+        ColorMode,
+        Theme,
+        Border,
+        Icons,
+        Motion,
+        Defaults,
+        Back,
+        Next,
     ]
 };
 
@@ -510,6 +521,8 @@ pub(in crate::session) fn setup_field_for_component(
 
 pub(in crate::session) fn setup_component_for_field(field: ui::SetupField) -> ShellComponent {
     match field {
+        ui::SetupField::ReviewLanguageTime => ShellComponent::SetupReviewLanguageTime,
+        ui::SetupField::ReviewThemeFrame => ShellComponent::SetupReviewThemeFrame,
         ui::SetupField::Language => ShellComponent::SetupLanguage,
         ui::SetupField::Timezone => ShellComponent::SetupTimezone,
         ui::SetupField::ColorMode => ShellComponent::SetupColorMode,

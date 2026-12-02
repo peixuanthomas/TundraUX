@@ -1,6 +1,6 @@
 pub use app::{SetupLanguageOption, SetupTimezoneOption};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SetupStep {
     LanguageTime,
     ThemeFrame,
@@ -14,6 +14,14 @@ impl SetupStep {
         self as usize
     }
 
+    pub(super) const fn review_field(self) -> Option<SetupField> {
+        match self {
+            Self::LanguageTime => Some(SetupField::ReviewLanguageTime),
+            Self::ThemeFrame => Some(SetupField::ReviewThemeFrame),
+            Self::IconsMotion => None,
+        }
+    }
+
     pub(super) fn name(self) -> String {
         match self {
             Self::LanguageTime => i18n::tr!("ui-auth-language-time"),
@@ -25,6 +33,8 @@ impl SetupStep {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupField {
+    ReviewLanguageTime,
+    ReviewThemeFrame,
     Language,
     Timezone,
     ColorMode,
@@ -58,6 +68,7 @@ pub enum SetupIconSupport {
 pub struct SetupViewModel {
     pub scroll_offset: u16,
     pub step: SetupStep,
+    pub last_completed_step: Option<SetupStep>,
     pub languages: Vec<SetupLanguageOption>,
     pub timezones: Vec<SetupTimezoneOption>,
     pub selected_language_index: usize,
@@ -80,6 +91,11 @@ pub struct SetupViewModel {
 }
 
 impl SetupViewModel {
+    pub(super) fn step_completed(&self, step: SetupStep) -> bool {
+        self.last_completed_step
+            .is_some_and(|completed| step <= completed)
+    }
+
     pub fn selected_language(&self) -> Option<&SetupLanguageOption> {
         self.languages.get(self.selected_language_index)
     }
@@ -93,6 +109,12 @@ impl SetupViewModel {
             return false;
         }
         match field {
+            SetupField::ReviewLanguageTime => {
+                self.step != SetupStep::LanguageTime && self.step_completed(SetupStep::LanguageTime)
+            }
+            SetupField::ReviewThemeFrame => {
+                self.step != SetupStep::ThemeFrame && self.step_completed(SetupStep::ThemeFrame)
+            }
             SetupField::Language => {
                 self.step == SetupStep::LanguageTime && !self.languages.is_empty()
             }
@@ -124,12 +146,18 @@ impl SetupViewModel {
                 }
                 SetupField::Border | SetupField::Motion => index < 2,
                 SetupField::Theme => index < ascii_assets::color_schemes().len(),
-                SetupField::Defaults | SetupField::Back | SetupField::Next => index == 0,
+                SetupField::ReviewLanguageTime
+                | SetupField::ReviewThemeFrame
+                | SetupField::Defaults
+                | SetupField::Back
+                | SetupField::Next => index == 0,
             }
     }
 
     pub fn button_id(&self, field: SetupField, index: usize) -> String {
         match field {
+            SetupField::ReviewLanguageTime => "setup.step.language-time",
+            SetupField::ReviewThemeFrame => "setup.step.theme-frame",
             SetupField::Language => return format!("setup.language.{index}"),
             SetupField::Timezone => return format!("setup.timezone.{index}"),
             SetupField::ColorMode => ["setup.color.full", "setup.color.classic"][index],
@@ -160,7 +188,11 @@ impl SetupViewModel {
             }
             SetupField::Icons => index == usize::from(!self.shows_image_icons()),
             SetupField::Motion => index == usize::from(self.reduced_motion),
-            SetupField::Defaults | SetupField::Back | SetupField::Next => false,
+            SetupField::ReviewLanguageTime
+            | SetupField::ReviewThemeFrame
+            | SetupField::Defaults
+            | SetupField::Back
+            | SetupField::Next => false,
         }
     }
 

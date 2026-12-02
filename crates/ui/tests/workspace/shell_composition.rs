@@ -237,6 +237,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
     let mut setup = SetupViewModel {
         scroll_offset: 0,
         step: SetupStep::LanguageTime,
+        last_completed_step: None,
         languages: setup_language_options(),
         timezones: setup_timezone_options(),
         selected_language_index: 0,

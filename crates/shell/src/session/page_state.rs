@@ -73,6 +73,7 @@ impl Default for ClockPageState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SetupPageState {
     pub(super) setup_step: ui::SetupStep,
+    pub(super) setup_last_completed_step: Option<ui::SetupStep>,
     pub(super) setup_selected_language_index: usize,
     pub(super) setup_selected_timezone_index: usize,
     pub(super) setup_focused_field: ui::SetupField,
@@ -89,6 +90,7 @@ impl Default for SetupPageState {
     fn default() -> Self {
         Self {
             setup_step: ui::SetupStep::LanguageTime,
+            setup_last_completed_step: None,
             setup_selected_language_index: 0,
             setup_selected_timezone_index: 0,
             setup_focused_field: ui::SetupField::Language,

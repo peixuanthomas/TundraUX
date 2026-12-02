@@ -24,6 +24,18 @@ pub struct SetupLayout {
 }
 
 impl SetupLayout {
+    pub(super) fn rail_step_row(&self, step: SetupStep) -> Rect {
+        let rail = self.rail;
+        let margin = u16::from(rail.width >= 2);
+        let inner = Rect::new(
+            rail.x + margin,
+            rail.y,
+            rail.width - margin * 2,
+            rail.height,
+        );
+        content_rows(inner, 3 + step.index() as u16 * 2, 1)
+    }
+
     pub fn field(&self, field: SetupField) -> Rect {
         self.fields[field as usize]
     }
@@ -196,6 +208,12 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
         fields: [Rect::default(); SetupField::COUNT],
         options: std::array::from_fn(|_| Vec::new()),
     };
+    for step in SetupStep::ALL {
+        if let Some(field) = step.review_field() {
+            let row = layout.rail_step_row(step);
+            layout.set_group(field, Rect::default(), row, vec![row]);
+        }
+    }
     match model.step {
         SetupStep::LanguageTime => {
             let language_row = if compact { 2 } else { 3 };

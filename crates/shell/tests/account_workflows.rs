@@ -99,6 +99,67 @@ fn macos_uses_the_native_process_username() {
 }
 
 #[test]
+fn first_run_rail_revisits_only_completed_steps_without_losing_choices() {
+    let fixture = FixtureRoot::new("first-run-rail");
+    let platform = mock_platform(fixture.path());
+    let startup = prepare_shell_startup(&platform).unwrap();
+    let manager = startup.storage_manager.clone().unwrap();
+    let mut state = ShellSession::new_with_startup(default_config(), (108, 20), startup);
+    let language_rail = ShellComponent::SetupReviewLanguageTime;
+    let theme_rail = ShellComponent::SetupReviewThemeFrame;
+    let is_clickable = |state: &ShellSession, component| {
+        state
+            .hit_map()
+            .regions()
+            .iter()
+            .any(|region| region.component == component)
+    };
+    assert!(!is_clickable(&state, language_rail));
+    assert!(!is_clickable(&state, theme_rail));
+
+    state.apply_input(function_key(10));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert!(is_clickable(&state, language_rail));
+    assert!(!is_clickable(&state, theme_rail));
+    let language = component_center(&state, language_rail);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, language));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, (0, 0)));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    state.apply_input(InputEvent::from_key_label("Esc"));
+    assert_eq!(
+        state.to_setup_view_model().step,
+        ui::SetupStep::LanguageTime
+    );
+    assert!(!is_clickable(&state, theme_rail));
+
+    state.apply_input(function_key(10));
+    focus_setup(&mut state, ShellComponent::SetupBorder);
+    state.apply_input(InputEvent::from_key_label("Right"));
+    state.apply_input(function_key(10));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    assert!(is_clickable(&state, theme_rail));
+    let language = component_center(&state, language_rail);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, language));
+    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, language));
+    assert_eq!(
+        state.to_setup_view_model().step,
+        ui::SetupStep::LanguageTime
+    );
+    assert!(!is_clickable(&state, language_rail));
+    assert!(is_clickable(&state, theme_rail));
+
+    state.apply_input(InputEvent::key(InputKey::BackTab));
+    assert_eq!(state.focused_component(), theme_rail);
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    let theme = state.to_setup_view_model();
+    assert_eq!(theme.step, ui::SetupStep::ThemeFrame);
+    assert_eq!(theme.border_shape, ui::BorderShape::Square);
+    assert!(manager.load_profile("operator").unwrap().is_none());
+}
+
+#[test]
 fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_steps() {
     let fixture = FixtureRoot::new("first-run-appearance");
     let platform = mock_platform(fixture.path());

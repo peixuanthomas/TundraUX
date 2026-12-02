@@ -18,6 +18,7 @@ fn sample_model(step: SetupStep) -> SetupViewModel {
     SetupViewModel {
         scroll_offset: 0,
         step,
+        last_completed_step: None,
         languages: setup_language_options(),
         timezones,
         selected_language_index: 0,
@@ -44,6 +45,41 @@ fn draw(terminal: &mut Terminal<TestBackend>, area: Rect, model: &SetupViewModel
     terminal
         .draw(|frame| ui::render_setup_content(frame, area, model, &RenderContext::default()))
         .unwrap();
+}
+
+#[test]
+fn setup_rail_automation_shares_the_visible_row_above_the_keyboard() {
+    let mut model = sample_model(SetupStep::LanguageTime);
+    model.last_completed_step = Some(SetupStep::ThemeFrame);
+    model.focused_field = SetupField::ReviewThemeFrame;
+    model.scroll_offset = 2;
+    let area = Rect::new(0, 1, WINDOW.width, 9);
+    let layout = setup_layout(area, &model);
+    let row = layout.field(SetupField::ReviewThemeFrame);
+    assert_eq!(row.height, 1);
+    assert!(row.bottom() <= area.bottom());
+
+    let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
+    let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
+    draw(&mut terminal, area, &model);
+    let snapshot = capture.finish(terminal.backend().buffer());
+    let mut controls = snapshot
+        .nodes
+        .iter()
+        .filter(|node| node.id.contains("setup.step."));
+    let theme = controls.next().unwrap();
+    assert!(theme.id.ends_with("setup.step.theme-frame"));
+    assert!(theme.actionable && theme.focused);
+    assert_eq!(
+        (
+            theme.rect.x,
+            theme.rect.y,
+            theme.rect.width,
+            theme.rect.height
+        ),
+        (row.x, row.y, row.width, row.height)
+    );
+    assert!(controls.next().is_none());
 }
 
 #[test]

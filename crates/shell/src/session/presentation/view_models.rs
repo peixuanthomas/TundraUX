@@ -1457,6 +1457,7 @@ impl ShellSession {
         ui::SetupViewModel {
             scroll_offset: self.pages.common.page_touch.setup_scroll,
             step: self.pages.setup.setup_step,
+            last_completed_step: setup.setup_last_completed_step,
             languages: self.language_options(),
             timezones: app::setup_timezone_options()
                 .into_iter()

@@ -89,6 +89,21 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
     assert!(state.input_keyboard_open());
 
+    assert!(click(&mut state, Action::Letters).is_none());
+    assert!(click(&mut state, Action::Shift).is_none());
+    let input = click(&mut state, Action::Tab).unwrap();
+    state.apply_input(input);
+    assert_eq!(
+        state.focused_component(),
+        ShellComponent::SetupReviewLanguageTime
+    );
+    let input = click(&mut state, Action::Enter).unwrap();
+    state.apply_input(input);
+    assert_eq!(
+        state.to_setup_view_model().step,
+        ui::SetupStep::LanguageTime
+    );
+
     assert!(click(&mut state, Action::ToggleKeyboard).is_none());
     state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
     state.refresh_hit_map();

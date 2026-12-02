@@ -36,6 +36,9 @@ impl ShellSession {
                 ShellCommand::SetupUseDefaults
             }
             InputKey::Enter if pressing && key.is_unmodified_action_key() => match component {
+                ShellComponent::SetupReviewLanguageTime | ShellComponent::SetupReviewThemeFrame => {
+                    ShellCommand::SetupActivateFocused
+                }
                 ShellComponent::SetupBack => ShellCommand::SetupPreviousStep,
                 ShellComponent::SetupDefaults => ShellCommand::SetupUseDefaults,
                 _ => ShellCommand::SetupPrimaryAction,

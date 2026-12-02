@@ -26,7 +26,7 @@ flowchart TD
 
 `tundra-shell --help` and `--version` only print query results; they do not enter a full-screen session.
 
-First-time setup collects language and time, theme and frame, then icons and motion. The startup graphics probe controls whether image icons can be selected. Finishing the third step saves the preferences and opens Home. Full motion plays a one-time aurora on Home. F9 saves the selected language and display time zone with the default appearance and skips the transition.
+First-time setup collects language and time, theme and frame, then icons and motion. Clicking a completed step reopens it with the current choices. The startup graphics probe controls whether image icons can be selected. Finishing the third step saves the preferences and opens Home immediately. F9 saves the selected language and display time zone with the default appearance.
 
 Watchdog commands, application data, and shared service requests use separate local connections. Workers verify the peer process identity. Window IDs identify an opening within one run, and layout generations bind input and returned frames to the current viewport.
 
