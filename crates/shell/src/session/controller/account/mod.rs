@@ -710,10 +710,13 @@ impl ShellSession {
         username: &str,
         appearance: &mut storage::AppearanceConfig,
     ) {
+        if platform::LaunchOptions::current().config.is_some()
+            || storage::fields::locked("appearance.icon_display_mode")
+        {
+            return;
+        }
         appearance.icon_display_mode = storage::IconDisplayMode::Ascii;
-        if platform::LaunchOptions::current().config.is_none()
-            && !storage::fields::locked("appearance.icon_display_mode")
-            && let Some(storage) = &self.storage_manager
+        if let Some(storage) = &self.storage_manager
             && let Err(error) = storage.update_profile(username, |profile| {
                 profile.appearance.icon_display_mode = storage::IconDisplayMode::Ascii;
             })
