@@ -1517,6 +1517,7 @@ impl TransactionOperations for NativeTransactionOperations {
         target_sha: &str,
     ) -> Result<(), UpdateError> {
         let mut child = std::process::Command::new(&paths.installed_shell)
+            .args(platform::LaunchOptions::current().arguments())
             .env(UPDATE_READY_FILE_ENV, &paths.ready)
             .env(UPDATE_TARGET_SHA_ENV, target_sha)
             .spawn_managed_inherited()
@@ -1545,6 +1546,7 @@ impl TransactionOperations for NativeTransactionOperations {
 
     fn launch_restored(&self, shell: &Path, reason: &str) -> Result<(), UpdateError> {
         let child = std::process::Command::new(shell)
+            .args(platform::LaunchOptions::current().arguments())
             .env(UPDATE_ROLLBACK_ENV, reason)
             .spawn_managed_inherited()
             .map_err(|error| {
@@ -1873,6 +1875,7 @@ fn launch_helper_mode(
         "__apply-update"
     };
     let mut process = std::process::Command::new(helper);
+    platform::LaunchOptions::current().apply_to_child(&mut process);
     // The Windows caller has released the terminal and watchdog already. It
     // waits for this helper instead of exiting; do not wait for it in return.
     let helper_parent_pid = if cfg!(windows) { 0 } else { parent_pid };

@@ -164,10 +164,11 @@ impl ServiceState {
                 let mut config: StorageConfig =
                     serde_json::from_value(config).map_err(|_| ServiceError::InvalidRequest)?;
                 config.normalize();
-                self.storage
-                    .save_config(&config)
+                let saved = self
+                    .storage
+                    .commit_session_config(&self.config.1, config)
                     .map_err(|_| ServiceError::Unavailable)?;
-                self.config = (self.config.0 + 1, config);
+                self.config = (self.config.0 + 1, saved);
                 value(self.config.0, &self.config.1)
             }
             ServiceOperation::ReadAuthorization => {
@@ -229,6 +230,15 @@ impl ServiceState {
                         dashboard: Some(saved.system_status_dashboard),
                     }
                 };
+                if platform::LaunchOptions::current().config.is_some() {
+                    let saved = self
+                        .storage
+                        .load_config()
+                        .map_err(|_| ServiceError::Unavailable)?;
+                    if saved != self.config.1 {
+                        self.config = (self.config.0 + 1, saved);
+                    }
+                }
                 self.profile = (self.profile.0 + 1, profile);
                 value(self.profile.0, &self.profile.1)
             }

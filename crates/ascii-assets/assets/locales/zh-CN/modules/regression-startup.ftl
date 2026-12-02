@@ -15,7 +15,11 @@ launch-invalid-setting = 配置字段 { $field } 的值无效。
 launch-linux-only = { $field } 仅适用于 Linux。
 launch-config-reset-overlap = 选用的配置文件位于要清除的目录中。请先将文件移到目录外。
 launch-locked = 由启动参数指定
-launch-shell-help = --user <用户名>  选择独立的用户数据
+launch-shell-help = 用法：tundra-shell [选项]
+    启动全屏界面。省略 --user 时使用当前系统账号的已有数据。
+    -h, --help  显示帮助
+    -V, --version  显示版本
+    --user <用户名>  选择独立的用户数据
     --config <文件>  使用已有的 TOML 配置文件
     --set <字段>=<值>  固定本次运行的设置，可多次使用
 launch-cli-help = --user <用户名> 和 --config <文件> 写在命令前。config options 列出全部字段，列表和表使用 TOML 写法。

@@ -97,6 +97,8 @@ fn sample_model_with_timezone(
         .unwrap_or_else(|| panic!("{timezone_id} in setup catalog"));
 
     SetupViewModel {
+        launch_note: None,
+        preview_theme: None,
         scroll_offset: 0,
         step,
         languages,
@@ -164,4 +166,27 @@ fn appearance_values_remain_current_while_only_the_active_field_has_keyboard_foc
             .count(),
         1
     );
+}
+
+#[test]
+fn setup_preview_displays_the_session_colors_and_lock_note() {
+    use ratatui::style::Color;
+    let mut model = sample_model(SetupStep::Appearance, None);
+    model.preview_theme = Some(
+        TundraTheme::default_dark()
+            .with_border_color(Color::Rgb(0x12, 0x34, 0x56))
+            .with_accent_color(Color::Rgb(0xab, 0xcd, 0xef)),
+    );
+    model.launch_note = Some("Set by launch options".into());
+    let mut context = ui::RenderContext::default();
+    context.capabilities.color = ui::ColorCapability::TrueColor;
+    let context = ui::setup_render_context(&model, &context);
+    let mut terminal = Terminal::new(TestBackend::new(108, 28)).unwrap();
+    terminal
+        .draw(|frame| ui::render_setup_content(frame, frame.area(), &model, &context))
+        .unwrap();
+    let output = terminal_output(&terminal);
+    for expected in ["#123456", "#ABCDEF", "Set by launch options"] {
+        assert!(output.contains(expected), "{expected}");
+    }
 }

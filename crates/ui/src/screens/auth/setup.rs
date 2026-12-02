@@ -29,7 +29,12 @@ const SETUP_APPEARANCE_BUTTON_GAP: u16 = 1;
 pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> RenderContext {
     let theme = context.compatibility_theme();
     let appearance_theme = if model.step == SetupStep::Appearance {
-        TundraTheme::from_color_scheme(&ascii_assets::color_schemes()[model.color_scheme])
+        model
+            .preview_theme
+            .clone()
+            .unwrap_or_else(|| {
+                TundraTheme::from_color_scheme(&ascii_assets::color_schemes()[model.color_scheme])
+            })
             .with_border_shape(model.border_shape)
     } else {
         theme
@@ -381,8 +386,14 @@ fn render_setup_appearance_page(
         frame.render_widget(
             Paragraph::new(i18n::tr!(
                 "ui-auth-appearance-preview",
-                theme = format!("#{:06X}", scheme.border),
-                accent = format!("#{:06X}", scheme.accent)
+                theme = context
+                    .capabilities
+                    .terminal_colors
+                    .color_code(theme.border_color, true),
+                accent = context
+                    .capabilities
+                    .terminal_colors
+                    .color_code(theme.accent_color, true)
             )),
             inner,
         );
@@ -586,6 +597,11 @@ fn render_setup_error(
                 theme.error_style(),
             ))
             .wrap(Wrap { trim: true }),
+            area,
+        );
+    } else if let Some(note) = &model.launch_note {
+        frame.render_widget(
+            Paragraph::new(note.as_str()).wrap(Wrap { trim: true }),
             area,
         );
     }

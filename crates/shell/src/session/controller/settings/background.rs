@@ -499,7 +499,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn change_time_sync_source(&mut self, platform: &dyn Platform) {
-        if self.platform_kind == PlatformKind::Linux {
+        if self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync") {
             self.toggle_system_time_sync();
             return;
         }

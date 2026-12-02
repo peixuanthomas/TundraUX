@@ -282,7 +282,7 @@ impl SessionServicesClient {
                 .revision,
         );
         config.session_authorization_revision = Some(auth.0);
-        if state.platform_kind == PlatformKind::Linux {
+        if state.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync") {
             config.time_sync.source = storage::TimeSyncSource::OperatingSystem;
             config.time_sync.server_url = None;
         }

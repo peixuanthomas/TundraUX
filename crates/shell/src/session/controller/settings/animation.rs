@@ -119,7 +119,12 @@ pub(super) fn editor(appearance: &storage::AppearanceConfig) -> SettingsAnimatio
                 maximum: storage::MAX_ANIMATION_PHASE_MS.into(),
                 step: 1,
             };
-            field.disabled = !item.enabled;
+            if super::view::launch_locked(item.field) {
+                field.label = format!("{} · {}", field.label, i18n::tr!("launch-locked"));
+                field.disabled = true;
+            } else {
+                field.disabled = !item.enabled;
+            }
             field
         })
         .collect();
@@ -158,7 +163,16 @@ impl ShellSession {
 
     pub(super) fn reset_settings_animation_draft(&mut self) {
         let mut appearance = self.app.active_appearance().unwrap().clone();
-        appearance.animation_timings = Default::default();
+        let defaults = storage::AnimationTimingsConfig::default();
+        if !storage::fields::locked("appearance.animation_timings.page") {
+            appearance.animation_timings.page = defaults.page;
+        }
+        if !storage::fields::locked("appearance.animation_timings.dialog") {
+            appearance.animation_timings.dialog = defaults.dialog;
+        }
+        if !storage::fields::locked("appearance.animation_timings.menu") {
+            appearance.animation_timings.menu = defaults.menu;
+        }
         let mut editor = editor(&appearance);
         editor.reset_speed = true;
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();

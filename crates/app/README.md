@@ -69,6 +69,8 @@ Editor calculations, Explorer tasks, and diagnostic results notify an optional h
 
 Script state stores the interpreter, arguments, breakpoints, run ID, and pause ID for each document. Editing, undo, and redo move breakpoints; results from an old run or pause location do not overwrite current data.
 
+Update and rollback restarts carry the active Shell username, configuration file and temporary settings into the replacement process.
+
 ### Updates and logs
 
 Updates prepare Shell, CLI, and the complete `vim/` together, validate assets, licenses, and upstream metadata, and roll them all back on failure or startup timeout. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version; Windows also checks the iconv DLL, license, and source code.

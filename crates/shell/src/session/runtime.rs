@@ -904,7 +904,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         state.previous_session_report(previous.crashed, previous.report_path);
     }
     if state.active_screen() == ShellScreen::FirstRunSetup {
-        display_first_run_banner_with_assets(guard.terminal_mut().backend_mut(), &state.ascii_assets)?;
+        display_first_run_banner_with_assets(
+            guard.terminal_mut().backend_mut(),
+            &state.ascii_assets,
+        )?;
     }
     if let Some(report) = startup_resource_report {
         state.report_graphical_resource_recovery(&report);
@@ -2384,7 +2387,7 @@ pub(super) fn system_services_config_for_startup(
     services.weather_location = config.weather_location;
     services.storage_thresholds = system_status_thresholds_from_storage(&config.system_status);
     services.timezone_id = config.timezone.clone();
-    if startup.platform_kind != PlatformKind::Linux {
+    if startup.platform_kind != PlatformKind::Linux || storage::selected_at_launch("time_sync") {
         services.time_sync_mode = match config.time_sync.source {
             storage::TimeSyncSource::NetworkServer => system_services::TimeSyncMode::Network,
             storage::TimeSyncSource::OperatingSystem => {

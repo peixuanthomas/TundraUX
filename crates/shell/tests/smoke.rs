@@ -78,6 +78,38 @@ fn shell_accepts_information_flags_and_rejects_other_arguments() {
 }
 
 #[test]
+fn launch_selection_parses_repeated_overrides_and_a_relative_config() {
+    let ShellLaunchCommand::RunWith(options) = parse_shell_args([
+        "--user",
+        "测试",
+        "--config",
+        "demo.toml",
+        "--set",
+        "language=zh-CN",
+        "--set",
+        "shortcuts.save=a=b",
+    ])
+    .unwrap() else {
+        panic!("expected launch selection")
+    };
+    assert_eq!(options.user.as_deref(), Some("测试"));
+    assert!(options.config.as_ref().unwrap().is_absolute());
+    assert_eq!(options.settings[1], ("shortcuts.save".into(), "a=b".into()));
+    assert_eq!(
+        parse_shell_args(options.arguments()),
+        Ok(ShellLaunchCommand::RunWith(options))
+    );
+    for invalid in [
+        vec!["--user"],
+        vec!["--config", "--user"],
+        vec!["--set", "language"],
+        vec!["--user", "one", "--user", "two"],
+    ] {
+        assert!(parse_shell_args(invalid).is_err());
+    }
+}
+
+#[test]
 fn fullscreen_mode_enters_and_restores_the_terminal() {
     let mut output = Vec::new();
 

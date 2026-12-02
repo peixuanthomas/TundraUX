@@ -27,6 +27,8 @@ pub enum SetupCustomColorTarget {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SetupViewModel {
+    pub launch_note: Option<String>,
+    pub preview_theme: Option<crate::TundraTheme>,
     pub scroll_offset: u16,
     pub step: SetupStep,
     pub languages: Vec<SetupLanguageOption>,

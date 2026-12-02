@@ -13,13 +13,17 @@ fn main() {
     // Help and version do not need an interactive terminal or application state.
     match &command {
         Ok(shell::ShellLaunchCommand::Help) => {
+            if let Ok((options, _)) = platform::LaunchOptions::parse_prefix(&args, true)
+                && options != platform::LaunchOptions::default()
+            {
+                shell::install_launch_options(options)
+                    .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+            }
+            let _language = shell::enter_launch_language();
             println!(
-                "{}\n\
-                 Usage: tundra-shell [OPTIONS]\n\n\
-                 Start the fullscreen UI when no options are supplied.\n\n\
-                 Options:\n  -h, --help     Show help\n  -V, --version  Show version\n\n\
-                 Use tundra-cli for commands and configuration.\n\n{}",
+                "{}\n\n{}\n\n{}",
                 i18n::tr!("startup-brand-shell"),
+                i18n::tr!("launch-shell-help"),
                 i18n::tr!("startup-shell-ui-automation-help")
             );
             return;
@@ -31,6 +35,19 @@ fn main() {
         _ => {}
     }
 
+    let inherited = args.first().is_some_and(|s| s == "__workspace-worker")
+        || std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_some()
+        || std::env::var_os(app::update::UPDATE_ROLLBACK_ENV).is_some();
+    let options = match &command {
+        Ok(shell::ShellLaunchCommand::RunWith(options)) => options.clone(),
+        _ if inherited => platform::LaunchOptions::inherited()
+            .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2)),
+        _ => platform::LaunchOptions::default(),
+    };
+    if args.first().is_some_and(|s| s == "__workspace-worker") {
+        shell::install_launch_options(options.clone())
+            .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+    }
     match shell::process_host::worker_from_args(&args) {
         Ok(Some(connection)) => std::process::exit(run_worker(connection)),
         Ok(None) => {}
@@ -71,6 +88,9 @@ fn main() {
         );
         std::process::exit(2);
     }
+
+    shell::install_launch_options(options)
+        .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
 
     // RPM replaces the running inode during an update. On Linux current_exe()
     // then ends in " (deleted)"; retain the original path to exec the new file.
@@ -220,6 +240,7 @@ fn restart_current_executable(
 ) -> Result<i32, std::io::Error> {
     let executable = executable?;
     let mut command = std::process::Command::new(&executable);
+    command.args(platform::LaunchOptions::current().arguments());
     app::update::clear_update_environment(&mut command);
 
     #[cfg(unix)]

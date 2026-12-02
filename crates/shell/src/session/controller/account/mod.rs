@@ -2,6 +2,9 @@ mod input;
 use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn setup_next_language(&mut self) {
+        if storage::fields::locked("language") {
+            return;
+        }
         let count = self.language_options().len();
         if count == 0 {
             return;
@@ -12,6 +15,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_previous_language(&mut self) {
+        if storage::fields::locked("language") {
+            return;
+        }
         let count = self.language_options().len();
         if count == 0 {
             return;
@@ -22,6 +28,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_select_timezone_delta(&mut self, delta: isize) {
+        if storage::fields::locked("timezone") {
+            return;
+        }
         let count = app::setup_timezone_options().len();
         if count == 0 {
             self.pages.setup.setup_timezone_window_start = 0;
@@ -40,12 +49,18 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_select_first_timezone(&mut self) {
+        if storage::fields::locked("timezone") {
+            return;
+        }
         self.pages.setup.setup_selected_timezone_index = 0;
         self.sync_setup_timezone_window();
         self.pages.common.error_message = None;
     }
 
     pub(in crate::session) fn setup_select_last_timezone(&mut self) {
+        if storage::fields::locked("timezone") {
+            return;
+        }
         let count = app::setup_timezone_options().len();
         if count == 0 {
             return;
@@ -145,8 +160,16 @@ impl ShellSession {
         if self.pages.setup.setup_step != ui::SetupStep::Appearance {
             return;
         }
-        let defaults = storage::AppearanceConfig::default();
-        self.pages.setup.setup_color_scheme = 0;
+        let defaults = self.app.storage_config().appearance.clone();
+        self.pages.setup.setup_color_scheme = defaults
+            .color_scheme
+            .as_ref()
+            .and_then(|id| {
+                ascii_assets::color_schemes()
+                    .iter()
+                    .position(|s| &s.id == id)
+            })
+            .unwrap_or(0);
         self.pages.setup.setup_border_shape = defaults.border_shape;
         self.pages.setup.setup_theme_color = defaults.border_color;
         self.pages.setup.setup_accent_color = defaults.accent_color;
@@ -273,6 +296,7 @@ impl ShellSession {
         match self.pages.setup.setup_step {
             ui::SetupStep::Language => {
                 if target == ShellComponent::SetupLanguage
+                    && !storage::fields::locked("language")
                     && let Some(index) = self.setup_language_index_at(coordinates)
                 {
                     self.pages.setup.setup_selected_language_index = index;
@@ -282,6 +306,7 @@ impl ShellSession {
             }
             ui::SetupStep::Timezone => {
                 if target == ShellComponent::SetupTimezone
+                    && !storage::fields::locked("timezone")
                     && let Some(index) = self.setup_timezone_index_at(coordinates)
                 {
                     self.pages.setup.setup_selected_timezone_index = index;
@@ -307,7 +332,9 @@ impl ShellSession {
         self.pages.common.error_message = None;
 
         match target {
-            ShellComponent::SetupAppearanceShape => {
+            ShellComponent::SetupAppearanceShape
+                if !storage::fields::locked("appearance.border_shape") =>
+            {
                 {
                     let main = self.touch_setup_viewport().content;
                     for (shape, area) in ui::setup_appearance_shape_option_areas(main) {
@@ -338,13 +365,17 @@ impl ShellSession {
 
     pub(in crate::session) fn setup_select_appearance_choice(&mut self, delta: isize) {
         match self.pages.setup.setup_focused_field {
-            ui::SetupField::AppearanceShape => {
+            ui::SetupField::AppearanceShape
+                if !storage::fields::locked("appearance.border_shape") =>
+            {
                 self.pages.setup.setup_border_shape = match self.pages.setup.setup_border_shape {
                     storage::BorderShape::Rounded => storage::BorderShape::Square,
                     storage::BorderShape::Square => storage::BorderShape::Rounded,
                 };
             }
-            ui::SetupField::AppearanceColorScheme => {
+            ui::SetupField::AppearanceColorScheme
+                if !storage::fields::locked("appearance.color_scheme") =>
+            {
                 let count = ascii_assets::color_schemes().len() as isize;
                 let current = self.pages.setup.setup_color_scheme as isize;
                 self.pages.setup.setup_color_scheme = (current + delta).rem_euclid(count) as usize;
@@ -501,20 +532,31 @@ impl ShellSession {
             return;
         };
         let appearance = storage::AppearanceConfig {
-            color_scheme: Some(
-                ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
-                    .id
-                    .clone(),
-            ),
+            color_scheme: if platform::LaunchOptions::current().config.is_some()
+                && self.app.storage_config().appearance.color_scheme.is_none()
+                && self.pages.setup.setup_color_scheme == 0
+            {
+                None
+            } else {
+                Some(
+                    ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
+                        .id
+                        .clone(),
+                )
+            },
             border_shape: self.pages.setup.setup_border_shape,
             border_color: self.pages.setup.setup_theme_color,
             accent_color: self.pages.setup.setup_accent_color,
-            icon_display_mode: if self.terminal_capabilities.image_protocol {
+            icon_display_mode: if platform::LaunchOptions::current().config.is_some()
+                || storage::fields::locked("appearance.icon_display_mode")
+            {
+                self.app.storage_config().appearance.icon_display_mode
+            } else if self.terminal_capabilities.image_protocol {
                 self.default_icon_display_mode
             } else {
                 storage::IconDisplayMode::Ascii
             },
-            ..storage::AppearanceConfig::default()
+            ..self.app.storage_config().appearance.clone()
         };
         let language = self.selected_setup_language_value();
         let timezone = (self.platform_kind != PlatformKind::Linux)
@@ -581,6 +623,27 @@ impl ShellSession {
                     .iter()
                     .position(|option| option.code == self.language.code())
                     .unwrap_or(0);
+                let appearance = self.app.storage_config().appearance.clone();
+                if platform::LaunchOptions::current() != &platform::LaunchOptions::default() {
+                    if let Some(index) = app::setup_timezone_options()
+                        .iter()
+                        .position(|option| option.id == self.app.storage_config().timezone)
+                    {
+                        self.pages.setup.setup_selected_timezone_index = index;
+                    }
+                    self.pages.setup.setup_border_shape = appearance.border_shape;
+                    self.pages.setup.setup_color_scheme = appearance
+                        .color_scheme
+                        .as_ref()
+                        .and_then(|id| {
+                            ascii_assets::color_schemes()
+                                .iter()
+                                .position(|s| &s.id == id)
+                        })
+                        .unwrap_or(0);
+                    self.pages.setup.setup_theme_color = appearance.border_color;
+                    self.pages.setup.setup_accent_color = appearance.accent_color;
+                }
                 self.pending_personalization_session = Some(session);
                 self.notify_status(i18n::msg!("account-first-sign-in-setup"));
             }
@@ -648,7 +711,9 @@ impl ShellSession {
         appearance: &mut storage::AppearanceConfig,
     ) {
         appearance.icon_display_mode = storage::IconDisplayMode::Ascii;
-        if let Some(storage) = &self.storage_manager
+        if platform::LaunchOptions::current().config.is_none()
+            && !storage::fields::locked("appearance.icon_display_mode")
+            && let Some(storage) = &self.storage_manager
             && let Err(error) = storage.update_profile(username, |profile| {
                 profile.appearance.icon_display_mode = storage::IconDisplayMode::Ascii;
             })

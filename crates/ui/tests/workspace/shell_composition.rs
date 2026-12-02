@@ -235,6 +235,8 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         vec![ShellEntry::new("Editor", "Edit text")],
     );
     let mut setup = SetupViewModel {
+        launch_note: None,
+        preview_theme: None,
         scroll_offset: 0,
         step: SetupStep::Language,
         languages: setup_language_options(),

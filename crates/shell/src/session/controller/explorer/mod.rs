@@ -150,6 +150,7 @@ impl ShellSession {
         platform: &dyn Platform,
     ) -> Result<platform::UserDirs, platform::PlatformError> {
         match self.app.auth_session() {
+            Some(_) if platform::LaunchOptions::current().user.is_some() => platform.user_dirs(),
             Some(session) => platform.user_dirs_for_user(&session.username),
             None => Err(platform::PlatformError::InvalidInput {
                 message: "Login required".to_string(),

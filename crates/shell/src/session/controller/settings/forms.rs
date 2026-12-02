@@ -384,7 +384,9 @@ impl ShellSession {
                 self.save_region_picker_value(Some(option.detail), None)
             }
             ui::SettingsPickerKind::Timezone => {
-                if self.platform_kind == PlatformKind::Linux {
+                if self.platform_kind == PlatformKind::Linux
+                    && !storage::selected_at_launch("timezone")
+                {
                     if let Some(timezone) = option.timezone_id {
                         self.set_system_timezone(timezone);
                     }
@@ -612,7 +614,7 @@ impl ShellSession {
 
     pub(in crate::session) fn open_settings_time_sync_server(&mut self) {
         self.begin_workspace_draft();
-        if self.platform_kind == PlatformKind::Linux {
+        if self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync") {
             self.open_system_time_servers();
             return;
         }
@@ -660,7 +662,7 @@ impl ShellSession {
         else {
             return;
         };
-        if self.platform_kind == PlatformKind::Linux {
+        if self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync") {
             self.save_system_time_server(value);
             return;
         }

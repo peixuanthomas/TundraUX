@@ -1,6 +1,62 @@
 use super::*;
 use crate::session::*;
 
+pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
+    use ui::SettingsField::*;
+    storage::fields::locked(match field {
+        ColorScheme => "appearance.color_scheme",
+        Theme => "appearance.icon_display_mode",
+        CommandLineShell => "command_line.shell",
+        AutoAdmin => "auto_admin",
+        AutomationEnabled => "automation.enabled",
+        ScreenTimeout => "screen_timeout_seconds",
+        TopBarStatusAlignment => "top_bar.status_alignment",
+        TopBarHelp => "top_bar.show_help",
+        TopBarTime => "top_bar.show_time",
+        TopBarEsc => "top_bar.show_esc",
+        BorderShape => "appearance.border_shape",
+        BorderColor => "appearance.border_color",
+        AccentColor => "appearance.accent_color",
+        ColorMode => "appearance.color_mode",
+        MotionPreference => "appearance.motion_preference",
+        AnimationSpeed | ResetAnimationSpeed => "appearance.animation_speed_percent",
+        PageAcceleration | PageCruise | PageDeceleration => "appearance.animation_timings.page",
+        DialogAcceleration | DialogCruise | DialogDeceleration => {
+            "appearance.animation_timings.dialog"
+        }
+        MenuAcceleration | MenuCruise | MenuDeceleration => "appearance.animation_timings.menu",
+        Language => "language",
+        Timezone => "timezone",
+        TimeSyncSource => "time_sync.source",
+        TimeSyncServer => "time_sync.server_url",
+        WeatherLocation => "weather_location",
+        SystemLowAvailable => "system_status.low_available_gib",
+        SystemLowPercentage => "system_status.low_percentage",
+        SystemCriticalAvailable => "system_status.critical_available_gib",
+        SystemCriticalPercentage => "system_status.critical_percentage",
+        ExplorerOpenExtensions => "editor.explorer_open_extensions",
+        CursorAcceleration => "editor.cursor_acceleration_enabled",
+        CursorDelay => "editor.cursor_acceleration_delay_ms",
+        CursorRamp => "editor.cursor_acceleration_ramp_ms",
+        CursorHorizontalStep => "editor.cursor_horizontal_max_step",
+        CursorVerticalStep => "editor.cursor_vertical_max_step",
+        UpdateMode => "linux_update_mode",
+        ShowHidden => "explorer.show_hidden",
+        ShowSystem => "explorer.show_system",
+        ShowExtensions => "explorer.show_extensions",
+        FoldersFirst => "explorer.folders_first",
+        ShowSidebar => "explorer.show_sidebar",
+        CaseSensitiveSort => "explorer.case_sensitive_sort",
+        SizeFormat => "explorer.size_format",
+        DateZone => "explorer.date_zone",
+        SortField => "explorer.sort_field",
+        SortDirection => "explorer.sort_direction",
+        ConfirmDelete => "explorer.confirm_delete",
+        ConfirmNameConflicts => "explorer.confirm_name_conflicts",
+        _ => return false,
+    })
+}
+
 impl ShellSession {
     pub fn to_settings_view_model(&self) -> Option<ui::SettingsViewModel> {
         let _language = i18n::enter_snapshot(self.language.clone());
@@ -10,7 +66,7 @@ impl ShellSession {
         let global_enabled = self.can_change_global_settings();
         let identity = app::update::current_build_identity();
         let unavailable_reason = self.system_settings_unavailable_reason(state.category);
-        let (cards, update) = if state.category == ui::SettingsCategory::Update {
+        let (mut cards, update) = if state.category == ui::SettingsCategory::Update {
             let update_platform = if cfg!(target_os = "linux") {
                 PlatformKind::Linux
             } else if cfg!(windows) {
@@ -43,6 +99,12 @@ impl ShellSession {
             };
             (cards, None)
         };
+        for item in cards.iter_mut().flat_map(|card| &mut card.items) {
+            if launch_locked(item.field) {
+                item.enabled = false;
+                item.unavailable_reason = Some(i18n::tr!("launch-locked"));
+            }
+        }
         let picker = state.picker.as_ref().map(|picker| {
             let options = settings_picker_options(picker, &self.language_options());
             ui::SettingsPickerViewModel {
@@ -546,7 +608,9 @@ pub(in crate::session) fn settings_cards(
                         Kind::Picker,
                     )
                     .enabled(global_enabled),
-                    if let Some(time) = native_time {
+                    if let Some(time) =
+                        native_time.filter(|_| !storage::selected_at_launch("timezone"))
+                    {
                         time.configure_item(
                             Item::new(
                                 Field::Timezone,
@@ -585,7 +649,9 @@ pub(in crate::session) fn settings_cards(
             ),
             Card::new(
                 i18n::tr!("settings-time-sync"),
-                if let Some(time) = native_time {
+                if let Some(time) =
+                    native_time.filter(|_| !storage::selected_at_launch("time_sync"))
+                {
                     let automatic = time
                         .action("set_system_ntp")
                         .and_then(|(_, action)| {

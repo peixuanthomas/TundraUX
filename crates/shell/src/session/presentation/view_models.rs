@@ -1448,7 +1448,33 @@ impl ShellSession {
             == Some(ui::SetupCustomColorTarget::Accent)
             && custom_color == Some(self.pages.setup.setup_theme_color);
 
+        let setup_fields: &[&str] = match self.pages.setup.setup_step {
+            ui::SetupStep::Language => &["language"],
+            ui::SetupStep::Timezone => &["timezone"],
+            ui::SetupStep::Appearance => &[
+                "appearance.border_shape",
+                "appearance.color_scheme",
+                "appearance.border_color",
+                "appearance.accent_color",
+            ],
+        };
+        let locked: Vec<_> = setup_fields
+            .iter()
+            .copied()
+            .filter(|key| storage::fields::locked(key))
+            .collect();
         ui::SetupViewModel {
+            preview_theme: storage::selected_at_launch("appearance").then(|| {
+                let mut appearance = self.app.storage_config().appearance.clone();
+                appearance.color_scheme = Some(
+                    ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
+                        .id
+                        .clone(),
+                );
+                crate::startup::appearance_theme(&appearance)
+            }),
+            launch_note: (!locked.is_empty())
+                .then(|| format!("{} · {}", i18n::tr!("launch-locked"), locked.join(", "))),
             scroll_offset: self.pages.common.page_touch.setup_scroll,
             step: self.pages.setup.setup_step,
             languages: self.language_options(),

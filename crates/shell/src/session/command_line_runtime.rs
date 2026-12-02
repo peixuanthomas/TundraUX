@@ -133,6 +133,9 @@ impl CommandLineHost {
                             .into(),
                     ),
                 ];
+                if let Some((key, value)) = platform::LaunchOptions::current().child_environment() {
+                    config.env.push((key.into(), value.into()));
+                }
                 #[cfg(target_os = "linux")]
                 if let Some(worker) = crate::process_host::WorkerConnection::current()
                     && matches!(worker.worker().role, workspace_protocol::WorkerRole::App(_))
@@ -143,9 +146,12 @@ impl CommandLineHost {
             if let Some(directory) = directory {
                 config.cwd = Some(directory.to_path_buf());
             } else {
-                let directories = platform
-                    .user_dirs_for_user(username)
-                    .map_err(io::Error::other)?;
+                let directories = if platform::LaunchOptions::current().user.is_some() {
+                    platform.user_dirs()
+                } else {
+                    platform.user_dirs_for_user(username)
+                }
+                .map_err(io::Error::other)?;
                 let documents = directories.documents();
                 if documents.is_dir() {
                     config.cwd = Some(documents.to_path_buf());

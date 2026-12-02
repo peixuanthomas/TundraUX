@@ -58,6 +58,8 @@ AppHosts without terminal image support load complete ASCII catalogs and fonts w
 
 Shell can compose a retained app frame at a new pane size, clipping from the top left and filling newly exposed space with the canvas color. Images keep the same clipping. Retained controls are non-actionable and the old cursor is hidden. Initial window startup uses a blank canvas for 100ms before showing the localized busy indicator; reduced motion keeps that indicator static.
 
+First-run setup displays which settings are fixed by launch options. Settings rows use their existing disabled state and reason text for those fields.
+
 ## Shared controls
 
 | Modules under [`src/components/`](src/components/) | Responsibility |

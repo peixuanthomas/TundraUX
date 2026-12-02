@@ -716,6 +716,10 @@ impl ShellSession {
         else {
             return;
         };
+        if view::launch_locked(field) {
+            self.notify_status(i18n::msg!("launch-locked"));
+            return;
+        }
         if self.open_settings_number(field) {
             return;
         }

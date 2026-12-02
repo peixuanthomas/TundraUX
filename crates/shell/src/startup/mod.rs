@@ -94,6 +94,22 @@ pub(crate) fn appearance_theme(appearance: &storage::AppearanceConfig) -> ui::Tu
             .with_border_color(ui_theme_color(appearance.border_color))
             .with_accent_color(ui_theme_color(appearance.accent_color)),
     };
+    let theme = if storage::fields::locked("appearance.border_color")
+        || (!storage::fields::locked("appearance.color_scheme")
+            && storage::selected_at_launch("appearance.border_color"))
+    {
+        theme.with_border_color(ui_theme_color(appearance.border_color))
+    } else {
+        theme
+    };
+    let theme = if storage::fields::locked("appearance.accent_color")
+        || (!storage::fields::locked("appearance.color_scheme")
+            && storage::selected_at_launch("appearance.accent_color"))
+    {
+        theme.with_accent_color(ui_theme_color(appearance.accent_color))
+    } else {
+        theme
+    };
     theme.with_border_shape(match appearance.border_shape {
         storage::BorderShape::Rounded => ui::BorderShape::Rounded,
         storage::BorderShape::Square => ui::BorderShape::Square,
@@ -296,8 +312,12 @@ pub fn prepare_shell_startup(
     let platform_capabilities = platform.capabilities();
     let storage_open = StorageManager::open_from_platform(platform)?;
     let app_paths = app_paths_from_storage_layout(storage_open.manager.layout())?;
-    let system_session = AuthSession::current(platform)
+    let mut system_session = AuthSession::current(platform)
         .map_err(|error| ShellStartupError::Identity(error.to_string()))?;
+    if let Some(user) = &platform::LaunchOptions::current().user {
+        system_session.username.clone_from(user);
+        system_session.user_id.clone_from(user);
+    }
     let sessions = storage_open.manager.load_sessions()?;
     let storage_report =
         ShellStorageReport::from_storage_load_report(Some(app_paths), storage_open.report);

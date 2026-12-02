@@ -15,7 +15,11 @@ launch-invalid-setting = Invalid value for configuration field { $field }.
 launch-linux-only = { $field } is available on Linux only.
 launch-config-reset-overlap = Move the selected configuration outside the directories being reset first.
 launch-locked = Set by launch options
-launch-shell-help = --user <name>  Select independent user data
+launch-shell-help = Usage: tundra-shell [OPTIONS]
+    Start the fullscreen UI. Omit --user to use the system account's existing data.
+    -h, --help  Show help
+    -V, --version  Show version
+    --user <name>  Select independent user data
     --config <file>  Use an existing TOML configuration
     --set <field>=<value>  Fix a setting for this run; repeat for more settings
 launch-cli-help = Use --user <name> and --config <file> before the command. List all fields with config options. Arrays and tables use TOML syntax.

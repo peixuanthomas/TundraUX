@@ -117,7 +117,8 @@ impl ShellSession {
                 .and_then(|storage| storage.load_config().ok())
                 .unwrap_or_default()
         };
-        if startup.platform_kind == PlatformKind::Linux {
+        if startup.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync")
+        {
             storage_config.time_sync.source = storage::TimeSyncSource::OperatingSystem;
             storage_config.time_sync.server_url = None;
         }
@@ -132,7 +133,8 @@ impl ShellSession {
         let language = prepared_language.snapshot;
         let _language = i18n::enter_snapshot(language.clone());
         let mut app = app::AppState::with_storage_config(storage_config);
-        if startup.platform_kind == PlatformKind::Linux {
+        if startup.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone")
+        {
             app.dispatch_at(
                 app::AppCommand::SetClockTimezone {
                     timezone_id: None,

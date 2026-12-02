@@ -533,11 +533,13 @@ impl ShellSession {
                 } else if rect_contains(list, point) {
                     let index = usize::from(point.1 - list.y);
                     if model.step == ui::SetupStep::Language {
-                        if index < model.languages.len() {
+                        if index < model.languages.len() && !storage::fields::locked("language") {
                             self.pages.setup.setup_selected_language_index = index;
                             self.pages.common.focused_component = ShellComponent::SetupLanguage;
                         }
-                    } else if model.timezone_window_start + index < model.timezones.len() {
+                    } else if model.timezone_window_start + index < model.timezones.len()
+                        && !storage::fields::locked("timezone")
+                    {
                         self.pages.setup.setup_selected_timezone_index =
                             model.timezone_window_start + index;
                         self.pages.common.focused_component = ShellComponent::SetupTimezone;

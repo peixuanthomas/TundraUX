@@ -2,6 +2,12 @@
 
 `shell` provides `tundra-shell` and coordinates the workspace. The entry process is the guardian; it supervises Shell, SessionServices, and one AppHost per managed window. The Shell worker reads the host terminal and writes the final display. AppHosts run controllers and render their own content. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
+## Launch options
+
+`tundra-shell --user demo --config ./demo.toml --set language=zh-CN --set top_bar.show_time=false` selects independent TundraUX data and an existing configuration file. Omit any option you do not need. The default user uses the existing system-account data. New names open first-run setup. The actual OS account supplies the home directory and permissions. All windows, the built-in CLI, and Shell restarts share the selection.
+
+Explicit appearance fields in the file override personal preferences. Values passed with `--set` stay fixed until the run ends. List field names and types with `tundra-cli config options`.
+
 ## Module structure
 
 | Location | Responsibility |

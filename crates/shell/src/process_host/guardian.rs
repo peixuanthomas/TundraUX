@@ -260,6 +260,7 @@ impl Guardian<'_> {
                 .map(|metadata| (shell, metadata.pid))
         });
         let mut command = Command::new(self.executable);
+        platform::LaunchOptions::current().apply_to_child(&mut command);
         WorkerArgs {
             worker,
             guardian_endpoint: &self.addresses.endpoint("control"),
