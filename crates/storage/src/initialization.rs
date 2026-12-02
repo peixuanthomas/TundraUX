@@ -26,13 +26,17 @@ impl StorageManager {
         self.create_directories()?;
         self.tighten_existing_application_files()?;
         self.check_existing_future_schemas()?;
-        self.ensure_toml_document(
-            &mut report,
-            &self.layout.config_path,
-            CONFIG_DESCRIPTOR.name,
-            &StorageConfig::default(),
-        )?;
-        self.normalize_config_language(&mut report)?;
+        if crate::selected_config::external(&self.layout.config_path) {
+            crate::selected_config::SelectedConfig::read(&self.layout.config_path)?;
+        } else {
+            self.ensure_toml_document(
+                &mut report,
+                &self.layout.config_path,
+                CONFIG_DESCRIPTOR.name,
+                &StorageConfig::default(),
+            )?;
+            self.normalize_config_language(&mut report)?;
+        }
         self.ensure_json_document(
             &mut report,
             &self.layout.profiles_path,
@@ -155,7 +159,9 @@ impl StorageManager {
                     path: self.layout.config_path.clone(),
                 })?;
 
-        create_dir(config_parent, "create config directory")?;
+        if !crate::selected_config::external(&self.layout.config_path) {
+            create_dir(config_parent, "create config directory")?;
+        }
         create_dir(&self.layout.data_path, "create data directory")?;
         create_dir(&self.layout.cache_path, "create cache directory")?;
         create_dir(&self.layout.logs_path, "create logs directory")?;
@@ -178,6 +184,9 @@ impl StorageManager {
             &self.layout.clock_path,
             &self.layout.trash_manifest_path,
         ] {
+            if crate::selected_config::external(path) {
+                continue;
+            }
             tighten_file(path, "inspect application storage file")?;
         }
 

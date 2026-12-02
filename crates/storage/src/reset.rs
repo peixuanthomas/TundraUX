@@ -56,8 +56,8 @@ pub struct StorageResetReport {
 /// All candidates are validated before the first filesystem mutation so an
 /// invalid layout cannot produce a partial reset.
 pub fn reset_saved_content(paths: &AppPaths) -> Result<StorageResetReport, io::Error> {
-    let candidates = [
-        paths.config_path(),
+    let mut candidates = vec![
+        paths.owned_config_path(),
         paths.data_path(),
         paths.cache_path(),
         paths.logs_path(),
@@ -65,6 +65,22 @@ pub fn reset_saved_content(paths: &AppPaths) -> Result<StorageResetReport, io::E
     ];
 
     validate_candidates(&candidates)?;
+    if crate::selected_config::external(paths.config_path()) {
+        let selected = paths.config_path().canonicalize()?;
+        if paths.owned_config_path().try_exists()?
+            && paths.owned_config_path().canonicalize()? == selected
+        {
+            candidates.remove(0);
+        }
+        for candidate in &candidates {
+            if candidate.try_exists()? && selected.starts_with(candidate.canonicalize()?) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    i18n::tr!("launch-config-reset-overlap"),
+                ));
+            }
+        }
+    }
 
     let mut removed_paths = Vec::new();
     for path in candidates {

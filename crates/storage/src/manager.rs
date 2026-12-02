@@ -51,27 +51,123 @@ impl StorageManager {
             return store.load_config();
         }
         let mut config: StorageConfig =
-            load_toml_document(&self.layout.config_path, CONFIG_DESCRIPTOR.name)?;
+            if crate::selected_config::external(&self.layout.config_path) {
+                crate::selected_config::SelectedConfig::read(&self.layout.config_path)?.config
+            } else {
+                load_toml_document(&self.layout.config_path, CONFIG_DESCRIPTOR.name)?
+            };
         config.normalize();
+        crate::fields::overlay(&mut config).map_err(crate::selected_config::error)?;
         Ok(config)
+    }
+
+    pub fn save_user_config_field(
+        &self,
+        username: &str,
+        key: &str,
+        config: &StorageConfig,
+    ) -> Result<(), StorageError> {
+        let path = &self.layout.config_path;
+        if !key.starts_with("appearance.")
+            || crate::selected_config::external(path)
+            || !self.layout.profiles_path.exists()
+            || self.load_profile(username)?.is_none()
+        {
+            return self.save_config_field(key, config);
+        }
+        let old = self.load_config()?;
+        self.save_config_field(key, config)?;
+        let values = crate::fields::values(config);
+        if let Err(error) = self.update_profile(username, |profile| {
+            let mut next = crate::fields::values(&StorageConfig {
+                appearance: profile.appearance.clone(),
+                ..StorageConfig::default()
+            });
+            crate::fields::put(&mut next, key, crate::fields::at(&values, key));
+            profile.appearance =
+                serde_json::from_value(next["appearance"].clone()).expect("typed appearance field");
+        }) {
+            self.save_config_field(key, &old)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn save_config_field(&self, key: &str, config: &StorageConfig) -> Result<(), StorageError> {
+        let path = &self.layout.config_path;
+        if !crate::fields::supported(key) || crate::fields::locked(key) {
+            return Err(crate::selected_config::error(i18n::tr!(
+                "launch-invalid-setting",
+                field = key
+            )));
+        }
+        if crate::selected_config::external(path) {
+            return crate::selected_config::SelectedConfig::read(path)?
+                .save_field(path, key, config);
+        }
+        self.save_config(config)
     }
 
     pub fn save_config(&self, config: &StorageConfig) -> Result<(), StorageError> {
         if let Some(store) = crate::session_store::session_config_store(&self.layout.config_path) {
             return store.save_config(config);
         }
-        let mut config = config.clone();
+        let path = &self.layout.config_path;
+        if crate::selected_config::external(path) {
+            let selected = crate::selected_config::SelectedConfig::read(path)?;
+            let next = crate::selected_config::saved_config(&selected.config, config)?;
+            let previous = selected.config.clone();
+            return selected.save(path, &previous, &next);
+        }
+        let mut config = if !platform::LaunchOptions::current().settings.is_empty() {
+            let before = if path.exists() {
+                load_toml_document(path, CONFIG_DESCRIPTOR.name)?
+            } else {
+                StorageConfig::default()
+            };
+            crate::selected_config::saved_config(&before, config)?
+        } else {
+            config.clone()
+        };
         config.normalize();
         save_toml_document(&self.layout.config_path, CONFIG_DESCRIPTOR.name, &config)
+    }
+
+    pub fn commit_session_config(
+        &self,
+        previous: &StorageConfig,
+        next: StorageConfig,
+    ) -> Result<StorageConfig, StorageError> {
+        let path = &self.layout.config_path;
+        if crate::selected_config::external(path) {
+            let selected = crate::selected_config::SelectedConfig::read(path)?;
+            let filtered = crate::selected_config::saved_config(previous, &next)?;
+            selected.save(path, previous, &filtered)?;
+            return self.load_config();
+        }
+        self.save_config(&next)?;
+        if platform::LaunchOptions::current().settings.is_empty() {
+            Ok(next)
+        } else {
+            self.load_config()
+        }
     }
 
     pub fn load_profile(&self, username: &str) -> Result<Option<UserProfile>, StorageError> {
         let mut document: ProfilesDocument =
             load_json_document(&self.layout.profiles_path, PROFILES_DESCRIPTOR.name)?;
-        Ok(document.profiles.remove(username).map(|mut profile| {
-            profile.system_status_dashboard.normalize();
-            profile
-        }))
+        document
+            .profiles
+            .remove(username)
+            .map(|mut profile| {
+                profile.system_status_dashboard.normalize();
+                profile.appearance = crate::selected_config::appearance(
+                    &self.layout.config_path,
+                    &profile.appearance,
+                )?;
+                Ok(profile)
+            })
+            .transpose()
     }
 
     pub fn update_profile(
@@ -82,9 +178,24 @@ impl StorageManager {
         let path = &self.layout.profiles_path;
         let mut document: ProfilesDocument = load_json_document(path, PROFILES_DESCRIPTOR.name)?;
         let profile = document.profiles.entry(username.to_owned()).or_default();
+        let config_path = &self.layout.config_path;
+        let original = profile.appearance.clone();
+        let effective = crate::selected_config::appearance(config_path, &original)?;
+        profile.appearance = effective.clone();
         update(profile);
+        if crate::selected_config::external(config_path)
+            || !platform::LaunchOptions::current().settings.is_empty()
+        {
+            profile.appearance = crate::selected_config::save_appearance(
+                config_path,
+                &original,
+                &effective,
+                &profile.appearance,
+            )?;
+        }
         profile.system_status_dashboard.normalize();
-        let saved = profile.clone();
+        let mut saved = profile.clone();
+        saved.appearance = crate::selected_config::appearance(config_path, &saved.appearance)?;
         save_json_document(path, PROFILES_DESCRIPTOR.name, &document)?;
         Ok(saved)
     }

@@ -31,6 +31,10 @@
 
 Session configuration reads reuse the worker's latest successful shared snapshot. Its configuration and authorization revisions are in-memory metadata and are never persisted. Interactive callers submit writes in the background and apply their results after persistence; the synchronous storage adapter remains available to background operations.
 
+## Selected configuration files
+
+An explicit configuration must exist and have a supported schema. Saving updates changed settings and preserves omitted appearance fields and directory permissions. Explicit appearance fields override profile preferences. Temporary launch settings apply to reads; saving other changes preserves the original values on disk. The CLI and Shell use the same public field names, types and defaults.
+
 ## Safe saving and recovery
 
 Documents are read up to a default limit of 1 GiB. Length, modification time, and path identity are checked before and after reading. Each path component rejects symbolic links, junctions, and reparse points; conditional writes use document fingerprints to check for external modifications.
