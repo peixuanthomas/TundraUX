@@ -31,6 +31,12 @@ The host sends a liveness probe with `request_ping`. Vim's channel callback echo
 
 `VimPoll::terminal` shares `Arc` snapshots by PTY output revision. Static frames are reused when there is no new output; output, size changes, and post-exit refreshes generate new snapshots.
 
+## Vim window controls
+
+The Vim bridge reports regular editing windows in the current Vim tab. A window's `vim-window-<id>` uses Vim's own window ID, so the ID stays the same when the window moves, resizes, or displays another buffer. Controls use the buffer's file name for their label and the zero-based editing area for their bounds, excluding separators, status lines, the tab line, and the command line. The current Vim window is focused. Mouse-disabled modes and overlapping popups make affected controls non-actionable without changing native Vim input.
+
+Vim reports changes through `TUNDRA_UI_CONTROLS` on the PTY where raw OSC is supported. Windows console Vim and engines without the raw output or Base64 functions instead send the same report over the authenticated bridge for the matching PTY size. The host requests a fresh declaration after resize. The terminal's normal mouse-reporting mode still determines whether Shell can turn a control click into PTY input.
+
 ## Controlled saving
 
 `BufWriteCmd`, `FileWriteCmd`, and `FileAppendCmd` delegate write requests to the host, including the target path, buffer path, write range, append flag, and force flag.
@@ -49,6 +55,6 @@ TUNDRA_TEST_VIM="$PWD/target/debug/vim/vim" cargo test --locked -p vim-runtime -
 cargo test --locked -p vim-runtime --features native-tests --test terminal_cache
 ```
 
-Tests require a real PTY and a local loopback connection. They cover Ctrl+V visual-block mode, Ctrl+C leaving it, probe replies, buffer import, cross-buffer undo, controlled saving, `:wq`, forced discard, read-only protection, and static frames, output, resizing, and post-exit refreshes. The Linux terminal cache test uses a `/bin/sh` fixture.
+Tests require a real PTY and a local loopback connection. They cover Vim split geometry and mouse focus, tab switches, resizing and control withdrawal, Ctrl+V visual-block mode, Ctrl+C leaving it, probe replies, buffer import, cross-buffer undo, controlled saving, `:wq`, forced discard, read-only protection, and terminal snapshot caching. The Linux terminal cache test uses a `/bin/sh` fixture.
 
 See [Bundled Vim](../../docs/packaging/vim.md) for building and packaging, and [Editor and script workspace](../../docs/source-editor.md#real-vim-mode) for user operations.
