@@ -105,8 +105,9 @@ fn appearance_setup_previews_and_saves_the_selected_scheme() {
         state.apply_input(InputEvent::from_key_label(key));
     }
     let model = state.to_setup_view_model();
-    assert_eq!(model.color_scheme, 20);
-    let selected = &ascii_assets::color_schemes()[20];
+    let schemes = ascii_assets::color_schemes();
+    assert_eq!(model.color_scheme, schemes.len() - 1);
+    let selected = &schemes[model.color_scheme];
     let context = ui::setup_render_context(&model, &ui::RenderContext::default());
     let [_, r, g, b] = selected.canvas.to_be_bytes();
     assert_eq!(context.theme.canvas, ratatui::style::Color::Rgb(r, g, b));
