@@ -16,7 +16,7 @@ const HOME_SUMMARY_HEIGHT: u16 = 1;
 const HOME_ICON_HEIGHT: u16 = 4;
 const HOME_TILE_MAX_HEIGHT: u16 = HOME_ICON_HEIGHT + 1;
 const HOME_TILE_MIN_HEIGHT: u16 = 2;
-const HOME_TILE_GAP: u16 = 1;
+pub(super) const HOME_TILE_GAP: u16 = 1;
 const HOME_CONTENT_MAX_WIDTH: u16 = 112;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

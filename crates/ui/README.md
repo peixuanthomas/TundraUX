@@ -158,6 +158,8 @@ use ui::animate::{self, Clock};
 
 Callers retain animation state and advance the clock with the same `MotionFrame` for each frame. Keyboard and pointer actions share transitions and take effect immediately. New navigation, reversal, or resize interrupts active motion; reduced motion goes directly to the target. Idle UI has no animation timer, and slow output skips missed frames instead of catching up.
 
+After guided first-run setup, the Home aurora takes 720ms at the default speed. It sweeps the active accent around the real Home icons and fades on the current tile. The same effect uses the classic accent in ANSI, and leaves all text and image cells in place.
+
 Defaults are 160ms for pages, 180ms for dialogs and details, and 120ms for menus. The keyboard expands over 160ms. Progress graphics interpolate for 200ms without overshoot while numeric values update immediately. Busy indicators occupy one character with an 80ms step; visible truecolor loading labels refresh at 20Hz for the sweep. ANSI keeps the spinner without RGB interpolation. Animation speed applies to both, and reduced motion uses a static ellipsis with no animation timer.
 
 OpenCode's dialogs mount directly; the configurable page/dialog/menu transitions above remain TundraUX behavior. The inspected upstream revision, source links, and MIT attribution are documented in [UI requirements](../../docs/UI-requirements.md#opencode-source-reference) and [OpenCode reference](../../third_party/opencode/README.md).

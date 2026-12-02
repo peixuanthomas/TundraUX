@@ -603,6 +603,7 @@ pub struct UiSessionState {
     pub(super) repaired_resource_paths: Vec<String>,
     pub(super) fallback_resource_paths: Vec<String>,
     pub(super) home_mode: ShellHomeMode,
+    pub(super) first_run_aurora_pending: bool,
     pub(super) ascii_assets: ui::RuntimeAsciiAssets,
     pub(super) navigation: ShellNavigation,
     pub(super) storage_manager: Option<StorageManager>,
@@ -726,6 +727,14 @@ impl std::ops::DerefMut for ShellSession {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn start_first_run_aurora(&mut self) {
+        self.first_run_aurora_pending = true;
+    }
+
+    pub(in crate::session) fn take_first_run_aurora(&mut self) -> bool {
+        std::mem::take(&mut self.first_run_aurora_pending)
+    }
+
     pub(super) fn render_capabilities(&self) -> ui::RenderCapabilities {
         let mut capabilities = self.terminal_capabilities;
         if self
