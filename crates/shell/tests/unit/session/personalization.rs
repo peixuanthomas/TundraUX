@@ -115,7 +115,7 @@ fn advance_to_theme(state: &mut ShellSession) {
 }
 
 fn focus_setup(state: &mut ShellSession, component: ShellComponent) {
-    for _ in 0..6 {
+    for _ in state.focus_order() {
         if state.focused_component() == component {
             return;
         }

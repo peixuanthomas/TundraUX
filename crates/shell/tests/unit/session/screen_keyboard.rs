@@ -97,6 +97,8 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
         state.focused_component(),
         ShellComponent::SetupReviewLanguageTime
     );
+    assert!(state.screen_keyboard.modifiers.shift);
+    assert!(click(&mut state, Action::Shift).is_none());
     let input = click(&mut state, Action::Enter).unwrap();
     state.apply_input(input);
     assert_eq!(
