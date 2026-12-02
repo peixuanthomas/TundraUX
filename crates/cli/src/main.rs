@@ -9,7 +9,25 @@ use watchdog::{
 mod embedded_children_linux;
 
 fn main() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let raw = std::env::args().skip(1).collect::<Vec<_>>();
+    let fail = |error: String| -> ! {
+        eprintln!("{}", i18n::tr!("shell-entry-failed", error = error));
+        std::process::exit(2);
+    };
+    let (mut options, args) =
+        platform::LaunchOptions::parse_prefix(&raw, false).unwrap_or_else(|e| fail(e));
+    let args = args.to_vec();
+    let info = cli::parse_args(&args).is_ok_and(|cmd| cmd.is_help_or_version());
+    if !info {
+        if options == platform::LaunchOptions::default()
+            && (is_parent_managed_command_line(&args)
+                || args
+                    .first()
+                    .is_some_and(|s| matches!(s.as_str(), "__apply-update" | "__recover-update")))
+        {
+            options = platform::LaunchOptions::inherited().unwrap_or_else(|e| fail(e));
+        }
+    }
     // External control must not write pasted text into startup diagnostics.
     // Help and previews also work without storage or watchdog initialization.
     if matches!(args.first().map(String::as_str), Some("ui" | "watchdog"))
@@ -21,6 +39,8 @@ fn main() {
                 )
         })
     {
+        shell::install_launch_options(options).unwrap_or_else(|e| fail(e));
+        let _language = info.then(shell::enter_launch_language);
         std::process::exit(cli::run(
             &args,
             &mut std::io::stdout(),
@@ -124,6 +144,8 @@ fn main() {
         }
     }
 
+    shell::install_launch_options(options).unwrap_or_else(|e| fail(e));
+    let _language = shell::enter_launch_language();
     if matches!(
         cli::parse_args(&args),
         Ok(cli::CliCommand::UpdateProbe) | Ok(cli::CliCommand::ApplyUpdate { .. })

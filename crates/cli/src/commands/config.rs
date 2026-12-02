@@ -11,6 +11,15 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
     stderr: &mut Stderr,
     action: ConfigAction,
 ) -> i32 {
+    if let ConfigAction::FieldOptions(key) = &action {
+        let _ = writeln!(stdout, "{key}: {}", storage::fields::options(key));
+        if key == "appearance.color_scheme" {
+            for scheme in ascii_assets::color_schemes() {
+                let _ = writeln!(stdout, "{}", scheme.id);
+            }
+        }
+        return 0;
+    }
     if let ConfigAction::Options(field) = action {
         write_config_options(stdout, field);
         return 0;
@@ -41,21 +50,92 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
         }
     };
 
+    if matches!(action, ConfigAction::FieldGet(_) | ConfigAction::Get(_))
+        && storage.layout().profiles_path.exists()
+    {
+        let name = platform::LaunchOptions::current()
+            .user
+            .clone()
+            .map(Ok)
+            .unwrap_or_else(|| platform.current_username());
+        match name
+            .map_err(|e| e.to_string())
+            .and_then(|user| storage.load_profile(&user).map_err(|e| e.to_string()))
+        {
+            Ok(Some(profile)) => config.appearance = profile.appearance,
+            Ok(None) => {}
+            Err(e) => {
+                let _ = writeln!(stderr, "{e}");
+                return 1;
+            }
+        }
+    }
+    match &action {
+        ConfigAction::FieldGet(key) => {
+            let _ = writeln!(
+                stdout,
+                "{key} = {}{}",
+                display_value(&config, key),
+                lock_note(key)
+            );
+            return 0;
+        }
+        ConfigAction::FieldSet(key, _) | ConfigAction::FieldReset(key) => {
+            if key == "linux_update_mode" && platform.kind() != platform::PlatformKind::Linux {
+                let _ = writeln!(
+                    stderr,
+                    "{}",
+                    i18n::tr!("launch-linux-only", field = key.as_str())
+                );
+                return 1;
+            }
+            let value = match &action {
+                ConfigAction::FieldSet(_, v) => Some(v.as_str()),
+                _ => None,
+            };
+            if let Err(e) = change_field(&mut config, key, value) {
+                let _ = writeln!(stderr, "{e}");
+                return 1;
+            }
+            return save_config(platform, &storage, key, &config, stdout, stderr);
+        }
+        _ => {}
+    }
     let action = if let ConfigAction::Reset(field) = action {
-        reset_config_field(&mut config, field);
-        return save_config(&storage, &config, stdout, stderr);
+        if let Err(error) = change_field(&mut config, field_key(field), None) {
+            let _ = writeln!(stderr, "{error}");
+            return 1;
+        }
+        return save_config(
+            platform,
+            &storage,
+            field_key(field),
+            &config,
+            stdout,
+            stderr,
+        );
     } else {
         action
     };
     match action {
-        ConfigAction::Options(_) | ConfigAction::Reset(_) => unreachable!(),
+        ConfigAction::FieldGet(_)
+        | ConfigAction::FieldSet(_, _)
+        | ConfigAction::FieldReset(_)
+        | ConfigAction::FieldOptions(_)
+        | ConfigAction::Options(_)
+        | ConfigAction::Reset(_) => unreachable!(),
         ConfigAction::Get(field) => {
             write_config_value(stdout, &config, field);
+            if let Some(field) = field
+                && storage::fields::locked(field_key(field))
+            {
+                let _ = writeln!(stdout, "{}", i18n::tr!("launch-locked"));
+            }
             0
         }
         ConfigAction::Set(update) => match apply_config_update(&mut config, update) {
-            Ok(message) => {
-                let code = save_config(&storage, &config, stdout, stderr);
+            Ok((key, message)) => {
+                let code = save_config(platform, &storage, key, &config, stdout, stderr);
                 if code == 0 {
                     let _ = writeln!(stdout, "{message}");
                 }
@@ -77,7 +157,8 @@ pub(crate) fn config_storage(platform: &dyn Platform) -> Result<StorageManager, 
 }
 
 pub(crate) fn load_or_default_config(storage: &StorageManager) -> Result<StorageConfig, String> {
-    if storage.layout().config_path.exists() {
+    if storage.layout().config_path.exists() || platform::LaunchOptions::current().config.is_some()
+    {
         storage.load_config().map_err(|error| error.to_string())
     } else {
         Ok(StorageConfig::default())
@@ -90,6 +171,7 @@ fn write_config_value(output: &mut impl Write, config: &StorageConfig, field: Op
             let _ = writeln!(output, "automation.enabled = {}", config.automation.enabled);
         }
         Some(ConfigField::Theme) => {
+            let _ = writeln!(output, "theme = {}", config.theme);
             write_theme_summary(output, config);
         }
         Some(ConfigField::BorderShape) => {
@@ -159,8 +241,15 @@ fn write_config_value(output: &mut impl Write, config: &StorageConfig, field: Op
             );
         }
         None => {
+            for key in storage::fields::fields() {
+                let _ = writeln!(
+                    output,
+                    "{key} = {}{}",
+                    display_value(config, key),
+                    lock_note(key)
+                );
+            }
             for field in [
-                ConfigField::AutomationEnabled,
                 ConfigField::IconMode,
                 ConfigField::Motion,
                 ConfigField::AnimationSpeed,
@@ -170,114 +259,85 @@ fn write_config_value(output: &mut impl Write, config: &StorageConfig, field: Op
                 write_config_value(output, config, Some(field));
             }
             write_theme_summary(output, config);
-            let _ = writeln!(output, "language = {}", config.language);
-            let _ = writeln!(output, "timezone = {}", config.timezone);
             let _ = writeln!(output, "address = {}", config_address_summary(config));
         }
     }
 }
 
-fn apply_config_update(config: &mut StorageConfig, update: ConfigUpdate) -> Result<String, String> {
-    match update {
-        ConfigUpdate::AutomationEnabled(value) => {
-            config.automation.enabled = value
-                .parse::<bool>()
-                .map_err(|_| i18n::tr!("ui-control-invalid-boolean"))?;
-            Ok(i18n::tr!("ui-control-config-saved"))
-        }
-        ConfigUpdate::IconMode(value) => {
-            config.appearance.icon_display_mode =
-                match clean_config_value("icon-mode", value)?.as_str() {
-                    "ascii" => storage::IconDisplayMode::Ascii,
-                    "image" => storage::IconDisplayMode::Image,
-                    _ => return Err("icon-mode must be ascii or image".into()),
-                };
-            Ok("Updated icon mode".into())
-        }
-        ConfigUpdate::Motion(value) => {
-            config.appearance.motion_preference =
-                match clean_config_value("motion", value)?.as_str() {
-                    "full" => storage::MotionPreference::Full,
-                    "reduced" => storage::MotionPreference::Reduced,
-                    _ => return Err("motion must be full or reduced".into()),
-                };
-            Ok("Updated motion preference".into())
-        }
-        ConfigUpdate::AnimationSpeed(value) => {
-            let speed = value
-                .trim()
-                .parse::<u16>()
-                .ok()
-                .filter(|speed| {
-                    (storage::MIN_ANIMATION_SPEED_PERCENT..=storage::MAX_ANIMATION_SPEED_PERCENT)
-                        .contains(speed)
-                        && (speed - storage::MIN_ANIMATION_SPEED_PERCENT)
-                            % storage::ANIMATION_SPEED_STEP_PERCENT
-                            == 0
-                })
-                .ok_or("animation-speed must be 50, 75, 100, 125, 150, 175, or 200 (percent)")?;
-            config.appearance.animation_speed_percent = speed;
-            Ok(format!("Updated animation speed: {speed}%"))
-        }
-        ConfigUpdate::WeatherLocation(value) => {
-            let value = clean_config_value("weather-location", value)?;
-            // Match the weather address editor's character and length limits.
-            if value.len() > 120
-                || !value.chars().all(|character| {
-                    character.is_ascii_alphanumeric()
-                        || matches!(character, ' ' | ',' | '.' | '-' | '\'' | '/' | '(' | ')')
-                })
-            {
-                return Err("weather-location requires an English address, at most 120 characters (letters, digits, spaces and , . - ' / ( )); use auto to follow the timezone".into());
-            }
-            config.weather_location = (!value.eq_ignore_ascii_case("auto")).then_some(value);
-            Ok("Updated weather location (timezone unchanged)".into())
-        }
-        ConfigUpdate::UpdateMode(value) => {
-            config.linux_update_mode = match clean_config_value("update-mode", value)?.as_str() {
-                "release" => storage::LinuxUpdateMode::Release,
-                "beta" => storage::LinuxUpdateMode::Beta,
-                _ => return Err("update-mode must be release or beta".into()),
-            };
-            Ok("Updated Linux update mode; no update has been started".into())
-        }
-        ConfigUpdate::BorderShape(value) => {
-            let value = clean_config_value("border-shape", value)?;
-            let border_shape = match value.to_ascii_lowercase().as_str() {
-                "rounded" => BorderShape::Rounded,
-                "square" => BorderShape::Square,
-                _ => {
-                    return Err(format!(
-                        "unsupported border shape {value:?}; available values: rounded, square"
-                    ));
-                }
-            };
-            config.appearance.border_shape = border_shape;
-            Ok(format!(
+fn field_key(field: ConfigField) -> &'static str {
+    match field {
+        ConfigField::AutomationEnabled => "automation.enabled",
+        ConfigField::Theme => "theme",
+        ConfigField::BorderShape => "appearance.border_shape",
+        ConfigField::BorderColor => "appearance.border_color",
+        ConfigField::AccentColor => "appearance.accent_color",
+        ConfigField::Language => "language",
+        ConfigField::Timezone => "timezone",
+        ConfigField::Address => "timezone",
+        ConfigField::IconMode => "appearance.icon_display_mode",
+        ConfigField::Motion => "appearance.motion_preference",
+        ConfigField::AnimationSpeed => "appearance.animation_speed_percent",
+        ConfigField::WeatherLocation => "weather_location",
+        ConfigField::UpdateMode => "linux_update_mode",
+    }
+}
+
+fn change_field(config: &mut StorageConfig, key: &str, value: Option<&str>) -> Result<(), String> {
+    if storage::fields::locked(key) {
+        return Err(i18n::tr!("launch-locked"));
+    }
+    let input = value
+        .map(|text| shell::normalize_setting_value(key, text))
+        .transpose()?;
+    storage::fields::set(config, key, input.as_deref())
+}
+
+fn apply_config_update(
+    config: &mut StorageConfig,
+    update: ConfigUpdate,
+) -> Result<(&'static str, String), String> {
+    let (field, raw) = match update {
+        ConfigUpdate::AutomationEnabled(raw) => (ConfigField::AutomationEnabled, raw),
+        ConfigUpdate::BorderShape(raw) => (ConfigField::BorderShape, raw),
+        ConfigUpdate::Language(raw) => (ConfigField::Language, raw),
+        ConfigUpdate::Timezone(raw) => (ConfigField::Timezone, raw),
+        ConfigUpdate::Address(raw) => (ConfigField::Address, raw),
+        ConfigUpdate::IconMode(raw) => (ConfigField::IconMode, raw),
+        ConfigUpdate::Motion(raw) => (ConfigField::Motion, raw),
+        ConfigUpdate::AnimationSpeed(raw) => (ConfigField::AnimationSpeed, raw),
+        ConfigUpdate::WeatherLocation(raw) => (ConfigField::WeatherLocation, raw),
+        ConfigUpdate::UpdateMode(raw) => (ConfigField::UpdateMode, raw),
+    };
+    let key = field_key(field);
+    change_field(config, key, Some(&raw))?;
+    Ok((
+        key,
+        match field {
+            ConfigField::Address => format!("Updated address: {}", config_address_summary(config)),
+            ConfigField::BorderShape => format!(
                 "Updated border shape: {}",
-                border_shape_name(border_shape)
-            ))
-        }
-        ConfigUpdate::Language(value) => {
-            let language = resolve_language(&value)?;
-            config.language = language.code.clone();
-            Ok(format!(
-                "Updated language: {} ({})",
-                language.label, language.code
-            ))
-        }
-        ConfigUpdate::Timezone(value) => {
-            let timezone = resolve_timezone(&value)?;
-            config.timezone = timezone.id.clone();
-            Ok(format!(
-                "Updated timezone: {} ({})",
-                timezone.label, timezone.id
-            ))
-        }
-        ConfigUpdate::Address(value) => {
-            let timezone = resolve_timezone(&value)?;
-            config.timezone = timezone.id.clone();
-            Ok(format!("Updated address: {}", timezone_summary(&timezone)))
+                border_shape_name(config.appearance.border_shape)
+            ),
+            _ => format!("{key} = {}", display_value(config, key)),
+        },
+    ))
+}
+
+fn lock_note(key: &str) -> String {
+    if storage::fields::locked(key) {
+        format!(" ({})", i18n::tr!("launch-locked"))
+    } else {
+        String::new()
+    }
+}
+
+fn display_value(config: &StorageConfig, key: &str) -> String {
+    let tree = storage::fields::values(config);
+    match storage::fields::at(&tree, key) {
+        None | Some(serde_json::Value::Null) => String::from("—"),
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(value) => {
+            toml::Value::try_from(value).map_or_else(|_| value.to_string(), |v| v.to_string())
         }
     }
 }
@@ -299,66 +359,6 @@ const fn border_shape_name(border_shape: BorderShape) -> &'static str {
     }
 }
 
-fn clean_config_value(name: &str, value: String) -> Result<String, String> {
-    let value = value.trim().to_string();
-    if value.is_empty() {
-        return Err(format!("{name} cannot be empty"));
-    }
-    if value.chars().any(char::is_control) {
-        return Err(format!("{name} cannot contain control characters"));
-    }
-
-    Ok(value)
-}
-
-fn resolve_language(value: &str) -> Result<app::SetupLanguageOption, String> {
-    let value = clean_config_value("language", value.to_string())?;
-    let root = ascii_assets::asset_root_for_recovery_from_env_or_current_exe()
-        .map_err(|error| error.to_string())?;
-    let catalog = i18n::LanguageCatalog::discover(&root)
-        .unwrap_or_else(|_| i18n::LanguageCatalog::built_in());
-    let code = i18n::canonicalize_locale(&value).unwrap_or_else(|_| value.clone());
-    let option = catalog
-        .options()
-        .iter()
-        .find(|option| option.code == code || option.native_name.eq_ignore_ascii_case(&value))
-        .ok_or_else(|| {
-            format!(
-                "unsupported language {value:?}; available values: {}",
-                catalog
-                    .options()
-                    .iter()
-                    .map(|option| option.code.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })?;
-    i18n::LanguageSnapshot::load(&root, &option.code, 1).map_err(|error| error.to_string())?;
-    Ok(app::SetupLanguageOption {
-        code: option.code.clone(),
-        label: option.native_name.clone(),
-    })
-}
-
-fn resolve_timezone(value: &str) -> Result<app::SetupTimezoneOption, String> {
-    let value = clean_config_value("address", value.to_string())?;
-    app::setup_timezone_options()
-        .into_iter()
-        .find(|timezone| {
-            timezone.id == value || timezone.label.eq_ignore_ascii_case(value.as_str())
-        })
-        .ok_or_else(|| {
-            format!(
-                "unsupported address/timezone {value:?}; available values: {}",
-                app::setup_timezone_options()
-                    .into_iter()
-                    .map(|timezone| timezone.id)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })
-}
-
 fn config_address_summary(config: &StorageConfig) -> String {
     app::setup_timezone_options()
         .into_iter()
@@ -375,12 +375,25 @@ fn timezone_summary(timezone: &app::SetupTimezoneOption) -> String {
 }
 
 fn save_config(
+    platform: &dyn Platform,
     storage: &StorageManager,
+    key: &str,
     config: &StorageConfig,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> i32 {
-    match storage.save_config(config) {
+    let result = platform::LaunchOptions::current()
+        .user
+        .clone()
+        .map(Ok)
+        .unwrap_or_else(|| platform.current_username())
+        .map_err(|e| e.to_string())
+        .and_then(|user| {
+            storage
+                .save_user_config_field(&user, key, config)
+                .map_err(|e| e.to_string())
+        });
+    match result {
         Ok(()) => {
             let _ = writeln!(stdout, "{}", i18n::tr!("startup-brand-config-saved"));
             0
@@ -389,32 +402,6 @@ fn save_config(
             let _ = writeln!(stderr, "ERROR: could not save config: {error}");
             1
         }
-    }
-}
-
-fn reset_config_field(config: &mut StorageConfig, field: ConfigField) {
-    let defaults = StorageConfig::default();
-    match field {
-        ConfigField::AutomationEnabled => config.automation.enabled = false,
-        ConfigField::Theme | ConfigField::BorderColor | ConfigField::AccentColor => {
-            unreachable!("read-only field rejected by parser")
-        }
-        ConfigField::BorderShape => {
-            config.appearance.border_shape = defaults.appearance.border_shape
-        }
-        ConfigField::Language => config.language = defaults.language,
-        ConfigField::Timezone | ConfigField::Address => config.timezone = defaults.timezone,
-        ConfigField::IconMode => {
-            config.appearance.icon_display_mode = defaults.appearance.icon_display_mode
-        }
-        ConfigField::Motion => {
-            config.appearance.motion_preference = defaults.appearance.motion_preference
-        }
-        ConfigField::AnimationSpeed => {
-            config.appearance.animation_speed_percent = defaults.appearance.animation_speed_percent
-        }
-        ConfigField::WeatherLocation => config.weather_location = None,
-        ConfigField::UpdateMode => config.linux_update_mode = defaults.linux_update_mode,
     }
 }
 
@@ -450,9 +437,7 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
                     "English address (max 120 characters), auto (follow timezone location)".into()
                 }
                 ConfigField::UpdateMode => "release, beta (Linux only)".into(),
-                ConfigField::Theme => {
-                    "Read-only summary. Choose a color scheme in Appearance settings".into()
-                }
+                ConfigField::Theme => storage::fields::options("theme"),
                 ConfigField::Language | ConfigField::Timezone | ConfigField::Address => {
                     unreachable!()
                 }
@@ -461,6 +446,9 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
         }
         None => {
             let _ = crate::help_text::write_config_help(output);
+            for key in storage::fields::fields() {
+                let _ = writeln!(output, "{key}: {}", storage::fields::options(&key));
+            }
         }
     }
 }

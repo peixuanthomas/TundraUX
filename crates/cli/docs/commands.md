@@ -48,7 +48,9 @@ Use `tundra-cli <command> --help` or `tundra-cli help <command>` for the argumen
 
 ## Configuration
 
-`config set` supports:
+All user settings support `config get/set/reset/options` by TOML field name. Strings can be passed directly; pass arrays and inline tables as a single quoted argument. For example, `tundra-cli --user demo config set launcher.order '["builtin.clock"]'`. Use `--config <file>` before the command to select an existing configuration. The Shell also accepts repeated `--set field=value` options for this run.
+
+Existing short names include:
 
 - `automation.enabled`: `true` / `false`, controls external CLI input.
 - `border-shape`, `icon-mode`: appearance.
@@ -57,7 +59,7 @@ Use `tundra-cli <command> --help` or `tundra-cli help <command>` for the argumen
 - `language`, `timezone`, `address`, `weather-location`: language, timezone, and weather location.
 - `update-mode`: `release` / `beta` on Linux.
 
-`theme` is a read-only summary. The legacy `border-color` and `accent-color` fields are read-only. Choose a color scheme in **Settings → Appearance**. Restart an existing Shell after changing settings through the CLI; the external-control switch in Settings takes effect immediately. Use `auto` for `weather-location`, or `config reset weather-location`, to restore location selection based on timezone.
+Use `config get theme` for its value and color summary. The legacy `border-color` and `accent-color` fields are read-only. Choose a color scheme in **Settings → Appearance**. Restart an existing Shell after changing settings through the CLI; the external-control switch in Settings takes effect immediately. Use `auto` for `weather-location`, or `config reset weather-location`, to restore location selection based on timezone.
 
 Common examples:
 

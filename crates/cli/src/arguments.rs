@@ -80,6 +80,10 @@ pub enum AssetOutput {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigAction {
+    FieldGet(String),
+    FieldSet(String, String),
+    FieldReset(String),
+    FieldOptions(String),
     Get(Option<ConfigField>),
     Set(ConfigUpdate),
     Reset(ConfigField),
@@ -346,6 +350,22 @@ fn parse_config_args(args: &[String]) -> Result<ConfigAction, CliError> {
         return Ok(ConfigAction::Get(None));
     };
 
+    if let Some(key) = args.get(1)
+        && (parse_config_field(key).is_err()
+            || (key == "theme" && matches!(command, "set" | "reset")))
+        && storage::fields::supported(key)
+    {
+        return match (command, &args[2..]) {
+            ("get", []) => Ok(ConfigAction::FieldGet(key.clone())),
+            ("options", []) => Ok(ConfigAction::FieldOptions(key.clone())),
+            ("reset", []) => Ok(ConfigAction::FieldReset(key.clone())),
+            ("set", values) => joined_config_value(values)
+                .map(|v| ConfigAction::FieldSet(key.clone(), v))
+                .ok_or(CliError::MissingArgument("config value")),
+            (_, [extra, ..]) => Err(CliError::UnexpectedArgument(extra.clone())),
+            _ => Err(CliError::UnknownConfigCommand(command.to_owned())),
+        };
+    }
     match command {
         "get" => parse_config_get(&args[1..]),
         "set" => parse_config_set(&args[1..]),

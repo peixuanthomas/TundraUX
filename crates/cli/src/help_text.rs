@@ -1,7 +1,8 @@
 use std::io::Write;
 
 pub(crate) fn write_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("startup-cli-help"))
+    writeln!(output, "{}", i18n::tr!("startup-cli-help"))?;
+    writeln!(output, "{}", i18n::tr!("launch-cli-help"))
 }
 
 pub(crate) fn write_debug_help(output: &mut impl Write) -> std::io::Result<()> {
@@ -175,6 +176,7 @@ pub(crate) fn parse_help_topic(args: &[String]) -> Result<crate::CliCommand, cra
 }
 
 pub(crate) fn write_config_help(output: &mut impl Write) -> std::io::Result<()> {
+    writeln!(output, "{}", i18n::tr!("launch-cli-help"))?;
     writeln!(output, "{}", i18n::tr!("startup-cli-config-help"))
 }
 

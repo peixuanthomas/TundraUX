@@ -2,6 +2,10 @@
 
 `cli` provides `tundra-cli`: configuration, diagnostics, logs, Linux operations commands, Shell interface control, managed-process recovery, and an interactive command line. It also hosts update and authorization helper entry points; these internal entry points are not part of the public scripting interface.
 
+## User and file selection
+
+Use `tundra-cli --user demo --config ./demo.toml config get` to inspect a named user's selected file. Both flags are optional. `config options` lists all public TOML fields. For example, `config set editor.vim_mode_enabled true` enables Vim for new editor sessions. The built-in command line inherits the Shell's user, file and locked settings.
+
 ## Common entry points
 
 | Usage | Example |

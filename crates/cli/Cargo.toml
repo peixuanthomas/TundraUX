@@ -16,6 +16,10 @@ path = "src/main.rs"
 native-tests = []
 
 [[test]]
+name = "launch_workspaces"
+required-features = ["native-tests"]
+
+[[test]]
 name = "embedded_children_linux"
 required-features = ["native-tests"]
 

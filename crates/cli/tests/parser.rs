@@ -435,7 +435,10 @@ fn config_args_parse_safe_get_and_set_commands() {
     );
     assert_eq!(
         parse_args(["config", "set", "theme", "light"]),
-        Err(CliError::ReadOnlyConfigField("theme".to_string()))
+        Ok(CliCommand::Config(ConfigAction::FieldSet(
+            "theme".into(),
+            "light".into()
+        )))
     );
     assert_eq!(
         parse_args(["config", "set", "border-shape", "square"]),
@@ -749,31 +752,20 @@ fn config_rejects_invalid_border_values_without_writing_config() {
 }
 
 #[test]
-fn config_set_theme_is_read_only_and_does_not_write_config() {
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let tree = TempTree::new("config-set-theme-read-only");
+fn config_set_theme_writes_the_configuration_field() {
+    let tree = TempTree::new("config-set-theme");
     let platform = mock_windows_platform(tree.path());
-    let app_paths = platform.app_paths().expect("mock app paths");
-    let opened = StorageManager::open(app_paths).expect("storage initializes");
-    let config_before = fs::read(&opened.manager.layout().config_path).expect("config file reads");
-
-    let exit_code = run_with_platform(
-        ["config", "set", "theme", "light"],
-        &platform,
-        &mut stdout,
-        &mut stderr,
-    );
-
-    assert_eq!(exit_code, 2);
-    assert!(stdout.is_empty());
-    let stderr = String::from_utf8(stderr).expect("config error should be utf8");
-    assert!(stderr.contains("read-only"));
-    assert!(stderr.contains("Appearance settings"));
+    let opened = StorageManager::open(platform.app_paths().unwrap()).unwrap();
     assert_eq!(
-        fs::read(&opened.manager.layout().config_path).expect("config file remains readable"),
-        config_before
+        run_with_platform(
+            ["config", "set", "theme", "light"],
+            &platform,
+            &mut Vec::new(),
+            &mut Vec::new()
+        ),
+        0
     );
+    assert_eq!(opened.manager.load_config().unwrap().theme, "light");
 }
 
 #[test]
@@ -1216,6 +1208,50 @@ fn help_is_contextual_and_never_runs_the_command() {
         2
     );
     assert!(String::from_utf8_lossy(&stderr).contains("config [get"));
+}
+
+#[test]
+fn every_public_config_field_supports_options_set_get_and_reset() {
+    let tree = TempTree::new("cli-public-fields");
+    let platform = mock_windows_platform(tree.path()).with_kind(PlatformKind::Linux);
+    let store = StorageManager::open(platform.app_paths().unwrap())
+        .unwrap()
+        .manager;
+    let defaults = storage::fields::values(&storage::StorageConfig::default());
+    for key in storage::fields::fields() {
+        let default = storage::fields::at(&defaults, key).unwrap();
+        let value = match key.as_str() {
+            "appearance.color_scheme" => "night".into(),
+            "time_sync.server_url" => "https://example.com/time".into(),
+            "weather_location" => "London".into(),
+            "editor.explorer_open_extensions" => r#"["txt", "rs"]"#.into(),
+            "shortcuts" => r#"{ save = "ctrl+s" }"#.into(),
+            _ if default.is_boolean() => (!default.as_bool().unwrap()).to_string(),
+            _ if default.is_string() => default.as_str().unwrap().to_owned(),
+            _ => toml::Value::try_from(default).unwrap().to_string(),
+        };
+        for args in [
+            vec!["config", "options", key],
+            vec!["config", "set", key, value.as_str()],
+            vec!["config", "get", key],
+            vec!["config", "reset", key],
+        ] {
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            assert_eq!(
+                run_with_platform(&args, &platform, &mut out, &mut err),
+                0,
+                "{args:?}: {}",
+                String::from_utf8_lossy(&err)
+            );
+            assert!(!out.is_empty(), "{args:?}");
+        }
+        assert_eq!(
+            storage::fields::at(&storage::fields::values(&store.load_config().unwrap()), key),
+            Some(default),
+            "{key}"
+        );
+    }
 }
 
 #[test]
