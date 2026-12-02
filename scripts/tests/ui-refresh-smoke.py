@@ -122,6 +122,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                 send(b"y")
             current = snapshot()
             saw_color_warning = False
+            language_label = "简体中文" if language == "zh-CN" else "English"
             for _ in range(12):
                 saw_color_warning |= any(
                     title in line for title in ("Full color unavailable", "当前终端不支持全彩")
@@ -132,14 +133,12 @@ def run_case(binary, language, color, motion, sizes, samples):
                 if current["page"] == "FirstRunSetup" and not has_modal(current):
                     choice = next((item for item in current["nodes"]
                                    if "/setup.language." in item["id"]
-                                   and f"({language})" in item["name"]), None)
+                                   and item["name"] == language_label), None)
                     if choice is not None:
                         if not choice["selected"]:
                             tap(current, choice["id"])
                         until(lambda frame: node(frame, choice["id"])["selected"])
-                        send(b"\r")
-                    else:
-                        send(b"\x1b[21~")
+                    send(b"\x1b[21~")
                 else:
                     send(b"\r")
                 smoke.read_available(master, output, 0.1)
