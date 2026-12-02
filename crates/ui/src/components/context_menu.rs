@@ -307,15 +307,7 @@ impl ContextMenu {
     }
 
     fn sync_list(&mut self) {
-        let selected = self.list.selected_index();
-        let hovered = self.list.hovered_index();
-        let mut list = Self::make_list(&self.id, &self.items);
-        list.state = self.state;
-        list.set_selected(
-            selected.filter(|index| self.items.get(*index).is_some_and(|item| !item.disabled)),
-        );
-        list.set_hovered(hovered);
-        self.list = list;
+        self.list = self.list_for_render();
     }
 
     fn list_for_render(&self) -> List {
@@ -327,6 +319,7 @@ impl ContextMenu {
                 .filter(|index| self.items.get(*index).is_some_and(|item| !item.disabled)),
         );
         list.set_hovered(self.list.hovered_index());
+        list.viewport_start = self.list.viewport_start;
         list
     }
 

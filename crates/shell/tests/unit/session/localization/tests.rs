@@ -498,6 +498,24 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
         f.state.setup_language_index_at((option.x, option.y)),
         Some(last)
     );
+
+    let scrolled = layout.viewport.offset;
+    f.state.apply_input(InputEvent::mouse_scroll(
+        ScrollDirection::Up,
+        (option.x, option.y),
+    ));
+    let after_wheel = f.state.to_setup_view_model();
+    assert_eq!(after_wheel.selected_language_index, last);
+    assert_eq!(f.state.language.code(), "zz-XX");
+    assert!(after_wheel.scroll_offset < scrolled);
+    f.state.apply_input(InputEvent::Resize {
+        width: 109,
+        height: 20,
+    });
+    assert_eq!(
+        f.state.to_setup_view_model().scroll_offset,
+        after_wheel.scroll_offset
+    );
 }
 
 #[test]

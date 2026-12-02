@@ -58,7 +58,7 @@ pub struct List {
     pub state: ComponentState,
     selected: Option<usize>,
     hovered: Option<usize>,
-    viewport_start: Option<usize>,
+    pub(super) viewport_start: Option<usize>,
     highlight_symbol: Option<String>,
     background: Option<Color>,
 }
@@ -193,6 +193,17 @@ impl List {
                 if result.is_consumed() {
                     self.hovered = None;
                 }
+                if matches!(key.key, Key::Up | Key::Down | Key::Home | Key::End)
+                    && let (Some(start), Some(selected)) = (self.viewport_start, self.selected)
+                {
+                    let rows = usize::from(self.inner(area, bordered).height);
+                    let next =
+                        start.clamp(Self::automatic_viewport_start(selected, rows), selected);
+                    self.viewport_start = Some(next);
+                    if next != start && result == ComponentEvent::Consumed {
+                        return ComponentEvent::Changed(self.id.clone());
+                    }
+                }
                 result
             }
             InputEvent::Mouse(mouse) => {
@@ -210,11 +221,19 @@ impl List {
                         if contains_point(area, mouse.column(), mouse.row()) =>
                     {
                         self.hovered = None;
-                        if mouse.kind == MouseKind::ScrollUp {
-                            self.select_previous()
+                        let rows = usize::from(self.inner(area, bordered).height);
+                        let start = self.viewport_offset(area, bordered);
+                        let delta = if mouse.kind == MouseKind::ScrollDown {
+                            1
                         } else {
-                            self.select_next()
-                        }
+                            -1
+                        };
+                        self.viewport_start = Some(
+                            start
+                                .saturating_add_signed(delta)
+                                .min(self.items.len().saturating_sub(rows)),
+                        );
+                        ComponentEvent::Changed(self.id.clone())
                     }
                     MouseKind::Down(MouseButton::Left) | MouseKind::Click(MouseButton::Left) => {
                         self.select_from_pointer(index)
@@ -236,25 +255,35 @@ impl List {
 
     pub fn render(&self, area: Rect, buffer: &mut Buffer, theme: &TundraTheme) {
         let mut state = self.ratatui_state(area, true);
-        StatefulWidget::render(self.ratatui_widget(theme, true), area, buffer, &mut state);
+        StatefulWidget::render(
+            self.ratatui_widget(theme, area, true),
+            area,
+            buffer,
+            &mut state,
+        );
     }
 
     /// Renders the bordered list through a Ratatui [`Frame`].
     pub fn render_frame(&self, frame: &mut Frame<'_>, area: Rect, theme: &TundraTheme) {
         let mut state = self.ratatui_state(area, true);
-        frame.render_stateful_widget(self.ratatui_widget(theme, true), area, &mut state);
+        frame.render_stateful_widget(self.ratatui_widget(theme, area, true), area, &mut state);
     }
 
     /// Renders the list with Ratatui's official `List` widget and no surrounding block.
     pub fn render_borderless(&self, area: Rect, buffer: &mut Buffer, theme: &TundraTheme) {
         let mut state = self.ratatui_state(area, false);
-        StatefulWidget::render(self.ratatui_widget(theme, false), area, buffer, &mut state);
+        StatefulWidget::render(
+            self.ratatui_widget(theme, area, false),
+            area,
+            buffer,
+            &mut state,
+        );
     }
 
     /// Renders a borderless list through a Ratatui [`Frame`].
     pub fn render_borderless_frame(&self, frame: &mut Frame<'_>, area: Rect, theme: &TundraTheme) {
         let mut state = self.ratatui_state(area, false);
-        frame.render_stateful_widget(self.ratatui_widget(theme, false), area, &mut state);
+        frame.render_stateful_widget(self.ratatui_widget(theme, area, false), area, &mut state);
     }
 
     fn select_from_pointer(&mut self, index: Option<usize>) -> ComponentEvent {
@@ -323,8 +352,13 @@ impl List {
         self.items.get(index).map(|_| index)
     }
 
-    fn ratatui_widget<'a>(&'a self, theme: &TundraTheme, bordered: bool) -> RatatuiList<'a> {
-        let start = self.viewport_start.unwrap_or(0);
+    fn ratatui_widget<'a>(
+        &'a self,
+        theme: &TundraTheme,
+        area: Rect,
+        bordered: bool,
+    ) -> RatatuiList<'a> {
+        let start = self.viewport_offset(area, bordered);
         let tokens = theme.tokens();
         let background = self.background.unwrap_or(tokens.surface);
         let items = self
@@ -421,20 +455,12 @@ impl List {
 
     fn ratatui_state(&self, area: Rect, bordered: bool) -> RatatuiListState {
         self.capture(area, bordered);
-        if let Some(start) = self.viewport_start {
-            return RatatuiListState::default()
-                .with_selected(
-                    self.selected
-                        .and_then(|selected| selected.checked_sub(start))
-                        .filter(|selected| {
-                            *selected < usize::from(self.inner(area, bordered).height)
-                        }),
-                )
-                .with_offset(0);
-        }
-        RatatuiListState::default()
-            .with_selected(self.selected)
-            .with_offset(self.viewport_offset(area, bordered))
+        let start = self.viewport_offset(area, bordered);
+        RatatuiListState::default().with_selected(
+            self.selected
+                .and_then(|selected| selected.checked_sub(start))
+                .filter(|row| *row < usize::from(self.inner(area, bordered).height)),
+        )
     }
 
     fn capture(&self, area: Rect, bordered: bool) {
@@ -477,11 +503,13 @@ impl List {
             return 0;
         }
 
-        self.viewport_start.unwrap_or_else(|| {
-            self.selected
-                .map(|selected| Self::automatic_viewport_start(selected, height))
-                .unwrap_or(0)
-        })
+        self.viewport_start
+            .unwrap_or_else(|| {
+                self.selected
+                    .map(|selected| Self::automatic_viewport_start(selected, height))
+                    .unwrap_or(0)
+            })
+            .min(self.items.len().saturating_sub(height))
     }
 
     fn inner(&self, area: Rect, bordered: bool) -> Rect {

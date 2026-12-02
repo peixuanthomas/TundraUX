@@ -833,6 +833,40 @@ fn context_menu_single_click_activates_even_the_already_selected_item() {
 }
 
 #[test]
+fn wheel_scrolling_a_menu_preserves_the_choice_and_clicks_the_visible_row() {
+    let area = Rect::new(0, 0, 20, 4);
+    let mut menu = ContextMenu::new(
+        "choices",
+        (0..6)
+            .map(|i| ContextMenuItem::new(format!("item-{i}"), format!("Choice {i}")))
+            .collect(),
+    );
+    menu.open();
+    for _ in 0..3 {
+        menu.handle_event(
+            InputEvent::mouse(MouseEvent::new(
+                1,
+                1,
+                ui::MouseEventKind::Scroll(ui::ScrollDirection::Down),
+            )),
+            area,
+        );
+    }
+    assert_eq!(menu.selected_index(), Some(0));
+    let mut buffer = Buffer::empty(area);
+    menu.render(area, &mut buffer, &TundraTheme::default());
+    let visible: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
+    assert!(visible.contains("Choice 3") && !visible.contains("Choice 0"));
+    assert_eq!(
+        menu.handle_event(
+            InputEvent::mouse(MouseEvent::click(1, 1, MouseButton::Left)),
+            area
+        ),
+        ComponentEvent::Activated("item-3".into())
+    );
+}
+
+#[test]
 fn context_menu_scrolls_long_lists_and_cancels_a_dragged_row_press() {
     let area = Rect::new(1, 1, 32, 7);
     let mut menu = ContextMenu::new(

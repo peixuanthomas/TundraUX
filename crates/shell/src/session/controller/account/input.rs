@@ -91,18 +91,8 @@ impl ShellSession {
         let coordinates = mouse.coordinates();
         let command = match mouse.kind {
             ui::MouseEventKind::Moved => ShellCommand::Hover(hit_target),
-            ui::MouseEventKind::Scroll(direction) => {
-                let delta = match direction {
-                    ScrollDirection::Up => -1,
-                    ScrollDirection::Down => 1,
-                    _ => return (target, ShellCommand::RecordInput),
-                };
-                match hit_target {
-                    Some(ShellComponent::SetupLanguage) => ShellCommand::SetupLanguageDelta(delta),
-                    Some(ShellComponent::SetupTimezone) => ShellCommand::SetupTimezoneDelta(delta),
-                    Some(ShellComponent::SetupTheme) => ShellCommand::SetupThemeDelta(delta),
-                    _ => ShellCommand::TouchPagesPointer(mouse),
-                }
+            ui::MouseEventKind::Scroll(ScrollDirection::Up | ScrollDirection::Down) => {
+                ShellCommand::TouchPagesPointer(mouse)
             }
             ui::MouseEventKind::Down(PointerButton::Left)
             | ui::MouseEventKind::Click(PointerButton::Left) => {

@@ -70,7 +70,7 @@ impl ShellSession {
         if count > 0 {
             let current = self.pages.setup.setup_selected_language_index as isize;
             self.select_setup_language((current + delta).rem_euclid(count as isize) as usize);
-            self.ensure_touch_auth_focus_visible();
+            self.reveal_setup_focus();
             self.refresh_hit_map();
         }
     }
@@ -78,7 +78,7 @@ impl ShellSession {
     fn select_setup_timezone(&mut self, index: usize) {
         self.pages.setup.setup_selected_timezone_index = index;
         self.pages.common.error_message = None;
-        self.ensure_touch_auth_focus_visible();
+        self.reveal_setup_focus();
     }
 
     pub(in crate::session) fn setup_select_timezone_delta(&mut self, delta: isize) {
@@ -103,7 +103,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn sync_setup_list_window_in(&mut self, main: Rect) {
-        if self.content_screen() != ShellScreen::FirstRunSetup {
+        if self.content_screen() != ShellScreen::FirstRunSetup
+            || self.pages.common.page_touch.setup_scrolled_by_pointer
+        {
             return;
         }
         use ui::SetupStep;
@@ -153,7 +155,7 @@ impl ShellSession {
         if self.setup_field_enabled(ui::SetupField::Theme) {
             self.pages.setup.setup_color_scheme = index;
             self.pages.common.error_message = None;
-            self.ensure_touch_auth_focus_visible();
+            self.reveal_setup_focus();
             self.refresh_hit_map();
         }
     }
@@ -197,7 +199,7 @@ impl ShellSession {
             ui::SetupStep::IconsMotion => ui::SetupField::Icons,
         };
         self.pages.common.focused_component = self.setup_active_key_component();
-        self.ensure_touch_auth_focus_visible();
+        self.reveal_setup_focus();
         self.refresh_hit_map();
     }
 
@@ -230,7 +232,7 @@ impl ShellSession {
         if let Some(field) = setup_field_for_component(component) {
             self.pages.setup.setup_focused_field = field;
             self.pages.common.focused_component = component;
-            self.ensure_touch_auth_focus_visible();
+            self.reveal_setup_focus();
             self.refresh_hit_map();
         }
     }
@@ -310,7 +312,7 @@ impl ShellSession {
         match field {
             SetupField::Language => {
                 self.select_setup_language(index);
-                self.ensure_touch_auth_focus_visible();
+                self.reveal_setup_focus();
             }
             SetupField::Timezone => self.select_setup_timezone(index),
             SetupField::ColorMode => {
@@ -323,7 +325,7 @@ impl ShellSession {
             }
             SetupField::Theme => {
                 self.pages.setup.setup_color_scheme = index;
-                self.ensure_touch_auth_focus_visible();
+                self.reveal_setup_focus();
             }
             SetupField::Icons => {
                 self.pages.setup.setup_icon_display_mode = [
