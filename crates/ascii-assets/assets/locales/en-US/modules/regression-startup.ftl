@@ -7,6 +7,19 @@ startup-check-fail = FAIL
 startup-diagnostics-status-explanation = PASS: passed; WARN: limited or optional feature; FAIL: a required check failed. Unavailable means this feature or data source cannot be used in the current environment.
 startup-temperature-unavailable = Temperature unavailable: no sensors detected
 startup-battery-unavailable = Battery unavailable: no battery detected
+launch-missing-value = Missing value for { $flag }.
+launch-invalid-flag = Invalid or repeated launch option { $flag }.
+launch-setting-syntax = Use --set field=value.
+launch-unknown-setting = Unknown configuration field { $field }.
+launch-invalid-setting = Invalid value for configuration field { $field }.
+launch-linux-only = { $field } is available on Linux only.
+launch-config-reset-overlap = Move the selected configuration outside the directories being reset first.
+launch-locked = Set by launch options
+launch-shell-help = --user <name>  Select independent user data
+    --config <file>  Use an existing TOML configuration
+    --set <field>=<value>  Fix a setting for this run; repeat for more settings
+launch-cli-help = Use --user <name> and --config <file> before the command. List all fields with config options. Arrays and tables use TOML syntax.
+
 startup-shell-ui-automation-help = UI automation (for agents):
     Agents can use tundra-cli ui to inspect and operate controls in a running Shell.
     Enable Settings > System > External CLI control (off by default).
@@ -65,7 +78,7 @@ startup-cli-debug-help = Usage: tundra-cli debug <command>
     { "  " }test-watchdog-critical Write an intentional critical error report
     { "  " }test-watchdog-panic    Trigger a real panic; the current session is discarded
 startup-cli-config-help = Usage: tundra-cli config [get [field] | set <field> <value> | reset <field> | options [field]]
-    No arguments prints settings. reset restores only the named field. theme is a read-only color summary.
+    No arguments prints settings. reset restores only the named field. config options lists every configurable field.
     Fields and values:
     { "  " }automation.enabled true | false (default false; local Shell control)
     { "  " }border-shape       rounded | square

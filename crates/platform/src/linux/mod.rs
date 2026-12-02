@@ -110,7 +110,8 @@ impl Platform for LinuxPlatform {
             base_dirs.state,
             linux_runtime_dir()?,
         )
-        .map_err(Into::into)
+        .map_err(PlatformError::from)
+        .and_then(|paths| crate::LaunchOptions::current().select_paths(paths))
     }
 
     fn system_time(&self) -> Result<SystemTime, PlatformError> {

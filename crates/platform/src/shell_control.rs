@@ -298,6 +298,18 @@ fn discover(
     Ok(sessions)
 }
 
+#[cfg(unix)]
+fn ui_socket_path(directory: &Path, session: &str) -> PathBuf {
+    let path = directory.join(format!("{session}.sock"));
+    // macOS has room for 103 pathname bytes; Linux allows a few more.
+    if path.as_os_str().as_encoded_bytes().len() <= 103 {
+        return path;
+    }
+    Path::new("/tmp")
+        .join(format!(".tux-ui-{session}"))
+        .join("ui.sock")
+}
+
 fn valid_endpoint(directory: &Path, info: &SessionInfo) -> bool {
     let valid = !info.session.is_empty()
         && info.session.len() <= 64
@@ -306,8 +318,7 @@ fn valid_endpoint(directory: &Path, info: &SessionInfo) -> bool {
             .bytes()
             .all(|c| c.is_ascii_hexdigit() || c == b'-');
     #[cfg(unix)]
-    let expected = directory
-        .join(format!("{}.sock", info.session))
+    let expected = ui_socket_path(directory, &info.session)
         .to_string_lossy()
         .into_owned();
     #[cfg(windows)]
@@ -355,6 +366,8 @@ struct Client {
 
 pub struct Server {
     listener: Option<LocalListener>,
+    #[cfg(unix)]
+    _socket_dir: Option<tempfile::TempDir>,
     pub info: SessionInfo,
     registration: PathBuf,
     clients: BTreeMap<u64, Client>,
@@ -384,8 +397,7 @@ impl Server {
         };
         let session = format!("{pid:x}-{nonce:x}");
         #[cfg(unix)]
-        let endpoint = directory
-            .join(format!("{session}.sock"))
+        let endpoint = ui_socket_path(directory, &session)
             .to_string_lossy()
             .into_owned();
         #[cfg(windows)]
@@ -434,10 +446,25 @@ impl Server {
         limits: ServerLimits,
     ) -> io::Result<Self> {
         create_private_directory(directory)?;
+        #[cfg(unix)]
+        let socket_dir = if Path::new(&info.endpoint) == ui_socket_path(directory, &info.session)
+            && Path::new(&info.endpoint).parent() != Some(directory)
+        {
+            Some(
+                tempfile::Builder::new()
+                    .prefix(&format!(".tux-ui-{}", info.session))
+                    .rand_bytes(0)
+                    .tempdir_in("/tmp")?,
+            )
+        } else {
+            None
+        };
         let listener = LocalListener::bind(&info.endpoint)?;
         let registration = directory.join(format!("{}.json", info.session));
         let server = Self {
             listener: Some(listener),
+            #[cfg(unix)]
+            _socket_dir: socket_dir,
             info,
             registration,
             clients: BTreeMap::new(),

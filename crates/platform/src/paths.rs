@@ -71,6 +71,7 @@ impl UserDirs {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
+    owned_config: Option<PathBuf>,
     config_path: PathBuf,
     data_path: PathBuf,
     cache_path: PathBuf,
@@ -160,12 +161,21 @@ impl AppPaths {
         temp_path: impl Into<PathBuf>,
     ) -> Result<Self, PathResolutionError> {
         Ok(Self {
+            owned_config: None,
             config_path: require_absolute("config path", config_path.into())?,
             data_path: require_absolute("data path", data_path.into())?,
             cache_path: require_absolute("cache path", cache_path.into())?,
             logs_path: require_absolute("logs path", logs_path.into())?,
             temp_path: require_absolute("temp path", temp_path.into())?,
         })
+    }
+
+    pub(crate) fn select_config(&mut self, path: PathBuf) {
+        self.owned_config = Some(std::mem::replace(&mut self.config_path, path));
+    }
+
+    pub fn owned_config_path(&self) -> &Path {
+        self.owned_config.as_deref().unwrap_or(&self.config_path)
     }
 
     pub fn config_path(&self) -> &Path {

@@ -7,6 +7,19 @@ startup-check-fail = 失败/FAIL
 startup-diagnostics-status-explanation = 状态说明：PASS/Pass 表示通过；WARN 表示可选功能受限；FAIL 表示必要检查失败；Unavailable 表示当前环境无法使用该功能或数据源。
 startup-temperature-unavailable = 温度不可用：未检测到传感器
 startup-battery-unavailable = 电池不可用：未检测到电池
+launch-missing-value = { $flag } 缺少参数值。
+launch-invalid-flag = 启动参数 { $flag } 无效或重复。
+launch-setting-syntax = 请使用 --set 字段=值。
+launch-unknown-setting = 未知配置字段 { $field }。
+launch-invalid-setting = 配置字段 { $field } 的值无效。
+launch-linux-only = { $field } 仅适用于 Linux。
+launch-config-reset-overlap = 选用的配置文件位于要清除的目录中。请先将文件移到目录外。
+launch-locked = 由启动参数指定
+launch-shell-help = --user <用户名>  选择独立的用户数据
+    --config <文件>  使用已有的 TOML 配置文件
+    --set <字段>=<值>  固定本次运行的设置，可多次使用
+launch-cli-help = --user <用户名> 和 --config <文件> 写在命令前。config options 列出全部字段，列表和表使用 TOML 写法。
+
 startup-shell-ui-automation-help = UI automation（供 agent 使用）：
     agent 可以通过 tundra-cli ui 查看运行中 Shell 的界面并操作内部控件。
     先在“设置 → 系统 → 外部 CLI 控制”中开启此功能（默认关闭）。
@@ -61,7 +74,7 @@ startup-cli-debug-help = 用法：tundra-cli debug <command>
     test-watchdog-error / test-watchdog-critical：主动生成错误或严重错误报告。
     test-watchdog-panic：触发真实 panic，丢弃当前会话。
 startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> <value> | reset <field> | options [field]]
-    不带参数时输出设置；reset 只重置指定字段；theme 是只读颜色摘要。
+    不带参数时输出设置；reset 只重置指定字段。使用 config options 查看全部可配置字段。
     字段与取值：
     automation.enabled：true | false（默认 false；本机 Shell 控制）
     border-shape：rounded | square

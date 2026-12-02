@@ -36,6 +36,8 @@ Asset roots are resolved in this order:
 2. `assets/` alongside the program;
 3. `/usr/share/tundraux/assets` on Linux.
 
+English and Chinese startup messages describe user selection, configuration files, temporary settings and locked controls.
+
 ## Interface language resources
 
 The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/modules/`](assets/locales/en-US/modules/) and [`assets/locales/zh-CN/modules/`](assets/locales/zh-CN/modules/) for UI text. For example:

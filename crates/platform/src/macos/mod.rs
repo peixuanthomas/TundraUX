@@ -189,7 +189,10 @@ impl Platform for MacosPlatform {
     }
 
     fn app_paths(&self) -> Result<AppPaths, PlatformError> {
-        build_macos_app_paths(home_dir_from_env()?, std::env::temp_dir()).map_err(Into::into)
+        crate::LaunchOptions::current().select_paths(build_macos_app_paths(
+            home_dir_from_env()?,
+            std::env::temp_dir(),
+        )?)
     }
 
     fn system_time(&self) -> Result<SystemTime, PlatformError> {
