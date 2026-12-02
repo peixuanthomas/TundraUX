@@ -2,7 +2,7 @@
 
 ui-diagnostics-system-status-diagnostics = 系统状态 / 诊断
 ui-diagnostics-restart-required = 需要重启
-ui-diagnostics-scanning-health-checks = 正在扫描健康检查项…
+ui-diagnostics-scanning-health-checks = 正在检查系统…
 ui-diagnostics-no-health-checks-available = 没有可用的健康检查项
 ui-diagnostics-system-healthy = 系统状态正常
 ui-diagnostics-not-yet-scanned = 尚未扫描
@@ -34,7 +34,7 @@ ui-diagnostics-o-open-report = Enter/O 打开报告
 ui-diagnostics-e-log-folder = E 日志文件夹
 ui-diagnostics-x-restart = X 重启
 ui-diagnostics-repair-preview = 修复预览
-ui-diagnostics-review-the-changes-before-repair = 请在修复前审阅更改。
+ui-diagnostics-review-the-changes-before-repair = 修复前请核对以下更改。
 ui-diagnostics-storage-document-repairs-require-a-safe-restart = 存储文档修复需要安全重启。
 ui-diagnostics-no-repair-actions-selected = 未选择修复操作
 ui-diagnostics-confirm-repair-button = Y 修复

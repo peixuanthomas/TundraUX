@@ -124,7 +124,7 @@ editor-search-scope = Replace scope
 editor-search-all = All matches
 editor-search-current = Current / next match
 editor-search-help = F3: next · Shift+F3: previous. Regex replacements support $1 and ${ "{" }name{ "}" }. Matches respect grapheme boundaries.
-editor-search-preview-count = { $count } replacements. Submit to apply; Escape to cancel. One Undo restores the batch.
+editor-search-preview-count = Matches to replace: { $count }. Confirm to apply or press Esc to cancel. Undo reverts all replacements at once.
 editor-search-preview-truncated = Showing the first 40 replacements. Apply includes all matches.
 editor-search-count = Match { $current } / { $count } · F3 / Shift+F3
 
@@ -167,7 +167,7 @@ ui-editor-indent-spaces = { $count } spaces
 ui-editor-indent-tabs = Tabs (width { $count })
 config-editor-path = Absolute path to the configuration file
 config-editor-permissions = File permissions (octal, e.g. 0644)
-config-editor-open-help = Enter the absolute path of a system configuration file, such as /etc/hosts. Its contents open in the editor; saving previews changes and requests system authorization when needed.
+config-editor-open-help = Enter the full path to a system configuration file, such as /etc/hosts. Review changes before saving and authorize them if prompted.
 management-form-apply = Apply
 management-value-yes = Yes
 management-value-no = No

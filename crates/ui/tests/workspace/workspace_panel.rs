@@ -113,8 +113,8 @@ fn close_wait_renders_wait_and_force_kill_with_shared_hit_regions() {
     let area = Rect::new(0, 1, 108, 18);
     let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
     for (size_blocked, phrase) in [
-        (false, "Cleanup is still running."),
-        (true, "This window needs a larger terminal"),
+        (false, "The window is still closing."),
+        (true, "Enlarge the terminal"),
     ] {
         let wait = WorkspaceCloseWait::new(area, "编辑器 e\u{0301}", BACKGROUND, size_blocked);
         let mut snapshot = None;

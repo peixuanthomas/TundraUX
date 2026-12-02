@@ -600,7 +600,7 @@ fn time_sync_server_editor_shows_validation_state_and_captures_clicks() {
     let output = terminal_output(&terminal);
     assert!(output.contains("Time synchronization server"));
     assert!(output.contains("https://time.example.test/"));
-    assert!(output.contains("Synchronizing with this server"));
+    assert!(output.contains(&i18n::tr!("ui-settings-synchronizing-with-this-server")));
 }
 
 #[test]

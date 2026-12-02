@@ -2,7 +2,7 @@
 
 ui-diagnostics-system-status-diagnostics = System Status / Diagnostics
 ui-diagnostics-restart-required = Restart required
-ui-diagnostics-scanning-health-checks = Scanning health checks...
+ui-diagnostics-scanning-health-checks = Checking system health…
 ui-diagnostics-no-health-checks-available = No health checks available
 ui-diagnostics-system-healthy = System healthy
 ui-diagnostics-not-yet-scanned = not yet scanned
@@ -34,7 +34,7 @@ ui-diagnostics-o-open-report = Enter/O Open report
 ui-diagnostics-e-log-folder = E Log folder
 ui-diagnostics-x-restart = X Restart
 ui-diagnostics-repair-preview = Repair preview
-ui-diagnostics-review-the-changes-before-repair = Review the changes before repair.
+ui-diagnostics-review-the-changes-before-repair = Review these changes before starting the repair.
 ui-diagnostics-storage-document-repairs-require-a-safe-restart = Storage document repairs require a safe restart.
 ui-diagnostics-no-repair-actions-selected = No repair actions selected
 ui-diagnostics-confirm-repair-button = Y Repair
