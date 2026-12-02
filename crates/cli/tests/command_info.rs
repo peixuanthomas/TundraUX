@@ -27,6 +27,8 @@ fn help_and_version_work_without_startup_or_writable_watchdog_paths() {
         &["help", "ui", "text"],
         &["ui", "click", "--help"],
         &["ui", "wake", "--help"],
+        &["ui", "run", "--help"],
+        &["help", "ui", "run"],
         &["watchdog"],
         &["watchdog", "--help"],
         &["help", "watchdog", "kill"],

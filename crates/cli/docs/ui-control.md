@@ -60,7 +60,7 @@ tundra-cli ui wait --id TARGET_ID --state actionable --timeout 10000
 
 ## Snapshot numbers and timeouts
 
-All commands except `sessions` support:
+The snapshot and input commands, including `wait`, support:
 
 - `--session ID`: select a Shell session.
 - `--snapshot NUMBER`: specify the number of a previously read snapshot.
@@ -70,9 +70,64 @@ After real keyboard input, clicks, drags, scrolling, pasting, or window resizing
 
 Automatic redraws, animations, progress, the clock, background results, and simple pointer movement do not invalidate snapshots. Input sent by the external CLI itself does not count as real user input. Input is not automatically resent after a timeout; read a fresh snapshot to check its result.
 
+## Running Python scripts
+
+Run a Python file from an external terminal under the same OS user as Shell. Install Python 3.7 or later and make it available on `PATH`. No Python package installation is needed. `tundra_ui` is available inside scripts started with `tundra-cli ui run`.
+
+```sh
+tundra-cli ui run flow.py
+tundra-cli ui run flow.py --session SESSION_ID -- --dry-run "a value"
+```
+
+The runner requires a successful initial snapshot before it starts the script. It uses that snapshot's session for every subsequent call, even if another Shell starts. As with `ui snapshot`, an explicit session is required if more than one is running. Arguments after `--` become `sys.argv[1:]`. The script reads standard input and writes directly to standard output and error. Its exit code and Python traceback are preserved. Runner setup failures exit with code 1 and report the error on standard error.
+
+```python
+from tundra_ui import ui
+
+frame = ui.current
+print("\n".join(frame.lines))
+for node in frame.nodes:
+    if node.actionable:
+        print(node.id, node.name, node.rect.x, node.rect.y)
+
+# On the English Home screen, open Settings using the ID from this frame.
+settings = next((n for n in frame.nodes if "home.entry." in n.id and n.name == "Settings"), None)
+if settings and settings.actionable:
+    frame = ui.click(id=settings.id)
+```
+
+`ui.session` is the selected session ID. `ui.current` holds the initial or most recent successful snapshot. Each method returns a snapshot with the fields described in [JSON output](#json-output). `frame.lines` and its alias `frame.rows` are text rows, not screenshots. Nodes and rectangles use attribute access, for example `frame.nodes[0].rect.x`.
+
+| Method | Arguments |
+| --- | --- |
+| `ui.snapshot()` | Read a fresh snapshot |
+| `ui.wake()` | Close idle weather if shown and return a snapshot |
+| `ui.click(...)` | `id=ID` or `x=COL, y=ROW`, with optional `button="left"` and `double=False` |
+| `ui.move(...)` | `id=ID` or `x=COL, y=ROW` |
+| `ui.drag(...)` | `from_id=ID` or `from_x=COL, from_y=ROW`, plus `to_id=ID` or `to_x=COL, to_y=ROW`. Optional `duration=300` in milliseconds and `button="left"`. |
+| `ui.scroll(...)` | `id=ID` or `x=COL, y=ROW`, plus `direction="up"`, `"down"`, `"left"`, or `"right"`. Optional `count=1`. |
+| `ui.key(key)` | Character or named key. Optional `modifiers` as a sequence or comma-separated string and `phase="press"`. |
+| `ui.text(text)` | Paste a string at the current focus, including newlines and Unicode |
+| `ui.wait(id=ID)` | Wait for `state="actionable"`, `"present"`, or `"absent"` |
+
+Every method accepts `timeout=5000` in milliseconds and optional `snapshot=NUMBER`. Input methods use the last successful snapshot's number by default. To recover after real user input, use `ui.snapshot()` or `ui.wait(...)` without a number. If an input closes the control connection, it returns `None` and clears `ui.current`.
+
+Shell failures raise `UIError`, available via `from tundra_ui import UIError`. Use its `code` field to handle conditions such as `stale_snapshot` or `timeout`. Its `message` field is for display. Input is never automatically replayed. After a timeout, inspect a fresh snapshot before deciding what to do next.
+
+### Clicking inside an embedded terminal
+
+Use `ui.click(x=40, y=12)` for a known cell on the **whole Shell screen**. If you know a position within an embedded program, add that terminal node's origin. For example, to click column 7, row 3 of the focused terminal:
+
+```python
+terminal = next(n for n in ui.current.nodes if n.role == "terminal" and n.focused)
+ui.click(x=terminal.rect.x + 7, y=terminal.rect.y + 3)
+```
+
+Programs that report controls expose them under the terminal node. Their IDs are scoped to the window instance, so the same button in two split panes has separate IDs. Use the child's `actionable` flag and `ui.click(id=node.id)` to target it. In the script debugger, focus the Output pane first. Programs without reports still expose terminal text and accept coordinate clicks according to their own mouse mode. Bundled Vim reports the editing windows of the current tab with role `editor`. See the [child-terminal report format](../../terminal-runtime/README.md) for how to publish controls from your own TUI.
+
 ## JSON output
 
-Each result is one JSON line:
+Except for `run`, each result is one JSON line:
 
 ```json
 {"protocol":1,"ok":true,"snapshot":{"session":"SESSION_ID","number":42,"page":"home","width":120,"height":30,"animation_running":false,"background_tasks_running":false,"nodes":[],"lines":[]}}
@@ -124,4 +179,4 @@ cargo test --locked -p cli --lib ui_commands_complete
 python3 scripts/tests/shell-control.py target/debug/tundra-shell
 ```
 
-Default tests cover argument validation, help, and JSON errors. Native tests use local IPC, temporary directories, and mock Shells to check session selection, input sent only once, waiting, and timeouts. Linux PTY tests validate real screens and input.
+Default tests cover argument validation, help, and JSON errors. Native tests use local IPC, temporary directories, and mock Shells to check session selection, input sent only once, waiting, and timeouts. The Linux native runner tests also require Python and check script I/O, traceback, and session binding. Linux PTY tests validate real screens and input.

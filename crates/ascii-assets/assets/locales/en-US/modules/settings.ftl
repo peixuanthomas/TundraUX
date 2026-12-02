@@ -466,7 +466,7 @@ ui-control-stale = The interface changed. Run tundra-cli ui snapshot again befor
 ui-control-target = The target does not exist or cannot receive this input.
 ui-control-protocol = Unsupported control protocol version.
 ui-control-timeout = Timed out waiting for the Shell or target.
-ui-control-help = Usage: tundra-cli ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait> [options]
+ui-control-help = Usage: tundra-cli ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run> [options]
     Common: --session ID, --snapshot NUMBER, --timeout MS (default 5000)
     click/move/scroll: --id ID or --x COL --y ROW; click: --button left|right|middle, --double
     drag: --from-id ID or --from-x COL --from-y ROW; --to-id ID or --to-x COL --to-y ROW; --duration MS
@@ -475,12 +475,13 @@ ui-control-help = Usage: tundra-cli ui <sessions|snapshot|wake|click|move|drag|s
     text TEXT or text --stdin: enter text at the current focus
     wait --id ID: --state present|absent|actionable (default actionable)
     wake: close idle weather; return the resulting Shell snapshot.
+    run SCRIPT.py [--session ID] [-- ARGS...]: run a Python 3.7+ script with tundra_ui.
     drag also accepts --button; duration is 16..10000 ms, scroll count is 1..1000.
     Multiple sessions require --session. Timeouts never replay input.
     After user operations, run snapshot or wait again, including with --snapshot.
     Pointer movement or automatic updates do not invalidate snapshots.
     text -- TEXT accepts text starting with a dash; sessions takes no options.
-    Coordinates start at (0,0). Output is JSON, protocol version 1.
+    Coordinates start at (0,0). Output is JSON, protocol version 1, except for run, which uses the script's output.
     Enable in Settings > System or config set automation.enabled true before starting Shell.
 
 ui-control-no-session = No controllable Shell is running. Enable external CLI control and start Shell.
@@ -489,6 +490,9 @@ ui-control-session-missing = The selected Shell session is unavailable.
 ui-control-invalid-arguments = Invalid UI command arguments. See tundra-cli ui --help.
 ui-control-input-failed = Could not read text from standard input.
 ui-control-busy = Another external input is in progress. Try again after it completes.
+ui-control-python-missing = Python 3.7 or newer is required for tundra-cli ui run. Install it and add it to PATH.
+ui-control-python-start-failed = Could not start the Python script: { $reason }
+ui-control-script-unavailable = The Python script could not invoke tundra-cli.
 
 settings-screen-timeout = Screen timeout
 settings-screen-timeout-never = Never

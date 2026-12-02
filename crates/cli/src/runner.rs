@@ -149,7 +149,7 @@ where
         .map(|arg| arg.as_ref().to_string())
         .collect::<Vec<_>>();
     match parse_args(&args) {
-        Ok(CliCommand::Ui(action)) => crate::ui_command::run_ui(platform, stdout, action),
+        Ok(CliCommand::Ui(action)) => crate::ui_command::run_ui(platform, stdout, stderr, action),
         Ok(CliCommand::Watchdog(command)) => {
             crate::watchdog_command::run_watchdog(platform, stdout, stderr, command)
         }

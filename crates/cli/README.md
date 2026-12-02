@@ -47,6 +47,7 @@ Tab accepts the gray inline completion on Windows and Unix. Right cycles through
 | `logs`, `clear_logs` | Query and follow logs, export structured output, and preview or confirm log cleanup. |
 | `management` | Parse native operation arguments, run typed queries or commands through the client, and render task IDs and outcomes. |
 | `ui`, `watchdog` | Connect to the live Shell for opt-in input, or to the independent guardian for process listing and recovery. |
+| `ui/script` | Run an external Python script with the embedded `tundra_ui` module, using the same `ui` commands and transport. |
 
 Help and version queries print built-in text directly without starting watchdog or reading configuration. `doctor` is a top-level command; the former top-level debug entry points are grouped under `debug`.
 
@@ -60,9 +61,10 @@ Help and version queries print built-in text directly without starting watchdog 
 tundra-cli ui sessions
 tundra-cli ui snapshot
 tundra-cli ui wake
+tundra-cli ui run flow.py --session SESSION_ID -- --dry-run
 ```
 
-Results use protocol version 1 JSON. Multiple sessions require `--session`; snapshots must be read again after real user input, and timed-out input is not automatically resent. See [UI control](docs/ui-control.md).
+Individual commands print protocol version 1 JSON. `ui run` uses Python 3.7 or newer and preserves the script's standard streams and exit code. Multiple sessions require `--session`. Snapshots must be read again after real user input, and timed-out input is not automatically resent. See [UI control and the Python API](docs/ui-control.md).
 
 ## Watchdog recovery
 

@@ -617,17 +617,21 @@ fn next_words(words: &[String]) -> Vec<String> {
 }
 
 fn ui_words(words: &[&str]) -> Vec<String> {
-    let last = words.last().copied().unwrap_or_default();
-    match last {
-        "--button" => return strings(&["left", "right", "middle"]),
-        "--direction" => return strings(&["up", "down", "left", "right"]),
-        "--state" => return strings(&["present", "absent", "actionable"]),
-        "--phase" => return strings(&["press", "repeat", "release"]),
-        "--modifiers" => return strings(&["ctrl", "alt", "shift", "super", "hyper", "meta"]),
-        _ => {}
+    if words.contains(&"--") {
+        return Vec::new();
     }
-    if words.contains(&"--") || (last.starts_with("--") && !matches!(last, "--double" | "--stdin"))
-    {
+    let last = words.last().copied().unwrap_or_default();
+    if words[1] != "run" {
+        match last {
+            "--button" => return strings(&["left", "right", "middle"]),
+            "--direction" => return strings(&["up", "down", "left", "right"]),
+            "--state" => return strings(&["present", "absent", "actionable"]),
+            "--phase" => return strings(&["press", "repeat", "release"]),
+            "--modifiers" => return strings(&["ctrl", "alt", "shift", "super", "hyper", "meta"]),
+            _ => {}
+        }
+    }
+    if last.starts_with("--") && !matches!(last, "--double" | "--stdin") {
         return Vec::new();
     }
     let mut flags = crate::ui_command::allowed_options(words[1])

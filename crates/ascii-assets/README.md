@@ -59,6 +59,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |
 | `settings.ftl` | Top bar contents and alignment, Command Line shell choices, animation phase fields, validation, reset, save, and cancel actions |
+| `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |
 | `settings.ftl`, `ui-settings.ftl` | Update mode, build selection, Git tree, update notes, and confirmation |
 | `help.ftl` | Keyboard navigation between settings categories and page controls |
 | `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |

@@ -52,7 +52,9 @@ fn ui_commands_complete_only_their_options_and_known_values() {
     for (line, expected) in [
         ("/ui ", "snapshot"),
         ("/ui ", "wake"),
+        ("/ui ", "run"),
         ("/ui wake --", "--session"),
+        ("/ui run flow.py --", "--session"),
         ("/help ui ", "wait"),
         ("/ui drag --", "--from-id"),
         ("/ui key --phase ", "release"),
@@ -72,7 +74,17 @@ fn ui_commands_complete_only_their_options_and_known_values() {
     let flags = command_completions(line, line.len(), &[]).1;
     assert!(flags.contains(&"--id".into()));
     assert!(!flags.contains(&"--button".into()));
-    for line in ["/ui sessions --", "/ui text -- private ", "/ui click --id "] {
+    let line = "/ui run flow.py --";
+    assert_eq!(
+        command_completions(line, line.len(), &[]).1,
+        vec!["--session"]
+    );
+    for line in [
+        "/ui sessions --",
+        "/ui text -- private ",
+        "/ui click --id ",
+        "/ui run flow.py -- --state ",
+    ] {
         assert!(
             command_completions(line, line.len(), &[]).1.is_empty(),
             "{line}"

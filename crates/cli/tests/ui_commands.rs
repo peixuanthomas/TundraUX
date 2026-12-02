@@ -3,12 +3,16 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use cli::{CliCommand, CliError, UiAction, UiCommand, UiRequest, WaitState};
+use cli::{CliCommand, CliError, UiAction, UiCommand, UiRequest, UiScript, WaitState};
 use platform::mock::{MockPlatform, UnsupportedPlatform};
 use platform::{AppPaths, UserDirs};
 use shell_control::{
     Action, Button, Node, Phase, Rect, Request, Response, SessionInfo, Snapshot, Target,
 };
+
+#[cfg(target_os = "linux")]
+#[path = "ui_commands/run.rs"]
+mod run;
 
 fn parse(args: &[&str]) -> UiRequest {
     let CliCommand::Ui(UiCommand::Control(command)) =
@@ -244,6 +248,13 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
         &["ui", "wait"],
         &["ui", "wait", "--id", "a", "--state", "visible"],
         &["ui", "snapshot", "--json"],
+        &["ui", "run"],
+        &["ui", "run", "--", "flow.py"],
+        &["ui", "run", ""],
+        &["ui", "run", "flow.py", "extra"],
+        &["ui", "run", "flow.py", "--session"],
+        &["ui", "run", "flow.py", "--session", "a", "--session", "b"],
+        &["ui", "run", "flow.py", "--timeout", "10"],
     ];
     for args in cases {
         assert_eq!(
@@ -255,6 +266,40 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
 }
 
 #[test]
+fn parses_ui_script_and_forwards_only_arguments_after_the_separator() {
+    assert_eq!(
+        cli::parse_args([
+            "ui",
+            "run",
+            "path with spaces/流程.py",
+            "--session",
+            "a-1",
+            "--",
+            "--session",
+            "not Tundra's option",
+            "--",
+            "",
+            "😀",
+        ]),
+        Ok(CliCommand::Ui(UiCommand::Run(UiScript {
+            path: "path with spaces/流程.py".into(),
+            session: Some("a-1".into()),
+            args: ["--session", "not Tundra's option", "--", "", "😀"]
+                .map(str::to_owned)
+                .to_vec(),
+        })))
+    );
+    assert_eq!(
+        cli::parse_args(["ui", "run", "--session", "term", "help", "--"]),
+        Ok(CliCommand::Ui(UiCommand::Run(UiScript {
+            path: "help".into(),
+            session: Some("term".into()),
+            args: vec![],
+        })))
+    );
+}
+
+#[test]
 fn ui_help_and_argument_errors_need_no_platform_and_never_echo_text() {
     for args in [
         &["ui"][..],
@@ -262,6 +307,7 @@ fn ui_help_and_argument_errors_need_no_platform_and_never_echo_text() {
         &["help", "ui"],
         &["help", "ui", "text"],
         &["ui", "text", "--help"],
+        &["ui", "run", "--help"],
     ] {
         let parsed = cli::parse_args(args.iter().copied()).unwrap();
         assert!(parsed.is_help_or_version());
@@ -334,6 +380,7 @@ fn ui_help_and_errors_follow_the_current_chinese_language() {
         let text = String::from_utf8(output).unwrap();
         assert!(text.contains("--session"));
         assert!(text.contains("坐标"));
+        assert!(text.contains("Python 3.7 或更高版本"));
         let mut output = Vec::new();
         assert_eq!(
             cli::run_with_platform(
