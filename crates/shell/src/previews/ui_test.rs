@@ -3,10 +3,10 @@ use std::{
     sync::Arc,
 };
 
-use crossterm::event;
 use ui::{RenderContext, TundraTheme, components::ButtonFrame, ui_test::UiTestGallery};
 
 use super::pointer::PreviewPointer;
+use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::{TerminalGuard, crossterm_event_to_input};
 
 pub fn run_ui_test(output: &mut impl Write) -> io::Result<()> {
@@ -16,6 +16,7 @@ pub fn run_ui_test(output: &mut impl Write) -> io::Result<()> {
     }
     let theme = TundraTheme::default_dark();
     let mut terminal = TerminalGuard::enter(output)?;
+    let mut events = StandaloneTerminalEvents::default();
     let mut gallery = UiTestGallery::default();
     let mut pointer = PreviewPointer::default();
     loop {
@@ -28,7 +29,7 @@ pub fn run_ui_test(output: &mut impl Write) -> io::Result<()> {
         terminal.terminal_mut().draw(|frame| {
             layout = gallery.render(frame, &context);
         })?;
-        let input = crossterm_event_to_input(event::read()?);
+        let input = crossterm_event_to_input(events.read()?);
         let page = gallery.page;
         if let Some(input) = pointer.prepare(input, &buttons.regions()) {
             if gallery.handle_event(input, &layout) {

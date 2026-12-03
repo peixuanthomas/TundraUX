@@ -1,6 +1,6 @@
 use super::pointer::PreviewPointer;
+use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::{TerminalGuard, crossterm_event_to_input};
-use crossterm::event;
 use std::{
     io::{self, IsTerminal, Write},
     sync::Arc,
@@ -20,6 +20,7 @@ pub fn run_rainbow_text_preview(output: &mut impl Write) -> io::Result<()> {
     }
     let theme = TundraTheme::default_dark();
     let mut terminal = TerminalGuard::enter(output)?;
+    let mut events = StandaloneTerminalEvents::default();
     let mut pointer = PreviewPointer::default();
     let origin = Instant::now();
     loop {
@@ -32,11 +33,11 @@ pub fn run_rainbow_text_preview(output: &mut impl Write) -> io::Result<()> {
         terminal.terminal_mut().draw(|frame| {
             exit = ui::rainbow_text_preview::render(frame, origin.elapsed(), &context);
         })?;
-        if !event::poll(Duration::from_millis(33))? {
+        if !events.poll(Duration::from_millis(33))? {
             continue;
         }
         let Some(input) =
-            pointer.prepare(crossterm_event_to_input(event::read()?), &buttons.regions())
+            pointer.prepare(crossterm_event_to_input(events.read()?), &buttons.regions())
         else {
             continue;
         };

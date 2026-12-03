@@ -13,6 +13,7 @@ use ui::{
     components::{ButtonFrame, ButtonRegion},
 };
 
+use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::session::{ScreenCompositor, text_clipboard::SessionTextClipboard};
 use crate::{TerminalGuard, crossterm_event_to_input};
 use ui::components::TextClipboard;
@@ -81,6 +82,7 @@ pub fn run_screen_keyboard(
     }
     let theme = crate::startup::appearance_theme(appearance);
     let mut terminal = TerminalGuard::enter(output)?;
+    let mut events = StandaloneTerminalEvents::default();
     let mut model = ScreenKeyboardState::default();
     let clipboard = SessionTextClipboard::standalone();
     model.physical.reports_release = terminal.enable_keyboard_reporting()?;
@@ -151,8 +153,8 @@ pub fn run_screen_keyboard(
         } else {
             Duration::from_millis(100)
         };
-        if event::poll(timeout)? {
-            let input = event::read()?;
+        if events.poll(timeout)? {
+            let input = events.read()?;
             let was_collapsed = model.collapsed;
             let was_aa_test = model.aa_test;
             if model.handle_terminal_event(input, &layout, Instant::now()) {

@@ -6,7 +6,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crossterm::event;
 use tachyonfx::{CellFilter, Effect, Interpolation, Motion, fx};
 use ui::{
     InputEvent, Key, MotionFrame, RenderCapabilities, RenderContext,
@@ -16,6 +15,7 @@ use ui::{
     style_preview::{PreviewLayout, PreviewView, UiStyleVersion, preview_layout, render_preview},
 };
 
+use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::{TerminalGuard, crossterm_event_to_input};
 
 const FRAME: Duration = ui::ANIMATION_FRAME_INTERVAL;
@@ -41,6 +41,7 @@ pub fn run_ui_style_preview(
     let speed = f64::from(appearance.normalized_animation_speed_percent()) / 100.0;
     let mut model = PreviewModel::new(version, reduced);
     let mut terminal = TerminalGuard::enter(output)?;
+    let mut events = StandaloneTerminalEvents::default();
     let origin = Instant::now();
     let mut previous = origin;
     let mut next_frame = origin;
@@ -99,8 +100,8 @@ pub fn run_ui_style_preview(
         } else {
             Duration::from_secs(1)
         };
-        if event::poll(timeout)? {
-            let input = crossterm_event_to_input(event::read()?);
+        if events.poll(timeout)? {
+            let input = crossterm_event_to_input(events.read()?);
             if matches!(input, InputEvent::Resize { .. }) {
                 model.effect = None;
                 // Only render/input geometry changes. Never retain old effect bounds.

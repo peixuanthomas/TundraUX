@@ -1,6 +1,6 @@
 //! Isolated visual demo: no authorization, subprocess, or system changes.
+use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::{TerminalGuard, crossterm_event_to_input};
-use crossterm::event;
 use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Style},
@@ -26,6 +26,7 @@ pub fn run_auto_admin_style_preview(
         ));
     }
     let mut terminal = TerminalGuard::enter(output)?;
+    let mut events = StandaloneTerminalEvents::default();
     let mut model = preview_model();
     let mut pressed = None;
     let mut bounds = Rect::default();
@@ -67,10 +68,10 @@ pub fn run_auto_admin_style_preview(
                 );
             }
         })?;
-        if !event::poll(Duration::from_millis(100))? {
+        if !events.poll(Duration::from_millis(100))? {
             continue;
         }
-        let input = crossterm_event_to_input(event::read()?);
+        let input = crossterm_event_to_input(events.read()?);
         match input {
             InputEvent::Key(key) if key.phase == ui::InputPhase::Press => {
                 pressed = None;

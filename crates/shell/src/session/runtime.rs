@@ -1,7 +1,7 @@
 use super::window_launch::WindowOwner;
 use super::workspace::Workspace;
 use super::*;
-use crate::input::terminal_batch::TerminalEvents;
+use crate::input::terminal_batch::{StandaloneTerminalEvents, TerminalEvents};
 use crate::process_host::WorkerConnection;
 use crate::session_services::SessionServicesClient;
 use std::panic::AssertUnwindSafe;
@@ -2159,6 +2159,7 @@ fn run_panic_screen(
     // Use a fresh terminal and a fixed renderer, never the damaged Shell state.
     let mut guard = TerminalGuard::enter(output)?;
     let mut screen = ui::PanicScreen::new(message);
+    let mut events = StandaloneTerminalEvents::default();
     let mut redraw = true;
     let outcome = loop {
         if let Some(connection) = WorkerConnection::current() {
@@ -2184,8 +2185,13 @@ fn run_panic_screen(
             update.present()?;
             redraw = false;
         }
-        if event::poll(Duration::from_millis(250))? {
-            if let Some(outcome) = apply_panic_screen_event(&mut screen, event::read()?) {
+        if events.poll(Duration::from_millis(250))? {
+            let event = events.read()?;
+            if matches!(event, event::Event::Mouse(mouse) if mouse.kind == event::MouseEventKind::Moved)
+            {
+                continue;
+            }
+            if let Some(outcome) = apply_panic_screen_event(&mut screen, event) {
                 break outcome;
             }
             redraw = true;

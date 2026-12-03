@@ -73,6 +73,59 @@ fn mouse_motion_flood_is_consumed_in_a_few_render_batches() {
 }
 
 #[test]
+fn standalone_reader_skips_stale_hover_and_retains_press_paths_and_boundaries() {
+    let hover = |column| mouse_event(MouseEventKind::Moved, column, 1, KeyModifiers::NONE);
+    let mouse = |kind| mouse_event(kind, 1, 1, KeyModifiers::NONE);
+    let down = mouse(MouseEventKind::Down(MouseButton::Left));
+    let drag = mouse(MouseEventKind::Drag(MouseButton::Left));
+    let up = mouse(MouseEventKind::Up(MouseButton::Left));
+    let escape = Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    let source = RefCell::new(VecDeque::from([
+        hover(1),
+        hover(2),
+        down.clone(),
+        hover(4),
+        hover(1),
+        drag.clone(),
+        up.clone(),
+        hover(5),
+        hover(6),
+        Event::Resize(120, 40),
+        hover(7),
+        hover(8),
+        escape.clone(),
+    ]));
+    let mut events = StandaloneTerminalEvents::default();
+    let mut read = || {
+        events.read_with(
+            || Ok(!source.borrow().is_empty()),
+            || {
+                source
+                    .borrow_mut()
+                    .pop_front()
+                    .ok_or(io::ErrorKind::UnexpectedEof.into())
+            },
+        )
+    };
+
+    for expected in [
+        hover(2),
+        down,
+        hover(4),
+        hover(1),
+        drag,
+        up,
+        hover(6),
+        Event::Resize(120, 40),
+        hover(8),
+        escape,
+    ] {
+        assert_eq!(read().expect("ready terminal event"), expected);
+    }
+    assert!(source.borrow().is_empty());
+}
+
+#[test]
 fn dragging_out_of_a_button_and_back_preserves_the_cancellation_boundary() {
     let events = [
         mouse_event(

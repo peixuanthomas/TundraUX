@@ -10,6 +10,69 @@ use std::{
 const MAX_READY_TERMINAL_EVENTS_PER_FRAME: usize = 4_096;
 const MAX_READY_CHILD_TERMINAL_EVENTS_PER_FRAME: usize = 256;
 
+#[derive(Default)]
+pub(crate) struct StandaloneTerminalEvents {
+    pending: Option<event::Event>,
+    left_pressed: bool,
+}
+
+impl StandaloneTerminalEvents {
+    pub(crate) fn poll(&self, timeout: Duration) -> io::Result<bool> {
+        if self.pending.is_some() {
+            return Ok(true);
+        }
+        event::poll(timeout)
+    }
+
+    pub(crate) fn read(&mut self) -> io::Result<event::Event> {
+        self.read_with(|| event::poll(Duration::ZERO), event::read)
+    }
+
+    fn read_with(
+        &mut self,
+        mut poll_ready: impl FnMut() -> io::Result<bool>,
+        mut read_ready: impl FnMut() -> io::Result<event::Event>,
+    ) -> io::Result<event::Event> {
+        use event::{Event, MouseButton, MouseEvent, MouseEventKind};
+
+        let mut current = match self.pending.take() {
+            Some(event) => event,
+            None => read_ready()?,
+        };
+        match current {
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                ..
+            }) => {
+                self.left_pressed = true;
+            }
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Up(MouseButton::Left),
+                ..
+            })
+            | Event::FocusLost => self.left_pressed = false,
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                ..
+            }) if !self.left_pressed => {
+                for _ in 1..MAX_READY_TERMINAL_EVENTS_PER_FRAME {
+                    if !poll_ready()? {
+                        break;
+                    }
+                    let next = read_ready()?;
+                    if !terminal_event_can_replace(&current, &next) {
+                        self.pending = Some(next);
+                        break;
+                    }
+                    current = next;
+                }
+            }
+            _ => {}
+        }
+        Ok(current)
+    }
+}
+
 pub(crate) struct TerminalEvents {
     stream: Option<event::EventStream>,
     pending: Option<event::Event>,
