@@ -97,9 +97,8 @@ fn selected_file_menu_keeps_the_actions_moved_from_the_toolbar() {
             is_trash: false,
             trash_has_items: false,
             focused_index: 0,
-            can_manage_launcher: false,
+            show_add_to_launcher: false,
             can_execute_command_line: false,
-            launcher_eligible_count: 0,
         })
     else {
         panic!("file menu");

@@ -147,6 +147,7 @@ pub(super) struct Workspace {
     terminal_focused: bool,
     last_pointer: Option<CellPosition>,
     pointer_hovered: bool,
+    hovered_pane: Option<SessionId>,
     capture: Option<PointerCapture>,
     suppress_release: Option<PointerButton>,
     prefix: WindowPrefix,
@@ -203,6 +204,7 @@ impl Workspace {
             terminal_focused: true,
             last_pointer: None,
             pointer_hovered: false,
+            hovered_pane: None,
             capture: None,
             suppress_release: None,
             prefix: WindowPrefix::default(),
@@ -580,6 +582,9 @@ impl Workspace {
         }
         if changed {
             self.cancel_capture();
+            if self.input_focus.is_some() && self.input_focus != input_focus {
+                self.hovered_pane = None;
+            }
             self.generation.0 += 1;
             self.layout = layout;
             self.input_focus = input_focus;

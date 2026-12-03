@@ -59,6 +59,42 @@ fn compact_log_times_use_the_configured_timezone_and_keep_full_source_timestamps
     assert!(model.events[0].timestamp.starts_with("2026-10-19T07:34:56"));
 }
 
+#[test]
+fn log_display_model_prepares_details_only_for_the_selected_event() {
+    let mut state = state(UserRole::User);
+    state.open_logs();
+    let logs = &mut state.pages.logs.logs_state;
+    logs.snapshot.result.events = (0..1_000)
+        .map(|index| {
+            let context = runtime_log::LogContext {
+                operation_id: Some(format!("operation-{index}")),
+                ..Default::default()
+            };
+            runtime_log::RuntimeLogEvent::new(
+                context,
+                LogLevel::Info,
+                runtime_log::LogPhase::Observed,
+                "read complete",
+            )
+        })
+        .collect();
+    logs.selected = 500;
+    let display = state.to_logs_display_model();
+    assert_eq!(display.events.len(), 1_000);
+    assert_eq!(
+        display
+            .events
+            .iter()
+            .filter(|event| !event.detail.is_empty())
+            .count(),
+        1
+    );
+    assert!(display.events[500].detail.contains("operation-500"));
+    let complete = state.to_logs_view_model();
+    assert_eq!(display.events[500], complete.events[500]);
+    assert!(complete.events[499].detail.contains("operation-499"));
+}
+
 fn pending_snapshot(state: &mut ShellSession, text: &str) -> LogsJob {
     let mut snapshot = LogsSnapshot::default();
     snapshot

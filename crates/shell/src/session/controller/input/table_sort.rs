@@ -57,13 +57,9 @@ impl ShellSession {
                     3,
                 ))
             }
-            ShellScreen::Logs if !self.logs_has_active_overlay() => Some((
-                self.logs_sort_key(),
-                ui::logs_content_model(&self.to_logs_view_model())
-                    .table_data()
-                    .0
-                    .len(),
-            )),
+            ShellScreen::Logs if !self.logs_has_active_overlay() => {
+                Some((self.logs_sort_key(), ui::LogsViewModel::TABLE_COLUMNS))
+            }
             ShellScreen::SystemStatus
                 if self.pages.diagnostics.diagnostics_repair_preview.is_empty() =>
             {
@@ -165,10 +161,10 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } | ui::ShellLayout::Compact(main) => main,
         };
         let headers = match self.active_screen() {
-            ShellScreen::Launcher => ui::launcher_sort_headers(
-                &ui::launcher_layout(main, &self.to_launcher_view_model()),
-                &self.to_launcher_view_model(),
-            ),
+            ShellScreen::Launcher => {
+                let model = self.to_launcher_view_model();
+                ui::launcher_sort_headers(&ui::launcher_layout(main, &model), &model)
+            }
             ShellScreen::Clock => {
                 let layout = ui::clock_page_layout(main, &self.to_clock_view_model());
                 vec![(0, layout.alarms_heading), (1, layout.countdowns_heading)]
@@ -177,7 +173,7 @@ impl ShellSession {
                 ui::diagnostics_layout(main, &self.to_diagnostics_view_model()).headers
             }
             ShellScreen::Logs => {
-                ui::logs_layout(main, &self.to_logs_view_model())
+                ui::logs_layout(main, &self.to_logs_display_model())
                     .content
                     .headers
             }

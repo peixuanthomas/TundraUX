@@ -238,9 +238,8 @@ pub(in crate::session) struct ExplorerContextMenuInput {
     pub(in crate::session) is_trash: bool,
     pub(in crate::session) trash_has_items: bool,
     pub(in crate::session) focused_index: usize,
-    pub(in crate::session) can_manage_launcher: bool,
+    pub(in crate::session) show_add_to_launcher: bool,
     pub(in crate::session) can_execute_command_line: bool,
-    pub(in crate::session) launcher_eligible_count: usize,
 }
 
 pub(in crate::session) fn explorer_context_menu_view_model(
@@ -258,9 +257,8 @@ pub(in crate::session) fn explorer_context_menu_view_model(
         is_trash,
         trash_has_items,
         focused_index,
-        can_manage_launcher,
+        show_add_to_launcher,
         can_execute_command_line,
-        launcher_eligible_count,
     } = input;
     let item = |id: &str, label: String, enabled: bool, dangerous: bool| {
         ui::ExplorerContextMenuItemViewModel {
@@ -305,7 +303,7 @@ pub(in crate::session) fn explorer_context_menu_view_model(
             selected_count == 1,
             false,
         )];
-        if can_manage_launcher && launcher_eligible_count > 0 {
+        if show_add_to_launcher {
             items.push(item(
                 "add-to-launcher",
                 i18n::tr!("shell-add-to-launcher"),

@@ -332,6 +332,19 @@ impl FormDialog {
     }
 
     pub fn handle_event(&mut self, event: InputEvent, main: Rect) -> FormEvent {
+        if let InputEvent::Mouse(mouse) = &event
+            && mouse.kind == crate::MouseEventKind::Moved
+        {
+            if self
+                .interaction
+                .pressed
+                .as_ref()
+                .is_some_and(|pressed| !contains_point(pressed.area, mouse.column(), mouse.row()))
+            {
+                self.interaction.pressed = None;
+            }
+            return FormEvent::None;
+        }
         let layout = self.layout(main);
         if self.choice.is_some() && matches!(event, InputEvent::Key(_) | InputEvent::Paste(_)) {
             self.interaction = Default::default();
@@ -549,17 +562,6 @@ impl FormDialog {
                             FormEvent::None
                         }
                     }
-                    crate::MouseEventKind::Moved => {
-                        if self
-                            .interaction
-                            .pressed
-                            .as_ref()
-                            .is_some_and(|pressed| !contains_point(pressed.area, point.0, point.1))
-                        {
-                            self.interaction.pressed = None;
-                        }
-                        FormEvent::None
-                    }
                     crate::MouseEventKind::Down(_) => {
                         self.interaction = Default::default();
                         FormEvent::None
@@ -672,12 +674,14 @@ impl FormDialog {
 
     /// For hosts that already check matching pointer presses and releases.
     pub fn handle_confirmed_pointer(&mut self, mouse: super::MouseInput, main: Rect) -> FormEvent {
+        if mouse.kind != crate::MouseEventKind::Down(super::MouseButton::Left) {
+            return self.handle_event(InputEvent::Mouse(mouse), main);
+        }
         let layout = self.layout(main);
-        if mouse.kind == crate::MouseEventKind::Down(super::MouseButton::Left)
-            && !layout
-                .scrollbars
-                .iter()
-                .any(|bar| layout.scrollbar_hit_test(bar, mouse.coordinates()))
+        if !layout
+            .scrollbars
+            .iter()
+            .any(|bar| layout.scrollbar_hit_test(bar, mouse.coordinates()))
         {
             self.activate_pointer(main, mouse)
         } else {

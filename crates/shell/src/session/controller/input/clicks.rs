@@ -34,7 +34,7 @@ impl ShellSession {
                 }
             }
             Some(ShellComponent::Logs) => {
-                let model = self.to_logs_view_model();
+                let model = self.to_logs_display_model();
                 if let Some(ui::LogsHitTarget::Event(index)) =
                     ui::logs_hit_test(self.touch_main(), &model, point)
                     && let Some(event) = model.events.get(index)

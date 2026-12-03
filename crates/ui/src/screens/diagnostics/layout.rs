@@ -263,9 +263,33 @@ pub fn diagnostics_content_layout(
     content: Rect,
     model: &DiagnosticsViewModel,
 ) -> DiagnosticsContentLayout {
+    diagnostic_list_layout(
+        content,
+        model.tab,
+        if model.table_columns.is_empty() {
+            3
+        } else {
+            model.table_columns.len()
+        },
+        model.item_count(),
+        model.selected_index(),
+        model.list_window_start,
+        model.list_window_is_explicit,
+    )
+}
+
+pub(crate) fn diagnostic_list_layout(
+    content: Rect,
+    tab: DiagnosticsTab,
+    columns: usize,
+    count: usize,
+    selected: usize,
+    window_start: usize,
+    explicit_window: bool,
+) -> DiagnosticsContentLayout {
     let column_gap = 2.min(content.width);
     let available_width = content.width.saturating_sub(column_gap);
-    let list_width = if model.table_data().0.len() > 3 && available_width >= 80 {
+    let list_width = if columns > 3 && available_width >= 80 {
         (available_width * 3 / 5).min(available_width.saturating_sub(36))
     } else if available_width >= DIAGNOSTICS_LIST_MIN_WIDTH.saturating_mul(2) {
         (available_width.saturating_mul(2) / 5)
@@ -296,18 +320,14 @@ pub fn diagnostics_content_layout(
     );
     let visible_capacity = usize::from(list_inner.height);
     let visible_start = diagnostics_visible_start(
-        model.item_count(),
-        model.selected_index(),
-        model.list_window_start,
+        count,
+        selected,
+        window_start,
         visible_capacity,
-        model.list_window_is_explicit,
+        explicit_window,
     );
-    let list_scrollbar = diagnostics_scrollbar_layout(
-        list_inner,
-        model.item_count(),
-        visible_start,
-        visible_capacity,
-    );
+    let list_scrollbar =
+        diagnostics_scrollbar_layout(list_inner, count, visible_start, visible_capacity);
     let list_rows_area = if list_scrollbar.is_some() {
         Rect::new(
             list_inner.x,
@@ -318,9 +338,9 @@ pub fn diagnostics_content_layout(
     } else {
         list_inner
     };
-    let widths = crate::equal_table_widths(list_rows_area.width, model.table_data().0.len());
+    let widths = crate::equal_table_widths(list_rows_area.width, columns);
     let headers = crate::table_header_areas(header_area, &widths);
-    let rows = (visible_start..model.item_count())
+    let rows = (visible_start..count)
         .take(visible_capacity)
         .enumerate()
         .map(|(offset, index)| DiagnosticsRowLayout {
@@ -335,7 +355,7 @@ pub fn diagnostics_content_layout(
         .collect();
 
     DiagnosticsContentLayout {
-        active_tab: model.tab,
+        active_tab: tab,
         list_panel,
         list_rows_area,
         headers,

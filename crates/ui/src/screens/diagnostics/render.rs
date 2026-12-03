@@ -159,7 +159,7 @@ pub(crate) fn render_diagnostics_content(
     frame: &mut Frame<'_>,
     layout: &DiagnosticsContentLayout,
     model: &DiagnosticsViewModel,
-    theme: &TundraTheme,
+    _theme: &TundraTheme,
     context: &RenderContext,
 ) {
     let title = match model.tab {
@@ -167,18 +167,26 @@ pub(crate) fn render_diagnostics_content(
         DiagnosticsTab::Logs => i18n::tr!("ui-diagnostics-logs"),
         DiagnosticsTab::Incidents => i18n::tr!("ui-diagnostics-incidents"),
     };
-    render_diagnostics_content_titled(frame, layout, model, theme, context, &title, None);
+    render_diagnostics_list_panels(
+        frame,
+        layout,
+        &model.table_data().0,
+        model.sort,
+        context,
+        &title,
+    );
+    render_diagnostics_rows(frame, layout, model, context);
+    let detail_theme = &DialogLayout::footer_theme(context);
+    render_diagnostics_detail(frame, layout, model, detail_theme, context);
 }
 
-/// Shares the diagnostics list, details and scrollbar with other application hosts.
-pub(crate) fn render_diagnostics_content_titled(
+pub(crate) fn render_diagnostics_list_panels(
     frame: &mut Frame<'_>,
     layout: &DiagnosticsContentLayout,
-    model: &DiagnosticsViewModel,
-    _theme: &TundraTheme,
+    columns: &[String],
+    sort: Option<crate::TableSort>,
     context: &RenderContext,
     title: &str,
-    empty_list_message: Option<String>,
 ) {
     Surface::new()
         .titled(title)
@@ -187,28 +195,14 @@ pub(crate) fn render_diagnostics_content_titled(
         .titled(format!("  {}", i18n::tr!("ui-diagnostics-details")))
         .raised(true)
         .render_frame(frame, layout.detail_panel, context);
-    let detail_theme = &DialogLayout::footer_theme(context);
     crate::render_table_headers(
         frame,
         &layout.headers,
-        &model.table_data().0,
-        model.sort,
+        columns,
+        sort,
         "diagnostics.table",
         context,
     );
-    if model.item_count() == 0 {
-        if let Some(list_message) = empty_list_message {
-            frame.render_widget(
-                Paragraph::new(list_message)
-                    .style(Style::default().fg(context.theme.muted))
-                    .wrap(Wrap { trim: true }),
-                layout.list_rows_area,
-            );
-            return;
-        }
-    }
-    render_diagnostics_rows(frame, layout, model, context);
-    render_diagnostics_detail(frame, layout, model, detail_theme, context);
 }
 
 fn render_diagnostics_tabs(
@@ -824,7 +818,7 @@ fn diagnostics_status_style(
     }
 }
 
-fn diagnostics_status_tone(status: DiagnosticsStatus) -> ComponentTone {
+pub(crate) fn diagnostics_status_tone(status: DiagnosticsStatus) -> ComponentTone {
     match status {
         DiagnosticsStatus::Pass => ComponentTone::Success,
         DiagnosticsStatus::Unsupported => ComponentTone::Muted,

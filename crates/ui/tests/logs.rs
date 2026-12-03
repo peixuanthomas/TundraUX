@@ -255,7 +255,7 @@ fn explicit_pointer_scroll_does_not_snap_back_to_selection() {
     let mut model = model();
     let template = model.events[0].clone();
     model.events.extend(
-        (30..80)
+        (30..1_000)
             .map(|index| {
                 let mut event = template.clone();
                 event.id = format!("event-{index}");
@@ -266,7 +266,25 @@ fn explicit_pointer_scroll_does_not_snap_back_to_selection() {
     model.selected_event = 0;
     model.scroll_offset = 8;
     model.diagnostics.list_window_is_explicit = true;
-    assert_eq!(logs_layout(main_area(), &model).visible_start, 8);
+    model.events[0].detail = "Offscreen selection details".into();
+    model.events[8].summary = "Row eight".into();
+    model.events[8].detail = "Unselected details".into();
+    let layout = logs_layout(main_area(), &model);
+    assert_eq!(layout.visible_start, 8);
+    let row = &layout.content.rows[0];
+    assert_eq!(
+        logs_hit_test(main_area(), &model, (row.area.x, row.area.y)),
+        Some(LogsHitTarget::Event(8))
+    );
+
+    let terminal = render(120, 32, &model, &TundraTheme::default_dark());
+    let output = terminal_output(&terminal);
+    assert!(output.contains("Row eight"));
+    assert!(output.contains("Offscreen selection details"));
+    assert!(!output.contains("Unselected details"));
+    let complete = ui::logs_content_model(&model);
+    assert_eq!(complete.checks.len(), 1_000);
+    assert!(complete.checks[8].detail.contains("Unselected details"));
 }
 #[test]
 fn themes_and_narrow_or_empty_terminal_sizes_render_without_panicking() {

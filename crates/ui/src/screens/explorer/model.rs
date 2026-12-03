@@ -632,6 +632,8 @@ pub struct ExplorerViewModel {
     pub address_selection_anchor: Option<usize>,
     pub is_trash: bool,
     pub entries: Vec<ExplorerEntryViewModel>,
+    entry_offset: usize,
+    entry_count: Option<usize>,
     pub selected_index: Option<usize>,
     pub search: Option<ExplorerSearchViewModel>,
     pub search_status: Option<String>,
@@ -704,6 +706,8 @@ impl ExplorerViewModel {
             address_selection_anchor: None,
             is_trash: false,
             entries,
+            entry_offset: 0,
+            entry_count: None,
             selected_index,
             search: None,
             search_status: None,
@@ -745,8 +749,28 @@ impl ExplorerViewModel {
         }
     }
 
+    /// Supply the formatted rows starting at `offset` while retaining the full list size.
+    pub fn set_entry_window(
+        &mut self,
+        offset: usize,
+        count: usize,
+        rows: impl IntoIterator<Item = (ExplorerEntryViewModel, ExplorerEntryPresentationViewModel)>,
+    ) {
+        (self.entries, self.entry_presentations) = rows.into_iter().unzip();
+        self.entry_offset = offset;
+        self.entry_count = (count != self.entries.len()).then_some(count);
+    }
+
+    pub fn entry_count(&self) -> usize {
+        self.entry_count.unwrap_or(self.entries.len())
+    }
+
+    pub fn entry(&self, index: usize) -> Option<&ExplorerEntryViewModel> {
+        self.entries.get(index.checked_sub(self.entry_offset)?)
+    }
+
     pub fn entry_presentation(&self, index: usize) -> Option<&ExplorerEntryPresentationViewModel> {
-        self.entry_presentations.get(index)
+        self.entry_presentations.get(index.checked_sub(self.entry_offset)?)
     }
 
     pub fn effective_selected_count(&self) -> usize {
@@ -763,7 +787,6 @@ impl ExplorerViewModel {
     }
 
     pub fn selected_entry(&self) -> Option<&ExplorerEntryViewModel> {
-        self.selected_index
-            .and_then(|selected_index| self.entries.get(selected_index))
+        self.entry(self.selected_index?)
     }
 }

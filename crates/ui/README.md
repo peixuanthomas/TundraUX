@@ -139,6 +139,8 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 
 `TextInput` provides a cursor, selection, scrolling, and password masking. Button hover, pressed, focused, current-item, and disabled styles are calculated centrally by `TundraTheme` and `RenderContext`. See [UI requirements](../../docs/UI-requirements.md) for keyboard, mouse, and touchscreen rules.
 
+A dialog or menu can pass the pointer position to the buttons and list rows it draws. Hover follows the current bounds and leaves the keyboard selection in place. Explorer and Logs use the full list size for scrolling and draw the visible rows. Logs formats the detail panel for the selected event, including when that event is scrolled out of view.
+
 Text fields and forms use the host's scoped `TextClipboard` for Ctrl+C, Ctrl+X, and Ctrl+V. Cut waits for a successful write. Password fields accept paste and keep their contents out of copy and cut.
 
 The default Tundra palette uses `#071116` for canvas, `#0D1B22` for surfaces, `#13262F` for raised surfaces, `#E6F1F4` for text, `#8EA7B0` for muted text, `#63D3E5` for accent, and `#29434E` for borders. Ordinary buttons have a visible control surface and plain labels. Primary actions use accent fill, while danger actions retain semantic color. Current-item and multi-selection backgrounds remain independent of keyboard focus. Full color also offers 20 built-in schemes. Each sets the canvas, page surfaces, text, borders and accent. Adjacent buttons share the separator, including a half-cell of each fill when their backgrounds differ.

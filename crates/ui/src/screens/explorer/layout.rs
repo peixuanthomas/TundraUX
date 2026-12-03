@@ -523,7 +523,7 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
     );
     let visible_capacity = usize::from(table_body.height);
     let visible_start = explorer_visible_start(model, visible_capacity);
-    let show_scrollbar = visible_capacity > 0 && model.entries.len() > visible_capacity;
+    let show_scrollbar = visible_capacity > 0 && model.entry_count() > visible_capacity;
     let scrollbar = show_scrollbar.then(|| {
         let track = Rect::new(
             table_body
@@ -533,7 +533,7 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
             u16::from(table_body.width > 0),
             table_body.height,
         );
-        let total = model.entries.len().max(1);
+        let total = model.entry_count().max(1);
         let (thumb_start, thumb_height) =
             Scrollbar::new(total, visible_capacity, visible_start).thumb_range(track);
         ExplorerScrollbarLayout {
@@ -549,7 +549,7 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
     let row_width = table_body
         .width
         .saturating_sub(u16::from(show_scrollbar) * 2);
-    let rows = (visible_start..model.entries.len())
+    let rows = (visible_start..model.entry_count())
         .take(visible_capacity)
         .enumerate()
         .map(|(offset, index)| ExplorerRowLayout {
@@ -687,15 +687,15 @@ fn explorer_breadcrumb_layouts(
 }
 
 fn explorer_visible_start(model: &ExplorerViewModel, capacity: usize) -> usize {
-    if model.entries.is_empty() || capacity == 0 {
+    if model.entry_count() == 0 || capacity == 0 {
         return 0;
     }
-    let max_start = model.entries.len().saturating_sub(capacity);
+    let max_start = model.entry_count().saturating_sub(capacity);
     let mut start = model.viewport_offset.min(max_start);
     if model.viewport_follows_focus
         && let Some(focused) = model
             .selected_index
-            .filter(|index| *index < model.entries.len())
+            .filter(|index| *index < model.entry_count())
     {
         if focused < start {
             start = focused;

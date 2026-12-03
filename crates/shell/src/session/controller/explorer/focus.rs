@@ -25,7 +25,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_explorer_focus(&mut self, reverse: bool) {
-        let mut model = self.to_explorer_view_model();
+        let mut model = self.to_explorer_layout_view_model();
         model.address_editing = false;
         let layout = ui::explorer_layout(self.touch_main(), &model);
         let targets = layout.focus_targets(&model);
@@ -54,7 +54,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn activate_explorer_focus(&mut self, platform: &dyn Platform) {
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(self.touch_main(), &model);
         let Some((focus, area)) = layout
             .focus_targets(&model)
@@ -83,7 +83,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_explorer_location_focus(&mut self, key: InputKey) {
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         if let Some(index) = super::explorer_quick_location_index(&model, key) {
             self.remember_explorer_location(index);
         }

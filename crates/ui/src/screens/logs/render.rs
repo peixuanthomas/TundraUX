@@ -1,11 +1,15 @@
-use super::layout::{controls, logs_action_bar};
-use super::{LogsCategory, LogsHitTarget, LogsViewModel, logs_layout};
-use crate::components::{BusyIndicator, Button, DialogLayout, Surface};
-use crate::screens::diagnostics::render_diagnostics_content_titled;
-use crate::{DiagnosticsCheckViewModel, DiagnosticsTab, DiagnosticsViewModel, RenderContext};
+use super::layout::{controls, logs_action_bar, logs_layout_with_detail_lines};
+use super::{LogsCategory, LogsEventViewModel, LogsHitTarget, LogsViewModel, logs_layout};
+use crate::components::{BusyIndicator, Button, DataTable, DialogLayout, Scrollbar, Surface};
+use crate::screens::diagnostics::{diagnostics_status_tone, render_diagnostics_list_panels};
+use crate::{
+    DiagnosticsCheckViewModel, DiagnosticsContentLayout, DiagnosticsTab, DiagnosticsViewModel,
+    RenderContext,
+};
 use ratatui::{
     Frame,
     layout::Rect,
+    style::Style,
     text::Line,
     widgets::{Clear, Paragraph, Wrap},
 };
@@ -64,7 +68,7 @@ pub fn logs_control_enabled(model: &LogsViewModel, target: LogsHitTarget) -> boo
         return false;
     }
     match target {
-        LogsHitTarget::Open => logs_content_model(model).item_count() > 0,
+        LogsHitTarget::Open => !model.events.is_empty(),
         LogsHitTarget::OpenFolder => model.category == LogsCategory::Ux && model.can_view_system,
         LogsHitTarget::RelatedIncident => {
             model.category == LogsCategory::Ux
@@ -105,22 +109,46 @@ pub fn logs_detail_text(model: &LogsViewModel) -> String {
                 "{}\n{}\n{}",
                 event.module,
                 event.summary,
-                i18n::tr!(
-                    "ui-logs-event-detail",
-                    time = event.timestamp.clone(),
-                    level = event.level.clone(),
-                    event = event.id.clone(),
-                    operation = event.operation.clone(),
-                    detail = event.detail.clone(),
-                    incident = event
-                        .incident_id
-                        .as_ref()
-                        .map(|id| i18n::tr!("ui-logs-incident-link", id = id.as_str()))
-                        .unwrap_or_default()
-                )
+                logs_event_detail(event)
             )
         })
         .unwrap_or_default()
+}
+
+fn logs_event_detail(event: &LogsEventViewModel) -> String {
+    i18n::tr!(
+        "ui-logs-event-detail",
+        time = event.timestamp.clone(),
+        level = event.level.clone(),
+        event = event.id.clone(),
+        operation = event.operation.clone(),
+        detail = event.detail.clone(),
+        incident = event
+            .incident_id
+            .as_ref()
+            .map(|id| i18n::tr!("ui-logs-incident-link", id = id.as_str()))
+            .unwrap_or_default()
+    )
+}
+
+fn logs_table_columns() -> [String; LogsViewModel::TABLE_COLUMNS] {
+    [
+        i18n::tr!("table-column-time"),
+        i18n::tr!("table-column-level"),
+        i18n::tr!("table-column-module"),
+        i18n::tr!("table-column-operation"),
+        i18n::tr!("table-column-message"),
+    ]
+}
+
+fn logs_table_row(event: &LogsEventViewModel) -> Vec<String> {
+    vec![
+        event.time_label.clone(),
+        format!("{} {}", event.status.marker(), event.level),
+        event.module.clone(),
+        event.operation.clone(),
+        event.summary.clone(),
+    ]
 }
 
 /// Adapts event data to the existing list/details presentation, without I/O or new widgets.
@@ -129,26 +157,8 @@ pub fn logs_content_model(model: &LogsViewModel) -> DiagnosticsViewModel {
     content.sort = model.sort;
     content.repair_dialog = None;
     content.can_repair = false;
-    content.table_columns = vec![
-        i18n::tr!("table-column-time"),
-        i18n::tr!("table-column-level"),
-        i18n::tr!("table-column-module"),
-        i18n::tr!("table-column-operation"),
-        i18n::tr!("table-column-message"),
-    ];
-    content.table_rows = model
-        .events
-        .iter()
-        .map(|r| {
-            vec![
-                r.time_label.clone(),
-                format!("{} {}", r.status.marker(), r.level),
-                r.module.clone(),
-                r.operation.clone(),
-                r.summary.clone(),
-            ]
-        })
-        .collect();
+    content.table_columns = logs_table_columns().into();
+    content.table_rows = model.events.iter().map(logs_table_row).collect();
     content.tab = DiagnosticsTab::Health;
     content.selected_check = model.selected_event;
     content.list_window_start = model.scroll_offset;
@@ -161,19 +171,7 @@ pub fn logs_content_model(model: &LogsViewModel) -> DiagnosticsViewModel {
             category: event.module.clone(),
             status: event.status,
             summary: event.summary.clone(),
-            detail: i18n::tr!(
-                "ui-logs-event-detail",
-                time = event.timestamp.clone(),
-                level = event.level.clone(),
-                event = event.id.clone(),
-                operation = event.operation.clone(),
-                detail = event.detail.clone(),
-                incident = event
-                    .incident_id
-                    .as_ref()
-                    .map(|id| i18n::tr!("ui-logs-incident-link", id = id.as_str()))
-                    .unwrap_or_default()
-            ),
+            detail: logs_event_detail(event),
             remediation: String::new(),
             repairable: false,
         })
@@ -198,7 +196,7 @@ pub fn render_logs_content(
     }
     let theme = background_context.compatibility_theme();
 
-    let layout = logs_layout(main, model);
+    let (layout, detail_lines) = logs_layout_with_detail_lines(main, model);
     let mut surface = Surface::new().background(context.theme.canvas);
     if model.show_title {
         surface = surface.titled(i18n::tr!("ui-logs-logs"));
@@ -215,7 +213,6 @@ pub fn render_logs_content(
         button.render_inline_frame(frame, tab.area, &theme);
     }
     let unavailable = unavailable_reason(model);
-    let content = logs_content_model(model);
     for control in layout.controls.iter().filter(|control| {
         matches!(
             control.target,
@@ -261,42 +258,19 @@ pub fn render_logs_content(
             ),
         );
     } else {
-        let title = if model.category == LogsCategory::Linux {
-            i18n::tr!("ui-logs-linux-events")
-        } else {
-            i18n::tr!("ui-logs-ux-log")
-        };
-        render_diagnostics_content_titled(
-            frame,
-            &layout.content,
-            &content,
-            &theme,
-            &background_context,
-            &title,
-            Some(if model.loading {
-                format!(
-                    "{} {}",
-                    BusyIndicator::from_motion(context.motion).symbol(),
-                    i18n::tr!("ui-logs-loading-events")
-                )
-            } else {
-                i18n::tr!("ui-logs-no-events-match-the-current-query")
-            }),
-        );
+        render_logs_event_table(frame, &layout.content, model, &background_context);
         frame.render_widget(Clear, layout.detail_text);
         Surface::new()
             .raised(true)
             .render_frame(frame, layout.detail_text, context);
-        let lines =
-            crate::management_wrapped_lines(&logs_detail_text(model), layout.detail_text.width);
         let start = model.detail_scroll.min(
-            lines
+            detail_lines
                 .len()
                 .saturating_sub(usize::from(layout.detail_text.height)),
         );
         frame.render_widget(
             Paragraph::new(
-                lines
+                detail_lines
                     .into_iter()
                     .skip(start)
                     .map(ratatui::text::Line::from)
@@ -311,12 +285,74 @@ pub fn render_logs_content(
     }
 }
 
+fn render_logs_event_table(
+    frame: &mut Frame<'_>,
+    layout: &DiagnosticsContentLayout,
+    model: &LogsViewModel,
+    context: &RenderContext,
+) {
+    let title = if model.category == LogsCategory::Linux {
+        i18n::tr!("ui-logs-linux-events")
+    } else {
+        i18n::tr!("ui-logs-ux-log")
+    };
+    let columns = logs_table_columns();
+    render_diagnostics_list_panels(frame, layout, &columns, model.sort, context, &title);
+    if model.events.is_empty() {
+        let message = if model.loading {
+            format!(
+                "{} {}",
+                BusyIndicator::from_motion(context.motion).symbol(),
+                i18n::tr!("ui-logs-loading-events")
+            )
+        } else {
+            i18n::tr!("ui-logs-no-events-match-the-current-query")
+        };
+        frame.render_widget(
+            Paragraph::new(message)
+                .style(Style::default().fg(context.theme.muted))
+                .wrap(Wrap { trim: true }),
+            layout.list_rows_area,
+        );
+        return;
+    }
+
+    let start = layout.visible_start;
+    let events = &model.events[start..start + layout.rows.len()];
+    let widths = crate::equal_table_widths(layout.list_rows_area.width, columns.len());
+    let rows = events.iter().map(logs_table_row);
+    let mut table = DataTable::new("diagnostics.rows", columns, rows)
+        .with_column_widths(widths)
+        .with_row_tones(
+            events
+                .iter()
+                .map(|event| diagnostics_status_tone(event.status))
+                .collect(),
+        )
+        .bordered(false)
+        .show_header(false);
+    table.row_ids = events.iter().map(|event| event.id.clone()).collect();
+    table.selected = model.selected_event.checked_sub(start);
+    table.state.focused = true;
+    table.render_frame(frame, layout.list_rows_area, context);
+    if let Some(scrollbar) = layout.list_scrollbar {
+        Scrollbar::new(model.events.len(), layout.rows.len(), start).render_frame(
+            frame,
+            scrollbar.track,
+            context,
+        );
+    }
+}
+
 pub fn render_logs_overlay(
     frame: &mut Frame<'_>,
     main: Rect,
     model: &LogsViewModel,
     context: &RenderContext,
 ) {
+    if model.more_selected.is_none() && model.filter_form.is_none() {
+        return;
+    }
     let layout = logs_layout(main, model);
     if let Some(selected) = model.more_selected {
         let chrome = DialogLayout::new(layout.menu, 1, None);

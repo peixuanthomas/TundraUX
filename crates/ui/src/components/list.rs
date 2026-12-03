@@ -359,6 +359,14 @@ impl List {
         bordered: bool,
     ) -> RatatuiList<'a> {
         let start = self.viewport_offset(area, bordered);
+        let hovered = match theme
+            .buttons
+            .as_ref()
+            .and_then(|buttons| buttons.surface_hover_position)
+        {
+            Some((x, y)) => self.item_index_at(area, x, y, bordered),
+            None => self.hovered,
+        };
         let tokens = theme.tokens();
         let background = self.background.unwrap_or(tokens.surface);
         let items = self
@@ -366,12 +374,13 @@ impl List {
             .iter()
             .enumerate()
             .skip(start)
+            .take(usize::from(self.inner(area, bordered).height))
             .map(|(index, item)| {
                 let selected = self.selected == Some(index);
                 let state = ComponentState {
                     focused: self.state.focused && selected,
                     selected,
-                    hovered: self.hovered == Some(index),
+                    hovered: hovered == Some(index),
                     disabled: self.state.disabled || item.disabled,
                     ..Default::default()
                 };
@@ -412,7 +421,7 @@ impl List {
         } else {
             let state = ComponentState::default()
                 .selected(true)
-                .hovered(self.hovered == self.selected && self.selected.is_some());
+                .hovered(hovered == self.selected && self.selected.is_some());
             let background = row_style(state, theme, background).bg.unwrap();
             Span::styled(
                 marker,

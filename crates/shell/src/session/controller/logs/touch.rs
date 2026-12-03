@@ -48,7 +48,7 @@ impl ShellSession {
             return None;
         }
         let main = self.logs_main_area()?;
-        let model = self.to_logs_view_model();
+        let model = self.to_logs_display_model();
         let layout = ui::logs_layout(main, &model);
         if let Some(form) = &model.filter_form {
             let form_model = ui::ManagementViewModel {
@@ -145,7 +145,7 @@ impl ShellSession {
             return;
         };
         let options = ui::logs_more_controls();
-        let model = self.to_logs_view_model();
+        let model = self.to_logs_display_model();
         for distance in 1..=options.len() {
             let index = selected as isize + direction * distance as isize;
             if !wrap && !(0..options.len() as isize).contains(&index) {
@@ -167,7 +167,10 @@ impl ShellSession {
             self.logs_filter_event(event);
             return;
         }
-        let model = self.to_logs_view_model();
+        if mouse.kind == ui::MouseEventKind::Moved {
+            return;
+        }
+        let model = self.to_logs_display_model();
         let layout = ui::logs_layout(main, &model);
         let point = mouse.coordinates();
         if matches!(mouse.kind, ui::MouseEventKind::Up(PointerButton::Left)) {
@@ -297,13 +300,13 @@ impl ShellSession {
         let Some(main) = self.logs_main_area() else {
             return;
         };
-        let layout = ui::logs_layout(main, &self.to_logs_view_model());
+        let layout = ui::logs_layout(main, &self.to_logs_display_model());
         if let Some(grab) = self.pages.logs.logs_state.more_scrollbar_grab {
             if let Some(bar) = layout.menu_scrollbar {
                 let selected = bar.offset_at(point, grab) + bar.viewport_len.saturating_sub(1);
                 self.pages.logs.logs_state.more_selected = Some(selected);
                 if !ui::logs_control_enabled(
-                    &self.to_logs_view_model(),
+                    &self.to_logs_display_model(),
                     ui::logs_more_controls()[selected].0,
                 ) {
                     self.logs_move_more_selection(1, false);

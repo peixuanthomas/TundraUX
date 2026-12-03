@@ -68,6 +68,14 @@ impl Default for ScriptPageState {
 }
 
 impl ScriptPageState {
+    pub(in crate::session) fn visible_detail(&self) -> Pane {
+        if self.detail == Pane::Output {
+            self.closing_detail.unwrap_or(self.detail)
+        } else {
+            self.detail
+        }
+    }
+
     pub(in crate::session) fn set_output(&mut self, snapshot: ui::CommandLineTerminalSnapshot) {
         if let Some(previous) = &self.output {
             self.terminal_clipboard.update_snapshot(previous, &snapshot);
@@ -185,9 +193,7 @@ impl ShellSession {
                 main,
                 page.state.status,
                 dirty,
-                page.closing_detail
-                    .filter(|_| page.detail == Pane::Output)
-                    .unwrap_or(page.detail),
+                page.visible_detail(),
                 Some(page.detail_motion.value()),
             )
         } else {
@@ -236,10 +242,7 @@ impl ShellSession {
         model.output_clipboard = page.terminal_clipboard.view();
         model.expression = page.expression.clone();
         model.focus = page.focus;
-        model.detail = page.detail;
-        if model.detail == Pane::Output {
-            model.detail = page.closing_detail.unwrap_or(model.detail);
-        }
+        model.detail = page.visible_detail();
         model.detail_expansion = Some(page.detail_motion.value());
         model.selected_variable = page.selected_variable;
         model.selected_stack = page.selected_stack;

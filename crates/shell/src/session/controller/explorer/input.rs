@@ -421,7 +421,7 @@ impl ShellSession {
         if key.phase == InputPhase::Press
             && !key.modifiers.alt
             && let Some(ui::ExplorerOverlayViewModel::ContextMenu(menu)) =
-                self.to_explorer_view_model().overlay
+                self.to_explorer_layout_view_model().overlay
         {
             let command_modifier = key.modifiers.control || key.modifiers.super_key;
             let id = match key.key {
@@ -462,7 +462,7 @@ impl ShellSession {
             return (target, ShellCommand::CaptureOverlayInput);
         }
         let can_add_to_launcher = matches!(
-            self.to_explorer_view_model().overlay.as_ref(),
+            self.to_explorer_layout_view_model().overlay.as_ref(),
             Some(ui::ExplorerOverlayViewModel::ContextMenu(menu))
                 if menu.items.iter().any(|item| {
                     item.id == "add-to-launcher" && item.enabled

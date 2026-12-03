@@ -713,7 +713,7 @@ fn page_keyboard_animates_chrome_and_content_together_and_restores_them() {
 }
 
 #[test]
-fn status_details_capture_the_drawn_debug_text_before_click_diagnostics_change() {
+fn status_details_capture_the_drawn_text_before_click_diagnostics_change() {
     let mut state = session();
     state.home_mode = ShellHomeMode::Debug;
     state.last_key_event = Some("original key".into());
@@ -731,13 +731,17 @@ fn status_details_capture_the_drawn_debug_text_before_click_diagnostics_change()
         state.to_notification_view_model().unwrap().message,
         expected
     );
-    assert!(expected.contains("Mouse position: none"));
-    assert!(
+    assert_eq!(
+        expected.contains("Mouse position: none"),
+        cfg!(debug_assertions)
+    );
+    assert_eq!(
         state
             .to_shell_chrome_view_model()
             .status
             .full_message()
-            .contains(&format!("Mouse position: {},{}", point.0, point.1))
+            .contains(&format!("Mouse position: {},{}", point.0, point.1)),
+        cfg!(debug_assertions)
     );
 }
 
@@ -1756,6 +1760,45 @@ fn rendered_chrome_buttons_hover_press_and_activate_only_on_release() {
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
     assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
     assert!(state.interaction.button_capture.is_none());
+}
+
+#[test]
+fn newly_drawn_modal_button_highlights_without_a_previous_button_region() {
+    let mut state = session();
+    let mut compositor = ScreenCompositor::default();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    let mut prepared = home_frame(&state, 0, true);
+    draw(&mut compositor, &mut terminal, &mut state, &prepared);
+
+    let id = state.notify_modal(
+        "Review",
+        "Body",
+        ui::NotificationTone::Info,
+        vec![ShellNotificationAction::new("ok", "OK")],
+    );
+    prepared.notification = state.to_notification_view_model();
+    let ui::NotificationLayout::Dialog(dialog) = ui::notification_layout(
+        state.frame_layout.unwrap().modal_area(),
+        prepared.notification.as_ref().unwrap(),
+    ) else {
+        panic!("expected modal dialog");
+    };
+    let area = dialog.actions[0].area;
+    let point = (area.x + area.width / 2, area.y);
+    let button_id = format!("notification.{id}.action.ok");
+    assert!(
+        !state
+            .button_regions
+            .iter()
+            .any(|region| region.id.as_str() == button_id)
+    );
+
+    state.apply_input(InputEvent::mouse_moved(point));
+    draw(&mut compositor, &mut terminal, &mut state, &prepared);
+    let hovered = terminal.backend().buffer()[point].bg;
+    state.apply_input(InputEvent::mouse_moved((0, 0)));
+    draw(&mut compositor, &mut terminal, &mut state, &prepared);
+    assert_ne!(terminal.backend().buffer()[point].bg, hovered);
 }
 
 #[test]

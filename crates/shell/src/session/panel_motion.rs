@@ -18,7 +18,7 @@ impl ShellSession {
             return false;
         }
         let page = self.active_page_id();
-        let target = if self.to_management_view_model().details_only {
+        let target = if self.pages.management.management_state.details_only {
             1_000
         } else {
             0

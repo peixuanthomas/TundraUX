@@ -32,6 +32,7 @@ pub struct ButtonRegion {
 pub struct ButtonFrame {
     pub keyboard_focus_visible: bool,
     pub hover_position: Option<(u16, u16)>,
+    pub(super) surface_hover_position: Option<(u16, u16)>,
     pub background: ratatui::style::Color,
     pub accent: ratatui::style::Color,
     pub pressed_color: ratatui::style::Color,
@@ -45,6 +46,7 @@ impl PartialEq for ButtonFrame {
         self.background == other.background
             && self.keyboard_focus_visible == other.keyboard_focus_visible
             && self.hover_position == other.hover_position
+            && self.surface_hover_position == other.surface_hover_position
             && self.accent == other.accent
             && self.pressed_color == other.pressed_color
             && self.hovered == other.hovered
@@ -63,6 +65,7 @@ impl ButtonFrame {
         Self {
             keyboard_focus_visible: true,
             hover_position: None,
+            surface_hover_position: None,
             background: theme.background,
             accent: theme.accent_color,
             pressed_color: theme.button_pressed_color(),
@@ -74,6 +77,17 @@ impl ButtonFrame {
 
     pub fn regions(&self) -> Vec<ButtonRegion> {
         self.regions.lock().expect("button frame registry").clone()
+    }
+
+    /// Match buttons and list rows against the geometry painted on this surface.
+    pub fn set_surface_hover_position(&mut self, position: Option<(u16, u16)>) {
+        self.surface_hover_position = position;
+    }
+
+    pub(crate) fn block_button_hover(&mut self, blocks: impl FnOnce((u16, u16)) -> bool) {
+        if self.surface_hover_position.is_some_and(blocks) {
+            self.surface_hover_position = None;
+        }
     }
 
     /// Registers a visible button after a scrolling page translates its canvas.
@@ -556,13 +570,15 @@ impl Button {
         if let Some(frame) = &theme.buttons {
             state.focused &= frame.keyboard_focus_visible;
             state.selected &= frame.keyboard_focus_visible;
-            let region = ButtonRegion {
-                id: self.id.clone(),
-                area,
-                disabled: state.disabled,
+            let matches = |region: &ButtonRegion| {
+                region.id == self.id && region.area == area && region.disabled == state.disabled
             };
-            state.hovered = frame.hovered.as_ref() == Some(&region);
-            state.active = state.hovered && frame.pressed.as_ref() == Some(&region);
+            state.hovered = !state.disabled
+                && (frame.hovered.as_ref().is_some_and(matches)
+                    || frame
+                        .surface_hover_position
+                        .is_some_and(|(x, y)| contains_point(area, x, y)));
+            state.active = state.hovered && frame.pressed.as_ref().is_some_and(matches);
         }
         state.active |= self.latched && !state.disabled;
         state.selected |= self.current;

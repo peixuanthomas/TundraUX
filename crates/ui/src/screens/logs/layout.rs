@@ -4,8 +4,9 @@ use super::{LogsCategory, LogsViewModel};
 use crate::components::{
     ComponentTone, PageAction, PageActionBar, PageActionStatus, TabItem, Tabs,
 };
+use crate::screens::diagnostics::diagnostic_list_layout;
 use crate::screens::shell::{centered_rect, inset_rect, line_in_rect, rect_contains};
-use crate::{DiagnosticsContentLayout, DiagnosticsHitTarget, diagnostics_content_layout};
+use crate::{DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsTab};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogsHitTarget {
@@ -131,6 +132,13 @@ pub fn logs_more_controls() -> Vec<(LogsHitTarget, String)> {
 
 /// Geometry is derived from the same Tabs and diagnostics composition used to render.
 pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
+    logs_layout_with_detail_lines(main, model).0
+}
+
+pub(super) fn logs_layout_with_detail_lines(
+    main: Rect,
+    model: &LogsViewModel,
+) -> (LogsLayout, Vec<String>) {
     let inner = if model.show_title {
         crate::components::Surface::new().titled("").inner(main)
     } else {
@@ -168,8 +176,20 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
         inner.width,
         footer.y.saturating_sub(refresh.bottom()),
     );
-    let mut content =
-        diagnostics_content_layout(content_area, &super::render::logs_content_model(model));
+    let count = if super::render::unavailable_reason(model).is_some() {
+        0
+    } else {
+        model.events.len()
+    };
+    let mut content = diagnostic_list_layout(
+        content_area,
+        DiagnosticsTab::Health,
+        LogsViewModel::TABLE_COLUMNS,
+        count,
+        model.selected_event,
+        model.scroll_offset,
+        model.diagnostics.list_window_is_explicit,
+    );
     let right = content.detail_panel;
     let action_height = 1.min(right.height);
     let actions = Rect::new(
@@ -213,6 +233,8 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
         detail_inner.width.saturating_sub(1),
         detail_inner.height,
     );
+    let detail_lines =
+        crate::management_wrapped_lines(&super::render::logs_detail_text(model), detail_text.width);
     let detail_scrollbar = crate::management_scrollbar(
         crate::ManagementScrollTarget::Details,
         Rect::new(
@@ -221,8 +243,7 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
             u16::from(detail_inner.width > 0),
             detail_inner.height,
         ),
-        crate::management_wrapped_lines(&super::render::logs_detail_text(model), detail_text.width)
-            .len(),
+        detail_lines.len(),
         usize::from(detail_text.height),
         model.detail_scroll,
         false,
@@ -300,7 +321,7 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
     } else {
         vec![]
     };
-    LogsLayout {
+    let layout = LogsLayout {
         panel: main,
         category_tabs_area,
         category_tabs,
@@ -316,7 +337,8 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
         menu,
         menu_controls,
         menu_scrollbar,
-    }
+    };
+    (layout, detail_lines)
 }
 
 pub fn logs_hit_test(

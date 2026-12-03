@@ -409,6 +409,20 @@ fn explorer_explicit_wheel_viewport_does_not_snap_to_focus() {
     let layout = explorer_layout(Rect::new(0, 0, 80, 12), &model);
     assert_eq!(layout.visible_start, 8);
     assert!(!layout.rows.iter().any(|row| row.index == 0));
+
+    model.save_picker = Some(ui::ExplorerSavePickerViewModel {
+        input: ui::components::TextInput::new("save.filename"),
+    });
+    model.set_entry_window(8, model.entry_count(), std::iter::empty());
+    assert!(model.selected_entry().is_none());
+    let picker = explorer_layout(Rect::new(0, 0, 108, 20), &model);
+    let primary = picker
+        .action_bar
+        .actions
+        .iter()
+        .find(|action| action.emphasis == ui::components::ButtonEmphasis::Primary)
+        .unwrap();
+    assert_eq!(primary.id.as_str(), "toolbar.Open");
 }
 
 #[test]
@@ -541,6 +555,26 @@ fn explorer_context_menu_and_its_selection_stand_out_from_the_file_list() {
                 );
             } else {
                 assert_ne!(label.bg, menu_bg);
+            }
+            let refresh = overlay.controls[1].area;
+            let paste = overlay.controls[2].area;
+            let refresh_cell = (refresh.x + 2, refresh.y);
+            let paste_cell = (paste.x + 2, paste.y);
+            let idle = buffer[refresh_cell].style();
+            let disabled = buffer[paste_cell].style();
+            let mut context = context;
+            let mut buttons = ui::components::ButtonFrame::new(None, None, &theme);
+            for point in [refresh_cell, paste_cell] {
+                buttons.set_surface_hover_position(Some(point));
+                context.buttons = Some(buttons.clone());
+                terminal
+                    .draw(|frame| {
+                        ui::render_explorer_overlay(frame, area, &model, &context, &theme);
+                    })
+                    .unwrap();
+                let buffer = terminal.backend().buffer();
+                assert_eq!(buffer[refresh_cell].style() != idle, point == refresh_cell);
+                assert_eq!(buffer[paste_cell].style(), disabled);
             }
         }
     }

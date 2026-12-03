@@ -557,6 +557,8 @@ impl AppHostSession {
             }
             ShellToApp::CancelPointer { layout } if layout == self.layout => {
                 self.state.cancel_pointer_gestures_for_modal();
+                self.state.interaction.pointer_position = None;
+                self.state.hovered_component = None;
                 self.redraw.request_input_redraw();
             }
             ShellToApp::DismissNotificationReports { ids } => {

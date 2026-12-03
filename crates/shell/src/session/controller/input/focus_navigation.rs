@@ -77,8 +77,9 @@ impl ShellSession {
         let home_model = (content_screen == ShellScreen::Home).then(|| self.to_home_view_model());
         let clock_model =
             (content_screen == ShellScreen::Clock).then(|| self.to_clock_view_model());
-        let explorer_model =
-            (content_screen == ShellScreen::Explorer).then(|| self.to_explorer_view_model());
+        let explorer_model = (content_screen == ShellScreen::Explorer
+            && overlay_blocks_interaction)
+            .then(|| self.to_explorer_layout_view_model());
         let page_overlay_owner = overlay_descriptor.as_ref().and_then(|overlay| {
             (!matches!(
                 overlay.category,

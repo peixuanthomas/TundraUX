@@ -2,7 +2,7 @@ mod layout;
 mod model;
 mod render;
 
-pub(crate) use layout::diagnostics_detail_inner;
+pub(crate) use layout::{diagnostic_list_layout, diagnostics_detail_inner};
 pub use layout::{
     DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsLayout,
     DiagnosticsRepairDialogLayout, DiagnosticsRowLayout, DiagnosticsScrollbarLayout,
@@ -20,6 +20,6 @@ pub use render::{
     diagnostics_toolbar_height, render_diagnostics_overlay, render_diagnostics_page_content,
 };
 pub(crate) use render::{
-    render_diagnostics_content, render_diagnostics_content_titled, render_diagnostics_footer,
-    render_diagnostics_repair_dialog,
+    diagnostics_status_tone, render_diagnostics_content, render_diagnostics_footer,
+    render_diagnostics_list_panels, render_diagnostics_repair_dialog,
 };

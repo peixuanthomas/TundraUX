@@ -81,6 +81,48 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
 }
 
 #[test]
+fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    let paths = platform::build_binary_dir_app_paths(&root).unwrap();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.join("reports"),
+        root.join("fallback"),
+        root.join("watchdog"),
+        "app-host-hover-test",
+        "test",
+    ))
+    .unwrap();
+    let watchdog = process
+        .register_app(AppDescriptor::new(
+            AppId::from_static("app-host-hover-test"),
+            "AppHost hover test",
+            "test",
+            AppCriticality::Optional,
+        ))
+        .unwrap();
+    let mut host = host(watchdog, &paths);
+    let moved = InputEvent::mouse_moved((2, 3));
+    host.state.update_button_input_mode(&moved);
+    assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+    host.redraw.did_draw(Instant::now());
+
+    host.receive(ShellToApp::CancelPointer {
+        layout: host.layout,
+    })
+    .unwrap();
+    assert_eq!(host.state.interaction.hover_position(), None);
+    assert!(host.focused && host.redraw.is_due(Instant::now()));
+    host.state.update_button_input_mode(&moved);
+    assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+
+    host.shutdown().unwrap();
+    drop(host);
+    drop(process);
+    runtime.shutdown().unwrap();
+}
+
+#[test]
 fn scrolling_explorer_clears_wide_characters_from_shorter_type_labels() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();

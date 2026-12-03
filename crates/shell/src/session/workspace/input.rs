@@ -9,14 +9,10 @@ impl Workspace {
         if mouse.kind != ui::MouseEventKind::Moved || self.has_overlay() || self.capture.is_some() {
             return false;
         }
-        let Some(id) = self.input_focus else {
-            return false;
-        };
-        let target = Some(PointerTarget::Pane(id));
-        self.target(mouse.coordinates()) == target
-            && self
-                .last_pointer
-                .is_some_and(|point| self.target(point) == target)
+        self.hovered_pane.is_some_and(|id| {
+            self.input_focus == Some(id)
+                && self.target(mouse.coordinates()) == Some(PointerTarget::Pane(id))
+        })
     }
 
     pub(in crate::session) fn input(
@@ -33,9 +29,32 @@ impl Workspace {
             self.cancel_chooser();
             self.last_pointer = None;
             self.pointer_hovered = false;
+            self.hovered_pane = None;
             return Ok(false);
         }
+        let moved =
+            matches!(input, InputEvent::Mouse(mouse) if mouse.kind == ui::MouseEventKind::Moved);
+        if let InputEvent::Mouse(mouse) = input {
+            let point = mouse.coordinates();
+            match mouse.kind {
+                ui::MouseEventKind::Moved if self.last_pointer != Some(point) => {
+                    self.panel_key_focus = false;
+                    self.pointer_hovered = true;
+                }
+                ui::MouseEventKind::Down(_)
+                | ui::MouseEventKind::Up(_)
+                | ui::MouseEventKind::Drag(_) => {
+                    self.panel_key_focus = false;
+                    self.pointer_hovered = false;
+                }
+                _ => {}
+            }
+            self.last_pointer = Some(point);
+        }
         if state.power_title_pointer(input) {
+            if moved && self.capture.is_none() {
+                self.clear_pane_hover();
+            }
             self.cancel_capture();
             return Ok(false);
         }
@@ -192,9 +211,17 @@ impl Workspace {
                     .and_then(|layout| layout.status_message)
                     .is_some_and(|r| r.contains(mouse.coordinates().into()))
             {
+                if moved && self.capture.is_none() {
+                    self.clear_pane_hover();
+                }
                 return Ok(true);
             }
-            return self.mouse(*mouse, state);
+            let handled = self.mouse(*mouse, state)?;
+            if handled && moved {
+                state.interaction.pointer_position = None;
+                state.hovered_component = None;
+            }
+            return Ok(handled);
         }
         if matches!(input, InputEvent::Paste(_))
             && !self.has_overlay()
@@ -338,6 +365,19 @@ impl Workspace {
         }
     }
 
+    fn clear_pane_hover(&mut self) {
+        if let Some(id) = self.hovered_pane.take()
+            && self.enqueue(
+                id,
+                ShellToApp::CancelPointer {
+                    layout: self.generation,
+                },
+            )
+        {
+            self.input_recipients.insert(id);
+        }
+    }
+
     fn target(&self, point: CellPosition) -> Option<PointerTarget> {
         if self
             .toast_area
@@ -428,20 +468,6 @@ impl Workspace {
 
     fn mouse(&mut self, mouse: MouseInput, state: &ShellSession) -> io::Result<bool> {
         let point = mouse.coordinates();
-        match mouse.kind {
-            ui::MouseEventKind::Moved if self.last_pointer != Some(point) => {
-                self.panel_key_focus = false;
-                self.pointer_hovered = true;
-            }
-            ui::MouseEventKind::Down(_)
-            | ui::MouseEventKind::Up(_)
-            | ui::MouseEventKind::Drag(_) => {
-                self.panel_key_focus = false;
-                self.pointer_hovered = false;
-            }
-            _ => {}
-        }
-        self.last_pointer = Some(point);
         if !matches!(mouse.kind, ui::MouseEventKind::Moved)
             && self.layout.panes.iter().any(|pane| {
                 pane.content.contains(point.into())
@@ -611,10 +637,16 @@ impl Workspace {
                 }
             }
             ui::MouseEventKind::Moved => {
-                if let Some(PointerTarget::Pane(id)) = hit
-                    && Some(id) == self.input_focus
+                let hovered = self
+                    .input_focus
+                    .filter(|&id| hit == Some(PointerTarget::Pane(id)));
+                if self.capture.is_none() && self.hovered_pane != hovered {
+                    self.clear_pane_hover();
+                }
+                if let Some(id) = hovered
+                    && self.send_mouse(id, mouse)?
                 {
-                    self.send_mouse(id, mouse)?;
+                    self.hovered_pane = Some(id);
                 }
             }
             _ => {}
@@ -928,6 +960,17 @@ impl Workspace {
 
     pub(in crate::session) fn owns_chrome_target(&self, point: CellPosition) -> bool {
         matches!(self.target(point), Some(PointerTarget::Chrome(_)))
+    }
+
+    pub(in crate::session) fn hovered_chrome_position(&self) -> Option<CellPosition> {
+        self.last_pointer.filter(|&point| {
+            self.pointer_hovered
+                && match self.target(point) {
+                    Some(PointerTarget::Chrome(ChromeAction::Back(_))) => true,
+                    Some(PointerTarget::Chrome(_)) => !self.has_overlay(),
+                    _ => false,
+                }
+        })
     }
 }
 

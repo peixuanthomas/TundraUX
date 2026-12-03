@@ -152,7 +152,7 @@ fn only_hover_within_the_current_front_pane_skips_shell_redraw() {
 
     let move_inside = InputEvent::mouse_moved(next);
     assert!(!workspace.is_same_pane_hover(&move_inside));
-    workspace.last_pointer = Some(inside);
+    workspace.hovered_pane = Some(id);
     assert!(workspace.is_same_pane_hover(&move_inside));
     assert!(!workspace.is_same_pane_hover(&InputEvent::mouse_moved(outside)));
     assert!(!workspace.is_same_pane_hover(&InputEvent::mouse_down(PointerButton::Left, next)));
@@ -162,6 +162,73 @@ fn only_hover_within_the_current_front_pane_skips_shell_redraw() {
     workspace.split_window = None;
     workspace.invalidate_layout();
     assert!(!workspace.is_same_pane_hover(&move_inside));
+}
+
+#[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires local socket access")]
+fn pointer_leaves_focused_pane_when_entering_another_pane_or_toast() {
+    let (mut workspace, id) = workspace(240, 36);
+    let other = SessionId(2);
+    let (connected, _peer, _listener) = connected_window(Size::new(106, 16));
+    workspace.windows.get_mut(&id).unwrap().stream = connected.stream;
+    workspace.windows.insert(other, window(Size::new(106, 16)));
+    assert!(workspace.selection.split(id, WorkspaceSplitMode::LeftRight));
+    workspace.selection.open(other);
+    workspace.selection.focus(id);
+    relayout(&mut workspace, 240, 36);
+    let pane = *workspace
+        .layout
+        .panes
+        .iter()
+        .find(|pane| pane.id == id)
+        .unwrap();
+    let other_pane = workspace
+        .layout
+        .panes
+        .iter()
+        .find(|pane| pane.id == other)
+        .unwrap();
+    let inside = (pane.content.x, pane.content.y);
+    let outside = (other_pane.content.x, other_pane.content.y);
+    let inside_toast = (inside.0 + 2, inside.1);
+    let frame = Arc::new(app_frame(&workspace, id, "current frame"));
+    let other_frame = Arc::new(app_frame(&workspace, other, "unfocused frame"));
+    workspace.windows.get_mut(&id).unwrap().presented = Some(frame);
+    workspace.windows.get_mut(&other).unwrap().presented = Some(other_frame);
+    let mut state = shell_state();
+    while state.notification_dismiss_active_modal_without_response() {}
+
+    for point in [inside, outside, outside, inside] {
+        workspace
+            .input(&InputEvent::mouse_moved(point), &mut state)
+            .unwrap();
+    }
+    workspace.toast_area = Some(Rect::new(inside_toast.0, inside_toast.1, 2, 1));
+    workspace
+        .input(&InputEvent::mouse_moved(inside_toast), &mut state)
+        .unwrap();
+    assert_eq!(workspace.input_focus, Some(id));
+    assert!(workspace.capture.is_none());
+    assert!(workspace.hovered_pane.is_none());
+    let sent: Vec<_> = workspace.windows[&id]
+        .queued
+        .iter()
+        .filter(|message| {
+            matches!(
+                message,
+                ShellToApp::Input { .. } | ShellToApp::CancelPointer { .. }
+            )
+        })
+        .collect();
+    assert!(matches!(
+        &sent[..],
+        [
+            ShellToApp::Input { .. },
+            ShellToApp::CancelPointer { .. },
+            ShellToApp::Input { .. },
+            ShellToApp::CancelPointer { .. }
+        ]
+    ));
 }
 
 #[test]
@@ -298,6 +365,95 @@ fn workspace_back_follows_the_focused_pane_and_pending_split_menu() {
         assert_eq!(workspace.selection.visible(), windows_before);
         assert_eq!(workspace.selection.focused(), Some(second));
     }
+}
+
+#[test]
+fn workspace_chrome_highlights_on_the_first_frame_after_leaving_a_pane() {
+    let (mut workspace, id) = workspace(120, 36);
+    let mut state = shell_state();
+    while state.notification_dismiss_active_modal_without_response() {}
+    let mut config = state.app.storage_config().clone();
+    config.top_bar.show_help = true;
+    config.top_bar.show_esc = true;
+    state.replace_storage_config(config);
+
+    let mut visible = app_frame(&workspace, id, "Clock");
+    visible.back_action = Some(BackAction::PreviousPage);
+    visible.keyboard_available = true;
+    let visible = Arc::new(visible);
+    let window = workspace.windows.get_mut(&id).unwrap();
+    window.frame = Some(Arc::clone(&visible));
+    window.presented = Some(visible);
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    let mut compositor = ScreenCompositor::default();
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let mut draw = |terminal: &mut Terminal<TestBackend>,
+                    state: &mut ShellSession,
+                    workspace: &mut Workspace| {
+        let prepared = compositor.prepare(
+            state,
+            &host,
+            Instant::now(),
+            Default::default(),
+            ui::RenderContext {
+                motion: ui::MotionFrame::reduced(Duration::ZERO),
+                ..Default::default()
+            },
+            None,
+        );
+        terminal
+            .draw(|frame| {
+                compositor.render(frame, state, &prepared, None, Some(workspace));
+            })
+            .unwrap();
+    };
+    let center = |area: Rect| (area.x + area.width / 2, area.y);
+    draw(&mut terminal, &mut state, &mut workspace);
+    let layout = state.frame_layout.unwrap();
+    let pane = workspace.layout.panes[0].content;
+    let in_pane = (pane.x, pane.y);
+    for area in [
+        layout.help_button,
+        layout.back_button,
+        layout.keyboard_launcher,
+    ] {
+        let point = center(area.unwrap());
+        assert!(
+            workspace
+                .input(&InputEvent::mouse_moved(in_pane), &mut state)
+                .unwrap()
+        );
+        draw(&mut terminal, &mut state, &mut workspace);
+        let normal = terminal.backend().buffer()[point].bg;
+        let moved = InputEvent::mouse_moved(point);
+        assert!(!workspace.is_same_pane_hover(&moved));
+        assert!(workspace.input(&moved, &mut state).unwrap());
+        draw(&mut terminal, &mut state, &mut workspace);
+        assert_ne!(terminal.backend().buffer()[point].bg, normal, "{point:?}");
+    }
+
+    workspace
+        .input(&InputEvent::mouse_moved(in_pane), &mut state)
+        .unwrap();
+    workspace.split_window = Some(id);
+    draw(&mut terminal, &mut state, &mut workspace);
+    let layout = state.frame_layout.unwrap();
+    let back = center(layout.back_button.unwrap());
+    let inactive_back = terminal.backend().buffer()[back].bg;
+    assert!(
+        workspace
+            .input(&InputEvent::mouse_moved(back), &mut state)
+            .unwrap()
+    );
+    draw(&mut terminal, &mut state, &mut workspace);
+    assert_ne!(terminal.backend().buffer()[back].bg, inactive_back);
+
+    let moved = InputEvent::mouse_moved(center(layout.title));
+    assert!(!workspace.input(&moved, &mut state).unwrap());
+    state.apply_input(moved);
+    draw(&mut terminal, &mut state, &mut workspace);
+    assert_eq!(terminal.backend().buffer()[back].bg, inactive_back);
 }
 
 #[test]

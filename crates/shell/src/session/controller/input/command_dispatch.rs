@@ -1122,7 +1122,8 @@ impl ShellSession {
                 let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
                 let anchor = match self.shell_layout_for(area) {
                     ui::ShellLayout::Full { main, .. } => {
-                        let layout = ui::explorer_layout(main, &self.to_explorer_view_model());
+                        let layout =
+                            ui::explorer_layout(main, &self.to_explorer_layout_view_model());
                         layout
                             .toolbar_buttons
                             .iter()
@@ -1443,9 +1444,11 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::ManagementPointer(mouse) => {
-                self.handle_management_pointer(mouse);
-                self.open_management_directory(platform);
-                self.refresh_hit_map();
+                if mouse.kind != ui::MouseEventKind::Moved {
+                    self.handle_management_pointer(mouse);
+                    self.open_management_directory(platform);
+                    self.refresh_hit_map();
+                }
                 ShellAction::Redraw
             }
             ShellCommand::TouchPagesPointer(mouse) => {

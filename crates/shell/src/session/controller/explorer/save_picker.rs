@@ -100,7 +100,7 @@ impl ShellSession {
         if !filename {
             return;
         }
-        let layout = ui::explorer_layout(self.touch_main(), &self.to_explorer_view_model());
+        let layout = ui::explorer_layout(self.touch_main(), &self.to_explorer_layout_view_model());
         let ExplorerPurpose::EditorSaveAs { input, .. } = &mut self.pages.explorer.explorer_purpose
         else {
             return;
@@ -116,7 +116,7 @@ impl ShellSession {
         {
             return None;
         }
-        let layout = ui::explorer_layout(self.touch_main(), &self.to_explorer_view_model());
+        let layout = ui::explorer_layout(self.touch_main(), &self.to_explorer_layout_view_model());
         let (id, area) = match layout.hit_test(point.0, point.1)? {
             ui::ExplorerHitTarget::SavePicker(ExplorerSaveFocus::Save) => {
                 ("explorer.save", layout.save_button)

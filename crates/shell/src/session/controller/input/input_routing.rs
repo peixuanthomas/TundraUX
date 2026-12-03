@@ -293,8 +293,9 @@ impl ShellSession {
         received_at: Instant,
     ) -> (RoutedTarget, ShellCommand) {
         let coordinates = mouse.coordinates();
-        let hit_target = self.hit_map.target_at(coordinates);
-        let hit_layer = self.hit_map.layer_at(coordinates);
+        let hit = self.hit_map.region_at(coordinates);
+        let hit_target = hit.map(|region| region.component);
+        let hit_layer = hit.map(|region| region.layer);
 
         if matches!(
             mouse.kind,

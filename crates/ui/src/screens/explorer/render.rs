@@ -23,13 +23,21 @@ pub fn render_explorer_content(
     model: &ExplorerViewModel,
     context: &crate::RenderContext,
 ) {
+    render_explorer_content_with_layout(frame, &explorer_layout(area, model), model, context);
+}
+
+pub fn render_explorer_content_with_layout(
+    frame: &mut Frame<'_>,
+    layout: &ExplorerLayout,
+    model: &ExplorerViewModel,
+    context: &crate::RenderContext,
+) {
     let mut content_context = context.clone();
     if model.overlay.is_some() {
         content_context.buttons = None;
     }
     let context = &content_context;
     let theme = &context.compatibility_theme();
-    let layout = explorer_layout(area, model);
     let mut surface = Surface::new().background(context.theme.canvas);
     if let Some(title_id) = layout.title_id {
         surface = surface.titled(i18n::tr!(title_id));
@@ -50,8 +58,8 @@ pub fn render_explorer_content(
     };
 
     Surface::new().render_frame(frame, layout.path_bar, context);
-    render_explorer_toolbar(frame, &layout, model, assets, theme);
-    render_explorer_path_bar(frame, &layout, model, &DialogLayout::body_theme(context));
+    render_explorer_toolbar(frame, layout, model, assets, theme);
+    render_explorer_path_bar(frame, layout, model, &DialogLayout::body_theme(context));
     crate::components::fill_button_gaps(
         frame.buffer_mut(),
         layout
@@ -61,9 +69,9 @@ pub fn render_explorer_content(
             .map(|button| button.area)
             .chain(layout.breadcrumbs.first().map(|crumb| crumb.area)),
     );
-    render_explorer_sidebar(frame, &layout, model, assets, context, theme);
-    render_explorer_table(frame, &layout, model, assets, context);
-    render_explorer_footer(frame, &layout, model, assets, context);
+    render_explorer_sidebar(frame, layout, model, assets, context, theme);
+    render_explorer_table(frame, layout, model, assets, context);
+    render_explorer_footer(frame, layout, model, assets, context);
     if let Some(picker) = &model.save_picker {
         Surface::new().raised(true).render_frame(
             frame,
@@ -295,7 +303,7 @@ fn explorer_table_row(
     model: &ExplorerViewModel,
     assets: &RuntimeAsciiAssets,
 ) -> Option<(Vec<String>, ComponentTone)> {
-    let entry = model.entries.get(row.index)?;
+    let entry = model.entry(row.index)?;
     let presentation = model.entry_presentation(row.index);
     let icon_key = presentation
         .map(|presentation| presentation.icon_key.as_str())
@@ -395,7 +403,7 @@ fn render_explorer_table(
                     let selected = model
                         .entry_presentation(row.index)
                         .map(|entry| entry.selected)
-                        .unwrap_or_else(|| model.entries[row.index].selected);
+                        .unwrap_or_else(|| model.entry(row.index).is_some_and(|entry| entry.selected));
                     selected.then_some(visible)
                 })
                 .collect(),
@@ -436,7 +444,7 @@ fn render_explorer_table(
         );
     }
 
-    if model.entries.is_empty() && layout.table_body.height > 0 {
+    if model.entry_count() == 0 && layout.table_body.height > 0 {
         let label = if model.is_trash {
             i18n::tr!("ui-explorer-trash-is-empty")
         } else {
@@ -469,7 +477,7 @@ fn render_explorer_table(
 
     if let Some(scrollbar) = layout.scrollbar {
         Scrollbar::new(
-            model.entries.len(),
+            model.entry_count(),
             layout.visible_capacity,
             layout.visible_start,
         )
@@ -478,6 +486,9 @@ fn render_explorer_table(
 }
 
 pub(super) fn explorer_action_bar(model: &ExplorerViewModel) -> PageActionBar {
+    let has_focused_entry = model
+        .selected_index
+        .is_some_and(|index| index < model.entry_count());
     let actions: Vec<_> = super::layout::explorer_page_action_buttons(model)
         .into_iter()
         .map(|button| {
@@ -494,9 +505,8 @@ pub(super) fn explorer_action_bar(model: &ExplorerViewModel) -> PageActionBar {
                 super::ExplorerToolbarAction::Delete | super::ExplorerToolbarAction::DumpTrash
             ) {
                 page.danger()
-            } else if (action == super::ExplorerToolbarAction::Open
-                && model.selected_entry().is_some())
-                || (action == super::ExplorerToolbarAction::New && model.selected_entry().is_none())
+            } else if (action == super::ExplorerToolbarAction::Open && has_focused_entry)
+                || (action == super::ExplorerToolbarAction::New && !has_focused_entry)
                 || action == super::ExplorerToolbarAction::Restore
             {
                 page.primary()
@@ -602,9 +612,7 @@ pub fn render_explorer_overlay(
     context: &crate::RenderContext,
     _theme: &TundraTheme,
 ) {
-    let layout = explorer_layout(area, model);
-    let (Some(overlay_layout), Some(overlay)) = (layout.overlay.as_ref(), model.overlay.as_ref())
-    else {
+    let Some(overlay) = model.overlay.as_ref() else {
         return;
     };
     if let ExplorerOverlayViewModel::Archive(form) = overlay {
@@ -617,6 +625,10 @@ pub fn render_explorer_overlay(
             .render_frame(frame, area, context);
         return;
     }
+    let layout = explorer_layout(area, model);
+    let Some(overlay_layout) = layout.overlay.as_ref() else {
+        return;
+    };
     let mut overlay_context = context.clone();
     if matches!(overlay, ExplorerOverlayViewModel::ContextMenu(_)) {
         overlay_context.theme.surface = context.theme.control_background();

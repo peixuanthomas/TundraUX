@@ -29,11 +29,18 @@ impl ShellSession {
             self.scrollbar_drag = None;
             return true;
         }
+        if !matches!(
+            mouse.kind,
+            ui::MouseEventKind::Scroll(_) | ui::MouseEventKind::Down(PointerButton::Left)
+        ) && !(dragging && matches!(mouse.kind, ui::MouseEventKind::Drag(PointerButton::Left)))
+        {
+            return false;
+        }
         let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
         let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
             return false;
         };
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(main, &model);
         let Some(track) = layout.quick_location_scrollbar else {
             return false;
@@ -95,8 +102,8 @@ impl ShellSession {
         mode: app::explorer::ExplorerSelectionMode,
         platform: &dyn Platform,
     ) {
-        let model = self.to_explorer_view_model();
-        if model.entries.is_empty() {
+        let model = self.to_explorer_layout_view_model();
+        if model.entry_count() == 0 {
             return;
         }
         let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
@@ -107,7 +114,7 @@ impl ShellSession {
             _ => 1,
         };
         let current = model.selected_index.unwrap_or(0);
-        let last = model.entries.len() - 1;
+        let last = model.entry_count() - 1;
         let index = match key {
             InputKey::Up => current.saturating_sub(1),
             InputKey::Down => current.saturating_add(1).min(last),
@@ -132,7 +139,7 @@ impl ShellSession {
 
     pub(in crate::session) fn open_explorer_keyboard_context_menu(&mut self) {
         let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let anchor = match self.shell_layout_for(area) {
             ui::ShellLayout::Full { main, .. } => ui::explorer_layout(main, &model)
                 .rows
@@ -407,7 +414,7 @@ impl ShellSession {
         locations.extend(volumes);
         locations.push(app::explorer::ExplorerQuickLocation::trash());
         let mut unique = Vec::with_capacity(locations.len());
-        for location in locations {
+        for mut location in locations {
             let duplicate = unique
                 .iter()
                 .any(|existing: &app::explorer::ExplorerQuickLocation| {
@@ -417,6 +424,7 @@ impl ShellSession {
                             && existing.path == location.path)
                 });
             if !duplicate {
+                location.enabled = location.is_trash() || location.path.is_dir();
                 unique.push(location);
             }
         }
@@ -435,7 +443,7 @@ impl ShellSession {
 
     fn activate_explorer_quick_location(&mut self, index: usize, platform: &dyn Platform) {
         self.pages.explorer.explorer_locations_scroll = None;
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let Some(command) = self
             .app
             .explorer_state()
@@ -443,11 +451,16 @@ impl ShellSession {
         else {
             return;
         };
+        if let ExplorerCommand::Navigate(path) = &command
+            && !path.is_dir()
+        {
+            return;
+        }
         self.apply_explorer_command(command, platform);
     }
 
     fn activate_explorer_breadcrumb(&mut self, index: usize, platform: &dyn Platform) {
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         if let Some(crumb) = model.breadcrumbs.get(index).filter(|crumb| crumb.enabled) {
             let path = std::path::PathBuf::from(&crumb.path);
             self.apply_explorer_command(ExplorerCommand::Navigate(path), platform);
@@ -962,7 +975,7 @@ impl ShellSession {
             }
         }
         if let Some(ui::ExplorerOverlayViewModel::Name(dialog)) =
-            self.to_explorer_view_model().overlay
+            self.to_explorer_layout_view_model().overlay
         {
             use ui::components::{FormAction, FormEvent};
             let mut form = dialog.form(self.pages.explorer.explorer_overlay_selection);
@@ -1319,7 +1332,7 @@ impl ShellSession {
 
         match control {
             ExplorerOverlayControl::ContextItem(index) => {
-                let item = match self.to_explorer_view_model().overlay {
+                let item = match self.to_explorer_layout_view_model().overlay {
                     Some(ExplorerOverlayViewModel::ContextMenu(menu)) => {
                         menu.items.get(index).filter(|item| item.enabled).cloned()
                     }
@@ -1432,7 +1445,7 @@ impl ShellSession {
             }
             ExplorerOverlayControl::Option(index) => {
                 self.pages.explorer.explorer_overlay_selection = index;
-                let option = match self.to_explorer_view_model().overlay {
+                let option = match self.to_explorer_layout_view_model().overlay {
                     Some(ExplorerOverlayViewModel::Options(options)) => options
                         .options
                         .get(index)
@@ -1517,7 +1530,7 @@ impl ShellSession {
             }
             ExplorerOverlayControl::ApplyToRemaining => {
                 if let Some(ExplorerOverlayViewModel::Conflict(conflict)) =
-                    self.to_explorer_view_model().overlay
+                    self.to_explorer_layout_view_model().overlay
                 {
                     self.pages.explorer.explorer_overlay_selection = conflict.choices.len();
                 }
@@ -1573,7 +1586,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_explorer_overlay_selection(&mut self, delta: isize) {
-        let count = match self.to_explorer_view_model().overlay {
+        let count = match self.to_explorer_layout_view_model().overlay {
             Some(ui::ExplorerOverlayViewModel::ContextMenu(menu)) => {
                 let current = menu.selected_index.unwrap_or(0);
                 let enabled = menu
@@ -1633,7 +1646,7 @@ impl ShellSession {
         &mut self,
         platform: &dyn Platform,
     ) {
-        let control = match self.to_explorer_view_model().overlay {
+        let control = match self.to_explorer_layout_view_model().overlay {
             Some(ui::ExplorerOverlayViewModel::ContextMenu(menu)) => menu
                 .selected_index
                 .map(ui::ExplorerOverlayControl::ContextItem),
@@ -1775,7 +1788,7 @@ impl ShellSession {
         let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
             return;
         };
-        let layout = ui::explorer_layout(main, &self.to_explorer_view_model());
+        let layout = ui::explorer_layout(main, &self.to_explorer_layout_view_model());
         let Some(scrollbar) = layout.scrollbar else {
             return;
         };
@@ -1798,7 +1811,7 @@ impl ShellSession {
         let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
             return;
         };
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(main, &model);
         let Some(scrollbar) = layout.scrollbar else {
             self.clear_explorer_scrollbar_drag();
@@ -1810,7 +1823,7 @@ impl ShellSession {
             scrollbar.track.y,
             scrollbar.track.height,
             scrollbar.thumb.height,
-            model.entries.len(),
+            model.entry_count(),
             layout.visible_capacity,
         );
         let _ = self.update_explorer_state(|state| {
@@ -1855,7 +1868,7 @@ impl ShellSession {
         let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(bounds) else {
             return None;
         };
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(main, &model);
         let ui::ExplorerHitTarget::Entry(index) = layout.hit_test(point.0, point.1)? else {
             return None;
@@ -1875,7 +1888,7 @@ impl ShellSession {
         if self.active_screen() != ShellScreen::Explorer {
             return None;
         }
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(self.touch_main(), &model);
         if model.overlay.is_some() {
             let control = layout.overlay?.controls.into_iter().find(|control| {
@@ -1917,7 +1930,7 @@ impl ShellSession {
         if !rect_contains(main, coordinates) {
             return None;
         }
-        let explorer = self.to_explorer_view_model();
+        let explorer = self.to_explorer_layout_view_model();
         ui::explorer_layout(main, &explorer).hit_test(coordinates.0, coordinates.1)
     }
 
@@ -1926,7 +1939,7 @@ impl ShellSession {
         coordinates: CellPosition,
     ) -> Option<std::path::PathBuf> {
         let target = self.explorer_hit_target_at(coordinates)?;
-        let model = self.to_explorer_view_model();
+        let model = self.to_explorer_layout_view_model();
         match target {
             ui::ExplorerHitTarget::Entry(index) => self
                 .app

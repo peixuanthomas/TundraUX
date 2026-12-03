@@ -200,7 +200,7 @@ pub(in crate::session) struct ManagementState {
     output_scroll: u16,
     details_scroll: u16,
     details_horizontal_scroll: u16,
-    details_only: bool,
+    pub(in crate::session) details_only: bool,
     query_job: Option<ManagementJob>,
     scheduled_preview: Option<ManagementJob>,
     draft_job: Option<ManagementJob>,

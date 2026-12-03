@@ -250,7 +250,7 @@ impl ShellSession {
 }
 
 impl ShellSession {
-    fn page_overlay_descriptor(&self) -> Option<ShellOverlayDescriptor> {
+    pub(super) fn page_overlay_descriptor(&self) -> Option<ShellOverlayDescriptor> {
         let dialog = ShellOverlayDescriptor::dialog;
         if self.content_screen() == ShellScreen::Launcher {
             if let Some(editor) = &self.pages.launcher.entry_editor {

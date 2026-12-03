@@ -2,9 +2,24 @@
 use super::spring_progress::SpringProgress;
 use super::*;
 use ratatui::Frame;
+use std::borrow::Cow;
 
 mod screen_keyboard;
 mod setup_icons;
+
+fn button_hover_context(
+    context: &ui::RenderContext,
+    point: Option<CellPosition>,
+) -> Cow<'_, ui::RenderContext> {
+    if point.is_none() {
+        return Cow::Borrowed(context);
+    }
+    let mut context = context.clone();
+    if let Some(buttons) = &mut context.buttons {
+        buttons.set_surface_hover_position(point);
+    }
+    Cow::Owned(context)
+}
 
 pub(super) enum ScreenViewModel {
     Home(Box<ui::HomeViewModel>),
@@ -33,7 +48,9 @@ impl ScreenViewModel {
                 Self::Home(Box::new(state.to_home_view_model()))
             }
             ShellScreen::FirstRunSetup => Self::Setup(Box::new(state.to_setup_view_model())),
-            ShellScreen::Explorer => Self::Explorer(Box::new(state.to_explorer_view_model())),
+            ShellScreen::Explorer => {
+                Self::Explorer(Box::new(state.to_explorer_layout_view_model()))
+            }
             ShellScreen::Launcher => Self::Launcher(Box::new(state.to_launcher_view_model())),
             ShellScreen::CommandLine => Self::CommandLine(Box::new(command_line.view_model())),
             ShellScreen::Editor if state.pages.editor.script.enabled => {
@@ -45,7 +62,7 @@ impl ScreenViewModel {
                     .to_settings_view_model()
                     .expect("Settings requires an authenticated session"),
             )),
-            ShellScreen::Logs => Self::Logs(Box::new(state.to_logs_view_model())),
+            ShellScreen::Logs => Self::Logs(Box::new(state.to_logs_display_model())),
             ShellScreen::Management => Self::Management(Box::new(state.to_management_view_model())),
             ShellScreen::Diagnostics => {
                 Self::Diagnostics(Box::new(state.to_diagnostics_view_model()))
@@ -354,7 +371,8 @@ impl ScreenCompositor {
             self.keyboard_open = state.input_keyboard_open();
             self.motion.cancel_for_bounds_change();
         }
-        let keyboard_moved = previous_keyboard != state.input_keyboard_layout().keyboard;
+        let keyboard = state.input_keyboard_layout().keyboard;
+        let keyboard_moved = previous_keyboard != keyboard;
         if keyboard_moved {
             self.motion.cancel_for_bounds_change();
         }
@@ -464,11 +482,60 @@ impl ScreenCompositor {
             .map(|toast| toast.layout(layout.main))
             .filter(|area| !area.is_empty());
         self.toast_area = toast_area;
+        if let Some(windows) = workspace.as_deref_mut() {
+            windows.remember_chrome(layout, toast_area);
+        }
+        let workspace_chrome_point = workspace
+            .as_ref()
+            .filter(|_| !launcher_visible && overlays.is_empty())
+            .and_then(|windows| windows.hovered_chrome_position());
         let hover_position = state
             .interaction
             .hover_position()
+            .filter(|point| bounds.contains((*point).into()))
             .filter(|point| toast_area.is_none_or(|area| !area.contains((*point).into())));
-        let hovered = hover_position.and_then(|point| state.button_at(point));
+        state.refresh_hit_map_with_frame_layout(frame_context.transitions, layout);
+        // The rendering pass already has button geometry. Keep the separate
+        // hit test for pages with scrollable or overlapping custom controls.
+        let direct_hover = modal
+            || matches!(
+                state.content_screen(),
+                ShellScreen::Home | ShellScreen::Explorer | ShellScreen::Launcher
+            )
+            || (page_overlay
+                && matches!(
+                    state.content_screen(),
+                    ShellScreen::Settings | ShellScreen::Management | ShellScreen::Clock
+                ));
+        let hovered = hover_position
+            .filter(|_| !direct_hover)
+            .and_then(|point| state.button_at(point));
+        let button_point = hover_position.filter(|_| direct_hover);
+        let keyboard_point = button_point.filter(|point| {
+            keyboard.contains((*point).into())
+                || state
+                    .keyboard_launcher_area()
+                    .or(layout.keyboard_launcher.filter(|_| workspace_keyboard))
+                    .is_some_and(|area| area.contains((*point).into()))
+        });
+        let button_point = button_point.filter(|_| keyboard_point.is_none());
+        let chrome_point = button_point.filter(|point| {
+            !workspace_overlay
+                && workspace
+                    .as_ref()
+                    .is_none_or(|windows| launcher_visible || !windows.owns_chrome_target(*point))
+                && if modal {
+                    matches!(
+                        state.hit_map.target_at(*point),
+                        Some(ShellComponent::BackButton | ShellComponent::TopBar)
+                    )
+                } else {
+                    !layout.main.contains((*point).into())
+                }
+        });
+        let content_point = button_point.filter(|point| {
+            chrome_point.is_none() && !workspace_overlay && layout.main.contains((*point).into())
+        });
         let pressed = if let Some((region, _)) = &state.screen_keyboard.pressed {
             Some(region.clone())
         } else if state.auto_admin_visible() {
@@ -486,21 +553,43 @@ impl ScreenCompositor {
             &frame_context.compatibility_theme(),
         );
         buttons.keyboard_focus_visible = state.interaction.keyboard_focus_visible();
-        if overlays.is_empty() {
+        if overlays.is_empty() && !workspace_overlay {
             buttons.hover_position = hover_position;
         }
         frame_context.buttons = Some(buttons.clone());
         let context = &frame_context;
-        // Use the actual frame bounds, including a resize arriving just before draw.
-        state.terminal_size = (bounds.width, bounds.height);
-        state.refresh_hit_map_with_frame_layout(context.transitions, layout);
+        let content_context =
+            button_hover_context(context, content_point.filter(|_| overlays.is_empty()));
         self.motion
             .update_layout(state, &layout, context.theme, context.motion.reduced_motion);
         ui::components::Surface::new().render_frame(frame, bounds, context);
-        let management = matches!(prepared.page, ScreenViewModel::Management(_))
-            .then(|| state.to_management_view_model());
-        let script = matches!(prepared.page, ScreenViewModel::Script(_))
-            .then(|| state.to_script_view_model());
+        // A steady panel already has the rows and controls prepared for this frame.
+        let panel_resized =
+            prepared.chrome.terminal_size != (bounds.width, bounds.height) || keyboard_moved;
+        let management = match &prepared.page {
+            ScreenViewModel::Management(model)
+                if panel_resized
+                    || model.details_expansion
+                        != state
+                            .details_motion
+                            .as_ref()
+                            .map(|(_, motion)| motion.value()) =>
+            {
+                Some(state.to_management_view_model())
+            }
+            _ => None,
+        };
+        let script = match &prepared.page {
+            ScreenViewModel::Script(model)
+                if panel_resized
+                    || model.detail_expansion
+                        != Some(state.pages.editor.script.detail_motion.value())
+                    || model.detail != state.pages.editor.script.visible_detail() =>
+            {
+                Some(state.to_script_view_model())
+            }
+            _ => None,
+        };
         let content = script
             .as_ref()
             .map(ui::ScreenContent::Script)
@@ -544,6 +633,7 @@ impl ScreenCompositor {
                 native_images_allowed && !workspace_overlay && windows.text_sizing(),
             );
         } else if visible_content {
+            let context = &content_context;
             self.clear_workspace_images();
             // Raster cells compose safely while modal surfaces or layouts move.
             let picker = (overlays.is_empty() && !keyboard_animating && toast_area.is_none())
@@ -551,6 +641,16 @@ impl ScreenCompositor {
                 .flatten();
             let page = state.content_page_id();
             match content {
+                ui::ScreenContent::Explorer(model) => {
+                    let explorer_layout = ui::explorer_layout(layout.main, model);
+                    let model = state.explorer_view_with_visible_entries(model, &explorer_layout);
+                    ui::render_explorer_content_with_layout(
+                        frame,
+                        &explorer_layout,
+                        &model,
+                        context,
+                    );
+                }
                 ui::ScreenContent::CommandLine(model) => {
                     ui::render_command_line_content_with_images(
                         frame,
@@ -625,9 +725,11 @@ impl ScreenCompositor {
             capture.set_group("page-overlay", "dialog", layout.main, modal);
         }
         if visible_content {
-            content.render_overlay_top(frame, &layout, context);
+            let page_context =
+                button_hover_context(context, content_point.filter(|_| page_overlay));
+            content.render_overlay_top(frame, &layout, &page_context);
             if let Some((menu, area)) = state.home_context_menu(layout.main) {
-                menu.render_frame(frame, area, &context.compatibility_theme());
+                menu.render_frame(frame, area, &page_context.compatibility_theme());
             }
         }
         if layout.has_chrome()
@@ -635,15 +737,15 @@ impl ScreenCompositor {
         {
             capture.set_group("chrome", "toolbar", bounds, workspace_overlay || modal);
         }
+        let chrome_context = button_hover_context(context, workspace_chrome_point.or(chrome_point));
         ui::render_shell_chrome_with_status_focus(
             frame,
             &layout,
             &chrome,
-            context,
+            &chrome_context,
             state.pages.common.focused_component == ShellComponent::StatusBar,
         );
         if let Some(windows) = workspace.as_deref_mut() {
-            windows.remember_chrome(layout, toast_area);
             windows.render_taskbar(
                 frame,
                 layout.workspace_taskbar,
@@ -656,7 +758,9 @@ impl ScreenCompositor {
             if let Some(capture) = &mut capture {
                 capture.set_group("keyboard", "keyboard", area, workspace_overlay || modal);
             }
-            screen_keyboard::render_keyboard_launcher(frame, area, false, false, context);
+            let keyboard_context =
+                button_hover_context(context, workspace_chrome_point.or(keyboard_point));
+            screen_keyboard::render_keyboard_launcher(frame, area, false, false, &keyboard_context);
             ui::components::fill_button_gaps(
                 frame.buffer_mut(),
                 [
@@ -710,6 +814,10 @@ impl ScreenCompositor {
                 state.auto_admin_visible(),
             );
         }
+        let modal_point = button_point.filter(|_| modal && chrome_point.is_none());
+        let auto_admin = state.auto_admin_view();
+        let modal_context =
+            button_hover_context(context, modal_point.filter(|_| auto_admin.is_none()));
         if let Some(notification) = &prepared.notification {
             let refreshed = refreshed_header
                 .then(|| state.to_notification_view_model())
@@ -719,7 +827,7 @@ impl ScreenCompositor {
                 frame,
                 layout.modal_area(),
                 notification,
-                context,
+                &modal_context,
             );
         } else if let Some(help) = &prepared.help {
             ui::render_page_help_overlay(
@@ -727,17 +835,17 @@ impl ScreenCompositor {
                 layout.modal_area(),
                 help,
                 state.help_scroll,
-                context,
+                &modal_context,
             );
         } else if let Some(dialog) = &prepared.time_sync {
             ui::render_time_sync_failure_dialog_with_context(
                 frame,
                 layout.modal_area(),
                 dialog,
-                context,
+                &modal_context,
             );
         }
-        if let Some(auto_admin) = state.auto_admin_view() {
+        if let Some(auto_admin) = auto_admin {
             ui::dim_modal_backdrop(frame.buffer_mut(), bounds, context);
             if let Some(capture) = &mut capture {
                 capture.set_group(
@@ -747,12 +855,13 @@ impl ScreenCompositor {
                     false,
                 );
             }
+            let admin_context = button_hover_context(context, modal_point);
             ui::render_auto_admin_in(
                 frame,
                 bounds,
                 state.auto_admin_available_area(),
                 &auto_admin,
-                context,
+                &admin_context,
             );
             if !auto_admin.confirming && auto_admin.stop != ui::AutoAdminStopState::Warning {
                 let terminal_area =
@@ -828,7 +937,8 @@ impl ScreenCompositor {
             };
             capture.set_group("keyboard", "keyboard", area, false);
         }
-        self.render_input_keyboard(frame, state, context);
+        let keyboard_context = button_hover_context(context, keyboard_point);
+        self.render_input_keyboard(frame, state, &keyboard_context);
         if let Some(windows) = workspace.as_deref_mut()
             && !launcher_visible
         {

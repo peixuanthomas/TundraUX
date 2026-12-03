@@ -32,7 +32,7 @@ pub(in crate::session) struct LogsUiState {
     expert_focus: Option<usize>,
     more_selected: Option<usize>,
     more_scrollbar_grab: Option<u16>,
-    filter_form: Option<ui::ManagementForm>,
+    pub(in crate::session) filter_form: Option<ui::ManagementForm>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1090,6 +1090,14 @@ impl ShellSession {
         }
     }
     pub(in crate::session) fn to_logs_view_model(&self) -> ui::LogsViewModel {
+        self.logs_view_model(true)
+    }
+
+    pub(in crate::session) fn to_logs_display_model(&self) -> ui::LogsViewModel {
+        self.logs_view_model(false)
+    }
+
+    fn logs_view_model(&self, all_details: bool) -> ui::LogsViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
         let timezone = self
             .app
@@ -1145,35 +1153,47 @@ impl ShellSession {
                 .result
                 .events
                 .iter()
-                .map(|event| ui::LogsEventViewModel {
-                    id: event.event_id.clone(),
-                    timestamp: event.timestamp.to_rfc3339(),
-                    time_label: timezone
-                        .map(|timezone| {
-                            event
-                                .timestamp
-                                .with_timezone(&timezone)
-                                .format("%H:%M:%S")
-                                .to_string()
-                        })
-                        .unwrap_or_else(|| {
-                            event
-                                .timestamp
-                                .with_timezone(&chrono::Local)
-                                .format("%H:%M:%S")
-                                .to_string()
-                        }),
-                    level: log_level_label(event.level),
-                    status: match event.level {
-                        LogLevel::Critical | LogLevel::Error => ui::DiagnosticsStatus::Fail,
-                        LogLevel::Warning => ui::DiagnosticsStatus::Warning,
-                        _ => ui::DiagnosticsStatus::Pass,
-                    },
-                    module: event.context.module.clone(),
-                    operation: event.context.operation.clone(),
-                    summary: event.message.clone(),
-                    detail: serde_event_detail(event),
-                    incident_id: event.incident_id.clone(),
+                .enumerate()
+                .map(|(index, event)| {
+                    let include_detail = all_details || index == state.selected;
+                    ui::LogsEventViewModel {
+                        id: event.event_id.clone(),
+                        timestamp: if include_detail {
+                            event.timestamp.to_rfc3339()
+                        } else {
+                            String::new()
+                        },
+                        time_label: timezone
+                            .map(|timezone| {
+                                event
+                                    .timestamp
+                                    .with_timezone(&timezone)
+                                    .format("%H:%M:%S")
+                                    .to_string()
+                            })
+                            .unwrap_or_else(|| {
+                                event
+                                    .timestamp
+                                    .with_timezone(&chrono::Local)
+                                    .format("%H:%M:%S")
+                                    .to_string()
+                            }),
+                        level: log_level_label(event.level),
+                        status: match event.level {
+                            LogLevel::Critical | LogLevel::Error => ui::DiagnosticsStatus::Fail,
+                            LogLevel::Warning => ui::DiagnosticsStatus::Warning,
+                            _ => ui::DiagnosticsStatus::Pass,
+                        },
+                        module: event.context.module.clone(),
+                        operation: event.context.operation.clone(),
+                        summary: event.message.clone(),
+                        detail: if include_detail {
+                            serde_event_detail(event)
+                        } else {
+                            String::new()
+                        },
+                        incident_id: event.incident_id.clone(),
+                    }
                 })
                 .collect(),
             selected_event: state.selected,

@@ -1,6 +1,12 @@
 use super::super::controller::system_status::format_bytes;
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
+
+#[cfg(test)]
+thread_local! {
+    static EXPLORER_FORMATTED_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl ShellSession {
     pub fn to_system_status_view_model(&self) -> Option<ui::SystemStatusViewModel> {
         let _language = i18n::enter_snapshot(self.language.clone());
@@ -1557,6 +1563,101 @@ impl ShellSession {
     }
 
     pub fn to_explorer_view_model(&self) -> ui::ExplorerViewModel {
+        let mut model = self.to_explorer_layout_view_model();
+        let count = model.entry_count();
+        self.populate_explorer_entries(&mut model, 0, count);
+        model
+    }
+
+    #[cfg(test)]
+    pub(in crate::session) fn take_explorer_formatted_row_count(&self) -> usize {
+        EXPLORER_FORMATTED_ROWS.with(|count| count.replace(0))
+    }
+
+    pub(in crate::session) fn explorer_view_with_visible_entries(
+        &self,
+        model: &ui::ExplorerViewModel,
+        layout: &ui::ExplorerLayout,
+    ) -> ui::ExplorerViewModel {
+        let mut model = model.clone();
+        self.populate_explorer_entries(&mut model, layout.visible_start, layout.rows.len());
+        model
+    }
+
+    fn populate_explorer_entries(
+        &self,
+        model: &mut ui::ExplorerViewModel,
+        offset: usize,
+        capacity: usize,
+    ) {
+        let Some(state) = self.app.explorer_state() else {
+            return;
+        };
+        let _language = i18n::enter_snapshot(self.language.clone());
+        let timezone = self.app.snapshot().clock_timezone_id;
+        let rows = state
+            .entries
+            .iter()
+            .skip(offset)
+            .take(capacity)
+            .enumerate()
+            .map(|(index, entry)| {
+                #[cfg(test)]
+                EXPLORER_FORMATTED_ROWS.with(|count| count.set(count.get() + 1));
+                let name = explorer_display_name(entry, state.show_extensions);
+                let name = if state.include_subfolders
+                    && !state.query.is_empty()
+                    && let Some(parent) = entry
+                        .path
+                        .strip_prefix(&state.current_path)
+                        .ok()
+                        .and_then(std::path::Path::parent)
+                {
+                    parent.join(name).display().to_string()
+                } else {
+                    name
+                };
+                let selected = state.is_selected(&entry.path);
+                let row = ui::ExplorerEntryViewModel {
+                    name,
+                    kind: entry.localized_type_label().render_current(),
+                    size: (entry.kind == app::explorer::ExplorerEntryKind::File)
+                        .then(|| explorer_size_label(entry.size, state.size_format)),
+                    modified: entry.modified.map(|modified| {
+                        explorer_system_time_label(modified, state.date_zone, timezone)
+                    }),
+                    attributes: explorer_attribute_labels(&entry.attributes),
+                    selected,
+                };
+                let path = entry.path.display().to_string();
+                let mut presentation = ui::ExplorerEntryPresentationViewModel::new(
+                    path.clone(),
+                    path,
+                    entry.icon_key.clone(),
+                    entry.kind == app::explorer::ExplorerEntryKind::Directory,
+                );
+                presentation.selected = selected;
+                presentation.focused = offset + index == state.selected_index;
+                presentation.cut = state.clipboard.as_ref().is_some_and(|clipboard| {
+                    clipboard.mode == app::explorer::ExplorerClipboardMode::Cut
+                        && clipboard.paths.contains(&entry.path)
+                });
+                presentation.drop_target = state
+                    .drag
+                    .as_ref()
+                    .and_then(|drag| drag.target.as_ref())
+                    .is_some_and(|target| target == &entry.path);
+                presentation.metadata_warning = entry.metadata_warning.clone();
+                presentation.original_path = entry
+                    .original_path
+                    .as_ref()
+                    .map(|path| path.display().to_string());
+                (row, presentation)
+            });
+        model.set_entry_window(offset, state.entries.len(), rows);
+    }
+
+    pub(in crate::session) fn to_explorer_layout_view_model(&self) -> ui::ExplorerViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
         let purpose = &self.pages.explorer.explorer_purpose;
         let browse_title_id = match purpose {
@@ -1564,7 +1665,6 @@ impl ShellSession {
             _ if self.window_owner == WindowOwner::App(WindowApplication::Explorer) => None,
             _ => Some(i18n::ids::SHELL_EXPLORER),
         };
-        let app_snapshot = self.app.snapshot();
         let Some(state) = self.app.explorer_state() else {
             let mut model = ui::ExplorerViewModel::new(
                 i18n::tr!("shell-explorer-unavailable"),
@@ -1581,46 +1681,14 @@ impl ShellSession {
             state.current_path.display().to_string()
         };
 
-        let entries = state
-            .entries
-            .iter()
-            .map(|entry| ui::ExplorerEntryViewModel {
-                name: {
-                    let name = explorer_display_name(entry, state.show_extensions);
-                    if state.include_subfolders && !state.query.is_empty() {
-                        entry
-                            .path
-                            .strip_prefix(&state.current_path)
-                            .ok()
-                            .and_then(|path| path.parent())
-                            .map_or(name.clone(), |parent| {
-                                parent.join(&name).display().to_string()
-                            })
-                    } else {
-                        name
-                    }
-                },
-                kind: entry.localized_type_label().render_current(),
-                size: (entry.kind == app::explorer::ExplorerEntryKind::File)
-                    .then(|| explorer_size_label(entry.size, state.size_format)),
-                modified: entry.modified.map(|modified| {
-                    explorer_system_time_label(
-                        modified,
-                        state.date_zone,
-                        app_snapshot.clock_timezone_id,
-                    )
-                }),
-                attributes: explorer_attribute_labels(&entry.attributes),
-                selected: state.is_selected(&entry.path),
-            })
-            .collect::<Vec<_>>();
-        let selected_index = (!entries.is_empty()).then_some(state.selected_index);
+        let selected_index = (!state.entries.is_empty()).then_some(state.selected_index);
         let mut model = ui::ExplorerViewModel::with_ascii_assets(
             display_path.clone(),
-            entries,
+            Vec::new(),
             selected_index,
             self.ascii_assets.clone(),
         );
+        model.set_entry_window(0, state.entries.len(), std::iter::empty());
         model.browse_title_id = browse_title_id;
         model.is_trash = is_trash;
         model.focus = self.pages.explorer.explorer_focus;
@@ -1641,36 +1709,6 @@ impl ShellSession {
             model.address_cursor = Some(self.pages.explorer.explorer_address_cursor);
             model.address_selection_anchor = self.pages.explorer.explorer_address_selection_anchor;
         }
-        model.entry_presentations = state
-            .entries
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
-                let mut presentation = ui::ExplorerEntryPresentationViewModel::new(
-                    entry.path.display().to_string(),
-                    entry.path.display().to_string(),
-                    entry.icon_key.clone(),
-                    entry.kind == app::explorer::ExplorerEntryKind::Directory,
-                );
-                presentation.selected = state.is_selected(&entry.path);
-                presentation.focused = index == state.selected_index;
-                presentation.cut = state.clipboard.as_ref().is_some_and(|clipboard| {
-                    clipboard.mode == app::explorer::ExplorerClipboardMode::Cut
-                        && clipboard.paths.contains(&entry.path)
-                });
-                presentation.drop_target = state
-                    .drag
-                    .as_ref()
-                    .and_then(|drag| drag.target.as_ref())
-                    .is_some_and(|target| target == &entry.path);
-                presentation.metadata_warning = entry.metadata_warning.clone();
-                presentation.original_path = entry
-                    .original_path
-                    .as_ref()
-                    .map(|path| path.display().to_string());
-                presentation
-            })
-            .collect();
         model.quick_locations = state
             .quick_locations
             .iter()
@@ -1688,7 +1726,6 @@ impl ShellSession {
                     !is_trash && location.path == state.current_path
                 };
                 model.enabled = location.enabled
-                    && (location.is_trash() || location.path.is_dir())
                     && !(location.is_trash()
                         && matches!(
                             self.pages.explorer.explorer_purpose,
@@ -1737,7 +1774,14 @@ impl ShellSession {
         model.viewport_offset = state.viewport_offset;
         model.viewport_follows_focus = state.viewport_follows_focus;
         model.show_sidebar = state.show_sidebar;
-        model.selected_count = state.effective_selected_paths().len();
+        model.selected_count = if state.selection_cleared {
+            0
+        } else if state.selected_paths.is_empty() {
+            usize::from(!state.selection_mode && state.selected_entry().is_some())
+        } else {
+            // Applying a listing or search filter prunes paths outside the current rows.
+            state.selected_paths.len()
+        };
         model.selection_mode = state.selection_mode;
         model.listing_warning_count = state.listing_warning_count;
         model.set_history_availability(
@@ -1988,24 +2032,22 @@ impl ShellSession {
                         clipboard_available: state.clipboard.is_some(),
                         undo_available: state.can_undo && !busy,
                         archive_busy: busy,
-                        selected_archive: state.single_selected_entry().is_some_and(|entry| {
-                            entry.attributes.is_file
-                                && app::explorer::archive::is_recognized_archive(&entry.path)
-                        }),
+                        selected_archive: model.selected_count == 1
+                            && state.single_selected_entry().is_some_and(|entry| {
+                                entry.attributes.is_file
+                                    && app::explorer::archive::is_recognized_archive(&entry.path)
+                            }),
                         is_trash,
                         trash_has_items: !state.entries.is_empty(),
                         focused_index: self.pages.explorer.explorer_overlay_selection,
-                        can_manage_launcher: self.can_manage_launcher(),
+                        show_add_to_launcher: model.selected_count > 0
+                            && !is_trash
+                            && self.can_manage_launcher()
+                            && state.entries.iter().any(|entry| {
+                                entry.open_policy.requires_launcher()
+                                    && state.is_selected(&entry.path)
+                            }),
                         can_execute_command_line: self.can_execute_command_line(),
-                        launcher_eligible_count: state
-                            .effective_selected_paths()
-                            .iter()
-                            .filter(|path| {
-                                state.entries.iter().any(|entry| {
-                                    entry.path == **path && entry.open_policy.requires_launcher()
-                                })
-                            })
-                            .count(),
                     })
                 }
                 ExplorerOverlayMode::Sort { anchor } => explorer_sort_menu_view_model(
@@ -2019,7 +2061,7 @@ impl ShellSession {
                     self.can_change_explorer_settings(),
                 ),
                 ExplorerOverlayMode::Properties => {
-                    explorer_properties_view_model(state, app_snapshot.clock_timezone_id)
+                    explorer_properties_view_model(state, self.app.snapshot().clock_timezone_id)
                 }
             })
         } else {

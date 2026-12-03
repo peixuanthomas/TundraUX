@@ -2026,6 +2026,16 @@ pub fn render_management_overlay(
         return;
     };
     let layout = management_layout(main, model);
+    let mut context = context.clone();
+    if let Some(buttons) = &mut context.buttons {
+        buttons.block_button_hover(|point| {
+            layout
+                .scrollbars
+                .iter()
+                .any(|bar| layout.scrollbar_hit_test(bar, point))
+        });
+    }
+    let context = &context;
     let theme = DialogLayout::body_theme(context);
     let _scope = crate::automation::scope(
         &format!("management.form.{}", form.identity),

@@ -23,6 +23,93 @@ fn explorer_test_context_menu(state: &ShellSession) -> ui::ExplorerContextMenuVi
 }
 
 #[test]
+fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
+    use app::explorer::ExplorerSelectionMode;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let (mut state, _, _guard) = explorer_terminal_test_fixture();
+    state.update_explorer_state(|explorer| {
+        let example = explorer.all_entries[0].clone();
+        explorer.all_entries = (0..2_000)
+            .map(|index| {
+                let mut entry = example.clone();
+                entry.name = format!("file-{index:04}.txt");
+                entry.path.set_file_name(&entry.name);
+                entry.attributes.path.clone_from(&entry.path);
+                entry
+            })
+            .collect();
+        explorer.apply_projection();
+        explorer.select_index(1_002, ExplorerSelectionMode::Replace);
+        explorer.select_index(1_005, ExplorerSelectionMode::Toggle);
+        explorer.viewport_offset = 1_000;
+        explorer.viewport_follows_focus = false;
+    });
+    state.take_explorer_formatted_row_count();
+    state.refresh_hit_map();
+
+    let model = state.to_explorer_layout_view_model();
+    assert_eq!(model.entry_count(), 2_000);
+    assert_eq!(model.selected_count, 2);
+    assert!(model.entries.is_empty());
+    assert!(model.entry_presentations.is_empty());
+    let main = state.touch_main();
+    let layout = ui::explorer_layout(main, &model);
+    assert_eq!(layout.visible_start, 1_000);
+    let row = layout.rows.first().unwrap();
+    assert_eq!(
+        state.explorer_index_at((row.area.x, row.area.y)),
+        Some(1_000)
+    );
+    assert_eq!(state.take_explorer_formatted_row_count(), 0);
+
+    let mut compositor = ScreenCompositor::default();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    let command_line = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let prepared = compositor.prepare(
+        &state,
+        &command_line,
+        Instant::now(),
+        Default::default(),
+        ui::RenderContext::from_theme(
+            &ui::TundraTheme::default_dark(),
+            ui::MotionFrame {
+                reduced_motion: true,
+                ..Default::default()
+            },
+            Default::default(),
+        ),
+        None,
+    );
+    assert_eq!(state.take_explorer_formatted_row_count(), 0);
+
+    terminal.backend_mut().resize(120, 24);
+    terminal
+        .draw(|frame| {
+            compositor.render(frame, &mut state, &prepared, None, None);
+        })
+        .unwrap();
+    let resized = ui::explorer_layout(state.touch_main(), &model);
+    assert!(resized.rows.len() < layout.rows.len());
+    assert_eq!(
+        state.take_explorer_formatted_row_count(),
+        resized.rows.len()
+    );
+    let first = resized.rows[0].area;
+    let row_text = (first.x..first.right())
+        .map(|x| terminal.backend().buffer()[(x, first.y)].symbol())
+        .collect::<String>();
+    assert!(row_text.contains("file-1000.txt"));
+
+    let complete = state.to_explorer_view_model();
+    assert_eq!(complete.entries.len(), 2_000);
+    assert_eq!(complete.entry_presentations.len(), 2_000);
+    assert_eq!(complete.entries[1_000].name, "file-1000.txt");
+    assert!(complete.entry_presentations[1_002].selected);
+    assert!(complete.entry_presentations[1_005].selected);
+}
+
+#[test]
 fn explorer_trash_properties_show_the_restore_location() {
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
@@ -333,6 +420,15 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 std::fs::create_dir_all(directory).unwrap();
                 std::fs::write(directory.join("first.txt"), "nested").unwrap();
             }
+            #[cfg(windows)]
+            assert!(
+                std::process::Command::new("attrib.exe")
+                    .current_dir(&root)
+                    .args(["+H", ".hidden"])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
             #[cfg(unix)]
             std::os::unix::fs::symlink(&root, nested.join("loop")).unwrap();
             state.apply_explorer_command(ExplorerCommand::Refresh, &platform);

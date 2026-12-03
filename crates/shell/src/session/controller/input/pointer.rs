@@ -6,10 +6,11 @@ const BUTTON_MAX_PRESS: Duration = Duration::from_millis(500);
 
 impl ShellSession {
     fn active_form_dialog(&self) -> Option<ui::components::FormDialog> {
+        self.page_overlay_descriptor()?;
         match self.content_screen() {
             ShellScreen::Settings => self.to_settings_view_model()?.form_dialog(),
             ShellScreen::Management => self.to_management_view_model().form,
-            ShellScreen::Logs => self.to_logs_view_model().filter_form,
+            ShellScreen::Logs => self.pages.logs.logs_state.filter_form.clone(),
             ShellScreen::Launcher => self.launcher_run_settings_form().or_else(|| {
                 self.pages
                     .launcher
@@ -18,7 +19,7 @@ impl ShellSession {
                     .filter(|editor| editor.action != ui::LauncherEntryAction::Icon)
                     .map(ui::LauncherEntryEditor::form)
             }),
-            ShellScreen::Explorer => match self.to_explorer_view_model().overlay? {
+            ShellScreen::Explorer => match self.to_explorer_layout_view_model().overlay? {
                 ui::ExplorerOverlayViewModel::Archive(form) => Some(form),
                 ui::ExplorerOverlayViewModel::Name(dialog) => {
                     Some(dialog.form(self.pages.explorer.explorer_overlay_selection))
@@ -131,8 +132,8 @@ impl ShellSession {
         if self.content_screen() == ShellScreen::Home && self.pages.home.context_menu.is_some() {
             return None;
         }
-        if let Some(form) = self.active_form_dialog()
-            && rect_contains(self.touch_main(), point)
+        if rect_contains(self.touch_main(), point)
+            && let Some(form) = self.active_form_dialog()
         {
             let layout = form.layout(self.touch_main());
             if layout
@@ -164,7 +165,7 @@ impl ShellSession {
         if self.active_screen() == ShellScreen::Logs
             && let Some(main) = self.logs_main_area()
             && matches!(
-                ui::logs_hit_test(main, &self.to_logs_view_model(), point),
+                ui::logs_hit_test(main, &self.to_logs_display_model(), point),
                 Some(
                     ui::LogsHitTarget::Scrollbar
                         | ui::LogsHitTarget::DetailScrollbar

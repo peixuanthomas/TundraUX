@@ -43,3 +43,7 @@ pub struct LogsViewModel {
     pub filter_form: Option<crate::ManagementForm>,
     pub selected_file: bool,
 }
+
+impl LogsViewModel {
+    pub const TABLE_COLUMNS: usize = 5;
+}
