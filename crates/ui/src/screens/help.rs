@@ -68,7 +68,14 @@ pub struct PageHelpViewModel {
 
 fn row(keys: &str, description: String) -> PageHelpRow {
     PageHelpRow {
-        keys: keys.into(),
+        keys: keys.replace(
+            "Ctrl/Cmd",
+            if cfg!(target_os = "macos") {
+                "Cmd"
+            } else {
+                "Ctrl"
+            },
+        ),
         description,
     }
 }
@@ -77,380 +84,584 @@ fn section(title: String, rows: Vec<PageHelpRow>) -> PageHelpSection {
     PageHelpSection { title, rows }
 }
 
-fn actions(rows: Vec<PageHelpRow>) -> PageHelpSection {
-    section(i18n::tr!("ui-help-actions"), rows)
-}
-
-fn advanced(rows: Vec<PageHelpRow>) -> PageHelpSection {
-    section(i18n::tr!("ui-help-advanced"), rows)
-}
-
-fn navigation() -> PageHelpSection {
+fn list_selection() -> PageHelpSection {
     section(
-        i18n::tr!("ui-help-navigation"),
+        i18n::tr!("ui-help-list-selection"),
         vec![
-            row("Esc", i18n::tr!("ui-help-nav-back")),
-            row("F1", i18n::tr!("ui-help-nav-help")),
-            row("Tab", i18n::tr!("ui-help-nav-tabs")),
-            row("Enter", i18n::tr!("ui-help-nav-activate")),
+            row("Shift+Enter", i18n::tr!("ui-help-selection-toggle")),
+            row(
+                &i18n::tr!(if cfg!(target_os = "macos") {
+                    "ui-help-key-cmd-click"
+                } else {
+                    "ui-help-key-ctrl-click"
+                }),
+                i18n::tr!("ui-help-selection-click"),
+            ),
+            row(
+                &i18n::tr!("ui-help-key-shift-click"),
+                i18n::tr!("ui-help-selection-range"),
+            ),
+            row("↑ / ↓", i18n::tr!("ui-help-selection-move")),
+            row("Enter / Space", i18n::tr!("ui-help-select-mode-button")),
+        ],
+    )
+}
+
+fn management_list() -> PageHelpSection {
+    section(
+        i18n::tr!("ui-help-management-list"),
+        vec![
+            row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
+            row("Enter", i18n::tr!("ui-help-selection-actions")),
+            row("F4", i18n::tr!("ui-help-management-details")),
+            row("/", i18n::tr!("ui-help-management-search")),
+            row("R / F5", i18n::tr!("ui-help-explorer-refresh")),
+            row("Alt+← / Alt+→", i18n::tr!("ui-help-management-pages")),
+        ],
+    )
+}
+
+fn terminal_output() -> PageHelpSection {
+    section(
+        i18n::tr!("ui-help-terminal-output"),
+        vec![
+            row("Ctrl+C", i18n::tr!("ui-help-terminal-copy")),
+            row("Ctrl+V", i18n::tr!("ui-help-terminal-paste")),
+            row("Ctrl+\\", i18n::tr!("ui-help-terminal-interrupt")),
+            row("Shift+F10", i18n::tr!("ui-help-terminal-menu")),
+            row("", i18n::tr!("ui-help-terminal-drag")),
+        ],
+    )
+}
+
+fn editor_window() -> PageHelpSection {
+    section(
+        i18n::tr!("ui-workspace-title"),
+        vec![
+            row("", i18n::tr!("ui-help-workspace-native")),
+            row("Ctrl+Q", i18n::tr!("ui-help-editor-close-window")),
         ],
     )
 }
 
 fn workspace_navigation() -> PageHelpSection {
     section(
-        i18n::tr!("ui-workspace-title"),
+        i18n::tr!("ui-help-window-prefix"),
         vec![
-            row("Ctrl+W, W", i18n::tr!("ui-help-nav-windows")),
-            row("Ctrl+W, B", i18n::tr!("ui-workspace-background")),
-            row(
-                "Ctrl+W, h/j/k/l / ←→↑↓",
-                i18n::tr!("ui-help-workspace-focus"),
-            ),
-            row("Ctrl+W, n", i18n::tr!("notification-panel-title")),
-            row("Ctrl+W, v", i18n::tr!("ui-workspace-left-right")),
-            row("Ctrl+W, s", i18n::tr!("ui-workspace-top-bottom")),
-            row("Ctrl+W", i18n::tr!("ui-help-workspace-native")),
-            row("Ctrl+W, o", i18n::tr!("ui-help-workspace-maximize")),
-            row("Ctrl+Q / Ctrl+W, Q", i18n::tr!("ui-help-workspace-close")),
-            row("Ctrl+W, Shift+X", i18n::tr!("ui-help-workspace-kill")),
-            row("Ctrl+W, Ctrl+W", i18n::tr!("ui-help-workspace-send")),
+            row("w", i18n::tr!("ui-help-nav-windows")),
+            row("n", i18n::tr!("ui-help-window-notifications")),
+            row("b", i18n::tr!("ui-help-window-minimize")),
+            row("v", i18n::tr!("ui-help-window-side")),
+            row("s", i18n::tr!("ui-help-window-stack")),
+            row("← ↓ ↑ →  /  h j k l", i18n::tr!("ui-help-workspace-focus")),
+            row("o", i18n::tr!("ui-help-workspace-maximize")),
+            row("q", i18n::tr!("ui-help-workspace-close")),
+            row("Shift+X", i18n::tr!("ui-help-workspace-kill")),
+            row("Ctrl+W", i18n::tr!("ui-help-workspace-send")),
         ],
     )
 }
 
-fn management_selection_help(mut rows: Vec<PageHelpRow>) -> Vec<PageHelpSection> {
-    rows.insert(0, row("Shift+Click", i18n::tr!("ui-help-selection-range")));
-    rows.insert(0, row("Shift+Enter", i18n::tr!("ui-help-selection-toggle")));
-    rows.insert(
-        0,
-        row(
-            if cfg!(target_os = "macos") {
-                "Cmd+Click"
-            } else {
-                "Ctrl+Click"
-            },
-            i18n::tr!("ui-help-selection-toggle"),
-        ),
-    );
-    vec![
-        actions(rows),
-        advanced(vec![
-            row(
-                "↑↓ / Home / End / PgUp / PgDn",
-                i18n::tr!("ui-help-selection-move"),
-            ),
-            row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
-            row("Enter / Space", i18n::tr!("ui-help-nav-activate")),
-            row("F4", i18n::tr!("ui-help-management-details")),
-            row("F5", i18n::tr!("ui-help-explorer-refresh")),
-            row("/", i18n::tr!("ui-help-explorer-search")),
-            row("", i18n::tr!("ui-help-selection-lifecycle")),
-        ]),
-    ]
+fn reading_help() -> PageHelpSection {
+    section(
+        i18n::tr!("ui-help-navigation"),
+        vec![
+            row("↑ / ↓", i18n::tr!("ui-help-dialog-scroll")),
+            row("PgUp / PgDn", i18n::tr!("ui-help-dialog-page")),
+            row("Esc / Enter", i18n::tr!("ui-help-dialog-close")),
+        ],
+    )
 }
 
 pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
-    let (title, pages) = match screen {
+    let (title, mut sections) = match screen {
         PageHelpScreen::Home => (
             i18n::tr!("ui-help-home-title"),
             vec![
-                actions(vec![
-                    row("Enter / Space", i18n::tr!("ui-help-home-entries")),
-                    row("F2", i18n::tr!("ui-help-home-edit")),
-                ]),
-                advanced(vec![
-                    row("←→↑↓", i18n::tr!("ui-help-home-move")),
-                    row("Shift+←→", i18n::tr!("ui-help-home-reorder")),
-                    row("Esc", i18n::tr!("ui-help-home-edit-cancel")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-home-shortcuts"),
+                    vec![
+                        row("← → ↑ ↓", i18n::tr!("ui-help-home-move")),
+                        row("Home / End", i18n::tr!("ui-help-home-ends")),
+                        row("Enter / Space", i18n::tr!("ui-help-home-entries")),
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-home-focus")),
+                        row("F2", i18n::tr!("ui-help-home-edit")),
+                        row("Esc / q", i18n::tr!("ui-help-home-power")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-home-editing"),
+                    vec![
+                        row("Shift+← / Shift+→", i18n::tr!("ui-help-home-reorder")),
+                        row("F2", i18n::tr!("ui-help-home-finish")),
+                        row("Esc", i18n::tr!("ui-help-home-edit-cancel")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-window-prefix"),
+                    vec![
+                        row("w", i18n::tr!("ui-help-nav-windows")),
+                        row("n", i18n::tr!("ui-help-window-notifications")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Explorer => (
             i18n::tr!("ui-help-explorer-title"),
             vec![
-                actions(vec![
-                    row("Enter", i18n::tr!("ui-help-explorer-open")),
-                    row("N / T", i18n::tr!("ui-help-explorer-new")),
-                    row("F2", i18n::tr!("ui-help-explorer-rename")),
-                    row("Del", i18n::tr!("ui-help-explorer-delete")),
-                    row("C / X / V", i18n::tr!("ui-help-explorer-clipboard")),
-                    row(
-                        crate::ExplorerToolbarAction::Undo.shortcut_label(),
-                        i18n::tr!("ui-explorer-undo-move"),
-                    ),
-                    row("Shift+F10", i18n::tr!("ui-help-explorer-menu")),
-                    row("F6", i18n::tr!("ui-help-explorer-sort")),
-                    row("O", i18n::tr!("ui-help-explorer-options")),
-                ]),
-                advanced(vec![
-                    row("Tab / Shift+Tab", i18n::tr!("ui-help-explorer-focus")),
-                    row("↑↓", i18n::tr!("ui-help-explorer-rows")),
-                    row("← / →", i18n::tr!("ui-help-explorer-history")),
-                    row("Backspace", i18n::tr!("ui-explorer-up")),
-                    row("Esc", i18n::tr!("ui-help-explorer-escape")),
-                    row("Ctrl/Cmd+L", i18n::tr!("ui-explorer-edit-button")),
-                    row("Ctrl/Cmd+A", i18n::tr!("ui-help-explorer-select-all")),
-                    row("Ctrl/Cmd+I", i18n::tr!("ui-explorer-invert-selection")),
-                    row("Ctrl/Cmd+Shift+A", i18n::tr!("ui-explorer-clear-selection")),
-                    row("Shift+Enter", i18n::tr!("ui-help-selection-toggle")),
-                    row("F5", i18n::tr!("ui-help-explorer-refresh")),
-                    row("/ · Ctrl/Cmd+F", i18n::tr!("ui-help-explorer-search")),
-                    row("F10", i18n::tr!("ui-help-explorer-save")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-explorer-files"),
+                    vec![
+                        row("↑ / ↓", i18n::tr!("ui-help-explorer-rows")),
+                        row("Enter", i18n::tr!("ui-help-explorer-open")),
+                        row("← / →", i18n::tr!("ui-help-explorer-history")),
+                        row("Backspace / Alt+↑", i18n::tr!("ui-help-explorer-parent")),
+                        row("Ctrl/Cmd+L", i18n::tr!("ui-help-explorer-address")),
+                        row("S / Ctrl/Cmd+F", i18n::tr!("ui-help-explorer-search")),
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-explorer-focus")),
+                        row("Esc", i18n::tr!("ui-help-explorer-escape")),
+                        row("F5", i18n::tr!("ui-help-explorer-refresh")),
+                        row("F6", i18n::tr!("ui-help-explorer-sort")),
+                        row("O", i18n::tr!("ui-help-explorer-options")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-explorer-change"),
+                    vec![
+                        row("N / F", i18n::tr!("ui-help-explorer-new")),
+                        row("T", i18n::tr!("ui-help-explorer-new-file")),
+                        row("F2 / R", i18n::tr!("ui-help-explorer-rename")),
+                        row("Del / D", i18n::tr!("ui-help-explorer-delete")),
+                        row("C / Ctrl/Cmd+C", i18n::tr!("ui-help-explorer-copy")),
+                        row("X / Ctrl/Cmd+X", i18n::tr!("ui-help-explorer-cut")),
+                        row("V / Ctrl/Cmd+V", i18n::tr!("ui-help-explorer-paste")),
+                        row(
+                            crate::ExplorerToolbarAction::Undo.shortcut_label(),
+                            i18n::tr!("ui-help-explorer-undo"),
+                        ),
+                        row("Shift+F10", i18n::tr!("ui-help-explorer-menu")),
+                        row("R", i18n::tr!("ui-help-explorer-trash-restore")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-explorer-selection"),
+                    vec![
+                        row("Space / Shift+Enter", i18n::tr!("ui-help-selection-toggle")),
+                        row("Enter", i18n::tr!("ui-help-explorer-select-mode")),
+                        row("Shift+↑ / Shift+↓", i18n::tr!("ui-help-explorer-extend")),
+                        row("Ctrl/Cmd+A", i18n::tr!("ui-help-explorer-select-all")),
+                        row("Ctrl/Cmd+I", i18n::tr!("ui-help-explorer-invert")),
+                        row("Ctrl/Cmd+Shift+A", i18n::tr!("ui-help-explorer-clear")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-explorer-picker"),
+                    vec![
+                        row("F10", i18n::tr!("ui-help-explorer-save")),
+                        row("Esc", i18n::tr!("ui-help-explorer-picker-back")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Launcher => (
             i18n::tr!("ui-help-launcher-title"),
             vec![
-                actions(vec![
-                    row("Ctrl/Cmd+F / Tab", i18n::tr!("ui-launcher-search-help")),
-                    row("Enter", i18n::tr!("ui-help-launcher-open")),
-                    row("V", i18n::tr!("ui-help-launcher-view")),
-                    row("F4", i18n::tr!("ui-help-launcher-run-settings")),
-                    row("F2", i18n::tr!("ui-launcher-organize")),
-                    row("Ins", i18n::tr!("ui-launcher-add")),
-                    row("Del", i18n::tr!("ui-help-launcher-remove")),
-                    row("Shift+←/→", i18n::tr!("ui-launcher-reorder-help")),
-                    row("PgUp/PgDn", i18n::tr!("ui-launcher-page-help")),
-                ]),
-                advanced(vec![
-                    row("R/F5", i18n::tr!("ui-help-launcher-refresh")),
-                    row("←→↑↓", i18n::tr!("ui-help-launcher-move")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-launcher-search"),
+                    vec![
+                        row("Ctrl/Cmd+F", i18n::tr!("ui-help-launcher-focus")),
+                        row(
+                            "Tab / Shift+Tab",
+                            i18n::tr!("ui-help-launcher-search-results"),
+                        ),
+                        row("↓", i18n::tr!("ui-help-launcher-down")),
+                        row("Enter", i18n::tr!("ui-help-launcher-open")),
+                        row("Esc", i18n::tr!("ui-help-launcher-back")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-launcher-results"),
+                    vec![
+                        row("← → ↑ ↓", i18n::tr!("ui-help-launcher-move")),
+                        row("PgUp / PgDn", i18n::tr!("ui-help-launcher-page")),
+                        row("V", i18n::tr!("ui-help-launcher-view")),
+                        row("F4", i18n::tr!("ui-help-launcher-settings")),
+                        row("Ins", i18n::tr!("ui-help-launcher-add")),
+                        row("Del", i18n::tr!("ui-help-launcher-remove")),
+                        row("R / F5", i18n::tr!("ui-help-launcher-refresh")),
+                        row("F2", i18n::tr!("ui-help-launcher-organize")),
+                        row("Shift+← / Shift+→", i18n::tr!("ui-help-launcher-reorder")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Logs => (
             i18n::tr!("ui-help-logs-title"),
             vec![
-                actions(vec![
-                    row("Enter", i18n::tr!("ui-help-logs-open")),
-                    row("P", i18n::tr!("ui-help-logs-follow")),
-                    row("F", i18n::tr!("ui-help-logs-filter")),
-                    row("L", i18n::tr!("ui-help-logs-level")),
-                    row("G", i18n::tr!("ui-help-logs-folder")),
-                    row("F10", i18n::tr!("ui-help-logs-more")),
-                ]),
-                advanced(vec![
-                    row("R/F5", i18n::tr!("ui-help-logs-refresh")),
-                    row("←/→", i18n::tr!("ui-help-logs-source")),
-                    row("Esc", i18n::tr!("ui-help-logs-back")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-logs-list"),
+                    vec![
+                        row("↑ / ↓", i18n::tr!("ui-help-logs-select")),
+                        row("Enter / O", i18n::tr!("ui-help-logs-open")),
+                        row("P", i18n::tr!("ui-help-logs-follow")),
+                        row("← / →", i18n::tr!("ui-help-logs-source")),
+                        row("R / F5", i18n::tr!("ui-help-logs-refresh")),
+                        row("G", i18n::tr!("ui-help-logs-folder")),
+                        row("F10", i18n::tr!("ui-help-logs-more")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-logs-filters"),
+                    vec![
+                        row("F", i18n::tr!("ui-help-logs-filter")),
+                        row("L", i18n::tr!("ui-help-logs-level")),
+                        row("M", i18n::tr!("ui-help-logs-module")),
+                        row("T", i18n::tr!("ui-help-logs-time")),
+                        row("C", i18n::tr!("ui-help-logs-clear")),
+                        row("F3", i18n::tr!("ui-help-logs-expert")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Settings => (
             i18n::tr!("ui-help-settings-title"),
             vec![
-                actions(vec![row("Enter / ␣", i18n::tr!("ui-help-settings-open"))]),
-                advanced(vec![
-                    row("←→↑↓", i18n::tr!("ui-help-settings-adjust")),
-                    row("Tab / Shift+Tab", i18n::tr!("ui-help-explorer-focus")),
-                    row("←→ / 0–9 / Enter", i18n::tr!("ui-help-settings-number")),
-                    row("F5", i18n::tr!("ui-help-settings-update-refresh")),
-                    row(
-                        "↑↓ / PgUp PgDn / Enter",
-                        i18n::tr!("ui-help-settings-update-tree"),
-                    ),
-                ]),
+                section(
+                    i18n::tr!("ui-help-settings-browse"),
+                    vec![
+                        row("↑ / ↓", i18n::tr!("ui-help-settings-adjust")),
+                        row("→ / Enter", i18n::tr!("ui-help-settings-enter")),
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-explorer-focus")),
+                        row("Enter", i18n::tr!("ui-help-settings-open")),
+                        row("← / →", i18n::tr!("ui-help-settings-apps")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-settings-number-title"),
+                    vec![
+                        row("0–9", i18n::tr!("ui-help-settings-number")),
+                        row("← / →", i18n::tr!("ui-help-clock-cursor")),
+                        row("+ / = / -", i18n::tr!("ui-help-settings-step")),
+                        row("Enter", i18n::tr!("ui-help-settings-number-save")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-settings-update"),
+                    vec![
+                        row("F5", i18n::tr!("ui-help-settings-update-refresh")),
+                        row("↑ / ↓", i18n::tr!("ui-help-settings-update-tree")),
+                        row("Enter", i18n::tr!("ui-help-settings-update-confirm")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Packages => (
             i18n::tr!("ui-help-packages-title"),
             vec![
-                actions(vec![
-                    row("Shift+Enter", i18n::tr!("ui-help-selection-toggle")),
-                    row(
-                        if cfg!(target_os = "macos") {
-                            "Cmd+Click"
-                        } else {
-                            "Ctrl+Click"
-                        },
-                        i18n::tr!("ui-help-selection-toggle"),
-                    ),
-                    row("Shift+Click", i18n::tr!("ui-help-selection-range")),
-                    row("I / X / U", i18n::tr!("ui-help-packages-apply")),
-                    row("Enter / F4", i18n::tr!("ui-help-management-details")),
-                ]),
-                advanced(vec![
-                    row("↑↓", i18n::tr!("ui-help-selection-move")),
-                    row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
-                    row("F7 / F8 / F6", i18n::tr!("ui-help-packages-pages")),
-                    row("F5", i18n::tr!("ui-help-explorer-refresh")),
-                    row("/", i18n::tr!("ui-help-explorer-search")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-actions"),
+                    vec![
+                        row("F7 / F8 / F6", i18n::tr!("ui-help-packages-pages")),
+                        row("I / X / U", i18n::tr!("ui-help-packages-apply")),
+                        row("Enter / F4", i18n::tr!("ui-help-packages-details")),
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
+                        row("/", i18n::tr!("ui-help-management-search")),
+                        row("F5", i18n::tr!("ui-help-explorer-refresh")),
+                    ],
+                ),
+                list_selection(),
             ],
         ),
         PageHelpScreen::Services => (
             i18n::tr!("management-services"),
-            management_selection_help(vec![
-                row("A / X / T", i18n::tr!("ui-help-services-batch-state")),
-                row("E / D", i18n::tr!("ui-help-services-batch-startup")),
-                row("", i18n::tr!("ui-help-services-batch-more")),
-            ]),
+            vec![
+                section(
+                    i18n::tr!("ui-help-services-actions"),
+                    vec![
+                        row("A / X / T", i18n::tr!("ui-help-services-batch-state")),
+                        row("E / D", i18n::tr!("ui-help-services-batch-startup")),
+                        row("L", i18n::tr!("ui-help-services-logs")),
+                        row("", i18n::tr!("ui-help-services-batch-more")),
+                    ],
+                ),
+                list_selection(),
+                management_list(),
+            ],
         ),
         PageHelpScreen::Processes => (
             i18n::tr!("management-processes"),
-            management_selection_help(vec![
-                row("P / C", i18n::tr!("ui-help-processes-batch-state")),
-                row("T / K", i18n::tr!("ui-help-processes-batch-stop")),
-                row("N", i18n::tr!("ui-help-processes-batch-priority")),
-            ]),
+            vec![
+                section(
+                    i18n::tr!("ui-help-processes-actions"),
+                    vec![
+                        row("P / C", i18n::tr!("ui-help-processes-batch-state")),
+                        row("T / K", i18n::tr!("ui-help-processes-batch-stop")),
+                        row("N", i18n::tr!("ui-help-processes-batch-priority")),
+                    ],
+                ),
+                list_selection(),
+                management_list(),
+            ],
         ),
         PageHelpScreen::ScheduledTasks => (
             i18n::tr!("management-scheduled-tasks"),
-            management_selection_help(vec![
-                row("", i18n::tr!("ui-help-scheduled-batch-actions")),
-                row("", i18n::tr!("scheduled-task-cron-results-notice")),
-                row("", i18n::tr!("scheduled-task-pause-notice")),
-            ]),
+            vec![
+                section(
+                    i18n::tr!("ui-help-scheduled-actions"),
+                    vec![
+                        row("", i18n::tr!("ui-help-scheduled-batch-actions")),
+                        row("", i18n::tr!("scheduled-task-pause-notice")),
+                        row("", i18n::tr!("scheduled-task-cron-results-notice")),
+                    ],
+                ),
+                list_selection(),
+                management_list(),
+            ],
         ),
         PageHelpScreen::Management => (
             i18n::tr!("ui-help-management-title"),
-            vec![
-                actions(vec![
-                    row("Enter", i18n::tr!("ui-help-management-action")),
-                    row("Tab", i18n::tr!("ui-help-management-focus")),
-                ]),
-                advanced(vec![
-                    row("F4", i18n::tr!("ui-help-management-details")),
-                    row("Alt+Left Alt+Right", i18n::tr!("ui-help-management-pages")),
-                ]),
-            ],
+            vec![management_list()],
         ),
         PageHelpScreen::SystemStatus => (
             i18n::tr!("ui-help-system-status-title"),
             vec![
-                actions(vec![
-                    row("E", i18n::tr!("ui-help-system-status-edit")),
-                    row("R/F5", i18n::tr!("ui-help-system-status-refresh")),
-                    row("H", i18n::tr!("ui-help-system-status-diagnostics")),
-                    row("Ctrl+S", i18n::tr!("ui-help-system-status-save")),
-                    row("A", i18n::tr!("ui-help-system-status-add")),
-                    row("F4", i18n::tr!("ui-help-system-status-size")),
-                    row("Del", i18n::tr!("ui-help-system-status-remove")),
-                    row("Esc", i18n::tr!("ui-help-system-status-cancel")),
-                ]),
-                advanced(vec![row(
-                    "Shift+←→↑↓ / Enter",
-                    i18n::tr!("ui-help-system-status-move"),
-                )]),
+                section(
+                    i18n::tr!("ui-help-system-status-dashboard"),
+                    vec![
+                        row("← → ↑ ↓", i18n::tr!("ui-help-system-status-select")),
+                        row("Enter / Space", i18n::tr!("ui-help-system-status-open")),
+                        row("E", i18n::tr!("ui-help-system-status-edit")),
+                        row("R / F5", i18n::tr!("ui-help-system-status-refresh")),
+                        row("H", i18n::tr!("ui-help-system-status-diagnostics")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-system-status-editing"),
+                    vec![
+                        row(
+                            &i18n::tr!("ui-help-key-shift-arrows"),
+                            i18n::tr!("ui-help-system-status-move"),
+                        ),
+                        row("A", i18n::tr!("ui-help-system-status-add")),
+                        row("S", i18n::tr!("ui-help-system-status-cycle")),
+                        row("F4", i18n::tr!("ui-help-system-status-size")),
+                        row("Del / Backspace", i18n::tr!("ui-help-system-status-remove")),
+                        row("Ctrl+S", i18n::tr!("ui-help-system-status-save")),
+                        row("Esc", i18n::tr!("ui-help-system-status-cancel")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-system-status-detail"),
+                    vec![
+                        row("↑ / ↓", i18n::tr!("ui-help-status-rows")),
+                        row("C / M", i18n::tr!("ui-help-status-processes")),
+                        row("Esc", i18n::tr!("ui-help-status-return")),
+                        row("F / A", i18n::tr!("ui-help-status-diagnostic-repair")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Diagnostics => (
             i18n::tr!("ui-help-diagnostics-title"),
             vec![
-                actions(vec![
-                    row("R", i18n::tr!("ui-help-diagnostics-rescan")),
-                    row("F", i18n::tr!("ui-help-diagnostics-repair")),
-                    row("A", i18n::tr!("ui-help-diagnostics-repair-all")),
-                ]),
-                advanced(vec![
-                    row("C", i18n::tr!("ui-help-diagnostics-copy")),
-                    row("O", i18n::tr!("ui-help-diagnostics-open")),
-                    row("X", i18n::tr!("ui-help-diagnostics-restart")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-actions"),
+                    vec![
+                        row("↑ / ↓", i18n::tr!("ui-help-status-rows")),
+                        row("R / F5", i18n::tr!("ui-help-diagnostics-rescan")),
+                        row("C", i18n::tr!("ui-help-diagnostics-copy")),
+                        row("X", i18n::tr!("ui-help-diagnostics-restart")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-diagnostics-health"),
+                    vec![
+                        row("F", i18n::tr!("ui-help-diagnostics-repair")),
+                        row("A", i18n::tr!("ui-help-diagnostics-repair-all")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-diagnostics-reports"),
+                    vec![
+                        row("Enter / O", i18n::tr!("ui-help-diagnostics-open")),
+                        row("E", i18n::tr!("ui-help-diagnostics-folder")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-diagnostics-after"),
+                    vec![
+                        row("Enter / R", i18n::tr!("ui-help-diagnostics-do-restart")),
+                        row("E", i18n::tr!("ui-help-diagnostics-exit")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Clock => (
             i18n::tr!("ui-help-clock-title"),
             vec![
-                actions(vec![
-                    row("N", i18n::tr!("ui-help-clock-new")),
-                    row("M", i18n::tr!("ui-help-clock-manage")),
-                ]),
-                advanced(vec![
-                    row("F3 F4", i18n::tr!("ui-help-clock-create")),
-                    row("←→ / Tab / ↑↓ / 0–9", i18n::tr!("ui-help-clock-input")),
-                    row("Enter Esc", i18n::tr!("ui-help-clock-confirm")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-actions"),
+                    vec![
+                        row("N", i18n::tr!("ui-help-clock-new")),
+                        row("↑ / ↓", i18n::tr!("ui-help-clock-select")),
+                        row("M", i18n::tr!("ui-help-clock-manage")),
+                        row("", i18n::tr!("ui-help-clock-guest")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-clock-form"),
+                    vec![
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-clock-fields")),
+                        row("0–9", i18n::tr!("ui-help-clock-input")),
+                        row("← / →", i18n::tr!("ui-help-clock-cursor")),
+                        row("+ / -", i18n::tr!("ui-help-clock-step")),
+                        row("F3", i18n::tr!("ui-help-clock-alarm")),
+                        row("F4", i18n::tr!("ui-help-clock-countdown")),
+                        row("Enter", i18n::tr!("ui-help-clock-confirm")),
+                        row("Esc", i18n::tr!("ui-help-clock-cancel")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Setup => (
             i18n::tr!("ui-help-setup-title"),
             vec![
-                actions(vec![
-                    row("F10", i18n::tr!("ui-help-auth-submit")),
-                    row("Alt+←", i18n::tr!("ui-help-auth-back")),
-                    row("F9", i18n::tr!("ui-help-auth-defaults")),
-                ]),
-                advanced(vec![row("Tab / ←→↑↓", i18n::tr!("ui-help-auth-focus"))]),
+                section(
+                    i18n::tr!("ui-help-setup-steps"),
+                    vec![
+                        row("F10 / Ctrl+Enter", i18n::tr!("ui-help-auth-submit")),
+                        row("Enter", i18n::tr!("ui-help-setup-enter")),
+                        row("Alt+← / Esc", i18n::tr!("ui-help-auth-back")),
+                        row("F9", i18n::tr!("ui-help-auth-defaults")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-setup-options"),
+                    vec![
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-auth-focus")),
+                        row("← / →", i18n::tr!("ui-help-auth-choice")),
+                        row("↑ / ↓", i18n::tr!("ui-help-auth-list")),
+                        row("PgUp / PgDn", i18n::tr!("ui-help-auth-page")),
+                        row("Home / End", i18n::tr!("ui-help-auth-ends")),
+                        row("Space", i18n::tr!("ui-help-auth-activate")),
+                    ],
+                ),
             ],
         ),
         PageHelpScreen::Script => (
             i18n::tr!("app-catalog-script-editor-name"),
             vec![
-                actions(vec![
-                    row("Ctrl+F5", i18n::tr!("script-help-run")),
-                    row("F5", i18n::tr!("script-help-debug")),
-                    row("F7 / F11 / Shift+F11", i18n::tr!("script-help-step")),
-                    row("Shift+F5", i18n::tr!("script-help-stop")),
-                    row("F9", i18n::tr!("script-help-breakpoint")),
-                    row("B / ? / ! / . / >", i18n::tr!("script-help-markers")),
-                ]),
-                advanced(vec![
-                    row("F6 / Shift+F6", i18n::tr!("script-help-panes")),
-                    row("Tab / Shift+Tab", i18n::tr!("script-help-controls")),
-                    row("Enter / Ctrl+Enter", i18n::tr!("script-help-expression")),
-                    row("Ctrl+C / Ctrl+V", i18n::tr!("ui-help-terminal-clipboard")),
-                    row("Ctrl+\\", i18n::tr!("ui-help-terminal-interrupt")),
-                    row("Shift+F10", i18n::tr!("ui-help-terminal-menu")),
-                    row("F8", i18n::tr!("script-help-vim")),
-                    row("F10", i18n::tr!("script-help-menu")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-script-debug"),
+                    vec![
+                        row("Ctrl+F5", i18n::tr!("script-help-run")),
+                        row("F5", i18n::tr!("script-help-debug")),
+                        row("Shift+F5", i18n::tr!("script-help-stop")),
+                        row("F9", i18n::tr!("script-help-breakpoint")),
+                        row("F7", i18n::tr!("script-help-step")),
+                        row("F11 / Shift+F11", i18n::tr!("ui-help-script-functions")),
+                        row("F8", i18n::tr!("script-help-vim")),
+                        row("F10", i18n::tr!("script-help-menu")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-script-panes"),
+                    vec![
+                        row("F6 / Shift+F6", i18n::tr!("script-help-panes")),
+                        row("Tab / Shift+Tab", i18n::tr!("script-help-controls")),
+                        row("Enter", i18n::tr!("script-help-expression")),
+                        row("Ctrl+Enter", i18n::tr!("ui-help-script-evaluate")),
+                    ],
+                ),
+                terminal_output(),
+                section(
+                    i18n::tr!("ui-help-script-margin"),
+                    vec![row("", i18n::tr!("script-help-markers"))],
+                ),
+                editor_window(),
             ],
         ),
         PageHelpScreen::Editor => (
             i18n::tr!("ui-help-editor-title"),
             vec![
-                actions(vec![
-                    row("Ctrl+O", i18n::tr!("ui-help-editor-open-preview")),
-                    row("Ctrl+S", i18n::tr!("ui-help-editor-save")),
-                    row("Ctrl+F", i18n::tr!("ui-help-editor-find")),
-                    row("R", i18n::tr!("ui-help-editor-reload")),
-                    row("PgUp/PgDn", i18n::tr!("ui-help-editor-scroll-picture")),
-                    row("+ / -", i18n::tr!("ui-help-editor-zoom-picture")),
-                    row("← ↑ ↓ →", i18n::tr!("ui-help-editor-pan-preview")),
-                ]),
-                advanced(vec![
-                    row("Shift+F10", i18n::tr!("ui-editor-edit")),
-                    row("F8", i18n::tr!("ui-help-editor-vim")),
-                    row("F6", i18n::tr!("ui-help-editor-focus")),
-                    row("Tab / ←→ / Enter", i18n::tr!("ui-help-editor-settings")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-editor-text"),
+                    vec![
+                        row("Ctrl/Cmd+O", i18n::tr!("ui-help-editor-open-preview")),
+                        row("Ctrl/Cmd+S", i18n::tr!("ui-help-editor-save")),
+                        row("Ctrl/Cmd+F", i18n::tr!("ui-help-editor-find")),
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-editor-indent")),
+                        row("Shift+F10", i18n::tr!("ui-help-editor-menu")),
+                        row("F6", i18n::tr!("ui-help-editor-focus")),
+                        row("F8", i18n::tr!("ui-help-editor-vim")),
+                        row("F1", i18n::tr!("ui-help-vim-help")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-editor-preview"),
+                    vec![
+                        row("R", i18n::tr!("ui-help-editor-reload")),
+                        row("PgUp / PgDn", i18n::tr!("ui-help-editor-scroll-picture")),
+                        row("Home / End", i18n::tr!("ui-help-editor-preview-ends")),
+                        row("+ / = / -", i18n::tr!("ui-help-editor-zoom-picture")),
+                        row("← → ↑ ↓", i18n::tr!("ui-help-editor-pan-preview")),
+                    ],
+                ),
+                section(
+                    i18n::tr!("ui-help-editor-settings"),
+                    vec![
+                        row("Tab / Shift+Tab", i18n::tr!("ui-help-explorer-focus")),
+                        row("Ctrl+S", i18n::tr!("ui-help-settings-number-save-all")),
+                        row("Esc", i18n::tr!("ui-help-editor-settings-cancel")),
+                    ],
+                ),
+                editor_window(),
             ],
         ),
         PageHelpScreen::Pdf => (
             i18n::tr!("ui-help-pdf-title"),
-            vec![actions(vec![
-                row("PgUp", i18n::tr!("ui-editor-pdf-previous")),
-                row("PgDn", i18n::tr!("ui-help-pdf-next")),
-                row("Ctrl+G", i18n::tr!("ui-editor-pdf-jump")),
-                row("R", i18n::tr!("ui-help-pdf-rotate")),
-                row("+", i18n::tr!("ui-editor-preview-zoom-in")),
-                row("-", i18n::tr!("ui-editor-preview-zoom-out")),
-                row("← ↑ ↓ →", i18n::tr!("ui-help-editor-pan-preview")),
-                row("Ctrl+O", i18n::tr!("ui-editor-pdf-open")),
-            ])],
+            vec![section(
+                i18n::tr!("ui-help-actions"),
+                vec![
+                    row("PgUp / PgDn", i18n::tr!("ui-help-pdf-pages")),
+                    row("Ctrl/Cmd+G", i18n::tr!("ui-help-pdf-jump")),
+                    row("R", i18n::tr!("ui-help-pdf-rotate")),
+                    row("+ / = / -", i18n::tr!("ui-help-pdf-zoom")),
+                    row("← → ↑ ↓", i18n::tr!("ui-help-editor-pan-preview")),
+                    row("Tab / Shift+Tab", i18n::tr!("ui-help-pdf-focus")),
+                    row("Ctrl/Cmd+O", i18n::tr!("ui-help-pdf-open")),
+                    row("Ctrl+Q", i18n::tr!("ui-help-window-close")),
+                ],
+            )],
         ),
         PageHelpScreen::CommandLine => (
             i18n::tr!("ui-help-command-line-title"),
             vec![
-                actions(vec![row(
-                    &i18n::tr!("ui-help-back-button"),
-                    i18n::tr!("ui-help-command-line-close"),
-                )]),
-                advanced(vec![
-                    row("Ctrl+C / Ctrl+V", i18n::tr!("ui-help-terminal-clipboard")),
-                    row("Ctrl+\\", i18n::tr!("ui-help-terminal-interrupt")),
-                    row("Shift+F10", i18n::tr!("ui-help-terminal-menu")),
-                ]),
+                section(
+                    i18n::tr!("ui-help-actions"),
+                    vec![
+                        row("Ctrl+Q", i18n::tr!("ui-help-command-line-close")),
+                        row("", i18n::tr!("ui-help-terminal-native")),
+                    ],
+                ),
+                terminal_output(),
             ],
         ),
     };
-    let mut sections = pages;
-    sections.push(navigation());
-    if screen != PageHelpScreen::Setup {
+    if !matches!(
+        screen,
+        PageHelpScreen::Home
+            | PageHelpScreen::Setup
+            | PageHelpScreen::Launcher
+            | PageHelpScreen::Editor
+            | PageHelpScreen::Pdf
+            | PageHelpScreen::Script
+            | PageHelpScreen::CommandLine
+    ) {
         sections.push(workspace_navigation());
+    }
+    if screen != PageHelpScreen::CommandLine {
+        sections.push(reading_help());
     }
     PageHelpViewModel {
         title,

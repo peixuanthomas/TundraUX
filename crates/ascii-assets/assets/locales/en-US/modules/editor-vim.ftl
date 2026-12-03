@@ -19,10 +19,9 @@ vim-install-damaged-download = The Vim download failed its SHA-256 or size check
 vim-install-unsafe-archive = The Vim package contains an unsafe file path or symbolic link.
 vim-install-mismatched-bundle = The Vim package does not match this application's pinned version.
 ui-editor-vim-help-text =
-    Vim mode runs the bundled Vim editor. Use :help or F1 for Vim's complete help.
-    Normal, Insert, Replace, Visual and command-line modes, motions, operators, text objects, registers, macros and undo follow Vim.
-    :write saves; :wq saves and quits; :quit quits; :quit! discards changes. Ctrl+W operates Vim windows.
-    F8 returns to the regular editor. F8 again resumes Vim with its registers and undo history. The preference is saved for next time.
+    Press F1 or type :help in Vim to open its help.
+    Use :write to save, :wq to save and quit, :quit to quit, or :quit! to discard changes and quit.
+    Ctrl+W controls Vim windows. Press F8 to return to the regular editor and F8 again to resume Vim.
 shell-vim-runtime-error = Vim could not continue: { $reason }. Your document remains in the editor.
 shell-vim-startup-failed = Vim did not connect to the editor. A full Vim build with channel, eval, autocmd and timer support is required.
 shell-vim-exited-unexpectedly = Vim stopped unexpectedly (exit { $code }). Unsaved text has been kept.

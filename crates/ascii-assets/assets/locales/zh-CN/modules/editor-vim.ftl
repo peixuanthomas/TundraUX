@@ -19,10 +19,9 @@ vim-install-damaged-download = Vim 下载内容的 SHA-256 或大小校验失败
 vim-install-unsafe-archive = Vim 安装包包含不安全的文件路径或符号链接。
 vim-install-mismatched-bundle = Vim 安装包与程序要求的固定版本不符。
 ui-editor-vim-help-text =
-    Vim 模式运行随程序提供的 Vim。使用 :help 或 F1 查看完整帮助。
-    普通、输入、替换、Visual 和命令行模式，以及移动、操作符、文本对象、寄存器、宏与撤销，均由 Vim 处理。
-    :write 保存；:wq 保存并退出；:quit 退出；:quit! 丢弃修改。Ctrl+W 操作 Vim 窗口。
-    F8 返回普通编辑器，再按 F8 恢复 Vim，保留寄存器和撤销历史。开关设置会保存供下次使用。
+    在 Vim 中按 F1 或输入 :help 查看帮助。
+    :write 保存，:wq 保存并退出，:quit 退出，:quit! 放弃更改并退出。
+    用 Ctrl+W 操作 Vim 的分窗口。按 F8 回到普通编辑器，再按一次回到 Vim。
 shell-vim-runtime-error = Vim 无法继续：{ $reason }。文档仍保留在编辑器中。
 shell-vim-startup-failed = Vim 未连接到编辑器。需要包含 channel、eval、autocmd 和 timer 支持的完整 Vim。
 shell-vim-exited-unexpectedly = Vim 意外停止（退出码 { $code }）。未保存的内容已保留。
