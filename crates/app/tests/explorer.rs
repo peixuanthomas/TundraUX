@@ -754,8 +754,11 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
         &fixture.platform,
         &storage,
     );
+    assert_eq!(state.effective_selected_count(), 1);
+    assert_eq!(state.single_selected_entry().unwrap().name, "a.txt");
     state.select_index(2, ExplorerSelectionMode::FocusOnly);
     assert_eq!(state.selected_entry().unwrap().name, "c.txt");
+    assert_eq!(state.effective_selected_count(), 1);
     assert_eq!(state.single_selected_entry().unwrap().name, "a.txt");
     let effect = controller.apply(
         &mut state,
@@ -770,6 +773,8 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
     );
     state.select_index(2, ExplorerSelectionMode::Toggle);
     state.select_index(3, ExplorerSelectionMode::AddRange);
+    assert_eq!(state.effective_selected_count(), 3);
+    assert!(state.single_selected_entry().is_none());
     assert_eq!(
         state.effective_selected_paths(),
         ["a.txt", "c.txt", "d.txt"].map(|name| fixture.documents.join(name))
@@ -790,6 +795,8 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
         &storage,
     );
     assert!(state.effective_selected_paths().is_empty());
+    assert_eq!(state.effective_selected_count(), 0);
+    assert!(state.single_selected_entry().is_none());
     controller.apply(
         &mut state,
         ExplorerCommand::InvertSelection,

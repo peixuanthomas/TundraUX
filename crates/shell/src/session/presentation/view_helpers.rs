@@ -585,17 +585,15 @@ pub(in crate::session) fn explorer_properties_view_model(
     configured_timezone: Option<&str>,
 ) -> ui::ExplorerOverlayViewModel {
     let Some(entry) = state.single_selected_entry() else {
+        let selected_count = state.effective_selected_count();
         return ui::ExplorerOverlayViewModel::Properties(ui::ExplorerPropertiesViewModel {
             title: i18n::tr!("shell-properties"),
             properties: vec![ui::ExplorerPropertyViewModel {
                 label: i18n::tr!("shell-selection"),
-                value: if state.effective_selected_paths().is_empty() {
+                value: if selected_count == 0 {
                     i18n::tr!("shell-no-item-selected")
                 } else {
-                    i18n::tr!(
-                        "permissions-selection",
-                        count = state.effective_selected_paths().len() as i64
-                    )
+                    i18n::tr!("permissions-selection", count = selected_count as i64)
                 },
             }],
             close_label: i18n::tr!("shell-close"),

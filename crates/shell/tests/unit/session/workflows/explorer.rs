@@ -110,6 +110,69 @@ fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
 }
 
 #[test]
+fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
+    use app::explorer::ExplorerSelectionMode;
+
+    let (mut state, _, _guard) = explorer_terminal_test_fixture();
+    let _language = i18n::enter_snapshot(state.language.clone());
+    state.update_explorer_state(|explorer| {
+        explorer.entries[0].open_policy = platform::FileOpenPolicy::launcher_required(
+            platform::ExecutableKind::Script,
+            "Requires launcher",
+        );
+        explorer.select_index(0, ExplorerSelectionMode::Replace);
+        explorer.select_index(1, ExplorerSelectionMode::FocusOnly);
+    });
+    state.open_explorer_popup(ExplorerOverlayMode::ContextMenu { anchor: (1, 1) }, (1, 1));
+    assert!(
+        explorer_test_context_menu(&state)
+            .items
+            .iter()
+            .any(|item| item.id == "add-to-launcher")
+    );
+
+    state.open_explorer_popup(ExplorerOverlayMode::Properties, (1, 1));
+    let Some(ui::ExplorerOverlayViewModel::Properties(properties)) =
+        state.to_explorer_layout_view_model().overlay
+    else {
+        panic!("Explorer properties");
+    };
+    assert_eq!(properties.properties[0].value, "first.txt");
+
+    state.update_explorer_state(|explorer| {
+        explorer.select_index(1, ExplorerSelectionMode::Toggle);
+    });
+    let Some(ui::ExplorerOverlayViewModel::Properties(properties)) =
+        state.to_explorer_layout_view_model().overlay
+    else {
+        panic!("Explorer properties");
+    };
+    assert_eq!(properties.properties.len(), 1);
+    assert_eq!(
+        properties.properties[0].value,
+        i18n::tr!("permissions-selection", count = 2)
+    );
+
+    state.open_explorer_popup(ExplorerOverlayMode::ContextMenu { anchor: (1, 1) }, (1, 1));
+    assert!(
+        explorer_test_context_menu(&state)
+            .items
+            .iter()
+            .any(|item| item.id == "add-to-launcher")
+    );
+    state.update_explorer_state(|explorer| {
+        explorer.select_index(1, ExplorerSelectionMode::Replace);
+        explorer.select_index(0, ExplorerSelectionMode::FocusOnly);
+    });
+    assert!(
+        !explorer_test_context_menu(&state)
+            .items
+            .iter()
+            .any(|item| item.id == "add-to-launcher")
+    );
+}
+
+#[test]
 fn explorer_trash_properties_show_the_restore_location() {
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());

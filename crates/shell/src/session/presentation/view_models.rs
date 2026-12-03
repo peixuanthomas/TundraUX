@@ -1774,14 +1774,7 @@ impl ShellSession {
         model.viewport_offset = state.viewport_offset;
         model.viewport_follows_focus = state.viewport_follows_focus;
         model.show_sidebar = state.show_sidebar;
-        model.selected_count = if state.selection_cleared {
-            0
-        } else if state.selected_paths.is_empty() {
-            usize::from(!state.selection_mode && state.selected_entry().is_some())
-        } else {
-            // Applying a listing or search filter prunes paths outside the current rows.
-            state.selected_paths.len()
-        };
+        model.selected_count = state.effective_selected_count();
         model.selection_mode = state.selection_mode;
         model.listing_warning_count = state.listing_warning_count;
         model.set_history_availability(
@@ -2024,6 +2017,7 @@ impl ShellSession {
                         } else {
                             ((0, 0), true)
                         };
+                    let selected_entry = state.single_selected_entry();
                     explorer_context_menu_view_model(ExplorerContextMenuInput {
                         anchor,
                         centered,
@@ -2032,21 +2026,25 @@ impl ShellSession {
                         clipboard_available: state.clipboard.is_some(),
                         undo_available: state.can_undo && !busy,
                         archive_busy: busy,
-                        selected_archive: model.selected_count == 1
-                            && state.single_selected_entry().is_some_and(|entry| {
-                                entry.attributes.is_file
-                                    && app::explorer::archive::is_recognized_archive(&entry.path)
-                            }),
+                        selected_archive: selected_entry.is_some_and(|entry| {
+                            entry.attributes.is_file
+                                && app::explorer::archive::is_recognized_archive(&entry.path)
+                        }),
                         is_trash,
                         trash_has_items: !state.entries.is_empty(),
                         focused_index: self.pages.explorer.explorer_overlay_selection,
                         show_add_to_launcher: model.selected_count > 0
                             && !is_trash
                             && self.can_manage_launcher()
-                            && state.entries.iter().any(|entry| {
-                                entry.open_policy.requires_launcher()
-                                    && state.is_selected(&entry.path)
-                            }),
+                            && if model.selected_count == 1 {
+                                selected_entry
+                                    .is_some_and(|entry| entry.open_policy.requires_launcher())
+                            } else {
+                                state.entries.iter().any(|entry| {
+                                    entry.open_policy.requires_launcher()
+                                        && state.is_selected(&entry.path)
+                                })
+                            },
                         can_execute_command_line: self.can_execute_command_line(),
                     })
                 }

@@ -64,13 +64,28 @@ impl ExplorerState {
         self.selected_entry().map(|entry| entry.path.clone())
     }
 
+    /// Selection stores only paths in the current filtered listing.
+    pub fn effective_selected_count(&self) -> usize {
+        if self.selection_cleared {
+            0
+        } else if self.selected_paths.is_empty() {
+            usize::from(!self.selection_mode && self.selected_entry().is_some())
+        } else {
+            self.selected_paths.len()
+        }
+    }
+
     /// The single selected item, which may differ from the keyboard focus.
     pub fn single_selected_entry(&self) -> Option<&ExplorerEntry> {
-        let paths = self.effective_selected_paths();
-        if paths.len() != 1 {
+        if self.effective_selected_count() != 1 {
             return None;
         }
-        self.entries.iter().find(|entry| entry.path == paths[0])
+        self.selected_entry()
+            .filter(|entry| self.is_selected(&entry.path))
+            .or_else(|| {
+                let path = self.selected_paths.first()?;
+                self.entries.iter().find(|entry| &entry.path == path)
+            })
     }
 
     pub fn effective_selected_paths(&self) -> Vec<PathBuf> {
