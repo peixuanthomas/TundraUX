@@ -583,9 +583,13 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "tif",
     "tiff",
     "webp",
+    "heic",
 ];
 const STORED_EDITOR_EXTENSIONS_V0: &[&str] =
     DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(108).0;
+const STORED_EDITOR_EXTENSIONS_V1: &[&str] =
+    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(140).0;
+const EDITOR_EXTENSIONS_VERSION: u8 = 2;
 pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS: usize = 256;
 pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN: usize = 64;
 
@@ -606,7 +610,7 @@ pub struct EditorConfig {
     /// contain multiple components such as `d.ts`.
     #[serde(skip_serializing_if = "uses_default_editor_explorer_extensions")]
     pub explorer_open_extensions: Vec<String>,
-    /// Distinguishes explicit suffix choices saved after the v0 default lists were migrated.
+    /// Distinguishes explicit suffix choices from older persisted defaults.
     #[serde(default)]
     pub explorer_open_extensions_version: u8,
     pub cursor_acceleration_enabled: bool,
@@ -624,7 +628,7 @@ impl Default for EditorConfig {
                 .iter()
                 .map(|extension| (*extension).to_string())
                 .collect(),
-            explorer_open_extensions_version: 1,
+            explorer_open_extensions_version: EDITOR_EXTENSIONS_VERSION,
             cursor_acceleration_enabled: true,
             cursor_acceleration_delay_ms: 750,
             cursor_acceleration_ramp_ms: 1_250,
@@ -636,19 +640,22 @@ impl Default for EditorConfig {
 
 impl EditorConfig {
     fn normalize(&mut self) -> bool {
-        let unversioned = self.explorer_open_extensions_version == 0;
-        if unversioned {
-            self.explorer_open_extensions_version = 1;
+        let version = self.explorer_open_extensions_version;
+        let needs_upgrade = version < EDITOR_EXTENSIONS_VERSION;
+        if needs_upgrade {
+            self.explorer_open_extensions_version = EDITOR_EXTENSIONS_VERSION;
             let before_office = STORED_EDITOR_EXTENSIONS_V0
                 .iter()
                 .copied()
                 .filter(|ext| !matches!(*ext, "docx" | "xlsx"));
-            if self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V0
-                || self
-                    .explorer_open_extensions
-                    .iter()
-                    .map(String::as_str)
-                    .eq(before_office)
+            if self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V1
+                || (version == 0
+                    && (self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V0
+                        || self
+                            .explorer_open_extensions
+                            .iter()
+                            .map(String::as_str)
+                            .eq(before_office)))
             {
                 self.explorer_open_extensions = Self::default().explorer_open_extensions;
                 return true;
@@ -667,7 +674,7 @@ impl EditorConfig {
                 extensions
             });
         if normalized == self.explorer_open_extensions {
-            unversioned
+            needs_upgrade
         } else {
             self.explorer_open_extensions = normalized;
             true

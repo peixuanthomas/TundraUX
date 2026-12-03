@@ -54,6 +54,8 @@ Explorer's asynchronous Rename and Undo completions merge refreshed listings int
 
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.
 
+Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.
+
 Explorer uses the file count to locate rows and the scrollbar. It formats names, sizes and dates only for the rows visible at the current window size. The context menu and Properties read the focused file directly when it is the only selection, and Properties uses the selection count for multiple files. Quick locations are checked when the sidebar is loaded or refreshed and again when opened.
 
 ## Worker lifecycle and shared state

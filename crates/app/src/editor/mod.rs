@@ -30,16 +30,18 @@ pub use preview_image::PreviewImage;
 pub use source_changes::SourceLineChange;
 
 pub fn is_preview_image_path(path: &std::path::Path) -> bool {
-    matches!(
-        image::ImageFormat::from_path(path),
-        Ok(image::ImageFormat::Png
-            | image::ImageFormat::Jpeg
-            | image::ImageFormat::Gif
-            | image::ImageFormat::WebP
-            | image::ImageFormat::Bmp
-            | image::ImageFormat::Ico
-            | image::ImageFormat::Tiff)
-    )
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("heic"))
+        || matches!(
+            image::ImageFormat::from_path(path),
+            Ok(image::ImageFormat::Png
+                | image::ImageFormat::Jpeg
+                | image::ImageFormat::Gif
+                | image::ImageFormat::WebP
+                | image::ImageFormat::Bmp
+                | image::ImageFormat::Ico
+                | image::ImageFormat::Tiff)
+        )
 }
 
 pub fn is_read_only_preview_path(path: &std::path::Path) -> bool {

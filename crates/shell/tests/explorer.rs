@@ -930,7 +930,13 @@ fn explorer_opens_document_and_image_previews_with_pre_office_defaults() {
             include_bytes!("fixtures/editor/red-blue.png").as_slice(),
             true,
         ),
+        (
+            "色块.HEIC",
+            include_bytes!("fixtures/editor/red-blue.heic").as_slice(),
+            true,
+        ),
         ("损坏.png", b"invalid image".as_slice(), false),
+        ("损坏.heic", b"\0\0\0\x18ftypheic".as_slice(), false),
     ] {
         for double_click in [true, false] {
             let fixture = FixtureRoot::new("pre-office-explorer");
@@ -979,7 +985,7 @@ fn explorer_opens_document_and_image_previews_with_pre_office_defaults() {
             } else {
                 let error = state.to_shell_chrome_view_model().status.error.unwrap();
                 assert!(
-                    error.contains(if name.ends_with(".png") {
+                    error.contains(if name.ends_with(".png") || name.ends_with(".heic") {
                         "Could not preview this image"
                     } else {
                         "Office conversion failed"

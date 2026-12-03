@@ -11,6 +11,7 @@ use image::{
 
 use super::{DocumentKind, EditorDocument, EditorState};
 
+mod heic;
 mod long_png;
 
 pub(super) const MAX_ENCODED_BYTES: usize = 32 * 1024 * 1024;
@@ -75,28 +76,34 @@ impl PreviewImage {
         limits.max_alloc = Some(128 * 1024 * 1024);
 
         let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
-        let (mut image, orientation) = if reader.format() == Some(ImageFormat::Png) {
-            let mut decoder = PngDecoder::with_limits(reader.into_inner(), limits.clone())?;
-            if decoder.is_apng()? {
-                limit_decoder(&mut decoder, limits)?;
-                let orientation = decoder.orientation()?;
-                let first = decoder
-                    .apng()?
-                    .into_frames()
-                    .next()
-                    .transpose()?
-                    .ok_or_else(|| {
-                        ImageError::Parameter(ParameterError::from_kind(
-                            ParameterErrorKind::NoMoreData,
-                        ))
-                    })?;
-                (DynamicImage::ImageRgba8(first.into_buffer()), orientation)
-            } else {
-                decode_still(decoder, limits)?
+        let (mut image, orientation) = match reader.format() {
+            None if bytes.get(4..8) == Some(b"ftyp") => {
+                (heic::decode(bytes, limits)?, Orientation::NoTransforms)
             }
-        } else {
-            reader.limits(limits.clone());
-            decode_still(reader.into_decoder()?, limits)?
+            Some(ImageFormat::Png) => {
+                let mut decoder = PngDecoder::with_limits(reader.into_inner(), limits.clone())?;
+                if decoder.is_apng()? {
+                    limit_decoder(&mut decoder, limits)?;
+                    let orientation = decoder.orientation()?;
+                    let first = decoder
+                        .apng()?
+                        .into_frames()
+                        .next()
+                        .transpose()?
+                        .ok_or_else(|| {
+                            ImageError::Parameter(ParameterError::from_kind(
+                                ParameterErrorKind::NoMoreData,
+                            ))
+                        })?;
+                    (DynamicImage::ImageRgba8(first.into_buffer()), orientation)
+                } else {
+                    decode_still(decoder, limits)?
+                }
+            }
+            _ => {
+                reader.limits(limits.clone());
+                decode_still(reader.into_decoder()?, limits)?
+            }
         };
 
         let maybe_transparent = image.as_rgba8().map_or_else(
@@ -243,13 +250,18 @@ fn sample_rgba(
 
 fn limit_decoder(decoder: &mut impl ImageDecoder, mut limits: Limits) -> Result<(), ImageError> {
     let (width, height) = decoder.dimensions();
+    check_decode_dimensions(width, height)?;
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)
+}
+
+fn check_decode_dimensions(width: u32, height: u32) -> Result<(), ImageError> {
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_DECODE_PIXELS {
         return Err(ImageError::Limits(LimitError::from_kind(
             LimitErrorKind::DimensionError,
         )));
     }
-    limits.reserve(decoder.total_bytes())?;
-    decoder.set_limits(limits)
+    Ok(())
 }
 
 fn decode_still(

@@ -67,6 +67,8 @@ Office tables use the rich editor's table model. Word cell paragraphs and explic
 
 Explorer's default editor associations use the built-in suffixes and LSH's filename and path patterns, including `Cargo.lock`, `Gemfile`, and `.git/config`. A custom or empty suffix list takes precedence.
 
+Picture previews include HEIC still photos. The bundled Rust decoder reads the primary image and applies its crop, rotation, and mirroring before the editor prepares the preview.
+
 Editor Copy and Cut produce a text clipboard request. The host applies the selection deletion after a successful Cut write, so a failed request leaves the document and selection intact.
 
 Editor calculations, Explorer tasks, and diagnostic results notify an optional host event loop after publishing their results. Domain code uses the platform notifier and does not depend on Shell.

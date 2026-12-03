@@ -1253,7 +1253,7 @@ fn explorer_icon_key(
         "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" => {
             "document"
         }
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" => "image",
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" | "heic" => "image",
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" => "audio",
         "mp4" | "mkv" | "avi" | "mov" | "webm" => "video",
         _ if archive::is_recognized_archive(path) => "archive",

@@ -19,6 +19,7 @@ comrak = { version = "0.54", default-features = false }
 hayro = "0.9"
 memchr = "2"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
+zune-heic = "0.5.1"
 latex-rust = "=2.1.1"
 mermaid-rs-renderer = { version = "=0.3.1", default-features = false }
 percent-encoding = "2"

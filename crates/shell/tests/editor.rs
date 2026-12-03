@@ -1530,6 +1530,11 @@ fn editor_picker_prepares_standalone_and_embedded_pictures_before_scrolling() {
             false,
         ),
         (
+            "照片.HEIC",
+            include_bytes!("fixtures/editor/red-blue.heic").as_slice(),
+            false,
+        ),
+        (
             "插图.docx",
             include_bytes!("fixtures/editor/illustrated.docx").as_slice(),
             true,
@@ -1546,7 +1551,11 @@ fn editor_picker_prepares_standalone_and_embedded_pictures_before_scrolling() {
         state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
         wait_for_editor_background_tasks(&mut state, &platform);
         let model = state.to_editor_view_model();
-        assert!(model.read_only && !model.vim_available);
+        assert!(
+            model.read_only && !model.vim_available,
+            "{name}: {:?}",
+            state.to_shell_chrome_view_model().status.error
+        );
         let blocks = model.render_blocks();
         let picture = blocks
             .iter()
@@ -1556,8 +1565,18 @@ fn editor_picker_prepares_standalone_and_embedded_pictures_before_scrolling() {
             unreachable!()
         };
         assert_eq!([image.width, image.height], [160, 192]);
-        assert_eq!(image.sample(0, 0, 1, 2), [255, 0, 0, 255]);
-        assert_eq!(image.sample(0, 1, 1, 2), [0, 0, 255, 255]);
+        let expected = [[255, 0, 0, 255], [0, 0, 255, 255]];
+        let tolerance = if name.ends_with(".HEIC") { 20 } else { 0 };
+        for (row, expected) in expected.into_iter().enumerate() {
+            let actual = image.sample(0, row as u32, 1, 2);
+            assert!(
+                actual
+                    .into_iter()
+                    .zip(expected)
+                    .all(|(a, b)| a.abs_diff(b) <= tolerance),
+                "{name}: {actual:?} differs from {expected:?}",
+            );
+        }
         if embedded {
             let has_text = |blocks: &[EditorRenderBlock], text: &str| {
                 blocks.iter().any(|block| matches!(block, EditorRenderBlock::Paragraph(spans) if spans.iter().any(|s| s.text.contains(text))))
