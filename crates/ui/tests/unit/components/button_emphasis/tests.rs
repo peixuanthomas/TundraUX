@@ -43,9 +43,15 @@ fn danger_outline_stays_readable_and_stable_through_hover_and_press() {
     use ratatui::style::Color;
 
     let area = Rect::new(0, 0, 6, 1);
-    for capability in [ColorCapability::TrueColor, ColorCapability::Ansi] {
-        let mut theme = TundraTheme::default_dark();
-        theme.color_capability = capability;
+    let classic = TundraTheme {
+        color_capability: ColorCapability::Ansi,
+        ..TundraTheme::default_dark()
+    };
+    let themes = ascii_assets::color_schemes()
+        .iter()
+        .map(TundraTheme::from_color_scheme)
+        .chain([classic]);
+    for theme in themes {
         let mut button = Button::new("delete", r"\_/").with_emphasis(ButtonEmphasis::Danger);
         let mut colors = Vec::new();
         for (hovered, active) in [(false, false), (true, false), (true, true)] {
@@ -61,10 +67,19 @@ fn danger_outline_stays_readable_and_stable_through_hover_and_press() {
             assert_eq!(label.trim(), r"\_/");
             let cell = &buffer[(1, 0)];
             assert_eq!(crate::theme::readable_foreground(cell.fg, cell.bg), cell.fg);
+            if hovered && theme.color_capability == ColorCapability::TrueColor {
+                let tokens = theme.tokens();
+                let fill = tokens.interaction_background(tokens.control_background(), active);
+                assert!(buffer.content().iter().all(|cell| cell.bg == fill));
+                let Color::Rgb(red, green, blue) = cell.fg else {
+                    panic!("danger text must remain red");
+                };
+                assert!(red > green && red > blue);
+            }
             colors.push((cell.fg, cell.bg));
         }
         assert!(colors.windows(2).all(|pair| pair[0] != pair[1]));
-        if capability == ColorCapability::Ansi {
+        if theme.color_capability == ColorCapability::Ansi {
             assert_eq!(colors[0].0, Color::LightRed);
             assert_eq!(colors[1].1, Color::Red);
             assert_eq!(colors[2].1, Color::LightRed);

@@ -691,31 +691,19 @@ impl Button {
                 };
                 tokens.filled_style(fill)
             }
-            ButtonEmphasis::Danger => {
-                let brightness = if state.active {
-                    25
-                } else if state.hovered {
-                    12
-                } else {
-                    0
-                };
-                let red = if brightness > 0 {
-                    crate::theme::lighten(tokens.danger, brightness)
-                } else {
-                    tokens.danger
-                };
-                let neutral = if focused {
-                    self.focus_fill.unwrap_or(base)
-                } else {
-                    base
-                };
-                let neutral = if crate::theme::readable_foreground(red, neutral) == red {
-                    neutral
-                } else {
-                    tokens.filled_style(red).fg.unwrap()
-                };
-                Style::default().bg(neutral).fg(red)
+            ButtonEmphasis::Danger if state.hovered || state.active => {
+                let red = crate::theme::lighten(tokens.danger, if state.active { 25 } else { 12 });
+                // Keep the shared button fill and adjust the red label when contrast is low.
+                let foreground = [0, 250, 500, 750]
+                    .into_iter()
+                    .map(|amount| crate::theme::interpolate_color(red, tokens.text, amount))
+                    .find(|&tint| crate::theme::readable_foreground(tint, background) == tint)
+                    .unwrap_or_else(|| crate::theme::readable_foreground(red, background));
+                Style::default().bg(background).fg(foreground)
             }
+            ButtonEmphasis::Danger => Style::default()
+                .fg(tokens.danger)
+                .bg(crate::theme::readable_foreground(background, tokens.danger)),
             _ if self.pressed_fill && state.active => tokens.filled_style(pressed),
             _ => Style::default().bg(background).fg(if state.active {
                 pressed

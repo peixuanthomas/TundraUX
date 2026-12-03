@@ -785,7 +785,7 @@ impl RenderContext {
     }
 }
 
-fn interpolate_color(from: Color, to: Color, progress: u16) -> Color {
+pub(crate) fn interpolate_color(from: Color, to: Color, progress: u16) -> Color {
     let progress = progress.min(1_000);
     let (Color::Rgb(fr, fg, fb), Color::Rgb(tr, tg, tb)) = (from, to) else {
         return if progress < 500 { from } else { to };
