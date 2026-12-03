@@ -15,6 +15,23 @@ pub(super) enum TerminalClipboardAction {
     Interrupt,
 }
 
+#[derive(Debug)]
+pub(super) enum ChildInput {
+    Key(ui::KeyEvent),
+    Paste(String),
+    Interrupt,
+}
+
+impl ChildInput {
+    pub(super) fn send(&self, process: &PtyProcess) -> io::Result<()> {
+        match self {
+            Self::Key(key) => process.send_key(key),
+            Self::Paste(text) => process.send_paste(text),
+            Self::Interrupt => process.send(&TerminalInput::CtrlC),
+        }
+    }
+}
+
 impl TerminalClipboard {
     pub(super) fn view(&self) -> TerminalClipboardView {
         self.view.clone()
@@ -204,24 +221,24 @@ impl ShellSession {
     pub(super) fn perform_terminal_clipboard_action(
         &mut self,
         action: TerminalClipboardAction,
-        process: Option<&PtyProcess>,
+        send: impl FnOnce(ChildInput) -> io::Result<()>,
     ) {
         use TerminalClipboardAction as Action;
         let clipboard = self.text_clipboard();
-        let result = match (action, process) {
-            (Action::Copy(text), _) => clipboard.write(text).inspect(|()| {
+        let result = match action {
+            Action::Copy(text) => clipboard.write(text).inspect(|()| {
                 self.notify_status(i18n::msg!("shell-copied"));
             }),
-            (Action::Paste, Some(process)) => clipboard.read().and_then(|text| {
+            Action::Paste => clipboard.read().and_then(|text| {
                 if text.is_empty() {
                     self.notify_status(i18n::msg!("shell-clipboard-is-empty"));
                     Ok(())
                 } else {
-                    process.send_paste(&text)
+                    send(ChildInput::Paste(text))
                 }
             }),
-            (Action::Interrupt, Some(process)) => {
-                if let Err(error) = process.send(&TerminalInput::CtrlC) {
+            Action::Interrupt => {
+                if let Err(error) = send(ChildInput::Interrupt) {
                     self.notify_status(i18n::msg!(
                         "shell-terminal-input-failed",
                         reason = error.to_string()
@@ -229,7 +246,7 @@ impl ShellSession {
                 }
                 return;
             }
-            _ => return,
+            Action::Consumed => return,
         };
         if let Err(error) = result {
             self.notify_status(i18n::msg!(

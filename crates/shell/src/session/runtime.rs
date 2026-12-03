@@ -1126,7 +1126,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 redraw.request_redraw();
             }
             let (terminal_changed, command_line_event) =
-                command_line_hosts.poll(&mut state, platform.as_ref(), accent);
+                command_line_hosts.poll(&mut state, &platform, accent);
             match command_line_event {
                 CommandLineHostEvent::None | CommandLineHostEvent::ExitToCaller => {}
                 CommandLineHostEvent::PanicRequested => trigger_command_line_panic(),

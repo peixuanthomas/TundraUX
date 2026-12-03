@@ -544,7 +544,9 @@ impl ScriptHosts {
             .map(|host| host.session.terminal());
         let clipboard = &mut state.pages.editor.script.terminal_clipboard;
         if let Some(action) = clipboard.handle_shortcut(input, area, &output, pty.is_some()) {
-            state.perform_terminal_clipboard_action(action, pty);
+            state.perform_terminal_clipboard_action(action, |input| {
+                pty.map_or(Ok(()), |pty| input.send(pty))
+            });
             return true;
         }
         if let InputEvent::Mouse(mouse) = input {

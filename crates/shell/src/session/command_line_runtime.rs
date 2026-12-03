@@ -1,5 +1,5 @@
 //! Connects the Command Line page to the independent terminal runtime.
-use super::terminal_clipboard::{TerminalClipboard, TerminalClipboardAction};
+use super::terminal_clipboard::{ChildInput, TerminalClipboard, TerminalClipboardAction};
 use crate::{InputEvent, InputKey, PageInstanceId};
 use platform::{Platform, SystemCommandShell};
 use ratatui::layout::Rect;
@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub(super) use terminal_runtime::pty::*;
 use ui::components::ScrollbarOrientation;
 use watchdog::{AppWatchdog, ComponentId, ManagedTaskGroup};
+mod startup;
+use startup::PendingStart;
+
 const SCROLL_LINES_PER_NOTCH: usize = 3;
 const EMBEDDED_RESET_EXIT_CODE: u32 = 75;
 
@@ -44,6 +47,7 @@ pub enum CommandLineHostEvent {
 #[derive(Debug)]
 enum CommandLineHostState {
     Inactive,
+    Starting(PendingStart),
     Running(PtyProcess),
     Exited { code: i32 },
     Failed { message: String },
@@ -87,103 +91,92 @@ impl CommandLineHost {
 
     fn ensure_started_recorded(
         &mut self,
-        platform: &dyn Platform,
+        platform: &Arc<dyn Platform>,
         username: &str,
         accent: ratatui::style::Color,
         shell: SystemCommandShell,
         directory: Option<&Path>,
         external: Option<&ExternalTerminalLaunch>,
-        history: Option<platform::task_history::TaskRecorder>,
+        history: Option<platform::task_history::HistoryStore>,
     ) {
         if !matches!(self.state, CommandLineHostState::Inactive) {
             return;
         }
-        self.history = history;
         self.launch = external.cloned();
+        self.history = None;
         self.output = None;
         self.child_mouse_buttons.clear();
         self.clipboard.clear();
         self.focused = false;
+        let size = (self.ui_snapshot.columns, self.ui_snapshot.rows);
+        let platform = Arc::clone(platform);
+        let username = username.to_owned();
+        let directory = directory.map(Path::to_owned);
+        let launch = self.launch.clone();
+        match PendingStart::spawn(&self.reader_tasks, history, external, move || {
+            startup::pty_config(
+                platform.as_ref(),
+                &username,
+                accent,
+                shell,
+                directory.as_deref(),
+                launch.as_ref(),
+                size,
+            )
+        }) {
+            Ok(start) => self.state = CommandLineHostState::Starting(start),
+            Err(error) => self.start_failed(error),
+        }
+    }
 
-        let program = external.map_or_else(resolve_tundra_cli_program, |launch| {
-            Ok(launch.program.clone())
-        });
-        let result = program.and_then(|program| {
-            let mut config = PtyConfig::new(program);
-            config.columns = self.ui_snapshot.columns;
-            config.rows = self.ui_snapshot.rows;
-            if let Some(external) = external {
-                config.args = external.args.iter().map(Into::into).collect();
-            } else {
-                config.args = vec!["repl".into(), "--embedded".into()];
-                config.env = vec![
-                    ("TUNDRA_COMMAND_LINE_USERNAME".into(), username.into()),
-                    (
-                        "TUNDRA_COMMAND_LINE_SHELL".into(),
-                        shell.program().unwrap_or_default().into(),
-                    ),
-                    (
-                        "TUNDRA_COMMAND_LINE_ACCENT".into(),
-                        terminal_runtime::ansi_foreground(accent).into(),
-                    ),
-                    (
-                        "TUNDRA_COMMAND_LINE_STARTUP_HINT".into(),
-                        ui::terminal_safe_text(&i18n::tr!("shell-command-line-startup-hint"))
-                            .into_owned()
-                            .into(),
-                    ),
-                ];
-                if let Some((key, value)) = platform::LaunchOptions::current().child_environment() {
-                    config.env.push((key.into(), value.into()));
-                }
-                #[cfg(target_os = "linux")]
-                if let Some(worker) = crate::process_host::WorkerConnection::current()
-                    && matches!(worker.worker().role, workspace_protocol::WorkerRole::App(_))
-                {
-                    config.env.push(worker.embedded_cli_resource_environment()?);
-                }
-            }
-            if let Some(directory) = directory {
-                config.cwd = Some(directory.to_path_buf());
-            } else {
-                let directories = if platform::LaunchOptions::current().user.is_some() {
-                    platform.user_dirs()
-                } else {
-                    platform.user_dirs_for_user(username)
-                }
-                .map_err(io::Error::other)?;
-                let documents = directories.documents();
-                if documents.is_dir() {
-                    config.cwd = Some(documents.to_path_buf());
-                }
-            }
-            PtyProcess::spawn_recorded(config, &self.reader_tasks, self.history.clone())
-        });
+    fn start_failed(&mut self, error: io::Error) {
+        let program = self
+            .launch
+            .as_ref()
+            .map_or_else(|| "tundra-cli".to_string(), ExternalTerminalLaunch::title);
+        if let Some(history) = &self.history {
+            history.finish(
+                platform::task_history::TaskStatus::Failed,
+                error.to_string(),
+            );
+        }
+        self.state = CommandLineHostState::Failed {
+            message: i18n::tr!(
+                "shell-terminal-start-failed",
+                program = program,
+                reason = error.to_string()
+            ),
+        };
+    }
+
+    fn poll_start(&mut self) -> bool {
+        let CommandLineHostState::Starting(start) = &mut self.state else {
+            return false;
+        };
+        let Some((history, result)) = start.try_result() else {
+            return false;
+        };
+        self.history = history;
         match result {
             Ok(pty) => {
+                let pending = std::mem::take(&mut start.input);
                 let (snapshot, revision) = pty.ui_snapshot_with_revision();
                 self.install_snapshot(snapshot, revision);
                 self.state = CommandLineHostState::Running(pty);
-            }
-            Err(error) => {
-                if let Some(history) = &self.history {
-                    history.finish(
-                        platform::task_history::TaskStatus::Failed,
-                        error.to_string(),
-                    );
-                }
-                self.state = CommandLineHostState::Failed {
-                    message: i18n::tr!(
-                        "shell-terminal-start-failed",
-                        program = self.launch.as_ref().map_or_else(
-                            || "tundra-cli".to_string(),
-                            ExternalTerminalLaunch::title,
-                        ),
+                let focused = std::mem::take(&mut self.focused);
+                self.set_focused(focused);
+                if let CommandLineHostState::Running(pty) = &self.state
+                    && let Err(error) = pending.iter().try_for_each(|input| input.send(pty))
+                {
+                    self.fail_running(i18n::tr!(
+                        "shell-terminal-input-failed",
                         reason = error.to_string()
-                    ),
-                };
+                    ));
+                }
             }
+            Err(error) => self.start_failed(error),
         }
+        true
     }
 
     pub fn resize_terminal(&mut self, columns: u16, rows: u16) {
@@ -351,7 +344,9 @@ impl CommandLineHost {
                 }
                 return CommandLineHostEvent::None;
             }
-            CommandLineHostState::Inactive | CommandLineHostState::Running(_) => {}
+            CommandLineHostState::Inactive
+            | CommandLineHostState::Starting(_)
+            | CommandLineHostState::Running(_) => {}
         }
 
         let Some(_) = terminal_area else {
@@ -370,7 +365,13 @@ impl CommandLineHost {
             self.clipboard.clear();
         }
 
-        let write_result = match (&self.state, input) {
+        let write_result = match (&mut self.state, input) {
+            (CommandLineHostState::Starting(start), InputEvent::Key(key)) => {
+                start.queue_input(ChildInput::Key(key.clone()))
+            }
+            (CommandLineHostState::Starting(start), InputEvent::Paste(text)) => {
+                start.queue_input(ChildInput::Paste(text.clone()))
+            }
             (CommandLineHostState::Running(pty), InputEvent::Key(key)) => pty.send_key(key),
             (CommandLineHostState::Running(pty), InputEvent::Paste(text)) => pty.send_paste(text),
             _ => Ok(()),
@@ -387,9 +388,9 @@ impl CommandLineHost {
 
     pub fn view_model(&self) -> ui::CommandLineViewModel {
         let process_state = match &self.state {
-            CommandLineHostState::Inactive | CommandLineHostState::Running(_) => {
-                ui::CommandLineProcessState::Running
-            }
+            CommandLineHostState::Inactive
+            | CommandLineHostState::Starting(_)
+            | CommandLineHostState::Running(_) => ui::CommandLineProcessState::Running,
             CommandLineHostState::Exited { code } => {
                 ui::CommandLineProcessState::Exited { code: *code }
             }
@@ -408,6 +409,7 @@ impl CommandLineHost {
                     .as_ref()
                     .and_then(|launch| launch.wait_for_enter),
             ) {
+                (CommandLineHostState::Starting(_), _) => Some(i18n::tr!("ui-workspace-starting")),
                 (CommandLineHostState::Exited { code }, Some(true)) => {
                     Some(i18n::tr!("shell-terminal-wait-for-enter", code = *code))
                 }
@@ -417,7 +419,10 @@ impl CommandLineHost {
     }
 
     pub fn is_running(&self) -> bool {
-        matches!(self.state, CommandLineHostState::Running(_))
+        matches!(
+            self.state,
+            CommandLineHostState::Starting(_) | CommandLineHostState::Running(_)
+        )
     }
 
     pub fn reported_minimum_size(&self) -> Option<(u16, u16)> {
@@ -758,7 +763,9 @@ impl CommandLineHosts {
             false
         });
         for (id, host) in &self.hosts {
-            if !host.is_running() || self.tasks.contains_key(id) {
+            if !matches!(host.state, CommandLineHostState::Running(_))
+                || self.tasks.contains_key(id)
+            {
                 continue;
             }
             let request = PageInstanceId::new().get();
@@ -774,7 +781,8 @@ impl CommandLineHosts {
                 TaskControl::new(
                     move || cancel_signal.store(true, Ordering::Relaxed),
                     move || finished_signal.load(Ordering::Relaxed),
-                ),
+                )
+                .without_history(),
                 host.history.clone(),
             );
             self.tasks.insert(
@@ -793,7 +801,7 @@ impl CommandLineHosts {
     pub(super) fn poll(
         &mut self,
         state: &mut super::ShellSession,
-        platform: &dyn Platform,
+        platform: &Arc<dyn Platform>,
         accent: ratatui::style::Color,
     ) -> (bool, CommandLineHostEvent) {
         let mut changed = false;
@@ -830,26 +838,6 @@ impl CommandLineHosts {
                 .command_line
                 .get(id)
                 .and_then(|page| page.command_line_external.clone());
-            let history = if self
-                .hosts
-                .get(&id)
-                .is_none_or(|host| matches!(host.state, CommandLineHostState::Inactive))
-            {
-                state.tasks.new_recorder(
-                    if external.is_some() {
-                        "terminal"
-                    } else {
-                        "command-line"
-                    },
-                    external.as_ref().map_or_else(
-                        || i18n::tr!("task-source-command-line"),
-                        |launch| i18n::tr!("shell-terminal-task-title", program = launch.title()),
-                    ),
-                    "command-line",
-                )
-            } else {
-                None
-            };
             let host = self
                 .hosts
                 .entry(id)
@@ -870,7 +858,7 @@ impl CommandLineHosts {
                     state.app.storage_config().command_line.shell,
                     state.command_line_start_directory_for(id),
                     external.as_ref(),
-                    history,
+                    state.tasks.history_store(),
                 );
             }
             if let CommandLineHostState::Running(pty) = &host.state
@@ -886,6 +874,7 @@ impl CommandLineHosts {
         let mut completed = Vec::new();
         let mut shell_event = CommandLineHostEvent::None;
         for (id, host) in &mut self.hosts {
+            changed |= host.poll_start();
             let was_running = host.is_running();
             let event = host.poll();
             changed |= was_running != host.is_running();
@@ -991,11 +980,11 @@ impl CommandLineHosts {
                 ) {
                     host.set_scrollback(0);
                 }
-                let process = match &host.state {
-                    CommandLineHostState::Running(pty) => Some(pty),
-                    _ => None,
-                };
-                state.perform_terminal_clipboard_action(action, process);
+                state.perform_terminal_clipboard_action(action, |input| match &mut host.state {
+                    CommandLineHostState::Starting(start) => start.queue_input(input),
+                    CommandLineHostState::Running(pty) => input.send(pty),
+                    _ => Ok(()),
+                });
                 return CommandLineHostEvent::None;
             }
         }

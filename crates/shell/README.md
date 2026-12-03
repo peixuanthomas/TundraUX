@@ -62,6 +62,8 @@ SessionServices shares configuration, profile, clock, system status, and file op
 
 Interactive saves deliver completion to the original session, page, and draft. Pending saves participate in the close check. A failure cancels an ordinary close and keeps its error visible. An explicit **Stop and close** applies to the current request. Dropping a shared operation's task owner cancels and wakes the worker without blocking the UI thread; the process waits for managed work after its event loop ends.
 
+Command Line shows its window while a background worker records the task, looks up the working directory, and starts the child terminal. You can switch or close the window during startup. Keys and pasted text sent to the window are delivered in order when its terminal is ready.
+
 When you choose **Exit TundraUX** with Command Line open, its close prompt takes keyboard and mouse focus. Press Esc to keep the session running or choose **Stop and close** to continue exiting.
 
 ## Redraw and background work

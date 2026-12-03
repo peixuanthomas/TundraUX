@@ -21,7 +21,7 @@ fn start_external(
 ) -> CommandLineHost {
     let mut host = CommandLineHost::new(fixture.app.clone());
     host.ensure_started_recorded(
-        platform::native_platform().as_ref(),
+        &Arc::from(platform::native_platform()),
         "terminal-test",
         ratatui::style::Color::Cyan,
         SystemCommandShell::Default,
@@ -29,12 +29,24 @@ fn start_external(
         Some(launch),
         None,
     );
+    wait_for_start(&mut host);
     assert!(
         host.is_running(),
         "external launch failed: {:?}",
         host.state
     );
     host
+}
+
+fn wait_for_start(host: &mut CommandLineHost) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !host.poll_start() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "terminal did not start"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn wait_for_exit(host: &mut CommandLineHost) -> CommandLineHostEvent {
@@ -143,7 +155,7 @@ fn external_spawn_failure_can_return_with_the_keyboard() {
     };
     let mut host = CommandLineHost::new(fixture.app.clone());
     host.ensure_started_recorded(
-        platform::native_platform().as_ref(),
+        &Arc::from(platform::native_platform()),
         "terminal-test",
         ratatui::style::Color::Cyan,
         SystemCommandShell::Default,
@@ -151,6 +163,7 @@ fn external_spawn_failure_can_return_with_the_keyboard() {
         Some(&launch),
         None,
     );
+    wait_for_start(&mut host);
     assert!(matches!(host.state, CommandLineHostState::Failed { .. }));
     assert!(!host.is_running());
     assert_eq!(
@@ -223,7 +236,7 @@ fn retry_uses_the_same_external_program_arguments_and_directory() {
         "printf 'run\\n' >> \"$1\"; printf 'EXTERNAL-RETRY'; exit 9",
         &["runs.txt"],
     );
-    let platform = platform::native_platform();
+    let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
     let mut hosts = CommandLineHosts::new(fixture.app.clone());
     let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
     state.set_navigation_path(vec![
@@ -236,7 +249,7 @@ fn retry_uses_the_same_external_program_arguments_and_directory() {
     for expected_runs in [1, 2] {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            let (_, event) = hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Cyan);
+            let (_, event) = hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
             assert_eq!(event, CommandLineHostEvent::None);
             if matches!(
                 hosts.hosts[&id].state,
@@ -271,7 +284,7 @@ fn retry_uses_the_same_external_program_arguments_and_directory() {
 #[test]
 fn successful_external_process_returns_to_its_original_launcher_instance() {
     let fixture = PtyFixture::new("external-return");
-    let platform = platform::native_platform();
+    let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
     let mut hosts = CommandLineHosts::new(fixture.app.clone());
     let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
     state.set_navigation_path(vec![crate::ShellScreen::Home, crate::ShellScreen::Launcher]);
@@ -283,7 +296,7 @@ fn successful_external_process_returns_to_its_original_launcher_instance() {
     state.pages.command_line.command_line_start_directory = Some(fixture.root.clone());
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while state.active_page_id() == terminal_id {
-        let (_, event) = hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Cyan);
+        let (_, event) = hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
         assert_eq!(event, CommandLineHostEvent::None);
         assert!(
             std::time::Instant::now() < deadline,

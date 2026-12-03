@@ -636,7 +636,7 @@ impl AppHostSession {
             .accent;
         let (terminal_changed, event) =
             self.command_lines
-                .poll(&mut self.state, self.platform.as_ref(), accent);
+                .poll(&mut self.state, &self.platform, accent);
         self.command_line_event(event);
         changed |= self.vim.poll(&mut self.state, self.platform.as_ref())
             | self.scripts.poll(&mut self.state, self.platform.as_ref())

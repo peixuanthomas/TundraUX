@@ -139,6 +139,10 @@ impl ShellTasks {
         self.records.get(&(domain, request))?.history.clone()
     }
 
+    pub(in crate::session) fn history_store(&self) -> Option<HistoryStore> {
+        self.history_root.as_ref().map(HistoryStore::new)
+    }
+
     pub(in crate::session) fn new_recorder(
         &self,
         source: &str,
@@ -146,7 +150,7 @@ impl ShellTasks {
         origin: &str,
     ) -> Option<TaskRecorder> {
         TaskRecorder::new(
-            HistoryStore::new(self.history_root.as_ref()?),
+            self.history_store()?,
             TaskSummary::new(name, source.into(), origin.into()),
         )
         .ok()

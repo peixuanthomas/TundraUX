@@ -698,7 +698,7 @@ fn shell_back_button_requires_confirmation_and_keeps_other_terminal_alive() {
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
 fn covered_terminal_output_input_and_completion_are_bound_to_page_ids() {
     let fixture = PtyFixture::new("page-instances");
-    let platform = platform::native_platform();
+    let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
     let mut hosts = CommandLineHosts::new(fixture.app.clone());
     let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
     state.set_navigation_path(vec![
@@ -727,7 +727,7 @@ fn covered_terminal_output_input_and_completion_are_bound_to_page_ids() {
 
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     loop {
-        let (_, event) = hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Cyan);
+        let (_, event) = hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
         assert_eq!(event, CommandLineHostEvent::None);
         let first_output = snapshot_text(&hosts.hosts[&first_id].ui_snapshot);
         let second_output = snapshot_text(&hosts.hosts[&second_id].ui_snapshot);
@@ -756,7 +756,7 @@ fn covered_terminal_output_input_and_completion_are_bound_to_page_ids() {
         .unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while hosts.hosts.contains_key(&first_id) {
-        hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Cyan);
+        hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
         assert!(
             std::time::Instant::now() < deadline,
             "covered successful exit was not reaped"
@@ -772,7 +772,7 @@ fn covered_terminal_output_input_and_completion_are_bound_to_page_ids() {
     assert!(process_is_running(second_pid));
 
     state.close_page_instance(second_id);
-    hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Cyan);
+    hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
     assert!(hosts.hosts.is_empty());
     wait_until_stopped(second_pid);
     assert_eq!(state.active_page_id(), top_id);
@@ -819,6 +819,138 @@ fn snapshot_text(snapshot: &ui::CommandLineTerminalSnapshot) -> String {
         .collect()
 }
 
+#[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
+fn slow_terminal_start_keeps_the_window_responsive_and_preserves_early_input() {
+    use ui::components::TextClipboard;
+
+    let fixture = PtyFixture::new("slow-start");
+    let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
+    let history = fixture.root.join("history");
+    std::fs::create_dir(&history).unwrap();
+    let lock = std::fs::File::create(history.join("history.lock")).unwrap();
+    lock.lock().unwrap();
+    state.tasks = crate::session::ShellTasks::with_history(Some(history));
+    #[cfg(windows)]
+    let (program, args) = ("cmd.exe", vec!["/D".into(), "/Q".into()]);
+    #[cfg(unix)]
+    let (program, args) = ("/bin/sh", Vec::new());
+    state.set_navigation_path(vec![
+        crate::ShellScreen::Home,
+        crate::ShellScreen::CommandLine,
+    ]);
+    state.pages.command_line.command_line_start_directory = Some(fixture.root.clone());
+    state.pages.command_line.command_line_external = Some(ExternalTerminalLaunch {
+        program: program.into(),
+        args,
+        wait_for_enter: Some(true),
+    });
+    let mut hosts = CommandLineHosts::new(fixture.app.clone());
+    let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
+    let (release, wait) = std::sync::mpsc::channel();
+    let unlock = std::thread::spawn(move || {
+        let responsive = wait.recv_timeout(Duration::from_secs(3)).is_ok();
+        drop(lock);
+        responsive
+    });
+    let accent = ratatui::style::Color::Cyan;
+    hosts.poll(&mut state, &platform, accent);
+    let area = Some(Rect::new(0, 0, 120, 36));
+    state.text_clipboard().write("echo FIRST>".into()).unwrap();
+    hosts.handle_input(
+        &mut state,
+        &InputEvent::key_with_modifiers(InputKey::Char('v'), ui::KeyModifiers::CTRL),
+        area,
+    );
+    state.text_clipboard().write("changed".into()).unwrap();
+    hosts.handle_input(&mut state, &InputEvent::paste("early.txt"), area);
+    hosts.handle_input(&mut state, &InputEvent::key(InputKey::Enter), area);
+    let _ = release.send(());
+    assert!(
+        unlock.join().unwrap(),
+        "opening the terminal blocked the UI"
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        hosts.poll(&mut state, &platform, accent);
+        if std::fs::read_to_string(fixture.root.join("early.txt"))
+            .is_ok_and(|text| text.trim() == "FIRST")
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "early command was lost"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
+fn closing_during_startup_reaps_the_child_before_finishing_its_history() {
+    use platform::task_history::{HistoryStore, TaskStatus};
+
+    let fixture = PtyFixture::new("close-during-start");
+    let mut host = CommandLineHost::new(fixture.app.clone());
+    let store = HistoryStore::new(fixture.root.join("history"));
+    #[cfg(windows)]
+    let (program, args) = (
+        "powershell.exe",
+        vec![
+            "-NoProfile",
+            "-Command",
+            "[IO.File]::WriteAllText((Join-Path (Get-Location) 'pid'), [string]$PID); [Console]::ReadLine()",
+        ],
+    );
+    #[cfg(unix)]
+    let (program, args) = ("/bin/sh", vec!["-c", "echo $$ > pid; read -r line"]);
+    let launch = ExternalTerminalLaunch {
+        program: program.into(),
+        args: args.into_iter().map(String::from).collect(),
+        wait_for_enter: None,
+    };
+    host.ensure_started_recorded(
+        &Arc::from(platform::native_platform()),
+        "terminal-test",
+        ratatui::style::Color::Cyan,
+        SystemCommandShell::Default,
+        Some(&fixture.root),
+        Some(&launch),
+        Some(store.clone()),
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let pid = loop {
+        if let Some(pid) = std::fs::read_to_string(fixture.root.join("pid"))
+            .ok()
+            .and_then(|pid| pid.trim().parse().ok())
+        {
+            break pid;
+        }
+        assert!(std::time::Instant::now() < deadline, "child did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(matches!(host.state, CommandLineHostState::Starting(_)));
+    assert!(process_is_running(pid));
+    host.try_terminate().unwrap();
+    loop {
+        let page = store.list(&Default::default()).unwrap();
+        if page
+            .records
+            .iter()
+            .any(|record| record.status == TaskStatus::Cancelled)
+        {
+            assert!(!process_is_running(pid));
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "startup was not cancelled"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
@@ -863,9 +995,20 @@ fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
     let viewport = state.command_line_input_area().unwrap();
     assert_eq!(viewport, Rect::new(0, 1, 106, 16));
 
-    let platform = platform::native_platform();
+    let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
     let mut hosts = CommandLineHosts::new(fixture.app.clone());
-    hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Blue);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        hosts.poll(&mut state, &platform, ratatui::style::Color::Blue);
+        if matches!(
+            hosts.visible_host(&state).state,
+            CommandLineHostState::Running(_)
+        ) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "terminal did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert_snapshot_contains(
         running_pty(hosts.visible_host(&state)),
         "16 106",
@@ -880,7 +1023,7 @@ fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
     }
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        hosts.poll(&mut state, platform.as_ref(), ratatui::style::Color::Blue);
+        hosts.poll(&mut state, &platform, ratatui::style::Color::Blue);
         if hosts.minimum_content_size() == Some((110, 17)) {
             break;
         }
