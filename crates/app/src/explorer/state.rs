@@ -260,6 +260,7 @@ impl ExplorerState {
             show_sidebar: self.show_sidebar,
             sort_field: self.sort_field.into(),
             sort_direction: self.sort_direction.into(),
+            ..ExplorerConfig::default()
         }
     }
 

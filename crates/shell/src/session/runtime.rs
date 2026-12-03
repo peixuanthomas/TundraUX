@@ -1709,7 +1709,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     control.close();
     editor_vim.stop(&mut state);
     script_hosts.stop_all();
-    if !matches!(&execution, Ok(Ok(None))) {
+    if matches!(&execution, Ok(Ok(None))) {
+        state.remember_explorer_directory(state.live_page_ids().into_iter().rev());
+    } else {
         let _ = state.persist_all_editor_recovery_now(Instant::now());
     }
     let preserve_prepared_update =

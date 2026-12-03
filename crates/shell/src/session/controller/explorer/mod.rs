@@ -196,6 +196,14 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_explorer(&mut self, platform: &dyn Platform) {
+        self.open_default_explorer(platform, ExplorerPurpose::Browse);
+    }
+
+    pub(in crate::session) fn open_default_explorer(
+        &mut self,
+        platform: &dyn Platform,
+        purpose: ExplorerPurpose,
+    ) {
         if self.is_strict_guest() {
             self.pages.common.error_message = None;
             self.notify_status(i18n::LocalizedText::from(i18n::msg!(
@@ -216,7 +224,17 @@ impl ShellSession {
             return;
         };
 
-        if self.route_window_launch(WindowLaunch::Explorer) {
+        if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::Explorer) {
+            return;
+        }
+        if purpose == ExplorerPurpose::Browse
+            && self.app.storage_config().explorer.reopen_last_directory
+            && let Some(session) = self.app.auth_session()
+            && let Some(path) = storage.load_explorer_directory(&session.user_id)
+            && path.is_absolute()
+            && std::fs::read_dir(&path).is_ok()
+        {
+            self.open_explorer_at(platform, &storage, path, purpose);
             return;
         }
         let user_dirs = match self.explorer_user_dirs(platform) {
@@ -252,7 +270,7 @@ impl ShellSession {
         });
         let used_fallback = start_path != user_dirs.documents();
 
-        self.open_explorer_at(platform, &storage, start_path, ExplorerPurpose::Browse);
+        self.open_explorer_at(platform, &storage, start_path, purpose);
         if used_fallback
             && let Some(explorer) = self.app.explorer_state()
             && explorer.error.is_none()
@@ -331,6 +349,39 @@ impl ShellSession {
                 self.window_close = crate::session::app_host::WindowClose::Cancelled;
                 self.approved_editor_closes.clear();
             }
+        }
+    }
+
+    pub(in crate::session) fn remember_explorer_directory(
+        &mut self,
+        pages: impl IntoIterator<Item = PageInstanceId>,
+    ) {
+        let directory = pages.into_iter().find_map(|id| {
+            if self.pages.explorer.get(id)?.explorer_purpose != ExplorerPurpose::Browse {
+                return None;
+            }
+            self.with_page_context(id, |state| {
+                state
+                    .app
+                    .explorer_state()
+                    .map(|state| state.current_path.clone())
+            })
+            .flatten()
+            .filter(|path| path.is_absolute())
+        });
+        if let Some(directory) = directory
+            && let Some(session) = self.app.auth_session()
+            && let Some(storage) = self.storage_manager.as_ref()
+            && let Err(error) = storage.save_explorer_directory(&session.user_id, &directory)
+        {
+            self.notify_alert_with_tone(
+                i18n::msg!(
+                    "shell-could-not-save-arg1-error",
+                    arg1 = i18n::tr!("settings-explorer-reopen-last-directory"),
+                    error = error.to_string()
+                ),
+                ui::NotificationTone::Error,
+            );
         }
     }
 
@@ -790,7 +841,10 @@ impl ShellSession {
             }
             ExplorerEffect::PersistConfig(explorer) => match storage.load_config() {
                 Ok(mut config) => {
-                    config.explorer = explorer;
+                    config.explorer = storage::ExplorerConfig {
+                        reopen_last_directory: config.explorer.reopen_last_directory,
+                        ..explorer
+                    };
                     if self.defer_workspace_config(config.clone(), |state, result| match result {
                         Ok(config) => state.replace_storage_config(config),
                         Err(error) => {

@@ -163,6 +163,7 @@ pub enum SettingsField {
     SystemLowPercentage,
     SystemCriticalAvailable,
     SystemCriticalPercentage,
+    ReopenLastDirectory,
     ShowHidden,
     ShowSystem,
     ShowExtensions,

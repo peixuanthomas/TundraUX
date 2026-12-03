@@ -406,6 +406,7 @@ pub enum BorderShape {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ExplorerConfig {
+    pub reopen_last_directory: bool,
     pub show_hidden: bool,
     pub show_system: bool,
     pub show_extensions: bool,
@@ -423,6 +424,7 @@ pub struct ExplorerConfig {
 impl Default for ExplorerConfig {
     fn default() -> Self {
         Self {
+            reopen_last_directory: false,
             show_hidden: false,
             show_system: false,
             show_extensions: true,

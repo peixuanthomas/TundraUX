@@ -439,6 +439,9 @@ impl ShellSession {
 
     /// Close an exact instance; a late terminal exit cannot close a different page.
     pub fn close_page_instance(&mut self, id: PageInstanceId) {
+        if self.page_screen(id) == Some(ShellScreen::Explorer) {
+            self.remember_explorer_directory([id]);
+        }
         self.tasks.remove_window_page(id);
         if self.navigation.parked.remove(&id).is_some() {
             self.tasks.close_queries(id);

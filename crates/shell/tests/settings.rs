@@ -672,6 +672,36 @@ fn application_list_switches_with_pointer_without_changing_saved_settings() {
         );
         assert_eq!(manager.load_config().unwrap(), original);
     }
+    let model = state.to_settings_view_model().unwrap();
+    let checkbox = model
+        .cards
+        .iter()
+        .flat_map(|card| &card.items)
+        .find(|item| item.field == SettingsField::ReopenLastDirectory)
+        .unwrap();
+    assert_eq!(checkbox.checked, Some(false));
+    let layout = ui::settings_layout(main, &model);
+    let field = layout
+        .fields
+        .iter()
+        .find(|field| field.field == SettingsField::ReopenLastDirectory)
+        .unwrap();
+    let point = (field.area.x, field.area.y);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(ui::MouseButton::Left, point),
+        &platform,
+    );
+    state.apply_input_with_platform(
+        InputEvent::mouse_up(ui::MouseButton::Left, point),
+        &platform,
+    );
+    assert!(
+        manager
+            .load_config()
+            .unwrap()
+            .explorer
+            .reopen_last_directory
+    );
 }
 
 #[test]

@@ -1012,6 +1012,8 @@ impl AppHostSession {
         self.vim.stop(&mut self.state);
         self.scripts.stop_all();
         if self.state.window_close == WindowClose::Confirmed {
+            self.state
+                .remember_explorer_directory(self.state.live_page_ids().into_iter().rev());
             for id in std::mem::take(&mut self.state.approved_editor_closes).into_keys() {
                 self.state
                     .with_page_context(id, ShellSession::clear_editor_recovery);

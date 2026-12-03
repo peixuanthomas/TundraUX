@@ -861,6 +861,9 @@ impl ShellSession {
             ui::SettingsField::TopBarHelp => config.top_bar.show_help = !config.top_bar.show_help,
             ui::SettingsField::TopBarTime => config.top_bar.show_time = !config.top_bar.show_time,
             ui::SettingsField::TopBarEsc => config.top_bar.show_esc = !config.top_bar.show_esc,
+            ui::SettingsField::ReopenLastDirectory => {
+                config.explorer.reopen_last_directory = !config.explorer.reopen_last_directory
+            }
             ui::SettingsField::ShowHidden => {
                 config.explorer.show_hidden = !config.explorer.show_hidden
             }

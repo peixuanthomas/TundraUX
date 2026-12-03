@@ -41,6 +41,7 @@ pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
         CursorHorizontalStep => "editor.cursor_horizontal_max_step",
         CursorVerticalStep => "editor.cursor_vertical_max_step",
         UpdateMode => "linux_update_mode",
+        ReopenLastDirectory => "explorer.reopen_last_directory",
         ShowHidden => "explorer.show_hidden",
         ShowSystem => "explorer.show_system",
         ShowExtensions => "explorer.show_extensions",
@@ -940,6 +941,16 @@ pub(in crate::session) fn settings_cards(
                             global_enabled,
                         ),
                     ],
+                ),
+                Card::new(
+                    i18n::tr!("settings-explorer-startup"),
+                    vec![toggle(
+                        Field::ReopenLastDirectory,
+                        i18n::tr!("settings-explorer-reopen-last-directory"),
+                        config.explorer.reopen_last_directory,
+                        i18n::tr!("settings-explorer-reopen-last-directory-help"),
+                        global_enabled,
+                    )],
                 ),
                 Card::new(
                     i18n::tr!("settings-sorting-format"),

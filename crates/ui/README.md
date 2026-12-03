@@ -32,6 +32,8 @@
 
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
 
+The File Explorer application settings show **Reopen last folder** as a checkbox in the Startup card.
+
 Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
 
 First-run setup has a progress rail for language and time, theme and border, and icons and motion. Completed steps can be reopened from the rail. The wheel scrolls choice lists while preserving the selected value. The time, window, and icon samples reflect the current choices. Image previews use the same native icon rendering as Home. Controls use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.

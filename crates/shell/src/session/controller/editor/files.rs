@@ -867,7 +867,7 @@ impl ShellSession {
             self.request_editor_file_picker(None, None);
             return;
         }
-        self.open_explorer(platform);
+        self.open_default_explorer(platform, ExplorerPurpose::EditorOpen);
         if self.active_screen() == ShellScreen::Explorer {
             self.configure_editor_picker(None, None);
         } else {
@@ -889,7 +889,7 @@ impl ShellSession {
             self.request_editor_file_picker(Some(suggested_name), Some(snapshot));
             return;
         }
-        self.open_explorer(platform);
+        self.open_default_explorer(platform, ExplorerPurpose::EditorOpen);
         if self.active_screen() != ShellScreen::Explorer {
             self.pages.editor.editor_close_after_save = false;
             self.pages.editor.editor_open_after_save = false;

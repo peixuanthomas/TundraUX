@@ -1,6 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use platform::{AppPaths, Platform};
+use sha2::{Digest, Sha256};
+use workspace_protocol::NativePath;
 
 use crate::clock_document::ClockDocument;
 use crate::config_document::StorageConfig;
@@ -206,6 +208,35 @@ impl StorageManager {
 
     pub fn save_state(&self, state: &StateDocument) -> Result<(), StorageError> {
         save_json_document(&self.layout.state_path, "state", state)
+    }
+
+    pub fn load_explorer_directory(&self, user_id: &str) -> Option<PathBuf> {
+        let path = self.explorer_directory_record(user_id);
+        let bytes = std::fs::read(path).ok()?;
+        serde_json::from_slice::<NativePath>(&bytes)
+            .ok()
+            .map(|path| path.0)
+    }
+
+    pub fn save_explorer_directory(
+        &self,
+        user_id: &str,
+        directory: &Path,
+    ) -> Result<(), StorageError> {
+        let bytes = serde_json::to_vec(&NativePath(directory.to_path_buf())).map_err(|error| {
+            StorageError::JsonSerialize {
+                document: "explorer-directory",
+                message: error.to_string(),
+            }
+        })?;
+        crate::atomic_write::atomic_write(&self.explorer_directory_record(user_id), &bytes)
+    }
+
+    fn explorer_directory_record(&self, user_id: &str) -> PathBuf {
+        let user_key = Sha256::digest(user_id.as_bytes());
+        self.layout
+            .data_path
+            .join(format!("explorer-directory-{user_key:x}.json"))
     }
 
     pub fn load_recent_files(&self) -> Result<RecentFilesDocument, StorageError> {

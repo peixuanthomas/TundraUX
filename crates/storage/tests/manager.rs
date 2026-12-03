@@ -265,6 +265,7 @@ fn toml_and_json_documents_round_trip() {
             animation_timings: storage::AnimationTimingsConfig::default(),
         },
         explorer: ExplorerConfig {
+            reopen_last_directory: true,
             show_hidden: true,
             show_system: true,
             show_extensions: false,

@@ -270,7 +270,7 @@ impl WindowLaunch {
             }
             Self::Explorer => state.open_explorer(platform),
             Self::ExplorerPicker { suggested_name, .. } => {
-                state.open_explorer(platform);
+                state.open_default_explorer(platform, ExplorerPurpose::EditorOpen);
                 if state.active_screen() == ShellScreen::Explorer {
                     state.configure_editor_picker(suggested_name, None);
                 }

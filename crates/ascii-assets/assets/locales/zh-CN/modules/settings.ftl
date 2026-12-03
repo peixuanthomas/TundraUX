@@ -156,6 +156,9 @@ settings-critical-available-help = 剩余容量或比例降到设定值时，提
 settings-critical-percentage = 空间严重不足（%）
 settings-critical-percentage-help = 剩余容量或比例降到设定值时，提示空间严重不足。
 settings-display = 显示
+settings-explorer-startup = 启动
+settings-explorer-reopen-last-directory = 恢复上次打开的文件夹
+settings-explorer-reopen-last-directory-help = 打开文件管理器时，进入上次关闭窗口时所在的文件夹。
 settings-show-hidden = 显示隐藏文件
 settings-show-hidden-help = 在文件管理器中显示隐藏文件。
 settings-show-system = 显示系统文件
@@ -281,6 +284,7 @@ settings-saved-appearance-defaults = 已保存外观默认设置
 settings-field-name =
     { $field ->
         [Theme] { settings-theme }
+        [ReopenLastDirectory] { settings-explorer-reopen-last-directory }
         [ShowHidden] { settings-show-hidden }
         [ShowSystem] { settings-show-system }
         [ShowExtensions] { settings-show-extensions }

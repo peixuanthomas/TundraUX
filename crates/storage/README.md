@@ -50,6 +50,7 @@ Unsupported schemas are rejected without rewriting their contents. If a current 
 - `[appearance].icon_display_mode` defaults to `ascii` on Linux and `image` on other platforms. User profiles use the same default when the field is missing.
 - `appearance.color_mode` in a user profile accepts `full` (default) or `classic`. Starting in a terminal with limited colors preserves this preference.
 - `screen_timeout_seconds` stores the idle-weather timeout; `0` means never, and the default is 300 seconds.
+- `[explorer].reopen_last_directory` defaults to `false`. Explorer records the last closed folder in a separate atomic file per account, preserving native path names.
 - `[editor].vim_mode_enabled` stores the default for newly opened editor sessions, disabled by default. F8 changes only the current editor session.
 - `[editor].explorer_open_extensions` controls the suffixes handed to the built-in editor. The default includes Word, Excel, PowerPoint and raster image formats for read-only previews. On upgrade, a list matching a default from TundraUX 2.x switches to the current defaults. Storage saves only customized lists, including an empty list, so default associations follow future updates.
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.

@@ -156,6 +156,9 @@ settings-critical-available-help = Show a critical warning when free space reach
 settings-critical-percentage = Critical space (%)
 settings-critical-percentage-help = Show a critical warning when free space reaches either limit, in GiB or percent.
 settings-display = Display
+settings-explorer-startup = Startup
+settings-explorer-reopen-last-directory = Reopen last folder
+settings-explorer-reopen-last-directory-help = Start Explorer in the folder from the last closed Explorer window.
 settings-show-hidden = Show hidden files
 settings-show-hidden-help = Display hidden files in Explorer.
 settings-show-system = Show system files
@@ -281,6 +284,7 @@ settings-saved-appearance-defaults = Saved Appearance defaults
 settings-field-name =
     { $field ->
         [Theme] { settings-theme }
+        [ReopenLastDirectory] { settings-explorer-reopen-last-directory }
         [ShowHidden] { settings-show-hidden }
         [ShowSystem] { settings-show-system }
         [ShowExtensions] { settings-show-extensions }

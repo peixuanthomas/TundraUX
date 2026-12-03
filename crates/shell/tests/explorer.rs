@@ -350,6 +350,61 @@ fn explorer_uses_current_system_account_directories() {
 }
 
 #[test]
+fn explorer_remembers_the_closed_folder_and_only_reopens_it_when_enabled() {
+    let fixture = FixtureRoot::new("reopen-folder");
+    let platform = mock_platform(fixture.path());
+    initialize_system_profile(&platform);
+    let storage = StorageManager::open_from_platform(&platform)
+        .unwrap()
+        .manager;
+    let documents = fixture.path().join("Documents");
+    let folder = documents.join("上次打开的文件夹");
+    fs::create_dir(&folder).unwrap();
+
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+    assert_eq!(
+        state.app_state().explorer_state().unwrap().current_path,
+        folder
+    );
+    state.close_page_instance(state.active_page_id());
+    assert_eq!(
+        storage.load_explorer_directory("AdminUser").as_ref(),
+        Some(&folder)
+    );
+    assert_eq!(storage.load_explorer_directory("SecondUser"), None);
+
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    assert_eq!(
+        state.app_state().explorer_state().unwrap().current_path,
+        documents
+    );
+
+    let mut config = storage.load_config().unwrap();
+    assert!(!config.explorer.reopen_last_directory);
+    config.explorer.reopen_last_directory = true;
+    storage.save_config(&config).unwrap();
+
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    assert_eq!(
+        state.app_state().explorer_state().unwrap().current_path,
+        folder
+    );
+    state.close_page_instance(state.active_page_id());
+    fs::remove_dir(&folder).unwrap();
+
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    assert_eq!(
+        state.app_state().explorer_state().unwrap().current_path,
+        documents
+    );
+}
+
+#[test]
 fn explorer_reports_account_resolution_failure_without_opening_process_directories() {
     let fixture = FixtureRoot::new("missing-account-directories");
     let platform = mock_platform(fixture.path()).with_user_dirs_for_user(
