@@ -17,10 +17,11 @@ mod long_png;
 pub(super) const MAX_ENCODED_BYTES: usize = 32 * 1024 * 1024;
 const MAX_DECODE_SIDE: u32 = 8192;
 const MAX_DECODE_PIXELS: u64 = 16 * 1024 * 1024;
-const MAX_PREVIEW_SIDE: u32 = 1536;
+const MAX_EMBEDDED_SIDE: u32 = 1536;
+const MAX_PHOTO_SIDE: u32 = 4096;
 const SAMPLE_SIDE: u32 = 256;
 const SAMPLE_PIXELS: usize = (SAMPLE_SIDE as usize).pow(2);
-const MAX_STORED_BYTES: usize = (2 * (MAX_PREVIEW_SIDE as usize).pow(2) + SAMPLE_PIXELS) * 4;
+const MAX_STORED_BYTES: usize = (2 * (MAX_PHOTO_SIDE as usize).pow(2) + SAMPLE_PIXELS) * 4;
 const PREVIEW_IMAGE_PREFIX: &str = "tundra-preview-image/";
 
 /// Prepared RGBA pixels with orientation applied and a thumbnail for terminal sampling.
@@ -61,10 +62,14 @@ impl Eq for PreviewImage {}
 
 impl PreviewImage {
     pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
-        Self::decode_with_budget(bytes, MAX_STORED_BYTES)
+        Self::decode_with_limits(bytes, MAX_STORED_BYTES, MAX_PHOTO_SIDE)
     }
 
     pub(super) fn decode_with_budget(bytes: &[u8], budget: usize) -> Result<Self, ImageError> {
+        Self::decode_with_limits(bytes, budget, MAX_EMBEDDED_SIDE)
+    }
+
+    fn decode_with_limits(bytes: &[u8], budget: usize, max_side: u32) -> Result<Self, ImageError> {
         if bytes.len() > MAX_ENCODED_BYTES || budget < 4 {
             return Err(ImageError::Limits(LimitError::from_kind(
                 LimitErrorKind::InsufficientMemory,
@@ -110,7 +115,7 @@ impl PreviewImage {
             || image.color().has_alpha(),
             |pixels| pixels.pixels().any(|pixel| pixel[3] != 255),
         );
-        let side = Self::budgeted_side(budget, maybe_transparent);
+        let side = Self::side_for_budget(budget, maybe_transparent).min(max_side);
         if side == 0 {
             return Err(ImageError::Limits(LimitError::from_kind(
                 LimitErrorKind::InsufficientMemory,
@@ -124,16 +129,19 @@ impl PreviewImage {
     }
 
     pub(super) fn budgeted_side(budget: usize, maybe_transparent: bool) -> u32 {
+        Self::side_for_budget(budget, maybe_transparent).min(MAX_EMBEDDED_SIDE)
+    }
+
+    fn side_for_budget(budget: usize, maybe_transparent: bool) -> u32 {
         let bytes_per_pixel = if maybe_transparent { 8 } else { 4 };
         // This budget includes the native composite and the smaller terminal thumbnail.
-        let side = if budget > SAMPLE_PIXELS * bytes_per_pixel {
+        (if budget > SAMPLE_PIXELS * bytes_per_pixel {
             ((budget - SAMPLE_PIXELS * 4) / bytes_per_pixel)
                 .isqrt()
                 .max(SAMPLE_SIDE as usize)
         } else {
             (budget / bytes_per_pixel).isqrt()
-        };
-        side.min(MAX_PREVIEW_SIDE as usize) as u32
+        }) as u32
     }
 
     pub(super) fn from_pixels(

@@ -25,7 +25,7 @@ Double-click a supported document or image in Explorer, select it and press Ente
 
 Embedded pictures and standalone images are decoded in the background when the file opens. The editor fits them to the available space, uses the first frame of an animation, and draws color blocks on text terminals. Scrolling reuses the prepared pixels. Office previews use the document’s reading order. Legacy Word and Excel pictures follow the document or worksheet text. Legacy PowerPoint pictures follow the text of their slide. A linked picture shows its description without contacting the link target.
 
-HEIC still photos up to the nominal 48 MP size open as smaller previews, using a suitable embedded thumbnail when available.
+Standalone photos can retain up to 4096 pixels on the longest side for zooming. HEIC still photos up to the nominal 48 MP size open as smaller previews, using a suitable embedded thumbnail when available.
 
 Tall PNGs open at a readable width. Scroll with the mouse wheel, the scrollbar, or the Up and Down keys. Page Up and Page Down move one screen. Home jumps to the top and End to the bottom.
 

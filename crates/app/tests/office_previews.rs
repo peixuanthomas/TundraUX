@@ -485,7 +485,7 @@ fn image_preview_decodes_supported_rasters_and_selects_the_first_animation_frame
 
 #[test]
 fn image_preview_resizes_with_aspect_ratio_and_applies_exif_orientation() {
-    let pixels = RgbaImage::from_pixel(3072, 2, Rgba([17, 80, 124, 120]));
+    let pixels = RgbaImage::from_pixel(6144, 3, Rgba([17, 80, 124, 120]));
     let mut png = Vec::new();
     PngEncoder::new(&mut png)
         .write_image(
@@ -496,7 +496,7 @@ fn image_preview_resizes_with_aspect_ratio_and_applies_exif_orientation() {
         )
         .unwrap();
     let decoded = PreviewImage::decode(&png).unwrap();
-    assert_eq!((decoded.width, decoded.height), (1536, 1));
+    assert_eq!((decoded.width, decoded.height), (4096, 2));
     assert_eq!(decoded.sample(0, 0, 1, 1), [17, 80, 124, 120]);
     assert!(!decoded.is_opaque());
 
