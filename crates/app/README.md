@@ -67,7 +67,7 @@ Office tables use the rich editor's table model. Word cell paragraphs and explic
 
 Explorer's default editor associations use the built-in suffixes and LSH's filename and path patterns, including `Cargo.lock`, `Gemfile`, and `.git/config`. A custom or empty suffix list takes precedence.
 
-Picture previews include HEIC still photos. The bundled Rust decoder reads the primary image and applies its crop, rotation, and mirroring before the editor prepares the preview.
+HEIC still photos support nominal 48 MP originals up to 8064 × 6048 pixels by area. Large HEICs use a suitable embedded thumbnail when present, otherwise the bundled Rust decoder applies the primary image's crop, rotation, and mirroring before downsampling to a 1536-pixel preview.
 
 Editor Copy and Cut produce a text clipboard request. The host applies the selection deletion after a successful Cut write, so a failed request leaves the document and selection intact.
 

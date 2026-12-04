@@ -78,7 +78,7 @@ impl PreviewImage {
         let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
         let (mut image, orientation) = match reader.format() {
             None if bytes.get(4..8) == Some(b"ftyp") => {
-                (heic::decode(bytes, limits)?, Orientation::NoTransforms)
+                (heic::decode(bytes, budget)?, Orientation::NoTransforms)
             }
             Some(ImageFormat::Png) => {
                 let mut decoder = PngDecoder::with_limits(reader.into_inner(), limits.clone())?;
