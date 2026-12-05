@@ -5,11 +5,12 @@ use image::{
 };
 
 use super::{
-    MAX_DECODE_PIXELS, MAX_DECODE_SIDE, MAX_ENCODED_BYTES, MAX_PREVIEW_SIDE, PreviewImage,
+    MAX_DECODE_PIXELS, MAX_DECODE_SIDE, MAX_ENCODED_BYTES, MAX_PHOTO_SIDE, PreviewImage,
     sample_axis,
 };
 
 const STRIP_HEIGHT: u32 = 512;
+const STRIP_DECODE_THRESHOLD: u32 = 1536;
 const MAX_OUTPUT_HEIGHT: u32 = 256 * STRIP_HEIGHT;
 const MAX_OUTPUT_PIXELS: u64 = 32 * 1024 * 1024;
 const MAX_SOURCE_PIXELS: u64 = 1024 * 1024 * 1024;
@@ -39,7 +40,7 @@ pub(super) fn decode(
     let oversized = width.max(height) > MAX_DECODE_SIDE
         || source_pixels > MAX_DECODE_PIXELS
         || bytes.len() > MAX_ENCODED_BYTES;
-    let elongated = width.max(height) > MAX_PREVIEW_SIDE
+    let elongated = width.max(height) > STRIP_DECODE_THRESHOLD
         && u64::from(width.max(height)) >= 2 * u64::from(width.min(height));
     if !oversized && !elongated {
         return Ok(None);
@@ -84,10 +85,10 @@ pub(super) fn decode(
     let height_limit = if scroll_vertically {
         MAX_OUTPUT_HEIGHT
     } else {
-        MAX_PREVIEW_SIDE
+        MAX_PHOTO_SIDE
     };
     let scale = 1.0_f64
-        .min(f64::from(MAX_PREVIEW_SIDE) / f64::from(display_width))
+        .min(f64::from(MAX_PHOTO_SIDE) / f64::from(display_width))
         .min(f64::from(height_limit) / f64::from(display_height))
         .min((MAX_OUTPUT_PIXELS as f64 / source_pixels as f64).sqrt());
     let scaled = |dimension| (f64::from(dimension) * scale).floor().max(1.0) as u32;

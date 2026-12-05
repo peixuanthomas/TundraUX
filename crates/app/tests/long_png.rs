@@ -198,9 +198,6 @@ fn long_png_exif_orientations_match_full_image_transforms() {
             );
             let mut expected = DynamicImage::ImageRgba8(source.clone());
             let tall = (width < height) != (exif >= 5);
-            if !tall {
-                expected = expected.thumbnail(1536, 1536);
-            }
             expected.apply_orientation(Orientation::from_exif(exif).unwrap());
 
             let editor = open_png(&bytes);
@@ -230,7 +227,7 @@ fn long_png_exif_orientations_match_full_image_transforms() {
 }
 
 #[test]
-fn a_wide_png_with_exif_orientation_is_scaled_and_split_as_a_tall_image() {
+fn a_wide_png_with_exif_orientation_is_split_as_a_tall_image() {
     let (width, height) = (3203, 1600);
     let source_pixel = |x: u32, y: u32| {
         [
@@ -244,17 +241,15 @@ fn a_wide_png_with_exif_orientation_is_scaled_and_split_as_a_tall_image() {
 
     let editor = open_png(&bytes);
     let strips = strips(&editor);
-    let (out_width, out_height) = (1536, 3074);
+    let (out_width, out_height) = (height, width);
     assert_eq!(strips.len(), 7);
-    assert_eq!(strips.last().unwrap().height, 2);
+    assert_eq!(strips.last().unwrap().height, 131);
     let mut top = 0;
     for strip in strips {
         assert_eq!(strip.width, out_width);
         for y in [0, strip.height / 2, strip.height - 1] {
             for x in [0, 53, 701, out_width - 1] {
-                let source_x = ((2 * (top + y) + 1) * width) / (2 * out_height);
-                let source_y = ((2 * (out_width - x) - 1) * height) / (2 * out_width);
-                let [r, g, b] = source_pixel(source_x, source_y);
+                let [r, g, b] = source_pixel(top + y, height - 1 - x);
                 let offset = ((y * out_width + x) * 4) as usize;
                 assert_eq!(
                     &strip.rgba[offset..offset + 4],
@@ -310,7 +305,7 @@ fn large_pngs_open_on_either_side_of_the_tall_picture_aspect_ratio() {
         let editor = open_png(&bytes);
         assert_eq!(editor.is_scrollable_picture(), scroll);
         let pictures = strips(&editor);
-        assert_eq!(pictures[0].width, 1536);
+        assert_eq!(pictures[0].width, width.min(4096));
         assert_eq!(pictures.len() > 1, scroll);
         assert_eq!(
             pictures.last().unwrap().rgba.last_chunk::<4>().unwrap(),

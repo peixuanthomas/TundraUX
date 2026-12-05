@@ -176,6 +176,7 @@ dependencies = [
  "zip 6.0.0",
  "zip 9.7.3",
  "zune-heic",
+ "zune-isobmff",
 ]
 
 [[package]]
