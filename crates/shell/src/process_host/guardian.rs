@@ -43,6 +43,7 @@ struct Guardian<'a> {
     shell: Option<WorkerId>,
     exit: GuardianExit,
     shutting_down: bool,
+    terminating: bool,
     final_error: Option<io::Error>,
     service_unregistrations: VecDeque<WorkerId>,
     shell_notifications: VecDeque<SupervisorToWorker>,
@@ -140,6 +141,7 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
             completion: None,
         },
         shutting_down: false,
+        terminating: false,
         final_error: None,
         service_unregistrations: Default::default(),
         shell_notifications: Default::default(),
@@ -150,6 +152,16 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
     let startup = Instant::now();
     while guardian.supervisor.has_workers() {
         let generation = event_loop::generation();
+        if signals.shutdown_requested() && !guardian.terminating {
+            guardian.terminating = true;
+            guardian.shutting_down = true;
+            guardian.exit.completion = None;
+            if let Some(shell) = guardian.shell {
+                guardian.supervisor.request_termination(shell);
+            } else {
+                let _ = guardian.supervisor.request_force_kill(services);
+            }
+        }
         guardian.poll_watchdog();
         guardian.poll_workers();
         #[cfg(target_os = "linux")]
@@ -164,34 +176,25 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
                 },
             );
         }
-        if !guardian.shutting_down {
-            if signals.shutdown_requested() {
-                guardian.shutting_down = true;
-                if let Some(shell) = guardian.shell {
-                    guardian.supervisor.request_close(shell);
-                } else {
-                    let _ = guardian.supervisor.request_force_kill(services);
-                }
-            } else if guardian.shell.is_none() {
-                if guardian
-                    .workers
-                    .get(&services)
-                    .is_some_and(|worker| worker.ready)
-                {
-                    let shell = guardian.new_worker(WorkerRole::Shell);
-                    match guardian.start_worker(shell, "shell".into()) {
-                        Ok(()) => guardian.shell = Some(shell),
-                        Err(error) => {
-                            guardian.final_error = Some(error);
-                            guardian.shutting_down = true;
-                            let _ = guardian.supervisor.request_force_kill(services);
-                        }
+        if !guardian.shutting_down && guardian.shell.is_none() {
+            if guardian
+                .workers
+                .get(&services)
+                .is_some_and(|worker| worker.ready)
+            {
+                let shell = guardian.new_worker(WorkerRole::Shell);
+                match guardian.start_worker(shell, "shell".into()) {
+                    Ok(()) => guardian.shell = Some(shell),
+                    Err(error) => {
+                        guardian.final_error = Some(error);
+                        guardian.shutting_down = true;
+                        let _ = guardian.supervisor.request_force_kill(services);
                     }
-                } else if startup.elapsed() >= SERVICES_STARTUP_TIMEOUT {
-                    guardian.final_error = Some(io::ErrorKind::TimedOut.into());
-                    guardian.shutting_down = true;
-                    let _ = guardian.supervisor.request_force_kill(services);
                 }
+            } else if startup.elapsed() >= SERVICES_STARTUP_TIMEOUT {
+                guardian.final_error = Some(io::ErrorKind::TimedOut.into());
+                guardian.shutting_down = true;
+                let _ = guardian.supervisor.request_force_kill(services);
             }
         }
         guardian.supervise();
@@ -232,6 +235,9 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
         );
     }
     guardian.accept_task.abort();
+    if signals.shutdown_requested() {
+        guardian.exit.completion = None;
+    }
     guardian.final_error.map_or(Ok(guardian.exit), Err)
 }
 
@@ -375,7 +381,7 @@ impl Guardian<'_> {
                 self.supervisor.progress(worker, counter, Some(nonce))
             }
             WorkerToSupervisor::Finished(completion) if owns_shell => {
-                if !metadata.forced {
+                if !metadata.forced && !self.terminating {
                     self.exit.completion = Some(completion);
                     self.shutting_down = true;
                 }

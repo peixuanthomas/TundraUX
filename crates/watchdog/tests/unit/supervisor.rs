@@ -441,3 +441,52 @@ fn supported_commands_wait_for_the_guardian_registration_before_exec() {
             if worker == target && status.success())
     });
 }
+
+#[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires OS process signals")]
+fn system_termination_reaps_workers_that_keep_reporting_progress() {
+    let mut supervisor = Supervisor::new(RUN);
+    let shell = id(WorkerRole::Shell);
+    let workers = [shell, id(WorkerRole::Services), app(1)];
+    let children = workers.map(|worker| start_worker(&mut supervisor, worker, "ignore-close"));
+    let mut counter = 1;
+    for worker in workers {
+        supervisor.progress(worker, counter, None);
+    }
+    let start = Instant::now();
+    supervisor.request_termination(shell);
+    let mut closed = Vec::new();
+    let mut exited = Vec::new();
+    while supervisor.has_workers() {
+        assert!(start.elapsed() < Duration::from_secs(6), "shutdown stalled");
+        for event in supervisor.tick() {
+            match event {
+                SupervisionEvent::RequestClose { worker } => closed.push(worker),
+                SupervisionEvent::Exited { worker, status } => {
+                    assert_eq!(status.signal(), Some(libc::SIGKILL));
+                    exited.push(worker);
+                }
+                SupervisionEvent::ProcessError { error, .. } => panic!("{error}"),
+                _ => {}
+            }
+        }
+        counter += 1;
+        for worker in workers {
+            supervisor.progress(worker, counter, None);
+        }
+        supervisor.request_termination(shell);
+        thread::sleep(TICK);
+    }
+    for (worker, (pid, _)) in workers.into_iter().zip(children) {
+        assert!(closed.contains(&worker));
+        assert!(exited.contains(&worker));
+        assert_eq!(
+            unsafe { libc::waitpid(pid as i32, std::ptr::null_mut(), libc::WNOHANG) },
+            -1
+        );
+        assert_eq!(
+            io::Error::last_os_error().raw_os_error(),
+            Some(libc::ECHILD)
+        );
+    }
+}

@@ -179,6 +179,17 @@ impl Supervisor {
         Self::close(worker, id, Instant::now(), &mut self.events)
     }
 
+    /// An operating-system shutdown cannot wait for interactive confirmation.
+    pub fn request_termination(&mut self, id: WorkerId) {
+        let Some(worker) = self.workers.get_mut(&id) else {
+            return;
+        };
+        let now = Instant::now();
+        if Self::close(worker, id, now, &mut self.events) {
+            worker.force_at.get_or_insert(now + CLOSE_TIMEOUT);
+        }
+    }
+
     fn close(
         worker: &mut Worker,
         id: WorkerId,
@@ -308,7 +319,9 @@ impl Supervisor {
                     && worker.next_stop_attempt.is_none()
                 {
                     Self::close(worker, id, now, &mut self.events);
-                    worker.force_at = worker.close_started.map(|started| started + CLOSE_TIMEOUT);
+                    if let Some(started) = worker.close_started {
+                        worker.force_at.get_or_insert(started + CLOSE_TIMEOUT);
+                    }
                 } else {
                     force = true;
                 }

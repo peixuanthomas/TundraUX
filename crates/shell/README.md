@@ -183,7 +183,7 @@ With the default minimum, left/right needs 217×20, top/bottom 108×39, and a fu
 
 Embedded terminals can raise their window minimum while running. The workspace uses the largest reported dimensions across all live windows, including the background. A window leaves this calculation when the watchdog confirms it has exited.
 
-When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
+When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. On OS shutdown or terminal hangup, the guardian bounds the wait for Shell and ignores pending restart, reset, or update relaunch requests. On macOS a separate parent-exit notification bounds worker cleanup time if the guardian dies. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
 
 The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default Tundra surfaces are deep blue with a cyan accent.
 
