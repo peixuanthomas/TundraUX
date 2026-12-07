@@ -1,0 +1,28 @@
+name: macOS guardian exit
+on:
+  push:
+    branches: [codex/ci-macos-guardian-exit]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: c4a4f0d818db5fee122423b05dfef5bb2419a190
+      - name: Verify candidate and runner
+        run: |
+          test "$(git rev-parse HEAD)" = c4a4f0d818db5fee122423b05dfef5bb2419a190
+          test "$(uname -sm)" = "Darwin arm64"
+      - run: cargo build --locked -p shell -p cli
+      - name: Exercise guardian death and supervisor shutdown
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in parent_exit_macos::tests supervisor::tests; do
+            cargo test --locked -p watchdog --features native-tests --lib "$suite" -- --test-threads=1 | tee "$RUNNER_TEMP/watchdog.log"
+            grep -Eq 'test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/watchdog.log"
+          done
+      - run: python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
