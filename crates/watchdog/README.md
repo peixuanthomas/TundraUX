@@ -21,6 +21,8 @@ An unresponsive app or service remains available for inspection. Shell failure t
 
 The guardian initiates force termination with an owned process identity and publishes exit after confirming cleanup and reaping the worker. Workers register managed Unix process groups, PTY sessions, and additional Windows jobs through the guardian. On macOS, an independently daemonized process that has already lost its parent link and left all registered sessions falls outside the tracked tree.
 
+An operating-system shutdown gives Shell up to two seconds to close even if it keeps reporting progress. After Shell stops, the guardian closes and reaps the remaining workers. On macOS, workers watch their guardian with a blocking kernel event. If the guardian is killed, workers get a short IPC cleanup window and then terminate even if their main loop is stuck.
+
 ## Host initialization
 
 ```rust,no_run
