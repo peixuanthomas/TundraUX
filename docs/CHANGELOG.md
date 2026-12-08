@@ -6,6 +6,16 @@
 
 版本名称保留 Git 标签原有写法，日期采用标签所指提交的日期（UTC+8），不代表 GitHub Release 的实际发布时间。`archive/` 等归档标签不作为发布版本。旧版本条目描述当时的行为；当前介绍和相关文档见 [项目说明](README.zh-CN.md) 和 [文档索引](README.md)。
 
+## v2.2.1 — 2026-12-08
+
+[`v2.2.1` 标签](https://github.com/peixuanthomas/TundraUX/tree/v2.2.1) · [查看提交差异](https://github.com/peixuanthomas/TundraUX/compare/v2.2.0...v2.2.1)
+
+- 编辑器可以打开 4800 万像素的 HEIC 照片，独立照片预览保留最高 4K 的细节。
+- 修复首次保存脚本时，保存对话框尚未关闭就丢失待执行操作的问题。
+- 文件管理器会拒绝复制管道、套接字等特殊文件，避免卡住。
+- 修复 Linux 和 macOS 上工作区监控进程退出后，后台工作进程或其子进程可能残留的问题。
+- 调整终端动画的刷新节奏，动画播放时最高可按 144 Hz 刷新。
+
 ## v2.2.0 — 2026-12-04
 
 [`v2.2.0` 标签](https://github.com/peixuanthomas/TundraUX/tree/v2.2.0) · [查看提交差异](https://github.com/peixuanthomas/TundraUX/compare/v2.1.0...v2.2.0)
