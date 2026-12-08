@@ -23,7 +23,7 @@ fn fixture(condition: &str, stream: UnixStream) -> Command {
     command
 }
 
-fn start_worker(
+pub(super) fn start_worker(
     supervisor: &mut Supervisor,
     worker: WorkerId,
     condition: &str,
@@ -389,7 +389,7 @@ fn worker_fixture() {
         .set_read_timeout(Some(Duration::from_secs(12)))
         .unwrap();
     let mut byte = [0];
-    if condition != "tree-leader" {
+    if !matches!(condition.as_str(), "tree-leader" | "retirement-leader") {
         stream.write_all(b"!").unwrap();
     }
     match condition.as_str() {
@@ -411,8 +411,22 @@ fn worker_fixture() {
             std::io::Read::read_exact(&mut stream, &mut byte).unwrap();
             stream.shutdown(Shutdown::Both).unwrap();
         }
-        "tree-owner" => {
-            let mut command = fixture("tree-leader", stream);
+        "tree-owner" | "retirement-owner" => {
+            let retire = condition == "retirement-owner";
+            let fixture_name = if retire {
+                "retirement-leader"
+            } else {
+                "tree-leader"
+            };
+            let observer = retire.then(|| stream.try_clone().unwrap());
+            #[cfg(target_os = "linux")]
+            if retire {
+                assert_eq!(
+                    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+                    0
+                );
+            }
+            let mut command = fixture(fixture_name, stream);
             unsafe {
                 command.pre_exec(|| {
                     if libc::setsid() < 0 {
@@ -423,7 +437,22 @@ fn worker_fixture() {
                 });
             }
             let mut child = command.spawn().unwrap();
-            let _ = child.wait();
+            let status = child.wait();
+            if let Some(mut observer) = observer {
+                assert!(status.unwrap().success());
+                observer.write_all(b"L").unwrap();
+                #[cfg(target_os = "linux")]
+                assert!(unsafe { libc::wait(std::ptr::null_mut()) } > 0);
+                loop {
+                    thread::park();
+                }
+            }
+        }
+        "retirement-leader" => {
+            writeln!(stream, "{}", process::id()).unwrap();
+            std::io::Read::read_exact(&mut stream, &mut byte).unwrap();
+            // Leave the descendant alive in the session after its leader exits.
+            fixture("close-on-byte", stream).spawn().unwrap();
         }
         "tree-leader" => {
             stream

@@ -3,7 +3,7 @@ use std::io;
 use std::process::{Child, Command, ExitStatus};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use workspace_protocol::ProcessResource;
 
 #[cfg(unix)]
@@ -26,17 +26,21 @@ pub(super) use unix::{unix_group, unix_session};
 #[cfg(windows)]
 use windows as native;
 
+const RETIREMENT_INTERVAL: Duration = Duration::from_millis(250);
+
 pub(super) struct WorkerProcess {
     child: Child,
     tree: Arc<native::WorkerTree>,
     resources: Arc<Mutex<Resources>>,
     retiring: BTreeSet<ProcessResource>,
-    retirement: Option<mpsc::Receiver<io::Result<Vec<ProcessResource>>>>,
+    retirement: Option<mpsc::Receiver<RetirementResults>>,
+    next_retirement_check: Option<Instant>,
     cleanup: Option<mpsc::Receiver<io::Result<()>>>,
     cleanup_finished: bool,
 }
 
 type Resources = BTreeMap<ProcessResource, (u32, Arc<Mutex<native::ResourceTree>>)>;
+type RetirementResults = Vec<(ProcessResource, io::Result<bool>)>;
 
 impl WorkerProcess {
     pub(super) fn spawn(command: &mut Command) -> io::Result<Self> {
@@ -47,6 +51,7 @@ impl WorkerProcess {
             resources: Arc::new(Mutex::new(BTreeMap::new())),
             retiring: BTreeSet::new(),
             retirement: None,
+            next_retirement_check: None,
             cleanup: None,
             cleanup_finished: false,
         })
@@ -103,28 +108,42 @@ impl WorkerProcess {
         Ok(())
     }
 
-    pub(super) fn check_retired(&mut self) -> io::Result<()> {
+    pub(super) fn check_retired(&mut self, now: Instant) -> io::Result<()> {
         if let Some(retirement) = &self.retirement {
-            match retirement.try_recv() {
-                Ok(Ok(finished)) => {
-                    let mut resources = self
-                        .resources
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    for id in finished {
+            let result = match retirement.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return Ok(()),
+                result => result,
+            };
+            self.retirement = None;
+            let results = result.map_err(|_| {
+                io::Error::other("process retirement stopped before verifying exit")
+            })?;
+            let mut resources = self
+                .resources
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let mut failure = None;
+            for (id, result) in results {
+                match result {
+                    Ok(true) => {
                         resources.remove(&id);
+                        self.retiring.remove(&id);
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        failure.get_or_insert(error);
                     }
                 }
-                Ok(Err(error)) => {
-                    self.retirement = None;
-                    return Err(error);
-                }
-                Err(mpsc::TryRecvError::Empty) => return Ok(()),
-                Err(mpsc::TryRecvError::Disconnected) => {}
             }
-            self.retirement = None;
+            if let Some(error) = failure {
+                return Err(error);
+            }
         }
-        if self.retiring.is_empty() {
+        if self.retiring.is_empty()
+            || self
+                .next_retirement_check
+                .is_some_and(|deadline| now < deadline)
+        {
             return Ok(());
         }
         let retired = {
@@ -138,23 +157,20 @@ impl WorkerProcess {
                 .collect::<Vec<_>>()
         };
         let (report, retirement) = mpsc::channel();
+        self.next_retirement_check = Some(now + RETIREMENT_INTERVAL);
         thread::Builder::new()
             .name("watchdog-resource-retirement".into())
             .spawn(move || {
-                let result = (|| {
-                    let mut finished = Vec::new();
-                    for (id, resource) in retired {
+                let results = retired
+                    .into_iter()
+                    .map(|(id, resource)| {
                         let mut resource =
                             resource.lock().unwrap_or_else(|error| error.into_inner());
-                        if resource.finished()? {
-                            finished.push(id);
-                        }
-                    }
-                    Ok(finished)
-                })();
-                let _ = report.send(result);
+                        (id, resource.finished())
+                    })
+                    .collect();
+                let _ = report.send(results);
             })?;
-        self.retiring.clear();
         self.retirement = Some(retirement);
         Ok(())
     }
@@ -259,3 +275,7 @@ fn clean_tree(
         thread::sleep(Duration::from_millis(20));
     }
 }
+
+#[cfg(all(test, unix, feature = "native-tests"))]
+#[path = "../../tests/unit/retirement.rs"]
+mod tests;

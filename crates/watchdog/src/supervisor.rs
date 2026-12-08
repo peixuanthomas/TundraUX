@@ -386,7 +386,7 @@ impl Supervisor {
                 if let Err(error) = worker.process.poll_cleanup() {
                     worker.report_error(id, error, &mut self.events);
                 }
-            } else if let Err(error) = worker.process.check_retired() {
+            } else if let Err(error) = worker.process.check_retired(now) {
                 worker.report_error(id, error, &mut self.events);
             }
         }
