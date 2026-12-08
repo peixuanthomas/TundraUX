@@ -76,7 +76,7 @@ Managed Windows workers send desktop opens to the guardian, which calls the plat
 
 On Unix a managed PTY starts in a separate terminal session. Its initial entry point waits on a private connection inside the guardian's run directory. The worker verifies the peer PID, registers the session with the guardian, then passes the target environment and lets the program start.
 
-On macOS, managed commands and package operations preserve the identities of surviving descendants before reaping their registered leaders. The worker's fallback uses those identities for cleanup if the guardian dies.
+On macOS, managed commands and package operations preserve the identities of surviving descendants before reaping their registered leaders. The worker's fallback uses those identities for cleanup if the guardian dies. On macOS versions without identity-checked signals, the worker keeps the leader unreaped until its original group has stopped.
 
 ## Documentation
 

@@ -60,9 +60,11 @@ Explorer uses the file count to locate rows and the scrollbar. It formats names,
 
 ## Worker lifecycle and shared state
 
+On Unix, each guardian holds a lock inside its private socket directory. The next guardian using that temporary location removes directories whose owner and run ID match and whose lock is no longer held. Concurrent sessions keep their own sockets and registrations.
+
 Shell attaches to the current system user and initializes assets and storage. Every launch shows the white frost animation with a glacial ridge above the TundraUX wordmark, then opens first-time setup or Home. The terminal cursor stays hidden from the startup banner into the workspace until a page requests it. Shell owns global input, pane focus, the display, and idle weather. AppHosts own their page state and child processes. Keeping idle weather in the Shell prevents an AppHost from interpreting a wake action in its active dialog.
 
-AppHost runs recovery and task cleanup once on normal close, supervisor shutdown, or an IPC error. Explicitly discarded drafts remain discarded. The guardian can terminate an unresponsive window and clean up its children independently. If the Windows Shell stops during an inline image, the guardian releases the terminal display before restoring the original cursor. The embedded Command Line's explicit `/debug test-watchdog-panic` request reaches Shell's fullscreen panic boundary; ordinary command exit codes and AppHost failures stay within their window.
+AppHost runs recovery and task cleanup once on normal close, supervisor shutdown, or an IPC error. Explicitly discarded drafts remain discarded. The guardian can terminate an unresponsive window and clean up its children independently. It assigns worker generations from one counter per run, so the watchdog can reject stale identities without keeping a generation record for each closed window. If the Windows Shell stops during an inline image, the guardian releases the terminal display before restoring the original cursor. The embedded Command Line's explicit `/debug test-watchdog-panic` request reaches Shell's fullscreen panic boundary; ordinary command exit codes and AppHost failures stay within their window.
 
 SessionServices shares configuration, profile, clock, system status, and file operation state. It checks the profile revision and saves appearance and dashboard changes before publication. A background connection owns the I/O. AppHosts initialize from one coherent snapshot and reuse an immutable cached snapshot for reads.
 
@@ -102,9 +104,9 @@ flowchart LR
     Jobs[Background task results] --> Controller
 ```
 
-Opening a managed application restores a running window or creates an AppHost if needed. **New session** starts a separate AppHost. Opening a subpage within an application creates a new `PageInstanceId`. Covered pages retain their state, and task results are checked against their owner.
-
 Settings time queries, management tasks, log refreshes and command-line startup release finished task records when submitting new work in the same group.
+
+Opening a managed application restores a running window or creates an AppHost if needed. **New session** starts a separate AppHost. Opening a subpage within an application creates a new `PageInstanceId`. Covered pages retain their state, and task results are checked against their owner.
 
 Shell validates the configured language and its English fallback during the startup animation. It sends the current validated resources and language choices to new AppHosts. AppHosts rebuild their translation bundles in memory and load from disk if the shared resources are unavailable or the configured language has changed. Choosing the current language again in Settings refreshes the resources for new windows.
 
@@ -185,11 +187,11 @@ With the default minimum, left/right needs 217×20, top/bottom 108×39, and a fu
 
 Embedded terminals can raise their window minimum while running. The workspace uses the largest reported dimensions across all live windows, including the background. A window leaves this calculation when the watchdog confirms it has exited.
 
-When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. On OS shutdown or terminal hangup, the guardian bounds the wait for Shell and ignores pending restart, reset, or update relaunch requests. On macOS a separate parent-exit notification bounds worker cleanup time if the guardian dies. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
-
-The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default Tundra surfaces are deep blue with a cyan accent.
+When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. On OS shutdown or terminal hangup, the guardian bounds the wait for Shell and ignores pending restart, reset, or update relaunch requests. On macOS a separate watcher cleans up registered command groups and PTY sessions if the guardian dies and ordinary worker cleanup stalls. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
 
 On Linux, a separate parent-exit watcher gives workers up to two seconds to clean up when the guardian dies, then exits workers that are still running even if their IPC is stuck.
+
+The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default Tundra surfaces are deep blue with a cyan accent.
 
 Floating toasts preserve keyboard focus and block pointer input in the area they cover until they disappear. External control reports targets with covered click points as unavailable during that time.
 

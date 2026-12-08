@@ -17,15 +17,17 @@
 
 `Supervisor` runs in the parent guardian and owns the Shell, application, and shared service processes. Workers report progress from their actual event loops every 250 ms. After two seconds without progress the guardian sends a probe, then allows two seconds for a matching reply carrying a newer progress counter. A scheduling pause on the guardian triggers a fresh probe.
 
+The guardian assigns worker generations in increasing order across the run, so its supervisor retains only the latest successful generation instead of a record for each closed window. Messages still match the full identity of a tracked worker. `Supervisor::new` remains available for callers that number generations independently by role.
+
 An unresponsive app or service remains available for inspection. Shell failure triggers force termination and workspace shutdown. Responsive workers have up to two seconds to close after Shell stops. An ordinary app close that takes more than two seconds prompts the user for a decision.
 
-The guardian initiates force termination with an owned process identity and publishes exit after confirming cleanup and reaping the worker. Workers register managed Unix process groups, PTY sessions, and additional Windows jobs through the guardian. On macOS, an independently daemonized process that has already lost its parent link and left all registered sessions falls outside the tracked tree.
+The guardian initiates force termination with an owned process identity and publishes exit after confirming cleanup and reaping the worker. Workers register managed Unix process groups, PTY sessions, and additional Windows jobs through the guardian. After an unregister request, the guardian checks asynchronously and retries if descendants remain or the check fails. It releases each registration as soon as that resource is confirmed empty. On macOS, an independently daemonized process that has already lost its parent link and left all registered sessions falls outside the tracked tree.
 
-An operating-system shutdown gives Shell up to two seconds to close even if it keeps reporting progress. After Shell stops, the guardian closes and reaps the remaining workers. On macOS, workers watch their guardian with a blocking kernel event. If the guardian is killed, workers get a short IPC cleanup window and then terminate even if their main loop is stuck.
-
-## Host initialization
+An operating-system shutdown gives Shell up to two seconds to close even if it keeps reporting progress. After Shell stops, the guardian closes and reaps the remaining workers. On macOS, workers watch their guardian with a blocking kernel event. If the guardian is killed, a stuck worker's watcher stops its registered process groups and PTY sessions after a short IPC cleanup window, then exits the worker. It remembers surviving descendants before reaping a leader and signals by verified process identity. macOS versions without identity-checked signals keep the original group leader unreaped until its group is stopped. On those versions the watcher cannot safely signal other groups within a PTY session.
 
 On Linux, each worker watches its direct guardian with a process descriptor (`pidfd`). If the guardian dies, the worker has up to two seconds for ordinary IPC cleanup before exiting independently of its main loop.
+
+## Host initialization
 
 ```rust,no_run
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
