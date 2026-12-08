@@ -191,6 +191,7 @@ impl ShellSession {
         let cancelled = job.0.cancelled.clone();
         let language = self.language.clone();
         let task = TaskId::new(format!("settings-system-time-query-{}", job.0.id)).unwrap();
+        group.reap_finished();
         let worker = group.spawn_thread(TaskSpec::one_shot(task), move || {
             let _language = i18n::enter_snapshot(language.clone());
             let mut query = ManagementQuery::new(ManagementKind::SystemSettings);

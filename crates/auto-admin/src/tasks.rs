@@ -35,6 +35,7 @@ pub fn spawn_task(
 ) -> Result<ManagedThreadHandle<()>, watchdog::WatchdogError> {
     let worker_job = job.cloned();
     let mut operation = Some(operation);
+    group.reap_finished();
     let result = group.spawn_thread(TaskSpec::one_shot(id), move || {
         let _language = i18n::enter_snapshot(language.clone());
         let _completion = TaskCompletion(worker_job.clone());

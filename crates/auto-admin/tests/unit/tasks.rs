@@ -50,6 +50,26 @@ fn job(policy: storage::AutoAdminPolicy) -> AutoAdminJob {
 }
 
 #[test]
+fn repeated_submissions_release_completed_task_records() {
+    let fixture = TaskFixture::new();
+    let language = Arc::new(i18n::LanguageSnapshot::embedded(0));
+    for sequence in 0..32 {
+        let worker = spawn_task(
+            &fixture.group,
+            TaskId::new(format!("operation-{sequence}")).unwrap(),
+            language.clone(),
+            None,
+            || {},
+        )
+        .unwrap();
+        assert_eq!(worker.join().unwrap(), Some(()));
+    }
+    let remaining = fixture.group.clone().shutdown(Duration::ZERO);
+    assert_eq!(remaining.completed, 1);
+    assert_eq!(remaining.still_running, 0);
+}
+
+#[test]
 fn task_exit_closes_unfinished_aa_and_preserves_verified_results_and_denial() {
     for outcome in ["unfinished", "success", "failure", "denied"] {
         let fixture = TaskFixture::new();

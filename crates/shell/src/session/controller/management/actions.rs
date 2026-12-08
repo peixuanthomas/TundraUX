@@ -993,6 +993,7 @@ impl ShellSession {
             .wrapping_add(1);
         let id =
             TaskId::new(format!("management-draft-{}", job.0.id)).expect("bounded draft task name");
+        group.reap_finished();
         match group.spawn_thread(TaskSpec::one_shot(id), move || {
             let result = match command.kind {
                 ManagementKind::Services => {

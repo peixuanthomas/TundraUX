@@ -31,6 +31,7 @@ Startup detection can read the terminal's base colors, default foreground/backgr
 
 - `send_key`, `send_paste`, and `send_mouse` encode input according to the child-terminal modes active at send time.
 - Mouse coordinates are converted from the host content area to child-terminal coordinates and sent using the Default, UTF-8, or SGR protocol.
+- Starting a PTY releases finished reader and writer records from its shared watchdog task group.
 - The input queue is capped at 4 MiB. Its sole writer thread is managed by watchdog and writes keys, protocol replies, mouse input, and paste in order.
 - `resize` returns immediately when the size has not changed, avoiding redundant notifications and screen-revision changes.
 - A program may report its minimum viewport with `OSC 1337;SetUserVar=TUNDRA_MIN_SIZE=<base64>` followed by BEL or ST. The decoded value is `<columns>x<rows>`, both positive decimal integers up to 65535. An empty value clears the report. Invalid values leave the last report in place.

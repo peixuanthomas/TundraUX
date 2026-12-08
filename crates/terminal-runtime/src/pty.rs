@@ -167,6 +167,7 @@ impl PtyProcess {
         reader_tasks: &ManagedTaskGroup,
         history: Option<platform::task_history::TaskRecorder>,
     ) -> io::Result<Self> {
+        reader_tasks.reap_finished();
         let pty_system = native_pty_system();
         let pair = pty_system.openpty(config.size()).map_err(portable_error)?;
         let mut command = CommandBuilder::new(config.program);

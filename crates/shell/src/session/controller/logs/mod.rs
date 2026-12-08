@@ -230,6 +230,7 @@ impl ShellSession {
         let cancelled = shared.cancelled.clone();
         self.pages.logs.logs_state.revision = self.pages.logs.logs_state.revision.wrapping_add(1);
         let task = TaskId::new(format!("logs-query-{}", shared.id)).expect("unique logs task id");
+        group.reap_finished();
         match group.spawn_thread(TaskSpec::one_shot(task), move || {
             let result = match &document {
                 Some(selection) => {

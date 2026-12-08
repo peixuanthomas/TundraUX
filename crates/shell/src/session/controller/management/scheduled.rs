@@ -735,6 +735,7 @@ impl ShellSession {
         #[cfg(target_os = "linux")]
         let uid = unsafe { libc::getuid() };
         let task = TaskId::new(format!("schedule-preview-{}", job.0.id)).expect("bounded task id");
+        group.reap_finished();
         match group.spawn_thread(TaskSpec::one_shot(task), move || {
             let _language = i18n::enter_snapshot(language.clone());
             #[cfg(target_os = "linux")]

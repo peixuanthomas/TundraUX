@@ -784,6 +784,7 @@ impl ShellSession {
         let task = TaskId::new(format!("management-query-{}-{}", query.kind.id(), job.0.id))
             .expect("bounded task identifier");
         let language = self.language.clone();
+        group.reap_finished();
         match group.spawn_thread(TaskSpec::one_shot(task), move || {
             let _language = i18n::enter_snapshot(language.clone());
             let result = query_management_snapshot(&query, &cancelled);

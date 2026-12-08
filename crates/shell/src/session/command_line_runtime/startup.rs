@@ -41,6 +41,7 @@ impl PendingStart {
         let mut job = Some((config, record));
         let task = TaskId::new(format!("start-{}", PageInstanceId::new().get()))
             .map_err(io::Error::other)?;
+        tasks.reap_finished();
         tasks
             .spawn_thread(TaskSpec::one_shot(task), move || {
                 let _language = i18n::enter_snapshot(Arc::clone(&language));
