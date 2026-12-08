@@ -8,7 +8,7 @@ use i18n::{LocalizedError, LocalizedText, msg};
 use runtime_log::{LogContext, LogLevel, LogPhase, RuntimeLogEvent};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{Read, Write};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
@@ -293,6 +293,9 @@ pub enum ExplorerTaskError {
     UnsafeLink {
         path: PathBuf,
     },
+    UnsupportedCopySource {
+        path: PathBuf,
+    },
     TrashUnavailable {
         path: PathBuf,
     },
@@ -353,6 +356,9 @@ impl fmt::Display for ExplorerTaskError {
                 "copying {} is blocked because it is a symlink, junction, or reparse point",
                 path.display()
             ),
+            Self::UnsupportedCopySource { .. } => {
+                formatter.write_str(&i18n::render_diagnostic(&self.localized().message))
+            }
             Self::TrashUnavailable { path } => write!(
                 formatter,
                 "moving {} to trash is unavailable",
@@ -435,6 +441,13 @@ impl ExplorerTaskError {
             Self::UnsafeLink { path } => (
                 "EXPLORER_UNSAFE_LINK",
                 msg!("app-tasks-unsafe-link", path = path.display().to_string()),
+            ),
+            Self::UnsupportedCopySource { path } => (
+                "EXPLORER_UNSUPPORTED_COPY_SOURCE",
+                msg!(
+                    "app-tasks-unsupported-copy-source",
+                    path = path.display().to_string()
+                ),
             ),
             Self::TrashUnavailable { path } => (
                 "EXPLORER_TRASH_UNAVAILABLE",
@@ -1397,6 +1410,7 @@ fn execute_task(
                     && matches!(
                         node.disposition,
                         PreparedDisposition::File { replace: false }
+                            | PreparedDisposition::Special { replace: false }
                             | PreparedDisposition::Directory {
                                 replace: false,
                                 merge: false,
@@ -1523,6 +1537,9 @@ enum PreparedDisposition {
     Link {
         replace: bool,
     },
+    Special {
+        replace: bool,
+    },
     Directory {
         replace: bool,
         merge: bool,
@@ -1550,13 +1567,28 @@ impl PreparedNode {
         }
     }
 
-    fn contains_unsafe_link(&self) -> bool {
+    fn unsafe_link_path(&self) -> Option<&Path> {
         match &self.disposition {
-            PreparedDisposition::Link { .. } => true,
+            PreparedDisposition::Link { .. } => Some(&self.source),
             PreparedDisposition::Directory { children, .. } => {
-                children.iter().any(Self::contains_unsafe_link)
+                children.iter().find_map(Self::unsafe_link_path)
             }
-            _ => false,
+            _ => None,
+        }
+    }
+
+    fn copy_blocker(&self) -> Option<ExplorerTaskError> {
+        match &self.disposition {
+            PreparedDisposition::Link { .. } => Some(ExplorerTaskError::UnsafeLink {
+                path: self.source.clone(),
+            }),
+            PreparedDisposition::Special { .. } => Some(ExplorerTaskError::UnsupportedCopySource {
+                path: self.source.clone(),
+            }),
+            PreparedDisposition::Directory { children, .. } => {
+                children.iter().find_map(Self::copy_blocker)
+            }
+            _ => None,
         }
     }
 
@@ -1667,10 +1699,10 @@ fn prepare_transfer(
             });
         }
         let node = planning.prepare_node(source, target, attributes, false)?;
-        if plan.operation == ExplorerTransferOperation::Copy && node.contains_unsafe_link() {
-            return Err(ExplorerTaskError::UnsafeLink {
-                path: first_unsafe_path(&node).unwrap_or_else(|| node.source.clone()),
-            });
+        if plan.operation == ExplorerTransferOperation::Copy
+            && let Some(error) = node.copy_blocker()
+        {
+            return Err(error);
         }
         // A merged directory is committed child-by-child rather than through one atomic rename.
         // Without a portable no-mutation volume probe, allowing a link/reparse child could move
@@ -1678,10 +1710,10 @@ fn prepare_transfer(
         // planning time so unsafe trees never produce partial moves.
         if plan.operation == ExplorerTransferOperation::Move
             && node.merges_directory()
-            && node.contains_unsafe_link()
+            && let Some(path) = node.unsafe_link_path()
         {
             return Err(ExplorerTaskError::UnsafeLink {
-                path: first_unsafe_path(&node).unwrap_or_else(|| node.source.clone()),
+                path: path.to_path_buf(),
             });
         }
         roots.push(node);
@@ -1840,11 +1872,16 @@ impl PlanningContext<'_> {
                 },
             })
         } else {
+            let disposition = if attributes.is_file {
+                PreparedDisposition::File { replace }
+            } else {
+                PreparedDisposition::Special { replace }
+            };
             Ok(PreparedNode {
                 source,
                 target,
                 attributes,
-                disposition: PreparedDisposition::File { replace },
+                disposition,
             })
         }
     }
@@ -2202,6 +2239,9 @@ impl<'a> ExecutionContext<'a> {
             PreparedDisposition::Link { .. } => Err(ExplorerTaskError::UnsafeLink {
                 path: node.source.clone(),
             }),
+            PreparedDisposition::Special { .. } => Err(ExplorerTaskError::UnsupportedCopySource {
+                path: node.source.clone(),
+            }),
             PreparedDisposition::File { replace } => {
                 self.copy_file_staged(&node.source, &node.target, *replace)?;
                 if mark_self {
@@ -2344,10 +2384,8 @@ impl<'a> ExecutionContext<'a> {
                     Ok(true)
                 }
                 FastMove::CrossDevice => {
-                    if node.contains_unsafe_link() {
-                        return Err(ExplorerTaskError::UnsafeLink {
-                            path: first_unsafe_path(node).unwrap_or_else(|| node.source.clone()),
-                        });
+                    if let Some(error) = node.copy_blocker() {
+                        return Err(error);
                     }
                     let clean = self.copy_node(node, false)?;
                     if !clean {
@@ -2382,6 +2420,7 @@ impl<'a> ExecutionContext<'a> {
         let replace = match node.disposition {
             PreparedDisposition::File { replace }
             | PreparedDisposition::Link { replace }
+            | PreparedDisposition::Special { replace }
             | PreparedDisposition::Directory { replace, .. } => replace,
             PreparedDisposition::Skip => false,
         };
@@ -2564,8 +2603,7 @@ impl<'a> ExecutionContext<'a> {
         source: &Path,
         staging: &Path,
     ) -> Result<(), ExplorerTaskError> {
-        let mut input =
-            File::open(source).map_err(|error| io_error("open copy source", source, error))?;
+        let (mut input, metadata) = open_copy_source(source)?;
         let mut output = open_staging_file(staging)
             .map_err(|error| io_error("create staged copy", staging, error))?;
         let mut buffer = vec![0_u8; self.chunk_size];
@@ -2591,8 +2629,6 @@ impl<'a> ExecutionContext<'a> {
         output
             .sync_all()
             .map_err(|error| io_error("sync staged copy", staging, error))?;
-        let metadata = fs::metadata(source)
-            .map_err(|error| io_error("inspect source permissions", source, error))?;
         fs::set_permissions(staging, metadata.permissions())
             .map_err(|error| io_error("copy file permissions", staging, error))?;
         Ok(())
@@ -2664,7 +2700,9 @@ impl<'a> ExecutionContext<'a> {
                     .processed_bytes
                     .saturating_add(node.attributes.len);
             }
-            PreparedDisposition::Skip | PreparedDisposition::Link { .. } => {}
+            PreparedDisposition::Skip
+            | PreparedDisposition::Link { .. }
+            | PreparedDisposition::Special { .. } => {}
         }
         self.record_success(&node.source, Some(&node.target));
     }
@@ -2708,14 +2746,36 @@ fn is_unsafe_link(attributes: &FileAttributes) -> bool {
     attributes.symlink || attributes.junction || attributes.reparse_point
 }
 
-fn first_unsafe_path(node: &PreparedNode) -> Option<PathBuf> {
-    match &node.disposition {
-        PreparedDisposition::Link { .. } => Some(node.source.clone()),
-        PreparedDisposition::Directory { children, .. } => {
-            children.iter().find_map(first_unsafe_path)
+pub(super) fn open_copy_source(source: &Path) -> Result<(File, Metadata), ExplorerTaskError> {
+    #[cfg(unix)]
+    let input = {
+        use rustix::fs::{Mode, OFlags};
+
+        // A regular path can become a FIFO or a link after planning.
+        let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOFOLLOW;
+        match rustix::fs::open(source, flags, Mode::empty()) {
+            Ok(fd) => Ok(File::from(fd)),
+            Err(rustix::io::Errno::LOOP) => {
+                return Err(ExplorerTaskError::UnsafeLink {
+                    path: source.to_path_buf(),
+                });
+            }
+            Err(error) => Err(error.into()),
         }
-        _ => None,
+    };
+    #[cfg(not(unix))]
+    let input = File::open(source);
+
+    let input = input.map_err(|error| io_error("open copy source", source, error))?;
+    let metadata = input
+        .metadata()
+        .map_err(|error| io_error("inspect opened copy source", source, error))?;
+    if !metadata.is_file() {
+        return Err(ExplorerTaskError::UnsupportedCopySource {
+            path: source.to_path_buf(),
+        });
     }
+    Ok((input, metadata))
 }
 
 fn unique_keep_both_path(

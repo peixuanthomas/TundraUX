@@ -2,6 +2,7 @@ app-tasks-invalid-plan = 任务计划无效：{ $detail }
 app-tasks-io = 对 { $path } 执行 { $operation } 失败：{ $detail }
 app-tasks-platform = 系统操作失败：{ $detail }
 app-tasks-unsafe-link = 禁止复制 { $path }，因为它是符号链接、联接点或重解析点
+app-tasks-unsupported-copy-source = 无法复制 { $path }。只能复制普通文件和目录。
 app-tasks-trash-unavailable = 无法将 { $path } 移至废纸篓
 app-tasks-collision-cancelled = { $path } 处的冲突导致任务取消
 app-tasks-destination-changed = 目标 { $path } 在规划后发生了变化

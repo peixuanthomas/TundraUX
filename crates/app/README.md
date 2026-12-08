@@ -30,6 +30,8 @@ Callers modify state through `AppCommand` and read a consistent view through `Ap
 
 Explorer manages directories, filtering, sorting, multiple selection, the clipboard, and operation progress. Optional subfolder searches match names under the current directory and retain each result’s native path. The cancellable scan respects directory read permissions and visibility settings and skips directory links. `ExplorerTaskEngine` provides cancellation, checkpoints, and recovery for lengthy file tasks; the platform layer performs the actual copy, move, trash, and directory operations.
 
+Copy planning rejects special files such as named pipes and sockets, including inside selected folders. Unix copy sources are opened without following final symlinks or waiting for a pipe writer. Explorer checks the opened handle is a regular file before it writes a staged copy.
+
 Explorer's live display options are projected separately from the startup folder preference, which Shell applies when opening a new browser window.
 
 Filtering a listing removes selections that are no longer visible. The selected count comes from the current selection, and a single selected file can remain selected while keyboard focus moves to another row.

@@ -1355,15 +1355,7 @@ fn copy_path_staged(source: &Path, target: &Path) -> Result<(), ExplorerError> {
         std::process::id(),
         unix_millis()
     ));
-    let result = if fs::symlink_metadata(source)
-        .map(|metadata| metadata.is_dir())
-        .unwrap_or(false)
-    {
-        copy_directory(source, &temporary)
-    } else {
-        copy_file_chunked(source, &temporary)
-    }
-    .and_then(|()| {
+    let result = copy_path(source, &temporary).and_then(|()| {
         fs::rename(&temporary, target).map_err(|error| {
             ExplorerError::Platform(PlatformError::from_io(
                 "commit staged copy",
@@ -1388,26 +1380,8 @@ fn copy_path_staged(source: &Path, target: &Path) -> Result<(), ExplorerError> {
 }
 
 fn copy_file_chunked(source: &Path, target: &Path) -> Result<(), ExplorerError> {
-    let metadata = fs::symlink_metadata(source).map_err(|error| {
-        ExplorerError::Platform(PlatformError::from_io(
-            "inspect copy source",
-            Some(source.to_path_buf()),
-            &error,
-        ))
-    })?;
-    if metadata.file_type().is_symlink() {
-        return Err(ExplorerError::Localized(LocalizedError::new(
-            "EXPLORER_BLOCKED_PATH",
-            msg!("app-explorer-blocked-link-copy"),
-        )));
-    }
-    let mut input = fs::File::open(source).map_err(|error| {
-        ExplorerError::Platform(PlatformError::from_io(
-            "open copy source",
-            Some(source.to_path_buf()),
-            &error,
-        ))
-    })?;
+    let (mut input, _) = tasks::open_copy_source(source)
+        .map_err(|error| ExplorerError::Localized(error.localized()))?;
     let mut output = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -1540,8 +1514,15 @@ fn copy_path(source: &Path, target: &Path) -> Result<(), ExplorerError> {
 
     if metadata.is_dir() {
         copy_directory(source, target)
-    } else {
+    } else if metadata.is_file() {
         copy_file_chunked(source, target)
+    } else {
+        Err(ExplorerError::Localized(
+            tasks::ExplorerTaskError::UnsupportedCopySource {
+                path: source.to_path_buf(),
+            }
+            .localized(),
+        ))
     }
 }
 

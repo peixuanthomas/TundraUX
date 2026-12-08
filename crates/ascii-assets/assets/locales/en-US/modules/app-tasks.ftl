@@ -2,6 +2,7 @@ app-tasks-invalid-plan = Invalid task plan: { $detail }
 app-tasks-io = { $operation } failed for { $path }: { $detail }
 app-tasks-platform = System operation failed: { $detail }
 app-tasks-unsafe-link = Copying { $path } is blocked because it is a symlink, junction, or reparse point
+app-tasks-unsupported-copy-source = Cannot copy { $path }. Only regular files and directories can be copied.
 app-tasks-trash-unavailable = Moving { $path } to trash is unavailable
 app-tasks-collision-cancelled = The collision at { $path } cancelled the task
 app-tasks-destination-changed = The destination { $path } changed after planning

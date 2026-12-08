@@ -97,6 +97,8 @@ impl Drop for TempTree {
 struct TestPlatform {
     cross_device_source_root: Option<PathBuf>,
     create_on_cross_device: Option<PathBuf>,
+    #[cfg(target_os = "linux")]
+    replace_with_fifo_on_cross_device: bool,
     unsafe_path: Option<PathBuf>,
     system_trash_root: Option<PathBuf>,
 }
@@ -105,27 +107,21 @@ impl TestPlatform {
     fn cross_device(source_root: PathBuf) -> Self {
         Self {
             cross_device_source_root: Some(source_root),
-            create_on_cross_device: None,
-            unsafe_path: None,
-            system_trash_root: None,
+            ..Self::default()
         }
     }
 
     fn unsafe_path(path: PathBuf) -> Self {
         Self {
-            cross_device_source_root: None,
-            create_on_cross_device: None,
             unsafe_path: Some(path),
-            system_trash_root: None,
+            ..Self::default()
         }
     }
 
     fn with_system_trash(root: PathBuf) -> Self {
         Self {
-            cross_device_source_root: None,
-            create_on_cross_device: None,
-            unsafe_path: None,
             system_trash_root: Some(root),
+            ..Self::default()
         }
     }
 
@@ -219,6 +215,11 @@ impl Platform for TestPlatform {
                 // without depending on thread timing or file size.
                 fs::write(path, b"created after planning").unwrap();
             }
+            #[cfg(target_os = "linux")]
+            if self.replace_with_fifo_on_cross_device {
+                fs::remove_file(source).unwrap();
+                make_fifo(source);
+            }
             return Err(PlatformError::CrossDevice {
                 source: source.to_path_buf(),
                 target: target.to_path_buf(),
@@ -264,6 +265,31 @@ fn finished(
 fn engine(platform: Arc<dyn Platform>, trash: PathBuf) -> ExplorerTaskEngine {
     ExplorerTaskEngine::new_managed(platform, Arc::new(TestTrash::new(trash)), test_watchdog())
         .expect("managed Explorer test worker")
+}
+
+#[cfg(target_os = "linux")]
+fn make_fifo(path: &Path) {
+    use rustix::fs::{CWD, Mode, mkfifoat};
+
+    mkfifoat(CWD, path, Mode::RUSR | Mode::WUSR).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+fn assert_worker_stops(run: impl FnOnce() + Send + 'static) {
+    use std::sync::mpsc::{self, RecvTimeoutError};
+
+    let (done, completion) = mpsc::channel::<()>();
+    let thread = std::thread::spawn(move || {
+        run();
+        drop(done);
+    });
+    // A regression can block both the copy and the engine's join on drop.
+    assert_eq!(
+        completion.recv_timeout(Duration::from_secs(15)),
+        Err(RecvTimeoutError::Disconnected),
+        "Explorer worker did not stop"
+    );
+    thread.join().unwrap();
 }
 
 fn test_watchdog() -> AppWatchdog {
@@ -701,6 +727,93 @@ fn copy_preflight_blocks_reparse_points_without_following_them() {
     assert!(!destination.join("unsafe-link").exists());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn copy_preflight_rejects_nested_fifos_and_sockets() {
+    use std::os::unix::net::UnixListener;
+
+    assert_worker_stops(|| {
+        let tree = TempTree::new("special-copy");
+        let source = tree.path("folder");
+        let destination = tree.path("destination");
+        fs::create_dir_all(source.join("nested")).unwrap();
+        fs::create_dir(&destination).unwrap();
+        let regular = source.join("file.txt");
+        fs::write(&regular, b"regular contents").unwrap();
+        let special = source.join("nested/special");
+        let engine = engine(Arc::new(TestPlatform::default()), tree.path("trash"));
+
+        for fifo in [true, false] {
+            let _socket = if fifo {
+                make_fifo(&special);
+                None
+            } else {
+                Some(UnixListener::bind(&special).unwrap())
+            };
+            let plan = ExplorerTransferPlan::new(
+                ExplorerTransferOperation::Copy,
+                vec![source.clone()],
+                &destination,
+            );
+            engine.submit(ExplorerTaskPlan::Transfer(plan)).unwrap();
+            let (_, summary) = finished(&engine);
+
+            assert_eq!(
+                summary.fatal_error,
+                Some(ExplorerTaskError::UnsupportedCopySource {
+                    path: special.clone(),
+                })
+            );
+            assert!(fs::read_dir(&destination).unwrap().next().is_none());
+            fs::remove_file(&special).unwrap();
+        }
+
+        let plan =
+            ExplorerTransferPlan::new(ExplorerTransferOperation::Copy, vec![regular], &destination);
+        engine.submit(ExplorerTaskPlan::Transfer(plan)).unwrap();
+        let (_, summary) = finished(&engine);
+        assert_eq!(summary.succeeded_items, 1);
+        assert_eq!(
+            fs::read(destination.join("file.txt")).unwrap(),
+            b"regular contents"
+        );
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn copy_fallback_does_not_block_when_a_planned_file_becomes_a_fifo() {
+    use std::os::unix::fs::FileTypeExt;
+
+    assert_worker_stops(|| {
+        let tree = TempTree::new("copy-fifo-race");
+        let source = tree.path("file.txt");
+        let destination = tree.path("destination");
+        fs::create_dir(&destination).unwrap();
+        fs::write(&source, b"original contents").unwrap();
+        let platform = Arc::new(TestPlatform {
+            cross_device_source_root: Some(fs::canonicalize(&source).unwrap()),
+            replace_with_fifo_on_cross_device: true,
+            ..TestPlatform::default()
+        });
+        let engine = engine(platform, tree.path("trash"));
+        let plan = ExplorerTransferPlan::new(
+            ExplorerTransferOperation::Move,
+            vec![source.clone()],
+            &destination,
+        );
+        engine.submit(ExplorerTaskPlan::Transfer(plan)).unwrap();
+        let (_, summary) = finished(&engine);
+
+        assert!(matches!(
+            &summary.failures[..],
+            [failure] if failure.error == (ExplorerTaskError::UnsupportedCopySource { path: source.clone() })
+        ));
+        assert!(fs::symlink_metadata(&source).unwrap().file_type().is_fifo());
+        assert!(fs::read_dir(&destination).unwrap().next().is_none());
+    });
+}
+
 #[test]
 fn a_second_mutation_is_rejected_and_cancelled_plan_leaves_no_stage() {
     let tree = TempTree::new("busy-cancel");
@@ -712,14 +825,17 @@ fn a_second_mutation_is_rejected_and_cancelled_plan_leaves_no_stage() {
     fs::write(&source, vec![0x5a; 8 * 1024 * 1024]).unwrap();
 
     let engine = engine(Arc::new(TestPlatform::default()), tree.path("trash"));
-    let mut plan =
-        ExplorerTransferPlan::new(ExplorerTransferOperation::Copy, vec![source], &destination);
+    let mut plan = ExplorerTransferPlan::new(
+        ExplorerTransferOperation::Copy,
+        vec![source.clone()],
+        &destination,
+    );
     plan.chunk_size = 4096;
     let handle = engine
         .submit(ExplorerTaskPlan::Transfer(plan.clone()))
         .unwrap();
     assert!(matches!(
-        engine.submit(ExplorerTaskPlan::Transfer(plan)),
+        engine.submit(ExplorerTaskPlan::Transfer(plan.clone())),
         Err(ExplorerTaskSubmitError::Busy { active }) if active == handle.id
     ));
     handle.cancellation.cancel();
@@ -734,6 +850,15 @@ fn a_second_mutation_is_rejected_and_cancelled_plan_leaves_no_stage() {
             .to_string_lossy()
             .starts_with(".tundra-stage-")
     }));
+
+    plan.chunk_size = 256 * 1024;
+    engine.submit(ExplorerTaskPlan::Transfer(plan)).unwrap();
+    let (_, summary) = finished(&engine);
+    assert_eq!(summary.succeeded_items, 1);
+    assert_eq!(
+        fs::read(destination.join("large.bin")).unwrap(),
+        fs::read(source).unwrap()
+    );
 }
 
 #[test]
