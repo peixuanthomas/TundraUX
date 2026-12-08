@@ -1171,7 +1171,12 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
     assert_eq!(state.active_screen(), ShellScreen::Home);
 
     state.open_settings();
-    for key in ["Shift+Tab", "Shift+Tab", "Down", "Down", "Enter"] {
+    state.apply_input(InputEvent::from_key_label("Shift+Tab"));
+    assert_eq!(
+        state.to_settings_view_model().unwrap().focus,
+        ui::SettingsFocus::Categories
+    );
+    for key in ["Down", "Down", "Enter"] {
         state.apply_input(InputEvent::from_key_label(key));
     }
     assert_eq!(
