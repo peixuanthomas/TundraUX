@@ -117,7 +117,10 @@ fn windows_registry_and_pipe_grant_only_current_user_and_deny_network() {
         check(pipe_descriptor);
         LocalFree(pipe_descriptor);
     }
-    for path in [root.path().join("control"), server.registration.clone()] {
+    for path in [
+        root.path().join("control"),
+        server.registration.clone().unwrap(),
+    ] {
         let path = widestring::U16CString::from_os_str(path).unwrap();
         let mut descriptor = std::ptr::null_mut();
         // SAFETY: Windows allocates the descriptor and owns its embedded pointers.

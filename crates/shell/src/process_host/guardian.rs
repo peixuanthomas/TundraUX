@@ -710,7 +710,7 @@ impl Guardian<'_> {
 
 struct Addresses {
     #[cfg(unix)]
-    path: std::path::PathBuf,
+    sockets: platform::shell_control::WatchdogSockets,
     #[cfg(windows)]
     run: RunId,
 }
@@ -719,17 +719,10 @@ impl Addresses {
     fn new(run: RunId) -> io::Result<Self> {
         #[cfg(unix)]
         {
-            use std::os::unix::ffi::OsStrExt;
-            let temporary = std::env::temp_dir().canonicalize()?;
-            let temporary =
-                if temporary.as_os_str().as_bytes().len() <= 35 && temporary.to_str().is_some() {
-                    temporary
-                } else {
-                    Path::new("/tmp").canonicalize()?
-                };
-            let path = temporary.join(format!(".tux-{run}"));
-            platform::shell_control::create_private_directory(&path)?;
-            Ok(Self { path })
+            use platform::shell_control::WatchdogSockets;
+            let sockets =
+                WatchdogSockets::create(&WatchdogSockets::temporary_root()?, &run.to_string())?;
+            Ok(Self { sockets })
         }
         #[cfg(windows)]
         {
@@ -740,7 +733,11 @@ impl Addresses {
     fn endpoint(&self, purpose: &str) -> String {
         #[cfg(unix)]
         {
-            self.path.join(purpose).to_string_lossy().into_owned()
+            self.sockets
+                .path()
+                .join(purpose)
+                .to_string_lossy()
+                .into_owned()
         }
         #[cfg(windows)]
         {
@@ -750,13 +747,6 @@ impl Addresses {
 
     #[cfg(target_os = "linux")]
     fn private_directory(&self) -> &Path {
-        &self.path
-    }
-}
-
-#[cfg(unix)]
-impl Drop for Addresses {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
+        self.sockets.path()
     }
 }

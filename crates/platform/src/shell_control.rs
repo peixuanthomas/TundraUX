@@ -14,9 +14,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use windows::Listener;
 
 mod asynchronous;
+#[cfg(unix)]
+mod watchdog_files;
 #[cfg(windows)]
 mod windows;
 pub use asynchronous::{AsyncLocalConnection, AsyncLocalListener, AsyncLocalStream};
+#[cfg(unix)]
+pub use watchdog_files::WatchdogSockets;
 
 const MAX_CLIENTS: usize = 16;
 const IO_CHUNK: usize = 8192;
@@ -256,20 +260,28 @@ fn connect_verified(endpoint: &str, expected_pid: u32) -> io::Result<Stream> {
 }
 
 pub fn sessions(directory: &Path) -> io::Result<Vec<SessionInfo>> {
-    discover(directory, |info| {
+    discover(directory, |_, info| {
         valid_endpoint(directory, info) && connect(info).is_ok()
     })
 }
 
 pub fn watchdog_sessions(directory: &Path) -> io::Result<Vec<SessionInfo>> {
-    discover(directory, |info| {
-        valid_watchdog_endpoint(info) && LocalConnection::connect(&info.endpoint, info.pid).is_ok()
+    discover(directory, |_path, info| {
+        if !valid_watchdog_endpoint(info) {
+            return false;
+        }
+        let connected = LocalConnection::connect(&info.endpoint, info.pid).is_ok();
+        #[cfg(unix)]
+        if !connected {
+            watchdog_files::reap_registration(_path);
+        }
+        connected
     })
 }
 
 fn discover(
     directory: &Path,
-    mut usable: impl FnMut(&SessionInfo) -> bool,
+    mut usable: impl FnMut(&Path, &SessionInfo) -> bool,
 ) -> io::Result<Vec<SessionInfo>> {
     if !directory.try_exists()? {
         return Ok(Vec::new());
@@ -289,7 +301,7 @@ fn discover(
             continue;
         };
         if path.file_stem().and_then(|stem| stem.to_str()) == Some(info.session.as_str())
-            && usable(&info)
+            && usable(&path, &info)
         {
             sessions.push(info);
         }
@@ -329,14 +341,15 @@ fn valid_endpoint(directory: &Path, info: &SessionInfo) -> bool {
     valid && info.pid != 0 && info.endpoint == expected
 }
 
-fn valid_watchdog_endpoint(info: &SessionInfo) -> bool {
-    if info.pid == 0
-        || info.session.len() != 32
-        || !info
-            .session
+fn valid_watchdog_run(run: &str) -> bool {
+    run.len() == 32
+        && run
             .bytes()
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-    {
+}
+
+fn valid_watchdog_endpoint(info: &SessionInfo) -> bool {
+    if info.pid == 0 || !valid_watchdog_run(&info.session) {
         return false;
     }
     #[cfg(windows)]
@@ -369,7 +382,9 @@ pub struct Server {
     #[cfg(unix)]
     _socket_dir: Option<tempfile::TempDir>,
     pub info: SessionInfo,
-    registration: PathBuf,
+    registration: Option<PathBuf>,
+    #[cfg(unix)]
+    registration_lock: Option<fs::File>,
     clients: BTreeMap<u64, Client>,
     next_client: u64,
     limits: ServerLimits,
@@ -410,6 +425,8 @@ impl Server {
         Self::start_with_limits(
             directory,
             info,
+            #[cfg(unix)]
+            false,
             ServerLimits {
                 request_bytes: MAX_REQUEST_BYTES,
                 response_bytes: MAX_RESPONSE_BYTES,
@@ -431,6 +448,8 @@ impl Server {
         Self::start_with_limits(
             directory,
             info,
+            #[cfg(unix)]
+            true,
             ServerLimits {
                 request_bytes: WATCHDOG_REQUEST_BYTES,
                 response_bytes: WATCHDOG_RESPONSE_BYTES,
@@ -443,9 +462,14 @@ impl Server {
     fn start_with_limits(
         directory: &Path,
         info: SessionInfo,
+        #[cfg(unix)] lock_registration: bool,
         limits: ServerLimits,
     ) -> io::Result<Self> {
         create_private_directory(directory)?;
+        #[cfg(unix)]
+        if lock_registration {
+            watchdog_files::reap_registrations(directory);
+        }
         #[cfg(unix)]
         let socket_dir = if Path::new(&info.endpoint) == ui_socket_path(directory, &info.session)
             && Path::new(&info.endpoint).parent() != Some(directory)
@@ -463,19 +487,28 @@ impl Server {
         };
         let listener = LocalListener::bind(&info.endpoint)?;
         let registration = directory.join(format!("{}.json", info.session));
-        let server = Self {
+        #[cfg(unix)]
+        let registration_lock = lock_registration
+            .then(|| watchdog_files::publish_registration(&registration, &info))
+            .transpose()?;
+        #[cfg(windows)]
+        let lock_registration = false;
+        if !lock_registration {
+            crate::atomic_write_document(&registration, &serde_json::to_vec(&info)?)
+                .map_err(io::Error::other)?;
+        }
+        Ok(Self {
             listener: Some(listener),
             #[cfg(unix)]
             _socket_dir: socket_dir,
             info,
-            registration,
+            registration: Some(registration),
+            #[cfg(unix)]
+            registration_lock,
             clients: BTreeMap::new(),
             next_client: 0,
             limits,
-        };
-        crate::atomic_write_document(&server.registration, &serde_json::to_vec(&server.info)?)
-            .map_err(io::Error::other)?;
-        Ok(server)
+        })
     }
 
     /// Polls bounded nonblocking I/O, leaving UI state on the Shell thread.
@@ -561,7 +594,19 @@ impl Server {
     /// Stops discovery and new connections while existing responses are drained.
     pub fn stop_accepting(&mut self) {
         self.listener = None;
-        let _ = fs::remove_file(&self.registration);
+        self.remove_registration();
+    }
+
+    fn remove_registration(&mut self) {
+        let Some(path) = self.registration.take() else {
+            return;
+        };
+        #[cfg(unix)]
+        if let Some(file) = self.registration_lock.take() {
+            watchdog_files::remove_registration(&path, &file);
+            return;
+        }
+        let _ = fs::remove_file(path);
     }
 
     pub fn connected(&self, id: u64) -> bool {
@@ -598,7 +643,7 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.registration);
+        self.remove_registration();
     }
 }
 

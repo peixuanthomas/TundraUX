@@ -285,3 +285,159 @@ fn unix_directory_socket_and_registration_are_private() {
         io::ErrorKind::PermissionDenied
     );
 }
+
+#[cfg(unix)]
+const WATCHDOG_LIVE: &str = "11111111111111111111111111111111";
+#[cfg(unix)]
+const WATCHDOG_DEAD: &str = "22222222222222222222222222222222";
+#[cfg(unix)]
+const WATCHDOG_OTHER: &str = "33333333333333333333333333333333";
+
+#[cfg(unix)]
+fn start_watchdog(
+    root: &std::path::Path,
+    run: &str,
+) -> (platform::shell_control::WatchdogSockets, Server) {
+    let sockets = platform::shell_control::WatchdogSockets::create(root, run).unwrap();
+    let server = Server::start_watchdog(
+        &root.join("watchdog"),
+        run.to_owned(),
+        sockets.path().join("watchdog").to_str().unwrap().to_owned(),
+    )
+    .unwrap();
+    (sockets, server)
+}
+
+#[cfg(unix)]
+#[test]
+fn watchdog_cleanup_subprocess() {
+    let Some(root) = std::env::var_os("TUNDRA_WATCHDOG_CLEANUP_TEST") else {
+        return;
+    };
+    let run = std::env::var("TUNDRA_WATCHDOG_CLEANUP_RUN").unwrap();
+    let (_sockets, _server) = start_watchdog(std::path::Path::new(&root), &run);
+    io::stdin().read_line(&mut String::new()).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_watchdog_removes_only_verified_stale_runs() {
+    use platform::shell_control::watchdog_sessions;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::net::UnixListener;
+
+    let root = tempfile::tempdir_in(fs::canonicalize("/tmp").unwrap()).unwrap();
+    let (live_sockets, live_server) = start_watchdog(root.path(), WATCHDOG_LIVE);
+    let registry = root.path().join("watchdog");
+    let registration = |run| registry.join(format!("{run}.json"));
+    let sockets = |run| root.path().join(format!(".tux-{run}"));
+    let discover = || {
+        watchdog_sessions(&registry)
+            .unwrap()
+            .into_iter()
+            .map(|info| info.session)
+            .collect::<Vec<_>>()
+    };
+    let kill_watchdog = |run| {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "watchdog_cleanup_subprocess"])
+            .env("TUNDRA_WATCHDOG_CLEANUP_TEST", root.path())
+            .env("TUNDRA_WATCHDOG_CLEANUP_RUN", run)
+            .env("TMPDIR", root.path())
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !registration(run).is_file() {
+            assert!(child.try_wait().unwrap().is_none());
+            assert!(Instant::now() < deadline, "watchdog did not start");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(discover(), [WATCHDOG_LIVE, run]);
+        child.kill().unwrap();
+        assert!(!child.wait().unwrap().success());
+        assert!(registration(run).is_file());
+        assert!(sockets(run).join("watchdog").exists());
+        child.id()
+    };
+
+    let symlink_run = "44444444444444444444444444444444";
+    symlink(live_sockets.path(), sockets(symlink_run)).unwrap();
+    symlink(registration(WATCHDOG_LIVE), registration(symlink_run)).unwrap();
+
+    let wrong_run = "55555555555555555555555555555555";
+    fs::create_dir(sockets(wrong_run)).unwrap();
+    fs::set_permissions(sockets(wrong_run), fs::Permissions::from_mode(0o700)).unwrap();
+    let marker = sockets(wrong_run).join("guardian.lock");
+    fs::write(&marker, WATCHDOG_LIVE).unwrap();
+    fs::set_permissions(&marker, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::copy(registration(WATCHDOG_LIVE), registration(wrong_run)).unwrap();
+
+    let endpoint = std::path::Path::new(&live_server.info.endpoint);
+    let moved = live_sockets.path().join("moved");
+    fs::rename(endpoint, &moved).unwrap();
+    assert!(discover().is_empty());
+    assert!(registration(WATCHDOG_LIVE).is_file());
+    let duplicate = Server::start_watchdog(
+        &registry,
+        WATCHDOG_LIVE.to_owned(),
+        live_server.info.endpoint.clone(),
+    );
+    assert!(matches!(duplicate, Err(error) if error.kind() == io::ErrorKind::AlreadyExists));
+    assert!(registration(WATCHDOG_LIVE).is_file());
+    fs::rename(&moved, endpoint).unwrap();
+
+    let dead_pid = kill_watchdog(WATCHDOG_DEAD);
+    assert_eq!(discover(), [WATCHDOG_LIVE]);
+    assert!(!registration(WATCHDOG_DEAD).exists());
+
+    let legacy = |run, pid| {
+        let directory = sockets(run);
+        fs::create_dir(&directory).unwrap();
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+        let endpoint = directory.join("watchdog");
+        drop(UnixListener::bind(&endpoint).unwrap());
+        fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o600)).unwrap();
+        let info = shell_control::SessionInfo {
+            session: run.to_owned(),
+            pid,
+            endpoint: endpoint.to_str().unwrap().to_owned(),
+        };
+        fs::write(registration(run), serde_json::to_vec(&info).unwrap()).unwrap();
+        fs::set_permissions(registration(run), fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    let dead_legacy = "66666666666666666666666666666666";
+    let possible_legacy = "77777777777777777777777777777777";
+    legacy(dead_legacy, dead_pid);
+    legacy(possible_legacy, std::process::id());
+
+    kill_watchdog(WATCHDOG_OTHER);
+    assert!(!sockets(WATCHDOG_DEAD).exists());
+    assert!(!registration(dead_legacy).exists());
+    assert!(!sockets(dead_legacy).exists());
+    assert!(registration(possible_legacy).is_file());
+    assert!(sockets(possible_legacy).is_dir());
+
+    let (replacement_sockets, replacement_server) = start_watchdog(root.path(), WATCHDOG_DEAD);
+    assert!(!registration(WATCHDOG_OTHER).exists());
+    assert!(!sockets(WATCHDOG_OTHER).exists());
+    assert_eq!(discover(), [WATCHDOG_LIVE, WATCHDOG_DEAD]);
+    assert!(
+        fs::symlink_metadata(sockets(symlink_run))
+            .unwrap()
+            .is_symlink()
+    );
+    assert!(
+        fs::symlink_metadata(registration(symlink_run))
+            .unwrap()
+            .is_symlink()
+    );
+    assert!(sockets(wrong_run).is_dir());
+    assert!(registration(wrong_run).is_file());
+
+    drop(replacement_server);
+    drop(replacement_sockets);
+    assert!(!registration(WATCHDOG_DEAD).exists());
+    assert!(!sockets(WATCHDOG_DEAD).exists());
+    assert_eq!(discover(), [WATCHDOG_LIVE]);
+}
