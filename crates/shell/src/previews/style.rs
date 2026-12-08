@@ -18,7 +18,6 @@ use ui::{
 use crate::input::terminal_batch::StandaloneTerminalEvents;
 use crate::{TerminalGuard, crossterm_event_to_input};
 
-const FRAME: Duration = ui::ANIMATION_FRAME_INTERVAL;
 const STAGE: Duration = Duration::from_millis(1200);
 
 /// Runs until Escape/Ctrl-C. TerminalGuard restores modes on normal exit,
@@ -93,7 +92,7 @@ pub fn run_ui_style_preview(
                 }
             })?;
             dirty = false;
-            next_frame = Instant::now() + FRAME;
+            next_frame = now + ui::animation_frame_delay(now.duration_since(origin));
         }
         let timeout = if model.is_running() {
             next_frame.saturating_duration_since(Instant::now())

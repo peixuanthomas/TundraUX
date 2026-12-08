@@ -1418,10 +1418,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     .as_ref()
                     .is_some_and(|frame| frame.rainbow_running())
                 {
-                    redraw.request_continuous_frame(draw_completed_at);
+                    redraw.request_continuous_frame(frame_now);
                 }
                 if animation_running && let Some(interval) = compositor.next_redraw_in() {
-                    redraw.request_animation_frame_in(draw_completed_at, interval);
+                    redraw.request_animation_frame_in(frame_now, interval);
                 }
             }
 

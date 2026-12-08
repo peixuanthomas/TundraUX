@@ -142,9 +142,9 @@ cargo build --release --locked -p shell -p cli
 python3 scripts/tests/ui-refresh-smoke.py target/release/tundra-shell --samples 50 --output /tmp/tundra-ui-timings.json
 ```
 
-The report includes the executable path, size and modification time, platform, Python version, sample count, and P95/max timing for a raw PTY search keystroke to its matching UTF-8 output. Snapshot verification happens after timing. The acceptance budgets at 120 × 36 are input-to-output P95 ≤ 50ms and draw P95 ≤ 16.7ms. The PTY echo series includes host and terminal scheduling; it does not isolate application input-to-render time or internal draw duration, and the JSON leaves draw P95 unset. Certify the draw budget only with actual draw instrumentation, recording the method and build. Report the observed echo metric under its own name and state any unmeasured budgets.
+The report includes the executable path, size and modification time, platform, Python version, sample count, and P95/max timing for a raw PTY search keystroke to its matching UTF-8 output. Snapshot verification happens after timing. The acceptance budgets at 120 × 36 are input-to-output P95 ≤ 50ms and draw P95 ≤ 6.94ms. The PTY echo series includes host and terminal scheduling; it does not isolate application input-to-render time or internal draw duration, and the JSON leaves draw P95 unset. Certify the draw budget only with actual draw instrumentation, recording the method and build. Report the observed echo metric under its own name and state any unmeasured budgets.
 
-Scheduler unit tests cover completed transitions, reduced motion, idle deadlines, and skipped frames after slow output. PTY silence alone does not prove that the runtime has no idle animation timer. Weather/rainbow retain 30 FPS; active UI transitions use 60 FPS, and one-character busy indicators advance every 80ms.
+Scheduler unit tests cover completed transitions, reduced motion, idle deadlines, and skipped frames after slow output. PTY silence alone does not prove that the runtime has no idle animation timer. Weather retains 30 FPS, active UI and rainbow frames target 144 FPS, and one-character busy indicators advance every 80ms.
 
 ### Workspace performance acceptance
 

@@ -125,14 +125,24 @@ fn reduced_motion_is_forwarded_to_independent_widgets() {
 fn independent_widget_animation_can_request_the_next_frame() {
     let origin = Instant::now();
     let mut scheduler = RedrawScheduler::new(origin, id("home", "one", None), false);
-    scheduler.did_draw(origin);
+    let draw_cost = Duration::from_millis(3);
+    scheduler.did_draw_finished(origin, origin + draw_cost);
     scheduler.request_animation_frame(origin);
+    assert_eq!(FRAME_INTERVAL, Duration::from_nanos(1_000_000_000 / 144));
     assert_eq!(
-        scheduler.poll_timeout(origin, Duration::MAX),
-        FRAME_INTERVAL
+        scheduler.poll_timeout(origin + draw_cost, Duration::MAX),
+        FRAME_INTERVAL - draw_cost
     );
-    assert!(!scheduler.is_due(origin + Duration::from_millis(16)));
+    assert!(!scheduler.is_due(origin + FRAME_INTERVAL - Duration::from_nanos(1)));
     assert!(scheduler.is_due(origin + FRAME_INTERVAL));
+
+    let late = origin + FRAME_INTERVAL + Duration::from_micros(200);
+    scheduler.did_draw(late);
+    scheduler.request_animation_frame(late);
+    assert_eq!(
+        scheduler.poll_timeout(late, Duration::MAX),
+        FRAME_INTERVAL - Duration::from_micros(200)
+    );
 }
 
 #[test]
@@ -145,15 +155,12 @@ fn continuous_color_frames_keep_their_clock_when_motion_is_reduced() {
     assert_eq!(scheduler.poll_timeout(origin, Duration::MAX), Duration::MAX);
 
     for frame_number in 0..3 {
-        let now = origin + CONTINUOUS_FRAME_INTERVAL * frame_number;
+        let now = origin + FRAME_INTERVAL * frame_number;
         scheduler.request_continuous_frame(now);
         scheduler.observe(now, identity.clone(), true);
-        assert_eq!(
-            scheduler.poll_timeout(now, Duration::MAX),
-            CONTINUOUS_FRAME_INTERVAL
-        );
-        assert!(!scheduler.is_due(now + Duration::from_millis(33)));
-        let next = now + CONTINUOUS_FRAME_INTERVAL;
+        assert_eq!(scheduler.poll_timeout(now, Duration::MAX), FRAME_INTERVAL);
+        assert!(!scheduler.is_due(now + FRAME_INTERVAL - Duration::from_nanos(1)));
+        let next = now + FRAME_INTERVAL;
         assert!(scheduler.is_due(next));
         for speed in [0, 25, 100, 200] {
             let frame = scheduler.frame(next, speed);
@@ -162,7 +169,7 @@ fn continuous_color_frames_keep_their_clock_when_motion_is_reduced() {
         }
         scheduler.did_draw(next);
     }
-    assert!(!scheduler.is_due(origin + CONTINUOUS_FRAME_INTERVAL * 4));
+    assert!(!scheduler.is_due(origin + FRAME_INTERVAL * 4));
 }
 
 #[test]
@@ -208,15 +215,15 @@ fn slow_output_skips_missed_state_clock_ticks_but_preserves_elapsed_motion_time(
     let mut scheduler = RedrawScheduler::new(origin, id("home", "one", None), false);
     scheduler.set_state_clock(origin, true);
     scheduler.did_draw_finished(origin, origin + Duration::from_millis(2_500));
-    let next = origin + Duration::from_millis(2_500) + FRAME_INTERVAL;
-    scheduler.request_animation_frame(origin + Duration::from_millis(2_500));
+    let completed = origin + Duration::from_millis(2_500);
+    scheduler.request_animation_frame(origin);
     assert_eq!(
-        scheduler.poll_timeout(origin + Duration::from_millis(2_500), Duration::MAX),
-        FRAME_INTERVAL
+        scheduler.poll_timeout(completed, Duration::MAX),
+        Duration::ZERO
     );
     assert_eq!(
-        scheduler.frame(next, 100).delta,
-        Duration::from_millis(2_500) + FRAME_INTERVAL
+        scheduler.frame(completed, 100).delta,
+        Duration::from_millis(2_500)
     );
 }
 

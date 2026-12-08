@@ -1,7 +1,6 @@
 use super::*;
 
 const FRAME_INTERVAL: Duration = ui::ANIMATION_FRAME_INTERVAL;
-const CONTINUOUS_FRAME_INTERVAL: Duration = Duration::from_nanos(33_333_334);
 const STATE_CLOCK_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,7 +155,11 @@ impl RedrawScheduler {
             return;
         }
         let now = self.elapsed(now);
-        let deadline = now.saturating_add(interval);
+        let deadline = now.saturating_add(if interval == FRAME_INTERVAL {
+            ui::animation_frame_delay(now)
+        } else {
+            interval
+        });
         self.next_motion_frame = Some(
             self.next_motion_frame
                 .map_or(deadline, |current| current.min(deadline)),
@@ -164,7 +167,7 @@ impl RedrawScheduler {
     }
 
     pub(super) fn request_continuous_frame(&mut self, now: Instant) {
-        self.request_frame_after(now, CONTINUOUS_FRAME_INTERVAL);
+        self.request_frame_after(now, ui::animation_frame_delay(self.elapsed(now)));
     }
 
     pub(super) fn request_frame_after(&mut self, now: Instant, interval: Duration) {

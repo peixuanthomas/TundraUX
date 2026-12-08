@@ -4,7 +4,7 @@ use crate::{TerminalGuard, crossterm_event_to_input};
 use std::{
     io::{self, IsTerminal, Write},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Instant,
 };
 use ui::{
     InputEvent, Key, MouseButton, MouseEventKind, RenderContext, TundraTheme,
@@ -24,6 +24,8 @@ pub fn run_rainbow_text_preview(output: &mut impl Write) -> io::Result<()> {
     let mut pointer = PreviewPointer::default();
     let origin = Instant::now();
     loop {
+        let now = Instant::now();
+        let next_frame = now + ui::animation_frame_delay(now.duration_since(origin));
         let mut buttons =
             ButtonFrame::new(pointer.hovered.clone(), pointer.pressed.clone(), &theme);
         buttons.keyboard_focus_visible = pointer.keyboard;
@@ -33,7 +35,7 @@ pub fn run_rainbow_text_preview(output: &mut impl Write) -> io::Result<()> {
         terminal.terminal_mut().draw(|frame| {
             exit = ui::rainbow_text_preview::render(frame, origin.elapsed(), &context);
         })?;
-        if !events.poll(Duration::from_millis(33))? {
+        if !events.poll(next_frame.saturating_duration_since(Instant::now()))? {
             continue;
         }
         let Some(input) =

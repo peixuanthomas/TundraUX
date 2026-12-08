@@ -870,10 +870,10 @@ impl AppHostSession {
         let completed = Instant::now();
         self.redraw.did_draw_finished(now, completed);
         if prepared.rainbow_running() {
-            self.redraw.request_continuous_frame(completed);
+            self.redraw.request_continuous_frame(now);
         }
         if animating && let Some(interval) = self.compositor.next_redraw_in() {
-            self.redraw.request_animation_frame_in(completed, interval);
+            self.redraw.request_animation_frame_in(now, interval);
         }
         // The backend only receives changed cells and can keep old symbols under wide text.
         let mut frame = ui::capture_workspace_frame(self.layout, rendered.buffer, content, None);

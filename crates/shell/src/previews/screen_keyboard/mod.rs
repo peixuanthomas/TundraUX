@@ -22,7 +22,6 @@ pub(crate) mod physical;
 use physical::PhysicalKeyboard;
 
 const BUTTON_MAX_PRESS: Duration = Duration::from_millis(500);
-const ANIMATION_FRAME: Duration = ui::ANIMATION_FRAME_INTERVAL;
 
 fn keyboard_motion_frame(appearance: &storage::AppearanceConfig, now: Duration) -> MotionFrame {
     MotionFrame {
@@ -146,7 +145,7 @@ pub fn run_screen_keyboard(
             })?;
             dirty = false;
             finishing_animation = animating;
-            next_frame = now + ANIMATION_FRAME;
+            next_frame = now + ui::animation_frame_delay(now.duration_since(origin));
         }
         let timeout = if animating || finishing_animation {
             next_frame.saturating_duration_since(Instant::now())

@@ -156,7 +156,7 @@ Shared animations include:
 - `ease_in_out_cruise` and `MotionPhases`: three phase durations and a continuous velocity curve.
 - Pages, dialogs, and menus keep their final layout and readable body from the first frame, using short color transitions.
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with shared geometry during reversal.
-- Active UI transitions schedule at 60 FPS; weather and continuous rainbow effects retain their separate 30 FPS cadence.
+- Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
 - `RainbowText`: continuous rainbow text colored by terminal character width.
 - `BusyIndicator`: OpenCode's ten-frame Braille spinner and 1200ms loading-text sweep, using its coast and smootherstep curves. Wide and combining characters are colored by grapheme and terminal column.
 

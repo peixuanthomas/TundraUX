@@ -7,8 +7,14 @@ use std::time::Duration;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, BorderType};
 
-/// Active UI transitions target 60 FPS; idle frames remain event-driven.
-pub const ANIMATION_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
+/// Active UI transitions target 144 FPS; idle frames remain event-driven.
+pub const ANIMATION_FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 144);
+
+/// Time until the next animation tick on the session clock. Late wakes skip expired ticks.
+pub fn animation_frame_delay(elapsed: Duration) -> Duration {
+    let phase_ns = elapsed.as_nanos() % ANIMATION_FRAME_INTERVAL.as_nanos();
+    ANIMATION_FRAME_INTERVAL - Duration::from_nanos(phase_ns as u64)
+}
 
 /// Shared compact spacing for page compositions.
 pub struct SpringStyle;
@@ -335,7 +341,7 @@ impl MotionTimings {
 
 /// A small transition tracker for hosts that request redraws. It reports an
 /// active transition only until its deadline; callers therefore schedule at
-/// most 60 FPS while active and do not keep an idle timer alive.
+/// most 144 FPS while active and do not keep an idle timer alive.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FrostMotion {
     started_at: Option<Duration>,
