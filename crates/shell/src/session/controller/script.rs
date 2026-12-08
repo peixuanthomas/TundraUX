@@ -298,6 +298,12 @@ impl ShellSession {
         if self.pages.editor.script.vim_pending {
             return false;
         }
+        // A managed save picker runs in another window while the editor keeps polling.
+        if self.editor_file_picker.as_ref().is_some_and(|picker| {
+            Some(picker.owner) == self.pages.editor.selected_id() && picker.snapshot.is_some()
+        }) {
+            return false;
+        }
         if self.pages.editor.editor_save_state.is_some()
             || self.pages.editor.editor_load_state.is_some()
         {

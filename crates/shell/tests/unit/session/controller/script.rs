@@ -512,6 +512,42 @@ fn unsaved_launch_waits_for_the_original_documents_save_picker() {
 }
 
 #[test]
+fn managed_first_save_waits_for_the_picker_and_only_launches_after_a_successful_write() {
+    let platform = &platform::mock::UnsupportedPlatform;
+    let mut state = session();
+    state.window_owner = window_launch::WindowOwner::App(window_launch::WindowApplication::Editor);
+    state.request_script_launch(false, platform);
+    let request = state.editor_file_picker.as_ref().unwrap().request;
+    assert!(!state.poll_script_launch(platform));
+
+    state.finish_editor_file_picker(request, None, platform);
+    assert!(state.poll_script_launch(platform));
+    assert_eq!(state.pages.editor.script.state.status, ScriptStatus::Idle);
+    assert!(state.script_requests.is_empty());
+
+    state.request_script_launch(false, platform);
+    let request = state.editor_file_picker.as_ref().unwrap().request;
+    assert!(!state.poll_script_launch(platform));
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("script.sh");
+    state.finish_editor_file_picker(request, Some(path.clone()), platform);
+    assert!(!state.poll_script_launch(platform));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while state.pages.editor.editor_save_state.is_some() {
+        state.poll_editor_background_tasks(platform);
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(state.poll_script_launch(platform));
+    assert!(!state.poll_script_launch(platform));
+    assert_eq!(state.script_requests.len(), 1);
+    assert!(matches!(
+        state.script_requests.pop_front(),
+        Some((_, RuntimeCommand::Start { spec, debug: false, .. })) if spec.path == path
+    ));
+}
+
+#[test]
 fn script_poll_requests_redraw_for_export_cleanup_and_cancelled_save_launch() {
     let mut state = session();
     let mut hosts =
