@@ -25,6 +25,8 @@ An operating-system shutdown gives Shell up to two seconds to close even if it k
 
 ## Host initialization
 
+On Linux, each worker watches its direct guardian with a process descriptor (`pidfd`). If the guardian dies, the worker has up to two seconds for ordinary IPC cleanup before exiting independently of its main loop.
+
 ```rust,no_run
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
 

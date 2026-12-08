@@ -9,6 +9,9 @@ mod log_error;
 mod model;
 #[cfg(feature = "tokio")]
 mod owned_task;
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+mod parent_exit_linux;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod parent_exit_macos;
@@ -26,6 +29,8 @@ pub use error::WatchdogError;
 pub use journal::OperationGuard;
 pub use log_error::capture_error;
 pub use model::*;
+#[cfg(target_os = "linux")]
+pub use parent_exit_linux::exit_after_parent_death;
 #[cfg(target_os = "macos")]
 pub use parent_exit_macos::exit_after_parent_death;
 pub use report_catalog::{IncidentReportCatalog, IncidentReportSummary};

@@ -13,7 +13,7 @@ use workspace_protocol::{
     SupervisorToWorker, WorkerId, WorkerRole, WorkerToSupervisor,
 };
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const GUARDIAN_EXIT_GRACE: Duration = Duration::from_secs(2);
 
 static CONNECTION: OnceLock<WorkerConnection> = OnceLock::new();
@@ -450,7 +450,7 @@ pub(super) fn connect_worker(args: &[String]) -> io::Result<&'static WorkerConne
     };
     let guard_pid = parse(guard_pid)?;
     super::terminal::verify_parent(guard_pid)?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     watchdog::exit_after_parent_death(guard_pid, GUARDIAN_EXIT_GRACE)?;
     let shell_pid = parse(shell_pid)?;
     let shell_peer = match worker.role {

@@ -189,6 +189,8 @@ When Shell stops responding to progress probes, the guardian ends the run and re
 
 The compositor dims the covered interface beneath modal layers. Dialogs share the OpenCode-inspired header, body, close control, and action-band layout from `ui`. Existing notification cancel actions keep their original IDs and routing. The default Tundra surfaces are deep blue with a cyan accent.
 
+On Linux, a separate parent-exit watcher gives workers up to two seconds to clean up when the guardian dies, then exits workers that are still running even if their IPC is stuck.
+
 Floating toasts preserve keyboard focus and block pointer input in the area they cover until they disappear. External control reports targets with covered click points as unavailable during that time.
 
 ## Interface hosting
