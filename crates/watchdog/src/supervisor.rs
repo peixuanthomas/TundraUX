@@ -16,7 +16,11 @@ mod spawn;
 use health::{HealthEvent, WorkerHealth};
 #[cfg(target_os = "macos")]
 pub use process::OwnedProcessSession;
+#[cfg(target_os = "macos")]
+pub(crate) use process::ParentExitResource;
 use process::WorkerProcess;
+#[cfg(all(test, target_os = "macos", feature = "native-tests"))]
+pub(crate) use process::test_process_exited;
 #[cfg(target_os = "linux")]
 pub use registrar::register_delegated_session;
 #[cfg(windows)]

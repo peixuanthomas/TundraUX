@@ -17,10 +17,12 @@ mod windows;
 use unix as native;
 #[cfg(target_os = "macos")]
 pub use unix::OwnedProcessSession;
+#[cfg(target_os = "macos")]
+pub(crate) use unix::ParentExitResource;
 #[cfg(target_os = "linux")]
 pub(super) use unix::linux_delegated_session;
 #[cfg(all(test, unix))]
-pub(super) use unix::test_process_exited;
+pub(crate) use unix::test_process_exited;
 #[cfg(unix)]
 pub(super) use unix::{unix_group, unix_session};
 #[cfg(windows)]

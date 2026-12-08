@@ -41,7 +41,7 @@ Startup detection can read the terminal's base colors, default foreground/backgr
 - New parsed output and EOF notify the optional platform host-loop callback after releasing the parser lock, so output can be displayed as soon as it arrives.
 
 Unix uses process groups, and Windows uses Job Objects to clean up the corresponding child-process tree. macOS also terminates background process groups in the same terminal session, without affecting other terminal instances.
-In managed sessions the independent guardian registers a separate Unix PTY session before the program starts. On Windows the guardian's Job Object contains the child at launch and retains the terminal's nested Job Object for cleanup.
+In managed sessions the independent guardian registers a separate Unix PTY session before the program starts. On macOS the worker remembers surviving session members before reaping the terminal leader so the fallback can find them if the guardian dies. On Windows the guardian's Job Object contains the child at launch and retains the terminal's nested Job Object for cleanup.
 
 ## Terminal parsing and snapshots
 

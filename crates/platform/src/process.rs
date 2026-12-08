@@ -573,16 +573,25 @@ impl ChildTree {
                     libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
                 )
             };
-            if result == 0 && unsafe { info.si_pid() } != 0 {
+            if result == 0 {
+                if unsafe { info.si_pid() } == 0 {
+                    return Ok(None);
+                }
                 self.stop()?;
-            } else if result != 0
-                && std::io::Error::last_os_error().raw_os_error() != Some(libc::ECHILD)
-            {
+            } else if std::io::Error::last_os_error().raw_os_error() != Some(libc::ECHILD) {
                 return Err(std::io::Error::last_os_error());
             }
         }
+        self.reap_child()
+    }
+
+    fn reap_child(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        #[cfg(target_os = "macos")]
+        return watchdog::try_reap_managed_child(self.child.id(), || self.child.try_wait());
+        #[cfg(not(target_os = "macos"))]
         self.child.try_wait()
     }
+
     pub(super) fn new(mut child: std::process::Child, isolated: bool) -> std::io::Result<Self> {
         #[cfg(windows)]
         {
@@ -747,7 +756,7 @@ impl ChildTree {
             let _ = self.child.kill();
         }
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-        while self.child.try_wait()?.is_none() {
+        while self.reap_child()?.is_none() {
             if std::time::Instant::now() >= deadline {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,

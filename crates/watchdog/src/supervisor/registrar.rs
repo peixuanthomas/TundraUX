@@ -34,17 +34,21 @@ pub struct ProcessResourceGuard(ProcessResource);
 
 impl Drop for ProcessResourceGuard {
     fn drop(&mut self) {
+        #[cfg(target_os = "macos")]
+        crate::parent_exit_macos::retire_resource(self.0);
         if let Some(registrar) = REGISTRAR.get() {
             (registrar.unregister)(self.0);
         }
     }
 }
 
+/// On macOS, reap a registered leader through `watchdog::try_reap_managed_child`.
 #[cfg(unix)]
 pub fn register_process_session(leader_pid: u32) -> io::Result<Option<ProcessResourceGuard>> {
     register(|| super::process::unix_session(leader_pid))
 }
 
+/// On macOS, reap a registered leader through `watchdog::try_reap_managed_child`.
 #[cfg(unix)]
 pub fn register_process_group(leader_pid: u32) -> io::Result<Option<ProcessResourceGuard>> {
     register(|| super::process::unix_group(leader_pid))
@@ -74,6 +78,12 @@ fn register(
         return Ok(None);
     };
     let resource = resource()?;
-    (registrar.register)(resource)?;
+    #[cfg(target_os = "macos")]
+    crate::parent_exit_macos::track_resource(resource)?;
+    if let Err(error) = (registrar.register)(resource) {
+        #[cfg(target_os = "macos")]
+        crate::parent_exit_macos::discard_resource(resource);
+        return Err(error);
+    }
     Ok(Some(ProcessResourceGuard(resource)))
 }

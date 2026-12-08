@@ -563,7 +563,7 @@ impl PtyProcess {
 
     pub fn try_wait(&self) -> io::Result<Option<PtyExitStatus>> {
         let mut child = lock_io(&self.child)?;
-        let status = child.try_wait()?.map(PtyExitStatus::from_portable);
+        let status = try_reap_child(child.as_mut())?.map(PtyExitStatus::from_portable);
         drop(child);
         if status.is_some() {
             self.finish_output();
@@ -714,7 +714,7 @@ fn join_worker(
 
 fn wait_stopped(child: &mut (dyn Child + Send + Sync)) -> io::Result<()> {
     let deadline = std::time::Instant::now() + Duration::from_secs(1);
-    while child.try_wait()?.is_none() {
+    while try_reap_child(child)?.is_none() {
         if std::time::Instant::now() >= deadline {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
@@ -724,6 +724,14 @@ fn wait_stopped(child: &mut (dyn Child + Send + Sync)) -> io::Result<()> {
         std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
+}
+
+fn try_reap_child(child: &mut dyn Child) -> io::Result<Option<portable_pty::ExitStatus>> {
+    #[cfg(target_os = "macos")]
+    if let Some(pid) = child.process_id() {
+        return watchdog::try_reap_managed_child(pid, || child.try_wait());
+    }
+    child.try_wait()
 }
 
 /// Keeps all descendants of the child terminal in a platform containment

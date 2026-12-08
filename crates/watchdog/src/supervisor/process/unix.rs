@@ -150,6 +150,7 @@ impl WorkerTree {
     }
 }
 
+#[cfg_attr(target_os = "macos", derive(Clone))]
 pub(in crate::supervisor) struct ResourceTree {
     leader: ProcessIdentity,
     whole_session: bool,
@@ -211,13 +212,83 @@ impl OwnedProcessSession {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[derive(Clone)]
+pub(crate) struct ParentExitResource(ResourceTree);
+
+#[cfg(target_os = "macos")]
+impl ParentExitResource {
+    pub(crate) fn attach(resource: ProcessResource) -> io::Result<Self> {
+        let (pid, birth, whole_session) = match resource {
+            ProcessResource::UnixSession { leader_pid, birth } => (leader_pid, birth, true),
+            ProcessResource::UnixGroup {
+                leader_pid,
+                process_group,
+                birth,
+            } if leader_pid == process_group => (leader_pid, birth, false),
+            _ => return Err(invalid_resource()),
+        };
+        let leader = resource_leader(pid)?;
+        let worker = read_identity(std::process::id() as libc::pid_t)?;
+        if leader.birth != birth
+            || (whole_session && leader.session != leader.pid)
+            || !leader.has_parent(&worker)
+        {
+            return Err(invalid_resource());
+        }
+        Ok(Self(ResourceTree {
+            leader,
+            whole_session,
+            known: BTreeMap::new(),
+            local_child: true,
+        }))
+    }
+
+    pub(crate) fn stop_and_check(&mut self) -> io::Result<bool> {
+        // The watcher has stopped reaping, but a leader may already be gone.
+        self.0.stop_members(false)
+    }
+
+    pub(crate) fn refresh(&mut self) -> io::Result<bool> {
+        let (members, failure) = self.0.members(false)?;
+        failure.map_or(Ok(members.is_empty()), Err)
+    }
+
+    pub(crate) fn leader(&self) -> (u32, u64) {
+        (self.0.leader.pid as u32, self.0.leader.birth)
+    }
+
+    pub(crate) fn current_birth(pid: u32) -> io::Result<u64> {
+        Ok(read_identity(pid as libc::pid_t)?.birth)
+    }
+
+    pub(crate) fn identity_signals_supported() -> bool {
+        native::stable_signal().is_some()
+    }
+
+    pub(crate) fn prepare_to_reap(&mut self) -> io::Result<bool> {
+        let group = self.0.leader.group;
+        if !Self::identity_signals_supported() && !group_finished(group)? {
+            // The caller still owns the unreaped leader, so the group ID is pinned.
+            kill_group(group)?;
+            return Ok(false);
+        }
+        self.refresh()?;
+        Ok(true)
+    }
+
+    pub(crate) fn remember(&mut self, observed: Self) {
+        self.0.known.extend(observed.0.known);
+    }
+}
+
 impl ResourceTree {
     pub(in crate::supervisor) fn finished(&mut self) -> io::Result<bool> {
         #[cfg(target_os = "linux")]
         if let Some(owner) = &self.delegated {
             return native::exited(owner);
         }
-        let (members, failure) = self.members()?;
+        let (members, failure) = self.members(true)?;
         failure.map_or(Ok(members.is_empty()), Err)
     }
 
@@ -227,7 +298,11 @@ impl ResourceTree {
             // The elevated helper stops its own descendants when the worker dies.
             return native::exited(owner).map(|exited| !exited);
         }
-        let (members, mut failure) = self.members()?;
+        self.stop_members(true)
+    }
+
+    fn stop_members(&mut self, allow_missing_leader: bool) -> io::Result<bool> {
+        let (members, mut failure) = self.members(allow_missing_leader)?;
         let alive = !members.is_empty();
         #[cfg(target_os = "macos")]
         let use_local_group = self.local_child
@@ -241,12 +316,9 @@ impl ResourceTree {
             && members
                 .iter()
                 .any(|process| process.group == self.leader.group)
-            && unsafe { libc::kill(-self.leader.group, libc::SIGKILL) } != 0
+            && let Err(error) = kill_group(self.leader.group)
         {
-            let error = io::Error::last_os_error();
-            if !vanished(&error) {
-                failure.get_or_insert(error);
-            }
+            failure.get_or_insert(error);
         }
         for process in members.into_iter().rev() {
             #[cfg(target_os = "macos")]
@@ -260,7 +332,10 @@ impl ResourceTree {
         failure.map_or(Ok(alive), Err)
     }
 
-    fn members(&mut self) -> io::Result<(Vec<ProcessIdentity>, Option<io::Error>)> {
+    fn members(
+        &mut self,
+        allow_missing_leader: bool,
+    ) -> io::Result<(Vec<ProcessIdentity>, Option<io::Error>)> {
         let mut topology = BTreeMap::new();
         let mut permission_error = None;
         for pid in list_process_ids(None)? {
@@ -285,18 +360,31 @@ impl ResourceTree {
                 Err(error) => return Err(error),
             }
         }
-        let leader_current = self.same_incarnation()?
+        let leader_current = self.same_incarnation(allow_missing_leader)?
             && topology
                 .get(&self.leader.pid)
                 .is_none_or(|leader| leader.birth == self.leader.birth);
-        let mut members = BTreeSet::new();
-        for process in topology.values() {
-            let in_boundary = if self.whole_session {
+        let in_boundary = |process: &ProcessIdentity| {
+            if self.whole_session {
                 process.session == self.leader.pid
             } else {
                 process.group == self.leader.group && process.session == self.leader.session
-            };
-            if (leader_current && in_boundary)
+            }
+        };
+        // A known process can change groups but cannot join another session.
+        let boundary_current = leader_current
+            || (!allow_missing_leader
+                && self.whole_session
+                && topology.values().any(|candidate| {
+                    self.known.get(&candidate.pid) == Some(&candidate.birth)
+                        && in_boundary(candidate)
+                        && read_identity(candidate.pid).is_ok_and(|current| {
+                            current.birth == candidate.birth && in_boundary(&current)
+                        })
+                }));
+        let mut members = BTreeSet::new();
+        for process in topology.values() {
+            if (boundary_current && in_boundary(process))
                 || self.known.get(&process.pid) == Some(&process.birth)
             {
                 members.insert(process.pid);
@@ -328,13 +416,26 @@ impl ResourceTree {
         Ok((result, permission_error))
     }
 
-    fn same_incarnation(&self) -> io::Result<bool> {
+    fn same_incarnation(&self, allow_missing_leader: bool) -> io::Result<bool> {
         // An extant process group or session reserves its numeric leader ID.
         match read_identity(self.leader.pid) {
             Ok(leader) => Ok(leader.birth == self.leader.birth),
-            Err(error) if vanished(&error) => Ok(true),
+            Err(error) if vanished(&error) => Ok(allow_missing_leader),
             Err(error) => Err(error),
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn kill_group(group: libc::pid_t) -> io::Result<()> {
+    if unsafe { libc::kill(-group, libc::SIGKILL) } == 0 {
+        return Ok(());
+    }
+    let error = io::Error::last_os_error();
+    if vanished(&error) || group_finished(group).unwrap_or(false) {
+        Ok(())
+    } else {
+        Err(error)
     }
 }
 
@@ -405,7 +506,7 @@ fn vanished(error: &io::Error) -> bool {
 }
 
 #[cfg(test)]
-pub(in crate::supervisor) fn test_process_exited(pid: libc::pid_t) -> bool {
+pub(crate) fn test_process_exited(pid: libc::pid_t) -> bool {
     match read_identity(pid) {
         Ok(process) => process.dead,
         Err(error) => vanished(&error),

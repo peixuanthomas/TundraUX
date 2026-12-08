@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 
 /// Launch a process group, holding exec until its guardian recognizes the group.
+/// On macOS, reap the child through `watchdog::try_reap_managed_child`.
 pub fn spawn_registered_process_group(
     command: &mut Command,
 ) -> io::Result<(Child, Option<ProcessResourceGuard>)> {

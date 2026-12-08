@@ -32,7 +32,7 @@ pub use model::*;
 #[cfg(target_os = "linux")]
 pub use parent_exit_linux::exit_after_parent_death;
 #[cfg(target_os = "macos")]
-pub use parent_exit_macos::exit_after_parent_death;
+pub use parent_exit_macos::{exit_after_parent_death, try_reap_managed_child};
 pub use report_catalog::{IncidentReportCatalog, IncidentReportSummary};
 pub use resource::ManagedResource;
 pub use runtime::{
