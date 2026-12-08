@@ -121,7 +121,7 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
         generation: ProcessGeneration(1),
     };
     let mut guardian = Guardian {
-        supervisor: Supervisor::new(run),
+        supervisor: Supervisor::with_run_wide_generations(run),
         terminal,
         workers: BTreeMap::new(),
         worker_control,

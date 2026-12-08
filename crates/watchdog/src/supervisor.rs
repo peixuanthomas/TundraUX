@@ -73,11 +73,16 @@ pub enum SupervisionEvent {
 pub struct Supervisor {
     run: RunId,
     workers: BTreeMap<WorkerId, Worker>,
-    generations: BTreeMap<WorkerRole, ProcessGeneration>,
+    generations: GenerationHistory,
     events: Vec<SupervisionEvent>,
     last_tick: Instant,
     next_probe: u64,
     shell_stopped: bool,
+}
+
+enum GenerationHistory {
+    PerRole(BTreeMap<WorkerRole, ProcessGeneration>),
+    RunWide(Option<ProcessGeneration>),
 }
 
 struct Worker {
@@ -92,11 +97,22 @@ struct Worker {
 }
 
 impl Supervisor {
+    /// Tracks generations independently for each worker role.
     pub fn new(run: RunId) -> Self {
+        Self::with_generation_history(run, GenerationHistory::PerRole(BTreeMap::new()))
+    }
+
+    /// Uses constant-size generation history for a run whose worker generations
+    /// increase strictly across all roles.
+    pub fn with_run_wide_generations(run: RunId) -> Self {
+        Self::with_generation_history(run, GenerationHistory::RunWide(None))
+    }
+
+    fn with_generation_history(run: RunId, generations: GenerationHistory) -> Self {
         Self {
             run,
             workers: BTreeMap::new(),
-            generations: BTreeMap::new(),
+            generations,
             events: Vec::new(),
             last_tick: Instant::now(),
             next_probe: 0,
@@ -106,13 +122,14 @@ impl Supervisor {
 
     /// Preserves the caller's stdio configuration. The guardian retains the child.
     pub fn spawn_worker(&mut self, id: WorkerId, command: &mut Command) -> io::Result<u32> {
+        let previous_generation = match &self.generations {
+            GenerationHistory::PerRole(by_role) => by_role.get(&id.role).copied(),
+            GenerationHistory::RunWide(latest) => *latest,
+        };
         if id.run != self.run
             || self.shell_stopped
             || self.workers.keys().any(|worker| worker.role == id.role)
-            || self
-                .generations
-                .get(&id.role)
-                .is_some_and(|previous| id.generation <= *previous)
+            || previous_generation.is_some_and(|previous| id.generation <= previous)
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -121,7 +138,12 @@ impl Supervisor {
         }
         let process = WorkerProcess::spawn(command)?;
         let pid = process.pid();
-        self.generations.insert(id.role, id.generation);
+        match &mut self.generations {
+            GenerationHistory::PerRole(by_role) => {
+                by_role.insert(id.role, id.generation);
+            }
+            GenerationHistory::RunWide(latest) => *latest = Some(id.generation),
+        }
         self.workers.insert(
             id,
             Worker {

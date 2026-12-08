@@ -74,6 +74,81 @@ fn until(
 }
 
 #[test]
+fn retiring_windows_keeps_only_one_run_wide_generation() {
+    let mut supervisor = Supervisor::with_run_wide_generations(RUN);
+    let services = id(WorkerRole::Services);
+    let (_, mut services_connection) = start_worker(&mut supervisor, services, "close-on-byte");
+
+    for session in 1..=32 {
+        supervisor.progress(services, session, None);
+        let worker = WorkerId {
+            generation: ProcessGeneration(session + 1),
+            ..app(session)
+        };
+        supervisor
+            .spawn_worker(worker, &mut Command::new("/usr/bin/true"))
+            .unwrap();
+        until(Duration::from_secs(2), &mut supervisor, |_, event| {
+            matches!(event, SupervisionEvent::Exited { worker: exited, status }
+                if exited == worker && status.success())
+        });
+        assert_eq!(supervisor.workers.len(), 1);
+    }
+    assert!(matches!(
+        supervisor.generations,
+        GenerationHistory::RunWide(Some(ProcessGeneration(33)))
+    ));
+    assert_eq!(supervisor.state(services), Some(ProcessState::Running));
+    services_connection.write_all(b"C").unwrap();
+    until(Duration::from_secs(2), &mut supervisor, |_, event| {
+        matches!(event, SupervisionEvent::Exited { worker, status }
+            if worker == services && status.success())
+    });
+}
+
+#[test]
+fn stale_run_wide_generation_cannot_respawn_or_act_on_its_replacement() {
+    let mut supervisor = Supervisor::with_run_wide_generations(RUN);
+    let previous = app(1);
+    let mut command = Command::new("/usr/bin/true");
+    supervisor.spawn_worker(previous, &mut command).unwrap();
+    until(Duration::from_secs(2), &mut supervisor, |_, event| {
+        matches!(event, SupervisionEvent::Exited { worker, status }
+            if worker == previous && status.success())
+    });
+
+    for stale in [previous, app(2)] {
+        assert_eq!(
+            supervisor
+                .spawn_worker(stale, &mut command)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+    let replacement = WorkerId {
+        generation: ProcessGeneration(2),
+        ..previous
+    };
+    let (_, mut replacement_connection) =
+        start_worker(&mut supervisor, replacement, "close-on-byte");
+    supervisor.progress(previous, 10, None);
+    assert!(!supervisor.request_close(previous));
+    assert_eq!(
+        supervisor.request_force_kill(previous).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    assert_eq!(supervisor.state(replacement), Some(ProcessState::Starting));
+    supervisor.progress(replacement, 1, None);
+    assert_eq!(supervisor.state(replacement), Some(ProcessState::Running));
+    replacement_connection.write_all(b"C").unwrap();
+    until(Duration::from_secs(2), &mut supervisor, |_, event| {
+        matches!(event, SupervisionEvent::Exited { worker, status }
+            if worker == replacement && status.success())
+    });
+}
+
+#[test]
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires OS process signals")]
 fn shell_busy_loop_is_force_stopped_and_reaped_within_five_seconds() {
     let mut supervisor = Supervisor::new(RUN);
