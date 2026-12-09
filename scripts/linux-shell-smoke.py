@@ -1176,9 +1176,7 @@ def main() -> int:
     binary = Path(sys.argv[1] if len(sys.argv) == 2 else "target/debug/tundra-shell")
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise SystemExit(f"shell binary is not executable: {binary}")
-    cli = binary.resolve().with_name("tundra-cli")
-    if not cli.is_file() or not os.access(cli, os.X_OK):
-        raise SystemExit(f"companion CLI is not executable: {cli}")
+    cli = binary.resolve()
 
     isolated = Path(tempfile.mkdtemp(prefix="tundraux-pty-"))
     env = os.environ.copy()
@@ -1338,7 +1336,7 @@ def main() -> int:
         check_editor_resize(master, slave, output, child, isolated, cli, env)
         check_status_details(master, output, child, cli, env)
 
-        # Exercise the companion CLI launched by the real Shell, not just a
+        # Exercise the embedded REPL launched by Shell, not just a
         # standalone REPL. Rebuilding Shell alone can leave an older CLI beside it.
         launcher_offset = len(output)
         frame = open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
@@ -1356,7 +1354,7 @@ def main() -> int:
         os.write(master, b"\r")
         username = pwd.getpwuid(os.geteuid()).pw_name
         if not wait_for_output(master, output, f"{username}@/".encode(), child, 10.0, prompt_offset):
-            raise SystemExit("embedded CLI did not show an absolute-path prompt; rebuild both shell and cli")
+            raise SystemExit("embedded CLI did not show an absolute-path prompt")
         frame = wait_for_terminal_prompt(master, output, child, cli, env)
         launcher_terminal = selected_window(frame)
         # Command Line's live cursor can keep painting. Drain through the entry
@@ -1380,7 +1378,7 @@ def main() -> int:
         wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
         help_offset = len(output)
         os.write(master, b"/help\r")
-        for marker in (b"Usage: tundra-cli", b"Use <command> --help for subcommands and options.", "●".encode()):
+        for marker in (b"Usage: tundra-shell", b"Use <command> --help for subcommands and options.", "●".encode()):
             if not wait_for_output(master, output, marker, child, 5.0, help_offset, ignore_spaces=True):
                 frame = control_snapshot(master, output, child, cli, env)
                 raise SystemExit(f"embedded CLI help omitted {marker!r}: {json.dumps(frame, ensure_ascii=False)}\n"

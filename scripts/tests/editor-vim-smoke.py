@@ -2,7 +2,7 @@
 """Exercise the real Vim editor through the Shell on a Linux PTY.
 
 Usage: python3 scripts/tests/editor-vim-smoke.py [tundra-shell] [vim]
-Build the matching tundra-cli next to Shell for viewport snapshots.
+Use the same Shell executable for viewport snapshots.
 The optional Vim executable overrides TUNDRA_VIM. All files and XDG state are
 temporary; TUNDRA_VIM_CLEAN disables personal Vim configuration for this test.
 """
@@ -63,7 +63,7 @@ class ShellPty:
             directory.mkdir(mode=0o700, exist_ok=True)
             key = f"XDG_{name}_HOME" if name != "RUNTIME" else "XDG_RUNTIME_DIR"
             env[key] = str(directory)
-        self.cli = binary.with_name("tundra-cli")
+        self.cli = binary
         configured = subprocess.run(
             [str(self.cli), "config", "set", "automation.enabled", "true"],
             env=env, capture_output=True, text=True, timeout=15,

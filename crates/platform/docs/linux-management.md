@@ -64,7 +64,7 @@ The first built-in elevation establishes a private authorization connection for 
 
 Tasks still running in a helper can restore output and interaction through Reconnect System Task. When the result is unknown, query the actual state first instead of resubmitting the same write operation.
 
-Network configuration and loading SSH settings use independent recovery tasks and require confirmation within 120 seconds. Confirm network changes with `network confirm`; SSH uses `tundra-cli ssh confirm ID` and verifies an actual new connection.
+Network configuration and loading SSH settings use independent recovery tasks and require confirmation within 120 seconds. Confirm network changes with `network confirm`; SSH uses `tundra-shell ssh confirm ID` and verifies an actual new connection.
 
 ## Validation
 

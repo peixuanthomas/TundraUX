@@ -66,7 +66,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          cargo build --locked --release --target x86_64-pc-windows-msvc -p shell -p cli
+          cargo build --locked --release --target x86_64-pc-windows-msvc -p shell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package and checksum
@@ -77,7 +77,6 @@ jobs:
           python scripts/build-vim.py --output package/vim
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/x86_64-pc-windows-msvc/release/tundra-shell.exe package/
-          Copy-Item target/x86_64-pc-windows-msvc/release/tundra-cli.exe package/
           Copy-Item -Recurse crates/ascii-assets/assets package/assets
           foreach ($locale in @("en-US", "zh-CN")) {
             if (!(Test-Path "package/assets/locales/$locale/manifest.toml")) {
@@ -133,7 +132,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --locked --release --target aarch64-apple-darwin -p shell -p cli
+          cargo build --locked --release --target aarch64-apple-darwin -p shell
           python3 scripts/build-vim.py --output package/vim
 
       - name: Package and checksum
@@ -141,7 +140,6 @@ jobs:
         run: |
           set -euo pipefail
           cp target/aarch64-apple-darwin/release/tundra-shell package/
-          cp target/aarch64-apple-darwin/release/tundra-cli package/
           cp -R crates/ascii-assets/assets package/assets
           for locale in en-US zh-CN; do
             test -s "package/assets/locales/$locale/manifest.toml"
@@ -149,12 +147,12 @@ jobs:
           cp LICENSE package/
           cp crates/weathr/LICENSE.weathr package/
           cp third_party/opencode/LICENSE package/LICENSE.opencode
-          for binary in package/tundra-shell package/tundra-cli package/vim/vim; do
+          for binary in package/tundra-shell package/vim/vim; do
             test "$(lipo -archs "$binary")" = arm64
           done
           python3 scripts/build-vim.py --verify-only --output package/vim
           tar -C package -czf TundraUX-v2.2.1-macos-arm64.tar.gz \
-            tundra-shell tundra-cli assets vim LICENSE LICENSE.weathr LICENSE.opencode
+            tundra-shell assets vim LICENSE LICENSE.weathr LICENSE.opencode
           shasum -a 256 TundraUX-v2.2.1-macos-arm64.tar.gz \
             > TundraUX-v2.2.1-macos-arm64.sha256
 

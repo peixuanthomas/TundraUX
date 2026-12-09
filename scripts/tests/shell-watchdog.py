@@ -156,7 +156,7 @@ def run(shell, cli, env, *, force):
 
 def main():
     shell = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
-    cli = shell.with_name("tundra-cli")
+    cli = shell
     with tempfile.TemporaryDirectory(prefix="tux-watchdog-", dir=Path("/tmp").resolve()) as folder:
         root = Path(folder).resolve()
         (root / ".Trash").mkdir()

@@ -1,5 +1,5 @@
 ui-test-summary = Browse all public shared UI controls with sample data
-ui-test-help = Usage: tundra-cli debug ui-test
+ui-test-help = Usage: tundra-shell debug ui-test
     Show shared controls across six pages using the built-in dark theme and embedded English text.
     F1-F6 or PageUp/PageDown switch pages; click the bottom buttons to switch with a mouse or touch.
     Tab/Shift+Tab moves focus; arrows select items; type or paste in the text field and command palette.
@@ -66,7 +66,7 @@ ui-test-third = Third item
 ui-test-name = Name
 ui-test-value = Value
 rainbow-text-summary = Preview continuously changing rainbow text
-rainbow-text-help = Usage: tundra-cli debug test-rainbow-text
+rainbow-text-help = Usage: tundra-shell debug test-rainbow-text
     Preview rainbow text using built-in sample data. Esc, Ctrl+C, Enter or the Exit button closes the demo.
 rainbow-text-terminal-required = debug test-rainbow-text requires an interactive terminal (stdin and stdout).
 rainbow-text-title = Rainbow text — debug test-rainbow-text

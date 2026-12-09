@@ -31,7 +31,7 @@ Built-in applications are declared per platform in `BUILT_IN_APPLICATIONS`. Laun
 
 For external programs, **Run settings (F4)** saves the choice of system launch or an embedded terminal, arguments, and working directory. Arguments are parsed into an array without variable expansion. Custom commands can return immediately after exit or retain output until Enter is pressed.
 
-For the user flow, see [Launcher and Command Line](../../../docs/user-guide.md#launch-programs-and-run-commands). For native command session state, see [CLI commands](../../cli/docs/commands.md#session-directory-and-environment) and [terminal-runtime](../../terminal-runtime/README.md).
+For the user flow, see [Launcher and Command Line](../../../docs/user-guide.md#launch-programs-and-run-commands). For native command session state, see [CLI commands](../../shell/docs/commands.md#session-directory-and-environment) and [terminal-runtime](../../terminal-runtime/README.md).
 
 ## Plain-text editor
 

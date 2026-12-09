@@ -135,7 +135,7 @@ Code ownership and targeted tests are in the [app editor module map](../crates/a
 ```sh
 cargo test --locked -p app -p ui -p shell --test editor --test editor_advanced
 cargo test --locked -p shell --lib controller::management::config_editor::tests
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim
 TUNDRA_TEST_VIM="$PWD/target/debug/vim/vim" cargo test --locked -p vim-runtime --features native-tests --test real_vim -- --ignored
 ```

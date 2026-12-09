@@ -70,7 +70,7 @@ Trusted native adapters can use `PtyProcess::set_reported_controls` with the dec
 
 ## Command Line host
 
-Shell launches `tundra-cli repl --embedded` from its own binary directory, using `xterm-256color` and 2,000 lines of scrollback. Each page instance has an independent PTY and continues reading output while covered.
+Shell launches `tundra-shell repl --embedded` from its own binary directory, using `xterm-256color` and 2,000 lines of scrollback. Each page instance has an independent PTY and continues reading output while covered.
 
 Shell handles Ctrl+C as copy and Ctrl+V as paste in the built-in Command Line, Launcher terminals, and script output. Ctrl+\ and the terminal menu's Interrupt action send the original `0x03` byte to the child. Esc and Ctrl+Shift+X go to the child CLI. The top-right Back button cleans up the current instance after confirmation. Vim uses its ordinary PTY input and native editing keys.
 
@@ -85,4 +85,4 @@ cargo test --locked -p terminal-runtime --features native-tests
 
 Input encoding and protocol parsing use in-memory tests by default. Enable `native-tests` on a host with a working Unix PTY or Windows ConPTY to exercise real child I/O, process cleanup, and terminal keyboard reporting.
 
-Related documentation: [Shell sessions](../shell/docs/session.md), [Command Line](../cli/docs/commands.md), [Local crossterm patch](../../third_party/crossterm/TUNDRA_PATCH.md), [Local WezTerm patch](../../third_party/wezterm-term/TUNDRA_PATCH.md).
+Related documentation: [Shell sessions](../shell/docs/session.md), [Command Line](../shell/docs/commands.md), [Local crossterm patch](../../third_party/crossterm/TUNDRA_PATCH.md), [Local WezTerm patch](../../third_party/wezterm-term/TUNDRA_PATCH.md).

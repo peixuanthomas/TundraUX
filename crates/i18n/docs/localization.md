@@ -8,7 +8,7 @@ Select and confirm a language in Region & Time. Selecting the current language a
 
 Only after loading, validation, and configuration saving all succeed does Shell publish the new immutable snapshot in a single step. On failure, the current language and configuration are retained. After confirming the language during initial setup, the rest of the wizard uses that language.
 
-`tundra-cli config set language zh-CN` uses the same catalog and validation. After a CLI configuration change, an existing Shell reads it at its next startup or when the language is confirmed again.
+`tundra-shell config set language zh-CN` uses the same catalog and validation. After a CLI configuration change, an existing Shell reads it at its next startup or when the language is confirmed again.
 
 ## Directory structure
 

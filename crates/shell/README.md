@@ -2,11 +2,13 @@
 
 `shell` provides `tundra-shell` and coordinates the workspace. The entry process is the guardian; it supervises Shell, SessionServices, and one AppHost per managed window. The Shell worker reads the host terminal and writes the final display. AppHosts run controllers and render their own content. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
+Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.
+
 ## Launch options
 
 `tundra-shell --user demo --config ./demo.toml --set language=zh-CN --set top_bar.show_time=false` selects independent TundraUX data and an existing configuration file. Omit any option you do not need. The default user uses the existing system-account data. New names open first-run setup. The actual OS account supplies the home directory and permissions. All windows, the built-in CLI, and Shell restarts share the selection.
 
-Explicit appearance fields in the file override personal preferences. Values passed with `--set` stay fixed until the run ends. List field names and types with `tundra-cli config options`.
+Explicit appearance fields in the file override personal preferences. Values passed with `--set` stay fixed until the run ends. List field names and types with `tundra-shell config options`.
 
 ## Module structure
 
@@ -173,7 +175,7 @@ Selection dialogs share a top search field, case-insensitive filtering, stable o
 
 **Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`.
 
-**Settings → Reset** offers two actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-cli reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
+**Settings → Reset** offers two actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-shell reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
 
 Drag over Command Line, script output, or a Launcher terminal to select text. Ctrl+C copies the selection, Ctrl+V pastes, and Ctrl+\ sends the foreground process the original Ctrl+C input. Right-click or Shift+F10 opens the same actions in a menu. Hold Shift to select text or open the menu in a child application with mouse reporting enabled. Vim retains its native shortcuts and registers.
 
@@ -189,7 +191,7 @@ With the default minimum, left/right needs 217×20, top/bottom 108×39, and a fu
 
 Embedded terminals can raise their window minimum while running. The workspace uses the largest reported dimensions across all live windows, including the background. A window leaves this calculation when the watchdog confirms it has exited.
 
-When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. On OS shutdown or terminal hangup, the guardian bounds the wait for Shell and ignores pending restart, reset, or update relaunch requests. On macOS a separate watcher cleans up registered command groups and PTY sessions if the guardian dies and ordinary worker cleanup stalls. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../cli/docs/commands.md#watchdog).
+When Shell stops responding to progress probes, the guardian ends the run and restores the terminal. On OS shutdown or terminal hangup, the guardian bounds the wait for Shell and ignores pending restart, reset, or update relaunch requests. On macOS a separate watcher cleans up registered command groups and PTY sessions if the guardian dies and ordinary worker cleanup stalls. AppHost failures leave other windows usable. The guardian can list or stop a session even when external UI control is disabled. See [health checks](../watchdog/README.md#workspace-guardian) and [watchdog commands](../shell/docs/commands.md#watchdog).
 
 On Linux, a separate parent-exit watcher gives workers up to two seconds to clean up when the guardian dies, then exits workers that are still running even if their IPC is stuck.
 
@@ -231,9 +233,9 @@ The Shell compositor selects the pane frame for the current layout, draws its ce
 
 ## External CLI control
 
-After external CLI control is enabled in Settings → System, the same operating-system user can use `tundra-cli ui` to read controls and screen content, or send clicks, drags, scrolling, keys, and text.
+After external CLI control is enabled in Settings → System, the same operating-system user can use `tundra-shell ui` to read controls and screen content, or send clicks, drags, scrolling, keys, and text.
 
-`tundra-cli ui run flow.py` binds a Python script to a running Shell. It can read the rendered screen, wait for controls and click either a control ID or a terminal cell. Real user actions invalidate old snapshots, requiring another `snapshot` or `wait`. See [CLI control](../cli/docs/ui-control.md) for the script interface and examples.
+`tundra-shell ui run flow.py` binds a Python script to a running Shell. It can read the rendered screen, wait for controls and click either a control ID or a terminal cell. Real user actions invalidate old snapshots, requiring another `snapshot` or `wait`. See [CLI control](docs/ui-control.md) for the script interface and examples.
 
 `session/automation.rs` sends requests through the normal input flow. The compositor translates each embedded terminal's reported controls into the same screen coordinates used for physical mouse input. These control IDs retain the window's `session/<id>/` prefix across focus changes. Native controls keep the focused window’s `page/` IDs and other visible windows’ `session/<id>/` prefixes. AppHosts send sensitive regions alongside their cells so the final exported frame masks those regions after clipping and composition.
 
@@ -253,7 +255,7 @@ AppHost captures the complete rendered pane, including cells that became blank, 
 
 Per-window input queues stop admitting new application input when their bounded capacity is full. Shell reports that condition while keeping window management and other windows available; external CLI input receives a retryable `busy` response. Pointer cancellation, input fences, and close messages retain reserved queue capacity.
 
-`tundra-cli logs query --module ux.workspace --format jsonl` shows one `app-startup` event per new AppHost whose first usable frame the Shell accepts. The application ID, workspace run ID, and window session ID identify the sample. Durations in `message_args` are monotonic microseconds.
+`tundra-shell logs query --module ux.workspace --format jsonl` shows one `app-startup` event per new AppHost whose first usable frame the Shell accepts. The application ID, workspace run ID, and window session ID identify the sample. Durations in `message_args` are monotonic microseconds.
 
 | Field | Measurement |
 | --- | --- |
@@ -285,18 +287,18 @@ Session workflow tests are grouped by feature under [`tests/unit/session/workflo
 The Launcher cache test checks text and PNG icons with the theme directory unavailable, then verifies that a disk edit takes effect after an explicit refresh. Package keyboard tests check the focus order for the available actions on each platform.
 
 ```sh
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 cargo test --locked -p shell
 cargo test --locked -p shell --features native-tests
 ```
 
 Enable `native-tests` on a host that permits real PTYs or ConPTYs and local sockets. This includes managed-service IPC, external UI control, and embedded terminal checks.
 
-Shell's built-in command line uses `tundra-cli` from the same directory, so build both packages after updates. The Linux real-terminal checks use both binaries.
+The desktop, standalone commands, and embedded Command Line all use the same `tundra-shell` executable.
 
 ```sh
 python3 scripts/tests/shell-control.py target/debug/tundra-shell
-python3 scripts/tests/workspace-clipboard.py target/debug/tundra-shell --output /tmp/tundra-clipboard
+python3 scripts/tests/workspace-clipboard.py target/debug/tundra-shell --output /tmp/tundra-shellpboard
 python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
 ```
 
@@ -315,5 +317,5 @@ Editor and Explorer tests seed temporary user profiles and exercise their workfl
 - [Debug interface previews](docs/previews.md)
 - [UI requirements](../../docs/UI-requirements.md)
 - [Built-in applications](../app/docs/applications.md)
-- [CLI and Command Line](../cli/docs/commands.md)
+- [CLI and Command Line](../shell/docs/commands.md)
 - [terminal-runtime](../terminal-runtime/README.md) · [vim-runtime](../vim-runtime/README.md)

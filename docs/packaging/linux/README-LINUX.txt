@@ -3,11 +3,11 @@ TundraUX Linux x86_64 runtime guide
 
 Running the portable build
 --------------------------
-Extract the archive and keep both binaries, assets/, vim/, and
+Extract the archive and keep tundra-shell, assets/, vim/, and
 tundra-installation.json together. Open a terminal in that directory and run:
 
   ./tundra-shell
-  ./tundra-cli doctor
+  ./tundra-shell doctor
 
 The optional ./install-tux.sh links ~/.local/bin/tux to the extracted Shell
 executable without replacing an existing command. Keep the directory in place
@@ -38,7 +38,7 @@ For desktop integration, install and run a session D-Bus bus,
 xdg-desktop-portal, and polkit. The workspace text clipboard also works in
 headless terminal and SSH sessions.
 
-`tundra-cli doctor` reports missing helpers and the affected integration. Local
+`tundra-shell doctor` reports missing helpers and the affected integration. Local
 terminal applications can still be used when desktop services are unavailable.
 
 User accounts and permissions
@@ -106,7 +106,7 @@ The update protocol requires a complete portable archive.
 
 Diagnostics and development
 ---------------------------
-`tundra-cli doctor` reports UID/GID, NSS identity, HOME, XDG paths, D-Bus,
+`tundra-shell doctor` reports UID/GID, NSS identity, HOME, XDG paths, D-Bus,
 logind, polkit, pkttyagent, and portable installation status. Diagnostics only
 read the environment and do not elevate privileges.
 

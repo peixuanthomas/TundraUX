@@ -12,8 +12,8 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Split, switch, minimize, and close windows | [Window controls](user-guide.md#navigate-and-arrange-windows) · [Page shortcuts](../crates/shell/docs/session.md#common-shortcuts) |
 | Browse, organize, and select files | [File Explorer](user-guide.md#browse-and-edit-files) · [List multi-selection](list-selection.md) |
 | Edit files, use Vim, or debug Bash scripts | [Editor and script workspace](source-editor.md) |
-| Open programs or use the built-in Command Line | [Launcher and Command Line](user-guide.md#launch-programs-and-run-commands) · [CLI commands](../crates/cli/docs/commands.md) |
-| Check logs, trace a task, or recover a stuck window | [Logs](../crates/runtime-log/docs/logs.md) · [Task history](../crates/platform/docs/task-history.md) · [Watchdog commands](../crates/cli/docs/commands.md#watchdog) |
+| Open programs or use the built-in Command Line | [Launcher and Command Line](user-guide.md#launch-programs-and-run-commands) · [CLI commands](../crates/shell/docs/commands.md) |
+| Check logs, trace a task, or recover a stuck window | [Logs](../crates/runtime-log/docs/logs.md) · [Task history](../crates/platform/docs/task-history.md) · [Watchdog commands](../crates/shell/docs/commands.md#watchdog) |
 | Configure the interface and language | [Appearance and input](user-guide.md#use-clock-weather-and-appearance-settings) · [Language packs and repair](../crates/i18n/docs/localization.md) |
 | Update TundraUX | [Update modes, requirements, and rollback](../crates/app/docs/update.md) |
 
@@ -28,7 +28,7 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Accounts and files | [Users and groups](../crates/platform/docs/user-management.md) · [File permissions and ownership](../crates/platform/docs/file-permissions.md) |
 | Host settings and backups | [Operating-system settings](../crates/platform/docs/system-settings.md) · [System configuration files](../crates/platform/docs/system-config.md) · [Configuration backups](../crates/platform/docs/config-backups.md) |
 | Service access and schedules | [Firewall and ports](../crates/platform/docs/firewall.md) · [SSH settings](../crates/platform/docs/ssh-management.md) · [Scheduled tasks](../crates/platform/docs/scheduled-tasks.md) |
-| Script system operations or control a running UI | [Operations CLI](../crates/cli/docs/operations.md) · [External UI control](../crates/cli/docs/ui-control.md) |
+| Script system operations or control a running UI | [Operations CLI](../crates/shell/docs/operations.md) · [External UI control](../crates/shell/docs/ui-control.md) |
 
 ## Develop and maintain the workspace
 
@@ -49,7 +49,7 @@ See the [complete crate responsibilities table](README-TECHNICAL.md#crate-respon
 
 | Area | Crates |
 | --- | --- |
-| Workspace and UI | [shell](../crates/shell/README.md), [app](../crates/app/README.md), [ui](../crates/ui/README.md), [cli](../crates/cli/README.md) |
+| Workspace and UI | [shell](../crates/shell/README.md), [app](../crates/app/README.md), [ui](../crates/ui/README.md), [cli](../crates/shell/docs/commands.md) |
 | Operating system and data | [platform](../crates/platform/README.md), [storage](../crates/storage/README.md), [identity](../crates/identity/README.md), [auto-admin](../crates/auto-admin/README.md) |
 | Terminal and editors | [terminal-runtime](../crates/terminal-runtime/README.md), [vim-runtime](../crates/vim-runtime/README.md), [script-runtime](../crates/script-runtime/README.md) |
 | Shared services and resources | [system-services](../crates/system-services/README.md), [time](../crates/time/README.md), [weathr](../crates/weathr/README.md), [ascii-assets](../crates/ascii-assets/README.md), [i18n](../crates/i18n/README.md) |

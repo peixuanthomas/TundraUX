@@ -19,13 +19,13 @@ Permission failures, partial output, cancellation, and unavailable sources are s
 ## CLI queries and export
 
 ```sh
-tundra-cli logs query
-tundra-cli logs query --source ux --module ux.explorer --level error --format jsonl
-tundra-cli logs query --since 2026-09-01T00:00:00Z --until 2026-09-02T00:00:00Z
-tundra-cli logs query --run-id RUN_ID --task-id TASK_ID --limit 500
-tundra-cli logs query --source linux --level warning
-tundra-cli logs incidents --incident-id INCIDENT_ID
-tundra-cli logs export --run-id RUN_ID --output ./diagnostics-new
+tundra-shell logs query
+tundra-shell logs query --source ux --module ux.explorer --level error --format jsonl
+tundra-shell logs query --since 2026-09-01T00:00:00Z --until 2026-09-02T00:00:00Z
+tundra-shell logs query --run-id RUN_ID --task-id TASK_ID --limit 500
+tundra-shell logs query --source linux --level warning
+tundra-shell logs incidents --incident-id INCIDENT_ID
+tundra-shell logs export --run-id RUN_ID --output ./diagnostics-new
 ```
 
 Queries return the latest 200 records by default, up to 10,000. Filters include source, UTC time, minimum level, module, run, operation, task, and incident. Text and JSONL output are supported.
@@ -62,9 +62,9 @@ The Logs application continuously collects new records. Manually scrolling up, s
 Service, boot, individual run, and file selection are in the filter form. Service, process, and configuration tasks can open logs with a service name, system/user scope, boot ID, run ID, and time, then return to the original page.
 
 ```sh
-tundra-cli logs follow --unit ssh.service --scope system --boot 0 --json
-tundra-cli logs query --unit worker.service --boot -1
-tundra-cli logs follow --file /var/log/syslog --format jsonl
+tundra-shell logs follow --unit ssh.service --scope system --boot 0 --json
+tundra-shell logs query --unit worker.service --boot -1
+tundra-shell logs follow --file /var/log/syslog --format jsonl
 ```
 
 Use `/logs follow …` in the built-in Command Line. JSONL emits one event per line; status and truncation notices go to standard error. Ctrl+C stops following and returns 130.
@@ -73,15 +73,15 @@ Selected files use bounded tail reads and report replacement, truncation, deleti
 
 ## Clearing logs
 
-Use `/debug clear-logs` or external `tundra-cli debug clear-logs`. Without `--yes`, the command only previews files and sizes; `--yes` confirms cleanup.
+Use `/debug clear-logs` or external `tundra-shell debug clear-logs`. Without `--yes`, the command only previews files and sizes; `--yes` confirms cleanup.
 
 ```sh
-tundra-cli debug clear-logs all
-tundra-cli debug clear-logs incidents --yes
-tundra-cli debug clear-logs runtime --yes
-tundra-cli debug clear-logs snapshots --yes
-tundra-cli debug clear-logs legacy --yes
-tundra-cli debug clear-logs --file crashes/crash-EXAMPLE.json --yes
+tundra-shell debug clear-logs all
+tundra-shell debug clear-logs incidents --yes
+tundra-shell debug clear-logs runtime --yes
+tundra-shell debug clear-logs snapshots --yes
+tundra-shell debug clear-logs legacy --yes
+tundra-shell debug clear-logs --file crashes/crash-EXAMPLE.json --yes
 ```
 
 | Target | File scope |
@@ -124,7 +124,7 @@ The writer uses a bounded queue of 4,096 events, non-blocking submission, one-se
 
 ```sh
 cargo test --locked -p runtime-log
-cargo test --locked -p cli --test logs
+cargo test --locked -p shell --test logs
 cargo test --locked -p shell --lib logs
 ```
 

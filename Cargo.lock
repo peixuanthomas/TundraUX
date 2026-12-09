@@ -858,35 +858,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cli"
-version = "2.2.1"
-dependencies = [
- "app",
- "ascii-assets",
- "chrono",
- "i18n",
- "libc",
- "platform",
- "portable-pty",
- "ratatui",
- "runtime-log",
- "rustyline",
- "serde_json",
- "shell",
- "shell-control",
- "shlex",
- "storage",
- "terminal-runtime",
- "toml",
- "ui",
- "vt100",
- "watchdog",
- "workspace-protocol",
- "zbus",
- "zeroize",
-]
-
-[[package]]
 name = "clipboard-win"
 version = "5.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5406,13 +5377,16 @@ dependencies = [
  "identity",
  "libc",
  "platform",
+ "portable-pty",
  "ratatui",
  "runtime-log",
+ "rustyline",
  "script-runtime",
  "serde",
  "serde_json",
  "shell-control",
  "shell-words",
+ "shlex",
  "storage",
  "system-services",
  "tachyonfx",
@@ -5420,6 +5394,7 @@ dependencies = [
  "terminal-runtime",
  "time 2.2.1",
  "tokio",
+ "toml",
  "ui",
  "unicode-segmentation",
  "vim-runtime",
@@ -5428,6 +5403,7 @@ dependencies = [
  "weathr",
  "windows-sys 0.61.2",
  "workspace-protocol",
+ "zbus",
  "zeroize",
 ]
 

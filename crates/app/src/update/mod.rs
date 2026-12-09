@@ -17,7 +17,7 @@ use cancellation::{WorkDirectory, copy_file, copy_stream};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-pub const UPDATE_PROTOCOL_VERSION: u32 = 3;
+pub const UPDATE_PROTOCOL_VERSION: u32 = 4;
 pub const GITHUB_OWNER: &str = "peixuanthomas";
 pub const GITHUB_REPO: &str = "TundraUX";
 pub const UPDATE_READY_FILE_ENV: &str = "TUNDRAUX_UPDATE_READY_FILE";
@@ -37,11 +37,6 @@ const SHELL_FILE: &str = if cfg!(windows) {
     "tundra-shell.exe"
 } else {
     "tundra-shell"
-};
-const CLI_FILE: &str = if cfg!(windows) {
-    "tundra-cli.exe"
-} else {
-    "tundra-cli"
 };
 const HELPER_FILE: &str = if cfg!(windows) {
     "update-helper.exe"
@@ -194,7 +189,6 @@ pub struct PreparedUpdate {
     pub work_dir: PathBuf,
     pub target_sha: String,
     pub shell_exe: PathBuf,
-    pub cli_exe: PathBuf,
 }
 
 #[derive(Debug)]
@@ -299,7 +293,6 @@ struct TransactionManifest {
     install_dir: PathBuf,
     transaction_dir: PathBuf,
     state: TransactionState,
-    cli_replaced: bool,
     shell_replaced: bool,
     #[serde(default)]
     vim: Option<VimTransaction>,
@@ -861,8 +854,6 @@ fn prepare_extracted_with_operations(
             "--locked",
             "-p",
             "shell",
-            "-p",
-            "cli",
             "--target-dir",
         ])
         .arg(target.to_string_lossy())
@@ -1147,7 +1138,6 @@ fn validate_products_with_operations(
     operations: &dyn PreparationOperations,
 ) -> Result<PreparedUpdate, UpdateError> {
     let prepared = validate_product_paths(work_dir, target, sha)?;
-    operations.probe(&prepared.cli_exe, sha)?;
     operations.probe(&prepared.shell_exe, sha)?;
     Ok(prepared)
 }
@@ -1158,24 +1148,17 @@ fn validate_product_paths(
     sha: &str,
 ) -> Result<PreparedUpdate, UpdateError> {
     let shell_exe = target.join("release").join(SHELL_FILE);
-    let cli_exe = target.join("release").join(CLI_FILE);
-    for (label, path) in [
-        ("shell executable", &shell_exe),
-        ("CLI executable", &cli_exe),
-    ] {
-        if !path.is_file() {
-            return Err(UpdateError::new(format!(
-                "compiled {label} is missing: {}",
-                path.display()
-            )));
-        }
+    if !shell_exe.is_file() {
+        return Err(UpdateError::new(format!(
+            "compiled shell executable is missing: {}",
+            shell_exe.display()
+        )));
     }
     vim::validate_bundle(&target.join("release/vim"))?;
     Ok(PreparedUpdate {
         work_dir: work_dir.to_owned(),
         target_sha: sha.to_owned(),
         shell_exe,
-        cli_exe,
     })
 }
 
@@ -1214,15 +1197,11 @@ pub fn stage_update_for_apply_cancellable(
 
     #[cfg(any(windows, target_os = "linux"))]
     stage_transaction(install_dir, &prepared.target_sha, cancel, |new_dir| {
-        for executable in [&prepared.shell_exe, &prepared.cli_exe] {
-            platform::validate_no_follow_path(executable, true).map_err(|error| {
-                UpdateError::new(format!("unsafe compiled program path: {error}"))
-            })?;
-        }
+        platform::validate_no_follow_path(&prepared.shell_exe, true)
+            .map_err(|error| UpdateError::new(format!("unsafe compiled program path: {error}")))?;
         let prepared_vim = vim::prepared_directory(prepared)?;
         vim::validate_bundle(&prepared_vim)?;
         copy_file(&prepared.shell_exe, &new_dir.join(SHELL_FILE), cancel)?;
-        copy_file(&prepared.cli_exe, &new_dir.join(CLI_FILE), cancel)?;
         vim::copy_directory(&prepared_vim, &new_dir.join("vim"), cancel)
     })
 }
@@ -1242,23 +1221,17 @@ fn stage_transaction(
         UpdateError::new(format!("could not resolve installation directory: {error}"))
     })?;
     let installed_shell = install_dir.join(SHELL_FILE);
-    let installed_cli = install_dir.join(CLI_FILE);
     let installed_vim = install_dir.join("vim");
     platform::validate_no_follow_path(&installed_vim, false)
         .map_err(|error| UpdateError::new(format!("unsafe installed Vim directory: {error}")))?;
     if installed_vim.exists() && !installed_vim.is_dir() {
         return Err(UpdateError::new("installed Vim path is not a directory"));
     }
-    for (label, path) in [
-        ("installed Shell", &installed_shell),
-        ("installed CLI", &installed_cli),
-    ] {
-        if !path.is_file() {
-            return Err(UpdateError::new(format!(
-                "{label} is missing: {}",
-                path.display()
-            )));
-        }
+    if !installed_shell.is_file() {
+        return Err(UpdateError::new(format!(
+            "installed Shell is missing: {}",
+            installed_shell.display()
+        )));
     }
 
     let update_root = install_dir.join(".tundra-update");
@@ -1275,13 +1248,13 @@ fn stage_transaction(
         fs::create_dir_all(&backup_dir)?;
         stage_files(&new_dir)?;
         vim::validate_bundle(&new_dir.join("vim"))?;
-        let cli = new_dir.join(CLI_FILE);
-        validate_update_probe(&cli, target_sha, cancel)?;
+        let shell = new_dir.join(SHELL_FILE);
+        validate_update_probe(&shell, target_sha, cancel)?;
         // Linux can run the same inode after replacement. Windows needs a separate image.
         #[cfg(target_os = "linux")]
-        fs::hard_link(&cli, transaction_dir.join(HELPER_FILE))?;
+        fs::hard_link(&shell, transaction_dir.join(HELPER_FILE))?;
         #[cfg(windows)]
-        copy_file(&cli, &transaction_dir.join(HELPER_FILE), cancel)?;
+        copy_file(&shell, &transaction_dir.join(HELPER_FILE), cancel)?;
 
         let manifest_path = transaction_dir.join("transaction.json");
         let manifest = TransactionManifest {
@@ -1290,7 +1263,6 @@ fn stage_transaction(
             install_dir,
             transaction_dir,
             state: TransactionState::Prepared,
-            cli_replaced: false,
             shell_replaced: false,
             vim: Some(VimTransaction {
                 had_previous: installed_vim.is_dir(),
@@ -1462,6 +1434,9 @@ pub fn apply_update_transaction(
         }
         let mut manifest = load_manifest(manifest_path)?;
         validate_running_helper(&manifest)?;
+        if manifest.protocol != UPDATE_PROTOCOL_VERSION {
+            return Err(UpdateError::new("the update requires its original helper"));
+        }
         let operations = NativeTransactionOperations::default();
         run_update_transaction(manifest_path, &mut manifest, recover_only, &operations)?;
         // Keep the foreground job alive until the new (or restored) Shell exits.
@@ -1660,12 +1635,6 @@ fn apply_prepared_files_with_operations(
     vim::validate_bundle(&paths.new_vim)?;
 
     operations
-        .replace(&paths.installed_cli, &paths.new_cli, &paths.backup_cli)
-        .map_err(|error| UpdateError::new(format!("could not replace TundraUX CLI: {error}")))?;
-    manifest.cli_replaced = true;
-    write_manifest(manifest_path, manifest)?;
-
-    operations
         .replace(
             &paths.installed_shell,
             &paths.new_shell,
@@ -1701,13 +1670,7 @@ fn launch_and_verify_new_shell_with_operations(
 #[cfg(any(windows, target_os = "linux"))]
 fn cleanup_committed_payload(manifest: &TransactionManifest) {
     let paths = transaction_paths(manifest);
-    for file in [
-        paths.backup_shell,
-        paths.backup_cli,
-        paths.new_shell,
-        paths.new_cli,
-        paths.ready,
-    ] {
+    for file in [paths.backup_shell, paths.new_shell, paths.ready] {
         let _ = fs::remove_file(file);
     }
     for directory in [paths.backup_vim, paths.new_vim] {
@@ -1795,24 +1758,6 @@ fn rollback_files_with_operations(
             ));
         }
         manifest.shell_replaced = false;
-        write_manifest(manifest_path, manifest)?;
-    }
-    if paths.backup_cli.is_file() {
-        let source = rollback_source(&paths.backup_cli)?;
-        operations
-            .replace(&paths.installed_cli, &source, &paths.failed_cli)
-            .map_err(|error| {
-                UpdateError::new(format!("could not restore TundraUX CLI: {error}"))
-            })?;
-        manifest.cli_replaced = false;
-        write_manifest(manifest_path, manifest)?;
-    } else if manifest.cli_replaced {
-        if !paths.failed_cli.is_file() {
-            return Err(UpdateError::new(
-                "the CLI rollback backup is missing; transaction files were retained",
-            ));
-        }
-        manifest.cli_replaced = false;
         write_manifest(manifest_path, manifest)?;
     }
     manifest.state = TransactionState::RolledBack;
@@ -1953,7 +1898,7 @@ fn validate_manifest_location(
     path: &Path,
     manifest: &TransactionManifest,
 ) -> Result<(), UpdateError> {
-    if manifest.protocol != UPDATE_PROTOCOL_VERSION {
+    if !matches!(manifest.protocol, 3 | UPDATE_PROTOCOL_VERSION) {
         return Err(UpdateError::new(format!(
             "unsupported update protocol {}",
             manifest.protocol
@@ -1995,13 +1940,9 @@ fn unix_millis() -> u128 {
 #[cfg(any(windows, target_os = "linux"))]
 struct TransactionPaths {
     installed_shell: PathBuf,
-    installed_cli: PathBuf,
     new_shell: PathBuf,
-    new_cli: PathBuf,
     backup_shell: PathBuf,
-    backup_cli: PathBuf,
     failed_shell: PathBuf,
-    failed_cli: PathBuf,
     installed_vim: PathBuf,
     new_vim: PathBuf,
     backup_vim: PathBuf,
@@ -2016,13 +1957,9 @@ fn transaction_paths(manifest: &TransactionManifest) -> TransactionPaths {
     let failed = manifest.transaction_dir.join("failed");
     TransactionPaths {
         installed_shell: manifest.install_dir.join(SHELL_FILE),
-        installed_cli: manifest.install_dir.join(CLI_FILE),
         new_shell: new.join(SHELL_FILE),
-        new_cli: new.join(CLI_FILE),
         backup_shell: backup.join(SHELL_FILE),
-        backup_cli: backup.join(CLI_FILE),
         failed_shell: failed.join(SHELL_FILE),
-        failed_cli: failed.join(CLI_FILE),
         installed_vim: manifest.install_dir.join("vim"),
         new_vim: new.join("vim"),
         backup_vim: backup.join("vim"),

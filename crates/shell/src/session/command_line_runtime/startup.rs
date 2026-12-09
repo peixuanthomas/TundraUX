@@ -121,7 +121,7 @@ pub(super) fn pty_config(
 ) -> io::Result<PtyConfig> {
     let program = match external {
         Some(launch) => launch.program.clone(),
-        None => resolve_tundra_cli_program()?,
+        None => std::env::current_exe()?,
     };
     let mut config = PtyConfig::new(program);
     config.columns = size.0;

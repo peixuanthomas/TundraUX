@@ -50,10 +50,10 @@ workspace-services-unavailable = Shared services are unresponsive. Try again sho
 workspace-services-conflict = Another window made a change. Refresh and try again.
 workspace-services-forbidden = You do not have permission to perform this operation.
 
-watchdog-cli-help = Usage: tundra-cli watchdog <list|kill>
-    { "  " }tundra-cli watchdog list
-    { "  " }tundra-cli watchdog kill --run <run> --session <session>
-    { "  " }tundra-cli watchdog kill --run <run> --shell
+watchdog-cli-help = Usage: tundra-shell watchdog <list|kill>
+    { "  " }tundra-shell watchdog list
+    { "  " }tundra-shell watchdog kill --run <run> --session <session>
+    { "  " }tundra-shell watchdog kill --run <run> --shell
     Copy the run ID and application session number from list. Commands contact the current OS user's watchdog directly.
     Force killing can lose unsaved work. The --shell option shuts down the entire run, including its applications and services.
     JSON status kill_requested means the watchdog accepted the request. Status killed confirms exit.
@@ -61,7 +61,7 @@ watchdog-cli-invalid-arguments = Invalid watchdog arguments. Supply a run ID and
 watchdog-cli-unavailable = Could not contact the watchdog. { $reason }
 watchdog-cli-kill-unconfirmed = Could not confirm the watchdog's reply to the force-kill request. { $reason }
 watchdog-cli-run-missing = Managed run { $run } is unavailable.
-watchdog-cli-target-missing = The selected managed process is no longer available. Run tundra-cli watchdog list again.
+watchdog-cli-target-missing = The selected managed process is no longer available. Run tundra-shell watchdog list again.
 watchdog-cli-protocol = The watchdog returned an incompatible reply.
 watchdog-cli-request-refused = The watchdog could not complete the request.
 watchdog-cli-output-error = Could not write the watchdog result. { $reason }

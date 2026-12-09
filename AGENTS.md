@@ -29,7 +29,7 @@
 - 在 Windows 上运行与 Linux 相关的测试时，使用本地 WSL，并同时测试 Windows 和 Linux 功能。在 Linux 环境中，使用当前环境。在 Mac 环境中，只进行 Mac 相关的测试。
 - 使用WSL的时候，将项目整体拷贝至Linux文件系统下，而不是使用Windows文件系统里的那份，这样能大幅提升性能。
 - 完成测试的时候，请删除全部临时文件，包括在Windows环境中拷贝到Linux文件系统下的项目代码，编译文件等。
-- 项目提供UI-automation功能，agent可以在命令行中直接查看当前正在运行的会话界面上可用的按钮、UI树等，能够模拟操作正在运行的会话，也可以直接获得纯文本的界面快照用于检查。需要注意，UI-automation在默认状态下是关闭的，请确保在设置中开启了此功能。使用`.\tundra-cli config set automation.enabled true`来开启此功能。
+- 项目提供UI-automation功能，agent可以在命令行中直接查看当前正在运行的会话界面上可用的按钮、UI树等，能够模拟操作正在运行的会话，也可以直接获得纯文本的界面快照用于检查。需要注意，UI-automation在默认状态下是关闭的，请确保在设置中开启了此功能。使用`.\tundra-shell config set automation.enabled true`来开启此功能。
 
 # Git
 - 项目工作中，如果是修复bug或者对界面进行小调整，直接推送至master，无需创建branch。如果用户要求添加新功能，或者进行大规模重写、整改，则新建一个以此次主要目标为名称的branch，在branch里工作。用户测试同意合并之后，再合并回master，并删除branch。

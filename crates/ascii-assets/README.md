@@ -84,7 +84,7 @@ If the asset directory cannot be written, the program uses in-memory copies and 
 
 ```sh
 cargo test --locked -p ascii-assets
-python scripts/check-embedded-assets.py target/release/tundra-shell.exe target/release/tundra-cli.exe
+python scripts/check-embedded-assets.py target/release/tundra-shell.exe
 ```
 
 On Linux/macOS, use program paths without `.exe`. The check script verifies that each default image is embedded exactly once; if a platform does not use images at all, add `--allow-missing` to check only for duplicates.

@@ -4,7 +4,7 @@
 
 ## Initial authorization
 
-1. When built-in privilege elevation is needed, start `tundra-cli __privilege-session` through sudo.
+1. When built-in privilege elevation is needed, start `tundra-shell __privilege-session` through sudo.
 2. Pass the password to sudo only through standard input, then clear it from memory after verification.
 3. sudo uses `-k` with a command and does not read or refresh other programs' password caches.
 4. The authorized program inherits a private bidirectional connection, reused for subsequent management, account, power, and task-reconnection requests.

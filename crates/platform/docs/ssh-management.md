@@ -1,6 +1,6 @@
 # SSH service management
 
-The SSH page and `tundra-cli ssh` read the actual `ssh.service`/`sshd.service` and `ssh.socket`, and query effective settings for the specified user through `sshd -T -C`.
+The SSH page and `tundra-shell ssh` read the actual `ssh.service`/`sshd.service` and `ssh.socket`, and query effective settings for the specified user through `sshd -T -C`.
 
 The page shows ports, password and public-key login, root login policy, `AuthenticationMethods`, interactive authentication, PAM, public-key commands, and SHA256 fingerprints. `Match` conditions affect the result; queries can use localhost/127.0.0.1 conditions by default. Password authentication and interactive authentication appear separately.
 
@@ -24,7 +24,7 @@ Within 120 seconds after loading, establish an actual new connection and confirm
 
 ```sh
 ssh -o ControlMaster=no -o ControlPath=none -p NEW_PORT user@host
-tundra-cli ssh confirm TRANSACTION_ID
+tundra-shell ssh confirm TRANSACTION_ID
 ```
 
 Confirmation checks the calling process and its start time, the root-owned sshd parent process, the kernel's established TCP connection, and the server port. The sshd session must have been created after loading the new configuration; old sessions and channels reused through ControlMaster cannot confirm. Newly added ports must be confirmed through a connection to a newly added port.

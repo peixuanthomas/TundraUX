@@ -215,7 +215,7 @@ cargo test --locked -p ui
 cargo test --locked -p ui --test automation
 cargo test --locked -p ui --test components form_dialog::
 cargo test --locked -p ui --test workspace workspace_layout::
-tundra-cli debug ui-test
+tundra-shell debug ui-test
 ```
 
 The `components`, `input`, `management_workspace`, `motion`, `screens`, and `workspace` targets group related integration tests. Filter by module name to run a particular workflow. Automation, Editor, file permissions, localization, Logs, and Script each have a dedicated target. Shell tests and real-terminal acceptance checks also cover page hit testing and complete workflows.

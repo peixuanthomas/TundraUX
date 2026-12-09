@@ -22,8 +22,8 @@ fn mark_portable_fixture(install: &Path) {
             platform::installation::PORTABLE_MARKER_CONTENT,
         )
         .unwrap();
-        for name in [SHELL_FILE, CLI_FILE] {
-            let path = install.join(name);
+        {
+            let path = install.join(SHELL_FILE);
             if !path.exists() {
                 fs::write(path, b"fixture").unwrap();
             }
@@ -96,13 +96,11 @@ fn update_zip_rejects_parent_traversal() {
 }
 
 #[test]
-fn update_product_validation_requires_both_programs_without_assets() {
+fn update_product_validation_requires_shell_and_vim_without_assets() {
     let root = std::env::temp_dir().join(format!("tundra-update-products-{}", std::process::id()));
     fs::create_dir_all(root.join("target/release")).unwrap();
     let root = fs::canonicalize(root).unwrap();
     fs::write(root.join("target/release").join(SHELL_FILE), b"shell").unwrap();
-    assert!(validate_product_paths(&root, &root.join("target"), "abc").is_err());
-    fs::write(root.join("target/release").join(CLI_FILE), b"cli").unwrap();
     assert!(validate_product_paths(&root, &root.join("target"), "abc").is_err());
     vim_bundle::write_bundle(&root.join("target/release/vim"), b"new Vim");
     assert!(validate_product_paths(&root, &root.join("target"), "abc").is_ok());
@@ -118,7 +116,6 @@ enum PreparationFailure {
     Compile,
     VimBuild,
     MissingProduct,
-    CliProbe,
     ShellProbe,
 }
 
@@ -169,10 +166,8 @@ impl PreparationOperations for FakePreparationOperations {
     }
 
     fn probe(&self, executable: &Path, _expected_sha: &str) -> Result<(), UpdateError> {
-        let cli = executable.file_name().is_some_and(|name| name == CLI_FILE);
-        if (cli && matches!(self.failure, PreparationFailure::CliProbe))
-            || (!cli && matches!(self.failure, PreparationFailure::ShellProbe))
-        {
+        assert_eq!(executable.file_name().unwrap(), SHELL_FILE);
+        if matches!(self.failure, PreparationFailure::ShellProbe) {
             Err(UpdateError::new(
                 "compiled program reported the wrong update protocol or commit",
             ))
@@ -192,7 +187,6 @@ fn update_preparation_failures_never_touch_installation() {
         PreparationFailure::Compile,
         PreparationFailure::VimBuild,
         PreparationFailure::MissingProduct,
-        PreparationFailure::CliProbe,
         PreparationFailure::ShellProbe,
     ]
     .into_iter()
@@ -215,7 +209,6 @@ fn update_preparation_failures_never_touch_installation() {
         fs::write(install.join("sentinel"), b"unchanged").unwrap();
         if !matches!(failure, PreparationFailure::MissingProduct) {
             fs::write(target.join(SHELL_FILE), b"shell").unwrap();
-            fs::write(target.join(CLI_FILE), b"cli").unwrap();
             vim_bundle::write_bundle(&target.join("vim"), b"new Vim");
         }
         let check = UpdateCheckResult {
@@ -270,7 +263,6 @@ fn update_manifest_must_stay_below_the_install_update_directory() {
         install_dir: install.clone(),
         transaction_dir: transaction_dir.clone(),
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -415,7 +407,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
     fs::create_dir_all(install.join("assets/themes/default")).unwrap();
     fs::create_dir_all(install.join("assets/themes/custom")).unwrap();
     fs::write(install.join(SHELL_FILE), b"old shell").unwrap();
-    fs::write(install.join(CLI_FILE), b"old cli").unwrap();
     fs::write(
         install.join("assets/themes/default/theme.txt"),
         b"old theme",
@@ -427,7 +418,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
     )
     .unwrap();
     fs::write(new.join(SHELL_FILE), b"new shell").unwrap();
-    fs::write(new.join(CLI_FILE), b"new cli").unwrap();
     vim_bundle::write_bundle(&install.join("vim"), b"old Vim");
     vim_bundle::write_bundle(&new.join("vim"), b"new Vim");
     let path = transaction_dir.join("transaction.json");
@@ -437,7 +427,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
         install_dir: install.clone(),
         transaction_dir,
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -447,7 +436,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
     write_manifest(&path, &manifest).unwrap();
     apply_prepared_files(&path, &mut manifest).unwrap();
     assert_eq!(fs::read(install.join(SHELL_FILE)).unwrap(), b"new shell");
-    assert_eq!(fs::read(install.join(CLI_FILE)).unwrap(), b"new cli");
     assert_eq!(
         fs::read(install.join("assets/themes/default/theme.txt")).unwrap(),
         b"old theme"
@@ -455,7 +443,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
 
     rollback_files(&path, &mut manifest).unwrap();
     assert_eq!(fs::read(install.join(SHELL_FILE)).unwrap(), b"old shell");
-    assert_eq!(fs::read(install.join(CLI_FILE)).unwrap(), b"old cli");
     assert_eq!(
         fs::read(install.join("assets/themes/default/theme.txt")).unwrap(),
         b"old theme"
@@ -470,7 +457,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
 #[cfg(any(windows, target_os = "linux"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TransactionFailure {
-    Cli,
     Shell,
     NewLaunch,
     ReadyTimeout,
@@ -487,12 +473,7 @@ struct FakeTransactionOperations {
 #[cfg(any(windows, target_os = "linux"))]
 impl TransactionOperations for FakeTransactionOperations {
     fn replace(&self, target: &Path, replacement: &Path, backup: &Path) -> Result<(), UpdateError> {
-        let failure = if target.file_name().is_some_and(|name| name == CLI_FILE) {
-            TransactionFailure::Cli
-        } else {
-            TransactionFailure::Shell
-        };
-        if self.failure == failure
+        if self.failure == TransactionFailure::Shell
             && !self.injected.get()
             && replacement
                 .parent()
@@ -543,7 +524,6 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
     fs::create_dir_all(install.join("assets/themes/default")).unwrap();
     fs::create_dir_all(install.join("assets/themes/custom")).unwrap();
     fs::write(install.join(SHELL_FILE), b"old shell").unwrap();
-    fs::write(install.join(CLI_FILE), b"old cli").unwrap();
     fs::write(
         install.join("assets/themes/default/theme.txt"),
         b"old theme",
@@ -555,7 +535,6 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
     )
     .unwrap();
     fs::write(new.join(SHELL_FILE), b"new shell").unwrap();
-    fs::write(new.join(CLI_FILE), b"new cli").unwrap();
     vim_bundle::write_bundle(&install.join("vim"), b"old Vim");
     vim_bundle::write_bundle(&new.join("vim"), b"new Vim");
     mark_portable_fixture(&install);
@@ -566,7 +545,6 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
         install_dir: install,
         transaction_dir,
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -583,10 +561,6 @@ fn assert_old_install_preserved(manifest: &TransactionManifest) {
         b"old shell"
     );
     assert_eq!(
-        fs::read(manifest.install_dir.join(CLI_FILE)).unwrap(),
-        b"old cli"
-    );
-    assert_eq!(
         fs::read(manifest.install_dir.join("assets/themes/default/theme.txt")).unwrap(),
         b"old theme"
     );
@@ -600,7 +574,6 @@ fn assert_old_install_preserved(manifest: &TransactionManifest) {
 #[test]
 fn update_injected_transaction_failures_restore_every_installed_file() {
     for failure in [
-        TransactionFailure::Cli,
         TransactionFailure::Shell,
         TransactionFailure::NewLaunch,
         TransactionFailure::ReadyTimeout,
@@ -670,7 +643,6 @@ fn recovery_scan_fixture(name: &str, state: TransactionState) -> (PathBuf, PathB
         install_dir: canonical_install,
         transaction_dir,
         state,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -735,10 +707,6 @@ fn update_transaction_succeeds_without_an_assets_directory() {
         fs::read(manifest.install_dir.join(SHELL_FILE)).unwrap(),
         b"new shell"
     );
-    assert_eq!(
-        fs::read(manifest.install_dir.join(CLI_FILE)).unwrap(),
-        b"new cli"
-    );
     assert!(!manifest.install_dir.join("assets").exists());
     fs::remove_dir_all(root).unwrap();
 }
@@ -775,7 +743,6 @@ fn unrecognized_installation_cannot_stage_or_recover_portable_replacement() {
         work_dir: root.clone(),
         target_sha: "abc".into(),
         shell_exe: root.join("new-shell"),
-        cli_exe: root.join("new-cli"),
     };
     assert!(stage_update_for_apply(&prepared, &root).is_err());
     assert!(

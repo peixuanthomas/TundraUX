@@ -24,17 +24,17 @@ launch-shell-help = Usage: tundra-shell [OPTIONS]
 launch-cli-help = Use --user <name> and --config <file> before the command. List all fields with config options. Arrays and tables use TOML syntax.
 
 startup-shell-ui-automation-help = UI automation (for agents):
-    Agents can use tundra-cli ui to inspect and operate controls in a running Shell.
+    Agents can use tundra-shell ui to inspect and operate controls in a running Shell.
     Enable Settings > System > External CLI control (off by default).
-    Or run tundra-cli config set automation.enabled true before starting Shell.
+    Or run tundra-shell config set automation.enabled true before starting Shell.
     From another terminal under the same OS user:
-    { "  " }tundra-cli ui snapshot
-    { "  " }tundra-cli ui click --id TARGET_ID
-    { "  " }tundra-cli ui text "TEXT"
+    { "  " }tundra-shell ui snapshot
+    { "  " }tundra-shell ui click --id TARGET_ID
+    { "  " }tundra-shell ui text "TEXT"
     Replace TARGET_ID with an ID from snapshot; text goes to the focused control.
     After user operations, run snapshot or wait again. Automatic updates do not invalidate the snapshot.
-    Run tundra-cli ui wake to close idle weather.
-    See tundra-cli ui --help for click, drag, scroll, key, text, and wait commands.
+    Run tundra-shell ui wake to close idle weather.
+    See tundra-shell ui --help for click, drag, scroll, key, text, and wait commands.
 startup-cli-help = TundraUX CLI
     { cli-administration-root-usage }
     { "  " }config [get|set|reset|options]  Settings
@@ -63,7 +63,7 @@ startup-cli-help = TundraUX CLI
     { "  " }-h, --help                    Help
     { "  " }-V, --version                 Version
     Use <command> --help for subcommands and options.
-startup-cli-debug-help = Usage: tundra-cli debug <command>
+startup-cli-debug-help = Usage: tundra-shell debug <command>
     { "  " }ui-test  { ui-test-summary }
     { "  " }test-rainbow-text  { rainbow-text-summary }
     { "  " }screen-keyboard  Try an English QWERTY keyboard with temporary text
@@ -80,7 +80,7 @@ startup-cli-debug-help = Usage: tundra-cli debug <command>
     { "  " }test-watchdog-error    Write an intentional error report
     { "  " }test-watchdog-critical Write an intentional critical error report
     { "  " }test-watchdog-panic    Trigger a real panic; the current session is discarded
-startup-cli-config-help = Usage: tundra-cli config [get [field] | set <field> <value> | reset <field> | options [field]]
+startup-cli-config-help = Usage: tundra-shell config [get [field] | set <field> <value> | reset <field> | options [field]]
     No arguments prints settings. reset restores only the named field. config options lists every configurable field.
     Fields and values:
     { "  " }automation.enabled true | false (default false; local Shell control)
@@ -96,26 +96,26 @@ startup-cli-config-help = Usage: tundra-cli config [get [field] | set <field> <v
     { "  " }update-mode        release | beta (Linux only; saves choice, does not start an update)
     address changes the timezone. weather-location changes only the weather location.
     Examples:
-    { "  " }tundra-cli config set motion reduced
-    { "  " }tundra-cli config set animation-speed 125
-    { "  " }tundra-cli config set weather-location "Shanghai, China"
-    { "  " }tundra-cli config reset weather-location
-    { "  " }tundra-cli config get theme
+    { "  " }tundra-shell config set motion reduced
+    { "  " }tundra-shell config set animation-speed 125
+    { "  " }tundra-shell config set weather-location "Shanghai, China"
+    { "  " }tundra-shell config reset weather-location
+    { "  " }tundra-shell config get theme
     Changes use the current OS user's config. Restart a running TundraUX UI to apply them.
 startup-cli-packages-help = list [--scope installed|search|updates]; search TEXT; source-add --name NAME --url URL [APT: --suite SUITE --components main --signed-by /key; DNF: --gpgkey URL]. sources add/enable/disable/remove are aliases. Source changes output drafts; --apply --expected-version saves. Script changes retain current config; --config-policy replace is APT-only. Arch install/upgrade always upgrades the full system.
 
-startup-cli-doctor-help = Usage: tundra-cli doctor
+startup-cli-doctor-help = Usage: tundra-shell doctor
     Check terminal, permissions, paths, storage and assets.
     Storage checks may create or recover application files. Exit: 0 passed, 1 failed.
-startup-cli-explain-commands = { "  " }2. tundra-cli provides configuration, applications and logs; doctor checks the environment; debug contains test tools.
-startup-cli-repl-help = Usage: tundra-cli repl
+startup-cli-explain-commands = { "  " }2. tundra-shell provides configuration, applications and logs; doctor checks the environment; debug contains test tools.
+startup-cli-repl-help = Usage: tundra-shell repl
     /help  Commands
     exit   Exit (or EOF)
-startup-cli-launcher-help = Usage: tundra-cli launcher [list | pin <path> | unpin <id>]
+startup-cli-launcher-help = Usage: tundra-shell launcher [list | pin <path> | unpin <id>]
     list          List saved applications
     pin <path>    Save an executable shortcut
     unpin <id>    Remove a shortcut; keep the file
-startup-cli-screen-keyboard-help = Usage: tundra-cli debug screen-keyboard
+startup-cli-screen-keyboard-help = Usage: tundra-shell debug screen-keyboard
     Keyboard and AA input preview in an external interactive terminal.
     Tab/arrow keys select; Enter/Space activate; Esc exits.
 startup-brand-doctor = TundraUX doctor

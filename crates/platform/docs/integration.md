@@ -10,7 +10,7 @@
 | Logs | `%LOCALAPPDATA%\TundraUX\logs` | `~/Library/Logs/TundraUX` | `$XDG_STATE_HOME/TundraUX/logs`, default `~/.local/state/TundraUX/logs` |
 | Temporary files | `%TEMP%\TundraUX` | `TundraUX` under the system temporary directory | `$XDG_RUNTIME_DIR/TundraUX`; if unavailable, a private `/tmp` directory containing the UID |
 
-Run `tundra-cli debug paths` to view path templates and resolved absolute paths.
+Run `tundra-shell debug paths` to view path templates and resolved absolute paths.
 
 ## Startup identity
 
@@ -52,11 +52,11 @@ The volume list includes local fixed disks and mounted removable filesystems, fi
 
 Trash operations use the current user's permissions and check private directories and symbolic links. Ordinary text and image files follow the file-opening configuration even if they have the executable bit set; ELF, scripts, AppImage, EXE, and `.desktop` files go to Launcher.
 
-Run `tundra-cli doctor` to check the terminal, `/proc`, `/sys`, management commands, D-Bus, polkit, and desktop integration. See [Linux runtime notes](../../../docs/packaging/linux/README-LINUX.txt) for dependencies.
+Run `tundra-shell doctor` to check the terminal, `/proc`, `/sys`, management commands, D-Bus, polkit, and desktop integration. See [Linux runtime notes](../../../docs/packaging/linux/README-LINUX.txt) for dependencies.
 
 ## Migrating from Windows to Linux
 
-1. Close the application on both systems, run `tundra-cli debug paths` on Windows, and back up configuration and state.
+1. Close the application on both systems, run `tundra-shell debug paths` on Windows, and back up configuration and state.
 2. Run the same command on Linux and copy the backups to the displayed config and state paths respectively, keeping the original backups.
 3. Global settings can be reused. Set up personal preferences again when moving from a pre-2.0 installation.
 4. Windows absolute paths need to be selected again; Launcher and recent files initially show Missing.

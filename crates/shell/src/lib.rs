@@ -1,3 +1,4 @@
+pub mod cli;
 mod input;
 mod previews;
 pub(crate) use app::clock as clock_scheduler;

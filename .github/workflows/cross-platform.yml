@@ -103,7 +103,7 @@ jobs:
           cargo test --locked -p platform --features native-tests --test linux_logs
           cargo test --locked -p runtime-log
           cargo test --locked -p app runtime_logs
-          cargo test --locked -p cli --features native-tests --test logs
+          cargo test --locked -p shell --features native-tests --test logs
           cargo test --locked -p ui --test logs
           cargo test --locked -p platform --features native-tests --test system_status
           cargo test --locked -p system-services --no-default-features

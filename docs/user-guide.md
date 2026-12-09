@@ -13,7 +13,7 @@ This guide takes you from first launch to everyday tasks. On pages with contextu
 ## Install and start
 
 1. Download the archive for your OS and architecture from the project's releases. Check the [release notes](packaging/releases/v2.2.1.md#download-and-installation) for the available packages and the v1 data compatibility notice.
-2. Extract it somewhere permanent. Keep `tundra-shell`, `tundra-cli`, `assets/`, and `vim/` together, plus the installation marker when one is included.
+2. Extract it somewhere permanent. Keep `tundra-shell`, `assets/`, and `vim/` together, plus the installation marker when one is included.
 3. Open a terminal in that directory. On Linux or macOS run `./tundra-shell`; in PowerShell on Windows run `./tundra-shell.exe`. The Linux archive also has `./install-tux.sh`, which puts `tux` on your PATH through `~/.local/bin`. Optional desktop integration and package requirements are in the [Linux runtime guide](packaging/linux/README-LINUX.txt).
 4. Start with a terminal of at least **108 columns × 20 rows**. On first use, choose your language and display time zone, then your theme and window frame, then your app icons and motion. Linux uses the system time zone by default. Press **F10** to continue or open Home on the last step. **F9** opens Home directly with the default appearance.
 
@@ -63,17 +63,17 @@ Use **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** in the ordinary editor, a search box,
 
 Open **Launcher** and type an app’s name in your current interface language. An exact name is selected first. **Enter** opens the selected result and **↓** moves into the results. Search also looks at descriptions, paths, commands and types. **Esc** clears the search, then returns to the screen that opened Launcher. Launcher lists available built-in and user-added apps, including apps removed from Home. Use a tile’s right-click menu to add or remove a Home shortcut. In organize mode, draggable names on both pages show **#**. Drag anywhere on a tile and release at the vertical line. Right-click empty space in Launcher to add a custom entry. **F4** opens Run settings for supported entries.
 
-In **Command Line**, type a normal command such as `pwd` (Unix) or `cd` (Windows) to use the OS command interpreter. Prefix a TundraUX command with a slash, for example `/help` or `/doctor`; from an external terminal, use `tundra-cli help` or `tundra-cli doctor` without the slash. The built-in session keeps its working directory and exported environment. At the end of the input, **Right** cycles completion candidates and **Tab** accepts the gray suggestion. Type `exit` to close that session normally.
+In **Command Line**, type a normal command such as `pwd` (Unix) or `cd` (Windows) to use the OS command interpreter. Prefix a TundraUX command with a slash, for example `/help` or `/doctor`; from an external terminal, use `tundra-shell help` or `tundra-shell doctor` without the slash. The built-in session keeps its working directory and exported environment. At the end of the input, **Right** cycles completion candidates and **Tab** accepts the gray suggestion. Type `exit` to close that session normally.
 
 Drag over terminal output and press **Ctrl+C** to copy the selection. **Ctrl+V** pastes from TundraUX. Press `Ctrl+\` to interrupt the foreground program. Right-click or press **Shift+F10** for the same actions. Hold **Shift** to select or open the menu when a child program handles mouse reporting. These controls also work in Script Output and Launcher terminal windows.
 
 To choose which shell runs system commands, open **Settings → Applications → Command Line → Shell**. Windows offers CMD, Windows PowerShell, and PowerShell 7 (`pwsh.exe`). macOS and Linux offer sh, Bash, Zsh, and Fish. Start a new Command Line session to apply the change. PowerShell 7 and Fish must be available on PATH when TundraUX starts.
 
-See the [CLI command reference](../crates/cli/docs/commands.md) and [external UI control](../crates/cli/docs/ui-control.md). External input is off by default; turn it on in **Settings → System → External CLI control**.
+See the [CLI command reference](../crates/shell/docs/commands.md) and [external UI control](../crates/shell/docs/ui-control.md). External input is off by default; turn it on in **Settings → System → External CLI control**.
 
 ## Manage the system and view its status
 
-On Linux, start from [Home's system management pages](../crates/platform/docs/linux-management.md) for services, processes, packages, network, disks, users, firewall, SSH, backups, and scheduled tasks. **Packages** uses [Homebrew](../crates/platform/docs/homebrew.md) on macOS and [WinGet](../crates/platform/docs/windows-packages.md) on Windows. A visible entry can still depend on a native tool or service; check its details or run `tundra-cli doctor` if it is unavailable.
+On Linux, start from [Home's system management pages](../crates/platform/docs/linux-management.md) for services, processes, packages, network, disks, users, firewall, SSH, backups, and scheduled tasks. **Packages** uses [Homebrew](../crates/platform/docs/homebrew.md) on macOS and [WinGet](../crates/platform/docs/windows-packages.md) on Windows. A visible entry can still depend on a native tool or service; check its details or run `tundra-shell doctor` if it is unavailable.
 
 For a system change, review the targets and choose the action. AutoAdmin shows approval, interactive prompts, and progress for supported operations. System authorization can still be required after you approve the task. Open **Tasks** from Launcher to return to pending input or inspect task output. If the outcome is unknown after a disconnect, refresh the real system state before you retry. See [AutoAdmin](../crates/auto-admin/docs/workflow.md) and [task history](../crates/platform/docs/task-history.md).
 
@@ -90,6 +90,6 @@ For a system change, review the targets and choose the action. AutoAdmin shows a
 ## Update or troubleshoot
 
 - **Update the portable app:** On Linux, open **Settings → Update** and choose **Release** for the stable portable archive or **Beta** to build a selected commit from the Git tree. Windows uses the source update screen too. macOS has no built-in application updater; use the matching release archive or build locally. See [update requirements and rollback](../crates/app/docs/update.md).
-- **Something does not open:** From another terminal, run `tundra-cli doctor` and `tundra-cli debug paths` to see missing capabilities and resolved data directories. If `tundra-cli` is not on PATH, use its executable in the portable directory.
-- **A window is stuck:** Try a normal close first. If it cannot respond, [watchdog commands](../crates/cli/docs/commands.md#watchdog) can list or stop the window from a second terminal under the same account, even when external UI control is disabled.
-- **A session stopped or data failed to load:** Check the next-startup message, the Logs app, and any reported backup paths. Back up your configuration and state before using [the data reset command](../crates/cli/docs/commands.md#data-reset), which deletes saved data.
+- **Something does not open:** From another terminal, run `tundra-shell doctor` and `tundra-shell debug paths` to see missing capabilities and resolved data directories. If `tundra-shell` is not on PATH, use its executable in the portable directory.
+- **A window is stuck:** Try a normal close first. If it cannot respond, [watchdog commands](../crates/shell/docs/commands.md#watchdog) can list or stop the window from a second terminal under the same account, even when external UI control is disabled.
+- **A session stopped or data failed to load:** Check the next-startup message, the Logs app, and any reported backup paths. Back up your configuration and state before using [the data reset command](../crates/shell/docs/commands.md#data-reset), which deletes saved data.

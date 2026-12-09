@@ -26,7 +26,7 @@ def main():
     if sys.platform != "linux":
         raise SystemExit("This workspace split test requires Linux.")
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
-    cli = binary.with_name("tundra-cli")
+    cli = binary
     with tempfile.TemporaryDirectory(prefix="tundra-splits-") as temporary:
         env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8")
         for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):

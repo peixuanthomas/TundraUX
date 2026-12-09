@@ -34,7 +34,7 @@ spec.loader.exec_module(smoke)
 
 
 def run_case(binary, language, color, motion, sizes, samples):
-    cli = binary.with_name("tundra-cli")
+    cli = binary
     with tempfile.TemporaryDirectory(prefix="tundra-ui-refresh-") as temporary:
         env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8", NO_COLOR="")
         if color == "truecolor":
@@ -329,7 +329,7 @@ def main():
         parser.error("This UI refresh test requires Linux.")
     assert 1 <= args.samples <= 64, "samples must be between 1 and 64"
     binary = args.binary.resolve()
-    assert binary.is_file() and binary.with_name("tundra-cli").is_file()
+    assert binary.is_file()
     measurements = []
     started = time.monotonic()
     for language in args.language or ("en-US", "zh-CN"):

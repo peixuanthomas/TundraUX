@@ -24,7 +24,7 @@ Queries and ordinary operations set `HOMEBREW_NO_AUTO_UPDATE`; metadata updates 
 
 Writes go through confirmation and AA, run as the current macOS user, and use Homebrew's native confirmation. System passwords for Cask installers are entered through a separate PTY, and input is not saved to history.
 
-While a task runs, users can switch pages or keep it running in the background. Stopping and forced termination use the existing AA and child-process supervision flows. The Homebrew page does not offer Linux repository editing, configuration conflicts, or database repair; `tundra-cli packages` remains Linux-only.
+While a task runs, users can switch pages or keep it running in the background. Stopping and forced termination use the existing AA and child-process supervision flows. The Homebrew page does not offer Linux repository editing, configuration conflicts, or database repair; `tundra-shell packages` remains Linux-only.
 
 The implementation uses [Homebrew JSON v2](https://docs.brew.sh/Querying-Brew) and [native commands](https://docs.brew.sh/Manpage).
 

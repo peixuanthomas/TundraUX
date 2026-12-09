@@ -43,7 +43,7 @@ TundraUX 把系统工具、文件和日常应用放在同一个终端工作区�
 在项目目录中运行：
 
 ```sh
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim
 cargo run --locked -p shell --bin tundra-shell
 ```

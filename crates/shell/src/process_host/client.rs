@@ -418,7 +418,7 @@ impl Control {
     }
 }
 
-pub(super) fn connect_worker(args: &[String]) -> io::Result<&'static WorkerConnection> {
+pub fn connect_worker(args: &[String]) -> io::Result<&'static WorkerConnection> {
     #[cfg(target_os = "linux")]
     platform::linux::identity::ProcessIdentity::current().validate()?;
     let [

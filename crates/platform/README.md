@@ -1,5 +1,7 @@
 # platform
 
+Linux management operations launch the current Shell executable in helper mode.
+
 `platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands. Shell and CLI select those operations, and platform backends own native file, process, authorization, and command handling.
 
 ## Module structure
@@ -98,7 +100,7 @@ On macOS, managed commands and package operations preserve the identities of sur
 | Homebrew Formulae and Casks | [Homebrew packages](docs/homebrew.md) |
 | WinGet packages | [Windows packages](docs/windows-packages.md) |
 | Process, log, and directory performance | [Performance and retesting](docs/performance.md) |
-| Operations commands, task IDs, and exit codes | [Operations CLI](../cli/docs/operations.md) |
+| Operations commands, task IDs, and exit codes | [Operations CLI](../shell/docs/operations.md) |
 
 ## Validation
 

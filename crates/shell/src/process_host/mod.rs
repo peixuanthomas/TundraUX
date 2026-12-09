@@ -14,24 +14,17 @@ mod guardian;
 mod terminal;
 pub(crate) mod transport;
 
-pub use client::{AppWindowConnection, WindowConnection, WorkerConnection};
+pub use client::{AppWindowConnection, WindowConnection, WorkerConnection, connect_worker};
 #[cfg(target_os = "linux")]
 pub use delegated::install_delegated_worker_resources;
 pub use guardian::GuardianExit;
 
-const WORKER_ARGUMENT: &str = "__workspace-worker";
+pub const WORKER_ARGUMENT: &str = "__workspace-worker";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub fn run_guardian(executable: &Path) -> io::Result<GuardianExit> {
     guardian::run(executable)
-}
-
-pub fn worker_from_args(args: &[String]) -> io::Result<Option<&'static WorkerConnection>> {
-    if args.first().is_some_and(|arg| arg == WORKER_ARGUMENT) {
-        return client::connect_worker(&args[1..]).map(Some);
-    }
-    Ok(None)
 }
 
 pub fn run_worker(

@@ -14,13 +14,13 @@ TundraUX is a Rust terminal workspace. The Shell manages windows and owns the di
 The [workspace manifest](../Cargo.toml) uses Rust edition 2024 and needs **Rust 1.95** or newer. From the repository root:
 
 ```sh
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim
 cargo run --locked -p shell --bin tundra-shell
-cargo run --locked -p cli --bin tundra-cli -- doctor
+cargo run --locked -p shell --bin tundra-shell -- doctor
 ```
 
-Build both binaries together: Shell looks for `tundra-cli` next to itself when it opens Command Line. For a release build, add `--release` to the Cargo commands and point the Vim step at `target/release/vim`. On Windows, use `python` instead of `python3` and the MSVC toolchain.
+The desktop and Command Line use the same executable. For a release build, add `--release` to the Cargo commands and point the Vim step at `target/release/vim`. On Windows, use `python` instead of `python3` and the MSVC toolchain.
 
 Vim is optional for editor mode. Cargo does not download or build it. The [Vim build guide](packaging/vim.md) covers the Python and native dependencies, offline inputs, and bundle verification; the Linux archive's [runtime guide](packaging/linux/README-LINUX.txt) lists what desktop and account integration need.
 
@@ -38,7 +38,7 @@ flowchart LR
     Shell <-->|Shared state and metrics| Services
     AppHost <-->|Shared state and operation requests| Services
     AppHost -->|PTY or ConPTY| Child[CLI, Vim, script, or external terminal program]
-    CLI[Standalone tundra-cli] -->|Opt-in UI control| Shell
+    CLI[tundra-shell command] -->|Opt-in UI control| Shell
     CLI -->|Watchdog list or kill| Guardian
 ```
 
@@ -48,7 +48,7 @@ flowchart LR
 | Shell worker | Host input and terminal modes, Home, pane layout, global overlays, output, and system snapshot collection | [Shell runtime](../crates/shell/src/session/runtime.rs) and [workspace](../crates/shell/src/session/workspace/) |
 | AppHost worker | Page instances, domain state, task ownership, child terminals, and rendering in pane-local coordinates | [AppHost](../crates/shell/src/session/app_host.rs) and [controllers](../crates/shell/src/session/controller/) |
 | SessionServices worker | Session-wide configuration, profile, clock, file-operation state, and distribution of system snapshots | [session services](../crates/shell/src/session_services/) |
-| CLI | Standalone commands, the embedded REPL, and internal helper entry points dispatched to the owning crates | [CLI main](../crates/cli/src/main.rs) and [runner](../crates/cli/src/runner.rs) |
+| CLI | Standalone commands, the embedded REPL, and internal helper entry points dispatched to the owning crates | [CLI main](../crates/shell/src/command_entry.rs) and [runner](../crates/shell/src/cli/runner.rs) |
 
 The OS account that launches the app owns the run. Startup resolves its identity, checks for interrupted updates, starts the workers, then loads assets and saved preferences. A user who has not finished setup sees the appearance setup before Home. Closing an app runs its save and task checks; the guardian can stop an unresponsive worker on its own. See [Shell session lifecycle](../crates/shell/docs/session.md) and [watchdog runtime](../crates/watchdog/docs/runtime.md).
 
@@ -63,7 +63,6 @@ All 20 members are declared in [Cargo.toml](../Cargo.toml). Each crate README ma
 | Workspace | [shell](../crates/shell/README.md) | Binary entry, guardian integration, worker event loops, pages, input routing, and final terminal composition |
 | Workspace | [app](../crates/app/README.md) | Domain commands and state for the editor, Explorer, Launcher, clock, diagnostics, and updates |
 | Workspace | [ui](../crates/ui/README.md) | View models, components, layout, hit geometry, rendering, and frame capture |
-| Workspace | [cli](../crates/cli/README.md) | `tundra-cli` commands, REPL, previews, diagnostics, and helper dispatch |
 | OS and data | [platform](../crates/platform/README.md) | Native paths, files, processes, terminals, system capabilities, and typed management backends |
 | OS and data | [storage](../crates/storage/README.md) | Versioned application documents, atomic writes, normalization, recovery, and session configuration adapter |
 | OS and data | [identity](../crates/identity/README.md) | Current OS user, session identity, and workspace permission decisions |
@@ -91,7 +90,7 @@ Shell enables the `system-services/runtime` feature to collect and distribute sy
 
 Shell turns host events into routed input. Global window controls and active dialogs get first refusal; page input goes to the selected AppHost. A controller maps page actions to domain commands such as `AppCommand`, or forwards native keys to the PTY. Presentation reads `AppSnapshot` and page state to build view models. UI computes rectangles, draws cells, and captures controls from the same geometry; Shell composes the accepted app frames with the header, window bar, and overlays. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
 
-Opt-in `tundra-cli ui` uses this same input path. It reads snapshots of actual frames and never calls page operations directly. The guardian endpoint used by `tundra-cli watchdog` is separate and stays available when Shell is unresponsive. See [UI control](../crates/cli/docs/ui-control.md) and [watchdog commands](../crates/cli/docs/commands.md#watchdog).
+Opt-in `tundra-shell ui` uses this same input path. It reads snapshots of actual frames and never calls page operations directly. The guardian endpoint used by `tundra-shell watchdog` is separate and stays available when Shell is unresponsive. See [UI control](../crates/shell/docs/ui-control.md) and [watchdog commands](../crates/shell/docs/commands.md#watchdog).
 
 ### Persistent and shared state
 
@@ -126,7 +125,7 @@ Use the [testing guide](testing.md) to pick checks for the crates or workflows y
 cargo fmt --check
 cargo check --workspace --locked
 cargo test --workspace --locked
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/check-localization.py
 bash scripts/check-weathr-dependency-boundary.sh
 ```
@@ -166,8 +165,7 @@ The workspace `[patch.crates-io]` entries list the patched Cargo dependencies. P
 | Symptom | Check |
 | --- | --- |
 | Terminal reports insufficient size | Enlarge it or minimize extra panes. Check window minimums and child applications if it already exceeds 108 × 20. |
-| Command Line uses a different build | Rebuild both binaries and check that Shell is running beside the expected CLI. |
-| Paths, permissions, or capabilities differ from expectations | Run `tundra-cli doctor` and `tundra-cli debug paths`. See [platform integration](../crates/platform/docs/integration.md). |
-| Shell or an app stops responding | Use [watchdog commands](../crates/cli/docs/commands.md#watchdog) from a second terminal under the same account. If terminal modes are left incorrect, reset the terminal and inspect the incident report. |
-| Configuration or state is damaged | Review the reported paths and backups. Use [storage recovery](../crates/storage/README.md#safe-saving-and-recovery) before considering [resetting all application data](../crates/cli/docs/commands.md#data-reset). |
+| Paths, permissions, or capabilities differ from expectations | Run `tundra-shell doctor` and `tundra-shell debug paths`. See [platform integration](../crates/platform/docs/integration.md). |
+| Shell or an app stops responding | Use [watchdog commands](../crates/shell/docs/commands.md#watchdog) from a second terminal under the same account. If terminal modes are left incorrect, reset the terminal and inspect the incident report. |
+| Configuration or state is damaged | Review the reported paths and backups. Use [storage recovery](../crates/storage/README.md#safe-saving-and-recovery) before considering [resetting all application data](../crates/shell/docs/commands.md#data-reset). |
 | Graphical opening fails on Linux | Check the terminal session and desktop helpers in the [Linux runtime guide](packaging/linux/README-LINUX.txt). |

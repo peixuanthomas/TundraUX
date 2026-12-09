@@ -50,10 +50,10 @@ workspace-services-unavailable = 共享服务无响应。请稍后重试。
 workspace-services-conflict = 其他窗口已更新数据。请刷新后重试。
 workspace-services-forbidden = 权限不足，无法执行此操作。
 
-watchdog-cli-help = 用法：tundra-cli watchdog <list|kill>
-    tundra-cli watchdog list
-    tundra-cli watchdog kill --run <run> --session <session>
-    tundra-cli watchdog kill --run <run> --shell
+watchdog-cli-help = 用法：tundra-shell watchdog <list|kill>
+    tundra-shell watchdog list
+    tundra-shell watchdog kill --run <run> --session <session>
+    tundra-shell watchdog kill --run <run> --shell
     从 list 输出中复制运行 ID 和应用会话编号。命令直接连接当前系统用户的 watchdog。
     强制终止可能导致未保存的内容丢失。--shell 会结束整次运行，包括其中的应用和服务。
     JSON 状态 kill_requested 表示 watchdog 已接受请求。killed 表示已确认退出。
@@ -61,7 +61,7 @@ watchdog-cli-invalid-arguments = watchdog 参数无效。kill 需要运行 ID，
 watchdog-cli-unavailable = 无法连接 watchdog。{ $reason }
 watchdog-cli-kill-unconfirmed = 无法确认 watchdog 对强制终止请求的回复。{ $reason }
 watchdog-cli-run-missing = 受管运行 { $run } 不可用。
-watchdog-cli-target-missing = 指定的受管进程已不可用。请重新运行 tundra-cli watchdog list。
+watchdog-cli-target-missing = 指定的受管进程已不可用。请重新运行 tundra-shell watchdog list。
 watchdog-cli-protocol = watchdog 返回了不兼容的回复。
 watchdog-cli-request-refused = watchdog 无法完成请求。
 watchdog-cli-output-error = 无法输出 watchdog 结果。{ $reason }

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Run as root in a disposable Linux test environment, with both binary paths.
+"""Run as root in a disposable Linux test environment, with the shell binary path.
 
 Uses the side-effect-free update probe to exercise the real executable entry
 points. All XDG paths point into a temporary directory. No system files change.
 Example: sudo python3 scripts/tests/linux-root-startup.py \
-target/debug/tundra-shell target/debug/tundra-cli
+target/debug/tundra-shell
 """
 import fcntl
 import os
@@ -20,7 +20,7 @@ import time
 
 
 assert sys.platform == "linux" and os.getuid() == os.geteuid() == 0
-assert len(sys.argv) == 3, "Pass tundra-shell and tundra-cli paths"
+assert len(sys.argv) == 2, "Pass the tundra-shell path"
 PROMPT = b"any other key cancels: "
 
 
@@ -77,37 +77,37 @@ with tempfile.TemporaryDirectory(prefix="tundra-root-startup-") as root, \
         env[f"XDG_{name}_HOME" if name != "RUNTIME" else "XDG_RUNTIME_DIR"] = str(
             Path(root) / name.lower()
         )
-    for binary_arg in sys.argv[1:]:
-        binary = str(Path(binaries) / Path(binary_arg).name)
-        shutil.copy2(binary_arg, binary)
-        os.chmod(binary, 0o755)
-        for answer in (b"n", b"\r", b"\x1b", b"\x03", b"\x04", b"Y"):
-            terminal_case(binary, answer, 1, env)
-        terminal_case(binary, b"y", 0, env)
+    binary_arg = sys.argv[1]
+    binary = str(Path(binaries) / Path(binary_arg).name)
+    shutil.copy2(binary_arg, binary)
+    os.chmod(binary, 0o755)
+    for answer in (b"n", b"\r", b"\x1b", b"\x03", b"\x04", b"Y"):
+        terminal_case(binary, answer, 1, env)
+    terminal_case(binary, b"y", 0, env)
 
-        # A pipe containing y must never authorize root execution.
+    # A pipe containing y must never authorize root execution.
+    result = subprocess.run(
+        [binary, "__update-probe"], input=b"y\n", capture_output=True,
+        env=env, timeout=10,
+    )
+    assert result.returncode == 1 and b"interactive terminal" in result.stderr
+    assert b"protocol=" not in result.stdout
+
+    # No prompt for ordinary users; set-ID identities still fail before it.
+    for mismatch in (None, "uid", "gid"):
+        def credentials():
+            os.setgroups([])
+            os.setresgid(65534, 0 if mismatch == "gid" else 65534, 65534)
+            os.setresuid(65534, 0 if mismatch == "uid" else 65534, 65534)
+
         result = subprocess.run(
-            [binary, "__update-probe"], input=b"y\n", capture_output=True,
-            env=env, timeout=10,
+            [binary, "__update-probe"], capture_output=True, env=env,
+            preexec_fn=credentials, timeout=10,
         )
-        assert result.returncode == 1 and b"interactive terminal" in result.stderr
-        assert b"protocol=" not in result.stdout
-
-        # No prompt for ordinary users; set-ID identities still fail before it.
-        for mismatch in (None, "uid", "gid"):
-            def credentials():
-                os.setgroups([])
-                os.setresgid(65534, 0 if mismatch == "gid" else 65534, 65534)
-                os.setresuid(65534, 0 if mismatch == "uid" else 65534, 65534)
-
-            result = subprocess.run(
-                [binary, "__update-probe"], capture_output=True, env=env,
-                preexec_fn=credentials, timeout=10,
-            )
-            assert b"WARNING:" not in result.stderr, result
-            if mismatch:
-                assert result.returncode == 1 and b"Set-ID" in result.stderr, result
-            else:
-                assert result.returncode == 0 and b"protocol=" in result.stdout, result
-        assert not any(Path(root).iterdir())
-        print(f"PASS {Path(binary).name}: confirmation, cancellation, terminal restoration, pipes, ordinary user, set-ID")
+        assert b"WARNING:" not in result.stderr, result
+        if mismatch:
+            assert result.returncode == 1 and b"Set-ID" in result.stderr, result
+        else:
+            assert result.returncode == 0 and b"protocol=" in result.stdout, result
+    assert not any(Path(root).iterdir())
+    print(f"PASS {Path(binary).name}: confirmation, cancellation, terminal restoration, pipes, ordinary user, set-ID")

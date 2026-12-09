@@ -48,7 +48,7 @@ fn validate_portable_directory(directory: &Path, uid: u32) -> Result<(), Service
         return Err(ServiceError::PermissionDenied);
     }
     require_access(directory, libc::W_OK | libc::X_OK)?;
-    for name in [PORTABLE_MARKER, "tundra-shell", "tundra-cli"] {
+    for name in [PORTABLE_MARKER, "tundra-shell"] {
         let meta = std::fs::symlink_metadata(directory.join(name))
             .map_err(|_| ServiceError::Unsupported)?;
         if !meta.is_file() || meta.uid() != uid || meta.permissions().mode() & 0o200 == 0 {

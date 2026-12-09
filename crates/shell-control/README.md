@@ -1,6 +1,6 @@
 # shell-control
 
-`shell-control` defines the public local UI-control protocol shared by `tundra-cli ui`, Shell, and UI frame capture. The version is **1** and error codes are independent of the interface language.
+`shell-control` defines the public local UI-control protocol shared by `tundra-shell ui`, Shell, and UI frame capture. The version is **1** and error codes are independent of the interface language.
 
 ## Wire types
 
@@ -26,4 +26,4 @@ Snapshot numbers increase with rendering, but automatic updates do not invalidat
 cargo test --locked -p shell-control
 ```
 
-See [UI control](../cli/docs/ui-control.md) for enabling the feature, examples, timeout rules, and real terminal tests.
+See [UI control](../shell/docs/ui-control.md) for enabling the feature, examples, timeout rules, and real terminal tests.

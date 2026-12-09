@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise Python UI scripts against real Shell, an embedded PTY, and bundled Vim.
 
-Build matching Shell and CLI binaries and the bundled Vim first:
+Build Shell and the bundled Vim first:
     python3 scripts/tests/ui-script-smoke.py target/debug/tundra-shell
 """
 import argparse

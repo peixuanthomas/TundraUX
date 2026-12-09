@@ -24,17 +24,17 @@ launch-shell-help = 用法：tundra-shell [选项]
 launch-cli-help = --user <用户名> 和 --config <文件> 写在命令前。config options 列出全部字段，列表和表使用 TOML 写法。
 
 startup-shell-ui-automation-help = UI automation（供 agent 使用）：
-    agent 可以通过 tundra-cli ui 查看运行中 Shell 的界面并操作内部控件。
+    agent 可以通过 tundra-shell ui 查看运行中 Shell 的界面并操作内部控件。
     先在“设置 → 系统 → 外部 CLI 控制”中开启此功能（默认关闭）。
-    也可在启动 Shell 前运行 tundra-cli config set automation.enabled true。
+    也可在启动 Shell 前运行 tundra-shell config set automation.enabled true。
     在同一操作系统用户的另一个终端中运行：
-    { "  " }tundra-cli ui snapshot
-    { "  " }tundra-cli ui click --id TARGET_ID
-    { "  " }tundra-cli ui text "TEXT"
+    { "  " }tundra-shell ui snapshot
+    { "  " }tundra-shell ui click --id TARGET_ID
+    { "  " }tundra-shell ui text "TEXT"
     将 TARGET_ID 替换为 snapshot 中的控件 ID；文字会输入到当前焦点控件。
     用户操作后需重新执行 snapshot 或 wait。界面自动刷新不会使快照失效。
-    用 tundra-cli ui wake 关闭空闲天气。
-    点击、拖动、滚动、按键、文字输入和等待的完整用法见 tundra-cli ui --help。
+    用 tundra-shell ui wake 关闭空闲天气。
+    点击、拖动、滚动、按键、文字输入和等待的完整用法见 tundra-shell ui --help。
 startup-cli-help = TundraUX 命令行
     { cli-administration-root-usage }
     { "  " }config [get|set|reset|options]  设置
@@ -63,7 +63,7 @@ startup-cli-help = TundraUX 命令行
     { "  " }-h, --help                    帮助
     { "  " }-V, --version                 版本
     使用 <command> --help 查看子命令和选项。
-startup-cli-debug-help = 用法：tundra-cli debug <command>
+startup-cli-debug-help = 用法：tundra-shell debug <command>
     { "  " }ui-test  { ui-test-summary }
     { "  " }test-rainbow-text  { rainbow-text-summary }
     screen-keyboard：试用英文 QWERTY 屏幕键盘，文字仅临时保存。
@@ -77,7 +77,7 @@ startup-cli-debug-help = 用法：tundra-cli debug <command>
     test-matrix：预览 Matrix 横幅动画。
     test-watchdog-error / test-watchdog-critical：主动生成错误或严重错误报告。
     test-watchdog-panic：触发真实 panic，丢弃当前会话。
-startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> <value> | reset <field> | options [field]]
+startup-cli-config-help = 用法：tundra-shell config [get [field] | set <field> <value> | reset <field> | options [field]]
     不带参数时输出设置；reset 只重置指定字段。使用 config options 查看全部可配置字段。
     字段与取值：
     automation.enabled：true | false（默认 false；本机 Shell 控制）
@@ -93,29 +93,29 @@ startup-cli-config-help = 用法：tundra-cli config [get [field] | set <field> 
     update-mode：release | beta（仅 Linux；保存选项，不启动更新）
     address 用于更改时区，weather-location 仅更改天气位置。
     示例：
-    tundra-cli config set motion reduced
-    tundra-cli config set animation-speed 125
-    tundra-cli config set weather-location "Shanghai, China"
-    tundra-cli config reset weather-location
-    tundra-cli config get theme
+    tundra-shell config set motion reduced
+    tundra-shell config set animation-speed 125
+    tundra-shell config set weather-location "Shanghai, China"
+    tundra-shell config reset weather-location
+    tundra-shell config get theme
     修改当前操作系统用户的配置；运行中的 TundraUX 需重启后生效。
 startup-cli-packages-help = list [--scope installed|search|updates] 列出已安装、搜索或可更新的软件包；search TEXT 搜索。
     source-add --name NAME --url URL 添加软件源；APT 另需 --suite SUITE --components main --signed-by /key，DNF 使用 --gpgkey URL。
     sources add/enable/disable/remove 为添加、启用、禁用、删除软件源的别名。修改软件源先生成草稿，经审阅后使用 --apply --expected-version 保存。
     脚本修改默认保留现有配置；--config-policy replace 仅支持 APT。Arch 的安装和升级始终升级整个系统。
 
-startup-cli-doctor-help = 用法：tundra-cli doctor
+startup-cli-doctor-help = 用法：tundra-shell doctor
     检查终端、权限、路径、存储和资源。
     存储检查可能创建或恢复应用文件。退出码：0 通过，1 失败。
-startup-cli-explain-commands = { "  " }2. tundra-cli 提供配置、应用入口和日志；doctor 检查环境；debug 提供测试工具。
-startup-cli-repl-help = 用法：tundra-cli repl
+startup-cli-explain-commands = { "  " }2. tundra-shell 提供配置、应用入口和日志；doctor 检查环境；debug 提供测试工具。
+startup-cli-repl-help = 用法：tundra-shell repl
     /help  命令列表
     exit   退出（或 EOF）
-startup-cli-launcher-help = 用法：tundra-cli launcher [list | pin <path> | unpin <id>]
+startup-cli-launcher-help = 用法：tundra-shell launcher [list | pin <path> | unpin <id>]
     list          列出已保存的应用
     pin <path>    保存可执行文件的快捷入口
     unpin <id>    移除快捷入口，保留文件
-startup-cli-screen-keyboard-help = 用法：tundra-cli debug screen-keyboard
+startup-cli-screen-keyboard-help = 用法：tundra-shell debug screen-keyboard
     在外部交互终端中预览屏幕键盘和 AA 输入。
     Tab/方向键选择，Enter/空格执行，Esc 退出。
 startup-brand-doctor = TundraUX 诊断

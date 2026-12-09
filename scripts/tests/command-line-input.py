@@ -14,7 +14,7 @@ import termios
 import time
 import tempfile
 
-binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-cli").resolve()
+binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
 workspace = tempfile.TemporaryDirectory(prefix="tundra-command-state-")
 fixture = Path(workspace.name).resolve()
 home = fixture / "home"
@@ -83,7 +83,7 @@ try:
     run_command("cd /tundra-path-that-does-not-exist || false", code=1)
     output.clear()
     os.write(master, b"/help\r")
-    wait_for(b"Usage: tundra-cli <command> [options]")
+    wait_for(b"Usage: tundra-shell <command> [options]")
     wait_for(b"Use <command> --help for subcommands and options.")
     wait_for_prompt(0)
     for invalid in ("invalid-command", "/help '", "/repl", "/", "/echo MUST_NOT_RUN"):
@@ -98,11 +98,11 @@ try:
     run_command("export PATH=" + shlex.quote(str(folder)) + ':"$PATH"')
     output.clear()
     os.write(master, b"/doctor --help\r")
-    wait_for(b"Usage: tundra-cli doctor")
+    wait_for(b"Usage: tundra-shell doctor")
     wait_for_prompt(0)
     assert b"SYSTEM_DOCTOR_RAN" not in output, bytes(output)
     run_command("doctor", b"SYSTEM_DOCTOR_RAN")
-    assert b"Usage: tundra-cli" not in output, bytes(output)
+    assert b"Usage: tundra-shell" not in output, bytes(output)
     run_command("/usr/bin/printf 'absolute:%s\\n' ok", b"absolute:ok")
     run_command("printf 'state:%s:%s:%s\\n' \"$PERSISTED\" \"$PWD\" \"$HOME\"",
                 f"state:kept=value:{folder}:{home}".encode())

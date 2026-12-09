@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
 fn derives_profile_dir_from_build_out_dir() {
-    let out_dir = Path::new("/repo/target/debug/build/tundra-cli-abc/out");
+    let out_dir = Path::new("/repo/target/debug/build/tundra-shell-abc/out");
 
     let profile_dir = cargo_profile_dir_from_out_dir(out_dir).expect("profile dir");
 

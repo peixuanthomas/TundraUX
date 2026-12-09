@@ -2,7 +2,7 @@
 """Exercise the script workspace and real bashdb through a Linux Shell PTY.
 
 Usage: python3 scripts/tests/editor-script-smoke.py [target/debug/tundra-shell] [--dump] [--skip-vim]
-The companion CLI is used for visible controls. XDG state and scripts are temporary.
+The Shell ui command is used for visible controls. XDG state and scripts are temporary.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def main():
     if sys.platform != "linux":
         raise SystemExit("This script workspace test requires Linux.")
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
-    cli = binary.with_name("tundra-cli")
+    cli = binary
     assert binary.is_file() and cli.is_file(), (binary, cli)
     with tempfile.TemporaryDirectory(prefix="tundra-editor-script-") as temporary:
         root = Path(temporary)

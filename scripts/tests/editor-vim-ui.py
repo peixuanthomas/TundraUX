@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test real Vim through tundra-cli ui in an isolated Linux terminal.
+"""Test real Vim through tundra-shell ui in an isolated Linux terminal.
 
 Usage: python3 scripts/tests/editor-vim-ui.py /path/to/tundra-shell
 """
@@ -24,7 +24,7 @@ def main():
         raise SystemExit("This Vim UI test requires Linux.")
     os.environ["TUNDRA_ASCII_ASSETS_DIR"] = str(Path(__file__).resolve().parents[2] / "crates/ascii-assets/assets")
     binary = Path(sys.argv[1]).resolve()
-    cli = binary.with_name("tundra-cli")
+    cli = binary
     with tempfile.TemporaryDirectory(prefix="tundra-vim-ui-") as temporary:
         root = Path(temporary)
         files = root / "files"
@@ -35,14 +35,12 @@ def main():
         if missing_engine:
             isolated = root / "bin"
             isolated.mkdir()
-            for executable in (binary, cli):
-                target = isolated / executable.name
-                try:
-                    os.link(executable, target)
-                except OSError:
-                    shutil.copy2(executable, target)
-            binary = isolated / binary.name
-            cli = isolated / cli.name
+            target = isolated / binary.name
+            try:
+                os.link(binary, target)
+            except OSError:
+                shutil.copy2(binary, target)
+            binary = cli = target
         env = os.environ.copy()
         for name in ("CONFIG", "DATA", "CACHE", "STATE", "RUNTIME"):
             path = root / name.lower()
@@ -257,7 +255,7 @@ def main():
                 node["id"].startswith("page/") and node["actionable"] for node in current["nodes"]))
             assert path.read_text() == smoke.BASE
             print("PASS: :q rejects unsaved changes and :q! discards them", flush=True)
-            print("PASS: 8 Vim workflows through tundra-cli ui", flush=True)
+            print("PASS: 8 Vim workflows through tundra-shell ui", flush=True)
         except Exception:
             print(shell.screen(), file=sys.stderr)
             raise

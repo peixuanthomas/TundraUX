@@ -71,7 +71,7 @@ impl LaunchOptions {
             .map_err(|_| "launch options already initialized".to_string())
     }
 
-    pub fn parse_prefix(args: &[String], shell: bool) -> Result<(Self, &[String]), String> {
+    pub fn parse_prefix(args: &[String]) -> Result<(Self, &[String]), String> {
         let mut options = Self::default();
         let mut rest = args;
         while let Some(flag) = rest.first().map(String::as_str) {
@@ -91,7 +91,7 @@ impl LaunchOptions {
                 "--config" if options.config.is_none() => {
                     options.config = Some(std::path::absolute(value).map_err(|e| e.to_string())?);
                 }
-                "--set" if shell => {
+                "--set" => {
                     let (field, value) = value
                         .split_once('=')
                         .filter(|(key, _)| !key.is_empty())
@@ -160,5 +160,43 @@ mod tests {
         );
         assert!(!unusual.data_path().starts_with(base.data_path()));
         assert_eq!(named("测试"), named("测试"));
+    }
+    #[test]
+    fn launch_selection_keeps_the_command_after_repeated_overrides() {
+        let args = [
+            "--user",
+            "测试",
+            "--config",
+            "demo.toml",
+            "--set",
+            "language=zh-CN",
+            "--set",
+            "shortcuts.save=a=b",
+            "config",
+            "get",
+        ]
+        .map(String::from);
+        let (options, command) = LaunchOptions::parse_prefix(&args).unwrap();
+        assert_eq!(options.user.as_deref(), Some("测试"));
+        assert!(options.config.as_ref().unwrap().is_absolute());
+        assert_eq!(options.settings[1], ("shortcuts.save".into(), "a=b".into()));
+        assert_eq!(command, ["config", "get"]);
+        assert_eq!(
+            LaunchOptions::parse_prefix(&options.arguments()).unwrap().0,
+            options
+        );
+        for invalid in [
+            vec!["--user"],
+            vec!["--config", "--user"],
+            vec!["--set", "language"],
+            vec!["--user", "one", "--user", "two"],
+        ] {
+            assert!(
+                LaunchOptions::parse_prefix(
+                    &invalid.into_iter().map(String::from).collect::<Vec<_>>()
+                )
+                .is_err()
+            );
+        }
     }
 }

@@ -1,3 +1,6 @@
+mod command_entry;
+#[cfg(target_os = "linux")]
+mod embedded_children_linux;
 #[cfg(not(unix))]
 use platform::ManagedCommand;
 use std::sync::Arc;
@@ -9,51 +12,28 @@ fn main() {
         exit_with_error("shell-entry-failed", error, 1);
     }
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let command = shell::parse_shell_args(&args);
-    // Help and version do not need an interactive terminal or application state.
-    match &command {
-        Ok(shell::ShellLaunchCommand::Help) => {
-            if let Ok((options, _)) = platform::LaunchOptions::parse_prefix(&args, true)
-                && options != platform::LaunchOptions::default()
-            {
-                shell::install_launch_options(options)
-                    .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
-            }
-            let _language = shell::enter_launch_language();
-            println!(
-                "{}\n\n{}\n\n{}",
-                i18n::tr!("startup-brand-shell"),
-                i18n::tr!("launch-shell-help"),
-                i18n::tr!("startup-shell-ui-automation-help")
-            );
-            return;
-        }
-        Ok(shell::ShellLaunchCommand::Version) => {
-            println!("tundra-shell {}", env!("CARGO_PKG_VERSION"));
-            return;
-        }
-        _ => {}
+    if let [role, worker_args @ ..] = args.as_slice()
+        && role == shell::process_host::WORKER_ARGUMENT
+    {
+        let options = platform::LaunchOptions::inherited()
+            .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+        shell::install_launch_options(options)
+            .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+        let connection = shell::process_host::connect_worker(worker_args)
+            .unwrap_or_else(|error| exit_with_error("shell-entry-failed", error, 2));
+        std::process::exit(run_worker(connection));
     }
-
-    let inherited = args.first().is_some_and(|s| s == "__workspace-worker")
-        || std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_some()
+    let (mut options, command) = platform::LaunchOptions::parse_prefix(&args)
+        .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+    if !command.is_empty() {
+        return command_entry::run(options, command);
+    }
+    let restarting = std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_some()
         || std::env::var_os(app::update::UPDATE_ROLLBACK_ENV).is_some();
-    let options = match &command {
-        Ok(shell::ShellLaunchCommand::RunWith(options)) => options.clone(),
-        _ if inherited => platform::LaunchOptions::inherited()
-            .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2)),
-        _ => platform::LaunchOptions::default(),
-    };
-    if args.first().is_some_and(|s| s == "__workspace-worker") {
-        shell::install_launch_options(options.clone())
+    if restarting && options == platform::LaunchOptions::default() {
+        options = platform::LaunchOptions::inherited()
             .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
     }
-    match shell::process_host::worker_from_args(&args) {
-        Ok(Some(connection)) => std::process::exit(run_worker(connection)),
-        Ok(None) => {}
-        Err(error) => exit_with_error("shell-entry-failed", error, 2),
-    }
-
     let _language = i18n::enter_snapshot(Arc::new(i18n::LanguageSnapshot::embedded(0)));
 
     #[cfg(target_os = "linux")]
@@ -68,25 +48,6 @@ fn main() {
             eprintln!("{error}");
             std::process::exit(1);
         }
-    }
-
-    if args.as_slice() == ["__update-probe"] {
-        let identity = app::update::current_build_identity();
-        println!("protocol={}", app::update::UPDATE_PROTOCOL_VERSION);
-        println!("version={}", identity.package_version);
-        println!(
-            "commit={}",
-            identity.commit_sha.as_deref().unwrap_or("unknown")
-        );
-        println!("dirty={}", identity.dirty);
-        return;
-    }
-    if let Err(error) = command {
-        eprintln!(
-            "{}",
-            i18n::tr!("shell-entry-failed", error = error.to_string())
-        );
-        std::process::exit(2);
     }
 
     shell::install_launch_options(options)

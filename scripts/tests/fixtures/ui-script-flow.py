@@ -1,4 +1,4 @@
-"""User-side Python flow executed by tundra-cli ui run, not by the harness."""
+"""User-side Python flow executed by tundra-shell ui run, not by the harness."""
 from pathlib import Path
 import shlex
 import sys

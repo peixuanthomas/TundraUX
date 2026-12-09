@@ -199,7 +199,7 @@ fn start(
     checked_directory(&private, euid, 0o700)?;
     let mut helper_path = std::env::current_exe().map_err(failure)?;
     if euid == 0 && needs_stable_recovery_binary(&command) {
-        let staged = private.join("tundra-cli");
+        let staged = private.join("tundra-shell");
         let mut target = OpenOptions::new()
             .write(true)
             .create_new(true)

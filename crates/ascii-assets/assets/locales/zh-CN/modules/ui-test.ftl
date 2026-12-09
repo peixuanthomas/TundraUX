@@ -1,5 +1,5 @@
 ui-test-summary = 使用示例数据展示全部公共 UI 控件
-ui-test-help = 用法：tundra-cli debug ui-test
+ui-test-help = 用法：tundra-shell debug ui-test
     使用内置深色主题和内置英文，在六个页面中展示共享控件。
     F1-F6 或 PageUp/PageDown 切换页面；鼠标或触屏可点击底部按钮切换。
     Tab/Shift+Tab 切换焦点；方向键选择项目；输入框和命令面板支持输入与粘贴。
@@ -66,7 +66,7 @@ ui-test-third = 第三个项目
 ui-test-name = 名称
 ui-test-value = 数值
 rainbow-text-summary = 预览持续变色的彩虹文本
-rainbow-text-help = 用法：tundra-cli debug test-rainbow-text
+rainbow-text-help = 用法：tundra-shell debug test-rainbow-text
     使用内置示例预览彩虹文本。Esc、Ctrl+C、Enter 或退出按钮结束演示。
 rainbow-text-terminal-required = debug test-rainbow-text 需要交互式终端（标准输入和标准输出）。
 rainbow-text-title = 彩虹文本 — debug test-rainbow-text

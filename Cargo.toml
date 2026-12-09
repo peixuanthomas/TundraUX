@@ -6,7 +6,6 @@ members = [
     "crates/app",
     "crates/auto-admin",
     "crates/ascii-assets",
-    "crates/cli",
     "crates/identity",
     "crates/platform",
     "crates/shell",

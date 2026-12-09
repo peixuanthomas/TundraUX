@@ -80,14 +80,9 @@ fn staged_manifest(root: &Path) -> PathBuf {
     let install = root.join("install");
     let transaction = install.join(".tundra-update/this-task");
     std::fs::create_dir_all(transaction.join("new")).unwrap();
-    #[cfg(windows)]
-    let names = ["tundra-shell.exe", "tundra-cli.exe"];
-    #[cfg(not(windows))]
-    let names = ["tundra-shell", "tundra-cli"];
-    for name in names {
-        std::fs::write(install.join(name), b"installed").unwrap();
-        std::fs::write(transaction.join("new").join(name), b"new").unwrap();
-    }
+    let name = format!("tundra-shell{}", std::env::consts::EXE_SUFFIX);
+    std::fs::write(install.join(&name), b"installed").unwrap();
+    std::fs::write(transaction.join("new").join(name), b"new").unwrap();
     #[cfg(target_os = "linux")]
     std::fs::write(
         install.join(platform::installation::PORTABLE_MARKER),
@@ -97,7 +92,7 @@ fn staged_manifest(root: &Path) -> PathBuf {
     let manifest = transaction.join("transaction.json");
     std::fs::write(&manifest, serde_json::to_vec(&serde_json::json!({
         "protocol": app::update::UPDATE_PROTOCOL_VERSION, "target_sha": "a".repeat(40), "install_dir": install,
-        "transaction_dir": transaction, "state": "prepared", "cli_replaced": false, "shell_replaced": false,
+        "transaction_dir": transaction, "state": "prepared", "shell_replaced": false,
         "vim": {"had_previous": false, "replaced": false},
     })).unwrap()).unwrap();
     manifest

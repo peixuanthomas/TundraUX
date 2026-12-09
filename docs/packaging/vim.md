@@ -4,7 +4,7 @@ Vim mode uses a complete, real Vim process. Portable builds place the engine bes
 
 ```text
 tundra-shell[.exe]
-tundra-cli[.exe]
+tundra-shell[.exe]
 vim/
   vim[.exe]
   runtime/
@@ -25,7 +25,7 @@ The editor checks the portable build's `vim/` first, then `vim/` in the current 
 Ordinary Cargo builds do not handle Vim. Build it explicitly during development:
 
 ```sh
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim
 ```
 

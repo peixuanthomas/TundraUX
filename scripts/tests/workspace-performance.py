@@ -286,7 +286,7 @@ def vim_buffer_ready(cells, rect, before=None):
 
 class Session:
     def __init__(self, binary, output, label, width=120, height=36, motion="full", detailed_trace=False):
-        self.binary, self.cli = binary, binary.with_name("tundra-cli")
+        self.binary, self.cli = binary, binary
         self.output, self.label = output, label
         self.capture_timeout = CAPTURE_TIMEOUT_SECONDS
         self.capture_active = False
@@ -950,7 +950,7 @@ def main():
     assert args.launch_samples >= 1 and args.interaction_samples >= 1 and args.child_samples >= 1
     assert args.single_interaction_samples is None or args.single_interaction_samples >= 1
     binary = args.binary.resolve()
-    assert binary.is_file() and binary.with_name("tundra-cli").is_file()
+    assert binary.is_file()
     args.output.mkdir(parents=True, exist_ok=False)
     stat = binary.stat()
     metadata = {"binary": str(binary), "binary_size": stat.st_size,

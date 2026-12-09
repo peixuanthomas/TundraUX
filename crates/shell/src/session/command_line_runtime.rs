@@ -133,7 +133,7 @@ impl CommandLineHost {
         let program = self
             .launch
             .as_ref()
-            .map_or_else(|| "tundra-cli".to_string(), ExternalTerminalLaunch::title);
+            .map_or_else(|| "tundra-shell".to_string(), ExternalTerminalLaunch::title);
         if let Some(history) = &self.history {
             history.finish(
                 platform::task_history::TaskStatus::Failed,
@@ -990,30 +990,6 @@ impl CommandLineHosts {
         }
         host.handle_input(input, terminal_area)
     }
-}
-
-fn resolve_tundra_cli_program() -> io::Result<PathBuf> {
-    let current = std::env::current_exe()?;
-    let parent = current.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("current executable has no parent: {}", current.display()),
-        )
-    })?;
-    let program = parent.join(format!("tundra-cli{}", std::env::consts::EXE_SUFFIX));
-    let metadata = std::fs::metadata(&program).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("{} is unavailable: {error}", program.display()),
-        )
-    })?;
-    if !metadata.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("{} is not a file", program.display()),
-        ));
-    }
-    Ok(program)
 }
 
 fn blank_terminal_snapshot() -> ui::CommandLineTerminalSnapshot {

@@ -5,9 +5,9 @@ Previews are launched by the CLI, with interfaces provided by Shell and UI. They
 ## All shared controls
 
 ```sh
-tundra-cli debug ui-test
+tundra-shell debug ui-test
 # Or run from source
-cargo run --locked -p cli --bin tundra-cli -- debug ui-test
+cargo run --locked -p shell --bin tundra-shell -- debug ui-test
 ```
 
 The preview uses the built-in dark theme and English, without reading or saving user configuration, language files, or logs. The terminal must be at least 88 columns × 30 rows; 120 × 36 is recommended.
@@ -30,7 +30,7 @@ The entry point is `crates/shell/src/previews/ui_test.rs`, and the control compo
 ## Rainbow text
 
 ```sh
-tundra-cli debug test-rainbow-text
+tundra-shell debug test-rainbow-text
 ```
 
 This preview shows continuous rainbow coloring of Chinese text, combining characters, and emoji. Esc, Ctrl+C, Enter, or the Exit button ends it.
@@ -38,7 +38,7 @@ This preview shows continuous rainbow coloring of Chinese text, combining charac
 ## On-screen keyboard
 
 ```sh
-tundra-cli debug screen-keyboard
+tundra-shell debug screen-keyboard
 ```
 
 This demo only edits sample text for the current session. Test AA only displays an input dialog; it does not execute commands or request authorization. See [The on-screen keyboard for AA and Command Line](session.md#on-screen-keyboard-for-aa-and-command-line) for access from actual pages.
@@ -57,7 +57,7 @@ Physical-key highlighting and mouse-latched states are stored separately and cle
 ## Interface and animation styles
 
 ```sh
-tundra-cli debug view-ui-style 2
+tundra-shell debug view-ui-style 2
 # Use in Command Line
 /debug view-ui-style 2
 ```

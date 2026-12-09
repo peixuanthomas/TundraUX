@@ -43,7 +43,7 @@ Check the time and use alarms and countdowns.
 From the project directory:
 
 ```sh
-cargo build --locked -p shell -p cli
+cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim
 cargo run --locked -p shell --bin tundra-shell
 ```

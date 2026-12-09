@@ -493,7 +493,6 @@ class ReportConditionTests(unittest.TestCase):
             root = Path(folder)
             binary = root / "tundra-shell"
             binary.touch()
-            (root / "tundra-cli").touch()
             baseline = root / "baseline.json"
             compatible = {"trace_enabled": False, "summaries": {}, "acceptance_eligible": True,
                           "observation_condition": "zero-rpc-sealed-pty-capture-v1",
@@ -522,7 +521,6 @@ class ReportConditionTests(unittest.TestCase):
             root = Path(folder)
             binary = root / "tundra-shell"
             binary.touch()
-            (root / "tundra-cli").touch()
             output = root / "output"
             argv = ["workspace-performance.py", str(binary), "--output", str(output),
                     "--phase", "launch", "--application", "Launcher", "--launch-samples", "1"]

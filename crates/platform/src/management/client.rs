@@ -37,14 +37,7 @@ pub fn run(
     let needs_authorization = socket.as_ref().map_or(privileged, |path| {
         crate::management::helper::requires_authorized_attach(path)
     });
-    let executable = std::env::current_exe()
-        .map_err(failure)?
-        .with_file_name("tundra-cli");
-    if (socket.is_none() || (needs_authorization && actor != 0)) && !executable.is_file() {
-        return Err(ManagementError::Unavailable(
-            "tundra-cli must be beside tundra-shell".into(),
-        ));
-    }
+    let executable = std::env::current_exe().map_err(failure)?;
     if needs_authorization {
         authority.ensure(|| {
             emit(OperationEvent::Question {

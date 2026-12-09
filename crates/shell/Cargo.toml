@@ -19,7 +19,30 @@ native-tests = []
 name = "workspace_services"
 required-features = ["native-tests"]
 
+[[test]]
+name = "launch_workspaces"
+required-features = ["native-tests"]
+
+[[test]]
+name = "embedded_children_linux"
+required-features = ["native-tests"]
+
+[[test]]
+name = "rainbow_text_pty"
+required-features = ["native-tests"]
+
+[[test]]
+name = "repl_cursor"
+required-features = ["native-tests"]
+
+[[test]]
+name = "screen_keyboard_pty"
+required-features = ["native-tests"]
+
 [dependencies]
+rustyline = "17.0"
+shlex = "2.0"
+toml = "0.9"
 shell-control = { path = "../shell-control" }
 workspace-protocol = { path = "../workspace-protocol" }
 auto-admin = { path = "../auto-admin" }
@@ -56,10 +79,14 @@ unicode-segmentation = "1.12"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.18", features = ["blocking-api"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp"] }
 
 [dev-dependencies]
+portable-pty = "0.9"
 tempfile = "3.27"
 auto-admin = { path = "../auto-admin", features = ["test-support"] }
 watchdog = { path = "../watchdog", features = ["test-support", "tokio"] }

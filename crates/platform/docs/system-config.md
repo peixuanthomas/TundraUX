@@ -27,14 +27,14 @@ If a multi-file save fails partway through, restore previously written files aga
 
 By default, only the configuration is saved.
 
-- Reloading SSH requires the backup ID from this save and `tundra-cli ssh confirm ID` from an actual new connection within 120 seconds; otherwise, the old configuration is restored.
+- Reloading SSH requires the backup ID from this save and `tundra-shell ssh confirm ID` from an actual new connection within 120 seconds; otherwise, the old configuration is restored.
 - systemd rereads service definitions by default; `reload_service=true` also reloads the service.
 - Configuration saving, service loading, and runtime state are reported separately. If loading fails, inspect logs or restore from a backup.
 
 CLI usage:
 
 ```sh
-tundra-cli system-config read|diff|check|apply|permissions|history|restore|reload …
+tundra-shell system-config read|diff|check|apply|permissions|history|restore|reload …
 ```
 
 Scripted saves must provide `--expected-version`; saving without validation must explicitly provide `--allow-unvalidated`. In the built-in Command Line, use `/system-config …`.

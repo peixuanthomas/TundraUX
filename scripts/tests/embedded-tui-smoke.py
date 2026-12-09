@@ -65,7 +65,7 @@ def main():
         parser.error("This embedded terminal test requires Linux.")
     assert os.geteuid() != 0, "Run this smoke as a normal Linux user"
     binary = executable(args.shell, "tundra-shell")
-    cli = binary.with_name("tundra-cli")
+    cli = binary
     assert cli.is_file() and os.access(cli, os.X_OK), cli
     nvim = executable(args.nvim, "nvim")
     yazi = executable(args.yazi, "yazi")

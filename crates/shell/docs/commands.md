@@ -1,0 +1,136 @@
+# CLI commands and interaction
+
+The [user guide](../../../docs/user-guide.md#launch-programs-and-run-commands) shows how to start the built-in Command Line. The commands on this page also work through the standalone executable where supported.
+
+## Program entry points
+
+```sh
+tundra-shell
+tundra-shell <command> [options]
+```
+
+`tundra-shell` with no arguments enters the full-screen UI; `--help` and `--version` print the requested information. `tundra-shell` provides standalone commands and can also use `ui` to send normal input to a Shell with external control enabled.
+
+Shell/CLI help and version queries do not start watchdog, read configuration, or enter the full-screen interface.
+
+## Public commands
+
+| Command | Purpose |
+| --- | --- |
+| `doctor` | Check the system, terminal, permissions, paths, storage, and assets |
+| `config` / `config get [field]` | View all public configuration or a specified field |
+| `config set <field> <value>` | Change public configuration |
+| `config reset <field>` | Restore a field's default value |
+| `config options [field]` | List the available values for fields |
+| `launcher [list]` | List pinned applications and their status |
+| `launcher pin <path>` | Check and pin an executable target |
+| `launcher unpin <id>` | Remove a pinned entry while keeping the application files |
+| `ui …` | Shell sessions, snapshots, and input control; see [UI control](ui-control.md) |
+| `watchdog list/kill` | List managed processes or force kill a specified window or Shell run |
+| `services` / `processes` / `packages` / `network` / `disks` | Linux management commands |
+| `users` / `system-config` / `operations` | Account, configuration, and task commands |
+| `firewall` / `ssh` / `backups` / `scheduled-tasks` | Firewall, SSH, backups, and scheduled tasks |
+| `logs …` | Query, follow, and export logs |
+| `repl` | Start the interactive command line; exit with `exit` or EOF |
+| `debug asset …` | Inspect, render, or output embedded assets unchanged |
+| `debug paths` / `debug explain` | View resolved paths or an explanation of startup boundaries |
+| `debug ui-test` / `debug screen-keyboard` | Preview shared controls and the on-screen keyboard |
+| `debug view-ui-style [1\|2\|3]` | Preview interface and animation styles |
+| `debug test-rainbow-text` | Preview rainbow text |
+| `debug test-frost` / `debug test-matrix` | Preview the startup frost animation or the optional Matrix animation |
+| `debug test-aa-style1/2/3` | Demonstrate AA styles |
+| `debug test-watchdog-error/critical/panic` | Deliberately generate test failures |
+| `cls` | Clear terminal history and visible contents |
+| `help [command …]` | View command help |
+| `reset` | Reset Tundra user configuration and state |
+
+Use `tundra-shell <command> --help` or `tundra-shell help <command>` for the arguments accepted by command groups with topic help. For debug previews, see [Shell debug previews](previews.md).
+
+## Configuration
+
+All user settings support `config get/set/reset/options` by TOML field name. Strings can be passed directly; pass arrays and inline tables as a single quoted argument. For example, `tundra-shell --user demo config set launcher.order '["builtin.clock"]'`. Use `--config <file>` before the command to select an existing configuration. The Shell also accepts repeated `--set field=value` options for this run.
+
+Existing short names include:
+
+- `automation.enabled`: `true` / `false`, controls external CLI input.
+- `border-shape`, `icon-mode`: appearance.
+- `motion`: `full` / `reduced`.
+- `animation-speed`: multiples of 25 from 50–200; default 100.
+- `language`, `timezone`, `address`, `weather-location`: language, timezone, and weather location.
+- `update-mode`: `release` / `beta` on Linux.
+
+Use `config get theme` for its value and color summary. The legacy `border-color` and `accent-color` fields are read-only. Choose a color scheme in **Settings → Appearance**. Restart an existing Shell after changing settings through the CLI; the external-control switch in Settings takes effect immediately. Use `auto` for `weather-location`, or `config reset weather-location`, to restore location selection based on timezone.
+
+Common examples:
+
+```sh
+tundra-shell config set timezone Asia/Shanghai
+tundra-shell config set border-shape rounded
+tundra-shell config get theme
+tundra-shell config set motion reduced
+tundra-shell config set animation-speed 125
+tundra-shell config set weather-location "Shanghai, China"
+tundra-shell launcher pin "/home/user/My App/run.sh"
+```
+
+Launcher CLI and UI share target checks, rejecting missing files, symbolic links, and unsupported targets. Relative paths in the REPL follow the current session directory.
+
+## Command recognition and completion
+
+Command Line and standalone `repl` run system commands by default. Tundra UX commands use `/`:
+
+```sh
+ls -la
+/help
+/config set motion reduced
+```
+
+Normal input is still executed as a system command even if its name matches a UX command. After failure, a suitable `/` prefix may be suggested, but execution does not automatically switch to another command. Unix absolute paths can be entered directly; a path to an executable directly under the root directory can be quoted.
+
+Tab accepts only the gray completion at the end of the input. Right cycles through the candidates listed below the input and previews the selected candidate in gray without changing the input; the first press selects the first candidate, and cycling past the last returns to the first. The selected candidate stays visible when there are more than five choices. Editing the input resets the selection. Right still moves the cursor within existing text; Tab does nothing there, and Shift+Tab does not complete commands. Typo correction only shows suggestions, and neither Tab nor Right changes misspelled input. System suggestions come from common commands, Git/Cargo subcommands, and background PATH scans, which read only file names and metadata.
+
+Lookup locations are refreshed after `export PATH`, `set PATH`, `set PATHEXT`, or `cd`; old scan results cannot overwrite the new locations. PATH scans run in the background, and the input thread only reads the cache.
+
+## Session directory and environment
+
+System command sessions retain the working directory and exported environment variables:
+
+```sh
+export PROJECT_MODE=dev
+cd "/path/with spaces"
+echo "$PROJECT_MODE"
+```
+
+The Windows equivalents are `set PROJECT_MODE=dev` and `cd /d "C:\path with spaces"`. UX commands do not clear this state, and the Tundra main process and system environment configuration remain unchanged.
+
+Select a shell for new built-in sessions under **Settings → Applications → Command Line**. The default is the user's shell on Linux, `/bin/sh` on macOS, and `cmd.exe` on Windows. In PowerShell, use `$env:PROJECT_MODE = 'dev'` to update the session environment and `Set-Location` to change the directory. Unexported local variables, functions, aliases, and shell options are not preserved across commands.
+
+Each embedded Command Line page has its own child terminal and directory. The prompt shows the current absolute path, and command-completion markers remain in scrollback. A normal `exit` closes the current page; the Back button only cleans up the current instance.
+
+## Watchdog
+
+Use another terminal under the same OS account when a window or Shell stops responding. The commands connect to its independent watchdog, including with **External CLI control** disabled.
+
+```sh
+tundra-shell watchdog list
+tundra-shell watchdog kill --run RUN_ID --session SESSION_ID
+tundra-shell watchdog kill --run RUN_ID --shell
+```
+
+Copy the 32-character run ID from `runs[].run`. For an application window, use the number in `workers[].worker.role.app` from that run. Each worker entry includes the application, current process state, generation, and informational PID. A worker still being cleaned up may also include `cleanup_error`. The command binds the request to the selected process generation.
+
+Both `kill` forms force termination without an interactive confirmation. Force killing can lose unsaved work. `--shell` ends the entire run, including its applications and Services.
+
+Standard output contains one JSON result. `list` returns `runs`, which is empty when no watchdog is available. For `kill`, `status: "kill_requested"` means the watchdog accepted the force-kill request. `status: "killed"` confirms the process exited and includes its exit code when available. Both statuses return exit code 0. Errors are written to standard error and return 1, or 2 for invalid arguments. The CLI sends each force-kill request once. If the response is interrupted, use `list` to check the current state.
+
+## Diagnostics and failure tests
+
+`doctor` checks required runtime conditions and reports optional desktop, system-command, and graphics-protocol capabilities. Missing optional features produce WARN; a failed requirement returns 1. View path templates with `debug paths`.
+
+`debug test-watchdog-error` and `critical` deliberately generate test reports. `debug test-watchdog-panic` triggers the real failure workflow. The outermost watchdog handles cleanup for standalone CLI; embedded Command Line uses an internal exit code to ask Shell to display the panic page.
+
+## Data reset
+
+`tundra-shell reset` deletes saved configuration and state immediately. Close the running workspace and use `tundra-shell debug paths` to identify and back up the directories before running it.
+
+In a REPL or the built-in Command Line, `/reset` asks you to enter exactly `RESET` before proceeding. In Command Line, the CLI uses exit code 75 to ask Shell to finish tasks, restore the terminal, reset storage, and restart. The `repl --embedded` entry point is intended for Shell.
