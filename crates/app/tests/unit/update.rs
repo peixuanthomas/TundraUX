@@ -263,6 +263,7 @@ fn update_manifest_must_stay_below_the_install_update_directory() {
         install_dir: install.clone(),
         transaction_dir: transaction_dir.clone(),
         state: TransactionState::Prepared,
+        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -427,6 +428,7 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
         install_dir: install.clone(),
         transaction_dir,
         state: TransactionState::Prepared,
+        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -545,6 +547,7 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
         install_dir: install,
         transaction_dir,
         state: TransactionState::Prepared,
+        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -643,6 +646,7 @@ fn recovery_scan_fixture(name: &str, state: TransactionState) -> (PathBuf, PathB
         install_dir: canonical_install,
         transaction_dir,
         state,
+        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -708,6 +712,71 @@ fn update_transaction_succeeds_without_an_assets_directory() {
         b"new shell"
     );
     assert!(!manifest.install_dir.join("assets").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn dual_file_migration_retires_the_cli_only_after_readiness() {
+    for fail_start in [false, true] {
+        let (root, path, mut manifest) = transaction_fixture("dual-file");
+        manifest.protocol = DUAL_FILE_PROTOCOL_VERSION;
+        let installed = manifest.install_dir.join(LEGACY_CLI_FILE);
+        fs::write(&installed, b"original CLI").unwrap();
+        fs::write(
+            manifest.transaction_dir.join("new").join(LEGACY_CLI_FILE),
+            b"helper",
+        )
+        .unwrap();
+        write_manifest(&path, &manifest).unwrap();
+        let operations = FakeTransactionOperations {
+            failure: if fail_start {
+                TransactionFailure::NewLaunch
+            } else {
+                TransactionFailure::None
+            },
+            injected: Cell::new(false),
+        };
+        run_update_transaction(&path, &mut manifest, false, &operations).unwrap();
+        if fail_start {
+            assert_eq!(manifest.state, TransactionState::RolledBack);
+            assert_eq!(fs::read(&installed).unwrap(), b"original CLI");
+            assert_old_install_preserved(&manifest);
+        } else {
+            assert_eq!(manifest.state, TransactionState::Committed);
+            assert!(!installed.exists());
+            assert!(
+                !manifest
+                    .transaction_dir
+                    .join("new")
+                    .join(LEGACY_CLI_FILE)
+                    .exists()
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn interrupted_dual_file_migration_restores_cli_after_unjournaled_rename() {
+    let (root, path, mut manifest) = transaction_fixture("interrupted-dual-file");
+    manifest.protocol = DUAL_FILE_PROTOCOL_VERSION;
+    let installed = manifest.install_dir.join(LEGACY_CLI_FILE);
+    fs::write(&installed, b"original CLI").unwrap();
+    apply_prepared_files(&path, &mut manifest).unwrap();
+    fs::rename(
+        &installed,
+        manifest
+            .transaction_dir
+            .join("backup")
+            .join(LEGACY_CLI_FILE),
+    )
+    .unwrap();
+    let mut interrupted = load_manifest(&path).unwrap();
+    rollback_files(&path, &mut interrupted).unwrap();
+    assert_eq!(fs::read(&installed).unwrap(), b"original CLI");
+    assert_old_install_preserved(&interrupted);
     fs::remove_dir_all(root).unwrap();
 }
 

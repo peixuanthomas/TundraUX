@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Produce only the portable x86_64 tarball from a locked release build.
+# The original Linux archive name is reserved for clients that check both executables.
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
@@ -35,7 +35,8 @@ stage_root="$out_dir/.stage"
 rm -rf "$stage_root"
 mkdir -p "$stage_root/$portable_name"
 
-cargo build --release --locked -p shell
+# Use the same package selection as the protocol 3 source updater.
+cargo build --release --locked -p shell -p cli
 
 vim_dir="${TUNDRAUX_VIM_DIR:-$release_dir/vim}"
 if [[ ! -x "$vim_dir/vim" ]]; then
@@ -58,9 +59,15 @@ install -Dm644 docs/packaging/linux/README-LINUX.txt "$stage_root/$portable_name
 # The updater requires this marker beside the portable shell.
 install -Dm644 packaging/linux/tundra-installation.json "$stage_root/$portable_name/tundra-installation.json"
 
-tar -C "$stage_root" -czf "$out_dir/$portable_name.tar.gz" "$portable_name"
+tar -C "$stage_root" -czf "$out_dir/$portable_name-portable.tar.gz" "$portable_name"
 
-artifacts=("$portable_name.tar.gz")
+# Protocol 3 extracts only Shell, CLI and Vim. The helper implements update commands only.
+install -Dm755 "$release_dir/tundra-cli" "$stage_root/$portable_name/tundra-cli"
+tar -C "$stage_root" -czf "$out_dir/$portable_name.tar.gz" \
+  "$portable_name/tundra-shell" "$portable_name/tundra-cli" "$portable_name/vim" \
+  "$portable_name/LICENSE" "$portable_name/LICENSE.weathr" "$portable_name/LICENSE.opencode"
+
+artifacts=("$portable_name-portable.tar.gz" "$portable_name.tar.gz")
 (
   cd "$out_dir"
   sha256sum "${artifacts[@]}" > SHA256SUMS

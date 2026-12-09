@@ -17,6 +17,7 @@ use cancellation::{WorkDirectory, copy_file, copy_stream};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
+pub const DUAL_FILE_PROTOCOL_VERSION: u32 = 3;
 pub const UPDATE_PROTOCOL_VERSION: u32 = 4;
 pub const GITHUB_OWNER: &str = "peixuanthomas";
 pub const GITHUB_REPO: &str = "TundraUX";
@@ -37,6 +38,12 @@ const SHELL_FILE: &str = if cfg!(windows) {
     "tundra-shell.exe"
 } else {
     "tundra-shell"
+};
+#[cfg(any(windows, target_os = "linux"))]
+const LEGACY_CLI_FILE: &str = if cfg!(windows) {
+    "tundra-cli.exe"
+} else {
+    "tundra-cli"
 };
 const HELPER_FILE: &str = if cfg!(windows) {
     "update-helper.exe"
@@ -293,6 +300,9 @@ struct TransactionManifest {
     install_dir: PathBuf,
     transaction_dir: PathBuf,
     state: TransactionState,
+    // Protocol 3 readers require this field even before any file is moved.
+    #[serde(default)]
+    cli_replaced: bool,
     shell_replaced: bool,
     #[serde(default)]
     vim: Option<VimTransaction>,
@@ -1263,6 +1273,7 @@ fn stage_transaction(
             install_dir,
             transaction_dir,
             state: TransactionState::Prepared,
+            cli_replaced: false,
             shell_replaced: false,
             vim: Some(VimTransaction {
                 had_previous: installed_vim.is_dir(),
@@ -1434,9 +1445,6 @@ pub fn apply_update_transaction(
         }
         let mut manifest = load_manifest(manifest_path)?;
         validate_running_helper(&manifest)?;
-        if manifest.protocol != UPDATE_PROTOCOL_VERSION {
-            return Err(UpdateError::new("the update requires its original helper"));
-        }
         let operations = NativeTransactionOperations::default();
         run_update_transaction(manifest_path, &mut manifest, recover_only, &operations)?;
         // Keep the foreground job alive until the new (or restored) Shell exits.
@@ -1623,7 +1631,7 @@ fn apply_prepared_files_with_operations(
     manifest: &mut TransactionManifest,
     operations: &dyn TransactionOperations,
 ) -> Result<(), UpdateError> {
-    if manifest.protocol != UPDATE_PROTOCOL_VERSION || manifest.vim.is_none() {
+    if manifest.vim.is_none() {
         return Err(UpdateError::new(
             "new update transactions require the bundled Vim payload",
         ));
@@ -1661,6 +1669,20 @@ fn launch_and_verify_new_shell_with_operations(
 ) -> Result<(), UpdateError> {
     let paths = transaction_paths(manifest);
     operations.launch_new_and_wait(&paths, &manifest.target_sha)?;
+    if manifest.protocol == DUAL_FILE_PROTOCOL_VERSION {
+        let installed = manifest.install_dir.join(LEGACY_CLI_FILE);
+        let backup = manifest
+            .transaction_dir
+            .join("backup")
+            .join(LEGACY_CLI_FILE);
+        platform::validate_no_follow_path(&installed, true)
+            .map_err(|error| UpdateError::new(format!("unsafe legacy CLI path: {error}")))?;
+        if !installed.is_file() || backup.try_exists()? {
+            return Err(UpdateError::new("invalid legacy CLI or backup path"));
+        }
+        fs::rename(installed, backup)?;
+        manifest.cli_replaced = true;
+    }
     manifest.state = TransactionState::Committed;
     write_manifest(manifest_path, manifest)?;
     cleanup_committed_payload(manifest);
@@ -1672,6 +1694,16 @@ fn cleanup_committed_payload(manifest: &TransactionManifest) {
     let paths = transaction_paths(manifest);
     for file in [paths.backup_shell, paths.new_shell, paths.ready] {
         let _ = fs::remove_file(file);
+    }
+    if manifest.protocol == DUAL_FILE_PROTOCOL_VERSION {
+        for directory in ["backup", "new"] {
+            let _ = fs::remove_file(
+                manifest
+                    .transaction_dir
+                    .join(directory)
+                    .join(LEGACY_CLI_FILE),
+            );
+        }
     }
     for directory in [paths.backup_vim, paths.new_vim] {
         let _ = fs::remove_dir_all(directory);
@@ -1742,6 +1774,17 @@ fn rollback_files_with_operations(
         }
     }
 
+    if manifest.protocol == DUAL_FILE_PROTOCOL_VERSION {
+        // A crash can land between the rename and the committed journal write.
+        let backup = manifest
+            .transaction_dir
+            .join("backup")
+            .join(LEGACY_CLI_FILE);
+        if backup.try_exists()? {
+            fs::rename(backup, manifest.install_dir.join(LEGACY_CLI_FILE))?;
+        }
+        manifest.cli_replaced = false;
+    }
     if paths.backup_shell.is_file() {
         let source = rollback_source(&paths.backup_shell)?;
         operations
@@ -1898,7 +1941,10 @@ fn validate_manifest_location(
     path: &Path,
     manifest: &TransactionManifest,
 ) -> Result<(), UpdateError> {
-    if !matches!(manifest.protocol, 3 | UPDATE_PROTOCOL_VERSION) {
+    if !matches!(
+        manifest.protocol,
+        DUAL_FILE_PROTOCOL_VERSION | UPDATE_PROTOCOL_VERSION
+    ) {
         return Err(UpdateError::new(format!(
             "unsupported update protocol {}",
             manifest.protocol

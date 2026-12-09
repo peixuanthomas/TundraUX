@@ -188,7 +188,8 @@ pub fn mark_staged_update_cancelled(manifest_path: &Path) -> Result<PathBuf, Upd
     if !matches!(
         manifest.state,
         TransactionState::Prepared | TransactionState::Cancelled
-    ) || manifest.shell_replaced
+    ) || manifest.cli_replaced
+        || manifest.shell_replaced
     {
         return Err(UpdateError::new(format!(
             "Replacement has already started; retained {}",

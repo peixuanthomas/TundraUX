@@ -96,8 +96,8 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
         return Err(UpdateError::new("Invalid stable release version"));
     }
     let names = [
-        format!("TundraUX-{}-linux-x86_64.tar.gz", release.tag_name),
-        format!("tundraux-{version}-linux-x86_64.tar.gz"),
+        format!("TundraUX-{}-linux-x86_64-portable.tar.gz", release.tag_name),
+        format!("tundraux-{version}-linux-x86_64-portable.tar.gz"),
     ];
     let archives: Vec<_> = release
         .assets

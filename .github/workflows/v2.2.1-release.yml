@@ -198,7 +198,10 @@ jobs:
           bash scripts/package-linux.sh --tar-only
           mv dist/tundraux-2.2.1-linux-x86_64.tar.gz \
             dist/TundraUX-v2.2.1-linux-x86_64.tar.gz
+          mv dist/tundraux-2.2.1-linux-x86_64-portable.tar.gz \
+            dist/TundraUX-v2.2.1-linux-x86_64-portable.tar.gz
           cd dist
+          sha256sum TundraUX-v2.2.1-linux-x86_64-portable.tar.gz > TundraUX-v2.2.1-linux-x86_64-portable.sha256
           sha256sum \
             TundraUX-v2.2.1-linux-x86_64.tar.gz \
             > TundraUX-v2.2.1-linux-x86_64.sha256
@@ -210,6 +213,8 @@ jobs:
           path: |
             dist/TundraUX-v2.2.1-linux-x86_64.tar.gz
             dist/TundraUX-v2.2.1-linux-x86_64.sha256
+            dist/TundraUX-v2.2.1-linux-x86_64-portable.tar.gz
+            dist/TundraUX-v2.2.1-linux-x86_64-portable.sha256
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -247,10 +252,11 @@ jobs:
           for asset in \
             windows-x64.zip windows-x64.sha256 \
             macos-arm64.tar.gz macos-arm64.sha256 \
-            linux-x86_64.tar.gz linux-x86_64.sha256; do
+            linux-x86_64.tar.gz linux-x86_64.sha256 \
+            linux-x86_64-portable.tar.gz linux-x86_64-portable.sha256; do
             test -s "TundraUX-v2.2.1-$asset"
           done
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 6
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 8
           for checksum in *.sha256; do
             sha256sum -c "$checksum"
           done
@@ -277,7 +283,7 @@ jobs:
           gh release upload "$RELEASE_TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets \
             --jq '.assets[] | [.name, .digest] | @tsv' > remote-digests.tsv
-          test "$(wc -l < remote-digests.tsv)" -eq 6
+          test "$(wc -l < remote-digests.tsv)" -eq 8
           for asset in dist/*; do
             name="$(basename "$asset")"
             digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
@@ -293,6 +299,6 @@ jobs:
           set -euo pipefail
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --json tagName,name,isDraft,isPrerelease,publishedAt,url,assets > release.json
-          jq -e '.tagName == "v2.2.1" and .name == "V2.2.1" and .isDraft == false and .isPrerelease == false and (.assets | length == 6)' release.json
+          jq -e '.tagName == "v2.2.1" and .name == "V2.2.1" and .isDraft == false and .isPrerelease == false and (.assets | length == 8)' release.json
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq '.sha')" = "$RELEASE_REF"
           cat release.json

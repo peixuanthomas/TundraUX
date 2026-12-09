@@ -80,7 +80,7 @@ All 20 members are declared in [Cargo.toml](../Cargo.toml). Each crate README ma
 | Supervision and IPC | [workspace-protocol](../crates/workspace-protocol/README.md) | Private worker IPC, bounded framing, and the separately versioned watchdog CLI messages |
 | Supervision and IPC | [shell-control](../crates/shell-control/README.md) | Public local UI-control request, response, and snapshot types |
 
-The process diagram shows message flow; Cargo dependencies point a different way: `cli` uses `shell` for shared entry points and previews; `shell` coordinates `app` and `ui`; `ui` uses app types; `app` stays independent of Ratatui, Crossterm, and `ui`. The workspace `time` crate is not the external package with the same name. See each crate's manifest for the full dependency list.
+Shell contains the command entry points and previews and coordinates `app` and `ui`. The `ui` crate uses app types. The `app` crate stays independent of Ratatui, Crossterm, and `ui`. The workspace `time` crate is separate from the external package with the same name. See each crate's manifest for its full dependency list.
 
 Shell enables the `system-services/runtime` feature to collect and distribute system and weather data. App and Weathr use the model-only interface. `workspace-protocol` and `shell-control` define wire types; `platform` owns the local transport and peer checks. `watchdog` has no dependency on `platform`.
 
@@ -141,9 +141,9 @@ python3 scripts/build-vim.py --output target/release/vim
 bash scripts/package-linux.sh
 ```
 
-The [packaging script](../scripts/package-linux.sh) builds locked release binaries and writes the tarball plus a separate `SHA256SUMS` file to `dist/` by default. Set `TUNDRAUX_DIST_DIR` to change the output directory or `TUNDRAUX_VERSION` to override the version in the archive name.
+The [packaging script](../scripts/package-linux.sh) writes two archives and `SHA256SUMS` to `dist/` by default. Set `TUNDRAUX_DIST_DIR` to change the output directory or `TUNDRAUX_VERSION` to override the version in the archive names.
 
-The archive holds the binaries, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. Keep this layout intact for portable updates. See [application self-updates](../crates/app/docs/update.md) for the replacement and rollback contract.
+For new installations, extract the archive ending in `-linux-x86_64-portable.tar.gz`. It holds `tundra-shell`, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. The original `-linux-x86_64.tar.gz` filename identifies the migration payload downloaded by dual-file installations. See [application self-updates](../crates/app/docs/update.md) for replacement and rollback.
 
 ## Third-party components
 

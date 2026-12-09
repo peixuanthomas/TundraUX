@@ -33,7 +33,11 @@ The update helper retains the old Shell and old `vim/`, then removes the backups
 
 After an interrupted update, the next startup continues recovery using the transaction record in the installation directory. The Vim directory must contain the executable, complete runtime, license, and `UPSTREAM.json`.
 
-The updater uses transaction protocol 3. Each transaction record includes the Vim transaction state.
+### Updating from the two-executable release
+
+Use the existing Settings → Update action. On Linux, the protocol 3 release updater downloads the archive using its original name and verifies its checksum. This migration archive contains Shell, Vim, and a helper named `tundra-cli`. New installations and protocol 4 updates use the `-linux-x86_64-portable.tar.gz` archive, which ships only Shell and Vim alongside the resources. On Windows and in Linux Beta mode, the old updater builds `-p shell -p cli`. This explicit package selection supplies the same migration helper. Ordinary workspace builds produce only the Shell executable.
+
+The old updater checks both binaries against the selected commit and protocol 3, then saves the helper alongside its transaction journal. The helper installs Shell and Vim and waits for the desktop's readiness signal. The installed CLI stays in place until that signal arrives. The helper then moves it into the transaction backup, commits, and cleans up. A failed or interrupted migration restores the previous installation, including its CLI. Recovery uses the helper saved by the originating transaction. Subsequent updates use protocol 4.
 
 Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 

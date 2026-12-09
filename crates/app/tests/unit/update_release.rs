@@ -7,21 +7,27 @@ fn release() -> Release {
         draft: false,
         prerelease: false,
         body: None,
-        assets: ["tundraux-2.0.1-linux-x86_64.tar.gz", "SHA256SUMS"]
-            .into_iter()
-            .map(|name| Asset {
-                name: name.into(),
-                browser_download_url: format!("{base}{name}"),
-                state: "uploaded".into(),
-            })
-            .collect(),
+        assets: [
+            "tundraux-2.0.1-linux-x86_64-portable.tar.gz",
+            "tundraux-2.0.1-linux-x86_64.tar.gz",
+            "SHA256SUMS",
+        ]
+        .into_iter()
+        .map(|name| Asset {
+            name: name.into(),
+            browser_download_url: format!("{base}{name}"),
+            state: "uploaded".into(),
+        })
+        .collect(),
     }
 }
 
 #[test]
 fn release_selects_published_linux_archive_and_checksum() {
     let mut value = release();
-    assert_eq!(select_payload(&value).unwrap().version, "2.0.1");
+    let selected = select_payload(&value).unwrap();
+    assert_eq!(selected.version, "2.0.1");
+    assert!(selected.archive_url.ends_with("-portable.tar.gz"));
     value.prerelease = true;
     assert!(select_payload(&value).is_err());
     value.prerelease = false;

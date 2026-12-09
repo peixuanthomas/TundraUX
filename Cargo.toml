@@ -22,6 +22,7 @@ members = [
 ]
 resolver = "3"
 exclude = [
+    "crates/update-compat",
     "third_party/crossterm",
     "third_party/interprocess",
     "third_party/lsh",

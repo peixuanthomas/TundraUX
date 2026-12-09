@@ -294,7 +294,7 @@ cargo test --locked -p shell --features native-tests
 
 Enable `native-tests` on a host that permits real PTYs or ConPTYs and local sockets. This includes managed-service IPC, external UI control, and embedded terminal checks.
 
-The desktop, standalone commands, and embedded Command Line all use the same `tundra-shell` executable.
+The desktop, standalone commands, and embedded Command Line all use `tundra-shell`. Only the previous two-executable updater requests the separate [migration helper](../update-compat/README.md).
 
 ```sh
 python3 scripts/tests/shell-control.py target/debug/tundra-shell

@@ -3,7 +3,7 @@ TundraUX Linux x86_64 runtime guide
 
 Running the portable build
 --------------------------
-Extract the archive and keep tundra-shell, assets/, vim/, and
+Extract the archive ending in -linux-x86_64-portable.tar.gz and keep tundra-shell, assets/, vim/, and
 tundra-installation.json together. Open a terminal in that directory and run:
 
   ./tundra-shell
@@ -48,7 +48,7 @@ NSS account, HOME directory, login shell, and personal profile. File operations,
 launched programs, Trash, and settings use that user's operating-system
 permissions.
 
-Shell and CLI reject mismatched real/effective UIDs or GIDs before opening the
+Shell rejects mismatched real/effective UIDs or GIDs before opening the
 interface. Root startup displays a warning and requires lowercase `y` to
 continue; any other key cancels. Both stdin and stderr must be terminals.
 
@@ -84,8 +84,8 @@ Review .pacnew and .pacsave files reported by pacman after a transaction.
 
 Updating Tundra
 ---------------
-Updates require a writable portable directory owned by the current user, both
-binaries, and tundra-installation.json. Existing DEB/RPM installations are not
+Updates require a writable portable directory owned by the current user, the
+Shell executable, and tundra-installation.json. Existing DEB/RPM installations are not
 modified.
 
 Settings -> Update provides two modes:
@@ -97,12 +97,11 @@ Settings -> Update provides two modes:
     cannot be reused, building Vim also needs Python 3.12+, a C compiler,
     make, and ncurses development headers.
 
-Both modes stage Shell, CLI, and the complete Vim directory together. Personal
-data and themes are preserved. The previous executables and engine remain
-available until the new Shell starts successfully; failed or interrupted
-updates are restored on the next launch.
-
-The update protocol requires a complete portable archive.
+Both modes stage Shell and the complete Vim directory together and preserve
+personal data and themes. Installations that still have tundra-cli use the same
+Settings action to upgrade in one step. Their updater selects a migration
+archive or builds its helper from source. It keeps the previous Shell, CLI and
+Vim available for rollback until the new Shell starts successfully.
 
 Diagnostics and development
 ---------------------------

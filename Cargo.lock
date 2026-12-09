@@ -858,6 +858,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cli"
+version = "0.1.0"
+dependencies = [
+ "app",
+ "platform",
+]
+
+[[package]]
 name = "clipboard-win"
 version = "5.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5370,6 +5378,7 @@ dependencies = [
  "auto-admin",
  "chrono",
  "chrono-tz",
+ "cli",
  "crossterm",
  "futures-core",
  "getrandom 0.4.3",

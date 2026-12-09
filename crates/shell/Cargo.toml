@@ -40,6 +40,7 @@ name = "screen_keyboard_pty"
 required-features = ["native-tests"]
 
 [dependencies]
+update-compat = { package = "cli", path = "../update-compat" }
 rustyline = "17.0"
 shlex = "2.0"
 toml = "0.9"
