@@ -459,11 +459,11 @@ settings-number-range = 范围：{ $min }～{ $max }
 settings-number-help = 左右键移动光标 · 直接输入数字 · −/+ 调整数值 · 回车确认 · Esc 取消
 
 
-ui-control-settings-title = 外部 CLI 控制
-ui-control-settings-enable = 允许外部 CLI 控制
-ui-control-settings-help = 允许当前系统用户通过 CLI 查看和操作此界面。修改立即生效。
+ui-control-settings-title = Shell UI 指令
+ui-control-settings-enable = 允许 Shell UI 指令
+ui-control-settings-help = 开启后，当前系统用户可以用 tundra-shell ui 查看和操作此界面。默认关闭。
 ui-control-invalid-boolean = 请使用 true 或 false。
-ui-control-config-saved = 已保存外部 CLI 控制设置。通过 CLI 修改后，需重启正在运行的 Shell。
+ui-control-config-saved = 已保存Shell UI 指令设置。通过 CLI 修改后，需重启正在运行的 Shell。
 ui-control-unavailable = 无法连接 Shell 控制接口：{ $reason }
 ui-control-not-ready = Shell 界面尚未就绪。
 ui-control-stale = 界面已变化，请重新执行 tundra-shell ui snapshot 获取快照后再操作。
@@ -488,7 +488,8 @@ ui-control-help = 用法：tundra-shell ui <sessions|snapshot|wake|click|move|dr
     坐标从 (0,0) 开始。run 直接使用脚本的输出，其他命令输出协议版本为 1 的 JSON。
     在“设置 → 系统”开启，或启动前执行 config set automation.enabled true。
 
-ui-control-no-session = 没有可控制的 Shell。请开启外部 CLI 控制并启动 Shell。
+ui-control-disabled = Shell UI 指令已关闭。请在设置的系统页面开启。
+ui-control-no-session = 没有可控制的 Shell。请开启Shell UI 指令并启动 Shell。
 ui-control-many-sessions = 有多个 Shell 会话，请使用 --session 选择。
 ui-control-session-missing = 指定的 Shell 会话不可用。
 ui-control-invalid-arguments = UI 命令参数不正确，请查看 tundra-shell ui --help。

@@ -30,6 +30,8 @@ def main():
             folder = root / key.lower()
             folder.mkdir(mode=0o700)
             env[key] = str(folder)
+        denied = subprocess.run([str(binary), "ui", "key", "Enter"], env=env, capture_output=True)
+        assert denied.returncode == 1 and json.loads(denied.stdout)["error"]["code"] == "no_session"
         configured = subprocess.run([str(cli), "config", "set", "automation.enabled", "true"],
             env=env, capture_output=True, text=True, timeout=15)
         assert configured.returncode == 0, configured.stderr
@@ -121,6 +123,21 @@ def main():
                     key("Enter")
                 time.sleep(0.1)
             current = until(lambda current: current["page"] == "Home")
+            config_path = next(Path(env["XDG_CONFIG_HOME"]).rglob("config.toml"))
+            saved = config_path.read_text()
+            enabled = "[automation]\nenabled = true"
+            assert enabled in saved
+            try:
+                for contents in [saved.replace(enabled, "[automation]\nenabled = false"), saved.replace(enabled, ""), "invalid = ["]:
+                    config_path.write_text(contents)
+                    options = ["--set", "automation.enabled=true"] if "enabled = false" in contents else []
+                    denied = subprocess.run([str(binary), *options,
+                        "ui", "key", "Enter"], env=env, capture_output=True, timeout=10)
+                    assert denied.returncode == 1, (denied.stdout, denied.stderr)
+                    assert json.loads(denied.stdout)["error"]["code"] == "automation_disabled"
+            finally:
+                config_path.write_text(saved)
+            assert snapshot()["page"] == "Home"
             shell_pid = next(session["pid"] for session in ui("sessions")["sessions"]
                 if session["session"] == current["session"])
             print("PASS: external CLI completed first-use setup")
@@ -353,7 +370,8 @@ def main():
             click("page/settings.category.system")
             response = click("page/settings.field.automationenabled")
             assert response.get("closed") and response["ok"]
-            assert ui("sessions")["sessions"] == []
+            for args in [("sessions",), ("snapshot",), ("key", "Enter")]:
+                assert ui(*args, okay=False)["error"]["code"] == "no_session"
             config = next(Path(env["XDG_CONFIG_HOME"]).rglob("config.toml")).read_text()
             assert "[automation]\nenabled = false" in config
             print("PASS: disabling control returns a closing response and persists the switch")

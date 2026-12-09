@@ -172,4 +172,4 @@ Use `tundra-shell debug screen-keyboard` for the standalone demo; see [Debug pre
 
 When `automation.enabled` is enabled, `session/automation.rs` handles local connections on the Shell thread. Clicks, drags, scrolling, keys, and text are first converted to Crossterm events and then enter the normal input flow, without directly executing page commands.
 
-The compositor collects controls and text from the actual layout and final frame, publishing a snapshot after successful rendering. Real user actions invalidate old snapshots, and timed-out input is not replayed. See [External CLI control](../../shell/docs/ui-control.md) for the protocol and commands.
+The compositor collects controls and text from the actual layout and final frame, publishing a snapshot after successful rendering. Real user actions invalidate old snapshots, and timed-out input is not replayed. See [Shell UI commands](../../shell/docs/ui-control.md) for the protocol and commands.

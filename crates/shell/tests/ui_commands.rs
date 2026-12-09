@@ -535,10 +535,9 @@ fn snapshot(info: &SessionInfo, number: u64) -> Snapshot {
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires local IPC")]
 fn sessions_selection_and_input_use_real_transport_without_storage() {
     let fixture = Fixture::new();
-    assert_eq!(
-        fixture.run(&["ui", "sessions"]),
-        (0, serde_json::json!({"protocol":1,"ok":true,"sessions":[]}))
-    );
+    let (code, response) = fixture.run(&["ui", "sessions"]);
+    assert_eq!(code, 1);
+    assert_eq!(response["error"]["code"], "no_session");
     assert!(!fixture.root.exists());
     let (code, error) = fixture.run(&["ui", "snapshot"]);
     assert_eq!(code, 1);

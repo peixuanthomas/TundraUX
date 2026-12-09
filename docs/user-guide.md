@@ -69,7 +69,7 @@ Drag over terminal output and press **Ctrl+C** to copy the selection. **Ctrl+V**
 
 To choose which shell runs system commands, open **Settings → Applications → Command Line → Shell**. Windows offers CMD, Windows PowerShell, and PowerShell 7 (`pwsh.exe`). macOS and Linux offer sh, Bash, Zsh, and Fish. Start a new Command Line session to apply the change. PowerShell 7 and Fish must be available on PATH when TundraUX starts.
 
-See the [CLI command reference](../crates/shell/docs/commands.md) and [external UI control](../crates/shell/docs/ui-control.md). External input is off by default; turn it on in **Settings → System → External CLI control**.
+See the [CLI command reference](../crates/shell/docs/commands.md) and [external UI control](../crates/shell/docs/ui-control.md). External input is off by default; turn it on in **Settings → System → Shell UI commands**.
 
 ## Manage the system and view its status
 

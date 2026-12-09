@@ -37,7 +37,7 @@ class _UI:
     def _call(self, command, snapshot, timeout, *, value=None, stdin=None, **options):
         if snapshot is None and self._current is not None and command not in ("snapshot", "wait"):
             snapshot = self._current.number
-        args = [self._cli, "ui", command]
+        args = [*self._cli, "ui", command]
         for flag, arg in dict(session=self._session or None, snapshot=snapshot,
                               timeout=timeout, **options).items():
             if flag == "double":
@@ -111,13 +111,13 @@ class _UI:
 
 
 def _run():
-    cli, session, messages, script, *args = sys.argv[1:]
+    cli, options, session, messages, script, *args = sys.argv[1:]
     global _MESSAGES
     _MESSAGES = json.loads(messages)
     module = ModuleType("tundra_ui")
     module.UIError = UIError
     try:
-        module.ui = _UI(cli, session)
+        module.ui = _UI([cli, *json.loads(options)], session)
     except UIError as error:
         sys.exit(str(error))
     sys.modules[module.__name__] = module

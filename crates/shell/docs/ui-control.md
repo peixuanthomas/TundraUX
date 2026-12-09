@@ -1,10 +1,10 @@
-# External CLI control
+# Shell UI commands
 
 `tundra-shell ui` reads the interface of a running Shell and sends normal keyboard, mouse, and paste input. Page commands, confirmation dialogs, and system authorization use the same interface as local input.
 
 ## Enabling control and selecting a session
 
-Enable **Settings → System → External CLI control** for immediate effect, or save the configuration before starting Shell:
+Enable **Settings → System → Shell UI commands** for immediate effect, or save the configuration before starting Shell:
 
 ```sh
 tundra-shell config set automation.enabled true
@@ -21,7 +21,7 @@ tundra-shell ui snapshot --session SESSION_ID
 
 A single session is selected automatically; multiple sessions require `--session`. Session IDs change on every startup, and only the same operating-system user can connect.
 
-Control commands do not start watchdog, load or rewrite configuration and storage, or initialize logging. Disabling control or exiting Shell closes the connections.
+Only sessions with Shell UI commands enabled accept input. Before applying a request, the target reads its own selected configuration. A disabled, missing, or unreadable setting rejects the request. Help remains available. Disabling control or exiting Shell closes the connections.
 
 ## Input commands
 
@@ -156,6 +156,7 @@ Scripts should check `ok` and `error.code`, without depending on the translatabl
 | Error code | Meaning |
 | --- | --- |
 | `invalid_arguments` | Invalid arguments or request limits exceeded |
+| `automation_disabled` | The target Shell could not confirm that UI commands are enabled |
 | `no_session` | No Shell available to connect to |
 | `session_required` | Multiple sessions require `--session` |
 | `session_not_found` | The specified session is unavailable |

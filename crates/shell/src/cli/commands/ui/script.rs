@@ -81,6 +81,9 @@ fn run_python(script: UiScript) -> std::io::Result<Option<ExitStatus>> {
             .args(*options)
             .args(["-c", include_str!("script.py")])
             .arg(&executable)
+            .arg(serde_json::to_string(
+                &platform::LaunchOptions::current().arguments(),
+            )?)
             .arg(script.session.as_deref().unwrap_or_default())
             .arg(
                 serde_json::json!({

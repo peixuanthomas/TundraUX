@@ -257,7 +257,7 @@ fn local_request_waits_for_a_rendered_frame_and_rejects_stale_actions() {
     });
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        if let Some(event) = control.poll(Instant::now()) {
+        if let Some(event) = control.poll(Instant::now(), || true) {
             assert!(matches!(event, Event::Key(key) if key.code == KeyCode::Enter));
             break;
         }
@@ -271,7 +271,7 @@ fn local_request_waits_for_a_rendered_frame_and_rejects_stale_actions() {
     );
     control.publish(snapshot());
     while !reader.is_finished() {
-        control.poll(Instant::now());
+        control.poll(Instant::now(), || true);
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -289,7 +289,7 @@ fn local_request_waits_for_a_rendered_frame_and_rejects_stale_actions() {
         platform::shell_control::exchange(&info, &request, Duration::from_secs(5)).unwrap()
     });
     while !reader.is_finished() {
-        let event = control.poll(Instant::now());
+        let event = control.poll(Instant::now(), || true);
         assert!(!matches!(event, Some(Event::Paste(_))));
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
@@ -328,7 +328,7 @@ fn overdue_scroll_steps_share_a_frame_without_dispatching_future_steps() {
     let deadline = origin + Duration::from_secs(3);
     let wheel = mouse((16, 8), MouseEventKind::ScrollDown);
     loop {
-        let events = control.poll_batch(origin);
+        let events = control.poll_batch(origin, || true);
         if !events.is_empty() {
             assert_eq!(events, vec![wheel.clone()]);
             break;
@@ -337,27 +337,27 @@ fn overdue_scroll_steps_share_a_frame_without_dispatching_future_steps() {
         std::thread::sleep(Duration::from_millis(1));
     }
     let early = origin + Duration::from_millis(1);
-    assert!(control.poll_batch(early).is_empty());
+    assert!(control.poll_batch(early, || true).is_empty());
     assert_eq!(
         control.poll_timeout(early, Duration::from_millis(16)),
         Duration::from_millis(1)
     );
     assert_eq!(
-        control.poll_batch(origin + Duration::from_millis(16)),
+        control.poll_batch(origin + Duration::from_millis(16), || true),
         vec![wheel.clone(); 8]
     );
     assert!(!control.needs_frame());
     control.publish(snapshot());
     assert!(!reader.is_finished());
     assert_eq!(
-        control.poll_batch(origin + Duration::from_millis(798)),
+        control.poll_batch(origin + Duration::from_millis(798), || true),
         vec![wheel; 391]
     );
     assert!(control.needs_frame());
     assert!(!reader.is_finished());
     control.publish(snapshot());
     while !reader.is_finished() {
-        assert!(control.poll_batch(Instant::now()).is_empty());
+        assert!(control.poll_batch(Instant::now(), || true).is_empty());
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -395,7 +395,7 @@ fn overdue_click_and_drag_events_keep_separate_frame_boundaries() {
         let origin = Instant::now();
         let deadline = origin + Duration::from_secs(3);
         loop {
-            let events = control.poll_batch(origin);
+            let events = control.poll_batch(origin, || true);
             if !events.is_empty() {
                 assert_eq!(events, vec![expected[0].1.clone()]);
                 break;
@@ -405,14 +405,14 @@ fn overdue_click_and_drag_events_keep_separate_frame_boundaries() {
         }
         for (_, event) in expected.into_iter().skip(1) {
             assert_eq!(
-                control.poll_batch(origin + Duration::from_secs(1)),
+                control.poll_batch(origin + Duration::from_secs(1), || true),
                 vec![event]
             );
         }
         assert!(control.needs_frame());
         control.publish(snapshot());
         while !reader.is_finished() {
-            assert!(control.poll_batch(Instant::now()).is_empty());
+            assert!(control.poll_batch(Instant::now(), || true).is_empty());
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -437,11 +437,14 @@ fn disconnect_does_not_drop_other_requests_received_in_the_same_poll() {
         &mouse((1, 1), MouseEventKind::Down(MouseButton::Left)),
         &mut control.releases,
     );
-    assert_eq!(control.poll(Instant::now()), Some(Event::FocusLost));
+    assert_eq!(
+        control.poll(Instant::now(), || true),
+        Some(Event::FocusLost)
+    );
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut received = Vec::new();
     while received.last() != Some(&b'\n') {
-        control.poll(Instant::now());
+        control.poll(Instant::now(), || true);
         let mut bytes = [0; 8192];
         match stream.read(&mut bytes) {
             Ok(0) => panic!("unexpected disconnect"),
@@ -472,7 +475,7 @@ fn disabling_control_finishes_the_request_before_disconnect() {
         platform::shell_control::exchange(&info, &request, Duration::from_secs(3)).unwrap()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
-    while control.poll(Instant::now()).is_none() {
+    while control.poll(Instant::now(), || true).is_none() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -521,7 +524,7 @@ fn persisted_disable_closes_before_success_and_an_old_cache_cannot_reopen_it() {
         .unwrap()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
-    while control.poll(Instant::now()).is_none() {
+    while control.poll(Instant::now(), || true).is_none() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -705,7 +708,10 @@ fn changing_session_discards_remaining_gesture_coordinates() {
     control.invalidate();
     assert!(control.events.is_empty());
     assert!(control.needs_frame());
-    assert_eq!(control.poll(Instant::now()), Some(Event::FocusLost));
+    assert_eq!(
+        control.poll(Instant::now(), || true),
+        Some(Event::FocusLost)
+    );
 }
 
 fn exchange_request(control: &mut ControlRuntime, request: Request) -> (Response, Vec<Event>) {
@@ -716,7 +722,7 @@ fn exchange_request(control: &mut ControlRuntime, request: Request) -> (Response
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut events = Vec::new();
     while !reader.is_finished() {
-        events.extend(control.poll_batch(Instant::now()));
+        events.extend(control.poll_batch(Instant::now(), || true));
         if control.needs_frame() {
             control.publish(control.snapshot.clone().unwrap());
         }
@@ -871,14 +877,17 @@ fn physical_input_cancels_the_rest_of_an_external_drag() {
         .unwrap()
     });
     let deadline = Instant::now() + Duration::from_secs(3);
-    while control.poll_batch(Instant::now()).is_empty() {
+    while control.poll_batch(Instant::now(), || true).is_empty() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
     control.observe_user_input(&Event::Paste("user text".into()));
-    assert_eq!(control.poll_batch(Instant::now()), vec![Event::FocusLost]);
+    assert_eq!(
+        control.poll_batch(Instant::now(), || true),
+        vec![Event::FocusLost]
+    );
     while !reader.is_finished() {
-        assert!(control.poll_batch(Instant::now()).is_empty());
+        assert!(control.poll_batch(Instant::now(), || true).is_empty());
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }

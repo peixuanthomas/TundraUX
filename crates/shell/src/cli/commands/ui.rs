@@ -346,6 +346,13 @@ pub(crate) fn run_ui(
         Err(response) => return write_response(output, &response, 1),
     };
     let UiCommand::Control(command) = command else {
+        if sessions.is_empty() {
+            return write_response(
+                output,
+                &Response::failure("no_session", i18n::tr!("ui-control-no-session")),
+                1,
+            );
+        }
         let value = serde_json::json!({ "protocol": shell_control::PROTOCOL_VERSION, "ok": true, "sessions": sessions });
         return i32::from(
             serde_json::to_writer(&mut *output, &value)

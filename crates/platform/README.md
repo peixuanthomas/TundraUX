@@ -59,7 +59,7 @@ Current management types cover services, processes, packages, networks, disks, u
 
 ## Shell control connections
 
-The Shell and app hosts request larger Unix socket buffers for window frames. Guardian traffic and external CLI control use separate connections with their own limits.
+The Shell and app hosts request larger Unix socket buffers for window frames. Guardian traffic and Shell UI commands use separate connections with their own limits.
 
 `shell_control` provides local connections for the external CLI and for managed Shell, application, and service processes. Unix uses private sockets and checks the peer's UID and PID. Windows named pipes and registration directories allow only the current user's SID, and clients check the server PID.
 Shell control servers created in one process use different endpoints even when started within the same clock tick.

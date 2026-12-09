@@ -109,7 +109,7 @@ Each embedded Command Line page has its own child terminal and directory. The pr
 
 ## Watchdog
 
-Use another terminal under the same OS account when a window or Shell stops responding. The commands connect to its independent watchdog, including with **External CLI control** disabled.
+Use another terminal under the same OS account when a window or Shell stops responding. The commands connect to its independent watchdog, including with **Shell UI commands** disabled.
 
 ```sh
 tundra-shell watchdog list

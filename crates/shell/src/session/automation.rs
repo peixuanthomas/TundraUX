@@ -217,11 +217,25 @@ impl ControlRuntime {
     }
 
     /// Returns at most one scheduled input so a press can be painted before release.
-    pub fn poll(&mut self, now: Instant) -> Option<Event> {
+    fn poll(&mut self, now: Instant, accepts_commands: impl FnOnce() -> bool) -> Option<Event> {
         let Some(server) = &mut self.server else {
             return self.releases.pop();
         };
         let requests = server.poll();
+        // The configuration may have changed on disk since this session opened its listener.
+        if (!requests.is_empty() || !self.events.is_empty()) && !accepts_commands() {
+            let denied = Response::failure("automation_disabled", i18n::tr!("ui-control-disabled"));
+            for (client, _) in requests {
+                server.respond(client, &denied);
+            }
+            if let Some(client) = self.active.take() {
+                server.respond(client, &denied);
+            }
+            self.events.clear();
+            self.awaiting_frame = false;
+            cancel_pointer(&mut self.releases);
+            return self.releases.pop();
+        }
         let disconnected = self.active.is_some_and(|id| !server.connected(id));
         if disconnected {
             self.active = None;
@@ -326,8 +340,12 @@ impl ControlRuntime {
         cancel_pointer(&mut self.releases);
     }
 
-    pub fn poll_batch(&mut self, now: Instant) -> Vec<Event> {
-        let Some(event) = self.poll(now) else {
+    pub fn poll_batch(
+        &mut self,
+        now: Instant,
+        accepts_commands: impl FnOnce() -> bool,
+    ) -> Vec<Event> {
+        let Some(event) = self.poll(now, accepts_commands) else {
             return Vec::new();
         };
         let scroll = matches!(

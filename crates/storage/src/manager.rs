@@ -52,6 +52,11 @@ impl StorageManager {
         if let Some(store) = crate::session_store::session_config_store(&self.layout.config_path) {
             return store.load_config();
         }
+        self.load_persisted_config()
+    }
+
+    /// Read the selected configuration and apply this process's launch settings.
+    pub fn load_persisted_config(&self) -> Result<StorageConfig, StorageError> {
         let mut config: StorageConfig =
             if crate::selected_config::external(&self.layout.config_path) {
                 crate::selected_config::SelectedConfig::read(&self.layout.config_path)?.config

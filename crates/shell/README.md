@@ -231,9 +231,9 @@ A built-in workspace icon paints character cells and records its pixels during t
 
 The Shell compositor selects the pane frame for the current layout, draws its cells, and applies the prepared images in pane coordinates. Ratatui compares the finished grid with the previous grid. The Crossterm backend writes changed cells, including image commands. Shell appends resource cleanup and cursor state before `SynchronizedFrame::present` publishes buffered ANSI output. The host terminal interprets those bytes and paints its window surface. The desktop compositor then presents the surface. Shell's output timing ends at the terminal write and flush. Measuring visible presentation requires observing the host window.
 
-## External CLI control
+## Shell UI commands
 
-After external CLI control is enabled in Settings → System, the same operating-system user can use `tundra-shell ui` to read controls and screen content, or send clicks, drags, scrolling, keys, and text.
+After Shell UI commands is enabled in Settings → System, the same operating-system user can use `tundra-shell ui` to read controls and screen content, or send clicks, drags, scrolling, keys, and text.
 
 `tundra-shell ui run flow.py` binds a Python script to a running Shell. It can read the rendered screen, wait for controls and click either a control ID or a terminal cell. Real user actions invalidate old snapshots, requiring another `snapshot` or `wait`. See [CLI control](docs/ui-control.md) for the script interface and examples.
 

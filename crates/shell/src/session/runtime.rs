@@ -871,7 +871,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
             LauncherIconRuntime::spawn(std::sync::Arc::clone(&platform), picker, shell_watchdog)
                 .ok()
         });
-    let theme_storage = startup.storage_manager.clone();
+    let storage = startup.storage_manager.clone();
     let mut theme = ui::TundraTheme::default_dark();
     let settings_services_config = system_services_config_for_startup(&startup);
     let mut state = ShellSession::new_with_runtime_services(
@@ -947,7 +947,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     }
     let runtime_origin = Instant::now();
     let mut last_workspace_sync = runtime_origin;
-    let mut theme_reloader = UserThemeReloader::new(theme_storage, runtime_origin);
+    let mut theme_reloader = UserThemeReloader::new(storage.clone(), runtime_origin);
     let mut redraw = RedrawScheduler::new(
         runtime_origin,
         RedrawIdentity::from_session(&state),
@@ -1508,7 +1508,13 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 user_operated |= control.observe_user_input(event);
             }
             let has_external_input = if !user_operated {
-                let external_events = control.poll_batch(Instant::now());
+                let external_events = control.poll_batch(Instant::now(), || {
+                    storage.as_ref().is_some_and(|manager| {
+                        manager
+                            .load_persisted_config()
+                            .is_ok_and(|config| config.automation.enabled)
+                    })
+                });
                 let received = !external_events.is_empty();
                 terminal_events.extend(external_events);
                 received

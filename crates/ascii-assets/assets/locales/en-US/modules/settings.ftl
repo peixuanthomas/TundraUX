@@ -459,11 +459,11 @@ settings-number-range = Range: { $min }–{ $max }
 settings-number-help = Left/Right: move cursor · Type digits · −/+: adjust · Enter: confirm · Esc: cancel
 
 
-ui-control-settings-title = External CLI control
-ui-control-settings-enable = Allow external CLI control
-ui-control-settings-help = Let the current system user view and control this Shell from the CLI. Changes apply immediately.
+ui-control-settings-title = Shell UI commands
+ui-control-settings-enable = Allow Shell UI commands
+ui-control-settings-help = Allow tundra-shell ui to inspect and operate this session. Off by default.
 ui-control-invalid-boolean = Expected true or false.
-ui-control-config-saved = Saved external CLI control setting. Restart a running Shell to load CLI configuration changes.
+ui-control-config-saved = Saved Shell UI commands setting. Restart a running Shell to load CLI configuration changes.
 ui-control-unavailable = Shell control is unavailable: { $reason }
 ui-control-not-ready = The Shell interface is not ready.
 ui-control-stale = The interface changed. Run tundra-shell ui snapshot again before acting.
@@ -488,7 +488,8 @@ ui-control-help = Usage: tundra-shell ui <sessions|snapshot|wake|click|move|drag
     Coordinates start at (0,0). Output is JSON, protocol version 1, except for run, which uses the script's output.
     Enable in Settings > System or config set automation.enabled true before starting Shell.
 
-ui-control-no-session = No controllable Shell is running. Enable external CLI control and start Shell.
+ui-control-disabled = Shell UI commands are disabled. Enable them in Settings > System.
+ui-control-no-session = No controllable Shell is running. Enable Shell UI commands and start Shell.
 ui-control-many-sessions = Multiple Shell sessions are running. Select one with --session.
 ui-control-session-missing = The selected Shell session is unavailable.
 ui-control-invalid-arguments = Invalid UI command arguments. See tundra-shell ui --help.

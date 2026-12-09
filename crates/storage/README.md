@@ -2,6 +2,8 @@
 
 `storage` reads and saves application documents, validates format versions, and provides atomic writes, corruption recovery, and data reset. `platform` provides platform paths and low-level file operations.
 
+Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch.
+
 ## Modules
 
 | Location | Responsibility |
@@ -45,7 +47,7 @@ Unsupported schemas are rejected without rewriting their contents. If a current 
 
 ## Configuration notes
 
-- `[automation].enabled` stores external CLI control, defaulting to `false`.
+- `[automation].enabled` stores Shell UI commands, defaulting to `false`.
 - `[top_bar]` stores `status_alignment` (`left`, `center`, or `right`) and the `show_help`, `show_time`, and `show_esc` preferences. The defaults center the status and show Help, time, and Back when available. Older configurations with `show_tasks` still load. Tasks is available from the title's power menu.
 - `[appearance].icon_display_mode` defaults to `ascii` on Linux and `image` on other platforms. User profiles use the same default when the field is missing.
 - `appearance.color_mode` in a user profile accepts `full` (default) or `classic`. Starting in a terminal with limited colors preserves this preference.

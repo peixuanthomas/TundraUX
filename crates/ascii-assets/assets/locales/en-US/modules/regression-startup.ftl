@@ -25,7 +25,7 @@ launch-cli-help = Use --user <name> and --config <file> before the command. List
 
 startup-shell-ui-automation-help = UI automation (for agents):
     Agents can use tundra-shell ui to inspect and operate controls in a running Shell.
-    Enable Settings > System > External CLI control (off by default).
+    Enable Settings > System > Shell UI commands (off by default).
     Or run tundra-shell config set automation.enabled true before starting Shell.
     From another terminal under the same OS user:
     { "  " }tundra-shell ui snapshot

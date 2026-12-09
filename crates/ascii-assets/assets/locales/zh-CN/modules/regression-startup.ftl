@@ -25,7 +25,7 @@ launch-cli-help = --user <用户名> 和 --config <文件> 写在命令前。con
 
 startup-shell-ui-automation-help = UI automation（供 agent 使用）：
     agent 可以通过 tundra-shell ui 查看运行中 Shell 的界面并操作内部控件。
-    先在“设置 → 系统 → 外部 CLI 控制”中开启此功能（默认关闭）。
+    先在“设置 → 系统 → Shell UI 指令”中开启此功能（默认关闭）。
     也可在启动 Shell 前运行 tundra-shell config set automation.enabled true。
     在同一操作系统用户的另一个终端中运行：
     { "  " }tundra-shell ui snapshot
