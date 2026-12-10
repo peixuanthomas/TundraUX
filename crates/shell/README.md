@@ -125,7 +125,7 @@ Click the workspace title to open the power menu, which includes Tasks. Click th
 
 First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
 
-The on-screen keyboard opens from the top right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard.
+The on-screen keyboard opens from the bottom right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard.
 
 ## Windows
 
@@ -155,7 +155,7 @@ In the source editor, Page Up and Page Down reuse the current window geometry fo
 
 PDFs open in the read-only preview. The first batch renders the visible page first and reuses its resources for nearby pages. Jumping to a page or using Page Up and Page Down gives the visible page priority. When those pages are ready and the cache has space, the worker prepares the next zoom level for the current page. A zoom change keeps the current page on screen while its new size renders. Returning to a cached zoom or rotation reuses the prepared pixels. Each window keeps up to 12 page rasters across sizes and rotations within 32 MiB. Moving around an enlarged page reuses its raster.
 
-The bottom row is dedicated to the window bar. Click a title to focus or restore that window. Click its × button to close it normally. Right-click for **Open**, **New session**, and **Move**. New embedded sessions use the current Launcher settings. Taskbar moves change the taskbar order for the current run. **Delete** is limited to user-added Launcher entries and removes the entry after its selected window closes successfully.
+The window bar shares the bottom row with **Show keyboard** when the focused page or dialog supports input. When the button disappears, the window bar uses the full row. Click a title to focus or restore that window. Click its × button to close it normally. Right-click for **Open**, **New session**, and **Move**. New embedded sessions use the current Launcher settings. Taskbar moves change the taskbar order for the current run. **Delete** is limited to user-added Launcher entries and removes the entry after its selected window closes successfully.
 
 The screen keyboard fits inside the app content. Its bottom row, including Paste, Space, and Hide, sits above the window frame and the window bar.
 

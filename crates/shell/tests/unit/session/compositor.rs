@@ -600,14 +600,7 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
                 .keyboard_launcher_area()
                 .expect("AA shares the global launcher");
             assert_eq!(original.keyboard_launcher, Some(launcher));
-            if !original.has_chrome() {
-                assert_eq!((launcher.right(), launcher.y), (width, 0));
-            } else if original.is_compact() {
-                assert_eq!(launcher.bottom(), height);
-            } else {
-                assert_eq!(launcher.x, original.status_message.unwrap().right());
-                assert_eq!(launcher.y, 0);
-            }
+            assert_eq!((launcher.right(), launcher.bottom()), (width, height));
             assert!(launcher.intersection(original.main).is_empty());
             let aa = ui::auto_admin_layout_in(
                 state.auto_admin_available_area(),
@@ -658,11 +651,10 @@ fn page_keyboard_animates_chrome_and_content_together_and_restores_them() {
         let original = state.frame_layout.unwrap();
         let original_launcher = state.keyboard_launcher_area().unwrap();
         assert_eq!(
-            original_launcher.x,
-            original.status_message.unwrap().right()
+            (original_launcher.right(), original_launcher.bottom()),
+            (120, 40)
         );
         assert_eq!(original.keyboard_launcher, Some(original_launcher));
-        assert_eq!(original_launcher.y, 0);
         state.toggle_input_keyboard();
         for millis in [0, 55, 110, 165, 220] {
             let prepared = home_frame(&state, millis, false);
@@ -694,7 +686,10 @@ fn page_keyboard_animates_chrome_and_content_together_and_restores_them() {
         }
         let layout = state.frame_layout.unwrap();
         assert_eq!(layout.title.height, 1);
-        assert!(layout.status_message.unwrap().width > original.status_message.unwrap().width);
+        assert_eq!(
+            layout.status_message.unwrap().right(),
+            layout.help_button.or(layout.time_button).unwrap().x
+        );
         assert_eq!(
             layout.time_button.unwrap().width,
             original.time_button.unwrap().width
@@ -904,7 +899,7 @@ fn auto_admin_keeps_shell_title_and_status_visible_after_resize() {
         let mut compositor = ScreenCompositor::default();
         let prepared = home_frame(&state, 0, true);
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
-        let ui::ShellLayout::Full { top, main, .. } =
+        let ui::ShellLayout::Full { bottom, main, .. } =
             ui::compute_shell_layout(Rect::new(0, 0, width, height))
         else {
             panic!("full shell layout expected");
@@ -938,7 +933,7 @@ fn auto_admin_keeps_shell_title_and_status_visible_after_resize() {
         assert!(message.intersection(keyboard).is_empty());
         assert!(keyboard.intersection(clock).is_empty());
         assert!(text(terminal.backend().buffer(), keyboard).contains("Show keyboard"));
-        assert_eq!(keyboard.intersection(top), keyboard);
+        assert_eq!(keyboard.intersection(bottom), keyboard);
         assert!(text(terminal.backend().buffer(), main).contains("AutoAdmin (AA)"));
     }
 }
@@ -1468,7 +1463,7 @@ fn first_run_setup_uses_full_terminal_then_restores_desktop_chrome() {
     let bounds = Rect::new(0, 0, 108, 20);
     assert!(!layout.has_chrome());
     assert_eq!(layout.bounds, bounds);
-    assert_eq!(layout.main, Rect::new(0, 1, 108, 19));
+    assert_eq!(layout.main, Rect::new(0, 0, 108, 19));
     assert_eq!(state.touch_main(), layout.main);
     assert_eq!(layout.modal_area(), state.shell_modal_area());
     assert!(

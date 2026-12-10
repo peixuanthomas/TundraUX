@@ -928,7 +928,9 @@ impl AppHostSession {
                 &self.compositor.workspace_masks,
             );
         }
-        frame.keyboard_available = self.state.keyboard_launcher_area().is_some();
+        frame.keyboard_available = !self.state.input_keyboard_open()
+            && self.state.screen_keyboard.visibility == 0
+            && self.state.keyboard_launcher_area().is_some();
         frame.status = self.state.displayed_status.clone().unwrap_or_default();
         frame.status_report = self.state.app.notification_center().active_report_id();
         if !frame.modal {

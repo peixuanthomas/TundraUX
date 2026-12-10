@@ -224,6 +224,49 @@ impl Drop for User {
 }
 
 #[test]
+fn explorer_keyboard_returns_its_space_to_the_window_bar_while_open() {
+    fn rect(frame: &Value, id: &str) -> Option<shell_control::Rect> {
+        let node = frame["nodes"]
+            .as_array()?
+            .iter()
+            .find(|node| node["id"] == id)?;
+        serde_json::from_value(node["rect"].clone()).ok()
+    }
+
+    let user = User::new("keyboard");
+    let _terminal = user.start(None);
+    user.home();
+    user.open("Explorer", false);
+    let show_id = "keyboard/input.keyboard";
+    let collapsed = || {
+        user.until("Explorer keyboard button", |frame| {
+            frame["page"] == "Explorer" && rect(frame, show_id).is_some()
+        })
+    };
+    let frame = collapsed();
+    let bar = rect(&frame, "workspace-taskbar").unwrap();
+    let button = rect(&frame, show_id).unwrap();
+    assert_eq!((bar.x + bar.width, bar.y), (button.x, button.y));
+    assert_eq!(frame["width"], button.x + button.width);
+    assert_eq!(frame["height"], button.y + button.height);
+    assert_eq!(user.ui(&["click", "--id", show_id])["ok"], true);
+    let expanded = user.until("Hide keyboard", |frame| {
+        frame["lines"].as_array().is_some_and(|lines| {
+            lines
+                .iter()
+                .any(|line| line.as_str().unwrap().contains("Hide keyboard"))
+        })
+    });
+    assert!(rect(&expanded, show_id).is_none());
+    assert_eq!(
+        expanded["width"],
+        rect(&expanded, "workspace-taskbar").unwrap().width
+    );
+    user.open("Hide keyboard", false);
+    assert_eq!(rect(&collapsed(), "workspace-taskbar"), Some(bar));
+}
+
+#[test]
 fn named_users_run_together_and_keep_their_settings_on_restart_and_reset() {
     let a = User::new("测试");
     let b = User::new("second");

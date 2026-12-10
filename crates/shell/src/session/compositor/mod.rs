@@ -409,7 +409,7 @@ impl ScreenCompositor {
         let workspace_keyboard = !launcher_visible
             && workspace
                 .as_ref()
-                .is_some_and(|windows| windows.keyboard_available())
+                .is_some_and(|windows| windows.keyboard_available() && !windows.has_overlay())
             && overlays.is_empty();
         let mut layout = state
             .input_keyboard_content_layout(layout)
@@ -761,19 +761,6 @@ impl ScreenCompositor {
             let keyboard_context =
                 button_hover_context(context, workspace_chrome_point.or(keyboard_point));
             screen_keyboard::render_keyboard_launcher(frame, area, false, false, &keyboard_context);
-            ui::components::fill_button_gaps(
-                frame.buffer_mut(),
-                [
-                    layout.status_message,
-                    Some(area),
-                    layout
-                        .help_button
-                        .or(layout.time_button)
-                        .or(layout.back_button),
-                ]
-                .into_iter()
-                .flatten(),
-            );
         }
         let mut displayed_status = chrome.status.clone();
         if prepared.notification.is_none()
