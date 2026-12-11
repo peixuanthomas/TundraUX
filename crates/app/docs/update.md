@@ -39,6 +39,8 @@ Use the existing Settings → Update action. On Linux, the protocol 3 release up
 
 The old updater checks both binaries against the selected commit and protocol 3, then saves the helper alongside its transaction journal. The helper installs Shell and Vim and waits for the desktop's readiness signal. The installed CLI stays in place until that signal arrives. The helper then moves it into the transaction backup, commits, and cleans up. A failed or interrupted migration restores the previous installation, including its CLI. Recovery uses the helper saved by the originating transaction. Subsequent updates use protocol 4.
 
+On Linux, the helper carries the target build's `README-LINUX.txt` and installs it once the update commits. After migration, run commands from the portable directory with `./tundra-shell`, for example `./tundra-shell doctor`. Update any personal scripts that invoke `tundra-cli` to use `tundra-shell` with the same arguments.
+
 Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 
 ## Cancellation and cleanup

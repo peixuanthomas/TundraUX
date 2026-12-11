@@ -757,6 +757,67 @@ fn dual_file_migration_retires_the_cli_only_after_readiness() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_update_installs_the_target_guide_only_on_commit() {
+    for protocol in [DUAL_FILE_PROTOCOL_VERSION, UPDATE_PROTOCOL_VERSION] {
+        for fail_start in [false, true] {
+            let (root, path, mut manifest) = transaction_fixture("linux-guide");
+            manifest.protocol = protocol;
+            if protocol == DUAL_FILE_PROTOCOL_VERSION {
+                fs::write(manifest.install_dir.join(LEGACY_CLI_FILE), b"old CLI").unwrap();
+            }
+            let guide = manifest.install_dir.join("README-LINUX.txt");
+            let old = b"./tundra-cli doctor\n";
+            fs::write(&guide, old).unwrap();
+            let operations = FakeTransactionOperations {
+                failure: if fail_start {
+                    TransactionFailure::NewLaunch
+                } else {
+                    TransactionFailure::None
+                },
+                injected: Cell::new(false),
+            };
+            run_update_transaction(&path, &mut manifest, false, &operations).unwrap();
+            if fail_start {
+                assert_eq!(manifest.state, TransactionState::RolledBack);
+                assert_eq!(fs::read(guide).unwrap(), old);
+            } else {
+                assert_eq!(manifest.state, TransactionState::Committed);
+                assert_eq!(
+                    fs::read(guide).unwrap(),
+                    include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt")
+                );
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_recovery_publishes_a_pending_guide_only_for_a_committed_update() {
+    for state in [TransactionState::Committed, TransactionState::RolledBack] {
+        let (root, install, journal) = recovery_scan_fixture("pending-guide", state);
+        let guide = install.join("README-LINUX.txt");
+        fs::write(&guide, "old guide").unwrap();
+        fs::write(
+            journal.parent().unwrap().join("README-LINUX.txt"),
+            "target guide",
+        )
+        .unwrap();
+        scan_update_recovery(&install, 0, &|_, _, _| panic!("unexpected relaunch")).unwrap();
+        let expected = if state == TransactionState::Committed {
+            "target guide"
+        } else {
+            "old guide"
+        };
+        assert_eq!(fs::read_to_string(guide).unwrap(), expected);
+        assert!(!journal.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
 #[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn interrupted_dual_file_migration_restores_cli_after_unjournaled_rename() {
