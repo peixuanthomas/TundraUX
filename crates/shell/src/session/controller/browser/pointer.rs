@@ -65,20 +65,24 @@ impl BrowserPageState {
             return None;
         }
         if let MouseEventKind::Scroll(direction) = mouse.kind {
-            if let Some(Tab(_) | PrevTabs | NextTabs) = hit {
-                return self.activate(
-                    area,
-                    if matches!(direction, ScrollDirection::Left | ScrollDirection::Up) {
-                        PrevTabs
-                    } else {
-                        NextTabs
-                    },
-                    clipboard,
-                );
+            v.pressed = None;
+            if v.web() && point.1 == area.y {
+                let last = v
+                    .tabs
+                    .len()
+                    .saturating_sub(ui::browser::tab_capacity(area.width));
+                let delta = if matches!(direction, ScrollDirection::Left | ScrollDirection::Up) {
+                    -1
+                } else {
+                    1
+                };
+                v.first_tab = v.first_tab.saturating_add_signed(delta).min(last);
+                return None;
             }
+            let step = if v.new_tab() { 1 } else { 3 };
             let delta = match direction {
-                ScrollDirection::Up => -3,
-                ScrollDirection::Down => 3,
+                ScrollDirection::Up => -step,
+                ScrollDirection::Down => step,
                 _ => return None,
             };
             v.set_offset(v.offset().saturating_add_signed(delta), l.body.height);
@@ -120,7 +124,9 @@ impl BrowserPageState {
         }
         if pressed == Some(Control::Scroll) {
             let y = point.1.saturating_sub(l.body.y);
-            let range = v.content_len().saturating_sub(l.body.height as usize);
+            let range = v
+                .content_len()
+                .saturating_sub(v.visible_rows(l.body.height));
             let target =
                 range * usize::from(y) / usize::from(l.body.height.saturating_sub(1).max(1));
             v.set_offset(target, l.body.height);

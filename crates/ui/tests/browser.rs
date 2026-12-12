@@ -215,6 +215,77 @@ fn text_mode_preserves_form_focus_and_masks_passwords_in_all_automation_output()
 }
 
 #[test]
+fn tab_pairs_and_new_tab_shortcuts_share_their_pointer_and_capture_bounds() {
+    matrix(|area, ctx| {
+        let mut v = page(area);
+        let l = layout(area, &v);
+        let mut right = area.x;
+        for tab in &v.tabs {
+            if let Some(rect) = l.rect(Control::Tab(tab.id)) {
+                let close = l.rect(Control::CloseTab(tab.id)).unwrap();
+                assert_eq!((rect.y, close.y, close.x), (area.y, area.y, rect.right()));
+                right = close.right();
+            }
+        }
+        assert_eq!(l.rect(Control::New).unwrap().x, right + 1);
+        let mut x = area.x;
+        for control in [
+            Control::Back,
+            Control::Forward,
+            Control::Address,
+            Control::Go,
+            Control::Star,
+            Control::Downloads,
+            Control::More,
+        ] {
+            let rect = l.rect(control).unwrap();
+            assert!(rect.x >= x);
+            assert_eq!(rect.y, area.y + 1);
+            x = rect.right();
+        }
+        let snap = render(area, &v, ctx);
+        assert!(node(&snap, "closetab").actionable);
+        assert!(node(&snap, "closetab5").actionable);
+        v.page = Arc::new(Page {
+            tab: 7,
+            url: "about:blank".into(),
+            ..Default::default()
+        });
+        v.lines = Arc::default();
+        v.focus = Control::Address;
+        v.editing = None;
+        v.image_support = true;
+        Arc::make_mut(&mut v.data).graphics = true;
+        let empty = render(area, &v, ctx);
+        assert!(empty.lines.join("\n").contains(&i18n::tr!("web-ready")));
+        Arc::make_mut(&mut v.data).bookmarks = (0..53)
+            .map(|i| Bookmark {
+                title: format!("{i} 北海 Café 冬日景色"),
+                url: format!("https://example.test/{i}"),
+            })
+            .collect();
+        let l = layout(area, &v);
+        assert!(l.rect(Control::Canvas).is_none());
+        assert!(l.rect(Control::Scroll).is_some());
+        let first = l.rect(Control::Shortcut(0)).unwrap();
+        assert_eq!(first.height, 3);
+        assert_eq!(first.y, l.rect(Control::Shortcut(3)).unwrap().y);
+        assert_eq!(first.y + 4, l.rect(Control::Shortcut(4)).unwrap().y);
+        assert!(
+            node(&render(area, &v, ctx), "shortcut0")
+                .text
+                .contains("北海")
+        );
+        v.set_offset(usize::MAX, l.body.height);
+        let last = layout(area, &v).rect(Control::Shortcut(52)).unwrap();
+        assert!((last.x + last.width / 2).abs_diff(area.x + area.width / 2) <= 1);
+        render(area, &v, ctx);
+        Arc::make_mut(&mut v.page).url = "https://example.test/".into();
+        assert!(layout(area, &v).rect(Control::Shortcut(52)).is_none());
+    });
+}
+
+#[test]
 fn selection_includes_whole_graphemes_and_uses_wrapped_row_offsets() {
     matrix(|area, ctx| {
         let mut view = page(area);

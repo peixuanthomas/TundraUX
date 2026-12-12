@@ -42,17 +42,20 @@ pub fn render_browser(
         };
         frame.render_widget(Paragraph::new(title).style(theme.title_style()), line);
         panel(frame, area, &l, v, ctx);
-    } else if v.page.url.is_empty() || v.page.url == "about:blank" {
-        let mut welcome = l.body;
-        welcome.y += welcome.height / 3;
-        welcome.height = welcome.height.saturating_sub(l.body.height / 3);
+    } else if v.new_tab() && v.data.bookmarks.is_empty() {
+        let welcome = Rect::new(
+            l.body.x,
+            l.body.y + l.body.height.saturating_sub(3) / 2,
+            l.body.width,
+            3,
+        );
         frame.render_widget(
             Paragraph::new(format!("{}\n\n{}", v.provider(), i18n::tr!("web-ready")))
                 .centered()
                 .style(theme.muted_style()),
             welcome,
         );
-    } else if v.lines.is_empty() && !v.graphics() && !v.page.loading {
+    } else if !v.new_tab() && v.lines.is_empty() && !v.graphics() && !v.page.loading {
         frame.render_widget(
             Paragraph::new(i18n::tr!("web-no-text")).style(theme.muted_style()),
             l.body,
@@ -76,8 +79,10 @@ pub fn render_browser(
                 input.set_focused(v.focus == c);
                 input.render_borderless_frame(frame, rect, &theme);
             }
-            Control::Scroll => Scrollbar::new(v.content_len(), l.body.height as usize, v.offset())
-                .render_frame(frame, rect, ctx),
+            Control::Scroll => {
+                Scrollbar::new(v.content_len(), v.visible_rows(l.body.height), v.offset())
+                    .render_frame(frame, rect, ctx)
+            }
             Control::Canvas => crate::automation::control(
                 "web.canvas",
                 "document",
@@ -126,23 +131,24 @@ pub fn render_browser(
                 button.render_borderless_frame(frame, rect, &theme);
             }
             _ => {
-                let mut button = Button::new(
+                let id = if c == Control::CloseTab(v.page.tab) {
+                    "web.closetab".into()
+                } else {
                     format!(
                         "web.{}",
                         format!("{c:?}")
                             .to_ascii_lowercase()
                             .replace(['(', ')'], "")
-                    ),
-                    label.clone(),
-                );
+                    )
+                };
+                let mut button = Button::new(id, label.clone()).with_centered_label(true);
                 button.state = state;
                 let name = match c {
                     Control::Back => Some(i18n::tr!("web-back")),
                     Control::Forward => Some(i18n::tr!("web-forward")),
                     Control::New => Some(i18n::tr!("web-new")),
-                    Control::CloseTab => Some(i18n::tr!("web-close-tab")),
-                    Control::PrevTabs => Some(i18n::tr!("web-previous-tabs")),
-                    Control::NextTabs => Some(i18n::tr!("web-next-tabs")),
+                    Control::CloseTab(_) => Some(i18n::tr!("web-close-tab")),
+                    Control::Shortcut(i) => Some(v.data.bookmarks[i].title.clone()),
                     Control::ZoomIn => Some(i18n::tr!("web-zoom-in")),
                     Control::ZoomOut => Some(i18n::tr!("web-zoom-out")),
                     _ => None,
@@ -150,7 +156,9 @@ pub fn render_browser(
                 if let Some(name) = name {
                     button = button.with_capture_name(name);
                 }
-                if let Control::Tab(id) = c {
+                if let Control::CloseTab(id) = c {
+                    button = button.with_current(id == v.page.tab);
+                } else if let Control::Tab(id) = c {
                     button = button
                         .with_current(id == v.page.tab)
                         .with_capture_role("tab");
@@ -189,7 +197,12 @@ pub fn render_browser(
         frame.buffer_mut(),
         l.controls
             .iter()
-            .filter(|(c, _, _)| !matches!(c, Control::Canvas | Control::Row(_) | Control::Scroll))
+            .filter(|(c, _, _)| {
+                !matches!(
+                    c,
+                    Control::Canvas | Control::Row(_) | Control::Shortcut(_) | Control::Scroll
+                )
+            })
             .map(|(_, rect, _)| *rect),
     );
     let message = if !v.status.is_empty() {
@@ -198,6 +211,10 @@ pub fn render_browser(
         i18n::tr!("web-loading")
     } else if v.web() && v.editing.is_some() {
         i18n::tr!("web-field-hint")
+    } else if let Some(Control::Shortcut(i)) = v.hover.or(Some(v.focus)).filter(|_| v.new_tab())
+        && let Some(bookmark) = v.data.bookmarks.get(i)
+    {
+        bookmark.url.clone()
     } else if let Some(Control::Row(row)) = v.hover.filter(|_| v.web())
         && let Some(line) = v.lines.get(row)
         && let item = &v.page.items[line.index]
@@ -433,6 +450,7 @@ pub fn render_browser_images(
     let body = layout(area, v).body;
     let mut viewport = crate::CommandLineTerminalSnapshot::blank(body.width, body.height);
     if v.web()
+        && !v.new_tab()
         && v.graphics()
         && let Some(pic) = &v.frame
         && pic.tab == v.page.tab

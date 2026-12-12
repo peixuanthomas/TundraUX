@@ -150,9 +150,10 @@ fn native_input(v: &mut BrowserView, c: Control) -> Option<&mut TextInput> {
 }
 
 fn scroll_to(v: &mut BrowserView, index: usize, height: u16) {
-    let offset = v
-        .offset()
-        .clamp((index + 1).saturating_sub(height.max(1) as usize), index);
+    let offset = v.offset().clamp(
+        (index + 1).saturating_sub(v.visible_rows(height).max(1)),
+        index,
+    );
     v.set_offset(offset, height);
 }
 

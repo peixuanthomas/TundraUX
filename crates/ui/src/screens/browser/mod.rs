@@ -43,10 +43,9 @@ pub enum Control {
     Downloads,
     More,
     New,
-    CloseTab,
+    CloseTab(u64),
     Tab(u64),
-    PrevTabs,
-    NextTabs,
+    Shortcut(usize),
     Mode,
     ZoomOut,
     ZoomIn,
@@ -239,6 +238,19 @@ impl BrowserView {
     pub fn web(&self) -> bool {
         matches!(self.panel, Panel::Web | Panel::Find)
     }
+    pub fn new_tab(&self) -> bool {
+        self.web()
+            && matches!(self.page.url.as_str(), "" | "about:blank")
+            && self.page.items.is_empty()
+    }
+    pub const SHORTCUT_COLUMNS: usize = 4;
+    pub fn visible_rows(&self, height: u16) -> usize {
+        if self.new_tab() {
+            (usize::from(height) + 1) / 4
+        } else {
+            usize::from(height)
+        }
+    }
     pub fn modal(&self) -> bool {
         matches!(
             self.panel,
@@ -299,7 +311,9 @@ impl BrowserView {
             .position(|b| b.url == self.page.url)
     }
     pub fn content_len(&self) -> usize {
-        if self.web() {
+        if self.new_tab() {
+            self.data.bookmarks.len().div_ceil(Self::SHORTCUT_COLUMNS)
+        } else if self.web() {
             if self.graphics() { 0 } else { self.lines.len() }
         } else {
             self.indices().len()
@@ -313,7 +327,7 @@ impl BrowserView {
         }
     }
     pub fn set_offset(&mut self, n: usize, height: u16) {
-        let offset = n.min(self.content_len().saturating_sub(height as usize));
+        let offset = n.min(self.content_len().saturating_sub(self.visible_rows(height)));
         if self.web() {
             self.scroll = offset;
         } else {

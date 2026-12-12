@@ -72,6 +72,89 @@ fn shortcut(s: &mut ShellSession, ch: char) {
 }
 
 #[test]
+fn background_tab_close_keeps_the_active_address_and_uses_the_clicked_id() {
+    let mut s = browser();
+    let v = &mut s.pages.browser.view;
+    v.tabs = (1..=20)
+        .map(|id| browser_runtime::Tab {
+            id,
+            title: format!("Tab {id}"),
+            url: "about:blank".into(),
+        })
+        .collect();
+    v.address.set_value("unfinished query");
+    v.focus = Control::Address;
+    click(&mut s, Control::CloseTab(2));
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::CloseTab(2))
+    );
+    assert_eq!(s.pages.browser.view.focus, Control::Address);
+    assert_eq!(s.pages.browser.view.address.value(), "unfinished query");
+    let bounds = area(&s);
+    s.handle_browser_input(InputEvent::mouse_scroll(
+        ScrollDirection::Down,
+        (bounds.x, bounds.y),
+    ));
+    assert_eq!(s.pages.browser.view.first_tab, 1);
+    click(&mut s, Control::New);
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::NewTab(String::new()))
+    );
+}
+
+#[test]
+fn new_tab_opens_bookmarks_with_keys_and_clicks_after_scrolling() {
+    let mut s = browser();
+    let v = &mut s.pages.browser.view;
+    v.page = Arc::new(Page {
+        tab: 1,
+        url: "about:blank".into(),
+        ..Default::default()
+    });
+    v.lines = Arc::default();
+    v.focus = Control::Address;
+    Arc::make_mut(&mut v.data).bookmarks = (0..29)
+        .map(|i| app::browser::Bookmark {
+            title: format!("站点 {i}"),
+            url: format!("https://example.org/{i}"),
+        })
+        .collect();
+    key(&mut s, InputKey::Down);
+    key(&mut s, InputKey::End);
+    assert_eq!(s.pages.browser.view.focus, Control::Shortcut(28));
+    key(&mut s, InputKey::Enter);
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Navigate("https://example.org/28".into()))
+    );
+    let body = layout(area(&s), &s.pages.browser.view).body;
+    s.handle_browser_input(InputEvent::mouse_scroll(
+        ScrollDirection::Up,
+        (body.x, body.y),
+    ));
+    click(&mut s, Control::Shortcut(16));
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Navigate("https://example.org/16".into()))
+    );
+    let bar = layout(area(&s), &s.pages.browser.view)
+        .rect(Control::Scroll)
+        .unwrap();
+    s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, (bar.x, bar.y)));
+    s.handle_browser_input(InputEvent::mouse_up(
+        PointerButton::Left,
+        (bar.x, bar.bottom() - 1),
+    ));
+    click(&mut s, Control::Shortcut(28));
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Navigate("https://example.org/28".into()))
+    );
+}
+
+#[test]
 fn typing_and_selection_use_dom_focus_while_browser_diagnostics_hide_keys() {
     let mut s = browser();
     key(&mut s, InputKey::Tab);

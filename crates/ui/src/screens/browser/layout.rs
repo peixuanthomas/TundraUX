@@ -8,6 +8,84 @@ pub struct BrowserLayout {
 }
 
 impl BrowserLayout {
+    fn tabs(&mut self, row: Rect, v: &BrowserView) {
+        let count = tab_capacity(row.width).min(v.tabs.len());
+        let first = v.first_tab.min(v.tabs.len() - count);
+        let width = (row.width.saturating_sub(3) / count.max(1) as u16).min(27);
+        let mut x = row.x;
+        for tab in v.tabs.iter().skip(first).take(count) {
+            let title = if tab.url == "about:blank" {
+                i18n::tr!("web-new")
+            } else if tab.title.trim().is_empty() {
+                tab.url.clone()
+            } else {
+                tab.title.clone()
+            };
+            let mut label = crate::components::truncate_to_terminal_width(
+                &title,
+                width.saturating_sub(6) as usize,
+            );
+            label.truncate(label.trim_end().len());
+            let title_width = width.saturating_sub(4);
+            self.controls
+                .push((Tab(tab.id), Rect::new(x, row.y, title_width, 1), label));
+            self.controls.push((
+                CloseTab(tab.id),
+                Rect::new(x + title_width, row.y, 3, 1),
+                "×".into(),
+            ));
+            x += width;
+        }
+        self.controls
+            .push((New, Rect::new(x, row.y, 3, 1).intersection(row), "+".into()));
+    }
+
+    fn shortcuts(&mut self, v: &BrowserView) {
+        let body = self.body;
+        let rows = v.content_len();
+        let visible = v.visible_rows(body.height).min(rows);
+        if visible == 0 {
+            return;
+        }
+        let offset = v.scroll.min(rows - visible);
+        if rows > visible {
+            self.controls.push((
+                Scroll,
+                Rect::new(body.right() - 1, body.y, 1, body.height),
+                String::new(),
+            ));
+        }
+        let columns = BrowserView::SHORTCUT_COLUMNS;
+        let width = (body.width.saturating_sub(2) / columns as u16).min(32);
+        let top = body.y + (body.height + 1 - visible as u16 * 4) / 2;
+        for row in 0..visible {
+            let start = (offset + row) * columns;
+            let count = columns.min(v.data.bookmarks.len() - start);
+            let left = body.x + (body.width + 1 - count as u16 * width) / 2;
+            for col in 0..count {
+                let i = start + col;
+                let bookmark = &v.data.bookmarks[i];
+                let title = if bookmark.title.trim().is_empty() {
+                    &bookmark.url
+                } else {
+                    &bookmark.title
+                };
+                let mut label = crate::components::truncate_to_terminal_width(
+                    title,
+                    width.saturating_sub(3) as usize,
+                );
+                label.truncate(label.trim_end().len());
+                let rect = Rect::new(
+                    left + col as u16 * width,
+                    top + row as u16 * 4,
+                    width.saturating_sub(1),
+                    3,
+                );
+                self.controls.push((Shortcut(i), rect, label));
+            }
+        }
+    }
+
     pub fn rect(&self, c: Control) -> Option<Rect> {
         self.controls
             .iter()
@@ -55,21 +133,18 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     let mut top = 0;
     let mut end = bottom.y;
     if v.web() {
+        l.tabs(row(0), v);
         l.bar(
-            row(0),
+            row(1),
             vec![
                 (Back, "<".into()),
                 (Forward, ">".into()),
-                (
-                    Refresh,
-                    if v.page.loading {
-                        i18n::tr!("web-stop")
-                    } else {
-                        i18n::tr!("web-reload")
-                    },
-                ),
                 (Address, String::new()),
-                (Go, i18n::tr!("web-go")),
+                if v.page.loading {
+                    (Refresh, i18n::tr!("web-stop"))
+                } else {
+                    (Go, i18n::tr!("web-go"))
+                },
                 (
                     Star,
                     if v.current_bookmark().is_some() {
@@ -82,25 +157,6 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 (More, i18n::tr!("web-more")),
             ],
         );
-        let mut tabs = vec![(PrevTabs, "‹".to_owned())];
-        let count = tab_capacity(area.width);
-        for tab in v.tabs.iter().skip(v.first_tab).take(count) {
-            let title = if tab.title.is_empty() || tab.url == "about:blank" {
-                i18n::tr!("web-new")
-            } else {
-                tab.title.clone()
-            };
-            tabs.push((
-                Tab(tab.id),
-                crate::components::truncate_to_terminal_width(&title, 16),
-            ));
-        }
-        tabs.extend([
-            (NextTabs, "›".into()),
-            (New, "+".into()),
-            (CloseTab, "×".into()),
-        ]);
-        l.bar(row(1), tabs);
         top = 2;
         if v.panel == Panel::Find {
             l.bar(
@@ -310,7 +366,9 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     let y = area.y.saturating_add(top);
     l.body = Rect::new(area.x, y, area.width, end.saturating_sub(y)).intersection(area);
     let mut body = l.body;
-    if v.graphics() && v.web() {
+    if v.new_tab() {
+        l.shortcuts(v);
+    } else if v.graphics() && v.web() {
         l.controls.push((Canvas, body, String::new()));
     } else if v.web()
         || matches!(
@@ -341,5 +399,5 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     l
 }
 pub fn tab_capacity(width: u16) -> usize {
-    usize::from((width.saturating_sub(16) / 19).max(1))
+    usize::from((width.saturating_sub(3) / 11).max(1))
 }

@@ -81,7 +81,7 @@ Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search de
 | Task | Control |
 | --- | --- |
 | Go back, forward or refresh | **Alt+←**, **Alt+→**, **F5**. During loading the refresh button becomes **Stop**. |
-| Open, switch or close a tab | **Ctrl+T**, **Ctrl+Tab**, or the **×** in the tab strip |
+| Open, switch or close a tab | **Ctrl+T**, **Ctrl+Tab**, or the **×** on each tab. The **+** after the tabs opens a new tab with bookmarked sites. Scroll the tab strip to see more tabs. |
 | Follow a link or fill a form | **Tab** or **Shift+Tab** to move focus, **Enter** to activate. Type to filter options in a selection list. **Esc** returns from editing. |
 | Copy, paste, find or zoom | Select text and use **Ctrl+C** or **Ctrl+V**. **Ctrl+F** opens Find. **F3** repeats the search. **Ctrl++/−** changes page zoom. |
 | Save or revisit a page | **Ctrl+D** edits a bookmark. **More** opens bookmarks, history and site data controls. |

@@ -356,7 +356,11 @@ impl BrowserHost {
         };
         let width = body.width.saturating_sub(1);
         let mut changed = false;
-        if v.web() && !v.graphics() {
+        if v.new_tab() {
+            let before = v.scroll;
+            v.set_offset(v.scroll, body.height);
+            changed |= before != v.scroll;
+        } else if v.web() && !v.graphics() {
             let before = (v.scroll, v.wrap_width);
             v.reflow(width);
             v.set_offset(v.scroll, body.height);
@@ -370,7 +374,7 @@ impl BrowserHost {
             width,
             height,
             visible: visible && v.web() && !body.is_empty(),
-            graphics: v.graphics(),
+            graphics: v.graphics() && !v.new_tab(),
         };
         if self.viewport.as_ref() != Some(&viewport) && browser.send(viewport.clone()).is_ok() {
             v.frame = None;
@@ -450,8 +454,17 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         v.scroll = 0;
         v.selection = None;
         v.editing = None;
-        if v.web() && matches!(v.focus, Control::Row(_)) {
+        if v.web() && matches!(v.focus, Control::Row(_) | Control::Shortcut(_)) {
             v.focus = Control::Canvas;
+        }
+        if v.web() && next.url == "about:blank" {
+            v.focus = Control::Address;
+        }
+        if let Some(index) = v.tabs.iter().position(|tab| tab.id == next.tab) {
+            let capacity = ui::browser::tab_capacity(width.saturating_add(1));
+            v.first_tab = v
+                .first_tab
+                .clamp((index + 1).saturating_sub(capacity), index);
         }
     }
     if !next.loading

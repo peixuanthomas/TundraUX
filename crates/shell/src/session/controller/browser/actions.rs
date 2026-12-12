@@ -13,31 +13,33 @@ impl BrowserPageState {
         let v = &mut self.view;
         v.notice(String::new(), false);
         match c {
-            Back | Forward | Refresh | New | Tab(_) | CloseTab => {
+            CloseTab(id) if id != v.page.tab => {
+                self.commands.push_back(Command::CloseTab(id));
+                if matches!(v.focus, CloseTab(_) | Tab(_)) {
+                    v.focus = Tab(v.page.tab);
+                }
+            }
+            Back | Forward | Refresh | New | Tab(_) | CloseTab(_) => {
                 let command = match c {
                     Back => Command::Back,
                     Forward => Command::Forward,
                     Refresh if v.page.loading => Command::Stop,
                     Refresh => Command::Reload,
                     Tab(id) => Command::SwitchTab(id),
-                    CloseTab => Command::CloseTab(v.page.tab),
+                    CloseTab(id) => Command::CloseTab(id),
                     _ => Command::NewTab(String::new()),
                 };
                 self.commands.push_back(command);
                 v.editing = None;
-                let fresh = c == New || (c == CloseTab && v.tabs.len() == 1);
+                let fresh = c == New || (matches!(c, CloseTab(_)) && v.tabs.len() == 1);
                 v.panel_to(Panel::Web, if fresh { Address } else { Canvas });
                 if fresh {
                     v.address.set_value("");
                 }
             }
-            PrevTabs => v.first_tab = v.first_tab.saturating_sub(1),
-            NextTabs => {
-                v.first_tab = (v.first_tab + 1).min(
-                    v.tabs
-                        .len()
-                        .saturating_sub(ui::browser::tab_capacity(area.width)),
-                )
+            Shortcut(i) if v.new_tab() => {
+                let url = v.data.bookmarks.get(i)?.url.clone();
+                self.navigate(url);
             }
             Address | Go => {
                 if let Some(url) = address(v.address.value(), v.data.search_engine) {
@@ -224,7 +226,7 @@ impl BrowserPageState {
                     return self.activate(area, control, clipboard);
                 }
             }
-            Scroll | Canvas => {}
+            Scroll | Canvas | Shortcut(_) => {}
         }
         None
     }

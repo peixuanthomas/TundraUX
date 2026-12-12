@@ -79,7 +79,34 @@ impl BrowserPageState {
                 _ => {}
             }
         }
-        if v.web() && v.graphics() && focus == Canvas {
+        if v.new_tab() && !v.data.bookmarks.is_empty() && !key.has_non_shift_modifier() {
+            let columns = BrowserView::SHORTCUT_COLUMNS;
+            let end = v.data.bookmarks.len() - 1;
+            let height = layout(area, v).body.height;
+            let page = v.visible_rows(height).max(1) * columns;
+            let next = match (focus, &key.key) {
+                (Shortcut(i), K::Right) => Some(i + 1),
+                (Shortcut(i), K::Left) => Some(i.saturating_sub(1)),
+                (Shortcut(i), K::Up) if i < columns => {
+                    v.focus = Address;
+                    return None;
+                }
+                (Shortcut(i), K::Up) => Some(i - columns),
+                (Shortcut(i), K::Down) => Some(i + columns),
+                (Shortcut(i), K::PageUp) => Some(i.saturating_sub(page)),
+                (Shortcut(i), K::PageDown) => Some(i + page),
+                (Shortcut(_) | Canvas, K::Home) => Some(0),
+                (Shortcut(_) | Canvas, K::End) => Some(end),
+                (Address | Canvas, K::Down) => Some(v.scroll * columns),
+                _ => None,
+            };
+            if let Some(i) = next {
+                v.focus = Shortcut(i.min(end));
+                scroll_to(v, i.min(end) / columns, height);
+                return None;
+            }
+        }
+        if v.web() && !v.new_tab() && v.graphics() && focus == Canvas {
             self.dom_key(key);
             return None;
         }
@@ -114,7 +141,9 @@ impl BrowserPageState {
             return None;
         }
         if matches!(key.key, K::Enter | K::Space | K::Char(' ')) && focus != Canvas {
-            if v.panel == Panel::Engine && layout(area, v).rect(focus).is_none() {
+            if (v.panel == Panel::Engine || matches!(focus, Shortcut(_) | CloseTab(_) | Tab(_)))
+                && layout(area, v).rect(focus).is_none()
+            {
                 return None;
             }
             return self.activate(area, focus, clipboard);
@@ -146,7 +175,7 @@ impl BrowserPageState {
             v.focus = Row(next);
             scroll_to(v, next, height);
         } else if v.web() {
-            if v.graphics() {
+            if v.graphics() && !v.new_tab() {
                 self.dom_key(key);
             } else {
                 v.focus = Canvas;
@@ -270,12 +299,14 @@ impl BrowserPageState {
         let l = layout(area, v);
         let mut order = Vec::new();
         for &(c, _, _) in &l.controls {
-            if matches!(c, Control::Row(_) | Control::Scroll) {
+            if matches!(c, Control::Row(_) | Control::Scroll | Control::Shortcut(_)) {
                 continue;
             }
             order.push(c);
         }
-        if v.web() && !v.graphics() {
+        if v.new_tab() {
+            order.extend((0..v.data.bookmarks.len()).map(Control::Shortcut));
+        } else if v.web() && !v.graphics() {
             let mut previous = None;
             for (i, line) in v.lines.iter().enumerate() {
                 let item = &v.page.items[line.index];
@@ -304,7 +335,9 @@ impl BrowserPageState {
         };
         v.focus = order[next];
         v.editing = None;
-        if let Control::Row(i) = v.focus {
+        if let Control::Shortcut(i) = v.focus {
+            scroll_to(v, i / BrowserView::SHORTCUT_COLUMNS, l.body.height);
+        } else if let Control::Row(i) = v.focus {
             scroll_to(v, i, l.body.height);
             if v.web() {
                 let item = &v.page.items[v.lines[i].index];
