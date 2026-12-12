@@ -1,5 +1,6 @@
 mod animation;
 mod atomic_write;
+mod browser_document;
 mod clock_document;
 mod config_document;
 mod descriptors;
@@ -21,6 +22,7 @@ mod system_status_dashboard;
 mod trash_document;
 
 pub use animation::{AnimationTimingsConfig, MAX_ANIMATION_PHASE_MS, MIN_ANIMATION_PHASE_MS};
+pub use browser_document::{Bookmark, BrowserData, SearchEngine};
 pub use clock_document::{ClockDocument, ClockEntryRecord, ClockProfile};
 pub use config_document::{
     ANIMATION_SPEED_STEP_PERCENT, AccentColor, AppearanceConfig, AutoAdminPolicy, AutomationConfig,

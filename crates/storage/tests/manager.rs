@@ -5,12 +5,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use platform::{AppPaths, cleanup_temp_path};
 use storage::{
-    AppearanceConfig, BorderColor, BorderShape, ClockDocument, ClockEntryRecord, ClockProfile,
-    EditorConfig, ExplorerConfig, ExplorerDateZone, ExplorerSizeFormat, ExplorerSortDirection,
-    ExplorerSortField, IconDisplayMode, LauncherConfig, LauncherEntryRecord,
-    LauncherExecutableKind, MotionPreference, RecentFilesDocument, SCHEMA_VERSION,
-    SessionsDocument, StateDocument, StorageConfig, StorageError, StorageLayout, StorageManager,
-    TimeSyncConfig, TimeSyncSource, TrashDocument, TrashRecord,
+    AppearanceConfig, Bookmark, BorderColor, BorderShape, BrowserData, ClockDocument,
+    ClockEntryRecord, ClockProfile, EditorConfig, ExplorerConfig, ExplorerDateZone,
+    ExplorerSizeFormat, ExplorerSortDirection, ExplorerSortField, IconDisplayMode, LauncherConfig,
+    LauncherEntryRecord, LauncherExecutableKind, MotionPreference, RecentFilesDocument,
+    SCHEMA_VERSION, SearchEngine, SessionsDocument, StateDocument, StorageConfig, StorageError,
+    StorageLayout, StorageManager, TimeSyncConfig, TimeSyncSource, TrashDocument, TrashRecord,
 };
 
 #[test]
@@ -58,6 +58,100 @@ fn first_open_creates_storage_directories_and_default_files() {
     assert!(opened.report.recovered_files.is_empty());
     assert!(opened.report.warnings.is_empty());
 
+    cleanup(&base);
+}
+
+fn browser_fixture() -> (PathBuf, StorageManager) {
+    let base = unique_temp_root("browser");
+    fs::create_dir(&base).unwrap();
+    // macOS exposes its temporary directory through the /var symlink.
+    let base = base.canonicalize().unwrap();
+    let manager = StorageManager::open(app_paths(&base)).unwrap().manager;
+    (base, manager)
+}
+
+#[test]
+fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
+    let (base, manager) = browser_fixture();
+    let files = || fs::read_dir(&manager.layout().data_path).unwrap().count();
+    let before = files();
+    let user = "../读者";
+    let defaults = manager.load_browser_data(user).unwrap();
+    assert_eq!(defaults, BrowserData::default());
+    assert_eq!(defaults.search_engine, SearchEngine::DuckDuckGo);
+    assert!(!defaults.graphics);
+    assert_eq!(files(), before);
+    let history: Vec<_> = (0..503)
+        .rev()
+        .map(|n| Bookmark {
+            title: format!("书签 {n}"),
+            url: format!("https://example.org/{n}"),
+        })
+        .collect();
+    let mut data = BrowserData {
+        bookmarks: vec![history[501].clone()],
+        downloads: Vec::new(),
+        history,
+        graphics: true,
+        search_engine: SearchEngine::Bing,
+    };
+    for n in 0..103 {
+        data.record_download(&base.join(format!("下载-{n}.txt")));
+    }
+    data.record_download(&base.join("下载-100.txt"));
+    assert_eq!(data.downloads.len(), 100);
+    assert_eq!(data.downloads[0], base.join("下载-100.txt"));
+    assert_eq!(data.downloads.last().unwrap(), &base.join("下载-3.txt"));
+    manager.save_browser_data(user, &data).unwrap();
+    assert_eq!(files(), before + 1);
+    data.history.truncate(500);
+    assert_eq!(manager.load_browser_data(user).unwrap(), data);
+    assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
+    manager.save_browser_data("reader", &defaults).unwrap();
+    data.history.clear();
+    data.search_engine = SearchEngine::Google;
+    manager.save_browser_data(user, &data).unwrap();
+    assert_eq!(manager.load_browser_data(user).unwrap(), data);
+    assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
+    cleanup(&base);
+}
+
+#[test]
+fn browser_saves_never_replace_malformed_or_unsupported_documents() {
+    let (base, manager) = browser_fixture();
+    let save = || manager.save_browser_data("reader", &BrowserData::default());
+    save().unwrap();
+    let path = fs::read_dir(&manager.layout().data_path)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("browser-")
+        })
+        .unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    let future = original.replace(
+        &format!("\"schema_version\":{SCHEMA_VERSION}"),
+        "\"schema_version\":999",
+    );
+    for broken in ["{", r#"{"schema_version":3,"data":{}}"#, &future] {
+        fs::write(&path, broken).unwrap();
+        assert!(manager.load_browser_data("reader").is_err());
+        assert!(save().is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+    }
+    #[cfg(unix)]
+    {
+        let target = base.join("unrelated");
+        fs::write(&target, &original).unwrap();
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(manager.load_browser_data("reader").is_err());
+        assert!(save().is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), original);
+    }
     cleanup(&base);
 }
 

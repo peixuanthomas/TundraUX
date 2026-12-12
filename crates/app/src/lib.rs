@@ -1,5 +1,7 @@
 pub mod application;
 pub mod background;
+pub mod browser;
+pub mod browser_download;
 pub use application::pages::{AppPageKind, PageInstanceId, PageInstances};
 pub mod clock;
 pub mod diagnostics;

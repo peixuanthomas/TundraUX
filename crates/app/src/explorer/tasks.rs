@@ -2746,7 +2746,7 @@ fn is_unsafe_link(attributes: &FileAttributes) -> bool {
     attributes.symlink || attributes.junction || attributes.reparse_point
 }
 
-pub(super) fn open_copy_source(source: &Path) -> Result<(File, Metadata), ExplorerTaskError> {
+pub(crate) fn open_copy_source(source: &Path) -> Result<(File, Metadata), ExplorerTaskError> {
     #[cfg(unix)]
     let input = {
         use rustix::fs::{Mode, OFlags};
