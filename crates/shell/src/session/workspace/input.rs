@@ -58,9 +58,43 @@ impl Workspace {
             self.cancel_capture();
             return Ok(false);
         }
-        if state.content_screen() == ShellScreen::Launcher
-            || !state.interactive_overlays().is_empty()
+        if !state.shell_chrome_visible() || !state.interactive_overlays().is_empty() {
+            self.cancel_capture();
+            self.prefix.clear();
+            return Ok(false);
+        }
+        let launcher = state.content_screen() == ShellScreen::Launcher;
+        if let InputEvent::Key(key) = input
+            && !self.has_overlay()
+            && let Some(shortcut) = WindowShortcut::desktop(key)
         {
+            self.cancel_capture();
+            self.prefix.clear();
+            let blocked = !launcher
+                && self
+                    .selection
+                    .focused()
+                    .and_then(|id| self.windows.get(&id))
+                    .is_some_and(|window| {
+                        window.close != CloseProgress::Idle
+                            || window
+                                .frame
+                                .as_ref()
+                                .is_some_and(|frame| frame.modal || !frame.masks.is_empty())
+                    });
+            if key.phase == InputPhase::Press
+                && self.terminal_focused
+                && !self.frozen
+                && !blocked
+                && self.pending_global.is_none()
+                && self.pending_update.is_none()
+                && self.pending_reset.is_none()
+            {
+                self.shortcut(shortcut, state)?;
+            }
+            return Ok(true);
+        }
+        if launcher {
             self.cancel_capture();
             self.prefix.clear();
             return Ok(false);
@@ -290,6 +324,36 @@ impl Workspace {
                 }
             }
             WindowShortcut::MoveFocus(x, y) => self.move_focus(x, y),
+            WindowShortcut::CommandLine => state.open_command_line(),
+            WindowShortcut::NextWindow => {
+                let start = self
+                    .taskbar_order
+                    .iter()
+                    .position(|id| Some(*id) == focused)
+                    .map_or(0, |index| {
+                        index + usize::from(state.content_screen() != ShellScreen::Launcher)
+                    });
+                if let Some(id) = self.taskbar_order[start..]
+                    .iter()
+                    .chain(&self.taskbar_order[..start])
+                    .copied()
+                    .find(|id| {
+                        self.windows.get(id).is_some_and(|window| {
+                            window.close == CloseProgress::Idle
+                                && !matches!(
+                                    window.state,
+                                    ProcessState::ForceStopping | ProcessState::Exited { .. }
+                                )
+                        })
+                    })
+                {
+                    self.apply_taskbar_action(WorkspaceTaskbarAction::Activate(id));
+                    state.close_launcher();
+                }
+            }
+            WindowShortcut::Close if state.content_screen() == ShellScreen::Launcher => {
+                state.close_launcher()
+            }
             WindowShortcut::Close => {
                 if let Some(id) = focused {
                     self.request_close(id);

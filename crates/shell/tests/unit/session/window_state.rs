@@ -130,6 +130,25 @@ fn cancel_split_preserves_other_windows_and_fullscreen_discards_the_split() {
 }
 
 #[test]
+fn desktop_shortcuts_leave_other_modifiers_and_keys_alone() {
+    use crate::InputModifiers;
+    for (key, modifiers) in [
+        (InputKey::F(4), InputModifiers::NONE),
+        (InputKey::F(4), InputModifiers::new(true, true, false)),
+        (InputKey::Tab, InputModifiers::CTRL),
+        (InputKey::Tab, InputModifiers::new(false, true, true)),
+        (InputKey::Char('t'), InputModifiers::ALT),
+        (InputKey::Char('t'), InputModifiers::new(true, true, true)),
+        (InputKey::Char('q'), InputModifiers::new(true, true, false)),
+    ] {
+        assert_eq!(
+            WindowShortcut::desktop(&KeyInput::with_modifiers(key, modifiers)),
+            None
+        );
+    }
+}
+
+#[test]
 fn window_prefix_uses_ctrl_w_and_letter_directions_and_never_repeats_a_split() {
     let mut prefix = WindowPrefix::default();
     let key = |label: &str| {

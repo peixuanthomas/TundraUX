@@ -722,8 +722,53 @@ fn sidebar_arrows_leave_the_directory_open_until_enter() {
     assert_eq!(explorer.current_path, initial);
     state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
     assert!(state.to_explorer_view_model().is_trash);
+    state.apply_input_with_platform(modified_key(InputKey::Char('n'), true, true), &platform);
+    assert!(state.to_explorer_view_model().overlay.is_none());
     state.apply_input_with_platform(InputEvent::from_key_label("Esc"), &platform);
     assert_eq!(state.to_explorer_view_model().current_path, initial);
+}
+
+#[test]
+fn explorer_folder_shortcut_after_sidebar_click_uses_current_directory() {
+    let fixture = FixtureRoot::new("sidebar-folder-shortcut");
+    let platform = mock_platform(fixture.path());
+    initialize_system_profile(&platform);
+    let documents = fixture.path().join("Documents");
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    let model = state.to_explorer_view_model();
+    let (width, height) = state.terminal_size();
+    let ui::ShellLayout::Full { main, .. } =
+        ui::compute_shell_layout(Rect::new(0, 0, width, height))
+    else {
+        panic!("Explorer requires a full layout");
+    };
+    let location = ui::explorer_layout(main, &model)
+        .quick_locations
+        .into_iter()
+        .find(|row| model.quick_locations[row.index].path == documents.to_string_lossy())
+        .unwrap();
+    let point = (location.area.x + 1, location.area.y);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(PointerButton::Left, point),
+        &platform,
+    );
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, point), &platform);
+    assert_eq!(
+        state.to_explorer_view_model().focus,
+        ui::ExplorerFocus::Sidebar
+    );
+    let shortcut = modified_key(InputKey::Char('N'), true, true);
+    state.apply_input_with_platform(shortcut.clone(), &platform);
+    assert_eq!(
+        state.last_command(),
+        Some(&ShellCommand::BeginExplorerNewFolder)
+    );
+    type_text(&mut state, &platform, "Project");
+    state.apply_input_with_platform(shortcut, &platform);
+    state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+    assert!(documents.join("Project").is_dir());
+    assert!(state.to_explorer_view_model().overlay.is_none());
 }
 
 #[test]
@@ -2148,6 +2193,8 @@ fn file_action_letters_are_text_in_name_search_and_address_inputs() {
         state.apply_input_with_platform(InputEvent::from_key_label("Esc"), &platform);
     }
     state.apply_input_with_platform(InputEvent::from_key_label("/"), &platform);
+    state.apply_input_with_platform(modified_key(InputKey::Char('N'), true, true), &platform);
+    assert!(state.to_explorer_view_model().overlay.is_none());
     type_text(&mut state, &platform, "cxvd");
     let model = state.to_explorer_view_model();
     assert_eq!(model.search.unwrap().query, "cxvd");
@@ -2156,6 +2203,8 @@ fn file_action_letters_are_text_in_name_search_and_address_inputs() {
     assert!(model.operation.is_none());
     state.apply_input_with_platform(InputEvent::from_key_label("Esc"), &platform);
     state.apply_input_with_platform(ctrl_key('l'), &platform);
+    state.apply_input_with_platform(modified_key(InputKey::Char('N'), true, true), &platform);
+    assert!(state.to_explorer_view_model().overlay.is_none());
     type_text(&mut state, &platform, "cCxXvVdDntro");
     let model = state.to_explorer_view_model();
     assert!(model.address_editing);

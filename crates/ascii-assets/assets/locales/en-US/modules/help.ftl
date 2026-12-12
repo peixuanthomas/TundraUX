@@ -8,6 +8,10 @@ ui-help-home-focus = Move between Home icons and buttons
 ui-help-home-edit = Arrange Home icons
 ui-help-home-power = Open the power menu
 
+ui-help-desktop = Desktop shortcuts
+ui-help-desktop-terminal = Open Command Line or return to its window
+ui-help-desktop-next = Switch to the next window in the bottom bar
+
 ui-help-home-editing = While arranging icons
 ui-help-home-reorder = Move the selected icon one place earlier or later
 ui-help-home-finish = Finish arranging icons

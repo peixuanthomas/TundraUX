@@ -397,6 +397,18 @@ impl ShellSession {
             InputKey::Char('d' | 'D') if !is_trash && !key.has_non_shift_modifier() => {
                 (target, ShellCommand::ExplorerDelete)
             }
+            // Without enhanced key reporting Ctrl+Shift+N also arrives as Ctrl+N.
+            InputKey::Char('n' | 'N')
+                if !is_trash
+                    && key.phase == InputPhase::Press
+                    && key.modifiers.is_control()
+                    && !key.modifiers.alt
+                    && !key.modifiers.super_key
+                    && !key.modifiers.hyper
+                    && !key.modifiers.meta =>
+            {
+                (target, ShellCommand::BeginExplorerNewFolder)
+            }
             InputKey::Char('n' | 'N' | 'f' | 'F') if !is_trash && !key.has_non_shift_modifier() => {
                 (target, ShellCommand::BeginExplorerNewFolder)
             }

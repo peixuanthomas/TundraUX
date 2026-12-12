@@ -63,6 +63,8 @@ Opening an archive in Explorer prompts for an extraction folder. **More → Comp
 
 Explorer's asynchronous Rename and Undo completions merge refreshed listings into the live page, preserving search, sort, selection, and navigation changes made while the operation runs.
 
+Press **Ctrl+Shift+N** in File Explorer to create a folder in the open directory, including while the sidebar has focus. Explorer also accepts **Ctrl+N** for terminals that omit Shift. Text inputs and dialogs keep their own shortcuts.
+
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.
 
 Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.
@@ -169,6 +171,8 @@ PDFs open in the read-only preview. The first batch renders the visible page fir
 The window bar shares the bottom row with **Show keyboard** when the focused page or dialog supports input. When the button disappears, the window bar uses the full row. Click a title to focus or restore that window. Click its × button to close it normally. Right-click for **Open**, **New session**, and **Move**. New embedded sessions use the current Launcher settings. Taskbar moves change the taskbar order for the current run. **Delete** is limited to user-added Launcher entries and removes the entry after its selected window closes successfully.
 
 The screen keyboard fits inside the app content. Its bottom row, including Paste, Space, and Hide, sits above the window frame and the window bar.
+
+Ctrl+Alt+T opens Command Line or restores its running window. Alt+Tab cycles through the bottom bar in order, including minimized windows. Alt+F4 requests a normal close, so unsaved work and running tasks still prompt before closing. These shortcuts are inactive during setup, sign-in and modal dialogs.
 
 | After Ctrl+W | Action |
 | --- | --- |

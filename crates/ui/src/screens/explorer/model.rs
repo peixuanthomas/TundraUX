@@ -172,7 +172,7 @@ impl ExplorerToolbarAction {
             Self::Up => "Backspace",
             Self::Refresh => "F5",
             Self::Subfolders => "",
-            Self::New => "N",
+            Self::New => "Ctrl+Shift+N",
             Self::Cut => {
                 if cfg!(target_os = "macos") {
                     "Cmd+X"

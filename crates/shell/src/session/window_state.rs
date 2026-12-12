@@ -234,8 +234,30 @@ pub(super) enum WindowShortcut {
     Split(ui::WorkspaceSplitMode),
     Maximize,
     MoveFocus(i16, i16),
+    CommandLine,
+    NextWindow,
     Close,
     Kill,
+}
+
+impl WindowShortcut {
+    pub(super) fn desktop(key: &KeyInput) -> Option<Self> {
+        let modifiers = key.modifiers;
+        if !modifiers.alt
+            || modifiers.shift
+            || modifiers.super_key
+            || modifiers.hyper
+            || modifiers.meta
+        {
+            return None;
+        }
+        match (modifiers.is_control(), &key.key) {
+            (true, InputKey::Char('t' | 'T')) => Some(Self::CommandLine),
+            (false, InputKey::Tab) => Some(Self::NextWindow),
+            (false, InputKey::F(4)) => Some(Self::Close),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]

@@ -372,7 +372,9 @@ fn explorer_toolbar_shortcuts_route_without_shifted_symbols() {
         ),
     ] {
         let label = action.shortcut_label();
-        let key = if matches!(action, Action::Copy | Action::Cut | Action::Paste) {
+        let key = if action == Action::New {
+            KeyInput::with_modifiers(InputKey::Char('N'), InputModifiers::CTRL_SHIFT)
+        } else if matches!(action, Action::Copy | Action::Cut | Action::Paste) {
             let character = match action {
                 Action::Copy => 'c',
                 Action::Cut => 'x',
@@ -416,6 +418,7 @@ fn explorer_toolbar_shortcuts_route_without_shifted_symbols() {
     for (key, command) in [
         (InputKey::Left, ShellCommand::ExplorerOpenBack),
         (InputKey::Right, ShellCommand::ExplorerOpenForward),
+        (InputKey::Up, ShellCommand::ExplorerOpenParent),
     ] {
         assert_eq!(
             state
@@ -423,6 +426,16 @@ fn explorer_toolbar_shortcuts_route_without_shifted_symbols() {
                 .1,
             command
         );
+    }
+
+    for (key, command) in [
+        ('a', ShellCommand::ExplorerSelectAll),
+        ('z', ShellCommand::ExplorerUndo),
+        ('l', ShellCommand::BeginExplorerAddress),
+        ('n', ShellCommand::BeginExplorerNewFolder),
+    ] {
+        let key = KeyInput::with_modifiers(InputKey::Char(key), InputModifiers::CTRL);
+        assert_eq!(state.route_key_input(&key).1, command);
     }
 
     state.begin_explorer_input(ExplorerInputMode::NewFolder);

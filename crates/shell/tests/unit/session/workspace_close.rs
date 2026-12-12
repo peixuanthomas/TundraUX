@@ -261,6 +261,130 @@ fn settings_reset_waits_for_windows_and_honors_a_cancelled_close() {
 }
 
 #[test]
+fn desktop_shortcuts_cycle_in_taskbar_order_and_request_a_normal_close() {
+    let mut state = shell_state();
+    let mut workspace = Workspace::new(None, false);
+    let [first, second, exiting] = [SessionId(2), SessionId(1), SessionId(3)];
+    for id in [first, exiting, second] {
+        workspace.windows.insert(id, window(Size::new(106, 16)));
+        workspace.taskbar_order.push(id);
+    }
+    workspace.windows.get_mut(&exiting).unwrap().close = CloseProgress::Exiting;
+    workspace.selection.open(first);
+    workspace.selection.minimize(first);
+    let next = InputEvent::key_with_modifiers(InputKey::Tab, InputModifiers::ALT);
+    for expected in [first, second, first] {
+        assert!(workspace.input(&next, &mut state).unwrap());
+        assert_eq!(workspace.selection.focused(), Some(expected));
+    }
+    let mut frame = WindowFrame::new(workspace.generation, Size::new(106, 16));
+    frame.ctrl_q_passthrough = true;
+    frame.ctrl_w_passthrough = true;
+    workspace.windows.get_mut(&first).unwrap().frame = Some(Arc::new(frame));
+    let close = InputEvent::key_with_modifiers(InputKey::F(4), InputModifiers::ALT);
+    for key in [&close, &next] {
+        state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Launcher]);
+        assert!(workspace.input(key, &mut state).unwrap());
+        assert_eq!(state.content_screen(), ShellScreen::Home);
+        assert_eq!(workspace.selection.focused(), Some(first));
+        assert_eq!(workspace.windows[&first].close, CloseProgress::Idle);
+    }
+    assert!(workspace.input(&close, &mut state).unwrap());
+    let target = &workspace.windows[&first];
+    assert_eq!(target.queued.back(), Some(&ShellToApp::RequestClose));
+    assert!(!target.force_when_started);
+    assert_eq!(workspace.windows[&second].close, CloseProgress::Idle);
+    workspace.input(&next, &mut state).unwrap();
+    assert_eq!(workspace.selection.focused(), Some(first));
+    workspace
+        .receive(first, AppToShell::CloseCancelled, &mut state)
+        .unwrap();
+    assert_eq!(workspace.windows[&first].close, CloseProgress::Idle);
+    workspace.input(&next, &mut state).unwrap();
+    assert_eq!(workspace.selection.focused(), Some(second));
+}
+
+#[test]
+fn desktop_shortcuts_respect_setup_authentication_modals_and_key_phases() {
+    let mut state = shell_state();
+    state.window_owner = crate::session::window_launch::WindowOwner::Shell;
+    let mut workspace = Workspace::new(None, false);
+    let terminal =
+        InputEvent::key_with_modifiers(InputKey::Char('t'), InputModifiers::new(true, true, false));
+    workspace.input(&terminal, &mut state).unwrap();
+    assert!(state.window_launches.is_empty());
+    state.app.dispatch_at(
+        app::AppCommand::SetAuthSession(Some(AuthSession {
+            source: identity::IdentitySource::SystemCurrentProcess,
+            session_id: "desktop".into(),
+            username: "alice".into(),
+            user_id: "1000".into(),
+            role: UserRole::User,
+            started_at_epoch_ms: 1,
+        })),
+        Instant::now(),
+    );
+    state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    assert!(!workspace.input(&terminal, &mut state).unwrap());
+    state.set_navigation_path(vec![ShellScreen::Home]);
+    state.help_open = true;
+    assert!(!workspace.input(&terminal, &mut state).unwrap());
+    state.help_open = false;
+    assert!(state.window_launches.is_empty());
+    assert!(workspace.input(&terminal, &mut state).unwrap());
+    assert_eq!(
+        state.window_launches.pop_front(),
+        Some(WindowRequest::Open {
+            launch: WindowLaunch::command_line(),
+            new_session: false,
+        })
+    );
+    let id = SessionId(1);
+    for window_id in [id, SessionId(2)] {
+        workspace
+            .windows
+            .insert(window_id, window(Size::new(106, 16)));
+        workspace.taskbar_order.push(window_id);
+    }
+    workspace.selection.open(id);
+    workspace.input_focus = Some(id);
+    for modal in [true, false] {
+        let mut frame = WindowFrame::new(workspace.generation, Size::new(106, 16));
+        frame.modal = modal;
+        if !modal {
+            frame.masks.push(workspace_protocol::Rect {
+                x: 1,
+                y: 1,
+                width: 6,
+                height: 1,
+            });
+        }
+        workspace.windows.get_mut(&id).unwrap().frame = Some(Arc::new(frame));
+        for event in [
+            terminal.clone(),
+            InputEvent::key_with_modifiers(InputKey::Tab, InputModifiers::ALT),
+            InputEvent::key_with_modifiers(InputKey::F(4), InputModifiers::ALT),
+        ] {
+            assert!(workspace.input(&event, &mut state).unwrap());
+        }
+    }
+    workspace.windows.get_mut(&id).unwrap().frame = None;
+    for phase in [InputPhase::Repeat, InputPhase::Release] {
+        for (key, modifiers) in [
+            (InputKey::Char('t'), InputModifiers::new(true, true, false)),
+            (InputKey::Tab, InputModifiers::ALT),
+            (InputKey::F(4), InputModifiers::ALT),
+        ] {
+            let event = InputEvent::key_with_phase(key, modifiers, phase);
+            assert!(workspace.input(&event, &mut state).unwrap());
+        }
+    }
+    assert_eq!(workspace.selection.focused(), Some(id));
+    assert_eq!(workspace.windows[&id].close, CloseProgress::Idle);
+    assert!(state.window_launches.is_empty());
+}
+
+#[test]
 fn direct_ctrl_q_requests_a_normal_close_for_only_the_focused_window() {
     let mut state = shell_state();
     let mut workspace = Workspace::new(None, false);

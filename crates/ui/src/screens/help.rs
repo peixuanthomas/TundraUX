@@ -228,7 +228,13 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
                 section(
                     i18n::tr!("ui-help-explorer-change"),
                     vec![
-                        row("N / F", i18n::tr!("ui-help-explorer-new")),
+                        row(
+                            &format!(
+                                "{} / N / F",
+                                crate::ExplorerToolbarAction::New.shortcut_label()
+                            ),
+                            i18n::tr!("ui-help-explorer-new"),
+                        ),
                         row("T", i18n::tr!("ui-help-explorer-new-file")),
                         row("F2 / R", i18n::tr!("ui-help-explorer-rename")),
                         row("Del / D", i18n::tr!("ui-help-explorer-delete")),
@@ -648,6 +654,16 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
             ],
         ),
     };
+    if screen != PageHelpScreen::Setup {
+        sections.push(section(
+            i18n::tr!("ui-help-desktop"),
+            vec![
+                row("Ctrl+Alt+T", i18n::tr!("ui-help-desktop-terminal")),
+                row("Alt+Tab", i18n::tr!("ui-help-desktop-next")),
+                row("Alt+F4", i18n::tr!("ui-help-window-close")),
+            ],
+        ));
+    }
     if !matches!(
         screen,
         PageHelpScreen::Home

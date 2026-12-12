@@ -15,6 +15,23 @@ fn every_screen_has_actions_and_advanced_keys() {
 }
 
 #[test]
+fn desktop_shortcuts_appear_after_setup() {
+    for screen in PageHelpScreen::ALL {
+        let help = page_help(screen);
+        for key in ["Ctrl+Alt+T", "Alt+Tab", "Alt+F4"] {
+            assert_eq!(
+                help.sections
+                    .iter()
+                    .flat_map(|section| &section.rows)
+                    .any(|row| row.keys == key),
+                screen != PageHelpScreen::Setup,
+                "{screen:?} {key}"
+            );
+        }
+    }
+}
+
+#[test]
 fn help_notification_has_no_tone_prefix_and_left_alignment() {
     let help = page_help(PageHelpScreen::Explorer);
     let notification = page_help_notification(&help, 0);

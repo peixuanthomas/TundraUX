@@ -8,6 +8,10 @@ ui-help-home-focus = 在主页图标和按钮之间移动
 ui-help-home-edit = 开始整理图标
 ui-help-home-power = 打开电源菜单
 
+ui-help-desktop = 桌面快捷键
+ui-help-desktop-terminal = 打开命令行或回到已有的命令行窗口
+ui-help-desktop-next = 按底部窗口栏的顺序切到下一个窗口
+
 ui-help-home-editing = 整理图标时
 ui-help-home-reorder = 把选中的图标向前或向后移一位
 ui-help-home-finish = 完成整理
