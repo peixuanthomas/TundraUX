@@ -287,6 +287,24 @@ fn ubuntu_profile_import_only_writes_the_current_linux_account_and_reopens_home(
     assert_eq!(reopened.active_screen(), ShellScreen::Home);
     assert_eq!(reopened.auth_session(), Some(&session));
     assert_eq!(reopened.app.active_appearance(), Some(&appearance));
+    let entries = reopened.user_home_entries();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.icon_identity())
+            .collect::<Vec<_>>(),
+        ["explorer", "launcher", "command-line", "settings", "editor"]
+    );
+    reopened.apply_input(InputEvent::key(InputKey::Right));
+    reopened.apply_input(InputEvent::key(InputKey::Enter));
+    assert_eq!(reopened.active_screen(), ShellScreen::Launcher);
+    assert!(
+        reopened
+            .to_launcher_view_model()
+            .items
+            .iter()
+            .any(|item| item.id == "builtin.packages")
+    );
 }
 
 #[test]

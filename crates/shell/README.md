@@ -142,6 +142,8 @@ First-time setup covers language and time, theme and frame, then icons and motio
 
 On a fresh [Ubuntu image](../../packaging/linux/qemu/README.md), the login service sets `TUNDRAUX_PROVISION=1`. Setup offers the system time zone, selects image icons when available and requires an account even after F9. Choose a username, enter the password twice and choose whether AutoAdmin should approve built-in operations automatically. The image helper receives the password through standard input. It starts `__init-profile` as the new Linux user with only the non-secret preferences. Setup then exits to the sign-in screen.
 
+The new Ubuntu account starts with File Explorer, Launcher, Command Line, Settings and Editor on Home. Open other apps in Launcher or add their shortcuts back to Home. Setup preserves an existing shortcut list.
+
 If power is lost after the image helper creates the account, the next setup reads the pending username from `/etc/tundraux/pending`. The username stays locked and the password field takes focus.
 
 The on-screen keyboard opens from the bottom right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard. On terminals that report both a key and its shifted character, Shell uses the character for text and keeps Shift for shortcuts.

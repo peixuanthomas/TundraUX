@@ -58,7 +58,13 @@ impl InitialProfile {
                     storage::SystemStatusDashboardConfig::for_role(session.role.as_str());
             })
             .map_err(io::Error::other)?;
-        Ok(())
+        let mut state = storage.load_state().map_err(io::Error::other)?;
+        let shortcuts = ["explorer", "launcher", "command-line", "settings", "editor"];
+        state
+            .values
+            .entry(format!("home.shortcuts.{}", session.user_id))
+            .or_insert(serde_json::to_string(&shortcuts)?);
+        storage.save_state(&state).map_err(io::Error::other)
     }
 }
 
