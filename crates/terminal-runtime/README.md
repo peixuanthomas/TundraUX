@@ -25,6 +25,8 @@ When a full-width rich-text canvas scrolls, a synchronized frame can move its ex
 
 Startup detection can read the terminal's base colors, default foreground/background, and true-color capability. Queries support fragmented replies and common terminators; rendering only reads cached results. WSL in Windows Terminal prefers win32-input-mode; other terminals use Kitty or xterm key reporting according to their capabilities.
 
+Kitty mode requests alternate key codes so Shift produces the active layout's punctuation, including `:` in addresses and `<` or `>` in video controls. The Shift modifier remains available for shortcuts.
+
 ## Child terminals
 
 `PtyConfig`, `PtyProcess`, and `PtyExitStatus` are general process interfaces. The default configuration adds no application arguments or private environment variables; Shell decides how to launch the built-in CLI.

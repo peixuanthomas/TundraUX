@@ -486,8 +486,7 @@ impl ScreenKeyboardState {
         {
             self.physical.observe(*key, now);
         }
-        // With all-key reporting, Kitty sends the unshifted key code. Preserve
-        // normal typing while using that base code to identify the keycap.
+        // Some terminals omit shifted key codes even when requested.
         // Windows console events already contain the resulting character.
         if cfg!(unix)
             && self.physical.reports_release

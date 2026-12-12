@@ -91,6 +91,10 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
             assert!(crossterm::event::poll(Duration::from_secs(5)).unwrap());
             assert_eq!(crossterm::event::read().unwrap(), Event::Key(expected));
         }
+        assert_eq!(
+            crossterm::event::read().unwrap(),
+            Event::Key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::SHIFT))
+        );
         guard.restore().unwrap();
         guard.resume().unwrap();
         println!("KITTY_REPORT_RESUMED");
@@ -141,6 +145,14 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
             .write_all(&crate::input::kitty_key_event_bytes(&key, 11).unwrap())
             .unwrap();
     }
+    // A terminal only includes the layout-specific colon when requested by the host.
+    writer
+        .write_all(if output.windows(6).any(|s| s == b"\x1b[>15u") {
+            b"\x1b[59:58;2u"
+        } else {
+            b"\x1b[59;2u"
+        })
+        .unwrap();
     writer.flush().unwrap();
     receive_kitty_until(&rx, &mut output, &mut writer, b"KITTY_REPORT_RESUMED");
     writer
@@ -161,7 +173,7 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
     assert!(
         output
             .windows(6)
-            .filter(|bytes| *bytes == b"\x1b[>11u")
+            .filter(|bytes| *bytes == b"\x1b[>15u")
             .count()
             >= 2
     );

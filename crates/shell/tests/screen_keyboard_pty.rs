@@ -777,13 +777,13 @@ fn screen_keyboard_tracks_enhanced_physical_presses_and_restores_reporting() {
     terminal.wait_for("standalone physical Shift", |screen| {
         color_at(screen, shift) == PRESSED
     });
-    terminal.send(b"\x1b[49;2:1u");
+    terminal.send(b"\x1b[49:33;2:1u");
     terminal.wait_for("Shift and digit light together", |screen| {
         color_at(screen, shift) == PRESSED
             && color_at(screen, one) == PRESSED
             && typed_text(screen, false) == "aa!"
     });
-    terminal.send(b"\x1b[49;2:3u\x1b[57441;1:3u");
+    terminal.send(b"\x1b[49:33;2:3u\x1b[57441;1:3u");
     terminal.wait_for("both keys released", |screen| {
         color_at(screen, shift) == TEXT && color_at(screen, one) == TEXT
     });
@@ -812,7 +812,7 @@ fn screen_keyboard_tracks_enhanced_physical_presses_and_restores_reporting() {
     terminal.wait_for("restored enhanced terminal", |screen| {
         !screen.alternate_screen() && screen.contents().contains(RESTORED_MARKER)
     });
-    assert!(terminal.raw.windows(6).any(|bytes| bytes == b"\x1b[>11u"));
+    assert!(terminal.raw.windows(6).any(|bytes| bytes == b"\x1b[>15u"));
     assert!(terminal.raw.windows(5).any(|bytes| bytes == b"\x1b[<1u"));
     terminal.finish();
 }

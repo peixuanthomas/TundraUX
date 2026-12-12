@@ -16,7 +16,7 @@ When a window starts, Shell waits for its welcome message and sends initializati
 
 **More → Browser settings** opens **Settings → Application settings → Browser** below the source window. If the split will not fit, closing Settings restores the prior window layout. [Browser settings](src/session/browser_settings.rs) sends changes to the running browser, including when covered. With Browser closed, search and privacy changes use the current account's storage and engine jobs start a Browser window in the background.
 
-Browser follows the effective icon mode until the user selects a page view. The status bar distinguishes HTTP 403 and 429 from DNS failures. **More → Open in system browser** checks external-open permission and passes only the displayed HTTP(S) URL. The system browser has its own cookies.
+Browser follows the effective icon mode until the user selects a page view. On terminals that report alternate key codes, shifted punctuation follows the active keyboard layout when typing an address or editing a file. The status bar distinguishes HTTP 403 and 429 from DNS failures. **More → Open in system browser** checks external-open permission and passes only the displayed HTTP(S) URL. The system browser has its own cookies.
 
 The [browser controller](src/session/controller/browser/) routes keyboard, pointer and clipboard input to the focused control. A change of document, field or dialog cancels pending screen keyboard presses. Select fields support filtering and submit the chosen DOM value. Find steps between text matches or uses Chromium in the original view. Hidden pages pause capture and an unchanged capture size preserves the last frame.
 

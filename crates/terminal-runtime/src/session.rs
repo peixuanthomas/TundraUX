@@ -269,6 +269,7 @@ impl<W: Write> TerminalGuard<W> {
                     PushKeyboardEnhancementFlags(
                         Flags::DISAMBIGUATE_ESCAPE_CODES
                             | Flags::REPORT_EVENT_TYPES
+                            | Flags::REPORT_ALTERNATE_KEYS
                             | Flags::REPORT_ALL_KEYS_AS_ESCAPE_CODES
                     )
                 )?;
