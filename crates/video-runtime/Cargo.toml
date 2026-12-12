@@ -1,0 +1,15 @@
+[package]
+name = "video-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+audio-runtime = { path = "../audio-runtime" }
+bytemuck = "1.25"
+platform = { path = "../platform" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

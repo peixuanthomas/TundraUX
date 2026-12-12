@@ -78,42 +78,48 @@ impl Outputs {
     }
 }
 
-pub(super) struct Stream {
-    source: Source,
+/// A bounded queue of interleaved f32 samples shared by Music and video playback.
+pub struct PcmOutput {
     output: Option<Device<f32>>,
     sender: HeapProd<f32>,
     written: u64,
-    start: Duration,
-    advanced: Instant,
 }
 
-impl Stream {
-    pub fn new(source: Source) -> Result<Self, AudioError> {
+impl PcmOutput {
+    fn new(rate: u32, channels: usize) -> Result<Self, AudioError> {
         // Buffer a quarter second so normal scheduler delays do not starve the callback.
-        let size = (source.rate as usize / 4).max(1) * source.channels;
+        let size = (rate as usize / 4).max(1) * channels;
         let buffer = HeapRb::try_new(size).map_err(|_| AudioError::NoDevice)?;
         Ok(Self {
-            source,
             output: None,
             sender: HeapProd::new(Arc::new(buffer)),
             written: 0,
-            start: Duration::ZERO,
-            advanced: Instant::now(),
         })
     }
 
-    pub fn play(&mut self, outputs: &mut Outputs, state: &Snapshot) -> Result<(), AudioError> {
-        self.pause();
-        self.fill()?;
-        let channels = self.source.channels;
+    /// Opens the default output device for a stereo decoder.
+    pub fn stereo(rate: u32, volume: u8) -> Result<Self, AudioError> {
+        let mut pcm = Self::new(rate, 2)?;
+        pcm.play(rate, 2, &mut Outputs::default(), None, volume)?;
+        Ok(pcm)
+    }
+
+    fn play(
+        &mut self,
+        rate: u32,
+        channels: usize,
+        outputs: &mut Outputs,
+        selected: Option<usize>,
+        volume: u8,
+    ) -> Result<(), AudioError> {
         // Device IDs are valid only for the backend that enumerated them.
         let backends = [outputs.context()?.0];
         let mut builder = DeviceBuilder::playback().f32();
         builder
             .backends(&backends)
-            .sample_rate(SampleRate::try_from(self.source.rate).map_err(|_| AudioError::Decode)?)
+            .sample_rate(SampleRate::try_from(rate).map_err(|_| AudioError::Decode)?)
             .playback_channels(channels as u32);
-        if let Some(index) = state.device {
+        if let Some(index) = selected {
             builder.playback_device_id(outputs.ids.get(index).ok_or(AudioError::NoDevice)?);
         }
         // maudio can retain an unused callback after initialization fails. Only a running
@@ -132,52 +138,34 @@ impl Stream {
             })
             .map_err(|_| AudioError::NoDevice)?;
         device
-            .set_master_volume(gain(state))
+            .set_master_volume(f32::from(volume.min(100)) / 100.0)
             .map_err(|_| AudioError::DeviceLost)?;
         device.device_start().map_err(|_| AudioError::NoDevice)?;
         self.output = Some(device);
-        self.advanced = Instant::now();
         Ok(())
     }
 
-    pub fn set_volume(&self, state: &Snapshot) -> Result<(), AudioError> {
+    pub fn set_volume(&self, volume: u8) -> Result<(), AudioError> {
         if let Some(device) = &self.output {
             device
-                .set_master_volume(gain(state))
+                .set_master_volume(f32::from(volume.min(100)) / 100.0)
                 .map_err(|_| AudioError::DeviceLost)?;
         }
         Ok(())
     }
 
-    pub fn pause(&mut self) {
-        self.output = None;
+    pub fn available(&self) -> usize {
+        self.sender.vacant_len()
     }
 
-    pub fn seek(&mut self, position: Duration) -> Result<(), AudioError> {
-        self.pause();
-        self.source.seek(position)?;
-        HeapCons::new(self.sender.rb_ref().clone()).clear();
-        self.written = 0;
-        self.start = position;
-        Ok(())
+    pub fn write(&mut self, samples: &[f32]) -> usize {
+        let count = self.sender.push_slice(samples);
+        self.written += count as u64;
+        count
     }
 
-    fn fill(&mut self) -> Result<(), AudioError> {
-        let mut free = self.sender.vacant_len();
-        while free > 0 {
-            let samples = self.source.read()?;
-            let count = self.sender.push_slice(&samples[..samples.len().min(free)]);
-            if count == 0 {
-                break;
-            }
-            self.source.consume(count);
-            self.written += count as u64;
-            free -= count;
-        }
-        Ok(())
-    }
-
-    pub fn pump(&mut self, state: &mut Snapshot) -> Result<bool, AudioError> {
+    /// Clock playback from samples actually consumed, excluding underrun silence.
+    pub fn played(&self) -> Result<u64, AudioError> {
         if !self
             .output
             .as_ref()
@@ -185,9 +173,77 @@ impl Stream {
         {
             return Err(AudioError::DeviceLost);
         }
+        Ok(self.written - self.sender.occupied_len() as u64)
+    }
+}
+
+pub(super) struct Stream {
+    source: Source,
+    pcm: PcmOutput,
+    start: Duration,
+    advanced: Instant,
+}
+
+impl Stream {
+    pub fn new(source: Source) -> Result<Self, AudioError> {
+        Ok(Self {
+            pcm: PcmOutput::new(source.rate, source.channels)?,
+            source,
+            start: Duration::ZERO,
+            advanced: Instant::now(),
+        })
+    }
+
+    pub fn play(&mut self, outputs: &mut Outputs, state: &Snapshot) -> Result<(), AudioError> {
+        self.pause();
         self.fill()?;
-        let pending = self.sender.occupied_len();
-        let played = (self.written - pending as u64) / self.source.channels as u64;
+        self.pcm.play(
+            self.source.rate,
+            self.source.channels,
+            outputs,
+            state.device,
+            if state.muted { 0 } else { state.volume },
+        )?;
+        self.advanced = Instant::now();
+        Ok(())
+    }
+
+    pub fn set_volume(&self, state: &Snapshot) -> Result<(), AudioError> {
+        self.pcm
+            .set_volume(if state.muted { 0 } else { state.volume })
+    }
+
+    pub fn pause(&mut self) {
+        self.pcm.output = None;
+    }
+
+    pub fn seek(&mut self, position: Duration) -> Result<(), AudioError> {
+        self.pause();
+        self.source.seek(position)?;
+        HeapCons::new(self.pcm.sender.rb_ref().clone()).clear();
+        self.pcm.written = 0;
+        self.start = position;
+        Ok(())
+    }
+
+    fn fill(&mut self) -> Result<(), AudioError> {
+        let mut free = self.pcm.available();
+        while free > 0 {
+            let samples = self.source.read()?;
+            let count = self.pcm.write(&samples[..samples.len().min(free)]);
+            if count == 0 {
+                break;
+            }
+            self.source.consume(count);
+            free -= count;
+        }
+        Ok(())
+    }
+
+    pub fn pump(&mut self, state: &mut Snapshot) -> Result<bool, AudioError> {
+        self.fill()?;
+        let consumed = self.pcm.played()?;
+        let played = consumed / self.source.channels as u64;
         let position =
             self.start + Duration::from_secs_f64(played as f64 / f64::from(self.source.rate));
         if position != state.position {
@@ -196,15 +252,7 @@ impl Stream {
         } else if self.advanced.elapsed() > Duration::from_secs(2) {
             return Err(AudioError::DeviceLost);
         }
-        Ok(pending == 0 && self.source.read()?.is_empty())
-    }
-}
-
-fn gain(state: &Snapshot) -> f32 {
-    if state.muted {
-        0.0
-    } else {
-        f32::from(state.volume) / 100.0
+        Ok(consumed == self.pcm.written && self.source.read()?.is_empty())
     }
 }
 

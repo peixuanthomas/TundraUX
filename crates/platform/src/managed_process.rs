@@ -308,6 +308,59 @@ impl ManagedChild {
         Ok(())
     }
 
+    /// Reads one chunk from a piped stdout. A timeout returns None, EOF returns Some(0).
+    pub fn read_stdout_timeout(
+        &mut self,
+        buffer: &mut [u8],
+        timeout: Duration,
+    ) -> io::Result<Option<usize>> {
+        use std::io::Read;
+        let pipe = self.stdout.as_mut().ok_or(io::ErrorKind::InvalidInput)?;
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let mut fd = libc::pollfd {
+                fd: pipe.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+            // This call owns the only reader, so readiness remains valid until read.
+            let ready = unsafe { libc::poll(&mut fd, 1, ms) };
+            if ready == 0 {
+                return Ok(None);
+            }
+            if ready < 0 {
+                let error = io::Error::last_os_error();
+                return if error.kind() == io::ErrorKind::Interrupted {
+                    Ok(None)
+                } else {
+                    Err(error)
+                };
+            }
+        }
+        #[cfg(windows)]
+        {
+            let started = std::time::Instant::now();
+            while !pipe.readable()? {
+                if self
+                    .tree
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .try_wait()?
+                    .is_some()
+                {
+                    break;
+                }
+                if started.elapsed() >= timeout {
+                    return Ok(None);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        pipe.read(buffer).map(Some)
+    }
+
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
         self.stdin.take();
         loop {

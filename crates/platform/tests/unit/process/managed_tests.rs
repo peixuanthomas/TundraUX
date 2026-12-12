@@ -77,6 +77,39 @@ fn shutdown_stops_a_child_even_while_its_owner_is_alive() {
 }
 
 #[test]
+fn streaming_stdout_distinguishes_idle_data_and_end_of_file() {
+    let mut buffer = [0; 4096];
+    let mut idle = command("sleep")
+        .stdout(Stdio::piped())
+        .spawn_managed()
+        .unwrap();
+    let wait = Duration::from_millis(10);
+    let start = Instant::now();
+    while idle
+        .read_stdout_timeout(&mut buffer, wait)
+        .unwrap()
+        .is_some()
+    {
+        assert!(start.elapsed() < Duration::from_secs(3));
+    }
+    drop(idle);
+    let mut child = command("output")
+        .stdout(Stdio::piped())
+        .spawn_managed()
+        .unwrap();
+    let mut bytes = 0;
+    loop {
+        match child.read_stdout_timeout(&mut buffer, wait).unwrap() {
+            Some(0) => break,
+            Some(n) => bytes += buffer[..n].iter().filter(|b| **b == b'O').count(),
+            None => assert!(start.elapsed() < Duration::from_secs(5)),
+        }
+    }
+    assert!(bytes >= 64 * 8192);
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
 fn output_drains_both_pipes_beyond_one_read_batch() {
     let output = command("output").output_managed().unwrap();
     assert!(output.status.success());

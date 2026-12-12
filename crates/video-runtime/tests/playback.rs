@@ -1,0 +1,121 @@
+use platform::ManagedCommand;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::{Duration, Instant};
+use video_runtime::{Error, Request, Source};
+
+fn clip(extension: &str, audio: bool) -> (tempfile::TempDir, Source) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join(format!("短片 test.{extension}"));
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args([
+        "-v",
+        "error",
+        "-nostdin",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=s=160x90:r=24:d=2",
+    ]);
+    if audio {
+        cmd.args([
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=300:duration=2.015",
+            "-c:a",
+            "aac",
+        ]);
+    }
+    let codec = if extension == "webm" {
+        "libvpx-vp9"
+    } else {
+        "mpeg4"
+    };
+    let output = cmd
+        .args(["-threads", "1", "-c:v", codec])
+        .arg(&path)
+        .output_managed()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = Source::open(&path, || false).unwrap();
+    assert_eq!(source.audio, audio);
+    (root, source)
+}
+
+fn request() -> Request {
+    Request {
+        bounds: [96, 60],
+        speed_percent: 100,
+        playing: false,
+        position: Duration::ZERO,
+    }
+}
+
+#[test]
+#[ignore = "requires FFmpeg with VP9 and MPEG-4 encoders"]
+fn common_containers_seek_to_distinct_stills_and_release_the_input() {
+    for ext in ["mp4", "webm", "mkv", "avi", "mov"] {
+        // Matroska includes the AAC encoder delay in the container duration.
+        let (root, source) = clip(ext, ext == "mkv");
+        let mut frames = Vec::new();
+        let mut r = request();
+        for pos in [Duration::ZERO, Duration::from_secs(1), source.duration] {
+            r.position = pos;
+            source
+                .play(r, &AtomicU8::new(0), &AtomicBool::new(false), |frame| {
+                    frames.push(frame)
+                })
+                .unwrap();
+        }
+        assert_eq!(frames.len(), 3);
+        assert!(
+            frames
+                .iter()
+                .all(|f| f.size == [96, 54] && f.rgba.len() == 96 * 54 * 4)
+        );
+        assert_ne!(frames[0].rgba, frames[1].rgba);
+        assert_ne!(frames[1].rgba, frames[2].rgba);
+        assert_eq!(frames[2].position, source.duration);
+        root.close().unwrap();
+    }
+}
+
+#[test]
+#[ignore = "requires FFmpeg"]
+fn double_speed_uses_media_time_and_cancels_without_playing_to_the_end() {
+    let (_root, source) = clip("mp4", true);
+    let mut r = request();
+    r.playing = true;
+    r.speed_percent = 200;
+    let volume = AtomicU8::new(0);
+    let stop = AtomicBool::new(false);
+    let mut positions = Vec::new();
+    let start = Instant::now();
+    source
+        .play(r, &volume, &stop, |frame| positions.push(frame.position))
+        .unwrap();
+    assert!(start.elapsed() >= Duration::from_millis(900));
+    assert!(positions.len() > 4);
+    assert!(positions.windows(2).all(|pair| pair[1] > pair[0]));
+    assert!(positions.last().unwrap() > &Duration::from_millis(1700));
+    let result = source.play(r, &volume, &stop, |_| stop.store(true, Ordering::Release));
+    assert_eq!(result, Err(Error::Cancelled));
+}
+
+#[test]
+#[ignore = "requires FFprobe"]
+fn a_renamed_playlist_is_never_treated_as_a_local_movie() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap().join("playlist.mp4");
+    std::fs::write(&path, "ffconcat version 1.0\nfile 'track.mkv'\n").unwrap();
+    assert_eq!(Source::open(&path, || false), Err(Error::Unsupported));
+}

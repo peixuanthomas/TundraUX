@@ -1,6 +1,7 @@
 //! Local music queues and supervised playback.
 mod decode;
 mod output;
+pub use output::PcmOutput;
 mod player;
 #[cfg(test)]
 #[path = "../tests/unit/support.rs"]
