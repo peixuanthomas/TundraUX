@@ -15,9 +15,16 @@ impl Source {
         }
         let path = std::path::absolute(path).map_err(|_| Error::Read)?;
         check_file(&path)?;
-        let mut child = spawn(Command::new("ffprobe").args(INPUT_OPTIONS)
-            .args(["-show_entries", "stream=codec_type,width,height,display_aspect_ratio,avg_frame_rate,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration", "-of", "json", "-i"])
-            .arg(&path))?;
+        let entries = concat!(
+            "stream=codec_type,width,height,display_aspect_ratio,avg_frame_rate,r_frame_rate,duration:",
+            "stream_disposition=attached_pic:stream_side_data=rotation:format=duration,format_name"
+        );
+        let mut child = spawn(
+            Command::new("ffprobe")
+                .args(INPUT_OPTIONS)
+                .args(["-show_entries", entries, "-of", "json", "-i"])
+                .arg(&path),
+        )?;
         let mut bytes = Vec::new();
         let mut chunk = [0; 4096];
         let start = Instant::now();
@@ -79,7 +86,13 @@ impl Source {
             path,
             duration,
             size: [width, height],
-            frame_rate: ratio(&video["avg_frame_rate"], '/').unwrap_or([30, 1]),
+            frame_rate: ratio(&video["avg_frame_rate"], '/')
+                .or_else(|| ratio(&video["r_frame_rate"], '/'))
+                .unwrap_or([30, 1]),
+            mpeg_stream: matches!(
+                info["format"]["format_name"].as_str(),
+                Some("mpeg" | "mpegts")
+            ),
             audio: streams.iter().any(|s| s["codec_type"] == "audio"),
         })
     }
@@ -114,6 +127,17 @@ mod tests {
         assert!(source.audio);
         assert_eq!(source.size, [576, 1024]);
         assert_eq!(source.fitted_size([1200, 640]), [360, 640]);
+        assert_eq!(source.frame_rate, [25, 1]);
+    }
+
+    #[test]
+    fn ogg_uses_the_stream_rate_when_the_average_is_missing() {
+        let info = json!({
+            "format":{"duration":"3.52", "format_name":"ogg"},
+            "streams":[{"codec_type":"video","width":352,"height":288,
+                        "avg_frame_rate":"0/0","r_frame_rate":"25/1"}]
+        });
+        let source = Source::from_probe(PathBuf::new(), &info).unwrap();
         assert_eq!(source.frame_rate, [25, 1]);
     }
 

@@ -36,6 +36,7 @@ pub struct Source {
     pub size: [u32; 2],
     pub audio: bool,
     frame_rate: [u32; 2],
+    mpeg_stream: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -117,7 +118,14 @@ impl Source {
             self.duration
                 .saturating_sub(Duration::from_secs_f64(1. / fps)),
         );
-        let mut video = self.decoder(position);
+        // MPEG program and transport streams can seek past the last keyframe.
+        // Decode a bounded lead-in and let the fps filter discard it before scaling.
+        let lead = if self.mpeg_stream {
+            position.min(Duration::from_secs(10))
+        } else {
+            Duration::ZERO
+        };
+        let mut video = self.decoder(position - lead);
         // Let fps keep the frame covering the seek point, even when an audio
         // encoder delay puts the last video timestamp just before that point.
         video
@@ -125,7 +133,8 @@ impl Source {
             .arg(&self.path)
             .args(["-map", "0:V:0", "-an", "-sn", "-dn"]);
         let filter = format!(
-            "fps={fps:.6}:start_time=0:eof_action=pass,scale={width}:{height}:flags=bilinear,setsar=1"
+            "fps={fps:.6}:start_time={:.6}:eof_action=pass,scale={width}:{height}:flags=bilinear,setsar=1",
+            lead.as_secs_f64()
         );
         if !request.playing {
             video.args(["-frames:v", "1"]);

@@ -9,7 +9,9 @@ The editor runs `Source::open` in its file loader and `Source::play` on a
 cancellable worker. A seek, speed change or resize restarts decoding at the
 requested media time. Paused seeks request one frame. A running decoder
 samples up to 30 frames per second at the visible pixel size, respecting the
-source aspect ratio and rotation. Only complete frames reach the caller.
+source aspect ratio and rotation. When seeking through MPEG program or
+transport streams, the decoder can start up to ten seconds early to find a
+keyframe. Only frames at the requested position or later reach the caller.
 
 Audio goes to the default output through `audio_runtime::PcmOutput`. Playback
 uses the consumed sample count as its clock, with a monotonic clock for silent

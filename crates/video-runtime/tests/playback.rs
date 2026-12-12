@@ -31,10 +31,14 @@ fn clip(extension: &str, audio: bool) -> (tempfile::TempDir, Source) {
             "aac",
         ]);
     }
-    let codec = if extension == "webm" {
-        "libvpx-vp9"
-    } else {
-        "mpeg4"
+    let codec = match extension {
+        "webm" => "libvpx-vp9",
+        "m2ts" => {
+            // A transport stream can have no keyframe between the seek point and EOF.
+            cmd.args(["-f", "mpegts", "-g", "72"]);
+            "mpeg2video"
+        }
+        _ => "mpeg4",
     };
     let output = cmd
         .args(["-threads", "1", "-c:v", codec])
@@ -61,9 +65,9 @@ fn request() -> Request {
 }
 
 #[test]
-#[ignore = "requires FFmpeg with VP9 and MPEG-4 encoders"]
+#[ignore = "requires FFmpeg with VP9, MPEG-2 and MPEG-4 encoders"]
 fn common_containers_seek_to_distinct_stills_and_release_the_input() {
-    for ext in ["mp4", "webm", "mkv", "avi", "mov"] {
+    for ext in ["mp4", "webm", "mkv", "avi", "mov", "m2ts"] {
         // Matroska includes the AAC encoder delay in the container duration.
         let (root, source) = clip(ext, ext == "mkv");
         let mut frames = Vec::new();
@@ -74,7 +78,7 @@ fn common_containers_seek_to_distinct_stills_and_release_the_input() {
                 .play(r, &AtomicU8::new(0), &AtomicBool::new(false), |frame| {
                     frames.push(frame)
                 })
-                .unwrap();
+                .unwrap_or_else(|error| panic!("{ext} at {pos:?}: {error:?}"));
         }
         assert_eq!(frames.len(), 3);
         assert!(
