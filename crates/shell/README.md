@@ -173,7 +173,7 @@ The file reader checks size and reports byte progress from the same open operati
 
 In the source editor, Page Up and Page Down reuse the current window geometry for every cursor step in the page. Wrapped lines and keyboard selections follow the same path as the arrow keys.
 
-When a file fails to load, the editor shows the reason before the path so a long filename cannot hide the fix, such as installing FFmpeg.
+When opening or reloading a file fails, the editor shows the reason before the path so a long filename cannot hide the fix, such as installing FFmpeg.
 
 [Editor video playback](src/session/controller/editor/video.rs) streams a local file through [video-runtime](../video-runtime/README.md). The loader checks the file before opening a read-only document without allocating a text buffer for its contents. A worker publishes only the latest frame and wakes the AppHost. Seeking, speed changes and resizing discard any pending old frames. Seeking while paused retains the last known audio output status until playback resumes. Hiding the window suspends decoding and releases the audio output. Closing it stops both decoders. See [video controls](../../docs/source-editor.md#video-playback) for keys and FFmpeg requirements.
 

@@ -394,18 +394,19 @@ impl ShellSession {
                         if cancelled {
                             return;
                         }
-                        let action = if matches!(load.operation, EditorLoadOperation::Reload { .. })
-                        {
-                            i18n::LocalizedText::from(i18n::msg!("shell-reload"))
-                        } else {
-                            i18n::LocalizedText::from(i18n::msg!("shell-open"))
-                        };
-                        let message = i18n::LocalizedText::from(i18n::msg!(
-                            "shell-could-not-action-arg1-error",
-                            action = action,
-                            arg1 = load.path.display().to_string(),
-                            error = error.to_string()
-                        ));
+                        let path = load.path.display().to_string();
+                        let message = i18n::LocalizedText::from(match load.operation {
+                            EditorLoadOperation::Reload { .. } => i18n::msg!(
+                                "shell-could-not-reload-arg1-error",
+                                arg1 = path,
+                                error = error
+                            ),
+                            EditorLoadOperation::Open { .. } => i18n::msg!(
+                                "shell-could-not-open-arg1-error",
+                                arg1 = path,
+                                error = error
+                            ),
+                        });
                         // A picker replacement can leave the original Editor alive.
                         // End its loading message even while the picker owns the alert.
                         if let Some(editor) = owner.and_then(|id| self.pages.editor.get_mut(id)) {

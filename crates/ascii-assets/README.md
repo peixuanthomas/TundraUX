@@ -57,7 +57,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `app-explorer.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
 | `app-tasks.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
-| `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, preview errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
+| `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, video playback, FFmpeg requirements, progress, and errors |
 | `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, the terminal-size prompt, and the three-step setup wizard with time and appearance previews, terminal image messages, and the default-appearance shortcut |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |
