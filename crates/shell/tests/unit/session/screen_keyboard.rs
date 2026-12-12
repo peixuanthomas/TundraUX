@@ -293,7 +293,14 @@ fn route(state: &mut ShellSession, input: InputEvent) -> Option<InputEvent> {
 
 #[test]
 fn shared_keyboard_launcher_opens_and_closes_with_mouse_or_touch_in_each_input_context() {
-    for context in ["cli", "aa", "search", "management_form", "editor_form"] {
+    for context in [
+        "cli",
+        "aa",
+        "search",
+        "management_form",
+        "editor_form",
+        "browser",
+    ] {
         for hover in [false, true] {
             let mut state = session();
             let (tx, _rx) = std::sync::mpsc::channel();
@@ -305,6 +312,14 @@ fn shared_keyboard_launcher_opens_and_closes_with_mouse_or_touch_in_each_input_c
                 }
                 "search" | "management_form" => state.enter_screen(ShellScreen::Management),
                 "editor_form" => state.enter_screen(ShellScreen::Editor),
+                "browser" => {
+                    state.enter_screen(ShellScreen::Browser);
+                    state
+                        .pages
+                        .browser
+                        .view
+                        .panel_to(ui::browser::Panel::Web, ui::browser::Control::Address);
+                }
                 _ => {}
             }
             if context.ends_with("form") {
@@ -442,6 +457,64 @@ fn click(state: &mut ShellSession, action: Action) -> Option<InputEvent> {
     let point = (area.x, area.y);
     assert!(route(state, InputEvent::mouse_down(PointerButton::Left, point)).is_none());
     route(state, InputEvent::mouse_up(PointerButton::Left, point))
+}
+
+#[test]
+fn browser_keyboard_types_into_the_address_and_releases_no_key_into_a_new_page() {
+    use std::sync::Arc;
+    use ui::browser::{Control, Panel};
+
+    for size in [(108, 20), (120, 36), (180, 50)] {
+        let mut state = session();
+        state.terminal_size = size;
+        state.enter_screen(ShellScreen::Browser);
+        let view = &mut state.pages.browser.view;
+        view.panel_to(Panel::Web, Control::Address);
+        view.engine.running = true;
+        state.toggle_input_keyboard();
+        state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+        let event = click(&mut state, Action::Letter('q')).unwrap();
+        state.apply_input(event);
+        assert_eq!(state.pages.browser.view.address.value(), "q");
+
+        for graphics in [false, true] {
+            let view = &mut state.pages.browser.view;
+            view.image_support = true;
+            Arc::make_mut(&mut view.data).graphics = graphics;
+            view.focus = if graphics {
+                Control::Canvas
+            } else {
+                Control::Row(0)
+            };
+            view.editing = (!graphics).then_some(1);
+            state.sync_input_keyboard();
+            assert!(!state.input_keyboard_open());
+            state.toggle_input_keyboard();
+            state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+            let button = state
+                .input_keyboard_layout()
+                .buttons
+                .into_iter()
+                .find(|b| b.action == Action::Letter('q'))
+                .unwrap()
+                .area;
+            let point = (button.x, button.y);
+            assert!(
+                route(
+                    &mut state,
+                    InputEvent::mouse_down(PointerButton::Left, point)
+                )
+                .is_none()
+            );
+            assert!(state.input_keyboard_open());
+            Arc::make_mut(&mut state.pages.browser.view.page).document += 1;
+            state.sync_input_keyboard();
+            assert!(!state.input_keyboard_open());
+            assert!(state.screen_keyboard.pressed.is_none());
+            let release = InputEvent::mouse_up(PointerButton::Left, point);
+            assert_eq!(route(&mut state, release.clone()), Some(release));
+        }
+    }
 }
 
 #[test]

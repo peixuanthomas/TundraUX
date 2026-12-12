@@ -64,16 +64,28 @@ impl ShellSession {
         }
         match self.active_screen() {
             ShellScreen::Browser => {
+                use ui::browser::Control;
                 let v = &self.pages.browser.view;
-                (matches!(
-                    v.focus,
-                    ui::browser::Control::Address
-                        | ui::browser::Control::Field
-                        | ui::browser::Control::Url
-                ) || v.web()
-                    && (v.editing.is_some()
-                        || v.graphics() && v.focus == ui::browser::Control::Canvas))
-                    .then(|| format!("web:{:?}:{:?}", v.focus, v.editing))
+                match v.focus {
+                    Control::Address if v.web() => Some(format!("web-address:{}", v.page.tab)),
+                    Control::Field | Control::Url => Some(format!(
+                        "web-panel:{:?}:{:?}:{:?}",
+                        v.panel,
+                        v.focus,
+                        v.dialog.as_ref().map(|d| d.id)
+                    )),
+                    Control::Canvas if v.web() && v.graphics() => Some(format!(
+                        "web-image:{}:{}:{:?}",
+                        v.page.tab, v.page.document, v.page.focused
+                    )),
+                    Control::Row(_) | Control::Canvas if v.web() && v.editing.is_some() => {
+                        Some(format!(
+                            "web-text:{}:{}:{:?}",
+                            v.page.tab, v.page.document, v.editing
+                        ))
+                    }
+                    _ => None,
+                }
             }
             ShellScreen::Editor => Some(format!("{:?}", self.active_screen())),
             ShellScreen::Launcher if self.pages.launcher.search.state.focused => {
