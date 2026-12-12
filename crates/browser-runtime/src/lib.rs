@@ -137,12 +137,24 @@ fn run(
             return Ok(());
         }
         drop(session);
-        // Rotate only our browser-owned data, leaving user bookmarks and the engine untouched.
-        let old = private_dir(profile)?;
-        fs::rename(&user_data, old.path().join("old"))?;
-        old.close()?;
+        clear_site_data(profile)?;
         events.push(Event::SiteDataCleared);
     }
+}
+
+/// Clear the private site directory only after Chromium has stopped using the profile.
+pub fn clear_site_data(profile: &Path) -> io::Result<()> {
+    let user_data = profile.join("chromium");
+    platform::validate_no_follow_path(&user_data, false).map_err(io::Error::other)?;
+    if !user_data.try_exists()? {
+        return Ok(());
+    }
+    if !user_data.is_dir() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let old = private_dir(profile)?;
+    fs::rename(&user_data, old.path().join("old"))?;
+    old.close()
 }
 
 fn private_dir(parent: &Path) -> io::Result<tempfile::TempDir> {
@@ -195,6 +207,24 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_sites_preserves_downloads_and_refuses_unexpected_files() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().canonicalize().unwrap();
+        let data = profile.join("chromium");
+        let downloads = profile.join("downloads");
+        fs::create_dir(&downloads).unwrap();
+        fs::create_dir(&data).unwrap();
+        fs::write(data.join("cookies"), b"private").unwrap();
+        clear_site_data(&profile).unwrap();
+        assert!(!data.exists());
+        assert!(downloads.exists());
+        clear_site_data(&profile).unwrap();
+        fs::write(&data, b"unexpected").unwrap();
+        assert!(clear_site_data(&profile).is_err());
+        assert_eq!(fs::read(data).unwrap(), b"unexpected");
+    }
 
     #[test]
     fn proportionally_larger_terminals_share_a_capped_viewport() {

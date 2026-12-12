@@ -2,6 +2,8 @@
 
 `Browser::start` launches one managed, sandboxed headless Chromium process for a
 Browser window. All its tabs share a UX-owned profile in `<profile>/chromium`.
+Settings and the running browser both use `clear_site_data` after Chromium stops.
+It removes only the private Chromium directory, preserving downloads and bookmarks.
 The executable comes from the engine installer. The startup probe uses a fresh
 temporary profile, checks the protocol version and runs a script on a blank
 page to verify that the sandboxed renderer also starts.
