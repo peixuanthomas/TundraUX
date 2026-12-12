@@ -292,9 +292,11 @@ fn password_retry_clears_input_and_ignores_stale_clicks_and_typing_during_verifi
     assert_eq!(retry.body, AutoAdminBody::PasswordRetry);
     assert_eq!(retry.status, i18n::tr!("aa-password-retry"));
     assert_eq!(retry.input.as_deref(), Some("> "));
+    assert!(!job.password_cancelled());
     job.answer_choice(revision, 1);
     assert!(responses.try_recv().is_err());
     assert!(job.key(&KeyInput::new(InputKey::Escape)));
+    assert!(job.password_cancelled());
     assert!(matches!(
         responses.try_recv().unwrap(),
         OperationInput::Cancel

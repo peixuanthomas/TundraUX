@@ -152,6 +152,43 @@ fn choice_click_must_release_on_the_same_button_and_question() {
 }
 
 #[test]
+fn cancelling_the_linux_password_returns_to_the_page_after_the_worker_stops() {
+    for cancel in [InputKey::Escape, InputKey::Enter] {
+        let mut state = ShellSession::new_for_home_mode(
+            ShellLaunchConfig::default(),
+            (128, 42),
+            ShellHomeMode::User,
+        );
+        let (tx, rx) = mpsc::channel();
+        let job = state
+            .begin_auto_admin("Change time zone".into(), false, tx)
+            .unwrap();
+        job.emit(&OperationEvent::Question {
+            id: "sudo-password".into(),
+            prompt: String::new(),
+            choices: vec![],
+            secret: true,
+        });
+        if cancel == InputKey::Enter {
+            state.handle_auto_admin_input(&InputEvent::key(InputKey::BackTab));
+        }
+        state.handle_auto_admin_input(&InputEvent::key(cancel));
+        assert!(
+            rx.try_iter()
+                .any(|message| matches!(message, OperationInput::Cancel))
+        );
+        assert!(!job.accepts_input());
+        job.finish(Err(i18n::tr!("platform-management-cancelled")));
+        state.poll_auto_admin();
+        assert!(state.auto_admin_view().is_none());
+        assert_eq!(
+            job.view_model(false, None, 0).status,
+            i18n::tr!("platform-management-cancelled")
+        );
+    }
+}
+
+#[test]
 fn password_buttons_submit_or_cancel_without_shrinking_the_backing_terminal() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

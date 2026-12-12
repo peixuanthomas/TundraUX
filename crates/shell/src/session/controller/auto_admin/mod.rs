@@ -496,6 +496,9 @@ impl ShellSession {
         if finished && let Some(request) = self.auto_admin.task_request.take() {
             self.tasks.complete(TaskDomain::AutoAdmin, request);
             self.auto_admin.button_focus = None;
+            if job.password_cancelled() {
+                self.close_auto_admin();
+            }
         }
         stopped || changed || show || completed
     }

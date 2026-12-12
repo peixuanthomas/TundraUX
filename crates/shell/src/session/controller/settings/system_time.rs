@@ -327,11 +327,15 @@ impl ShellSession {
                         &emit,
                     )
                 });
-                if let Err(error) = result
-                    && let Some(output) = output.upgrade()
-                {
-                    *output.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(error));
-                    platform::task_events::notify();
+                if let Err(error) = result {
+                    // Authorization can end before a helper exists to send the final event.
+                    if worker_aa.running() {
+                        worker_aa.finish(Err(error.to_string()));
+                    }
+                    if let Some(output) = output.upgrade() {
+                        *output.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(Err(error));
+                        platform::task_events::notify();
+                    }
                 }
             },
         );
@@ -409,6 +413,14 @@ impl ShellSession {
                     state.time_sync_server_editor = None;
                     state.system_time.server_field = None;
                     state.status = i18n::msg!("system-settings-completed").into();
+                }
+            }
+            Err(ManagementError::Cancelled) => {
+                state.system_time.error = None;
+                state.status = i18n::msg!("platform-management-cancelled").into();
+                if let Some(editor) = state.time_sync_server_editor.as_mut() {
+                    editor.validating = false;
+                    editor.error = None;
                 }
             }
             Err(error) => {

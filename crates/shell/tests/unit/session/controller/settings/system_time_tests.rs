@@ -144,6 +144,38 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
 }
 
 #[test]
+fn cancelled_time_authorization_keeps_the_snapshot_without_a_service_error() {
+    let mut session = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    session.set_navigation_path(vec![ShellScreen::Settings]);
+    let mut time = settings();
+    let original = time.snapshot.clone();
+    let (tx, _rx) = mpsc::channel();
+    let job = TimeJob::new(session.begin_auto_admin("Change time zone".into(), false, tx));
+    *job.0.result.lock().unwrap() = Some(Err(ManagementError::Cancelled));
+    session.register_page_task(
+        TaskDomain::SettingsSystemTime,
+        job.0.id,
+        TaskClass::Operation,
+        job.control(),
+    );
+    time.job = Some(job);
+    session.pages.settings.settings_state = Some(settings_state(time));
+    assert!(session.poll_system_time_page());
+    let state = session.pages.settings.settings_state.as_ref().unwrap();
+    assert!(!state.system_time.busy());
+    assert_eq!(state.system_time.snapshot, original);
+    assert!(state.system_time.error.is_none());
+    assert_eq!(
+        state.status.render_current(),
+        i18n::tr!("platform-management-cancelled")
+    );
+}
+
+#[test]
 fn failed_system_time_worker_start_preserves_its_error_in_the_settings_state() {
     let mut session = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

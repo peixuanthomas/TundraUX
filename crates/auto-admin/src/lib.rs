@@ -72,6 +72,7 @@ struct Display {
     parser: vt100::Parser,
     status: String,
     question: Option<Question>,
+    password_cancelled: bool,
     revision: u64,
     body: AutoAdminBody,
     stop: Option<stop::StopRequest>,
@@ -135,6 +136,7 @@ impl AutoAdminJob {
                     "aa-running"
                 }),
                 question: None,
+                password_cancelled: false,
                 revision: 0,
                 body: AutoAdminBody::Terminal,
                 stop: None,
@@ -217,6 +219,13 @@ impl AutoAdminJob {
             .unwrap_or_else(|e| e.into_inner())
             .body
             .asks_password()
+    }
+    pub fn password_cancelled(&self) -> bool {
+        self.0
+            .display
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .password_cancelled
     }
     pub fn task_finished(&self) -> bool {
         !self.running()
@@ -539,6 +548,7 @@ impl AutoAdminJob {
         };
         if cancel {
             self.0.stop_requested.store(true, Ordering::Release);
+            display.password_cancelled = true;
             display.question = None;
             display.body = AutoAdminBody::Status;
             display.status = i18n::tr!("aa-password-cancelled");
