@@ -13,10 +13,14 @@ playback controls stay responsive. File and folder additions enter the queue in
 request order. A later pause or stop prevents delayed additions from restarting
 playback. Clearing the queue or closing Music cancels pending additions.
 
-The `maudio` bindings use miniaudio's native backends, loading Linux audio
-libraries at runtime. Only playback opens a device. Pausing or stopping releases
-it. The device callback reads a bounded, lock-free PCM queue from `ringbuf`.
-Volume and mute apply only to this stream.
+Music uses the device API in `maudio` 0.1.13. Later versions through 0.1.16
+require the optional engine, whose sound flags fail to compile on Windows GNU.
+Device discovery and playback use the same native backend so the selected
+device ID stays valid. Miniaudio loads Linux audio libraries at runtime.
+
+Only playback opens a device. Pausing or stopping releases it. The device
+callback reads a bounded, lock-free PCM queue from `ringbuf`. Volume and mute
+apply only to this stream.
 
 Refreshing the output list follows the selected device by ID even if its name
 changes. If the output disappears or fails to start, playback pauses with the

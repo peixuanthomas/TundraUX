@@ -40,12 +40,13 @@ fn wav_duration_seek_and_probe_use_content_not_filename() {
 impl Outputs {
     pub(crate) fn virtual_device() -> Outputs {
         Outputs {
-            context: Some(
+            context: Some((
+                Backend::Null,
                 ContextBuilder::new()
-                    .preferred_backends([Backend::Null])
+                    .preferred_backends(&[Backend::Null])
                     .build()
                     .unwrap(),
-            ),
+            )),
             ..Default::default()
         }
     }

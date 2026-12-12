@@ -3766,9 +3766,9 @@ dependencies = [
 
 [[package]]
 name = "maudio"
-version = "0.1.16"
+version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4891623bbd5f2eb701961d6760b7abd634b5d68e5dbb2cda44df679872341428"
+checksum = "5f880ed6b7a1dc00e52537ca86cd88238beed3ff9e8471f21d9d88ab55ccb88d"
 dependencies = [
  "maudio-sys",
 ]

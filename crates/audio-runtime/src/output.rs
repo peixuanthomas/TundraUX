@@ -19,28 +19,30 @@ use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct Outputs {
-    context: Option<Context>,
+    context: Option<(Backend, Context)>,
     ids: Vec<DeviceId>,
 }
 
 impl Outputs {
-    fn context(&mut self) -> Result<&Context, AudioError> {
+    fn context(&mut self) -> Result<&(Backend, Context), AudioError> {
         if self.context.is_none() {
             // The Null backend would make playback appear successful on a silent machine.
-            let backends = Backend::all_supported_on_this_platform()
-                .filter(|backend| !matches!(backend, Backend::Null | Backend::Custom));
-            let context = ContextBuilder::new()
-                .preferred_backends(backends)
-                .build()
-                .map_err(|_| AudioError::NoDevice)?;
-            self.context = Some(context);
+            self.context = Backend::all_supported_on_this_platform()
+                .filter(|backend| !matches!(backend, Backend::Null | Backend::Custom))
+                .find_map(|backend| {
+                    let context = ContextBuilder::new()
+                        .preferred_backends(&[backend])
+                        .build()
+                        .ok()?;
+                    Some((backend, context))
+                });
         }
         self.context.as_ref().ok_or(AudioError::NoDevice)
     }
 
     pub fn refresh(&mut self, state: &mut Snapshot) -> Result<(), AudioError> {
-        let Some(outputs) = self
-            .context()?
+        let (_, context) = self.context()?;
+        let Some(outputs) = context
             .get_devices()
             .ok()
             .filter(|outputs| !outputs.playback.is_empty())
@@ -104,9 +106,11 @@ impl Stream {
         self.pause();
         self.fill()?;
         let channels = self.source.channels;
+        // Device IDs are valid only for the backend that enumerated them.
+        let backends = [outputs.context()?.0];
         let mut builder = DeviceBuilder::playback().f32();
         builder
-            .context(outputs.context()?)
+            .backends(&backends)
             .sample_rate(SampleRate::try_from(self.source.rate).map_err(|_| AudioError::Decode)?)
             .playback_channels(channels as u32);
         if let Some(index) = state.device {
