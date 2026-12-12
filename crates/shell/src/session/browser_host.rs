@@ -93,6 +93,8 @@ fn browser_error(error: String) -> String {
         i18n::tr!("web-dns-error", error = error)
     } else if error == "net::ERR_HTTP_RESPONSE_CODE_FAILURE" {
         i18n::tr!("web-http-error", error = error)
+    } else if error == "HTTP_403" {
+        i18n::tr!("web-forbidden")
     } else if error == "HTTP_429" {
         i18n::tr!("web-rate-limited")
     } else if error.starts_with("net::") {

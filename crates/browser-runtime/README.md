@@ -34,7 +34,8 @@ dialog waits until that tab becomes active.
 On Linux the engine inherits upper-case proxy settings if the lower-case equivalents are absent.
 Graphics input delivers physical key codes for space, letters and digits, and sends
 composed text separately. Pointer sequences are processed in order between
-frame decodes. A top-level HTTP 429 reports the limit and keeps the response visible.
+frame decodes. Top-level HTTP 403 and 429 responses keep their status and any
+page the site supplied, including manual verification controls.
 
 Text mode reads Chromium's accessibility tree without a depth cutoff and requests DOM details for
 controls. Static text keeps line breaks, expands tabs and filters terminal control characters. An isolated script observes mutations, focus, selection and title.

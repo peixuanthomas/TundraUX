@@ -22,6 +22,7 @@ struct TabState {
     world: Option<u64>,
     generation: u64,
     loading: Option<Instant>,
+    reported_http_error: bool,
     dialog: Option<PendingDialog>,
     picker: Option<upload::Chooser>,
 }
@@ -357,6 +358,7 @@ impl<'a> Session<'a> {
             frame: String::new(),
             world: None,
             loading: None,
+            reported_http_error: false,
             dialog: None,
             picker: None,
         });
@@ -488,13 +490,14 @@ impl<'a> Session<'a> {
             }
             v if v.starts_with("Target.") => return self.target(v, data),
             "Fetch.requestPaused" => {
-                if data["responseStatusCode"] == 429
+                if let Some(code @ (403 | 429)) = data["responseStatusCode"].as_u64()
                     && data["resourceType"] == "Document"
-                    && self
-                        .tab(self.active)
-                        .is_some_and(|tab| tab.session == session && tab.frame == data["frameId"])
+                    && let Some(tab) = self.tab_mut(self.active)
+                    && tab.session == session
+                    && tab.frame == data["frameId"]
                 {
-                    self.events.push(Event::Error("HTTP_429".into()));
+                    tab.reported_http_error = true;
+                    self.events.push(Event::Error(format!("HTTP_{code}")));
                 }
                 return self.downloads.intercept(&mut self.pipe, session, data);
             }
@@ -514,6 +517,9 @@ impl<'a> Session<'a> {
                 if tab.frame == data["frameId"] =>
             {
                 tab.loading = (method == "Page.frameStartedLoading").then(Instant::now);
+                if tab.loading.is_some() {
+                    tab.reported_http_error = false;
+                }
                 if id == self.active {
                     if tab.loading.is_none() {
                         self.view.await_paint();
@@ -570,7 +576,10 @@ impl<'a> Session<'a> {
             }
             Reply::Navigate => {
                 let error = text(&data["errorText"]);
-                if !error.is_empty() && error != "net::ERR_ABORTED" {
+                // Chromium follows an empty HTTP refusal with a less specific navigation error.
+                let duplicate = error == "net::ERR_HTTP_RESPONSE_CODE_FAILURE"
+                    && self.tab(tab).is_some_and(|t| t.reported_http_error);
+                if !error.is_empty() && error != "net::ERR_ABORTED" && !duplicate {
                     self.events.push(Event::Error(clean(error, 128)));
                 }
             }

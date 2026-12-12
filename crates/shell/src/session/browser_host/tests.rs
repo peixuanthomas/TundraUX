@@ -305,6 +305,7 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     ] {
         assert!(browser_error(code.into()).contains(code));
     }
+    assert!(browser_error("HTTP_403".into()).contains("403"));
     assert!(browser_error("HTTP_429".into()).contains("429"));
     let mut host = BrowserHost::default();
     let mut page = BrowserPageState::default();

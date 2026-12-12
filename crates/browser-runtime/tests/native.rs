@@ -110,13 +110,14 @@ fn respond(mut stream: TcpStream) {
         return;
     }
     let path = request.split_ascii_whitespace().nth(1);
-    let status = if path == Some("/limit") {
-        "429 Too Many Requests"
-    } else {
-        "200 OK"
+    let status = match path {
+        Some("/limit") => "429 Too Many Requests",
+        Some("/denied" | "/empty-denied") => "403 Forbidden",
+        _ => "200 OK",
     };
     let (headers, body) = match path {
         Some("/limit") => ("Content-Type: text/html", "<h1>Check the request</h1>"),
+        Some("/denied") => ("Content-Type: text/html", "<h1>Access denied</h1>"),
         Some("/") => ("Content-Type: text/html", MAIN),
         Some("/next") => ("Content-Type: text/html", NEXT),
         Some("/animated") => ("Content-Type: text/html", ANIMATED),
@@ -759,16 +760,28 @@ fn text_view_follows_deep_client_rendered_content() {
 
 #[test]
 #[ignore = "requires a real Chromium executable and local loopback"]
-fn a_rate_limit_keeps_the_site_response_available_for_manual_verification() {
+fn access_errors_keep_the_status_and_any_page_for_manual_verification() {
     with_browser(|browser, url, _| {
+        for (path, expected, heading) in [
+            ("limit", "HTTP_429", "Check the request"),
+            ("denied", "HTTP_403", "Access denied"),
+            ("empty-denied", "HTTP_403", ""),
+        ] {
+            browser
+                .send(Command::Navigate(format!("{url}{path}")))
+                .unwrap();
+            wait(
+                browser,
+                |event| matches!(event, Event::Error(code) if code == expected),
+            );
+            page(browser, |p| {
+                p.url.ends_with(path) && (heading.is_empty() || has(p, heading))
+            });
+        }
         browser
-            .send(Command::Navigate(format!("{url}limit")))
+            .send(Command::Navigate(format!("{url}static")))
             .unwrap();
-        wait(
-            browser,
-            |e| matches!(e, Event::Error(code) if code == "HTTP_429"),
-        );
-        page(browser, |p| has(p, "Check the request"));
+        page(browser, |p| has(p, "Hello"));
     });
 }
 
