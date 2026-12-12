@@ -561,6 +561,32 @@ fn workspace_iterm2_keeps_a_retina_preview_when_the_pane_expands_or_is_clipped()
 }
 
 #[test]
+fn opaque_viewports_build_the_cell_fallback_without_a_full_size_canvas() {
+    let mut screen = Terminal::new(TestBackend::new(6, 4)).unwrap();
+    let image = TerminalImageFragment {
+        width: 16,
+        height: 16,
+        cell_size: [8, 16],
+        source: [0, 0, 16, 16],
+        rgba: [20, 80, 130, 255].repeat(16 * 16).into(),
+        ..fragment()
+    };
+    screen
+        .draw(|frame| {
+            let mut canvas = None;
+            let key = ImageKey::new(&image, image.source, image.area, frame, None);
+            let prepared = prepare_image(&image, &key, &mut canvas, 0).unwrap();
+            assert!(canvas.is_none());
+            prepared.protocol.render(frame, image.area, 0);
+        })
+        .unwrap();
+    let cells = screen.backend().buffer();
+    assert_eq!(cells[(1, 1)].bg, Color::Rgb(20, 80, 130));
+    assert_eq!(cells[(2, 1)].fg, Color::Rgb(20, 80, 130));
+    assert_eq!(cells[(3, 1)].bg, Color::Reset);
+}
+
+#[test]
 fn fallback_crops_pixels_to_the_visible_terminal_and_applies_the_host_offset() {
     let mut snapshot = CommandLineTerminalSnapshot::blank(4, 2);
     snapshot.images.push(fragment());

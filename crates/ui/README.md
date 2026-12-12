@@ -184,6 +184,8 @@ Default acceleration/constant-speed/deceleration phases are page `[40, 80, 40]`,
 
 `TerminalImageFragment` describes RGBA data, source cropping, content-area coordinates, pixel margins, and layers. An app host captures visible placements alongside its rasterized cells. In each pane, placements of the same asset with compatible crops, sizes and backend settings share an encoding. For icons, Kitty can display multiple placements from one upload, while Sixel and iTerm2 reuse the encoded bytes at each new location.
 
+Whole opaque frames, including Browser viewports, use the existing preview scaler to sample the original pixels directly for the cell fallback. This avoids a full-size intermediate canvas while keeping the original resolution for the terminal protocol. Cropped, padded and translucent images still use the compositing path.
+
 See the [multi-image measurements](../../docs/performance-terminal-images.md) for reproducible cold, scroll, and adjacent-text workloads.
 
 The editor fits each rich-text graphic to the terminal once for its display size. Office pictures, Markdown images, formulas, diagrams and rasterized headings share this path. Scrolling and selection change which rows are visible. Kitty reuses the uploaded image, while iTerm2 and Sixel reuse encoded rows. Recently used graphics stay in a bounded cache for scrolling back. Zoom and larger windows can use the original pixels.

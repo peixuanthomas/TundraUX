@@ -1177,12 +1177,27 @@ fn prepare_image(
     } else {
         let target_width = u32::from(key.size.width).checked_mul(u32::from(key.cell_size.0))?;
         let target_height = u32::from(key.size.height).checked_mul(u32::from(key.cell_size.1))?;
-        let canvas = canvas.get_or_insert_with(|| image_canvas(image)).as_ref()?;
-        let [x, y, width, height] = key.crop;
-        let cropped = DynamicImage::ImageRgba8(
-            image::imageops::crop_imm(canvas, x, y, width, height).to_image(),
-        );
-        resize_rgba(cropped, target_width, target_height)
+        if key.backend.is_none()
+            && image.padding == [0; 4]
+            && key.size == image.area.as_size()
+            && image.source == [0, 0, image.width, image.height]
+            && image.rgba.len() as u64 == u64::from(image.width) * u64::from(image.height) * 4
+            && image.rgba.chunks_exact(4).all(|pixel| pixel[3] == 255)
+        {
+            // A complete opaque viewport can be sampled directly for the cell fallback.
+            crate::editor_media::resize_preview_pixels(
+                &image.rgba,
+                (image.width, image.height),
+                [target_width, target_height],
+            )?
+        } else {
+            let canvas = canvas.get_or_insert_with(|| image_canvas(image)).as_ref()?;
+            let [x, y, width, height] = key.crop;
+            let cropped = DynamicImage::ImageRgba8(
+                image::imageops::crop_imm(canvas, x, y, width, height).to_image(),
+            );
+            resize_rgba(cropped, target_width, target_height)
+        }
     };
     let mut transparent_cells = Vec::new();
     if key.backend.is_none() {
