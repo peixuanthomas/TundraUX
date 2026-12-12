@@ -279,12 +279,16 @@ fn viewport_and_drag_state_survive_rebuilding_the_dialog() {
         .map(|index| FormField::text(index.to_string(), "Field", "value"))
         .collect::<Vec<_>>();
     let mut form = FormDialog::new("long", "Long", fields.clone());
-    let bar = form
-        .layout(area)
+    let layout = form.layout(area);
+    let bar = layout
         .scrollbars
-        .into_iter()
+        .iter()
         .find(|bar| bar.target == ui::ManagementScrollTarget::FormFields)
         .unwrap();
+    let input = ui::management_field_input_area(&layout, 0, &form.fields[0]);
+    assert_eq!(input.right(), bar.track.x);
+    assert!(!layout.scrollbar_hit_test(bar, (input.right() - 1, input.y)));
+    assert!(layout.scrollbar_hit_test(bar, (bar.track.x, input.y)));
     form.handle_event(
         InputEvent::mouse_down(MouseButton::Left, (bar.track.x - 1, bar.track.y)),
         area,

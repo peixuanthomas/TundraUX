@@ -639,6 +639,7 @@ pub struct UiSessionState {
     pub(super) platform_kind: PlatformKind,
 
     pub(super) pending_personalization_session: Option<AuthSession>,
+    pub(super) system_setup: Option<SystemSetup>,
 
     pub(super) system_settings_backend: app::system_settings::UnavailableSystemSettingsBackend,
     pub(super) tasks: ShellTasks,

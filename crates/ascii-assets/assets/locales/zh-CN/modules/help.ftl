@@ -209,10 +209,10 @@ ui-help-clock-cancel = 取消新建
 ui-help-setup-title = 首次设置
 
 ui-help-setup-steps = 设置步骤
-ui-help-auth-submit = 进入下一步。最后一步会保存设置并打开主页
+ui-help-auth-submit = 进入下一步或完成设置
 ui-help-setup-enter = 从设置项进入下一步，或按下选中的按钮
 ui-help-auth-back = 返回上一步
-ui-help-auth-defaults = 使用默认外观并进入主页
+ui-help-auth-defaults = 使用默认外观继续
 
 ui-help-setup-options = 选择设置
 ui-help-auth-focus = 移到下一个或上一个设置项

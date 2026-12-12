@@ -1470,8 +1470,9 @@ impl ShellSession {
             .filter(|(key, _)| storage::fields::locked(key))
             .collect();
         let locked_fields: Vec<_> = locked.iter().filter_map(|(_, field)| *field).collect();
-        let system_timezone =
-            self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone");
+        let system_timezone = self.platform_kind == PlatformKind::Linux
+            && self.system_setup.is_none()
+            && !storage::selected_at_launch("timezone");
         let full_color_available = self.setup_full_color_available();
         let timezones = self.setup_timezone_options();
         let selected_timezone_index =
@@ -1550,6 +1551,8 @@ impl ShellSession {
                 && setup.setup_icon_display_mode == storage::IconDisplayMode::Image,
             icon_assets: Some(self.ascii_assets.clone()),
             reduced_motion: setup.setup_motion_preference.reduced(),
+            create_account: self.system_setup.is_some(),
+            account_open: self.account_form().is_some(),
             system_timezone,
             local_time,
             saving: setup.setup_saving,

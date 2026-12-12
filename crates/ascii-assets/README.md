@@ -48,6 +48,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-launcher.ftl` | Launcher search hints, empty results, and instructions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | CLI command list, data reset help and confirmation |
 | `ui-home.ftl` | Home shortcut actions and icon editing |
+| `ui-auth.ftl` | Ubuntu sign-in, retry messages and power controls |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
 | `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF and image previews |
 | `management-common.ftl` | Persistent expert areas on management pages |
@@ -57,7 +58,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents and images, preview errors, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, progress, and errors |
-| `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, the terminal-size prompt, and the three-step setup wizard with time and appearance previews, terminal image messages, and the default-appearance shortcut |
+| `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, terminal-size prompt, first-run time and appearance previews, Ubuntu account creation, password validation and AutoAdmin choices |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |

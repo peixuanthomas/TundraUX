@@ -1,23 +1,17 @@
 [Unit]
-Description=TundraUX fullscreen session
+Description=TundraUX setup and sign-in
 ConditionVirtualization=vm
-After=systemd-user-sessions.service systemd-logind.service
-SuccessAction=poweroff
-FailureAction=poweroff
+After=systemd-user-sessions.service systemd-logind.service getty@tty1.service
+Conflicts=getty@tty1.service
 
 [Service]
-User=tundra
-WorkingDirectory=~
-PAMName=login
-TTYPath=/dev/tty1
-StandardInput=tty
-StandardOutput=journal
-StandardError=journal+console
-TTYReset=yes
-TTYVTDisallocate=yes
-Environment=XDG_SESSION_TYPE=wayland LIBSEAT_BACKEND=logind
-Environment=WLR_RENDERER=pixman XCURSOR_THEME=DMZ-White
-ExecStart=/usr/bin/cage -d -- /usr/local/bin/tundraux-session
+ExecStartPre=/opt/tundraux/tundra-shell __ubuntu-activate
+ExecStart=/usr/sbin/greetd --config /etc/tundraux/greetd.toml
+Restart=always
+RestartSec=2
+KeyringMode=shared
+SendSIGHUP=yes
+IgnoreSIGPIPE=no
 
 [Install]
 WantedBy=multi-user.target

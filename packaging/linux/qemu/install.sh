@@ -7,15 +7,29 @@ mountpoint -q /mnt
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Languages=none -o APT::Update::Error-Mode=any update
+# AccountsService starts during package configuration and needs polkit ready.
+apt-get -y --no-install-recommends install polkitd
 apt-get -y --no-install-recommends install \
-  cage foot wlr-randr polkitd dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
+  greetd sudo accountsservice python3 tzdata ca-certificates util-linux coreutils xdg-user-dirs \
+  cage foot wlr-randr dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
   xdg-utils libglib2.0-bin libtinfo6 initramfs-tools busybox-initramfs
 apt-get clean
+systemctl disable --now greetd.service
 
-install -d /opt/tundraux
+useradd --system --create-home --user-group --shell /bin/bash tundra
+install -d /opt/tundraux /etc/tundraux /usr/local/libexec
 tar -xzf /mnt/tundraux.tar.gz -C /opt/tundraux --strip-components=1 --no-same-owner
 ln -s /opt/tundraux/tundra-shell /usr/local/bin/tundra-shell
-runuser -u tundra -- /opt/tundraux/tundra-shell --version
+runuser -u tundra -- /opt/tundraux/tundra-shell __update-probe | grep -Fx 'ubuntu-system=1'
+install -m 755 /mnt/account.py /usr/local/libexec/tundraux-provision
+ln -s tundraux-provision /usr/local/libexec/tundraux-aa
+install -m 644 /mnt/greetd.toml /etc/tundraux/greetd.toml
+install -m 755 /mnt/greeter.sh /usr/local/libexec/tundraux-greeter
+install -m 755 /mnt/desktop.sh /usr/local/bin/tundraux-desktop
+echo '# manual' >/etc/tundraux/aa-policy
+echo 'tundra ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/tundraux-provision ""' >/etc/sudoers.d/91-tundraux-provision
+chmod 440 /etc/sudoers.d/91-tundraux-provision
+visudo -c
 install -m 644 /mnt/foot.ini /etc/tundraux-foot.ini
 install -m 755 /mnt/session.sh /usr/local/bin/tundraux-session
 install -m 644 /mnt/tundraux.service /etc/systemd/system/

@@ -11,4 +11,4 @@ fi
 
 exec /usr/bin/foot --fullscreen --config=/etc/tundraux-foot.ini \
   --font="DejaVu Sans Mono:pixelsize=$size,WenQuanYi Micro Hei Mono:pixelsize=$size" \
-  /opt/tundraux/tundra-shell
+  "$1"

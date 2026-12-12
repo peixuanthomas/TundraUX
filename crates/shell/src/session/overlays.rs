@@ -295,6 +295,9 @@ impl ShellSession {
             });
         }
         let additional = match self.content_screen() {
+            ShellScreen::FirstRunSetup if self.account_form().is_some() => {
+                Some(("setup-account", ShellComponent::SetupAccount))
+            }
             ShellScreen::Editor
                 if self
                     .pages

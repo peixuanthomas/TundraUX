@@ -133,6 +133,13 @@ impl ShellSession {
         self.scrollbar_drag = None;
         self.pages.home.drag = None;
         self.pages.launcher.launcher_drag = None;
+        if let Some(form) = self
+            .system_setup
+            .as_mut()
+            .and_then(|setup| setup.form.as_mut())
+        {
+            form.interaction.cancel_pointer();
+        }
         if let Some(settings) = &mut self.pages.launcher.launcher_run_settings {
             settings.interaction.cancel_pointer();
         }

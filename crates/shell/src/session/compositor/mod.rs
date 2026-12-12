@@ -704,7 +704,7 @@ impl ScreenCompositor {
             ui::render_compact_home(frame, layout.main, &chrome, &context.compatibility_theme());
         }
         if visible_content {
-            if page_dialogs > 0 {
+            if page_dialogs > 0 && state.account_form().is_none() {
                 ui::dim_modal_backdrop(frame.buffer_mut(), layout.main, context);
             }
             content.render_overlay_underlay(frame, &layout, context);
@@ -728,6 +728,13 @@ impl ScreenCompositor {
             let page_context =
                 button_hover_context(context, content_point.filter(|_| page_overlay));
             content.render_overlay_top(frame, &layout, &page_context);
+            if let Some(form) = state.account_form() {
+                form.render_frame(
+                    frame,
+                    ui::SetupLayout::account_area(layout.main),
+                    &page_context,
+                );
+            }
             if let Some((menu, area)) = state.home_context_menu(layout.main) {
                 menu.render_frame(frame, area, &page_context.compatibility_theme());
             }

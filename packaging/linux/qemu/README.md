@@ -1,9 +1,35 @@
-# TundraUX in QEMU
+# TundraUX on Ubuntu in VirtualBox and QEMU
 
 This experiment runs Ubuntu Minimal 24.04 LTS on x86-64. The VM starts a single
 Wayland application on its first console. Cage gives the screen and input devices
-to foot, which runs TundraUX with Sixel image support. No graphical login or
-desktop environment is installed. Exiting TundraUX powers off the guest.
+to foot, which runs TundraUX with Sixel image support. The login service
+is greetd. Ubuntu checks the account password and starts the desktop with
+that user's home directory and permissions.
+
+## First boot and daily use
+
+1. Choose a language and system time zone. Choose a theme and icons. Supported
+   displays start with image icons selected. F9 keeps the default appearance.
+2. Enter a Linux username and type a password twice. Use at least eight
+   characters. Manual approval is the default. Create the account.
+3. At sign-in, type the password and press Enter. The first user is a local
+   Ubuntu administrator. Sign-in also accepts other Linux users you create.
+
+Click the top-left title or press Esc on Home to open the power menu.
+**Exit TundraUX** signs out. Use **Power off** or **Reboot** to stop or
+restart Ubuntu. The sign-in screen can also power off the VM.
+
+The locked system account `tundra` runs setup and the sign-in screen only.
+Its one-time permission to create the owner is removed after setup. With
+**Settings → System → AutoAdmin**, the owner can choose a password for
+each privileged action, automatic approval for built-in AA operations, or
+Deny. Changing that setting requires the password. Regular terminal sudo
+uses Ubuntu's normal rules. The login password is never stored in TundraUX.
+
+**Settings → Update** checks for [compatible Ubuntu system packages](../../../crates/app/docs/update.md#ubuntu-system-image).
+AA installs the verified update for the next boot. User files stay in
+`/home`. Use Packages for Ubuntu software. A portable or source build
+cannot replace the VM desktop through this update page.
 
 ## Start the installed VM
 
@@ -15,20 +41,10 @@ a 1280 × 800 SDL window, and an absolute pointing device.
 The session checks the display width before starting foot. On smaller screens
 it reduces the font size to fit the 108 columns TundraUX needs.
 
-On a newly built disk, complete the normal setup and choose **Image** on the
-third page. F9 keeps the standard Linux text icons. Subsequent boots open Home.
-Click the top-left title or press Esc on Home, choose **Exit TundraUX**, and
-let QEMU close before starting it again.
-
-The local `tundra` account has no password login or sudo rights. Anyone who
-starts the VM has access to that workspace. The guest uses the build host's
-time zone when available. SSH server and Snap services are disabled. The
+The initial time zone follows the build host when available. SSH server
+and Snap services are disabled. The
 launcher shares no host folders and forwards no network ports. The bundled
 fonts display Chinese text. This minimal session has no input method editor.
-
-The program in `/opt/tundraux` belongs to root, so the session cannot update
-it in place. Use a separate disk to try a new build and keep the original
-disk for its files and settings.
 
 ## Build a fresh disk
 
@@ -45,13 +61,14 @@ test -w /dev/kvm
 If the device exists but the permission check fails, add your user with
 `sudo usermod -aG kvm "$USER"` and start a new login session.
 
-Use the [Linux portable build](../../../docs/README-TECHNICAL.md#linux-packaging)
-from this checkout or an existing trusted portable archive.
+Use a clean checkout of this branch and the
+[Linux build prerequisites](../../../docs/README-TECHNICAL.md#linux-packaging).
+The builder checks the system marker and the Shell's compatibility report.
 
 ```sh
 python3 scripts/build-vim.py --output target/release/vim
-bash scripts/package-linux.sh
-bash packaging/linux/qemu/build.sh dist/tundraux-*-linux-x86_64-portable.tar.gz
+bash scripts/package-linux.sh --ubuntu-system
+bash packaging/linux/qemu/build.sh dist/tundraux-*-ubuntu-system-x86_64.tar.gz
 bash packaging/linux/qemu/run.sh
 ```
 

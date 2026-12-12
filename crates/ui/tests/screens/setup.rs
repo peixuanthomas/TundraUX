@@ -28,6 +28,8 @@ fn sample_model(step: SetupStep) -> SetupViewModel {
         selected_timezone_index,
         timezone_window_start: selected_timezone_index.saturating_sub(2),
         focused_field: SetupField::Language,
+        create_account: false,
+        account_open: false,
         system_timezone: false,
         local_time: "16:42".into(),
         color_mode: SetupColorMode::Full,
@@ -48,6 +50,58 @@ fn draw(terminal: &mut Terminal<TestBackend>, area: Rect, model: &SetupViewModel
     terminal
         .draw(|frame| ui::render_setup_content(frame, area, model, &RenderContext::default()))
         .unwrap();
+}
+
+#[test]
+fn ubuntu_setup_shows_system_timezone_and_both_paths_to_account_creation() {
+    let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
+    let mut model = sample_model(SetupStep::LanguageTime);
+    model.create_account = true;
+    draw(&mut terminal, WINDOW, &model);
+    let output = terminal_output(&terminal);
+    assert!(output.contains(&i18n::tr!("ui-auth-device-timezone")));
+    assert!(output.contains(&i18n::tr!("ui-auth-account")));
+    assert!(output.contains(&i18n::tr!("ui-auth-default-account")));
+    model.step = SetupStep::IconsMotion;
+    draw(&mut terminal, WINDOW, &model);
+    let output = terminal_output(&terminal);
+    assert!(output.contains(&i18n::tr!("ui-auth-next-account")));
+    assert!(!output.contains(&i18n::tr!("ui-auth-open-home")));
+}
+
+#[test]
+fn ubuntu_account_step_highlights_four_and_hides_other_controls() {
+    let mut model = sample_model(SetupStep::IconsMotion);
+    model.create_account = true;
+    model.account_open = true;
+    model.icon_assets = Some(RuntimeAsciiAssets::load_default().unwrap());
+    assert!(!model.native_icon_previews_enabled());
+    let theme = ui::setup_render_context(&model, &RenderContext::default()).theme;
+    for area in [WINDOW, Rect::new(0, 0, WINDOW.width, 9)] {
+        let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+        let capture = ui::automation::FrameCapture::begin(area, "setup");
+        draw(&mut terminal, area, &model);
+        let output = terminal_output(&terminal);
+        assert!(output.contains("04 "));
+        assert!(!output.contains("03 "));
+        assert!(!output.contains("F10"));
+        assert!(!output.contains("|_____|"));
+        let buffer = terminal.backend().buffer();
+        let digit = buffer
+            .content()
+            .iter()
+            .find(|cell| cell.symbol() == "4")
+            .unwrap();
+        assert_eq!(digit.bg, theme.selected_row_background());
+        assert_eq!(digit.fg, theme.accent);
+        assert!(
+            capture
+                .finish(buffer)
+                .nodes
+                .iter()
+                .all(|node| !node.actionable)
+        );
+    }
 }
 
 #[test]

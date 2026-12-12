@@ -564,6 +564,17 @@ pub struct ManagementLayout {
 impl ManagementLayout {
     pub fn scrollbar_hit_test(&self, bar: &ManagementScrollbar, point: (u16, u16)) -> bool {
         let position = point.into();
+        // The enlarged drag area may cover labels but must leave the value row editable.
+        if bar.target == ManagementScrollTarget::FormFields
+            && self.fields.iter().any(|(index, area)| {
+                let (start, height) = self.field_ranges[*index];
+                area.contains(position)
+                    && self.field_start + usize::from(point.1 - self.fields_area.y) + 1
+                        == start + height
+            })
+        {
+            return false;
+        }
         bar.track.contains(position)
             || (bar.hit_test(point)
                 && !self

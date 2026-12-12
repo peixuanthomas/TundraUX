@@ -209,10 +209,10 @@ ui-help-clock-cancel = Cancel
 ui-help-setup-title = Initial setup
 
 ui-help-setup-steps = Setup steps
-ui-help-auth-submit = Continue to the next step. On the last step, save and open Home
+ui-help-auth-submit = Continue to the next step or finish setup
 ui-help-setup-enter = Continue from a setting or activate the selected button
 ui-help-auth-back = Go back one step
-ui-help-auth-defaults = Open Home with the default appearance
+ui-help-auth-defaults = Continue with the default appearance
 
 ui-help-setup-options = Choose settings
 ui-help-auth-focus = Move to the next or previous setting

@@ -8,6 +8,7 @@ impl ShellSession {
     fn active_form_dialog(&self) -> Option<ui::components::FormDialog> {
         self.page_overlay_descriptor()?;
         match self.content_screen() {
+            ShellScreen::FirstRunSetup => self.account_form().cloned(),
             ShellScreen::Settings => self.to_settings_view_model()?.form_dialog(),
             ShellScreen::Management => self.to_management_view_model().form,
             ShellScreen::Logs => self.pages.logs.logs_state.filter_form.clone(),
@@ -135,7 +136,12 @@ impl ShellSession {
         if rect_contains(self.touch_main(), point)
             && let Some(form) = self.active_form_dialog()
         {
-            let layout = form.layout(self.touch_main());
+            let area = if self.account_form().is_some() {
+                ui::SetupLayout::account_area(self.touch_main())
+            } else {
+                self.touch_main()
+            };
+            let layout = form.layout(area);
             if layout
                 .scrollbars
                 .iter()
@@ -144,7 +150,7 @@ impl ShellSession {
                 return None;
             }
             return form
-                .button_regions(self.touch_main())
+                .button_regions(area)
                 .into_iter()
                 .find(|button| rect_contains(button.area, point));
         }

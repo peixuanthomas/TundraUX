@@ -4,7 +4,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use super::layout::{content_rows, next_label};
+use super::layout::content_rows;
 use super::{
     SetupColorMode, SetupField, SetupIconSupport, SetupLayout, SetupStep, SetupViewModel,
     setup_layout,
@@ -45,6 +45,9 @@ pub fn render_setup_content(
         .background(context.theme.canvas)
         .render_frame(frame, area, &context);
     render_progress(frame, &layout, model, &context);
+    if model.account_open {
+        return;
+    }
     let heading = match model.step {
         SetupStep::LanguageTime => i18n::tr!("ui-auth-choose-language-time"),
         SetupStep::ThemeFrame => i18n::tr!("ui-auth-choose-theme-frame"),
@@ -101,9 +104,9 @@ pub fn render_setup_content(
         render_text(frame, layout.error, note.clone(), theme.body_style());
     }
     for (field, label) in [
-        (SetupField::Defaults, i18n::tr!("ui-auth-use-defaults")),
+        (SetupField::Defaults, model.defaults_label()),
         (SetupField::Back, i18n::tr!("ui-auth-touch-back")),
-        (SetupField::Next, next_label(model.step)),
+        (SetupField::Next, model.next_label()),
     ] {
         render_option(frame, &theme, model, field, 0, layout.field(field), label);
     }
@@ -132,8 +135,8 @@ fn render_progress(
     );
     for step in SetupStep::ALL {
         let index = step.index();
-        let current = step == model.step;
-        let complete = model.step_completed(step);
+        let current = !model.account_open && step == model.step;
+        let complete = model.account_open || model.step_completed(step);
         let background = if current {
             context.theme.selected_row_background()
         } else {
@@ -151,7 +154,10 @@ fn render_progress(
         };
         let name = step.name();
         let label = format!(" {mark:2} {name}");
-        if let Some(field) = step.review_field().filter(|_| complete && !current) {
+        if let Some(field) = step
+            .review_field()
+            .filter(|_| complete && !current && !model.account_open)
+        {
             let mut theme = context.compatibility_theme();
             theme.foreground = foreground;
             theme.background = background;
@@ -168,11 +174,28 @@ fn render_progress(
         } else {
             render_text(
                 frame,
-                layout.project(layout.rail_step_row(step)),
+                layout.project(layout.rail_step_row(index)),
                 label,
                 Style::new().fg(foreground).bg(background),
             );
         }
+    }
+    if model.create_account {
+        let style = if model.account_open {
+            Style::new()
+                .fg(context.theme.accent)
+                .bg(context.theme.selected_row_background())
+        } else {
+            Style::new()
+                .fg(context.theme.muted)
+                .bg(context.theme.raised)
+        };
+        render_text(
+            frame,
+            layout.project(layout.rail_step_row(SetupStep::ALL.len())),
+            format!(" 04 {}", i18n::tr!("ui-auth-account")),
+            style,
+        );
     }
 }
 
@@ -213,7 +236,9 @@ fn render_language_time(
             language.label.clone(),
         );
     }
-    let label = if model.system_timezone {
+    let label = if model.create_account {
+        i18n::tr!("ui-auth-device-timezone")
+    } else if model.system_timezone {
         i18n::tr!("ui-auth-timezone")
     } else {
         i18n::tr!("ui-auth-display-timezone")
@@ -240,11 +265,15 @@ fn render_language_time(
     for (index, &area) in layout.options(SetupField::Timezone).iter().enumerate() {
         let index = layout.timezone_start + index;
         let timezone = &model.timezones[index];
-        let label = i18n::tr!(
-            "ui-auth-timezone-item",
-            name = timezone.localized_name(),
-            id = timezone.id.as_str()
-        );
+        let label = if timezone.label == timezone.id {
+            timezone.id.clone()
+        } else {
+            i18n::tr!(
+                "ui-auth-timezone-item",
+                name = timezone.localized_name(),
+                id = timezone.id.as_str()
+            )
+        };
         render_option(
             frame,
             theme,

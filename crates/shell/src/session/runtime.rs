@@ -1551,6 +1551,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     let received_at = Instant::now();
                     if let event::Event::Key(key) = &terminal_event
                         && state.input_keyboard_open()
+                        && state.account_form().is_none()
                     {
                         state.screen_keyboard.physical.observe(*key, received_at);
                     }

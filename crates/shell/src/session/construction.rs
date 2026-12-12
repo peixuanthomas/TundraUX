@@ -253,6 +253,9 @@ impl ShellSession {
             ),
             terminal_capabilities: runtime_services.terminal_capabilities,
             setup_icon_support: None,
+            system_setup: (startup.platform_kind == PlatformKind::Linux
+                && std::env::var_os("TUNDRAUX_PROVISION").is_some_and(|flag| flag == "1"))
+            .then(SystemSetup::new),
             terminal_image_cell_size: [8, 16],
             editor_media_colors: ui::ThemeTokens::glacier_night().editor_media_colors(),
             terminal_text_sizing_support: false,

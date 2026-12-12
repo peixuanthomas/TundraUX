@@ -1,6 +1,12 @@
 use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn record_input_diagnostics(&mut self, routed: &RoutedEvent) {
+        if self.account_form().is_some()
+            && matches!(routed.input, InputEvent::Key(_) | InputEvent::Paste(_))
+        {
+            self.last_key_event = None;
+            return;
+        }
         if matches!(routed.command, ShellCommand::ExplorerArchiveInput(_))
             && matches!(routed.input, InputEvent::Key(_) | InputEvent::Paste(_))
             && self

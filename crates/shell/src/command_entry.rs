@@ -10,6 +10,14 @@ use crate::embedded_children_linux;
 use shell::cli;
 
 pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
+    #[cfg(target_os = "linux")]
+    if args == ["__init-profile"] && options == platform::LaunchOptions::default() {
+        if shell::initialize_linux_profile().is_err() {
+            eprintln!("{}", i18n::tr!("ui-auth-provision-failed"));
+            std::process::exit(1);
+        }
+        return;
+    }
     let fail = |error: String| -> ! {
         eprintln!("{}", i18n::tr!("shell-entry-failed", error = error));
         std::process::exit(2);

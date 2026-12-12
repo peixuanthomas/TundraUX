@@ -247,6 +247,8 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         selected_timezone_index: 0,
         timezone_window_start: 0,
         focused_field: SetupField::Language,
+        create_account: false,
+        account_open: false,
         system_timezone: false,
         local_time: "09:30".into(),
         color_mode: SetupColorMode::Full,

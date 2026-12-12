@@ -820,6 +820,7 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::SetupDefaults => i18n::msg!("ui-auth-use-defaults"),
         ShellComponent::SetupBack => i18n::msg!("ui-auth-touch-back"),
         ShellComponent::SetupNext => i18n::msg!("regression-setup-next"),
+        ShellComponent::SetupAccount => i18n::msg!("ui-auth-create-account"),
         ShellComponent::Explorer => i18n::msg!("shell-component-explorer"),
         ShellComponent::Launcher => i18n::msg!("shell-component-launcher"),
         ShellComponent::CommandLine => i18n::msg!("shell-component-command-line"),

@@ -78,6 +78,8 @@ pub struct SetupViewModel {
     pub selected_timezone_index: usize,
     pub timezone_window_start: usize,
     pub focused_field: SetupField,
+    pub create_account: bool,
+    pub account_open: bool,
     pub system_timezone: bool,
     pub local_time: String,
     pub color_mode: SetupColorMode,
@@ -94,6 +96,24 @@ pub struct SetupViewModel {
 }
 
 impl SetupViewModel {
+    pub(super) fn defaults_label(&self) -> String {
+        i18n::tr!(if self.create_account {
+            "ui-auth-default-account"
+        } else {
+            "ui-auth-use-defaults"
+        })
+    }
+
+    pub(super) fn next_label(&self) -> String {
+        i18n::tr!(if self.step != SetupStep::IconsMotion {
+            "ui-auth-next"
+        } else if self.create_account {
+            "ui-auth-next-account"
+        } else {
+            "ui-auth-open-home"
+        })
+    }
+
     pub(super) fn step_completed(&self, step: SetupStep) -> bool {
         self.last_completed_step
             .is_some_and(|completed| step <= completed)
@@ -112,7 +132,7 @@ impl SetupViewModel {
     }
 
     pub fn field_enabled(&self, field: SetupField) -> bool {
-        if self.saving || self.field_locked(field) {
+        if self.account_open || self.saving || self.field_locked(field) {
             return false;
         }
         match field {
@@ -208,7 +228,8 @@ impl SetupViewModel {
     }
 
     pub fn native_icon_previews_enabled(&self) -> bool {
-        self.step == SetupStep::IconsMotion
+        !self.account_open
+            && self.step == SetupStep::IconsMotion
             && self.color_mode == SetupColorMode::Full
             && self.full_color_available
             && self.shows_image_icons()

@@ -6,6 +6,7 @@ impl ShellSession {
         let overlay = overlays.last();
         if let Some(overlay) = overlay {
             let accepts_text = match overlay.component() {
+                Some(ShellComponent::SetupAccount) => !self.pages.setup.setup_saving,
                 Some(ShellComponent::Launcher) => {
                     self.pages
                         .launcher
@@ -81,6 +82,11 @@ impl ShellSession {
             target.push_str(&self.management_keyboard_target());
         }
         match self.active_screen() {
+            ShellScreen::FirstRunSetup => {
+                if let Some(form) = self.account_form() {
+                    target.push_str(&format!(":account:{}", form.selected));
+                }
+            }
             ShellScreen::Explorer => {
                 target.push_str(&format!(":{:?}", self.pages.explorer.explorer_focus));
             }

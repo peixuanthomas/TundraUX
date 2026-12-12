@@ -24,7 +24,18 @@ pub struct SetupLayout {
 }
 
 impl SetupLayout {
-    pub(super) fn rail_step_row(&self, step: SetupStep) -> Rect {
+    pub fn account_area(area: Rect) -> Rect {
+        let workspace = setup_workspace(area);
+        let [_, offset, ..] = setup_columns(workspace.width);
+        Rect::new(
+            workspace.x + offset,
+            area.y,
+            workspace.width - offset,
+            area.height,
+        )
+    }
+
+    pub(super) fn rail_step_row(&self, index: usize) -> Rect {
         let rail = self.rail;
         let margin = u16::from(rail.width >= 2);
         let inner = Rect::new(
@@ -33,7 +44,7 @@ impl SetupLayout {
             rail.width - margin * 2,
             rail.height,
         );
-        content_rows(inner, 3 + step.index() as u16 * 2, 1)
+        content_rows(inner, 3 + index as u16 * 2, 1)
     }
 
     pub fn field(&self, field: SetupField) -> Rect {
@@ -136,16 +147,20 @@ impl SetupLayout {
     }
 }
 
-pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
+fn setup_workspace(area: Rect) -> Rect {
     let side = if area.width >= 88 { 6 } else { 2 };
     let width = area.width.saturating_sub(side).min(118);
     let inset = u16::from(area.height >= 16);
-    let workspace = Rect::new(
+    Rect::new(
         area.x + (area.width - width) / 2,
         area.y + inset,
         width,
         area.height.saturating_sub(inset * 2),
-    );
+    )
+}
+
+pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
+    let workspace = setup_workspace(area);
     let status_height = if model.error.is_some() || model.saving {
         if workspace.height >= 8 { 2 } else { 1 }
     } else {
@@ -185,7 +200,12 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
         SetupStep::IconsMotion => 13,
         _ => 11,
     };
-    let viewport = auth_viewport(body, minimum + language_height - 1, model.scroll_offset);
+    let viewport = if model.account_open {
+        // Keep the fourth row visible when the on-screen keyboard shortens the page.
+        auth_viewport(workspace, 10, 10u16.saturating_sub(workspace.height))
+    } else {
+        auth_viewport(body, minimum + language_height - 1, model.scroll_offset)
+    };
     let canvas = viewport.content;
     let [rail_width, column_x, controls_width, preview_width] = setup_columns(canvas.width);
     let mut layout = SetupLayout {
@@ -212,9 +232,13 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
         fields: [Rect::default(); SetupField::COUNT],
         options: std::array::from_fn(|_| Vec::new()),
     };
+    if model.account_open {
+        layout.preview = Rect::default();
+        return layout;
+    }
     for step in SetupStep::ALL {
         if let Some(field) = step.review_field() {
-            let row = layout.rail_step_row(step);
+            let row = layout.rail_step_row(step.index());
             layout.set_group(field, Rect::default(), row, vec![row]);
         }
     }
@@ -309,8 +333,8 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
             layout.set_choices(SetupField::Motion, motion, 2);
         }
     }
-    let defaults_width = button_width(&i18n::tr!("ui-auth-use-defaults")).min(actions.width / 2);
-    let next_width = button_width(&next_label(model.step)).min(actions.width / 3);
+    let defaults_width = button_width(&model.defaults_label()).min(actions.width / 2);
+    let next_width = button_width(&model.next_label()).min(actions.width / 3);
     let back_width = button_width(&i18n::tr!("ui-auth-touch-back")).min(
         actions
             .width
@@ -369,14 +393,6 @@ pub(super) fn content_rows(area: Rect, row: u16, height: u16) -> Rect {
         area.width,
         height.min(area.height - row),
     )
-}
-
-pub(super) fn next_label(step: SetupStep) -> String {
-    if step == SetupStep::IconsMotion {
-        i18n::tr!("ui-auth-open-home")
-    } else {
-        i18n::tr!("ui-auth-next")
-    }
 }
 
 fn button_width(label: &str) -> u16 {

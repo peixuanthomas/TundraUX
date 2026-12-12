@@ -131,6 +131,164 @@ fn advance_to_icons(state: &mut ShellSession) {
 }
 
 #[test]
+fn ubuntu_setup_requires_an_account_even_with_existing_preferences_or_default_appearance() {
+    let (_guard, manager, session) = fixture(false);
+    let original = manager.load_profile(&session.username).unwrap();
+    let mut state = linux_state(&manager, false);
+    state.system_setup = Some(SystemSetup::new());
+    state.attach_system_session(session.clone());
+    assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
+    assert!(state.focus_order().contains(&ShellComponent::SetupTimezone));
+    let zones = state.setup_timezone_options();
+    assert_eq!(
+        zones
+            .iter()
+            .filter(|zone| zone.id == "Asia/Shanghai")
+            .count(),
+        1
+    );
+    focus_setup(&mut state, ShellComponent::SetupTimezone);
+    state.apply_input(InputEvent::from_key_label("Home"));
+    assert_eq!(state.selected_setup_timezone_value(), "UTC");
+    state.apply_input(InputEvent::from_key_label("Down"));
+    let selected = state.selected_setup_timezone_value();
+    assert_ne!(selected, "UTC");
+    assert!(!state.to_setup_view_model().image_icons);
+    state.set_setup_graphics_support(&ui::TerminalGraphicsProbeStatus::Verified(
+        ui::EditorGraphicsProtocol::Sixel,
+    ));
+    assert!(state.to_setup_view_model().image_icons);
+    state.apply_input(InputEvent::key(InputKey::F(9)));
+    assert_eq!(state.focused_component(), ShellComponent::SetupAccount);
+    assert!(state.to_setup_view_model().account_open);
+    state.apply_input(InputEvent::key(InputKey::F(10)));
+    assert_eq!(state.account_form().unwrap().selected, 0);
+    state.apply_input(InputEvent::key(InputKey::Escape));
+    assert!(state.account_form().is_none());
+    assert!(!state.to_setup_view_model().account_open);
+    assert_eq!(state.selected_setup_timezone_value(), selected);
+    for _ in 0..3 {
+        state.apply_input(InputEvent::key(InputKey::F(10)));
+    }
+    assert_eq!(state.focused_component(), ShellComponent::SetupAccount);
+    assert!(state.auth_session().is_none());
+    assert_eq!(manager.load_profile(&session.username).unwrap(), original);
+}
+
+#[test]
+fn ubuntu_setup_masks_both_passwords_and_clears_mismatches_for_retry() {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let (_guard, manager, session) = fixture(true);
+    let mut state = linux_state(&manager, true);
+    state.system_setup = Some(SystemSetup::new());
+    state.terminal_size = (108, 20);
+    state.attach_system_session(session.clone());
+    let _language = i18n::enter_snapshot(state.language.clone());
+    state.apply_input(InputEvent::key(InputKey::F(9)));
+    state.apply_input(InputEvent::Paste("alice".into()));
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    let secret = "Test-密码-123";
+    state.apply_input(InputEvent::Paste(secret.into()));
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    state.apply_input(InputEvent::Paste(format!("{secret}x")));
+    assert_eq!(state.last_command(), Some(&ShellCommand::SetupAccountInput));
+    assert!(state.last_key_event.is_none());
+    assert!(!format!("{:?}", state.system_setup).contains(secret));
+
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let mut compositor = ScreenCompositor::default();
+    compositor.capture_enabled = true;
+    let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+    let prepared = compositor.prepare(
+        &state,
+        &host,
+        Instant::now(),
+        Default::default(),
+        ui::RenderContext::default(),
+        None,
+    );
+    terminal
+        .draw(|frame| {
+            compositor.render(frame, &mut state, &prepared, None, None);
+        })
+        .unwrap();
+    let snapshot = compositor.snapshot.as_ref().unwrap();
+    assert!(!snapshot.lines.join("\n").contains(secret));
+    assert!(snapshot.lines.join("\n").contains("04 "));
+    for suffix in ["password", "confirm-password"] {
+        let id = format!("setup-account.{suffix}");
+        let field = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.id.ends_with(&id) && node.sensitive)
+            .unwrap();
+        let at_right = (field.rect.x + field.rect.width - 1, field.rect.y);
+        let button = state.button_at(at_right).unwrap();
+        assert!(button.id.as_str().ends_with(&id));
+    }
+    assert!(
+        snapshot
+            .nodes
+            .iter()
+            .all(|node| !node.id.starts_with("page/") || !node.actionable)
+    );
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    assert_eq!(state.account_form().unwrap().fields[3].value, "false");
+    state.apply_input(InputEvent::key(InputKey::Char(' ')));
+    assert_eq!(state.account_form().unwrap().fields[3].value, "true");
+    state.apply_input(InputEvent::key(InputKey::F(10)));
+    let form = state.account_form().unwrap();
+    assert_eq!(form.message, i18n::tr!("ui-auth-password-mismatch"));
+    assert_eq!(form.selected, 1);
+    assert_eq!(form.fields[0].value, "alice");
+    assert!(
+        form.fields[1..3]
+            .iter()
+            .all(|field| field.value.is_empty() && field.input.is_none())
+    );
+    assert!(manager.load_profile(&session.username).unwrap().is_none());
+    assert!(!state.shutdown_requested());
+}
+
+#[test]
+fn ubuntu_profile_import_only_writes_the_current_linux_account_and_reopens_home() {
+    use crate::startup::provision::InitialProfile;
+    let (_guard, manager, session) = fixture(true);
+    let appearance = storage::AppearanceConfig {
+        border_shape: storage::BorderShape::Square,
+        icon_display_mode: storage::IconDisplayMode::Image,
+        motion_preference: storage::MotionPreference::Reduced,
+        ..Default::default()
+    };
+    let mut request = serde_json::json!({
+        "username": "someone-else",
+        "timezone": "Asia/Shanghai",
+        "language": "zh-CN",
+        "auto_admin": "automatic",
+        "appearance": &appearance,
+    });
+    let before = manager.load_config().unwrap();
+    let profile: InitialProfile = serde_json::from_value(request.clone()).unwrap();
+    assert!(profile.save(&manager, &session).is_err());
+    assert_eq!(manager.load_config().unwrap(), before);
+    request["username"] = session.username.clone().into();
+    let profile: InitialProfile = serde_json::from_value(request.clone()).unwrap();
+    request["password"] = "unexpected".into();
+    assert!(serde_json::from_value::<InitialProfile>(request).is_err());
+    profile.save(&manager, &session).unwrap();
+    let config = manager.load_config().unwrap();
+    assert_eq!(config.language, "zh-CN");
+    assert_eq!(config.timezone, "Asia/Shanghai");
+    assert_eq!(config.auto_admin, storage::AutoAdminPolicy::Automatic);
+    let mut reopened = linux_state(&manager, true);
+    reopened.attach_system_session(session.clone());
+    assert_eq!(reopened.active_screen(), ShellScreen::Home);
+    assert_eq!(reopened.auth_session(), Some(&session));
+    assert_eq!(reopened.app.active_appearance(), Some(&appearance));
+}
+
+#[test]
 fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices() {
     for images in [false, true] {
         let (_guard, manager, session) = fixture(true);

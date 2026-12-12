@@ -38,6 +38,7 @@ pub enum ShellCommand {
     FocusPrevious,
     SetupPreviousStep,
     SetupPrimaryAction,
+    SetupAccountInput,
     SetupUseDefaults,
     SetupLanguageDelta(isize),
     SetupTimezoneDelta(isize),

@@ -3,6 +3,9 @@ pub(crate) mod first_run_banner;
 pub(crate) mod launch_args;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux_startup;
+pub(crate) mod provision;
+#[cfg(target_os = "linux")]
+pub use provision::initialize_linux_profile;
 pub(crate) mod startup_banner;
 pub(crate) mod terminal_size;
 use crate::{ShellComponent, ShellPopup};

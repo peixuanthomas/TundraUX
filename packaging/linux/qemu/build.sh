@@ -3,11 +3,15 @@ set -euo pipefail
 umask 077
 
 if (( $# != 1 )); then
-  echo "Usage: $0 path/to/linux-x86_64-portable.tar.gz" >&2
+  echo "Usage: $0 path/to/ubuntu-system-x86_64.tar.gz" >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 archive=$(realpath -e -- "$1")
+if ! tar -xOzf "$archive" --wildcards '*/tundra-installation.json' | grep -Fx '{"format":1,"kind":"ubuntu-system"}' >/dev/null; then
+  echo "Build the Ubuntu system archive with scripts/package-linux.sh --ubuntu-system." >&2
+  exit 1
+fi
 dest=${TUNDRA_VM_DIR:-$HOME/.local/share/tundraux-qemu}
 mkdir -p "$dest"
 cd "$dest"
@@ -31,7 +35,7 @@ qemu-img resize -f qcow2 ubuntu.qcow2 8G
 
 mkdir seed
 cp "$archive" seed/tundraux.tar.gz
-cp "$here"/{install.sh,tundraux.service,session.sh,foot.ini} seed/
+cp "$here"/{install.sh,tundraux.service,greetd.toml,desktop.sh,greeter.sh,session.sh,foot.ini,account.py} seed/
 printf 'instance-id: tundraux\nlocal-hostname: tundraux\n' >seed/meta-data
 # The target VM may have a different network adapter and MAC address.
 cat >seed/network-config <<'EOF'
@@ -47,10 +51,7 @@ EOF
 cat >seed/user-data <<'EOF'
 #cloud-config
 ssh_keys: {}
-users:
-  - name: tundra
-    shell: /bin/bash
-    lock_passwd: true
+users: []
 runcmd:
   - mount -o ro /dev/disk/by-label/cidata /mnt
   - bash /mnt/install.sh

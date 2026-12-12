@@ -164,6 +164,8 @@ Use one three-column form with direct input and Tab navigation. Each phase accep
 - Setup groups language and time, theme and frame, and icons and motion. A completed step in the left rail can be reopened directly. Keep the choices made on all three steps when moving between them.
 - The icon preview uses the same artwork and terminal graphics protocol as Home. A negative or missing graphics reply at startup selects ASCII and disables the image button with the matching explanation.
 - F10 on the final step saves the preferences and opens the interactive Home immediately with either motion setting. F9 opens Home with the default appearance.
+- The Ubuntu VM adds **Account** after the three appearance and language steps. Offer the system timezone and select image icons when the graphics probe succeeds. F9 can skip appearance choices but must still create an account. Show a username, two masked password fields and an optional automatic approval switch. Keep focus on the field to correct after an error.
+- On the Ubuntu VM, account creation leads to sign-in. Preselect the owner, focus the password and keep sign-in and shutdown available. After authentication, open the signed-in user's Home. Exiting the desktop returns to sign-in. Require the password to change AA policy in Settings.
 - Home shows the current system username, and Users is available on Linux.
 
 ## Lists and sorting

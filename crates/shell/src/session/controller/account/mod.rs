@@ -1,4 +1,6 @@
 mod input;
+mod system;
+pub(in crate::session) use system::SystemSetup;
 
 use crate::session::*;
 
@@ -16,6 +18,9 @@ impl ShellSession {
         });
         self.terminal_capabilities.image_protocol =
             self.setup_icon_support() == ui::SetupIconSupport::Available;
+        if self.system_setup.is_some() {
+            self.pages.setup.setup_icon_display_mode = self.setup_default_icon_mode();
+        }
         self.refresh_hit_map();
     }
 
@@ -37,6 +42,10 @@ impl ShellSession {
             || storage::fields::locked("appearance.icon_display_mode")
         {
             self.app.storage_config().appearance.icon_display_mode
+        } else if self.system_setup.is_some()
+            && self.setup_icon_support() == ui::SetupIconSupport::Available
+        {
+            storage::IconDisplayMode::Image
         } else {
             self.default_icon_display_mode
         }
@@ -395,6 +404,15 @@ impl ShellSession {
 
     pub(in crate::session) fn setup_timezone_options(&self) -> Vec<app::SetupTimezoneOption> {
         let mut options = app::setup_timezone_options();
+        if let Some(system) = &self.system_setup {
+            options.extend(system.zones.iter().map(|id| app::SetupTimezoneOption {
+                id: id.clone(),
+                label: id.clone(),
+                description: String::new(),
+                longitude: 0.0,
+                latitude: 0.0,
+            }));
+        }
         let timezone = &self.app.storage_config().timezone;
         if storage::selected_at_launch("timezone")
             && !options.iter().any(|option| option.id == *timezone)
@@ -448,6 +466,10 @@ impl ShellSession {
             {
                 appearance.color_scheme = Some(schemes[draft.setup_color_scheme].id.clone());
             }
+        }
+        if let Some(system) = &mut self.system_setup {
+            system.open_account(appearance);
+            return;
         }
         let language = self.selected_setup_language_value();
         let timezone = (self.platform_kind != PlatformKind::Linux
@@ -532,6 +554,7 @@ impl ShellSession {
         let profile = self
             .storage_manager
             .as_ref()
+            .filter(|_| self.system_setup.is_none())
             .map(|storage| storage.load_profile(&session.username))
             .transpose();
         match profile {
@@ -544,7 +567,12 @@ impl ShellSession {
                     .iter()
                     .position(|option| option.code == self.language.code())
                     .unwrap_or(0);
-                let timezone = &self.app.storage_config().timezone;
+                let timezone = self
+                    .system_setup
+                    .as_ref()
+                    .map_or(&self.app.storage_config().timezone, |system| {
+                        &system.timezone
+                    });
                 self.pages.setup.setup_selected_timezone_index = self
                     .setup_timezone_options()
                     .iter()

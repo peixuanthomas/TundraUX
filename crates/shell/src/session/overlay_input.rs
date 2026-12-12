@@ -27,6 +27,7 @@ impl ShellSession {
             return Some(self.route_exit_confirm_key(key));
         }
         Some(match overlay.component()? {
+            ShellComponent::SetupAccount => (target, ShellCommand::SetupAccountInput),
             ShellComponent::HelpDialog => self.route_help_key(key),
             ShellComponent::ContextMenu => self.route_popup_key(key),
             ShellComponent::Explorer => self.route_explorer_key(key),
@@ -65,6 +66,7 @@ impl ShellSession {
             return Some(self.route_time_sync_dialog_mouse(mouse, hit));
         }
         Some(match overlay.component()? {
+            ShellComponent::SetupAccount => (target, ShellCommand::SetupAccountInput),
             ShellComponent::HelpDialog => self.route_help_mouse(mouse),
             ShellComponent::ContextMenu => self.route_popup_mouse(mouse, hit, at),
             ShellComponent::Explorer => self.route_explorer_mouse(mouse, hit, at),
@@ -101,6 +103,7 @@ impl ShellSession {
             .component()
             .filter(|_| self.overlay_interaction_ready)
         {
+            Some(ShellComponent::SetupAccount) => ShellCommand::SetupAccountInput,
             Some(ShellComponent::SystemStatus) => {
                 ShellCommand::SystemStatusPickerInput(InputEvent::Paste(value.to_owned()))
             }

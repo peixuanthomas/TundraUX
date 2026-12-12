@@ -1,6 +1,8 @@
 mod command_entry;
 #[cfg(target_os = "linux")]
 mod embedded_children_linux;
+#[cfg(target_os = "linux")]
+mod greeter;
 #[cfg(not(unix))]
 use platform::ManagedCommand;
 use std::sync::Arc;
@@ -12,6 +14,11 @@ fn main() {
         exit_with_error("shell-entry-failed", error, 1);
     }
     let args = std::env::args().skip(1).collect::<Vec<_>>();
+    #[cfg(target_os = "linux")]
+    if args == ["__greeter"] {
+        return greeter::run()
+            .unwrap_or_else(|error| exit_with_error("shell-entry-failed", error, 1));
+    }
     if let [role, worker_args @ ..] = args.as_slice()
         && role == shell::process_host::WORKER_ARGUMENT
     {

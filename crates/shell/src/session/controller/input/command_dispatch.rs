@@ -560,6 +560,10 @@ impl ShellSession {
                 self.setup_primary_action();
                 ShellAction::Redraw
             }
+            ShellCommand::SetupAccountInput => {
+                self.handle_setup_account_input(routed.input);
+                ShellAction::Redraw
+            }
             ShellCommand::SetupLanguageDelta(delta) => {
                 self.setup_select_language_delta(delta);
                 ShellAction::Redraw

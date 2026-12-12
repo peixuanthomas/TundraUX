@@ -15,6 +15,7 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | Location | Responsibility |
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Binary entry: arguments, Linux identity checks, interrupted update recovery, worker dispatch, restart, reset, and updater handoff |
+| [`greeter.rs`](src/greeter.rs) | The Ubuntu image runs `__greeter` as the restricted `tundra` account before opening a workspace. It asks [greetd](https://manpages.ubuntu.com/manpages/noble/en/man7/greetd-ipc.7.html) to verify the Linux password and start the desktop as the signed-in user. |
 | [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner` and `startup_banner` draw the startup logo. `first_run_banner` provides the manual Matrix preview. |
 | [`process_host/`](src/process_host/) | `guardian` creates workers and recovers the terminal; `client` connects each worker; `transport` handles managed IPC and bounded window codecs; `event_loop` wakes hosts. `delegated` registers Linux CLI children; `desktop` delegates Windows desktop opens to the guardian. |
 | [`input/`](src/input/) | `terminal_events` maps Crossterm into UI events; `terminal_batch` drains and coalesces them. `input_events`, `shell_commands`, `shell_components`, and `shortcuts` define Shell routing vocabulary. |
@@ -125,7 +126,11 @@ When closing a page with running work, users can continue in the background, can
 
 Click the workspace title to open the power menu, which includes Tasks. Click the status beside the title for the focused app’s full status and this session’s warnings, errors, and critical reports. Each card names its source and can be dismissed individually. Closed and hidden windows keep their history on the desktop. After an abnormal exit, the panel offers that session’s report to users with diagnostics access. **Settings → System → Top bar contents** controls status alignment and the visibility of Help, clock, and Back.
 
-First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
+First-time setup covers language and time, theme and frame, then icons and motion. Reopen completed steps from the left rail. Image icons require verified terminal support. In an existing Linux account, saving the last step opens Home. F9 opens Home with the default appearance.
+
+On a fresh [Ubuntu image](../../packaging/linux/qemu/README.md), the login service sets `TUNDRAUX_PROVISION=1`. Setup offers the system time zone, selects image icons when available and requires an account even after F9. Choose a username, enter the password twice and choose whether AutoAdmin should approve built-in operations automatically. The image helper receives the password through standard input. It starts `__init-profile` as the new Linux user with only the non-secret preferences. Setup then exits to the sign-in screen.
+
+If power is lost after the image helper creates the account, the next setup reads the pending username from `/etc/tundraux/pending`. The username stays locked and the password field takes focus.
 
 The on-screen keyboard opens from the bottom right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard. On terminals that report both a key and its shifted character, Shell uses the character for text and keeps Shift for shortcuts.
 
