@@ -62,6 +62,7 @@ pub(super) struct BrowserPageState {
     pub(super) dirty: bool,
     pub(super) picker: Option<(u64, ui::browser::Panel)>,
     pub(super) links: VecDeque<String>,
+    pub(super) visits: HashMap<u64, (u64, String)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

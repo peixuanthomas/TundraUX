@@ -238,6 +238,8 @@ impl BrowserHost {
                 {
                     v.first_tab = v.first_tab.clamp((i + 1).saturating_sub(count), i);
                 }
+                page.visits
+                    .retain(|id, _| tabs.iter().any(|tab| tab.id == *id));
                 v.tabs = tabs;
             }
             Event::Page(next) => {
@@ -382,6 +384,7 @@ impl BrowserHost {
         self.prompts.clear();
         self.viewport = None;
         page.commands.clear();
+        page.visits.clear();
         page.picker = None;
         let v = &mut page.view;
         self.cancel_downloads(v);
@@ -455,8 +458,28 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         && (moved || old.loading || (old.title.is_empty() && !next.title.is_empty()))
         && app::browser::web_url(&next.url).is_some()
     {
-        app::browser::record_visit(Arc::make_mut(&mut v.data), &next.url, &next.title);
-        page.dirty = true;
+        // Revisiting an open tab must not restore an entry the user explicitly cleared.
+        let same_visit = page
+            .visits
+            .get(&next.tab)
+            .is_some_and(|(doc, url)| *doc == next.document && *url == next.url);
+        if !same_visit {
+            app::browser::record_visit(Arc::make_mut(&mut v.data), &next.url, &next.title);
+            page.visits
+                .insert(next.tab, (next.document, next.url.clone()));
+            page.dirty = true;
+        } else if !next.title.is_empty()
+            && let Some(index) = v
+                .data
+                .history
+                .iter()
+                .position(|item| item.url == next.url && item.title.is_empty())
+        {
+            Arc::make_mut(&mut v.data).history[index]
+                .title
+                .clone_from(&next.title);
+            page.dirty = true;
+        }
     }
     if old.focused != next.focused && v.editing == old.focused {
         v.editing = None;

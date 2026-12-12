@@ -114,6 +114,68 @@ fn page_changes_retain_address_draft_focus_and_safe_indices() {
 }
 
 #[test]
+fn switching_tabs_after_clearing_history_only_records_new_navigations() {
+    let mut page = BrowserPageState::default();
+    let first = Page {
+        tab: 1,
+        document: 10,
+        url: "https://example.org/".into(),
+        ..Page::default()
+    };
+    let second = Page {
+        tab: 2,
+        document: 11,
+        url: "https://example.com/".into(),
+        ..Page::default()
+    };
+    update_page(&mut page, first.clone(), 96);
+    update_page(&mut page, second.clone(), 96);
+    update_page(&mut page, first.clone(), 96);
+    assert_eq!(page.view.data.history[0].url, second.url);
+    Arc::make_mut(&mut page.view.data).history.clear();
+    page.dirty = false;
+    update_page(&mut page, second.clone(), 96);
+    update_page(&mut page, first.clone(), 96);
+    update_page(
+        &mut page,
+        Page {
+            title: "Late title".into(),
+            ..first.clone()
+        },
+        96,
+    );
+    assert!(!page.dirty && page.view.data.history.is_empty());
+    update_page(
+        &mut page,
+        Page {
+            document: 12,
+            ..first.clone()
+        },
+        96,
+    );
+    assert_eq!(page.view.data.history.len(), 1);
+    update_page(
+        &mut page,
+        Page {
+            document: 12,
+            title: "Loaded".into(),
+            ..first
+        },
+        96,
+    );
+    assert_eq!(page.view.data.history[0].title, "Loaded");
+    update_page(
+        &mut page,
+        Page {
+            url: "https://example.com/article".into(),
+            ..second
+        },
+        96,
+    );
+    assert_eq!(page.view.data.history.len(), 2);
+}
+
+#[test]
 fn external_links_wait_for_the_current_prompt_and_reveal_the_new_tab() {
     let mut page = BrowserPageState::default();
     let first = "https://example.com/one".to_owned();
