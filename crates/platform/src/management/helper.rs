@@ -74,6 +74,21 @@ pub fn entry(actor: u32) -> Result<(), ManagementError> {
     start(actor, euid, pid, process_start_ticks(pid).unwrap_or(0))
 }
 
+fn authorization_parent(command: &[u8], actor: u32) -> bool {
+    let mut args = command.split(|byte| *byte == 0).skip(1);
+    let role = args.next();
+    if args.next() != Some(actor.to_string().as_bytes()) {
+        return false;
+    }
+    match (role, args.next()) {
+        (Some(b"__privilege-session"), Some(b"")) => args.next().is_none(),
+        (Some(b"__privilege-session" | b"__aa-session"), Some(b"--watchdog-owner")) => {
+            args.next() == Some(b"") && args.next().is_none()
+        }
+        _ => false,
+    }
+}
+
 pub fn entry_bound(
     actor: u32,
     caller_pid: u32,
@@ -93,9 +108,7 @@ pub fn entry_bound(
     if !root_parent
         || parent_exe.dev() != own_exe.dev()
         || parent_exe.ino() != own_exe.ino()
-        || !command
-            .split(|b| *b == 0)
-            .any(|arg| arg == b"__privilege-session")
+        || !authorization_parent(&command, actor)
         || process_start_ticks(caller_pid)? != caller_start_ticks
     {
         return Err(ManagementError::PermissionDenied(

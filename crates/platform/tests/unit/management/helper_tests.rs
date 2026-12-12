@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn bound_helper_recognizes_the_two_authorization_commands_for_its_actor() {
+    for command in [
+        "shell\0__privilege-session\01000\0",
+        "shell\0__privilege-session\01000\0--watchdog-owner\0",
+        "shell\0__aa-session\01000\0--watchdog-owner\0",
+    ] {
+        assert!(authorization_parent(command.as_bytes(), 1000));
+        assert!(!authorization_parent(command.as_bytes(), 1001));
+    }
+    for command in [
+        "shell\0__aa-session\01000\0",
+        "shell\0__aa-session\01000\0--watchdog-owner\0extra\0",
+        "shell\0config\0__privilege-session\01000\0",
+    ] {
+        assert!(!authorization_parent(command.as_bytes(), 1000));
+    }
+}
+
+#[test]
 fn stop_requests_bypass_queued_terminal_input_without_losing_other_packets() {
     let mut input = b"{\"request\":\"terminal\",\"bytes\":[120]}\n{\"request\":\"terminate\"}\n{\"request\":\"kill\"}\n{\"request\":\"resize\"".to_vec();
     assert_eq!(take_stop_request(&mut input), Some(false));

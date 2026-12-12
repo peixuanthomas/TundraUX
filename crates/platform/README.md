@@ -1,6 +1,8 @@
 # platform
 
 Linux management operations launch the current Shell executable in helper mode.
+The helper checks that the parent is the matching root process for this user.
+It accepts both password approval and the Ubuntu image's supervised AA command.
 
 `platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands. Shell and CLI select those operations, and platform backends own native file, process, authorization, and command handling.
 
