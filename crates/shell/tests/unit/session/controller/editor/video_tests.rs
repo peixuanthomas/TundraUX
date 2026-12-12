@@ -37,6 +37,12 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
             "lavfi",
             "-i",
             "testsrc2=s=160x90:r=10:d=20",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=300:duration=20",
+            "-c:a",
+            "aac",
             "-threads",
             "1",
             "-c:v",
@@ -61,6 +67,9 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     assert!(state.pages.editor.editor_fingerprint.is_none());
     assert!(state.to_editor_view_model().cursor.is_none());
     key(&mut state, InputKey::Space);
+    let paused = state.to_editor_view_model().video.unwrap();
+    assert!(paused.audio);
+    let unavailable = paused.image.unwrap().1.audio_unavailable;
     state.handle_editor_paste("ignored".to_string());
     assert!(!state.app.editor_state().unwrap().is_dirty());
 
@@ -78,6 +87,7 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
         !v.playing && v.image.as_ref().is_some_and(|(_, f)| f.position == five)
     });
     let image = state.to_editor_view_model().video.unwrap().image.unwrap();
+    assert_eq!(image.1.audio_unavailable, unavailable);
     let layout = state.editor_current_layout().video.unwrap();
     let seek = layout.controls.iter().find(|(a, _)| *a == Seek).unwrap().1;
     let drag = |state: &mut ShellSession, x, kind| {

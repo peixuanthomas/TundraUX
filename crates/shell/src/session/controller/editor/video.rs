@@ -76,7 +76,11 @@ impl EditorVideoPreview {
         );
     }
 
-    fn start(&mut self, size: [u32; 2], group: &ManagedTaskGroup) -> Result<(), Error> {
+    fn ensure_started(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> Result<(), Error> {
+        let size = self.source.fitted_size(bounds);
+        if self.task.size == Some(size) {
+            return Ok(());
+        }
         self.cancel();
         self.task.size = Some(size);
         if !self.view.playing
@@ -94,7 +98,7 @@ impl EditorVideoPreview {
             position: self.view.position,
             speed_percent: self.view.speed_percent,
             playing: self.view.playing,
-            bounds: size,
+            bounds,
         };
         self.task
             .worker
@@ -110,13 +114,10 @@ impl EditorVideoPreview {
     }
 
     fn poll(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> bool {
-        let size = self.source.fitted_size(bounds);
         if self.view.error.is_some() {
             return false;
         }
-        if self.task.size != Some(size)
-            && let Err(error) = self.start(size, group)
-        {
+        if let Err(error) = self.ensure_started(bounds, group) {
             self.view.error = Some(message(error));
             self.view.playing = false;
             return true;
@@ -124,7 +125,13 @@ impl EditorVideoPreview {
         let done = self.task.worker.take();
         let image = self.task.latest.lock().unwrap().take();
         let changed = image.is_some() || done.is_some();
-        if let Some(frame) = image {
+        if let Some(mut frame) = image {
+            // Seeking while paused decodes one still without reopening the audio device.
+            if !self.view.playing
+                && let Some((_, previous)) = &self.view.image
+            {
+                frame.audio_unavailable = previous.audio_unavailable;
+            }
             self.view.position = frame.position;
             self.view.image = Some((next_editor_task_id(), frame));
         }
