@@ -13,15 +13,17 @@ use ratatui_image::{
     Image,
     picker::cap_parser::Parser,
     protocol::{Protocol, kitty::Kitty},
+    sliced::SlicedProtocol,
 };
+
+use super::{ImageKey, PreparedProtocol};
 
 pub(super) fn encode(
     rgba: &[u8],
     pixels: [u32; 2],
-    size: Size,
+    key: &ImageKey,
     id: u32,
-    tmux: bool,
-) -> Option<(Kitty, String)> {
+) -> Option<(PreparedProtocol, String)> {
     let mut payload = Cow::Borrowed(rgba);
     let mut compression = "";
     let mut format = 32;
@@ -50,19 +52,30 @@ pub(super) fn encode(
         }
     }
 
-    let kitty = Kitty::new(DynamicImage::new_rgba8(1, 1), size, id, tmux).ok()?;
-    // Keep ratatui-image's placement rendering but discard its one-shot dummy upload.
-    let scratch = Rect::new(0, 0, 1, 1);
-    Image::new(&Protocol::Kitty(kitty.clone()))
-        .allow_clipping(true)
-        .render(scratch, &mut Buffer::empty(scratch));
-
     let [width, height] = pixels;
     let Size {
         width: cols,
         height: rows,
-    } = size;
-    let (start, escape, end) = Parser::tmux_start_escape_end(tmux);
+    } = key.size;
+    let (action, protocol) = if key.kitty_preview {
+        // Keep the cursor at the anchor, then advance one cell as expected by Crossterm.
+        let place = format!("\x1b_Gq=2,a=p,i={id},p=1,c={cols},r={rows},C=1\x1b\\ ");
+        ("a=t", PreparedProtocol::KittyPreview(place))
+    } else {
+        let kitty = Kitty::new(DynamicImage::new_rgba8(1, 1), key.size, id, key.tmux).ok()?;
+        // Keep ratatui-image's placement rendering but discard its one-shot dummy upload.
+        let scratch = Rect::new(0, 0, 1, 1);
+        Image::new(&Protocol::Kitty(kitty.clone()))
+            .allow_clipping(true)
+            .render(scratch, &mut Buffer::empty(scratch));
+        let protocol = if key.scrolling {
+            PreparedProtocol::KittyRows(SlicedProtocol::Kitty(kitty))
+        } else {
+            PreparedProtocol::Fixed(Protocol::Kitty(kitty))
+        };
+        ("a=T,U=1", protocol)
+    };
+    let (start, escape, end) = Parser::tmux_start_escape_end(key.tmux);
     let chunks = payload.chunks(3072);
     // Include control strings so the final packet doesn't double a multi-megabyte allocation.
     let mut upload = String::with_capacity(payload.len().div_ceil(3) * 4 + chunks.len() * 32 + 128);
@@ -72,12 +85,12 @@ pub(super) fn encode(
         if index == 0 {
             let _ = write!(
                 upload,
-                "i={id},a=T,U=1,f={format},t=d,s={width},v={height},c={cols},r={rows},{compression}"
+                "i={id},{action},f={format},t=d,s={width},v={height},c={cols},r={rows},{compression}"
             );
         }
         let _ = write!(upload, "m={};", u8::from(index != last));
         base64_simd::STANDARD.encode_append(chunk, &mut upload);
         let _ = write!(upload, "{escape}\\{end}");
     }
-    Some((kitty, upload))
+    Some((protocol, upload))
 }

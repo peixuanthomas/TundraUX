@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 
 use image::{DynamicImage, Pixel, Rgba, RgbaImage, imageops::FilterType};
 use ratatui::Frame;
-use ratatui::buffer::Cell;
+use ratatui::buffer::{Cell, CellDiffOption};
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Clear;
@@ -37,6 +37,7 @@ struct ImageKey {
     crop: [u32; 4],
     size: Size,
     scrolling: bool,
+    kitty_preview: bool,
     backend: Option<EditorGraphicsProtocol>,
     cell_size: (u16, u16),
     tmux: bool,
@@ -86,6 +87,7 @@ impl PreparedImage {
 
 enum PreparedProtocol {
     Fixed(Protocol),
+    KittyPreview(String),
     KittyRows(SlicedProtocol),
     Rows(Vec<Protocol>),
 }
@@ -94,6 +96,11 @@ impl PreparedProtocol {
     fn render(&self, frame: &mut Frame<'_>, target: Rect, first_row: u16) {
         match self {
             Self::Fixed(protocol) => render_protocol(frame, protocol, target),
+            Self::KittyPreview(command) => {
+                frame.buffer_mut()[(target.x, target.y)]
+                    .set_symbol(command)
+                    .set_diff_option(CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN));
+            }
             Self::KittyRows(rows) => {
                 frame.render_widget(
                     SlicedImage::new(rows, (0, -(first_row as i16)).into()),
@@ -570,7 +577,7 @@ impl TerminalImageCache {
     }
 
     /// Keep the result under its original key even if the displayed source has advanced.
-    /// Send the returned virtual Kitty image before synchronizing its visible cells.
+    /// Send the returned Kitty image before synchronizing its placement.
     #[must_use]
     pub fn finish_workspace_image(
         &mut self,
@@ -694,6 +701,13 @@ impl TerminalImageCache {
                     key.size = local.as_size();
                     // The wire ID identifies the pixels even after they leave and re-enter a frame.
                     key.data = 0;
+                } else if key.backend == Some(EditorGraphicsProtocol::Kitty) && !key.tmux {
+                    // A standalone preview can swap in one command. Shared or scrolling images
+                    // need Unicode placements to track each visible copy independently.
+                    key.kitty_preview = encode.is_some()
+                        && asset.preview_id.is_some()
+                        && images.len() == 1
+                        && asset.visible == [asset.area];
                 }
                 let preview =
                     asset
@@ -984,6 +998,7 @@ impl ImageKey {
             crop,
             size: target.as_size(),
             scrolling: false,
+            kitty_preview: false,
             backend: picker.and_then(EditorImagePicker::protocol),
             cell_size: picker.map_or((1, 2), EditorImagePicker::cell_size),
             tmux: picker.is_some_and(EditorImagePicker::is_tmux),
@@ -1271,14 +1286,10 @@ fn prepare_image(
     let tmux = key.tmux;
     let prepare_kitty = |rgba: &[u8], pixels| {
         let id = crate::editor_media::next_kitty_image_id();
-        let (protocol, upload) = kitty::encode(rgba, pixels, key.size, id, tmux)?;
+        let (protocol, upload) = kitty::encode(rgba, pixels, key, id)?;
         let bytes = ENTRY_OVERHEAD + rgba.len() + upload.capacity();
         Some(PreparedImage {
-            protocol: if key.scrolling {
-                PreparedProtocol::KittyRows(SlicedProtocol::Kitty(protocol))
-            } else {
-                PreparedProtocol::Fixed(Protocol::Kitty(protocol))
-            },
+            protocol,
             _rgba: image.rgba.clone(),
             kitty: Some((id, tmux)),
             kitty_upload: Some(upload),

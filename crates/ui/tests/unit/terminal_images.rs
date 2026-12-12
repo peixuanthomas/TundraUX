@@ -120,6 +120,45 @@ fn workspace_kitty_compresses_a_large_fitted_page_and_clears_it_after_hiding() {
 }
 
 #[test]
+fn kitty_uses_unicode_placements_for_tmux_and_shared_previews() {
+    let area = Rect::new(0, 0, 8, 4);
+    let mut cache = TerminalImageCache::default();
+    cache.capture_workspace(area);
+    cache.capture_preview(area, area, &fragment(), 1, None);
+    let mut images = cache.take_workspace_images();
+    let mut terminal = Terminal::new(TestBackend::new(8, 4)).unwrap();
+    for (tmux, shared) in [(false, false), (true, false), (false, true)] {
+        if shared {
+            let mut copy = images[0].clone();
+            copy.area.x = 5;
+            copy.visible[0] = copy.area;
+            images.push(copy);
+        }
+        let frame = terminal
+            .draw(|frame| {
+                cache.render_workspace_with(
+                    frame,
+                    area,
+                    &images,
+                    &picker(EditorGraphicsProtocol::Kitty, tmux),
+                    Color::Black,
+                    Some(&mut |work| Some(work.encode())),
+                );
+            })
+            .unwrap();
+        for image in &images {
+            let cell = &frame.buffer[(image.area.x, image.area.y)];
+            assert_eq!(cell.symbol().contains('\u{10eeee}'), tmux || shared);
+            assert_eq!(cell.symbol().contains("a=p,"), !tmux && !shared);
+            assert_eq!(
+                cell.diff_option,
+                CellDiffOption::ForcedWidth(std::num::NonZeroU16::MIN)
+            );
+        }
+    }
+}
+
+#[test]
 fn fitted_preview_transfers_visible_resolution_and_keeps_the_original_for_zoom() {
     let mut image = fragment();
     image.width = 256;
@@ -320,8 +359,8 @@ fn workspace_kitty_sends_raw_rgb_for_noisy_opaque_pixels_and_keeps_real_alpha() 
 
     let mut alpha = image.rgba.to_vec();
     *alpha.last_mut().unwrap() = 92;
-    let (_, packet) =
-        kitty::encode(&alpha, [width, height], Size::new(20, 16), 123, false).unwrap();
+    let key = cache.entries.keys().next().unwrap();
+    let (_, packet) = kitty::encode(&alpha, [width, height], key, 123).unwrap();
     let (controls, pixels) = kitty_packets(&packet, false);
     assert!(controls.contains("a=T,U=1,f=32,t=d,"));
     assert_eq!(pixels, alpha);
