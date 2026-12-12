@@ -480,7 +480,7 @@ pub enum CursorShape {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Image {
     pub image_id: u64,
-    /// Identifies the same editor picture or PDF page across changes of raster and crop.
+    /// Identifies a preview, web document or video across frames and crop changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_id: Option<u64>,
     /// Cell rows of a fitted rich-text graphic before viewport clipping.

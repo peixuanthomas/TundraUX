@@ -1,14 +1,16 @@
 use super::{Reply, Session};
 use crate::page::{self, TextPage};
 use crate::{Event, Frame, Item, Kind, Page, Pointer};
-use base64::{Engine, engine::general_purpose::STANDARD};
-use image::ImageDecoder;
+use base64_simd::STANDARD;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use zune_core::{colorspace::ColorSpace, options::DecoderOptions};
+use zune_jpeg::JpegDecoder;
 
+const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
 // Terminal encoding and transport can still be showing a preceding frame.
 const POINTER_GRACE: Duration = Duration::from_millis(500);
 
@@ -80,6 +82,12 @@ impl View {
     pub(super) fn await_paint(&mut self) {
         // Chromium can send an empty surface before a new document paints and then go quiet.
         self.snapshot_due = Some(Instant::now() + Duration::from_millis(250));
+    }
+
+    pub(super) fn streaming(&self) -> bool {
+        self.visible
+            && self.graphics
+            && (self.pending_image.is_some() || self.capture_due.elapsed() < FRAME_INTERVAL)
     }
 
     fn css_size(&self) -> (u32, u32) {
@@ -183,7 +191,7 @@ impl Session<'_> {
             }
             // Some headless windows stream a cropped surface even after the CSS viewport changes.
             let cropped = self.view.pending_image.take().is_some_and(|bytes| {
-                self.view.capture_due = Instant::now() + Duration::from_millis(85);
+                self.view.capture_due = Instant::now() + FRAME_INTERVAL;
                 !self.decode_frame(&bytes)
             });
             let missing = self
@@ -373,35 +381,36 @@ impl Session<'_> {
 
     fn decode_frame(&mut self, encoded: &str) -> bool {
         let tab = self.active;
-        let Ok(bytes) = STANDARD.decode(encoded) else {
+        let Ok(bytes) = STANDARD.decode_to_vec(encoded.as_bytes()) else {
             return false;
         };
-        let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes));
-        decoder.set_format(image::ImageFormat::Jpeg);
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(1920);
-        limits.max_image_height = Some(1200);
-        limits.max_alloc = Some(64 * 1024 * 1024);
-        decoder.limits(limits);
-        let Ok(decoder) = decoder.into_decoder() else {
+        let options = DecoderOptions::default()
+            .set_max_width(1920)
+            .set_max_height(1200)
+            .jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut decoder = JpegDecoder::new_with_options(std::io::Cursor::new(bytes), options);
+        if decoder.decode_headers().is_err() {
+            return false;
+        }
+        let Some((width, height)) = decoder.dimensions() else {
             return false;
         };
-        let (width, height) = decoder.dimensions();
+        let (width, height) = (width as u32, height as u32);
         // A screencast can be delivered at CSS resolution. Ignore stale frames on resize.
         let (css_width, css_height) = self.view.css_size();
         let fits = |w, h| width.abs_diff(w) <= 3 && height.abs_diff(h) <= 3;
         if !fits(self.view.width, self.view.height) && !fits(css_width, css_height) {
             return false;
         }
-        let Ok(decoded) = image::DynamicImage::from_decoder(decoder) else {
+        let Ok(pixels) = decoder.decode() else {
             return false;
         };
         self.view.snapshot_due = None;
-        let pixels = decoded.into_rgba8();
+        if pixels.len() != (width * height * 4) as usize {
+            return false;
+        }
         if self.view.last_frame.as_ref().is_some_and(|old| {
-            old.width == width
-                && old.height == height
-                && old.rgba.as_ref() == pixels.as_raw().as_slice()
+            old.width == width && old.height == height && old.rgba.as_ref() == pixels.as_slice()
         }) {
             return true;
         }
@@ -410,7 +419,7 @@ impl Session<'_> {
             tab,
             width,
             height,
-            rgba: Arc::from(pixels.into_raw()),
+            rgba: Arc::from(pixels),
         };
         let previous = &mut self.view.previous_frames;
         if let Some(old) = self.view.last_frame.replace(frame.clone()) {

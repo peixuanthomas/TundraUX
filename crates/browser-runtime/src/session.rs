@@ -219,7 +219,13 @@ impl<'a> Session<'a> {
                 continue;
             }
             // Drain related mouse events together before decoding another large frame.
-            let mut wait = if self.pending.is_empty() { 32 } else { 4 };
+            let mut wait = if self.pipe.reading_message() {
+                1
+            } else if !self.pending.is_empty() || self.view.streaming() {
+                4
+            } else {
+                32
+            };
             for _ in 0..32 {
                 match commands.recv_timeout(Duration::from_millis(wait)) {
                     Ok((_, Command::ClearSiteData)) => return Ok(true),

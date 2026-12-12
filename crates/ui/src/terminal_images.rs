@@ -67,6 +67,18 @@ struct PreparedImage {
     transparent_cells: Vec<(u16, u16)>,
 }
 
+impl PreparedImage {
+    fn render(&mut self, frame: &mut Frame<'_>, target: Rect, first_row: u16) {
+        self.protocol.render(frame, target, first_row);
+        if let Some(mut upload) = self.kitty_upload.take() {
+            self.bytes = self.bytes.saturating_sub(upload.capacity());
+            let cell = &mut frame.buffer_mut()[(target.x, target.y)];
+            upload.push_str(cell.symbol());
+            cell.set_symbol(&upload);
+        }
+    }
+}
+
 enum PreparedProtocol {
     Fixed(Protocol),
     KittyRows(SlicedProtocol),
@@ -98,6 +110,7 @@ impl PreparedProtocol {
 /// A native placement that can be encoded off the terminal thread.
 #[derive(Clone)]
 pub struct WorkspaceImageRequest {
+    preview: Option<(u64, Rect)>,
     key: ImageKey,
     image: TerminalImageFragment,
     bytes: usize,
@@ -115,6 +128,16 @@ pub struct EncodedWorkspaceImage(Option<PreparedImage>);
 type WorkspaceEncoder<'a> = dyn FnMut(&WorkspaceImageRequest) -> Option<EncodedWorkspaceImage> + 'a;
 
 impl WorkspaceImageRequest {
+    /// An in-flight preview can still be displayed while a newer frame or crop waits.
+    pub fn serves(&self, next: &Self) -> bool {
+        self == next
+            || (self.preview.is_some()
+                && self.preview == next.preview
+                && self.key.backend == next.key.backend
+                && self.key.cell_size == next.key.cell_size
+                && self.key.tmux == next.key.tmux)
+    }
+
     pub fn encode(&self) -> EncodedWorkspaceImage {
         EncodedWorkspaceImage(prepare_image(&self.image, &self.key, &mut None, self.bytes))
     }
@@ -143,7 +166,82 @@ struct FittedPreview {
     last_used: u64,
 }
 
+pub(crate) fn draw_opaque_blocks(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    [left, top]: [u32; 2],
+    [columns, rows]: [usize; 2],
+    pixels: &[u8],
+    [width, height]: [usize; 2],
+    context: &crate::RenderContext,
+) {
+    let color = |x: usize, y: usize| {
+        let x = ((2 * x + 1) * width) / (2 * columns);
+        let y = ((2 * y + 1) * height) / (4 * rows);
+        let offset = (y * width + x) * 4;
+        Color::Rgb(pixels[offset], pixels[offset + 1], pixels[offset + 2])
+    };
+    let ansi = context.capabilities.color == crate::ColorCapability::Ansi;
+    let colors = context.capabilities.terminal_colors;
+    let visible = area.intersection(frame.area());
+    for y in visible.y..visible.bottom() {
+        for x in visible.x..visible.right() {
+            let column = left as usize + usize::from(x - area.x);
+            let half_row = 2 * (top as usize + usize::from(y - area.y));
+            let (mut top, mut bottom) = (color(column, half_row), color(column, half_row + 1));
+            if ansi {
+                top = colors.nearest_ansi(top);
+                bottom = colors.nearest_ansi(bottom);
+            }
+            let cell = &mut frame.buffer_mut()[(x, y)];
+            cell.reset();
+            cell.set_symbol(if top == bottom { " " } else { "▀" })
+                .set_fg(top)
+                .set_bg(bottom);
+        }
+    }
+}
+
 impl TerminalImageCache {
+    /// Browser and video frames arrive opaque and cover their whole placement.
+    pub(crate) fn render_media_frame(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        image: &TerminalImageFragment,
+        preview_id: u64,
+        context: &crate::RenderContext,
+        picker: Option<&EditorImagePicker>,
+    ) {
+        if area.is_empty()
+            || image.rgba.len() as u64 != u64::from(image.width) * u64::from(image.height) * 4
+            || image.width == 0
+            || image.height == 0
+        {
+            self.clear();
+            return;
+        }
+        if picker.is_some() {
+            self.capture_workspace(area);
+        }
+        self.capture_preview(area, frame.area(), image, preview_id, None);
+        draw_opaque_blocks(
+            frame,
+            area,
+            [0, 0],
+            [area.width.into(), area.height.into()],
+            &image.rgba,
+            [image.width as usize, image.height as usize],
+            context,
+        );
+        if let Some(picker) = picker {
+            let images = self.take_workspace_images();
+            self.render_workspace_with(frame, area, &images, picker, context.theme.canvas, None);
+        } else {
+            self.clear();
+        }
+    }
+
     pub fn render(
         &mut self,
         frame: &mut Frame<'_>,
@@ -466,6 +564,27 @@ impl TerminalImageCache {
         });
     }
 
+    /// Keep the result under its original key even if the displayed source has advanced.
+    pub fn finish_workspace_image(
+        &mut self,
+        request: WorkspaceImageRequest,
+        encoded: EncodedWorkspaceImage,
+    ) {
+        let key = request.key;
+        if let Some(image) = encoded.0 {
+            if let Some((id, area)) = request.preview {
+                self.preview_placements.push(PreviewPlacement {
+                    id,
+                    key: key.clone(),
+                    area,
+                });
+            }
+            self.entries.insert(key, image);
+        } else {
+            self.failed.insert(key);
+        }
+    }
+
     /// Encodes the worker's visible image fragments with the host's native graphics protocol.
     pub fn render_workspace(
         &mut self,
@@ -477,7 +596,7 @@ impl TerminalImageCache {
         self.render_workspace_with(frame, area, images, picker, Color::Reset, None);
     }
 
-    /// The encoder returns `None` while a placement is pending. Editor previews can keep the preceding image.
+    /// The encoder returns `None` while a placement is pending. A preview keeps its last complete image.
     /// Returns whether retiring stale entries may have made more requests admissible.
     pub fn render_workspace_with(
         &mut self,
@@ -586,13 +705,13 @@ impl TerminalImageCache {
                     working,
                     &mut used,
                     encode.as_deref_mut(),
-                    asset.preview_id.map(|_| background),
+                    asset.preview_id.map(|id| (id, background)),
                 );
                 budget_blocked |= status == PieceStatus::OverBudget;
                 if let Some(preview) = preview {
                     if status == PieceStatus::Pending {
                         clear_preview(frame, piece, background);
-                        if let Some(old) = previous_previews.iter().find(|old| {
+                        if let Some(old) = previous_previews.iter().rev().find(|old| {
                             old.id == preview.id
                                 && old.key.backend == preview.key.backend
                                 && old.key.cell_size == preview.key.cell_size
@@ -600,7 +719,10 @@ impl TerminalImageCache {
                                 && old.area.intersection(piece) == old.area
                                 && self.entries.contains_key(&old.key)
                         }) {
-                            self.entries[&old.key].protocol.render(frame, old.area, 0);
+                            self.entries
+                                .get_mut(&old.key)
+                                .unwrap()
+                                .render(frame, old.area, 0);
                             used.insert(old.key.clone());
                             self.preview_placements.push(old.clone());
                         }
@@ -631,7 +753,7 @@ impl TerminalImageCache {
         working: usize,
         used: &mut HashSet<ImageKey>,
         encode: Option<&mut WorkspaceEncoder<'_>>,
-        preview_background: Option<Color>,
+        preview: Option<(u64, Color)>,
     ) -> PieceStatus {
         if !self.entries.contains_key(&key) {
             if self.failed.contains(&key) {
@@ -674,6 +796,9 @@ impl TerminalImageCache {
             }
             let prepared = if let Some(encode) = encode {
                 let request = WorkspaceImageRequest {
+                    preview: preview
+                        .filter(|_| !key.scrolling)
+                        .map(|(id, _)| (id, target)),
                     key: key.clone(),
                     image: image.clone(),
                     bytes: stored,
@@ -698,7 +823,7 @@ impl TerminalImageCache {
         }
         let prepared = self.entries.get_mut(&key).unwrap();
         prepared.last_used = self.frame_number;
-        if let Some(background) = preview_background {
+        if let Some((_, background)) = preview {
             clear_preview(frame, target, background);
         }
         let raster = key.backend.is_none();
@@ -718,12 +843,7 @@ impl TerminalImageCache {
                 }
             }
         }
-        prepared.protocol.render(frame, target, first_row);
-        if let Some(mut upload) = prepared.kitty_upload.take() {
-            let cell = &mut frame.buffer_mut()[(target.x, target.y)];
-            upload.push_str(cell.symbol());
-            cell.set_symbol(&upload);
-        }
+        prepared.render(frame, target, first_row);
         for (position, cell) in transparent {
             frame.buffer_mut()[position] = cell;
         }
@@ -952,8 +1072,13 @@ fn preparation_cost(
     };
     let cells = u64::from(size.width) * u64::from(size.height);
     let keys = cells.checked_mul((std::mem::size_of::<[Color; 2]>() * 3 + 8) as u64)?;
+    // RGBA plus its base64 upload is bounded. Sixel size depends on the palette and runs.
+    let bytes_per_pixel = match picker.and_then(EditorImagePicker::protocol) {
+        Some(EditorGraphicsProtocol::Kitty | EditorGraphicsProtocol::Iterm2) => 12,
+        _ => 32,
+    };
     let stored = pixels
-        .checked_mul(32)?
+        .checked_mul(bytes_per_pixel)?
         .checked_add(keys)?
         .checked_add(ENTRY_OVERHEAD as u64)?;
     Some((stored.try_into().ok()?, working.try_into().ok()?))
@@ -1137,12 +1262,7 @@ fn prepare_image(
     let prepare_kitty = |rgba: &[u8], pixels| {
         let id = crate::editor_media::next_kitty_image_id();
         let (protocol, upload) = kitty::encode(rgba, pixels, key.size, id, tmux)?;
-        // Once encoded, charge the retained upload and terminal pixels instead of the worst case.
-        let bytes = if key.scrolling {
-            ENTRY_OVERHEAD + rgba.len() + upload.capacity()
-        } else {
-            bytes
-        };
+        let bytes = ENTRY_OVERHEAD + rgba.len() + upload.capacity();
         Some(PreparedImage {
             protocol: if key.scrolling {
                 PreparedProtocol::KittyRows(SlicedProtocol::Kitty(protocol))
@@ -1261,7 +1381,13 @@ fn prepare_image(
         }
         (PreparedProtocol::Rows(rows), stored)
     } else {
-        (PreparedProtocol::Fixed(encode(resized, key.size)?), bytes)
+        let protocol = encode(resized, key.size)?;
+        let stored = match &protocol {
+            Protocol::ITerm2(iterm) => ENTRY_OVERHEAD + iterm.data.capacity(),
+            Protocol::Sixel(sixel) => ENTRY_OVERHEAD + sixel.data.capacity(),
+            _ => bytes,
+        };
+        (PreparedProtocol::Fixed(protocol), stored)
     };
     Some(PreparedImage {
         protocol,

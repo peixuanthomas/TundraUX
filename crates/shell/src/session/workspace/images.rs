@@ -76,15 +76,13 @@ impl PaneImages {
         };
         let encoded = self.encoding.take();
         let took_result = encoded.is_some();
-        let mut completed = if took_result || (!self.requests.is_empty() && !self.encoding.busy()) {
+        if took_result || (!self.requests.is_empty() && !self.encoding.busy()) {
             let mut encoded = encoded.unwrap_or_default().into_iter();
-            std::mem::take(&mut self.requests)
-                .into_iter()
-                .map(|request| (request, encoded.next().unwrap_or_default()))
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
+            for request in self.requests.drain(..) {
+                self.cache
+                    .finish_workspace_image(request, encoded.next().unwrap_or_default());
+            }
+        }
         let mut current_visible = false;
         let mut candidates = Vec::new();
         let check_after_retiring = self.cache.render_workspace_with(
@@ -94,10 +92,7 @@ impl PaneImages {
             picker,
             background,
             Some(&mut |request| {
-                if let Some((_, image)) = completed.iter_mut().find(|(job, _)| job == request) {
-                    return Some(std::mem::take(image));
-                }
-                if self.requests.contains(request) {
+                if self.requests.iter().any(|job| job.serves(request)) {
                     current_visible = true;
                 } else if !current_visible {
                     candidates.push(request.clone());
@@ -105,7 +100,6 @@ impl PaneImages {
                 None
             }),
         );
-        drop(completed);
         if current_visible {
             return;
         }
@@ -113,12 +107,10 @@ impl PaneImages {
             self.requests.clear();
             self.encoding.cancel();
         }
-        let had_candidates = !candidates.is_empty();
         let next = self
             .cache
             .workspace_image_batch(candidates, MAX_BATCH_IMAGES);
-        let check_budget =
-            next.is_empty() && (check_after_retiring || took_result && had_candidates);
+        let check_budget = next.is_empty() && check_after_retiring;
         if check_budget {
             platform::task_events::notify();
         }

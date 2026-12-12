@@ -43,7 +43,10 @@ detailed controls. A protocol message over 12 MiB is discarded. An empty or over
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
-Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels.
+Graphics mode samples the newest available Chromium frame up to 30 times
+per second at up to 1920 × 1200 pixels. The JPEG decoder outputs RGBA directly.
+The worker polls promptly during a burst or a partial message and backs off
+when the page is still.
 The host and runtime use the same capped viewport dimensions so a proportional
 resize above that limit keeps the last image of a static page. If no image arrives within 250 ms of setup or page load, the worker requests one screenshot.
 If Chromium signals a change with a cropped stream image, the worker requests

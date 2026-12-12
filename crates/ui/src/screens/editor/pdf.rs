@@ -3,7 +3,6 @@ use std::sync::Arc;
 use app::editor::{PdfPageImage, PdfPageSize};
 use image::{ImageBuffer, Rgba};
 use ratatui::layout::HorizontalAlignment;
-use ratatui::style::Color;
 
 use super::preview_zoom::preview_pixel_crop;
 use super::*;
@@ -138,31 +137,15 @@ impl EditorPdfPageImage {
         } else {
             (&self.blocks, columns, rows * 2)
         };
-        let color = |x: usize, y: usize| {
-            let x = ((2 * x + 1) * width) / (2 * columns);
-            let y = ((2 * y + 1) * height) / (4 * rows);
-            let offset = (y * width + x) * 4;
-            Color::Rgb(pixels[offset], pixels[offset + 1], pixels[offset + 2])
-        };
-        let ansi = context.capabilities.color == crate::ColorCapability::Ansi;
-        let colors = context.capabilities.terminal_colors;
-        let visible = area.intersection(frame.area());
-        for y in visible.y..visible.bottom() {
-            for x in visible.x..visible.right() {
-                let column = left as usize + usize::from(x - area.x);
-                let half_row = 2 * (top as usize + usize::from(y - area.y));
-                let (mut top, mut bottom) = (color(column, half_row), color(column, half_row + 1));
-                if ansi {
-                    top = colors.nearest_ansi(top);
-                    bottom = colors.nearest_ansi(bottom);
-                }
-                let cell = &mut frame.buffer_mut()[(x, y)];
-                cell.reset();
-                cell.set_symbol(if top == bottom { " " } else { "▀" })
-                    .set_fg(top)
-                    .set_bg(bottom);
-            }
-        }
+        crate::terminal_images::draw_opaque_blocks(
+            frame,
+            area,
+            [left, top],
+            [columns, rows],
+            pixels,
+            [width, height],
+            context,
+        );
     }
 }
 

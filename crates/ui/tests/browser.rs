@@ -608,6 +608,11 @@ fn graphics_mode_is_clipped_to_the_page_and_does_not_replay_other_tabs() {
         let image = &images[0];
         assert_eq!(image.source, [0, 0, width, height]);
         assert_eq!(image.cell_size, view.cell);
+        assert_eq!(image.preview_id, Some(view.page.document));
+        view.frame.as_mut().unwrap().id += 1;
+        let next = capture(&view);
+        assert_eq!(next[0].preview_id, image.preview_id);
+        assert_ne!(next[0].image_id, image.image_id);
         assert_eq!(image.visible, [image.area]);
         assert_eq!(
             (

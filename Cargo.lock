@@ -825,8 +825,7 @@ dependencies = [
 name = "browser-runtime"
 version = "2.3.0"
 dependencies = [
- "base64",
- "image",
+ "base64-simd",
  "libc",
  "percent-encoding",
  "platform",
@@ -835,6 +834,8 @@ dependencies = [
  "url",
  "watchdog",
  "windows-sys 0.61.2",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

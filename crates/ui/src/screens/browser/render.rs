@@ -459,7 +459,6 @@ pub fn render_browser_images(
 ) {
     render_browser(frame, area, v, ctx);
     let body = layout(area, v).body;
-    let mut viewport = crate::CommandLineTerminalSnapshot::blank(body.width, body.height);
     if v.web()
         && !v.new_tab()
         && v.graphics()
@@ -467,7 +466,7 @@ pub fn render_browser_images(
         && pic.tab == v.page.tab
         && !body.is_empty()
     {
-        viewport.images.push(crate::TerminalImageFragment {
+        let image = crate::TerminalImageFragment {
             image_id: pic.id,
             width: pic.width,
             height: pic.height,
@@ -477,7 +476,9 @@ pub fn render_browser_images(
             cell_size: v.cell,
             area: Rect::new(0, 0, body.width, body.height),
             z_index: 0,
-        });
+        };
+        images.render_media_frame(frame, body, &image, v.page.document, ctx, picker);
+    } else {
+        images.clear();
     }
-    images.render(frame, body, &viewport, picker);
 }

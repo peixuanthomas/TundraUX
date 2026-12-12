@@ -88,7 +88,7 @@ Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search de
 
 Graphical icons default to **Original view**. ASCII icons and terminals without image support default to **Text view**. With Sixel, Kitty or iTerm2 support you can switch views without losing form values. Manual choices are saved per account.
 
-Use **Original view** for embedded controls and manual verification. If a site refuses access (HTTP 403) or limits requests (HTTP 429), retry later or choose **More → Open in system browser**. This passes the current address only. The two browsers have separate sign-in sessions. High-frame-rate media and DRM playback are outside the supported workflow.
+Use **Original view** for embedded controls and manual verification. If a site refuses access (HTTP 403) or limits requests (HTTP 429), retry later or choose **More → Open in system browser**. This passes the current address only. The two browsers have separate sign-in sessions. The browser samples up to 30 frames per second. Actual video smoothness depends on terminal graphics throughput. DRM playback is unsupported.
 
 ### Move files between Browser and Explorer
 

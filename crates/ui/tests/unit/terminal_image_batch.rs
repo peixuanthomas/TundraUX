@@ -29,6 +29,7 @@ fn batch_counts_unique_pixels_and_peak_working_space_with_the_existing_cache() {
                     z_index: 0,
                 };
                 WorkspaceImageRequest {
+                    preview: None,
                     key: ImageKey::new(&image, image.source, area, frame, probe.picker()),
                     image,
                     bytes,
@@ -37,7 +38,8 @@ fn batch_counts_unique_pixels_and_peak_working_space_with_the_existing_cache() {
             };
             let mut cache = TerminalImageCache::default();
             let retained = make_request(1, &cached, CACHE_BUDGET - 1024 - cached.len(), 0);
-            let prepared = retained.encode().0.unwrap();
+            let mut prepared = retained.encode().0.unwrap();
+            prepared.bytes = retained.bytes;
             cache.entries.insert(retained.key, prepared);
             let first = make_request(2, &cached, 300, 200);
             let too_large = make_request(3, &uncached, 200, 600);

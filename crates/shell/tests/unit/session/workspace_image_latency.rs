@@ -10,16 +10,18 @@ use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRun
 mod fixtures;
 use fixtures::{CELL_SIZE, SAMPLES, VIEWPORT, images};
 
-#[test]
-#[ignore = "measures native image worker latency"]
-fn managed_workspace_image_latency() {
-    platform::task_events::install_notifier(event_loop::wake);
+fn image_worker() -> (
+    tempfile::TempDir,
+    WatchdogRuntime,
+    ManagedTaskGroup,
+    ui::TerminalGraphicsProbe,
+) {
     let dir = tempfile::tempdir().unwrap();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
         dir.path().join("reports"),
         dir.path().join("fallback"),
         dir.path().join("data"),
-        "workspace-image-latency",
+        "workspace-image-stream",
         "test",
     ))
     .unwrap();
@@ -39,6 +41,73 @@ fn managed_workspace_image_latency() {
         false,
         false,
     );
+    (dir, runtime, group, probe)
+}
+
+#[test]
+fn changing_frames_and_crops_present_completed_images_without_crossing_documents() {
+    let (_dir, runtime, group, probe) = image_worker();
+    let mut pane = PaneImages::default();
+    let mut terminal = Terminal::new(TestBackend::new(20, 8)).unwrap();
+    let mut draw = |pane: &mut PaneImages, image: &workspace_protocol::Image| {
+        let finished = terminal
+            .draw(|frame| {
+                frame.buffer_mut()[(2, 2)].set_symbol("▀");
+                pane.render(
+                    frame,
+                    frame.area(),
+                    std::slice::from_ref(image),
+                    probe.picker().unwrap(),
+                    Color::Black,
+                    Some(&group),
+                );
+            })
+            .unwrap();
+        finished.buffer[(2, 2)].symbol().to_string()
+    };
+    let wait = |pane: &PaneImages| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !pane.ready() {
+            assert!(Instant::now() < deadline, "preview never completed");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let mut image = images(1, false).pop().unwrap();
+    image.preview_id = Some(10);
+    image.source[2] = 48;
+    assert_eq!(draw(&mut pane, &image), " ");
+    for offset in 1..=4 {
+        wait(&pane);
+        image.source[0] = offset;
+        let next = draw(&mut pane, &image);
+        assert!(
+            next.contains("\x1b_G") && next.contains('\u{10eeee}'),
+            "{offset}: missing upload"
+        );
+    }
+    wait(&pane);
+    image.image_id += 1;
+    image.rgba = [180, 32, 4, 255].repeat(64 * 64).into();
+    assert!(draw(&mut pane, &image).contains("\x1b_G"));
+    wait(&pane);
+    assert!(draw(&mut pane, &image).contains("\x1b_G"));
+    assert!(pane.requests.is_empty());
+    image.image_id += 1;
+    image.preview_id = Some(11);
+    assert_eq!(draw(&mut pane, &image), " ");
+    wait(&pane);
+    image.image_id += 1;
+    image.preview_id = Some(12);
+    assert_eq!(draw(&mut pane, &image), " ");
+    drop(pane);
+    runtime.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "measures native image worker latency"]
+fn managed_workspace_image_latency() {
+    platform::task_events::install_notifier(event_loop::wake);
+    let (_dir, runtime, group, probe) = image_worker();
     let picker = probe.picker().unwrap();
 
     println!("fixture,images,samples,first_p50_ms,first_p95_ms,all_p50_ms,all_p95_ms,mean_draws");

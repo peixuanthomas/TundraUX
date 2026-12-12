@@ -184,13 +184,13 @@ Default acceleration/constant-speed/deceleration phases are page `[40, 80, 40]`,
 
 `TerminalImageFragment` describes RGBA data, source cropping, content-area coordinates, pixel margins, and layers. An app host captures visible placements alongside its rasterized cells. In each pane, placements of the same asset with compatible crops, sizes and backend settings share an encoding. For icons, Kitty can display multiple placements from one upload, while Sixel and iTerm2 reuse the encoded bytes at each new location.
 
-Whole opaque frames, including Browser viewports, use the existing preview scaler to sample the original pixels directly for the cell fallback. This avoids a full-size intermediate canvas while keeping the original resolution for the terminal protocol. Cropped, padded and translucent images still use the compositing path.
+Browser frames and PDF previews sample the original pixels directly for the cell fallback. This avoids a full-size intermediate canvas while keeping the original resolution for the terminal protocol. Cropped, padded and translucent images still use the compositing path.
 
 See the [multi-image measurements](../../docs/performance-terminal-images.md) for reproducible cold, scroll, and adjacent-text workloads.
 
 The editor fits each rich-text graphic to the terminal once for its display size. Office pictures, Markdown images, formulas, diagrams and rasterized headings share this path. Scrolling and selection change which rows are visible. Kitty reuses the uploaded image, while iTerm2 and Sixel reuse encoded rows. Recently used graphics stay in a bounded cache for scrolling back. Zoom and larger windows can use the original pixels.
 
-Newly visible rich-text graphics show their cell fallback while a worker prepares native output. For PDF pages and zoomed pictures, the pane can retain the previous native view of the same preview while the worker prepares the new crop.
+Newly visible rich-text graphics show their cell fallback while a worker prepares native output. For PDF pages, zoomed pictures and live web pages, the pane retains the most recent complete native image while the next crop or frame is being prepared. A change of document, backend or incompatible placement drops that image. Cache accounting uses the encoded size and releases the Kitty upload cost after its first display.
 
 Home and Launcher tiles resolve the same themed ASCII artwork and image by built-in application ID. Image layout uses the terminal's measured cell size. iTerm2 packets specify the target in terminal cells so images fill the assigned area when a font measurement differs from the terminal's actual cell size. WezTerm on Windows displays each image after the cursor used to place it is hidden. App hosts send icon pixels and pane-local placement to Shell, with half-block cells for frames where an overlay covers the pane. Transparent pixels blend with the tile's current background before both representations are generated.
 

@@ -47,8 +47,9 @@ pub(super) fn encode(
         height: rows,
     } = size;
     let (start, escape, end) = Parser::tmux_start_escape_end(tmux);
-    let mut upload = String::with_capacity(payload.len().div_ceil(3) * 4);
     let chunks = payload.chunks(3072);
+    // Include control strings so the final packet doesn't double a multi-megabyte allocation.
+    let mut upload = String::with_capacity(payload.len().div_ceil(3) * 4 + chunks.len() * 32 + 128);
     let last = chunks.len() - 1;
     for (index, chunk) in chunks.enumerate() {
         let _ = write!(upload, "{start}{escape}_Gq=2,");

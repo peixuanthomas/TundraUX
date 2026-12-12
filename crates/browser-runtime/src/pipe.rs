@@ -173,6 +173,10 @@ impl Pipe {
         Ok(())
     }
 
+    pub(crate) fn reading_message(&self) -> bool {
+        self.start < self.incoming.len() || self.discarding
+    }
+
     pub(crate) fn read(&mut self) -> io::Result<Option<Value>> {
         let mut buffer = [0; 64 * 1024];
         loop {
