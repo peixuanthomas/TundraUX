@@ -33,7 +33,9 @@ pub struct BrowserData {
     /// Only published files are recorded, never temporary paths or signed source URLs.
     #[serde(default)]
     pub downloads: Vec<PathBuf>,
-    pub graphics: bool,
+    /// None follows the effective icon mode, even after a history or bookmark save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graphics: Option<bool>,
     #[serde(default)]
     pub search_engine: SearchEngine,
 }
@@ -57,6 +59,8 @@ impl BrowserData {
 #[derive(Serialize, Deserialize)]
 struct BrowserDocument {
     schema_version: u32,
+    #[serde(default)]
+    view_selected: bool,
     data: BrowserData,
 }
 
@@ -80,6 +84,10 @@ fn read(path: &Path) -> Result<(BrowserData, Option<DocumentFingerprint>), Stora
             message: error.to_string(),
         })?;
     schema::ensure_supported_schema(DOCUMENT, path, document.schema_version)?;
+    // Older versions wrote false even when the only change was a history entry.
+    if !document.view_selected && document.data.graphics == Some(false) {
+        document.data.graphics = None;
+    }
     document.data.limit_records();
     Ok((document.data, Some(file.fingerprint)))
 }
@@ -130,6 +138,7 @@ impl StorageManager {
         let (_, expected) = read(&path)?;
         let mut document = BrowserDocument {
             schema_version: SCHEMA_VERSION,
+            view_selected: data.graphics.is_some(),
             data: data.clone(),
         };
         document.data.limit_records();

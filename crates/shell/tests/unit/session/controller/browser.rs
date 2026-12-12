@@ -395,6 +395,65 @@ fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
 }
 
 #[test]
+fn system_browser_only_opens_the_current_http_page_on_request() {
+    let mut s = browser();
+    let bounds = area(&s);
+    let clipboard = s.text_clipboard();
+    click(&mut s, Control::More);
+    let page = &mut *s.pages.browser;
+    page.view.address.set_value("https://unfinished.test/");
+    assert!(
+        layout(bounds, &page.view)
+            .rect(Control::SystemBrowser)
+            .is_some()
+    );
+    assert!(matches!(
+        page.activate(bounds, Control::SystemBrowser, &clipboard),
+        Some(FileAction::SystemBrowser(url)) if url == "https://example.org/"
+    ));
+    assert_eq!(page.view.panel, Panel::Web);
+    for url in [
+        "about:blank",
+        "file:///tmp/test",
+        "https://name:secret@example.com/",
+    ] {
+        Arc::make_mut(&mut page.view.page).url = url.into();
+        page.view.panel_to(Panel::Menu, Control::Bookmarks);
+        assert!(
+            layout(bounds, &page.view)
+                .rect(Control::SystemBrowser)
+                .is_none()
+        );
+        assert!(
+            page.activate(bounds, Control::SystemBrowser, &clipboard)
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn graphics_page_receives_playback_keys_and_composed_text() {
+    let (mut s, _) = graphics_browser();
+    key(&mut s, InputKey::Space);
+    key(&mut s, InputKey::Char('k'));
+    key(&mut s, InputKey::Char('文'));
+    assert_eq!(
+        s.pages.browser.commands,
+        [
+            Command::Key {
+                key: " ".into(),
+                modifiers: 0
+            },
+            Command::Key {
+                key: "k".into(),
+                modifiers: 0
+            },
+            Command::Text("文".into()),
+        ]
+    );
+}
+
+#[test]
 fn graphics_drags_keep_their_release_across_keyboard_input() {
     let (mut s, pt) = graphics_browser();
     s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));

@@ -9,6 +9,7 @@ mod pointer;
 
 enum FileAction {
     Settings,
+    SystemBrowser(String),
     Pick(PickMode),
     Show(PathBuf, bool),
 }
@@ -37,6 +38,21 @@ impl ShellSession {
             _ => None,
         };
         match action {
+            Some(FileAction::SystemBrowser(url)) => {
+                let allowed = PermissionService::new(self.debug_policy)
+                    .authorize(
+                        self.auth_session(),
+                        PermissionAction::OpenExternal,
+                        Some(&url),
+                    )
+                    .allowed;
+                if !allowed || platform::native_platform().open_uri(&url).is_err() {
+                    self.pages
+                        .browser
+                        .view
+                        .notice(i18n::tr!("web-external-failed"), true);
+                }
+            }
             Some(FileAction::Settings) => {
                 if !self.route_window_launch(WindowLaunch::BrowserSettings) {
                     self.open_browser_settings();

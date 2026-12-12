@@ -244,6 +244,13 @@ impl Session<'_> {
             _ => 0,
         };
         let key = if key == "Space" { " " } else { key };
+        let code = match key.as_bytes() {
+            b" " => "Space".to_owned(),
+            [letter] if letter.is_ascii_alphabetic() => format!("Key{}", key.to_ascii_uppercase()),
+            [digit] if digit.is_ascii_digit() => format!("Digit{key}"),
+            [_] => String::new(),
+            _ => key.to_owned(),
+        };
         let input = if key == "Enter" {
             "\r"
         } else if key.chars().count() == 1 && modifiers & !8 == 0 {
@@ -257,7 +264,7 @@ impl Session<'_> {
             "keyDown"
         };
         let mut data = json!({
-            "type":event, "key":key,"windowsVirtualKeyCode":vk,
+            "type":event, "key":key, "code":code, "windowsVirtualKeyCode":vk,
             "modifiers":modifiers, "text":input, "unmodifiedText":input,
         });
         if modifiers & (2 | 4) != 0 && matches!(key, "a" | "A") {
@@ -268,7 +275,7 @@ impl Session<'_> {
             self.active,
             "Input.dispatchKeyEvent",
             json!({
-                "type":"keyUp","key":key,"windowsVirtualKeyCode":vk,"modifiers":modifiers
+                "type":"keyUp","key":key,"code":code,"windowsVirtualKeyCode":vk,"modifiers":modifiers
             }),
             Reply::InputDispatched,
         )

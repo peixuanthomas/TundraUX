@@ -28,7 +28,7 @@ pub(super) struct View {
     held: Option<u64>,
     acknowledgements: Vec<u64>,
     capture_due: Instant,
-    first_frame_due: Option<Instant>,
+    snapshot_due: Option<Instant>,
     pending_image: Option<String>,
 }
 
@@ -50,7 +50,7 @@ impl Default for View {
             held: None,
             acknowledgements: Vec::new(),
             capture_due: Instant::now(),
-            first_frame_due: None,
+            snapshot_due: None,
             pending_image: None,
         }
     }
@@ -73,8 +73,13 @@ impl View {
         self.previous_frames.clear();
         self.pending_image = None;
         self.capture_due = Instant::now();
-        self.first_frame_due = Some(self.capture_due + Duration::from_millis(250));
         self.held = None;
+        self.await_paint();
+    }
+
+    pub(super) fn await_paint(&mut self) {
+        // Chromium can send an empty surface before a new document paints and then go quiet.
+        self.snapshot_due = Some(Instant::now() + Duration::from_millis(250));
     }
 
     fn css_size(&self) -> (u32, u32) {
@@ -181,13 +186,12 @@ impl Session<'_> {
                 self.view.capture_due = Instant::now() + Duration::from_millis(85);
                 !self.decode_frame(&bytes)
             });
-            let missing = self.view.last_frame.is_none()
-                && self
-                    .view
-                    .first_frame_due
-                    .is_some_and(|date| date <= Instant::now());
+            let missing = self
+                .view
+                .snapshot_due
+                .is_some_and(|date| date <= Instant::now());
             if cropped || missing {
-                self.view.first_frame_due = None;
+                self.view.snapshot_due = None;
                 self.request(
                     self.active,
                     "Page.captureScreenshot",
@@ -265,10 +269,11 @@ impl Session<'_> {
                 self.view.caret = value["caret"].as_u64().map(|v| v as usize);
                 if self.view.refresh || value["changes"] == true {
                     self.view.refresh = false;
+                    // Client-rendered pages can nest the whole timeline below dozens of containers.
                     self.request(
                         self.active,
                         "Accessibility.getFullAXTree",
-                        json!({"depth":48}),
+                        json!({}),
                         Reply::Tree,
                     )?;
                 }
@@ -279,6 +284,9 @@ impl Session<'_> {
                     return Ok(());
                 };
                 let text = TextPage::from_tree(data, tab.generation);
+                if text.items.is_empty() {
+                    return self.text_excerpt();
+                }
                 for &index in &text.describe {
                     let item = &text.items[index];
                     let depth = if matches!(item.kind, crate::Kind::Select(_)) {
@@ -332,13 +340,17 @@ impl Session<'_> {
         self.events.push(Event::Error("PAGE_TRUNCATED".into()));
         if self.pending.values().any(|v| v.reply.is_visual()) {
             self.pending.retain(|_, v| !v.reply.is_visual());
-            self.view.text = None;
-            self.evaluate(
-                "(document.body?.innerText || '').slice(0, 262144)",
-                Reply::Excerpt,
-            )?;
+            self.text_excerpt()?;
         }
         Ok(())
+    }
+
+    fn text_excerpt(&mut self) -> io::Result<()> {
+        self.view.text = None;
+        self.evaluate(
+            "(document.body?.innerText || '').slice(0, 262144)",
+            Reply::Excerpt,
+        )
     }
 
     pub(super) fn screencast(&mut self, tab: u64, data: &Value) -> io::Result<()> {
@@ -384,6 +396,7 @@ impl Session<'_> {
         let Ok(decoded) = image::DynamicImage::from_decoder(decoder) else {
             return false;
         };
+        self.view.snapshot_due = None;
         let pixels = decoded.into_rgba8();
         if self.view.last_frame.as_ref().is_some_and(|old| {
             old.width == width

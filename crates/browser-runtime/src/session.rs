@@ -218,17 +218,31 @@ impl<'a> Session<'a> {
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
             }
-            let wait = if self.pending.is_empty() { 32 } else { 4 };
-            match commands.recv_timeout(Duration::from_millis(wait)) {
-                Ok((_, Command::ClearSiteData)) => return Ok(true),
-                // A navigation or tab change must never redirect queued keystrokes to a new page.
-                Ok((
-                    doc,
-                    Command::Key { .. } | Command::Text(_) | Command::Copy | Command::Find { .. },
-                )) if !self.tab(self.active).is_some_and(|t| t.generation == doc) => {}
-                Ok((_, command)) => self.command(command)?,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            // Drain related mouse events together before decoding another large frame.
+            let mut wait = if self.pending.is_empty() { 32 } else { 4 };
+            for _ in 0..32 {
+                match commands.recv_timeout(Duration::from_millis(wait)) {
+                    Ok((_, Command::ClearSiteData)) => return Ok(true),
+                    // A navigation or tab change must never redirect queued keystrokes to a new page.
+                    Ok((
+                        doc,
+                        Command::Key { .. }
+                        | Command::Text(_)
+                        | Command::Copy
+                        | Command::Find { .. },
+                    )) if !self.tab(self.active).is_some_and(|t| t.generation == doc) => {}
+                    Ok((_, command)) => {
+                        let more = matches!(command, Command::Pointer { action, .. } if action != crate::Pointer::Release)
+                            || matches!(command, Command::CancelPointer);
+                        self.command(command)?;
+                        if !more {
+                            break;
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(false),
+                    Err(mpsc::RecvTimeoutError::Timeout) => break,
+                }
+                wait = 0;
             }
         }
         Ok(false)
@@ -468,6 +482,14 @@ impl<'a> Session<'a> {
             }
             v if v.starts_with("Target.") => return self.target(v, data),
             "Fetch.requestPaused" => {
+                if data["responseStatusCode"] == 429
+                    && data["resourceType"] == "Document"
+                    && self
+                        .tab(self.active)
+                        .is_some_and(|tab| tab.session == session && tab.frame == data["frameId"])
+                {
+                    self.events.push(Event::Error("HTTP_429".into()));
+                }
                 return self.downloads.intercept(&mut self.pipe, session, data);
             }
             _ => {}
@@ -487,6 +509,9 @@ impl<'a> Session<'a> {
             {
                 tab.loading = (method == "Page.frameStartedLoading").then(Instant::now);
                 if id == self.active {
+                    if tab.loading.is_none() {
+                        self.view.await_paint();
+                    }
                     self.view.invalidate();
                     self.publish_page();
                 }

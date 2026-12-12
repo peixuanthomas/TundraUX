@@ -62,6 +62,15 @@ impl Pipe {
         if probe {
             cmd.arg("--disable-background-networking");
         }
+        #[cfg(target_os = "linux")]
+        // Chromium's Linux environment proxy settings use the lower-case spellings.
+        for key in ["http_proxy", "https_proxy", "all_proxy", "no_proxy"] {
+            if std::env::var_os(key).is_none()
+                && let Some(value) = std::env::var_os(key.to_ascii_uppercase())
+            {
+                cmd.env(key, value);
+            }
+        }
         #[cfg(windows)]
         static SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         #[cfg(windows)]

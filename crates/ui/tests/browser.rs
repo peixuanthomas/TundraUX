@@ -255,7 +255,7 @@ fn tab_pairs_and_new_tab_shortcuts_share_their_pointer_and_capture_bounds() {
         v.focus = Control::Address;
         v.editing = None;
         v.image_support = true;
-        Arc::make_mut(&mut v.data).graphics = true;
+        Arc::make_mut(&mut v.data).graphics = Some(true);
         let empty = render(area, &v, ctx);
         assert!(empty.lines.join("\n").contains(&i18n::tr!("web-ready")));
         Arc::make_mut(&mut v.data).bookmarks = (0..53)
@@ -571,7 +571,7 @@ fn graphics_mode_is_clipped_to_the_page_and_does_not_replay_other_tabs() {
     matrix(|area, ctx| {
         let mut view = page(area);
         view.image_support = true;
-        Arc::make_mut(&mut view.data).graphics = true;
+        Arc::make_mut(&mut view.data).graphics = Some(true);
         view.focus = Control::Canvas;
         let snap = render(area, &view, ctx);
         let canvas = node(&snap, "canvas");

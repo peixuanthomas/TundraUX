@@ -72,6 +72,36 @@ fn item(id: u64, text: &str) -> Item {
 }
 
 #[test]
+fn browser_follows_the_effective_icons_until_the_user_selects_a_mode() {
+    exercise(|watchdog, _, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile);
+        host.checked = Some(Instant::now());
+        let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+        state.open_browser(None);
+        state.set_terminal_image_support(true);
+        state.default_icon_display_mode = storage::IconDisplayMode::Image;
+        let poll = |host: &mut BrowserHost, state: &mut ShellSession| {
+            host.poll(state, &platform::mock::UnsupportedPlatform, watchdog, true);
+            state.pages.browser.view.graphics()
+        };
+        assert!(state.graphical_icons_enabled());
+        assert!(poll(&mut host, &mut state));
+        Arc::make_mut(&mut state.pages.browser.view.data).graphics = Some(false);
+        assert!(!poll(&mut host, &mut state));
+        Arc::make_mut(&mut state.pages.browser.view.data).graphics = Some(true);
+        state.default_icon_display_mode = storage::IconDisplayMode::Ascii;
+        assert!(poll(&mut host, &mut state));
+        state.set_terminal_image_support(false);
+        assert!(!poll(&mut host, &mut state));
+        state.set_terminal_image_support(true);
+        assert!(poll(&mut host, &mut state));
+        Arc::make_mut(&mut state.pages.browser.view.data).graphics = None;
+        assert!(!poll(&mut host, &mut state));
+    });
+}
+
+#[test]
 fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors() {
     exercise(|watchdog, path, profile| {
         let mut host = BrowserHost::default();
@@ -269,10 +299,13 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
         "net::ERR_CERT_DATE_INVALID",
         "net::ERR_CONNECTION_TIMED_OUT",
         "net::ERR_CONNECTION_RESET",
+        "net::ERR_NAME_NOT_RESOLVED",
+        "net::ERR_HTTP_RESPONSE_CODE_FAILURE",
         "RENDERER_CRASHED",
     ] {
         assert!(browser_error(code.into()).contains(code));
     }
+    assert!(browser_error("HTTP_429".into()).contains("429"));
     let mut host = BrowserHost::default();
     let mut page = BrowserPageState::default();
     let clip = text_clipboard::SessionTextClipboard::standalone();
@@ -516,7 +549,7 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
         let mut page = BrowserPageState::default();
         page.view.engine.directory = directory;
         let data = BrowserData {
-            graphics: true,
+            graphics: Some(true),
             ..Default::default()
         };
         profile
@@ -531,13 +564,14 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
             });
             assert!(!page.view.error, "{}", page.view.status);
             assert!(host.browser.is_none());
-            assert!(page.view.data.graphics);
-            assert!(
+            assert_eq!(page.view.data.graphics, Some(true));
+            assert_eq!(
                 profile
                     .storage
                     .load_browser_data(&profile.user)
                     .unwrap()
-                    .graphics
+                    .graphics,
+                Some(true)
             );
         }
         let controls = settings_controls(&page);
@@ -707,7 +741,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         });
         assert_eq!(page.view.address.value(), url);
         assert_eq!(page.view.wrap_width, 119);
-        Arc::make_mut(&mut page.view.data).graphics = true;
+        Arc::make_mut(&mut page.view.data).graphics = Some(true);
         settle(|| {
             host.poll_browser(&mut page, watchdog, &clip, main, true);
             assert!(!page.view.error, "{}", page.view.status);

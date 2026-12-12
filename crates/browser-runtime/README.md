@@ -31,17 +31,21 @@ with suggestions stay editable. Password fields publish only a mask. Debug outpu
 input and pixels. Dialogs keep their initiating origin and tab. A background
 dialog waits until that tab becomes active.
 
-Text mode reads Chromium's accessibility tree and requests DOM details for
+On Linux the engine inherits upper-case proxy settings if the lower-case equivalents are absent.
+Graphics input delivers physical key codes for space, letters and digits, and sends
+composed text separately. Pointer sequences are processed in order between
+frame decodes. A top-level HTTP 429 reports the limit and keeps the response visible.
+
+Text mode reads Chromium's accessibility tree without a depth cutoff and requests DOM details for
 controls. Static text keeps line breaks, expands tabs and filters terminal control characters. An isolated script observes mutations, focus, selection and title.
 The text snapshot is limited to 4,096 items, around 512 KiB of text and 256
-detailed controls. A protocol message over 12 MiB is discarded. An oversized
+detailed controls. A protocol message over 12 MiB is discarded. An empty or oversized
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
 Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels.
 The host and runtime use the same capped viewport dimensions so a proportional
-resize above that limit keeps the last image of a static page. A static
-page that produces no first frame gets a single screenshot after 250 ms.
+resize above that limit keeps the last image of a static page. If no image arrives within 250 ms of setup or page load, the worker requests one screenshot.
 If Chromium signals a change with a cropped stream image, the worker requests
 a full viewport screenshot. It keeps one screenshot request in flight and
 suppresses repeated images. Pointer coordinates refer to the delivered frame,

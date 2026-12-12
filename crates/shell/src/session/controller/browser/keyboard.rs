@@ -213,8 +213,9 @@ impl BrowserPageState {
         };
         let is_text = modifiers & 7 == 0 && matches!(key.key, K::Char(_) | K::Space);
         let cmd = match (self.view.graphics(), self.view.editing, is_text) {
-            (true, _, true) => Command::Text(name),
-            (true, _, false) => Command::Key {
+            // Media controls and form buttons listen for key events. IME text still needs insertText.
+            (true, _, true) if !name.is_ascii() => Command::Text(name),
+            (true, _, _) => Command::Key {
                 key: name,
                 modifiers,
             },

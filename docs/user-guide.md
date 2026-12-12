@@ -86,7 +86,9 @@ Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search de
 | Copy, paste, find or zoom | Select text and use **Ctrl+C** or **Ctrl+V**. **Ctrl+F** opens Find. **F3** repeats the search. **Ctrl++/−** changes page zoom. |
 | Save or revisit a page | **Ctrl+D** edits a bookmark. Use **More** for bookmarks, history, downloads and copying the current address. |
 
-Text view works on plain terminals. With Sixel, Kitty or iTerm2 image support, **Original view** shows the same live page, including form values. Switch back with **Text view**. The choice is saved. Some custom controls and embedded frames require the original view. High-frame-rate media and DRM playback are outside the supported workflow.
+Graphical icons default to **Original view**. ASCII icons and terminals without image support default to **Text view**. With Sixel, Kitty or iTerm2 support you can switch views without losing form values. Manual choices are saved per account.
+
+Use **Original view** for embedded controls and manual verification. If a site refuses access (HTTP 403) or limits requests (HTTP 429), retry later or choose **More → Open in system browser**. This passes the current address only. The two browsers have separate sign-in sessions. High-frame-rate media and DRM playback are outside the supported workflow.
 
 ### Move files between Browser and Explorer
 

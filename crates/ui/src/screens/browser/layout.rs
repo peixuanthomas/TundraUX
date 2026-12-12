@@ -242,11 +242,16 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 return l;
             }
             Panel::Menu => {
-                let items = [
+                let mut items = vec![
                     (Bookmarks, i18n::tr!("web-bookmarks")),
                     (History, i18n::tr!("web-history")),
                     (Downloads, i18n::tr!("web-downloads")),
                     (CopyAddress, i18n::tr!("web-copy-address")),
+                ];
+                if app::browser::web_url(&v.page.url).is_some() {
+                    items.push((SystemBrowser, i18n::tr!("web-system-browser")));
+                }
+                items.extend([
                     (
                         Refresh,
                         if v.page.loading {
@@ -257,7 +262,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                     ),
                     (Settings, i18n::tr!("web-settings")),
                     close,
-                ];
+                ]);
                 let width = area.width.min(32);
                 let step = if area.height >= 17 { 2 } else { 1 };
                 let y = area.y

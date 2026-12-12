@@ -43,6 +43,17 @@ const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion
 <button style="position:fixed;left:0;top:0;width:200px;height:80px" onclick="document.title='Clicked '+(++count)">Click</button>
 <script>let count=0;onkeydown=()=>document.title='Count '+count;
 let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
+const DYNAMIC: &str = r#"<!doctype html><title>Loading</title><body><script>
+setTimeout(() => {
+  let root=document.body;
+  for(let i=0;i<65;i++) {
+    root=root.appendChild(document.createElement('section'));
+    root.setAttribute('aria-label','section');
+  }
+  root.innerHTML='<h1>Timeline ready</h1><button>Read more</button>';
+  history.replaceState({}, '', '/feed');
+}, 300);
+</script>"#;
 const GUARDED: &str = r#"<!doctype html><meta charset=utf-8>
 <label>Secret<input type=password onclick="other.focus()"></label>
 <label>Other<input id=other onkeydown="document.title='Unexpected key'"></label>
@@ -57,6 +68,9 @@ child.src = 'http://127.0.0.1:' + location.search.slice(1) + '/child';
 const CHILD: &str = r#"<!doctype html>
 <input type=file accept=".txt" style="position:fixed;left:0;top:0;width:200px;height:55px"
 onchange="parent.postMessage('Delivered','*')">
+<button style="position:fixed;left:0;top:60px;width:130px;height:40px"
+onclick="parent.postMessage('Button pressed','*')"
+onkeydown="parent.postMessage('Key '+event.code,'*')">Continue</button>
 <script>parent.postMessage('Frame ready','*')</script>"#;
 const DIALOG_OWNER: &str = r#"<!doctype html><h1>Owner</h1>
 <script>onstorage = e => {
@@ -95,10 +109,18 @@ fn respond(mut stream: TcpStream) {
     if !lines.map_while(Result::ok).any(|line| line.is_empty()) {
         return;
     }
-    let (headers, body) = match request.split_ascii_whitespace().nth(1) {
+    let path = request.split_ascii_whitespace().nth(1);
+    let status = if path == Some("/limit") {
+        "429 Too Many Requests"
+    } else {
+        "200 OK"
+    };
+    let (headers, body) = match path {
+        Some("/limit") => ("Content-Type: text/html", "<h1>Check the request</h1>"),
         Some("/") => ("Content-Type: text/html", MAIN),
         Some("/next") => ("Content-Type: text/html", NEXT),
         Some("/animated") => ("Content-Type: text/html", ANIMATED),
+        Some("/dynamic") => ("Content-Type: text/html", DYNAMIC),
         Some("/guarded") => ("Content-Type: text/html", GUARDED),
         Some(path) if path.starts_with("/container?") => ("Content-Type: text/html", CONTAINER),
         Some("/child") => ("Content-Type: text/html", CHILD),
@@ -116,7 +138,7 @@ fn respond(mut stream: TcpStream) {
     };
     let _ = write!(
         stream,
-        "HTTP/1.1 200 OK\r\n{headers}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\n{headers}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
 }
@@ -526,6 +548,20 @@ fn iframe_upload_uses_the_requesting_origin_and_original_control() {
                 paths: vec![file],
             });
             page(browser, |p| p.title == "Delivered");
+            for action in [Pointer::Press, Pointer::Release] {
+                send(Command::Pointer {
+                    frame: frame.id,
+                    x: 25,
+                    y: 80,
+                    action,
+                });
+            }
+            page(browser, |p| p.title == "Button pressed");
+            send(Command::Key {
+                key: "k".into(),
+                modifiers: 0,
+            });
+            page(browser, |p| p.title == "Key KeyK");
         });
     });
 }
@@ -699,6 +735,40 @@ fn a_static_site_gets_a_frame_without_a_resize() {
             p.tab == original.tab && p.document != original.document
         });
         wait(browser, |e| matches!(e,Event::Frame(f) if f.id!=frame.id));
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn text_view_follows_deep_client_rendered_content() {
+    with_browser(|browser, url, _| {
+        browser
+            .send(Command::Navigate(format!("{url}dynamic")))
+            .unwrap();
+        let loaded = page(browser, |p| {
+            p.url.ends_with("/feed") && has(p, "Timeline ready")
+        });
+        assert!(
+            loaded
+                .items
+                .iter()
+                .any(|item| item.text == "Read more" && item.interactive())
+        );
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn a_rate_limit_keeps_the_site_response_available_for_manual_verification() {
+    with_browser(|browser, url, _| {
+        browser
+            .send(Command::Navigate(format!("{url}limit")))
+            .unwrap();
+        wait(
+            browser,
+            |e| matches!(e, Event::Error(code) if code == "HTTP_429"),
+        );
+        page(browser, |p| has(p, "Check the request"));
     });
 }
 

@@ -77,6 +77,7 @@ mod tests {
             resolve("example.org/a b").unwrap(),
             "https://example.org/a%20b"
         );
+        assert_eq!(resolve("x.com").unwrap(), "https://x.com/");
         assert_eq!(
             resolve("http://127.0.0.1:9876").unwrap(),
             "http://127.0.0.1:9876/"

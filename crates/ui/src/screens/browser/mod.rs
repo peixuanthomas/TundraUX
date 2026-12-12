@@ -56,6 +56,7 @@ pub enum Control {
     Copy,
     Paste,
     CopyAddress,
+    SystemBrowser,
     Bookmarks,
     History,
     Engine,
@@ -138,6 +139,7 @@ pub struct BrowserView {
     pub engine: EngineView,
     pub data: Arc<BrowserData>,
     pub image_support: bool,
+    pub graphical_icons: bool,
     pub cell: [u16; 2],
     pub page: Arc<Page>,
     pub frame: Option<Frame>,
@@ -179,6 +181,7 @@ impl Default for BrowserView {
             engine: EngineView::default(),
             data: Arc::default(),
             image_support: false,
+            graphical_icons: false,
             cell: [8, 16],
             page: Arc::default(),
             frame: None,
@@ -222,7 +225,7 @@ impl BrowserView {
         self.error = error;
     }
     pub fn graphics(&self) -> bool {
-        self.image_support && self.data.graphics
+        self.image_support && self.data.graphics.unwrap_or(self.graphical_icons)
     }
     pub fn resume_focus(&self) -> Control {
         if !self.graphics()

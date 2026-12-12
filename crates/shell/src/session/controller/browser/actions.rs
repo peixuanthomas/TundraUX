@@ -54,7 +54,7 @@ impl BrowserPageState {
                     v.notice(i18n::tr!("web-no-image"), true);
                 } else {
                     let graphics = !v.graphics();
-                    Arc::make_mut(&mut v.data).graphics = graphics;
+                    Arc::make_mut(&mut v.data).graphics = Some(graphics);
                     self.dirty = true;
                     v.frame = None;
                     v.selection = None;
@@ -100,6 +100,11 @@ impl BrowserPageState {
             }
             Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
+            SystemBrowser => {
+                let url = web_url(&v.page.url)?;
+                v.panel_to(Panel::Web, More);
+                return Some(FileAction::SystemBrowser(url));
+            }
             Settings => {
                 if v.panel == Panel::Menu {
                     v.panel_to(Panel::Web, More);

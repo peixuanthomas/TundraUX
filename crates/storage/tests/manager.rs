@@ -79,7 +79,7 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     let defaults = manager.load_browser_data(user).unwrap();
     assert_eq!(defaults, BrowserData::default());
     assert_eq!(defaults.search_engine, SearchEngine::Google);
-    assert!(!defaults.graphics);
+    assert_eq!(defaults.graphics, None);
     assert_eq!(files(), before);
     let history: Vec<_> = (0..503)
         .rev()
@@ -92,7 +92,7 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
         bookmarks: vec![history[501].clone()],
         downloads: Vec::new(),
         history,
-        graphics: true,
+        graphics: Some(true),
         search_engine: SearchEngine::Bing,
     };
     for n in 0..103 {
@@ -109,10 +109,29 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
     manager.save_browser_data("reader", &defaults).unwrap();
     data.history.clear();
+    data.graphics = Some(false);
     data.search_engine = SearchEngine::DuckDuckGo;
     manager.save_browser_data(user, &data).unwrap();
     assert_eq!(manager.load_browser_data(user).unwrap(), data);
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
+    cleanup(&base);
+}
+
+#[test]
+fn older_browser_records_follow_icons_unless_original_view_was_enabled() {
+    let (base, manager) = browser_fixture("browser-view");
+    let path = manager.browser_profile("reader").with_extension("v1.json");
+    for (previous, expected) in [(false, None), (true, Some(true))] {
+        let data = serde_json::json!({
+            "schema_version": SCHEMA_VERSION,
+            "data": {"bookmarks":[], "history":[], "graphics":previous}
+        });
+        fs::write(&path, data.to_string()).unwrap();
+        assert_eq!(
+            manager.load_browser_data("reader").unwrap().graphics,
+            expected
+        );
+    }
     cleanup(&base);
 }
 

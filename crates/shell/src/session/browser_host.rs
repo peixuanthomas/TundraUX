@@ -89,6 +89,12 @@ fn browser_error(error: String) -> String {
         i18n::tr!("web-timeout", error = error)
     } else if error.starts_with("net::ERR_CERT_") || error.contains("_CERTIFICATE_") {
         i18n::tr!("web-certificate-error", error = error)
+    } else if error == "net::ERR_NAME_NOT_RESOLVED" || error.starts_with("net::ERR_DNS_") {
+        i18n::tr!("web-dns-error", error = error)
+    } else if error == "net::ERR_HTTP_RESPONSE_CODE_FAILURE" {
+        i18n::tr!("web-http-error", error = error)
+    } else if error == "HTTP_429" {
+        i18n::tr!("web-rate-limited")
     } else if error.starts_with("net::") {
         i18n::tr!("web-network-error", error = error)
     } else if error == "RENDERER_CRASHED" || error.starts_with("CHROMIUM_") {
@@ -166,11 +172,25 @@ impl BrowserHost {
             changed = true;
         }
         let images = state.render_capabilities().image_protocol;
+        let graphical_icons = state.graphical_icons_enabled();
         let cell = state.terminal_image_cell_size;
         let page = &mut state.pages.browser;
-        if page.view.image_support != images || page.view.cell != cell {
+        if page.view.image_support != images
+            || page.view.graphical_icons != graphical_icons
+            || page.view.cell != cell
+        {
+            let graphics = page.view.graphics();
             page.view.image_support = images;
+            page.view.graphical_icons = graphical_icons;
             page.view.cell = cell;
+            if graphics != page.view.graphics() && page.view.web() {
+                page.cancel_press();
+                page.view.selection = None;
+                page.view.editing = None;
+                if matches!(page.view.focus, Control::Row(_)) {
+                    page.view.focus = Control::Canvas;
+                }
+            }
             changed = true;
         }
         if page.job.is_none()
