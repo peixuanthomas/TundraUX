@@ -1,0 +1,24 @@
+[Unit]
+Description=TundraUX fullscreen session
+ConditionVirtualization=vm
+After=systemd-user-sessions.service systemd-logind.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+User=tundra
+WorkingDirectory=~
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal+console
+TTYReset=yes
+TTYVTDisallocate=yes
+Environment=XDG_SESSION_TYPE=wayland LIBSEAT_BACKEND=logind
+Environment=WLR_RENDERER=pixman XCURSOR_THEME=DMZ-White
+ExecStart=/usr/bin/cage -d -- /usr/bin/foot --fullscreen \
+    --config=/etc/tundraux-foot.ini /opt/tundraux/tundra-shell
+
+[Install]
+WantedBy=multi-user.target
