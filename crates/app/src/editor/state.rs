@@ -229,6 +229,13 @@ impl EditorState {
         }
     }
 
+    pub fn web_link_at(&self, position: RichPosition) -> Option<String> {
+        let EditorBuffer::Rich(buffer) = &self.buffer else {
+            return None;
+        };
+        crate::browser::web_url(buffer.editor.link_at(position)?)
+    }
+
     pub fn rich_cursor(&self) -> Option<RichPosition> {
         match &self.buffer {
             EditorBuffer::Rich(buffer) => buffer.editor.cursor,

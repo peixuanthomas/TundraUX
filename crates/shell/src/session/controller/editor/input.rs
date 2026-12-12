@@ -203,6 +203,14 @@ impl ShellSession {
         // Keyboard editing always returns the live caret to the document after
         // a pointer interaction with a menu or toolbar.
         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
+        if key.key == InputKey::Enter
+            && key.modifiers.is_control_only()
+            && let Some(state) = self.app.editor_state()
+            && let Some(url) = state.rich_cursor().and_then(|pos| state.web_link_at(pos))
+        {
+            self.open_browser(Some(url));
+            return;
+        }
         if self.handle_editor_vim_key(&key, platform) {
             return;
         }
@@ -991,8 +999,23 @@ impl ShellSession {
                 ..
             } => {
                 self.clear_editor_scrollbar_drag();
-                self.pages.editor.editor_drag_anchor = None;
+                let anchor = self.pages.editor.editor_drag_anchor.take();
                 self.pages.editor.editor_table_resize = None;
+                if (markdown_reading || mouse.modifiers.is_control())
+                    && !mouse.modifiers.shift
+                    && let Some(app::editor::EditorPosition::Rich(start)) = anchor
+                    && let Some(ui::EditorDocumentHit {
+                        position: ui::EditorDocumentPosition::Rich(end),
+                        ..
+                    }) = document_hit
+                    && start == end
+                    && let Some(url) = self
+                        .app
+                        .editor_state()
+                        .and_then(|state| state.web_link_at(start))
+                {
+                    self.open_browser(Some(url));
+                }
             }
             MouseInput {
                 kind: ui::MouseEventKind::Down(_),

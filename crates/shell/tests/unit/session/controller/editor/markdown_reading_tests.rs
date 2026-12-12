@@ -365,3 +365,56 @@ fn dirty_markdown_can_recover_and_save_on_close_from_reading() {
     assert_eq!(std::fs::read(&path).unwrap(), b"\xEF\xBB\xBF**draft**\r\n");
     assert!(!recovery.exists());
 }
+
+#[test]
+fn markdown_links_open_in_browser_on_click_or_ctrl_enter_but_not_selection() {
+    use crate::session::window_launch::{
+        WindowApplication, WindowLaunch, WindowOwner, WindowRequest,
+    };
+    let mut state = session("links.md", b"[Browser guide](https://example.org/guide)");
+    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.toggle_editor_markdown_reading();
+    poll_until(&mut state, |s| s.editor_markdown_reading_cache().is_some());
+    let layout = state.editor_current_layout();
+    let line = layout.rich_line_maps.first().unwrap();
+    let y = layout.canvas.y + (line.document_line - layout.visible_start) as u16;
+    let start = (layout.canvas.x + 1, y);
+    let end = (layout.canvas.x + 4, y);
+    mouse(
+        &mut state,
+        start,
+        ui::MouseEventKind::Down(PointerButton::Left),
+    );
+    mouse(
+        &mut state,
+        end,
+        ui::MouseEventKind::Drag(PointerButton::Left),
+    );
+    mouse(&mut state, end, ui::MouseEventKind::Up(PointerButton::Left));
+    assert!(state.window_launches.is_empty());
+    mouse(
+        &mut state,
+        start,
+        ui::MouseEventKind::Down(PointerButton::Left),
+    );
+    assert!(state.window_launches.is_empty());
+    mouse(
+        &mut state,
+        start,
+        ui::MouseEventKind::Up(PointerButton::Left),
+    );
+    let check = |request: Option<WindowRequest>| {
+        assert!(matches!(
+            request,
+            Some(WindowRequest::Open { launch: WindowLaunch::Browser {url: Some(url)}, .. })
+                if url == "https://example.org/guide"
+        ));
+    };
+    check(state.window_launches.pop_front());
+    state.apply_input_with_platform(
+        InputEvent::key_with_modifiers(InputKey::Enter, InputModifiers::CTRL),
+        &PLATFORM,
+    );
+    check(state.window_launches.pop_front());
+    assert!(state.app.editor_state().unwrap().is_markdown_reading());
+}

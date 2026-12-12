@@ -2509,3 +2509,30 @@ fn explorer_editor_resolver_uses_normalized_custom_compound_extensions() {
         );
     }
 }
+
+#[test]
+fn markdown_links_resolve_graphemes_without_opening_local_or_script_schemes() {
+    let mut editor = EditorState::open(
+        "note.md",
+        "文 [e\u{301}测](https://example.org/) [local](file:///private/doc)".as_bytes(),
+    )
+    .unwrap();
+    let (preview, projection) = editor.begin_markdown_reading().unwrap().parse().unwrap();
+    let container = projection.blocks[0].id;
+    assert!(editor.install_markdown_reading(preview));
+    for n in [2, 3] {
+        assert_eq!(
+            editor
+                .web_link_at(RichPosition::new(container, n))
+                .as_deref(),
+            Some("https://example.org/")
+        );
+    }
+    for n in [0, 1, 4, 5, 9, 10] {
+        assert!(
+            editor
+                .web_link_at(RichPosition::new(container, n))
+                .is_none()
+        );
+    }
+}

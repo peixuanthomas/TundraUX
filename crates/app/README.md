@@ -13,7 +13,7 @@ Explorer file pickers apply an optional folder, extension or MIME filter to regu
 | Module | Responsibilities |
 | --- | --- |
 | [`application/`](src/application/) | `state` defines `AppState`, commands, actions, and snapshots. `catalog` lists platform-specific built-ins and setup choices. `notification` manages alerts, modals, and toasts. `pages` defines page kinds and instance IDs. |
-| [`editor/`](src/editor/) | Owns documents, revision-specific saves, text editing, recovery, and the mirror used by Vim. See the editor breakdown below. |
+| [`editor/`](src/editor/) | Owns documents, revision-specific saves, text editing, recovery and the mirror used by Vim. Resolves HTTP and HTTPS links at rich text grapheme positions. See the editor breakdown below. |
 | [`script/`](src/script/) | Stores run settings and breakpoints per document, resolves interpreter and arguments, and keeps track of the current run and pause. Actual execution is in [script-runtime](../script-runtime/README.md). |
 | [`explorer/`](src/explorer/) | `state` models directories, filtering and selection; `controller` dispatches effects; `files` handles file types and path operations. `tasks`, `operations`, and `shared_operations` handle long writes, undo, and the shared clipboard interface. |
 | [`launcher/`](src/launcher/) | Merges the built-in catalog with saved entries, checks executable targets, and plans the launch, including terminal settings and custom commands. |

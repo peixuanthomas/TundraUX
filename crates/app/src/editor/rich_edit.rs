@@ -567,6 +567,23 @@ impl RichEditor {
         }
     }
 
+    pub(super) fn link_at(&self, position: RichPosition) -> Option<&str> {
+        let id = position.container_id;
+        let content = find_inline(self.container_blocks(id), id)?;
+        let mut offset = position.grapheme_offset;
+        for node in &content.0 {
+            let length = node.grapheme_len();
+            if offset < length {
+                return match node {
+                    InlineNode::Text(text) => text.link.as_ref().map(|link| link.url.as_str()),
+                    _ => None,
+                };
+            }
+            offset -= length;
+        }
+        None
+    }
+
     fn container_text(&self, id: NodeId) -> String {
         let blocks = self.container_blocks(id);
         find_inline(blocks, id)
