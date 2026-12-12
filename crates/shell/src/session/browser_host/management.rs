@@ -221,7 +221,7 @@ impl BrowserHost {
             Outcome::Startup(data, installed) => {
                 if op.action == Control::DeleteData {
                     v.transfers.clear();
-                    page.initial = None;
+                    page.links.clear();
                 }
                 if let Some(data) = data {
                     v.transfers = downloads::saved_transfers(&data);

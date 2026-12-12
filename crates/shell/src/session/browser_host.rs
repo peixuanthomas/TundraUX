@@ -96,6 +96,29 @@ fn browser_error(error: String) -> String {
     }
 }
 
+impl BrowserPageState {
+    fn prompt_open(&self) -> bool {
+        self.view.modal()
+            || self.picker.is_some()
+            || matches!(self.view.panel, Panel::Bookmark(_) | Panel::Select(_))
+    }
+
+    fn open_pending_links(&mut self) {
+        if self.links.is_empty() || self.prompt_open() {
+            return;
+        }
+        self.view.editing = None;
+        self.view.panel_to(Panel::Web, Control::Canvas);
+        if self.view.page.tab == 0
+            && let Some(url) = self.links.pop_front()
+        {
+            self.commands.push_back(Command::Navigate(url));
+        }
+        self.commands
+            .extend(self.links.drain(..).map(Command::NewTab));
+    }
+}
+
 impl BrowserHost {
     pub(super) fn poll(
         &mut self,
@@ -179,9 +202,7 @@ impl BrowserHost {
     }
 
     fn send_commands(&mut self, page: &mut BrowserPageState) {
-        if let Some(url) = page.initial.take() {
-            page.commands.push_front(Command::Navigate(url));
-        }
+        page.open_pending_links();
         while let Some(command) = page.commands.pop_front() {
             if let Command::CancelDownload(id) = &command {
                 if self.cancel_download(&mut page.view, id) {
@@ -276,13 +297,10 @@ impl BrowserHost {
     }
 
     fn show_prompt(&mut self, page: &mut BrowserPageState) -> bool {
-        let v = &mut page.view;
-        if v.modal()
-            || page.picker.is_some()
-            || matches!(v.panel, Panel::Bookmark(_) | Panel::Select(_))
-        {
+        if page.prompt_open() {
             return false;
         }
+        let v = &mut page.view;
         for _ in 0..self.prompts.len() {
             let Some(prompt) = self.prompts.pop_front() else {
                 break;

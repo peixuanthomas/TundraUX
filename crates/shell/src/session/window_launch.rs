@@ -371,15 +371,8 @@ impl ShellSession {
             self.notify_status(i18n::msg!("browser-title"));
             self.refresh_hit_map();
         }
-        let browser = &mut *self.pages.browser;
         if let Some(url) = url {
-            if browser.view.engine.running {
-                browser
-                    .commands
-                    .push_back(browser_runtime::Command::NewTab(url));
-            } else {
-                browser.initial = Some(url);
-            }
+            self.pages.browser.links.push_back(url);
         }
     }
 

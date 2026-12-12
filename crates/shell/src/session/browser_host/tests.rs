@@ -114,6 +114,40 @@ fn page_changes_retain_address_draft_focus_and_safe_indices() {
 }
 
 #[test]
+fn external_links_wait_for_the_current_prompt_and_reveal_the_new_tab() {
+    let mut page = BrowserPageState::default();
+    let first = "https://example.com/one".to_owned();
+    let second = "https://example.org/two".to_owned();
+    page.links.extend([first.clone(), second.clone()]);
+    page.open_pending_links();
+    assert_eq!(
+        page.commands.pop_front(),
+        Some(Command::Navigate(first.clone()))
+    );
+    assert_eq!(page.commands.pop_front(), Some(Command::NewTab(second)));
+    Arc::make_mut(&mut page.view.page).tab = 7;
+    page.links.push_back(first.clone());
+    for panel in [
+        Panel::Save(0),
+        Panel::Upload,
+        Panel::Dialog,
+        Panel::Bookmark(None),
+        Panel::Select(2),
+    ] {
+        page.view.panel_to(panel, Control::Apply);
+        page.open_pending_links();
+        assert_eq!(page.view.panel, panel);
+        assert!(page.commands.is_empty());
+    }
+    page.view.panel_to(Panel::Downloads, Control::Close);
+    page.open_pending_links();
+    assert_eq!(page.view.panel, Panel::Web);
+    assert_eq!(page.view.focus, Control::Canvas);
+    assert_eq!(page.commands.pop_front(), Some(Command::NewTab(first)));
+    assert!(page.links.is_empty());
+}
+
+#[test]
 fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     for code in [
         "net::ERR_CERT_DATE_INVALID",
@@ -513,7 +547,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         let mut page = BrowserPageState::default();
         page.view.engine.directory = directory;
         page.view.image_support = true;
-        page.initial = Some(url.clone());
+        page.links.push_back(url.clone());
         page.job = Some(Control::Engine);
         let main = Rect::new(0, 0, 120, 36);
         let clip = text_clipboard::SessionTextClipboard::standalone();
