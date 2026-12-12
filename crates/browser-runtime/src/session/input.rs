@@ -91,8 +91,12 @@ impl Session<'_> {
                 self.events.push(Event::Error("STALE_INPUT".into()));
             }
             Command::Text(text) => {
-                self.send(tab, "Input.insertText", json!({"text":text}))?;
-                self.view.invalidate();
+                self.request(
+                    tab,
+                    "Input.insertText",
+                    json!({"text":text}),
+                    Reply::InputDispatched,
+                )?;
             }
             Command::Key { key, modifiers } => self.key(&key, modifiers)?,
             Command::Pointer {
@@ -259,14 +263,13 @@ impl Session<'_> {
             data["commands"] = json!(["SelectAll"]);
         }
         self.send(self.active, "Input.dispatchKeyEvent", data)?;
-        self.send(
+        self.request(
             self.active,
             "Input.dispatchKeyEvent",
             json!({
                 "type":"keyUp","key":key,"windowsVirtualKeyCode":vk,"modifiers":modifiers
             }),
-        )?;
-        self.view.invalidate();
-        Ok(())
+            Reply::InputDispatched,
+        )
     }
 }

@@ -216,13 +216,26 @@ fn interactive_page() {
                 && p.caret == Some(4)
                 && p.items.iter().any(|v| v.value == "中文输入")
         });
-        send(Command::InputKey {
-            id: query,
-            key: "a".into(),
-            modifiers: 2,
-        });
-        send(Command::InputCopy(query));
-        wait(browser, |e| matches!(e,Event::Copied(s) if s == "中文输入"));
+        for i in 0..12 {
+            let expected = if i == 0 {
+                "中文输入".to_owned()
+            } else {
+                format!("中文输入{i}")
+            };
+            if i > 0 {
+                send(Command::Input {
+                    id: query,
+                    text: expected.clone(),
+                });
+            }
+            send(Command::InputKey {
+                id: query,
+                key: "a".into(),
+                modifiers: 2,
+            });
+            send(Command::InputCopy(query));
+            wait(browser, |e| matches!(e,Event::Copied(s) if s == &expected));
+        }
 
         let password = item(&Kind::Password);
         send(Command::Activate(password));

@@ -22,6 +22,8 @@ replace previous snapshots. `Page.document` changes when a document is replaced.
 Fragment navigation and `history.pushState` keep the document and its image.
 Text-mode typing, key commands and copying carry the original element ID.
 The isolated script checks that this element still owns focus before acting.
+Input dispatch completes before a subsequent DOM operation can read the selection
+or change the focused field.
 Password fields publish only a mask. Debug output for commands and frames omits
 input and pixels. Dialogs keep their initiating origin and tab. A background
 dialog waits until that tab becomes active.

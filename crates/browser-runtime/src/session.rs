@@ -50,6 +50,7 @@ enum Reply {
     Object(input::Action),
     Activated,
     Edited(Option<(String, u8)>),
+    InputDispatched,
     FieldCopy,
     Copy,
     Find,
@@ -201,12 +202,16 @@ impl<'a> Session<'a> {
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
             }
-            // Keep text typed immediately after a click behind that element's focus change.
+            // DOM evaluation can overtake input routed through Chromium's renderer queue.
             if self.pending.values().any(|v| {
                 v.tab == self.active
                     && matches!(
                         v.reply,
-                        Reply::Object(_) | Reply::Activated | Reply::Edited(_) | Reply::FieldCopy
+                        Reply::Object(_)
+                            | Reply::Activated
+                            | Reply::Edited(_)
+                            | Reply::FieldCopy
+                            | Reply::InputDispatched
                     )
             }) && self.tab(self.active).is_some_and(|v| v.dialog.is_none())
             {
@@ -566,6 +571,11 @@ impl<'a> Session<'a> {
                     self.key(&key, modifiers)?;
                 }
                 self.view.invalidate();
+            }
+            Reply::InputDispatched => {
+                if tab == self.active {
+                    self.view.invalidate();
+                }
             }
             Reply::FieldCopy => match data["result"]["value"].as_str() {
                 Some("") => {}

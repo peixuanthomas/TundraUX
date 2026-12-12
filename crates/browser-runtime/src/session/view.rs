@@ -448,6 +448,14 @@ impl Session<'_> {
             }
             _ => return Ok(()),
         };
+        if matches!(action, Pointer::Release) {
+            return self.request(
+                self.active,
+                "Input.dispatchMouseEvent",
+                data,
+                Reply::InputDispatched,
+            );
+        }
         self.send(self.active, "Input.dispatchMouseEvent", data)?;
         Ok(())
     }
