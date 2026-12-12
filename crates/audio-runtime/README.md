@@ -11,7 +11,7 @@ format and codec. Adding a folder reads its immediate, regular audio files.
 
 The `maudio` bindings use miniaudio's native backends, loading Linux audio
 libraries at runtime. Only playback opens a device. Pausing or stopping releases
-it. The device callback reads a bounded PCM buffer. Volume and mute apply only
+it. The device callback reads a bounded, lock-free PCM queue from `ringbuf`. Volume and mute apply only
 to this stream.
 
 Run `cargo test --locked -p audio-runtime` for the device-independent tests.

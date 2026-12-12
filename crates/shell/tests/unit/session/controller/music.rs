@@ -135,3 +135,21 @@ fn queue_changes_cancel_stale_presses_and_progress_preserves_selection() {
     apply_snapshot(&mut view, AREA, state);
     assert_eq!(view.selected, 13);
 }
+
+#[test]
+fn moving_tracks_keeps_the_selection_and_an_empty_queue_keeps_toolbar_focus() {
+    let mut view = music();
+    view.selected = 1;
+    assert_eq!(
+        activate(&mut view, AREA, Control::MoveUp),
+        Some(Action::Playback(Command::Move { from: 1, to: 0 }))
+    );
+    let mut state = view.snapshot.clone();
+    std::sync::Arc::make_mut(&mut state.queue).swap(0, 1);
+    state.current = Some(1);
+    apply_snapshot(&mut view, AREA, state);
+    assert_eq!(view.selected, 0);
+    view.focus = Control::Mode;
+    apply_snapshot(&mut view, AREA, Snapshot::default());
+    assert_eq!(view.focus, Control::Mode);
+}

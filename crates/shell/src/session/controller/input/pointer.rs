@@ -438,6 +438,7 @@ impl ShellSession {
                             && region.id.as_str() != "notification.page-help.action.close"
                         || self.pages.home.editing && region.id.as_str().starts_with("home.entry.")
                         || region.id.as_str().starts_with("launcher.item.")
+                        || region.id.as_str().starts_with("music.")
                         || region.id.as_str().starts_with("script.");
                     self.interaction.button_capture = Some(ButtonPointerCapture {
                         region,

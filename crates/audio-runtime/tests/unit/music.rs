@@ -7,17 +7,24 @@ use maudio::{backend::Backend, context::ContextBuilder};
 use std::fs;
 use tempfile::TempDir;
 
-fn wav(dir: &TempDir) -> PathBuf {
+fn wav(dir: &TempDir, rate: u32, channels: u32) -> PathBuf {
     let path = dir.path().join("Music 你好.WaV");
     let mut bytes = b"RIFF".to_vec();
-    bytes.extend(16_036_u32.to_le_bytes());
+    let size = rate * channels * 2;
+    bytes.extend((size + 36).to_le_bytes());
     bytes.extend(b"WAVEfmt ");
-    for value in [16u32, 0x00010001, 8_000, 16_000, 0x00100002] {
+    for value in [
+        16u32,
+        1 | channels << 16,
+        rate,
+        size,
+        0x00100000 | (channels * 2),
+    ] {
         bytes.extend(value.to_le_bytes());
     }
     bytes.extend(b"data");
-    bytes.extend(16_000_u32.to_le_bytes());
-    bytes.resize(16_044, 0);
+    bytes.extend(size.to_le_bytes());
+    bytes.resize(size as usize + 44, 0);
     fs::write(&path, bytes).unwrap();
     path
 }
@@ -25,7 +32,7 @@ fn wav(dir: &TempDir) -> PathBuf {
 #[test]
 fn wav_duration_seek_and_probe_use_content_not_filename() {
     let dir = tempfile::tempdir().unwrap();
-    let path = wav(&dir);
+    let path = wav(&dir, 8_000, 1);
     assert!(is_audio_path(&path));
     assert!(!is_audio_path(Path::new("music.mp3.txt")));
     let renamed = dir.path().join("example.mp3");
@@ -55,7 +62,7 @@ fn wav_duration_seek_and_probe_use_content_not_filename() {
 #[test]
 fn output_pause_resume_volume_and_seek_use_no_real_device() {
     let dir = tempfile::tempdir().unwrap();
-    let path = wav(&dir);
+    let path = wav(&dir, 44_100, 2);
     let mut snapshot = Snapshot::default();
     let mut outputs = Outputs {
         context: Some(
@@ -162,7 +169,7 @@ fn native_silent_playback_switches_output_and_closes_worker() {
     use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
 
     let dir = tempfile::tempdir().unwrap();
-    let path = wav(&dir);
+    let path = wav(&dir, 44_100, 2);
     let (runtime, process) = WatchdogRuntime::start(WatchdogConfig::new(
         dir.path().join("reports"),
         dir.path().join("fallback"),

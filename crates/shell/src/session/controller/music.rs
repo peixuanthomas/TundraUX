@@ -37,27 +37,25 @@ enum Action {
 
 fn apply_snapshot(view: &mut MusicView, area: Rect, state: Snapshot) {
     let changed = state.current != view.snapshot.current;
-    let added = state.queue.len() > view.snapshot.queue.len();
-    if (changed || added)
-        && state.queue.len() >= view.snapshot.queue.len()
+    let edited = !std::sync::Arc::ptr_eq(&view.snapshot.queue, &state.queue);
+    if changed
+        && (!edited || state.queue.len() > view.snapshot.queue.len())
         && let Some(current) = state.current
     {
         view.selected = current;
     }
     view.selected = view.selected.min(state.queue.len().saturating_sub(1));
     view.selected_device = view.selected_device.min(state.devices.len());
-    if view.snapshot.devices != state.devices
-        || !std::sync::Arc::ptr_eq(&view.snapshot.queue, &state.queue)
-    {
+    if view.snapshot.devices != state.devices || edited {
         cancel_input(view);
     }
     view.snapshot = state;
-    if view.list_len() == 0 || !view.enabled(view.focus) {
-        view.focus = Control::Open;
-    } else if matches!(view.focus, Control::Track(_) | Control::Device(_)) {
+    if view.list_len() > 0 && matches!(view.focus, Control::Track(_) | Control::Device(_)) {
         view.focus = view.row(cursor(view));
+    } else if !view.enabled(view.focus) {
+        view.focus = Control::Open;
     }
-    if changed || added {
+    if changed || edited {
         ensure_visible(view, area);
     }
 }

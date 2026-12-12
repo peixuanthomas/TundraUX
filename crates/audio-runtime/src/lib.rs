@@ -127,6 +127,7 @@ pub struct Player {
     commands: mpsc::Sender<Command>,
     latest: Arc<Mutex<Option<Snapshot>>>,
     worker: ManagedThreadHandle<()>,
+    reported_failure: bool,
 }
 
 impl Player {
@@ -157,6 +158,7 @@ impl Player {
             commands,
             latest,
             worker,
+            reported_failure: false,
         })
     }
 
@@ -165,7 +167,15 @@ impl Player {
     }
 
     pub fn poll(&mut self) -> Option<Snapshot> {
-        self.latest.lock().unwrap().take()
+        let latest = self.latest.lock().unwrap().take();
+        if self.worker.is_finished() && !self.reported_failure {
+            self.reported_failure = true;
+            return Some(Snapshot {
+                error: Some(AudioError::Worker),
+                ..Snapshot::default()
+            });
+        }
+        latest
     }
 }
 

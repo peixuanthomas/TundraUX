@@ -3,14 +3,18 @@ use maudio::{
     audio::sample_rate::SampleRate,
     backend::Backend,
     context::{Context, ContextBuilder, ContextOps},
-    data_source::sources::pcm_ring_buffer::{PcmRbRecv, PcmRbSend, PcmRingBuffer},
     device::{
         Device, DeviceOps,
         device_builder::{DeviceBuilder, DeviceBuilderOps},
         device_id::DeviceId,
     },
 };
-use std::sync::{Arc, Mutex};
+use ringbuf::{
+    HeapCons, HeapProd, HeapRb,
+    traits::{Consumer, Observer, Producer},
+    wrap::Wrap,
+};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -62,8 +66,7 @@ impl Outputs {
 pub(super) struct Stream {
     source: Source,
     output: Option<Device<f32>>,
-    sender: PcmRbSend<f32>,
-    receiver: Arc<Mutex<PcmRbRecv<f32>>>,
+    sender: HeapProd<f32>,
     written: u64,
     start: Duration,
     advanced: Instant,
@@ -72,14 +75,12 @@ pub(super) struct Stream {
 impl Stream {
     pub fn new(source: Source) -> Result<Self, AudioError> {
         // Buffer a quarter second so normal scheduler delays do not starve the callback.
-        let (sender, receiver) =
-            PcmRingBuffer::new_f32((source.rate / 4).max(1), source.channels as u32)
-                .map_err(|_| AudioError::NoDevice)?;
+        let size = (source.rate as usize / 4).max(1) * source.channels;
+        let buffer = HeapRb::try_new(size).map_err(|_| AudioError::NoDevice)?;
         Ok(Self {
             source,
             output: None,
-            sender,
-            receiver: Arc::new(Mutex::new(receiver)),
+            sender: HeapProd::new(Arc::new(buffer)),
             written: 0,
             start: Duration::ZERO,
             advanced: Instant::now(),
@@ -98,20 +99,11 @@ impl Stream {
         if let Some(index) = state.device {
             builder.playback_device_id(outputs.ids.get(index).ok_or(AudioError::NoDevice)?);
         }
-        let receiver = self.receiver.clone();
+        // The previous device has released its reader, leaving queued samples intact.
+        let mut receiver = HeapCons::new(self.sender.rb_ref().clone());
         let mut device = builder
             .with_callback(move |_, samples| {
-                // Switching devices reuses the reader. The callback must never wait for it.
-                let mut filled = 0;
-                if let Ok(mut reader) = receiver.try_lock() {
-                    while filled < samples.len() {
-                        let frames = reader.read(&mut samples[filled..]).unwrap_or(0);
-                        if frames == 0 {
-                            break;
-                        }
-                        filled += frames * channels;
-                    }
-                }
+                let filled = receiver.pop_slice(samples);
                 samples[filled..].fill(0.0);
             })
             .map_err(|_| AudioError::NoDevice)?;
@@ -140,37 +132,23 @@ impl Stream {
     pub fn seek(&mut self, position: Duration) -> Result<(), AudioError> {
         self.pause();
         self.source.seek(position)?;
-        let pending = self.sender.available_read();
-        if pending != 0 {
-            self.receiver
-                .lock()
-                .map_err(|_| AudioError::DeviceLost)?
-                .seek_read(pending)
-                .map_err(|_| AudioError::Seek)?;
-        }
+        HeapCons::new(self.sender.rb_ref().clone()).clear();
         self.written = 0;
         self.start = position;
         Ok(())
     }
 
     fn fill(&mut self) -> Result<(), AudioError> {
-        let mut free = self.sender.available_write() as usize;
-        let channels = self.source.channels;
+        let mut free = self.sender.vacant_len();
         while free > 0 {
             let samples = self.source.read()?;
-            if samples.is_empty() {
+            let count = self.sender.push_slice(&samples[..samples.len().min(free)]);
+            if count == 0 {
                 break;
             }
-            let frames = self
-                .sender
-                .write(&samples[..samples.len().min(free * channels)])
-                .map_err(|_| AudioError::DeviceLost)?;
-            if frames == 0 {
-                break;
-            }
-            self.source.consume(frames * channels);
-            self.written += frames as u64;
-            free -= frames;
+            self.source.consume(count);
+            self.written += count as u64;
+            free -= count;
         }
         Ok(())
     }
@@ -184,8 +162,8 @@ impl Stream {
             return Err(AudioError::DeviceLost);
         }
         self.fill()?;
-        let pending = self.sender.available_read();
-        let played = self.written - u64::from(pending);
+        let pending = self.sender.occupied_len();
+        let played = (self.written - pending as u64) / self.source.channels as u64;
         let position =
             self.start + Duration::from_secs_f64(played as f64 / f64::from(self.source.rate));
         if position != state.position {
