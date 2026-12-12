@@ -124,7 +124,7 @@ impl WindowSelection {
     }
 
     pub(super) fn restore(&mut self, id: SessionId, layout: &WorkspaceLayout) {
-        if self.pending_source.is_some() {
+        if self.pending_source.is_some() && !self.includes(id) {
             self.open(id);
         } else {
             self.activate(id, layout);

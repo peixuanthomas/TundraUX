@@ -1265,6 +1265,47 @@ fn notification_panel_drains_the_last_report_when_the_window_exit_arrives_first(
 }
 
 #[test]
+fn split_singleton_launch_never_duplicates_a_visible_music_or_browser_window() {
+    let state = shell_state();
+    for launch in [
+        WindowLaunch::Music { paths: Vec::new() },
+        WindowLaunch::Browser { url: None },
+    ] {
+        let mut workspace = Workspace::new(None, false);
+        let (app, other) = (SessionId(1), SessionId(2));
+        let mut running = window(Size::new(106, 16));
+        running.launch = launch.clone();
+        workspace.windows.insert(app, running);
+        workspace.windows.insert(other, window(Size::new(106, 16)));
+        let offered = |workspace: &Workspace| {
+            workspace
+                .chooser
+                .as_ref()
+                .unwrap()
+                .list
+                .commands
+                .iter()
+                .any(|item| item.id.as_str().rsplit('.').next() == Some(launch.id()))
+        };
+        for source in [app, other] {
+            workspace.selection.open(source);
+            workspace.relayout(Rect::new(0, 0, 217, 39), Rect::new(0, 1, 217, 37), false);
+            workspace.begin_split(source, WorkspaceSplitMode::LeftRight, &state);
+            assert_eq!(offered(&workspace), source != app);
+            // A launch can also arrive after the chooser was populated.
+            assert_eq!(workspace.open(launch.clone(), None).unwrap(), app);
+            assert!(workspace.chooser.is_none());
+            assert_eq!(workspace.selection.focused(), Some(app));
+            if source == app {
+                assert_eq!(workspace.selection.visible(), vec![app]);
+            } else {
+                assert_eq!(workspace.selection.visible(), vec![other, app]);
+            }
+        }
+    }
+}
+
+#[test]
 fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
     let mut workspace = Workspace::new(None, false);
     let id = SessionId(23);

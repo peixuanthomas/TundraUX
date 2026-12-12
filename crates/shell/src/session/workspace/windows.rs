@@ -340,6 +340,7 @@ impl Workspace {
             return false;
         };
         self.cancel_capture();
+        self.chooser = None;
         self.selection.restore(id, &self.layout);
         true
     }

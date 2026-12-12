@@ -57,10 +57,24 @@ impl Workspace {
             choices.insert(key, Choice::Window(id));
         }
         let group = i18n::tr!("ui-workspace-start-application");
+        let visible = self.selection.visible();
+        let already_visible = |launch: &WindowLaunch| {
+            matches!(
+                launch,
+                WindowLaunch::Music { .. } | WindowLaunch::Browser { .. }
+            ) && visible.iter().any(|id| {
+                self.windows
+                    .get(id)
+                    .is_some_and(|window| launch.can_reuse(&window.launch))
+            })
+        };
         for entry in state.default_home_entries() {
             let Some(launch) = WindowLaunch::for_builtin(entry.icon_identity()) else {
                 continue;
             };
+            if already_visible(&launch) {
+                continue;
+            }
             let key = format!("application.{}", entry.icon_identity());
             items.push(
                 SelectionListItem::new(key.as_str(), entry.label)
@@ -74,9 +88,11 @@ impl Workspace {
             else {
                 continue;
             };
-            if choices.values().any(
-                |choice| matches!(choice, Choice::Application(existing) if *existing == launch),
-            ) {
+            if already_visible(&launch)
+                || choices.values().any(
+                    |choice| matches!(choice, Choice::Application(existing) if *existing == launch),
+                )
+            {
                 continue;
             }
             items.push(
