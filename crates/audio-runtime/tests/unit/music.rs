@@ -1,3 +1,4 @@
+use crate::support::{test_runtime, wav};
 use crate::*;
 use crate::{
     decode::Source,
@@ -5,29 +6,6 @@ use crate::{
 };
 use maudio::{backend::Backend, context::ContextBuilder};
 use std::fs;
-use tempfile::TempDir;
-
-fn wav(dir: &TempDir, rate: u32, channels: u32) -> PathBuf {
-    let path = dir.path().join("Music 你好.WaV");
-    let mut bytes = b"RIFF".to_vec();
-    let size = rate * channels * 2;
-    bytes.extend((size + 36).to_le_bytes());
-    bytes.extend(b"WAVEfmt ");
-    for value in [
-        16u32,
-        1 | channels << 16,
-        rate,
-        size,
-        0x00100000 | (channels * 2),
-    ] {
-        bytes.extend(value.to_le_bytes());
-    }
-    bytes.extend(b"data");
-    bytes.extend(size.to_le_bytes());
-    bytes.resize(size as usize + 44, 0);
-    fs::write(&path, bytes).unwrap();
-    path
-}
 
 #[test]
 fn wav_duration_seek_and_probe_use_content_not_filename() {
@@ -59,15 +37,17 @@ fn wav_duration_seek_and_probe_use_content_not_filename() {
     ));
 }
 
-fn virtual_outputs() -> Outputs {
-    Outputs {
-        context: Some(
-            ContextBuilder::new()
-                .preferred_backends([Backend::Null])
-                .build()
-                .unwrap(),
-        ),
-        ..Default::default()
+impl Outputs {
+    pub(crate) fn virtual_device() -> Outputs {
+        Outputs {
+            context: Some(
+                ContextBuilder::new()
+                    .preferred_backends([Backend::Null])
+                    .build()
+                    .unwrap(),
+            ),
+            ..Default::default()
+        }
     }
 }
 
@@ -76,7 +56,7 @@ fn rejected_device_initialization_allows_seeking_and_retrying_the_same_stream() 
     let dir = tempfile::tempdir().unwrap();
     let path = wav(&dir, 44_100, 2);
     let mut snapshot = Snapshot::default();
-    let mut outputs = virtual_outputs();
+    let mut outputs = Outputs::virtual_device();
     let mut stream = Stream::new(Source::open(&path, &mut snapshot).unwrap()).unwrap();
     stream.fill().unwrap();
     // An unsupported channel count makes miniaudio reject device initialization on every host.
@@ -94,7 +74,7 @@ fn rejected_device_initialization_allows_seeking_and_retrying_the_same_stream() 
 #[test]
 fn refresh_tracks_device_identity_and_reports_a_missing_selection() {
     let mut snapshot = Snapshot::default();
-    let mut outputs = virtual_outputs();
+    let mut outputs = Outputs::virtual_device();
     outputs.refresh(&mut snapshot).unwrap();
     snapshot.device = Some(0);
     snapshot.devices[0] = "Old device name".into();
@@ -111,7 +91,7 @@ fn output_pause_resume_volume_and_seek_use_no_real_device() {
     let dir = tempfile::tempdir().unwrap();
     let path = wav(&dir, 44_100, 2);
     let mut snapshot = Snapshot::default();
-    let mut outputs = virtual_outputs();
+    let mut outputs = Outputs::virtual_device();
     outputs.refresh(&mut snapshot).unwrap();
     assert!(!snapshot.devices.is_empty());
     snapshot.device = Some(0);
@@ -205,26 +185,9 @@ fn generated_audio_decodes_in_every_supported_format() {
 #[test]
 #[ignore = "requires a real output device"]
 fn native_silent_playback_switches_output_and_closes_worker() {
-    use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
-
     let dir = tempfile::tempdir().unwrap();
     let path = wav(&dir, 44_100, 2);
-    let (runtime, process) = WatchdogRuntime::start(WatchdogConfig::new(
-        dir.path().join("reports"),
-        dir.path().join("fallback"),
-        dir.path().join("state"),
-        "music-test",
-        env!("CARGO_PKG_VERSION"),
-    ))
-    .unwrap();
-    let app = process
-        .register_app(AppDescriptor::new(
-            AppId::from_static("music"),
-            "Music",
-            env!("CARGO_PKG_VERSION"),
-            AppCriticality::Optional,
-        ))
-        .unwrap();
+    let (runtime, app) = test_runtime(&dir);
     let mut player = Player::start(&app).unwrap();
     let mut send = |command, done: fn(&Snapshot) -> bool| {
         player.send(command).unwrap();

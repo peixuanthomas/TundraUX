@@ -71,7 +71,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |
 | `shell-messages.ftl` | Startup notice when the terminal only offers classic colors |
 | `ui-style-preview.ftl`, `ui-test.ftl` | Neutral compact Tea preview, one-character task feedback, and primary and danger sample-action labels |
-| `music.ftl` | Music queue, transport, volume, output device picker and decoder errors |
+| `music.ftl` | Music queue, folder scan, transport, volume, output device picker and decoder errors |
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |
 | `browser.ftl` | Browser navigation, page controls, search, bookmarks, history, transfers and browser settings |

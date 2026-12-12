@@ -4,20 +4,23 @@ use super::{
     is_audio_path,
     output::{Outputs, Stream},
 };
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
-use watchdog::ThreadCancellation;
+use watchdog::{ManagedTaskGroup, ManagedThreadHandle, TaskId, TaskSpec, ThreadCancellation};
 
 pub(super) fn run(
     input: &mpsc::Receiver<Command>,
     cancel: &ThreadCancellation,
+    tasks: &ManagedTaskGroup,
     mut publish: impl FnMut(&Snapshot),
 ) {
     let mut player = Player::default();
     let mut last_progress = Instant::now();
     while !cancel.is_cancelled() {
-        let command = if player.state.status == Status::Playing {
+        let playing = player.state.status == Status::Playing;
+        let command = if playing || !player.pending.is_empty() {
             match input.recv_timeout(Duration::from_millis(40)) {
                 Ok(command) => Some(command),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -32,11 +35,18 @@ pub(super) fn run(
         if cancel.is_cancelled() {
             break;
         }
-        let changed = command.is_some();
+        let mut changed = command.is_some();
         if let Some(command) = command {
             player.state.error = None;
-            if let Err(error) = player.apply(command, cancel) {
+            if let Err(error) = player.apply(command) {
                 player.failure(error);
+            }
+        }
+        match player.process_additions(tasks) {
+            Ok(updated) => changed |= updated,
+            Err(error) => {
+                player.failure(error);
+                changed = true;
             }
         }
         if player.state.status == Status::Playing
@@ -45,13 +55,21 @@ pub(super) fn run(
             player.failure(error);
         }
         if changed
-            || player.state.status != Status::Playing
-            || last_progress.elapsed() >= Duration::from_millis(200)
+            || (playing
+                && (player.state.status != Status::Playing
+                    || last_progress.elapsed() >= Duration::from_millis(200)))
         {
+            player.state.scanning = !player.pending.is_empty();
             publish(&player.state);
             last_progress = Instant::now();
         }
     }
+}
+
+enum Addition {
+    Files(Vec<PathBuf>),
+    Folder(PathBuf),
+    Scanning(ManagedThreadHandle<Result<Vec<PathBuf>, AudioError>>),
 }
 
 #[derive(Default)]
@@ -59,17 +77,37 @@ struct Player {
     state: Snapshot,
     stream: Option<Stream>,
     outputs: Outputs,
+    pending: VecDeque<(Addition, bool)>,
+    next_scan: u64,
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.cancel_additions();
+    }
 }
 
 impl Player {
-    fn apply(&mut self, command: Command, cancel: &ThreadCancellation) -> Result<(), AudioError> {
+    fn apply(&mut self, command: Command) -> Result<(), AudioError> {
+        // A late result must not restart playback after an explicit transport command.
+        if matches!(
+            command,
+            Command::Open(_)
+                | Command::Play(_)
+                | Command::Toggle
+                | Command::Stop
+                | Command::Previous
+                | Command::Next
+        ) {
+            for (_, autoplay) in &mut self.pending {
+                *autoplay = false;
+            }
+        }
         match command {
-            Command::Open(paths) => self.add(paths, true)?,
+            Command::Open(paths) => self.pending.push_back((Addition::Files(paths), true)),
             Command::AddFolder(folder) => {
-                let paths = folder_contents(&folder, cancel)?;
-                if !cancel.is_cancelled() {
-                    self.add(paths, self.state.queue.is_empty())?;
-                }
+                self.pending
+                    .push_back((Addition::Folder(folder), self.state.queue.is_empty()));
             }
             Command::Play(index) => self.play(index)?,
             Command::Toggle => match self.state.status {
@@ -133,6 +171,7 @@ impl Player {
             Command::Remove(_) => {}
             Command::Move { from, to } => self.state.move_track(from, to),
             Command::Clear => {
+                self.cancel_additions();
                 self.stop();
                 self.clear_details();
                 self.state.queue = Arc::default();
@@ -140,6 +179,45 @@ impl Player {
             }
         }
         Ok(())
+    }
+
+    fn cancel_additions(&mut self) {
+        if let Some((Addition::Scanning(scan), _)) = self.pending.front() {
+            scan.cancel();
+        }
+        self.pending.clear();
+    }
+
+    fn process_additions(&mut self, tasks: &ManagedTaskGroup) -> Result<bool, AudioError> {
+        let mut updated = false;
+        while let Some((next, _)) = self.pending.front() {
+            if matches!(next, Addition::Scanning(scan) if !scan.is_finished()) {
+                break;
+            }
+            let (next, autoplay) = self.pending.pop_front().unwrap();
+            match next {
+                Addition::Files(paths) => self.add(paths, autoplay)?,
+                Addition::Folder(path) => {
+                    tasks.reap_finished();
+                    self.next_scan += 1;
+                    let id = TaskId::new(format!("folder-{}", self.next_scan)).unwrap();
+                    let scan = tasks
+                        .spawn_thread_with_cancellation(TaskSpec::one_shot(id), move |cancel| {
+                            folder_contents(&path, &cancel)
+                        })
+                        .map_err(|_| AudioError::ReadFolder)?;
+                    self.pending
+                        .push_front((Addition::Scanning(scan), autoplay));
+                    break;
+                }
+                Addition::Scanning(scan) => {
+                    let paths = scan.join().ok().flatten().ok_or(AudioError::ReadFolder)??;
+                    self.add(paths, autoplay && self.state.queue.is_empty())?;
+                }
+            }
+            updated = true;
+        }
+        Ok(updated)
     }
 
     fn failure(&mut self, error: AudioError) {
@@ -288,7 +366,7 @@ fn folder_contents(folder: &Path, cancel: &ThreadCancellation) -> Result<Vec<Pat
     let entries = std::fs::read_dir(folder).map_err(|_| AudioError::ReadFolder)?;
     for entry in entries {
         if cancel.is_cancelled() {
-            break;
+            return Ok(Vec::new());
         }
         let entry = entry.map_err(|_| AudioError::ReadFolder)?;
         if is_audio_path(&entry.path()) && entry.file_type().is_ok_and(|kind| kind.is_file()) {
@@ -301,6 +379,10 @@ fn folder_contents(folder: &Path, cancel: &ThreadCancellation) -> Result<Vec<Pat
     files.sort();
     Ok(files)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/scanning.rs"]
+mod scanning;
 
 #[cfg(test)]
 mod tests {

@@ -2,7 +2,7 @@
 
 `ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions; renderers read state without executing file or system operations.
 
-[Music](src/screens/music.rs) shares its queue, device picker, playback and volume geometry with pointer input and automation.
+[Music](src/screens/music.rs) shares its queue, device picker, playback and volume geometry with pointer input and automation. It exposes a cancel action even while the first folder is still being read.
 
 [Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. Text mode wraps by terminal column and keeps password values masked. Original view draws the latest visible frame in the page area through the shared terminal image cache.
 

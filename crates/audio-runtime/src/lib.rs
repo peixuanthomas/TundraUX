@@ -2,6 +2,9 @@
 mod decode;
 mod output;
 mod player;
+#[cfg(test)]
+#[path = "../tests/unit/support.rs"]
+mod support;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -52,6 +55,7 @@ pub enum AudioError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
     pub queue: Arc<Vec<PathBuf>>,
+    pub scanning: bool,
     pub current: Option<usize>,
     pub status: Status,
     pub position: Duration,
@@ -71,6 +75,7 @@ impl Default for Snapshot {
     fn default() -> Self {
         Self {
             queue: Arc::default(),
+            scanning: false,
             current: None,
             status: Status::Stopped,
             position: Duration::ZERO,
@@ -137,8 +142,9 @@ impl Player {
         let wake = commands.clone();
         let latest = Arc::new(Mutex::new(None));
         let updates = latest.clone();
-        let worker = watchdog
-            .task_group("music")
+        let tasks = watchdog.task_group("music");
+        let worker = tasks
+            .clone()
             .spawn_thread_with_cancellation(
                 TaskSpec::one_shot(TaskId::new("playback").unwrap()),
                 move |cancel| {
@@ -146,7 +152,7 @@ impl Player {
                     cancel.on_cancel(move || {
                         let _ = wake.send(Command::Stop);
                     });
-                    player::run(&input, &cancel, |state| {
+                    player::run(&input, &cancel, &tasks, |state| {
                         // Minimized windows only need the newest progress, not a backlog.
                         *updates.lock().unwrap() = Some(state.clone());
                         platform::task_events::notify();

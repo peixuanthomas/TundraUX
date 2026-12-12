@@ -88,7 +88,8 @@ impl MusicView {
             Device(index) => index <= self.snapshot.devices.len() && self.devices_open,
             MoveUp => self.selected > 0 && self.selected < len,
             MoveDown => self.selected + 1 < len,
-            Remove | Clear | Toggle | Previous | Next => len != 0,
+            Clear => len != 0 || self.snapshot.scanning,
+            Remove | Toggle | Previous | Next => len != 0,
             Stop => self.snapshot.status != Status::Stopped,
             Seek => self.snapshot.status != Status::Stopped && self.snapshot.duration.is_some(),
             _ => true,
@@ -203,6 +204,8 @@ pub fn render_music(frame: &mut Frame<'_>, area: Rect, model: &MusicView, contex
     let start = right.height.saturating_sub(16) / 2;
     let header = if model.devices_open {
         i18n::tr!("music-devices")
+    } else if state.scanning {
+        i18n::tr!("music-scanning", count = state.queue.len() as u64)
     } else {
         i18n::tr!("music-queue", count = state.queue.len() as u64)
     };
@@ -230,7 +233,7 @@ pub fn render_music(frame: &mut Frame<'_>, area: Rect, model: &MusicView, contex
         );
     };
     text(line(left, 3), header, theme.title_style());
-    if model.list_len() == 0 {
+    if model.list_len() == 0 && !state.scanning {
         text(line(left, 5), i18n::tr!("music-empty"), theme.muted_style());
     }
     text(
@@ -425,6 +428,9 @@ fn action_label(control: MusicControl, model: &MusicView) -> (String, String) {
         MoveUp => ("up", i18n::tr!("music-move-up")),
         MoveDown => ("down", i18n::tr!("music-move-down")),
         Remove => ("remove", i18n::tr!("music-remove")),
+        Clear if state.scanning && state.queue.is_empty() => {
+            ("clear", i18n::tr!("music-cancel-scan"))
+        }
         Clear => ("clear", i18n::tr!("music-clear")),
         Previous => ("previous", i18n::tr!("music-previous")),
         Toggle if state.status == Status::Playing => ("toggle", i18n::tr!("music-pause")),

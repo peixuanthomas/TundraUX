@@ -109,3 +109,13 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
         }
     }
 }
+
+#[test]
+fn clear_can_cancel_the_first_folder_before_a_track_is_discovered() {
+    let mut view = MusicView::default();
+    assert!(!view.enabled(MusicControl::Clear));
+    view.snapshot.scanning = true;
+    assert!(view.enabled(MusicControl::Clear));
+    assert!(!view.enabled(MusicControl::Toggle));
+    assert!(!view.enabled(MusicControl::Remove));
+}

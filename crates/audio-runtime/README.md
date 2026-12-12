@@ -8,6 +8,10 @@ Symphonia decodes MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC and ADTS AAC.
 Lofty reads track, artist and album tags without decoding cover art.
 The file extension selects the application. The decoder checks the actual
 format and codec. Adding a folder reads its immediate, regular audio files.
+Folder scans run one at a time on a separate watchdog task so decoding and
+playback controls stay responsive. File and folder additions enter the queue in
+request order. A later pause or stop prevents delayed additions from restarting
+playback. Clearing the queue or closing Music cancels pending additions.
 
 The `maudio` bindings use miniaudio's native backends, loading Linux audio
 libraries at runtime. Only playback opens a device. Pausing or stopping releases
