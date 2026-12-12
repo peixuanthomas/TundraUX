@@ -17,8 +17,7 @@ TTYReset=yes
 TTYVTDisallocate=yes
 Environment=XDG_SESSION_TYPE=wayland LIBSEAT_BACKEND=logind
 Environment=WLR_RENDERER=pixman XCURSOR_THEME=DMZ-White
-ExecStart=/usr/bin/cage -d -- /usr/bin/foot --fullscreen \
-    --config=/etc/tundraux-foot.ini /opt/tundraux/tundra-shell
+ExecStart=/usr/bin/cage -d -- /usr/local/bin/tundraux-session
 
 [Install]
 WantedBy=multi-user.target

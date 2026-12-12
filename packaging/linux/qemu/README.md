@@ -12,6 +12,8 @@ named `Ubuntu`. On Linux, run `bash packaging/linux/qemu/run.sh`.
 The disk lives at `~/.local/share/tundraux-qemu/ubuntu.qcow2` in Linux.
 It grows as needed up to 8 GiB. QEMU uses KVM, two virtual CPUs, 2 GiB of RAM,
 a 1280 × 800 SDL window, and an absolute pointing device.
+The session checks the display width before starting foot. On smaller screens
+it reduces the font size to fit the 108 columns TundraUX needs.
 
 On a newly built disk, complete the normal setup and choose **Image** on the
 third page. F9 keeps the standard Linux text icons. Subsequent boots open Home.
@@ -58,3 +60,32 @@ a read-only setup disk. Only the guest runs `install.sh`. After the guest
 shuts down, the builder checks the disk before saving it. An existing disk
 is preserved. To test a separate build, set `TUNDRA_VM_DIR` to another
 directory for both scripts.
+
+## Use a fresh disk in another VM
+
+Export the newly built disk before starting it so the next VM gets its own
+machine ID, workspace and settings. The boot image includes SATA drivers.
+Wired adapters can use DHCP even if the VM changes their name or MAC address.
+Booting offline also works.
+
+Run these commands in a new output directory with the VM powered off.
+
+```sh
+disk=${TUNDRA_VM_DIR:-$HOME/.local/share/tundraux-qemu}/ubuntu.qcow2
+qemu-img convert -f qcow2 -O raw "$disk" TundraUX.img
+qemu-img compare -f qcow2 -F raw "$disk" TundraUX.img
+```
+
+Use the 8 GiB IMG as an existing system disk. Give each VM a separate writable
+copy. In QEMU, use VirtIO graphics as in [run.sh](run.sh). The legacy
+`vmware-svga` device in QEMU 8.2 cannot start this Wayland session.
+
+For VirtualBox, convert the IMG to an independent disk on the host.
+
+```sh
+VBoxManage convertfromraw TundraUX.img TundraUX.vdi --format=VDI --variant=Standard
+```
+
+Create an Ubuntu 24.04 (64-bit) VM with EFI, two CPUs, 2 GiB of memory, a USB
+tablet and VMSVGA graphics with 128 MiB of video memory and 3D disabled.
+Attach the VDI to SATA port 0 and boot from the hard disk. No ISO is needed.

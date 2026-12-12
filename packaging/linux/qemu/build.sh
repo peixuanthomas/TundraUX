@@ -31,10 +31,22 @@ qemu-img resize -f qcow2 ubuntu.qcow2 8G
 
 mkdir seed
 cp "$archive" seed/tundraux.tar.gz
-cp "$here"/{install.sh,tundraux.service,foot.ini} seed/
+cp "$here"/{install.sh,tundraux.service,session.sh,foot.ini} seed/
 printf 'instance-id: tundraux\nlocal-hostname: tundraux\n' >seed/meta-data
+# The target VM may have a different network adapter and MAC address.
+cat >seed/network-config <<'EOF'
+version: 2
+ethernets:
+  ethernet:
+    match:
+      name: "e*"
+    dhcp4: true
+    dhcp6: true
+    optional: true
+EOF
 cat >seed/user-data <<'EOF'
 #cloud-config
+ssh_keys: {}
 users:
   - name: tundra
     shell: /bin/bash

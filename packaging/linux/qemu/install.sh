@@ -8,8 +8,8 @@ mountpoint -q /mnt
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Languages=none -o APT::Update::Error-Mode=any update
 apt-get -y --no-install-recommends install \
-  cage foot polkitd dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
-  xdg-utils libglib2.0-bin libtinfo6
+  cage foot wlr-randr polkitd dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
+  xdg-utils libglib2.0-bin libtinfo6 initramfs-tools busybox-initramfs
 apt-get clean
 
 install -d /opt/tundraux
@@ -17,6 +17,7 @@ tar -xzf /mnt/tundraux.tar.gz -C /opt/tundraux --strip-components=1 --no-same-ow
 ln -s /opt/tundraux/tundra-shell /usr/local/bin/tundra-shell
 runuser -u tundra -- /opt/tundraux/tundra-shell --version
 install -m 644 /mnt/foot.ini /etc/tundraux-foot.ini
+install -m 755 /mnt/session.sh /usr/local/bin/tundraux-session
 install -m 644 /mnt/tundraux.service /etc/systemd/system/
 systemctl mask getty@tty1.service serial-getty@ttyS0.service ssh.socket ssh.service
 # This image uses no snaps. A pending store lookup can delay guest poweroff.
@@ -24,10 +25,20 @@ systemctl mask snapd.service snapd.socket snapd.seeded.service
 systemctl set-default multi-user.target
 systemctl enable tundraux.service
 touch /etc/cloud/cloud-init.disabled
+# The cloud image skips the early drivers needed by SATA disks.
+if [[ ! -s /boot/initrd.img-$(uname -r) ]]; then
+  update-initramfs -c -k "$(uname -r)"
+fi
 cat >/etc/default/grub.d/99-tundraux.cfg <<'EOF'
+GRUB_FORCE_PARTUUID=""
 GRUB_TIMEOUT=0
 GRUB_RECORDFAIL_TIMEOUT=0
 GRUB_CMDLINE_LINUX_DEFAULT="quiet console=ttyS0,115200"
 EOF
 update-grub
+
+# Give every copy its own machine ID and random seed on first boot.
+systemctl stop systemd-random-seed.service
+rm -f /var/lib/systemd/random-seed
+truncate -s 0 /etc/machine-id
 echo TUNDRAUX_VM_READY
