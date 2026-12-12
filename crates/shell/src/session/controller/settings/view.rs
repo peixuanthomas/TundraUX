@@ -471,6 +471,9 @@ pub(in crate::session) fn settings_cards(
         .enabled(enabled)
     };
     let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
+    let system_aa = (state.category == ui::SettingsCategory::System)
+        .then(storage::AutoAdminPolicy::system)
+        .flatten();
     let full_color = supports_full_color && appearance.color_mode == storage::ColorMode::Full;
     let scheme_name = match appearance.color_scheme.as_deref() {
         None if appearance.border_color != storage::AppearanceConfig::default().border_color
@@ -781,8 +784,15 @@ pub(in crate::session) fn settings_cards(
                     Item::new(
                         Field::AutoAdmin,
                         i18n::tr!("aa-policy"),
-                        crate::session::controller::auto_admin::policy_label(config.auto_admin),
-                        i18n::tr!("aa-policy-help"),
+                        crate::session::controller::auto_admin::policy_label(
+                            system_aa.unwrap_or(config.auto_admin),
+                            system_aa.is_some(),
+                        ),
+                        i18n::tr!(if system_aa.is_some() {
+                            "aa-policy-system-help"
+                        } else {
+                            "aa-policy-help"
+                        }),
                         Kind::Picker,
                     )
                     .enabled(global_enabled),
@@ -1141,15 +1151,18 @@ pub(in crate::session) fn settings_picker_options(
     languages: &[app::SetupLanguageOption],
 ) -> Vec<ui::SettingsPickerOptionViewModel> {
     let options: Vec<ui::SettingsPickerOptionViewModel> = match picker.kind {
-        ui::SettingsPickerKind::AutoAdmin => AUTO_ADMIN_POLICIES
-            .into_iter()
-            .map(|policy| {
-                ui::SettingsPickerOptionViewModel::new(
-                    crate::session::controller::auto_admin::policy_label(policy),
-                    "",
-                )
-            })
-            .collect(),
+        ui::SettingsPickerKind::AutoAdmin => {
+            let system = storage::AutoAdminPolicy::system().is_some();
+            AUTO_ADMIN_POLICIES
+                .into_iter()
+                .map(|policy| {
+                    ui::SettingsPickerOptionViewModel::new(
+                        crate::session::controller::auto_admin::policy_label(policy, system),
+                        "",
+                    )
+                })
+                .collect()
+        }
         ui::SettingsPickerKind::ScreenTimeout => SCREEN_TIMEOUT_OPTIONS
             .iter()
             .map(|seconds| {

@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn only_the_first_policy_line_can_enable_passwordless_aa() {
+    assert_eq!(
+        parse_policy(
+            "# automatic\n#1000 ALL=(root) NOPASSWD: NOSETENV: /opt/tundraux/tundra-shell __aa-session 1000 --watchdog-owner\n"
+        ),
+        AutoAdminPolicy::Automatic
+    );
+    assert_eq!(parse_policy("# manual\n"), AutoAdminPolicy::Manual);
+    for text in [
+        "",
+        "# deny\n",
+        "automatic",
+        "# automatic extra",
+        "\n# automatic\n",
+    ] {
+        assert_eq!(parse_policy(text), AutoAdminPolicy::Deny);
+    }
+}
+
+#[test]
+fn invalid_or_ordinary_actors_cannot_use_the_image_owner_policy() {
+    assert!(system_policy(0).is_none());
+    assert!(system_policy(u32::MAX).is_none());
+    assert!(check_automatic_caller(0, std::process::id()).is_err());
+}
+
+#[test]
 fn transferred_connection_is_private_and_close_on_exec() {
     let (sender, receiver) = UnixStream::pair().unwrap();
     let (connection, mut peer) = UnixStream::pair().unwrap();

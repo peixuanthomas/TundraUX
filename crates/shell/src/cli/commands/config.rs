@@ -51,6 +51,11 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
     };
 
     if matches!(action, ConfigAction::FieldGet(_) | ConfigAction::Get(_))
+        && let Some(policy) = storage::AutoAdminPolicy::system()
+    {
+        config.auto_admin = policy;
+    }
+    if matches!(action, ConfigAction::FieldGet(_) | ConfigAction::Get(_))
         && storage.layout().profiles_path.exists()
     {
         let name = platform::LaunchOptions::current()

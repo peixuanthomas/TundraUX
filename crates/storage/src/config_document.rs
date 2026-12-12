@@ -25,14 +25,7 @@ pub enum LinuxUpdateMode {
     Beta,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AutoAdminPolicy {
-    Automatic,
-    #[default]
-    Manual,
-    Deny,
-}
+pub use platform::management::AutoAdminPolicy;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StorageConfig {

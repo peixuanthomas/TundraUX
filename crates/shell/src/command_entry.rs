@@ -71,6 +71,7 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
             "__system-helper"
                 | "__system-helper-bound"
                 | "__privilege-session"
+                | "__aa-session"
                 | "__network-rollback"
                 | "__ssh-rollback"
                 | "__ssh-recover-pending"
@@ -87,7 +88,7 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
                     i18n::tr!("platform-management-invalid-caller"),
                 )),
             }
-        } else if args[0] == "__privilege-session"
+        } else if matches!(args[0].as_str(), "__privilege-session" | "__aa-session")
             && args.len() == 3
             && args[2] == "--watchdog-owner"
         {
@@ -98,8 +99,13 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
                         "Invalid operation owner".into(),
                     )
                 })
-                .and_then(|actor| platform::linux::privilege_session::entry_with_owner(actor, true))
-        } else if args.len() != 2 {
+                .and_then(|actor| {
+                    platform::linux::privilege_session::supervised_entry(
+                        actor,
+                        args[0] == "__aa-session",
+                    )
+                })
+        } else if args.len() != 2 || args[0] == "__aa-session" {
             Err(platform::management::ManagementError::InvalidInput(
                 "Invalid internal operation arguments".into(),
             ))

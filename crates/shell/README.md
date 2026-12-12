@@ -52,6 +52,8 @@ Packages offers Add to Launcher after a successful install and for selected pack
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
+On the Ubuntu image, the first account can change **Settings → System → AutoAdmin** using its Linux password. Choose a password for every privileged AA operation, automatic approval for built-in operations, or Deny. Login and ordinary terminal sudo keep their password checks. See [Linux authorization](../platform/docs/authorization.md).
+
 Opening an archive in Explorer prompts for an extraction folder. **More → Compress to…** creates an archive from selected files and folders. The dialog handles optional passwords, retries, and destination conflicts. The Tasks view tracks progress and cancellation.
 
 Explorer's asynchronous Rename and Undo completions merge refreshed listings into the live page, preserving search, sort, selection, and navigation changes made while the operation runs.

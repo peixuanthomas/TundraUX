@@ -1,7 +1,7 @@
 //! Session authorization is an inherited connection, never a saved password.
 use crate::ManagedCommand;
 use crate::linux::privilege_session::{Client, Request};
-use crate::management::ManagementError;
+use crate::management::{AutoAdminPolicy, ManagementError};
 use crate::service::ServiceError;
 use std::io::Write;
 use std::os::fd::OwnedFd;
@@ -17,6 +17,7 @@ use zeroize::Zeroizing;
 pub struct PrivilegeSession(Arc<State>);
 #[derive(Default)]
 struct State {
+    system_policy: Option<AutoAdminPolicy>,
     session: Mutex<Option<Authorized>>,
     revoker: Mutex<Option<UnixStream>>,
     revoked: AtomicBool,
@@ -52,6 +53,13 @@ impl PartialEq for PrivilegeSession {
 impl Eq for PrivilegeSession {}
 
 impl PrivilegeSession {
+    pub fn for_system_operation(policy: AutoAdminPolicy) -> Self {
+        Self(Arc::new(State {
+            system_policy: Some(policy),
+            ..State::default()
+        }))
+    }
+
     pub fn revoke(&self) {
         self.0.revoked.store(true, Ordering::Release);
         if let Some(stream) = self
@@ -82,13 +90,25 @@ impl PrivilegeSession {
                 "Cannot protect authorization session".into(),
             ));
         }
-        match self.start(None) {
-            Ok(authorized) => {
-                *session = Some(authorized);
+        match self.0.system_policy {
+            Some(AutoAdminPolicy::Deny) => {
+                return Err(ManagementError::PermissionDenied(i18n::tr!("aa-blocked")));
+            }
+            Some(AutoAdminPolicy::Automatic) => {
+                *session = Some(self.start(None).map_err(|_| {
+                    ManagementError::PermissionDenied(i18n::tr!("aa-system-automatic-failed"))
+                })?);
                 return Ok(());
             }
-            Err(ManagementError::PermissionDenied(_)) => {}
-            Err(error) => return Err(error),
+            Some(AutoAdminPolicy::Manual) => {}
+            None => match self.start(None) {
+                Ok(authorized) => {
+                    *session = Some(authorized);
+                    return Ok(());
+                }
+                Err(ManagementError::PermissionDenied(_)) => {}
+                Err(error) => return Err(error),
+            },
         }
         for _ in 0..3 {
             let secret = password()?;
@@ -102,15 +122,19 @@ impl PrivilegeSession {
                 return Ok(());
             }
         }
-        Err(ManagementError::PermissionDenied(
-            "System authorization failed".into(),
-        ))
+        Err(ManagementError::PermissionDenied(i18n::tr!(
+            "aa-system-auth-failed"
+        )))
     }
 
     fn start(&self, password: Option<&str>) -> Result<Authorized, ManagementError> {
         let failure = |error: std::io::Error| ManagementError::Failed(error.to_string());
         let actor = unsafe { libc::getuid() };
-        let executable = std::env::current_exe().map_err(failure)?;
+        let executable = if self.0.system_policy.is_some() {
+            std::path::Path::new(crate::installation::UBUNTU_DIRECTORY).join("tundra-shell")
+        } else {
+            std::env::current_exe().map_err(failure)?
+        };
         let mut launch = if actor == 0 {
             Command::new(&executable)
         } else {
@@ -125,7 +149,12 @@ impl PrivilegeSession {
             launch.args(["-p", "", "--"]).arg(&executable);
             launch
         };
-        launch.arg("__privilege-session").arg(actor.to_string());
+        let command = if self.0.system_policy == Some(AutoAdminPolicy::Automatic) {
+            "__aa-session"
+        } else {
+            "__privilege-session"
+        };
+        launch.arg(command).arg(actor.to_string());
         if watchdog::process_session_registration_enabled() {
             launch.arg("--watchdog-owner");
         }
@@ -206,9 +235,10 @@ impl PrivilegeSession {
             .ok_or(ManagementError::Cancelled)?
             .client
             .connect(request);
-        if result
-            .as_ref()
-            .is_err_and(|error| !matches!(error, ManagementError::Conflict(_)))
+        if self.0.system_policy.is_some()
+            || result
+                .as_ref()
+                .is_err_and(|error| !matches!(error, ManagementError::Conflict(_)))
         {
             self.revoke();
         }
@@ -224,6 +254,9 @@ impl PrivilegeSession {
             .ok_or(ServiceError::AuthorizationCancelled)?
             .client
             .execute(request);
+        if self.0.system_policy.is_some() {
+            self.revoke();
+        }
         match result {
             Ok(result) => result,
             Err(_) => {

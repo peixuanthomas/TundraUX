@@ -48,6 +48,7 @@ Unsupported schemas are rejected without rewriting their contents. If a current 
 ## Configuration notes
 
 - `[automation].enabled` stores Shell UI commands, defaulting to `false`.
+- On the Ubuntu image the owner's AA setting is managed by the system. The CLI shows the effective policy and directs changes to Settings → System. Resetting application preferences leaves the system policy in place.
 - `[top_bar]` stores `status_alignment` (`left`, `center`, or `right`) and the `show_help`, `show_time`, and `show_esc` preferences. The defaults center the status and show Help, time, and Back when available. Older configurations with `show_tasks` still load. Tasks is available from the title's power menu.
 - `[appearance].icon_display_mode` defaults to `ascii` on Linux and `image` on other platforms. User profiles use the same default when the field is missing.
 - `appearance.color_mode` in a user profile accepts `full` (default) or `classic`. Starting in a terminal with limited colors preserves this preference.

@@ -4,7 +4,9 @@
 
 ## Requests and approval
 
-Settings → System → AutoAdmin saves `auto_admin` in `config.toml`:
+On the Ubuntu image, Settings → System → AutoAdmin controls a root-owned policy for the first account. Each change requires the Linux password, even when leaving Deny. Manual approval asks for confirmation followed by the password for each operation that requires elevation. Automatic approval uses a private, single-operation connection to the installed Shell. Deny rejects the operation. Missing or invalid policy text for the owner also blocks the operation.
+
+Portable installations save `auto_admin` in `config.toml`.
 
 | Setting | Behavior |
 | --- | --- |

@@ -3,6 +3,40 @@ use platform::linux::authorization::Interaction;
 use platform::service::ServiceError;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
+
+#[test]
+fn each_image_request_uses_a_fresh_authority_and_the_current_policy() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (108, 20),
+        ShellHomeMode::User,
+    );
+    for (policy, phase) in [
+        (AutoAdminPolicy::Automatic, RUNNING),
+        (AutoAdminPolicy::Manual, WAITING),
+        (AutoAdminPolicy::Manual, WAITING),
+        (AutoAdminPolicy::Deny, DENIED),
+        (AutoAdminPolicy::Manual, WAITING),
+    ] {
+        let previous = state.privilege_session.clone();
+        let (tx, _rx) = mpsc::channel();
+        let job = state
+            .begin_auto_admin_job(
+                "System action".into(),
+                true,
+                tx,
+                TaskClass::Operation,
+                Some(policy),
+            )
+            .unwrap();
+        assert_ne!(state.privilege_session, previous);
+        assert_eq!(job.phase(), phase);
+        assert!(!state.auto_admin_view().unwrap().approve_selected);
+        job.cancel();
+        state.close_auto_admin();
+    }
+}
+
 fn terminal_text(job: &AutoAdminJob) -> String {
     job.view_model(false, None, 0)
         .terminal

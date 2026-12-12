@@ -1,18 +1,91 @@
 //! A Shell-owned authorization session. No password, token file or public socket
 //! is retained. Only the inherited private socket can issue fixed requests.
 use crate::ManagedCommand;
-use crate::management::{HelperReady, ManagementCommand, ManagementError, helper};
+use crate::management::{AutoAdminPolicy, HelperReady, ManagementCommand, ManagementError, helper};
 use crate::service::ServiceError;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_REQUEST: usize = 2 * 1024 * 1024;
+
+fn system_setting(path: &str) -> Option<String> {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if !metadata.is_file()
+        || metadata.uid() != 0
+        || metadata.mode() & 0o022 != 0
+        || metadata.len() > 4096
+    {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
+pub(crate) fn system_policy(actor: u32) -> Option<AutoAdminPolicy> {
+    let owner = system_setting("/etc/tundraux/owner")?;
+    if actor == 0 || owner.trim().parse::<u32>() != Ok(actor) {
+        return None;
+    }
+    let policy = system_setting("/etc/tundraux/aa-policy").unwrap_or_default();
+    Some(parse_policy(&policy))
+}
+
+fn parse_policy(policy: &str) -> AutoAdminPolicy {
+    match policy.lines().next() {
+        Some("# automatic") => AutoAdminPolicy::Automatic,
+        Some("# manual") => AutoAdminPolicy::Manual,
+        _ => AutoAdminPolicy::Deny,
+    }
+}
+
+fn set_policy(actor: u32, policy: AutoAdminPolicy) -> Result<(), ServiceError> {
+    if system_policy(actor).is_none() {
+        return Err(ServiceError::PermissionDenied);
+    }
+    let mode = match policy {
+        AutoAdminPolicy::Automatic => "automatic",
+        AutoAdminPolicy::Manual => "manual",
+        AutoAdminPolicy::Deny => "deny",
+    };
+    let status = Command::new("/usr/local/libexec/tundraux-aa")
+        .env_clear()
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .current_dir("/")
+        .arg(actor.to_string())
+        .arg(mode)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status_managed()
+        .map_err(|_| ServiceError::ServiceUnavailable)?;
+    if !status.success() || system_policy(actor) != Some(policy) {
+        return Err(ServiceError::Unknown);
+    }
+    Ok(())
+}
+
+// The private socket must come from the same installed Shell, not a caller-supplied executable.
+fn check_automatic_caller(actor: u32, pid: u32) -> Result<(), ManagementError> {
+    let directory = Path::new(crate::installation::UBUNTU_DIRECTORY);
+    super::installation::require_ubuntu_directory(directory).map_err(failure)?;
+    let installed = std::fs::metadata(directory.join("tundra-shell")).map_err(failure)?;
+    let peer = std::fs::metadata(format!("/proc/{pid}/exe")).map_err(failure)?;
+    let broker = std::fs::metadata("/proc/self/exe").map_err(failure)?;
+    if system_policy(actor) != Some(AutoAdminPolicy::Automatic)
+        || [peer, broker]
+            .iter()
+            .any(|m| m.dev() != installed.dev() || m.ino() != installed.ino())
+    {
+        return Err(ManagementError::PermissionDenied(i18n::tr!("aa-blocked")));
+    }
+    Ok(())
+}
 
 #[derive(Serialize, Deserialize)]
 pub enum AccountOperation {
@@ -57,6 +130,7 @@ pub enum Request {
     Attach(PathBuf),
     Account(AccountOperation),
     Power { reboot: bool },
+    SetAutoAdmin(AutoAdminPolicy),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -323,10 +397,14 @@ fn account_operation(actor: u32, operation: &AccountOperation) -> Result<(), Ser
 
 /// Internal CLI entry: the caller must have obtained system root authorization.
 pub fn entry(actor: u32) -> Result<(), ManagementError> {
-    entry_with_owner(actor, false)
+    serve(actor, false, false)
 }
 
-pub fn entry_with_owner(actor: u32, stop_on_owner_exit: bool) -> Result<(), ManagementError> {
+pub fn supervised_entry(actor: u32, automatic: bool) -> Result<(), ManagementError> {
+    serve(actor, true, automatic)
+}
+
+fn serve(actor: u32, stop_on_owner_exit: bool, automatic: bool) -> Result<(), ManagementError> {
     helper::check_actor(actor)?;
     if unsafe { libc::geteuid() } != 0 {
         return Err(failure("Session requires root"));
@@ -346,6 +424,9 @@ pub fn entry_with_owner(actor: u32, stop_on_owner_exit: bool) -> Result<(), Mana
     }
     let caller_pid = helper::peer_credentials(&channel).map_err(failure)?.pid as u32;
     let caller_start_ticks = helper::process_start_ticks(caller_pid)?;
+    if automatic {
+        check_automatic_caller(actor, caller_pid)?;
+    }
     // This broker is an early CLI entry and has no ordinary application runtime.
     // Give it its own watchdog and monitor disconnection even during an account
     // command. An unprivileged UI cannot force-kill an already elevated helper.
@@ -401,6 +482,12 @@ pub fn entry_with_owner(actor: u32, stop_on_owner_exit: bool) -> Result<(), Mana
             // EOF or a malformed frame permanently ends authorization.
             Err(_) => return Ok(()),
         };
+        if automatic {
+            check_automatic_caller(actor, caller_pid)?;
+            if matches!(request, Request::SetAutoAdmin(_)) {
+                return Err(ManagementError::PermissionDenied(i18n::tr!("aa-blocked")));
+            }
+        }
         match request {
             Request::Start(ref command) => {
                 match start_operation(
@@ -450,6 +537,18 @@ pub fn entry_with_owner(actor: u32, stop_on_owner_exit: bool) -> Result<(), Mana
                         .unwrap_or_else(Response::ServiceFailed),
                 )?;
             }
+            Request::SetAutoAdmin(policy) => {
+                let result = set_policy(actor, policy);
+                write_packet(
+                    &mut channel,
+                    &result
+                        .map(|()| Response::Done)
+                        .unwrap_or_else(Response::ServiceFailed),
+                )?;
+            }
+        }
+        if automatic {
+            return Ok(());
         }
     }
 }

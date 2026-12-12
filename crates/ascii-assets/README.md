@@ -51,7 +51,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
 | `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF and image previews |
 | `management-common.ftl` | Persistent expert areas on management pages |
-| `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, and the AutoAdmin dialog title |
+| `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, the AutoAdmin dialog and Ubuntu password policy choices |
 | `app-explorer.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
 | `app-tasks.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |

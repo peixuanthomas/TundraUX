@@ -47,10 +47,13 @@ impl ShellSession {
         }
         let config = self.app.storage_config();
         match kind {
-            ui::SettingsPickerKind::AutoAdmin => AUTO_ADMIN_POLICIES
-                .iter()
-                .position(|policy| *policy == config.auto_admin)
-                .unwrap(),
+            ui::SettingsPickerKind::AutoAdmin => {
+                let current = storage::AutoAdminPolicy::system().unwrap_or(config.auto_admin);
+                AUTO_ADMIN_POLICIES
+                    .iter()
+                    .position(|policy| *policy == current)
+                    .unwrap()
+            }
             ui::SettingsPickerKind::ScreenTimeout => SCREEN_TIMEOUT_OPTIONS
                 .iter()
                 .position(|seconds| *seconds == config.screen_timeout_seconds)
@@ -322,6 +325,16 @@ impl ShellSession {
                 let index = option.source_index.unwrap_or(picker.selected_index);
                 let field = match picker.kind {
                     ui::SettingsPickerKind::AutoAdmin => {
+                        #[cfg(target_os = "linux")]
+                        if let Some(current) = storage::AutoAdminPolicy::system() {
+                            let state = self.pages.settings.settings_state.as_mut().unwrap();
+                            state.picker = None;
+                            state.status = i18n::msg!("settings-ready").into();
+                            if current != AUTO_ADMIN_POLICIES[index] {
+                                self.change_system_auto_admin(AUTO_ADMIN_POLICIES[index]);
+                            }
+                            return;
+                        }
                         config.auto_admin = AUTO_ADMIN_POLICIES[index];
                         ui::SettingsField::AutoAdmin
                     }

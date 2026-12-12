@@ -1,6 +1,46 @@
 use super::*;
 
 #[test]
+fn image_authorization_ends_after_one_operation_even_if_it_fails() {
+    for policy in [AutoAdminPolicy::Manual, AutoAdminPolicy::Automatic] {
+        for connect in [false, true] {
+            let authority = PrivilegeSession::for_system_operation(policy);
+            let (channel, mut broker) = UnixStream::pair().unwrap();
+            let response: &[u8] = if connect {
+                br#"{"Failed":"missing task"}"#
+            } else {
+                br#""Done""#
+            };
+            for packet in [br#""Done""#.as_slice(), response] {
+                broker
+                    .write_all(&(packet.len() as u32).to_be_bytes())
+                    .unwrap();
+                broker.write_all(packet).unwrap();
+            }
+            let client = Client::new(channel).unwrap();
+            *authority.0.revoker.lock().unwrap() = Some(client.revoke_handle().unwrap());
+            *authority.0.session.lock().unwrap() = Some(Authorized {
+                client,
+                child: Command::new("/bin/true").spawn_managed().unwrap(),
+            });
+            let clone = authority.clone();
+            if connect {
+                assert!(matches!(
+                    authority.connect(Request::Attach("/fixture".into())),
+                    Err(ManagementError::Conflict(_))
+                ));
+            } else {
+                authority.execute(Request::Power { reboot: true }).unwrap();
+            }
+            assert_eq!(
+                clone.ensure(|| panic!("a new operation must use a new authority")),
+                Err(ManagementError::Cancelled)
+            );
+        }
+    }
+}
+
+#[test]
 fn failed_authorization_returns_promptly_without_waiting_for_the_ready_timeout() {
     use std::sync::mpsc;
     use std::time::Duration;

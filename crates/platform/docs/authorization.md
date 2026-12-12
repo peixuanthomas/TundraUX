@@ -2,7 +2,15 @@
 
 `platform::management::client` and `authorization` provide Shell and CLI with fixed operations, event reception, retained authorization, and task reconnection. AA decides whether to approve an operation; the operating system determines the process's actual permissions.
 
-## Initial authorization
+## Ubuntu image
+
+The first Linux account's UID is recorded in `/etc/tundraux/owner`. Settings reads `/etc/tundraux/aa-policy`. Only automatic mode has a matching [sudoers](https://manpages.ubuntu.com/manpages/noble/man5/sudoers.5.html) rule in `/etc/sudoers.d/90-tundraux-aa`. Root writes the rule before enabling automatic mode and removes it before switching away. Both checks must succeed. A user's configuration and launch flags cannot enable passwordless access.
+
+Manual approval creates a fresh [sudo](https://manpages.ubuntu.com/manpages/noble/man8/sudo.8.html) connection with `-S -k` for each privileged AA operation. Automatic approval uses `-n -k` for the sole allowed command, `/opt/tundraux/tundra-shell __aa-session UID --watchdog-owner`. The broker checks the sudo user, socket owner, current policy and both executables against the root-owned system installation. It serves one request. Changing the policy always uses the password path, including when automatic approval or Deny is active.
+
+Power actions that logind already allows need no sudo connection. Programs started from Command Line keep their ordinary sudo policy.
+
+## Portable installation authorization
 
 1. When built-in privilege elevation is needed, start `tundra-shell __privilege-session` through sudo.
 2. Pass the password to sudo only through standard input, then clear it from memory after verification.

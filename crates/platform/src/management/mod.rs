@@ -6,6 +6,25 @@ use std::sync::atomic::AtomicBool;
 mod configuration;
 pub use configuration::{ConfigCandidate, ConfigCheck, ConfigDocument};
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AutoAdminPolicy {
+    Automatic,
+    #[default]
+    Manual,
+    Deny,
+}
+
+impl AutoAdminPolicy {
+    /// The Ubuntu image owner changes this through a password-protected system operation.
+    pub fn system() -> Option<Self> {
+        #[cfg(target_os = "linux")]
+        return crate::linux::privilege_session::system_policy(unsafe { libc::getuid() });
+        #[cfg(not(target_os = "linux"))]
+        None
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ManagementKind {

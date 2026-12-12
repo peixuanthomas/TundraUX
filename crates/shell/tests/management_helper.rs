@@ -509,6 +509,12 @@ fn ordinary_process_cannot_create_a_privilege_session_or_use_plain_pipes() {
     let actor = unsafe { getuid() }.to_string();
     for arguments in [
         vec!["__privilege-session".into(), actor.clone()],
+        vec!["__aa-session".into(), actor.clone()],
+        vec![
+            "__aa-session".into(),
+            actor.clone(),
+            "--watchdog-owner".into(),
+        ],
         vec![
             "__system-helper-bound".into(),
             actor.clone(),

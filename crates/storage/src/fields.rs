@@ -145,6 +145,9 @@ pub fn locked(path: &str) -> bool {
 
 pub fn set(config: &mut StorageConfig, name: &str, input: Option<&str>) -> Result<(), String> {
     let key = canonical(name);
+    if key == "auto_admin" && crate::AutoAdminPolicy::system().is_some() {
+        return Err(i18n::tr!("aa-policy-use-settings"));
+    }
     if !supported(key) {
         return Err(i18n::tr!("launch-unknown-setting", field = key));
     }

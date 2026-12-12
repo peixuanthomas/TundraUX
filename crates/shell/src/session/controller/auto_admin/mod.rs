@@ -9,17 +9,20 @@ pub(in crate::session) use ::auto_admin::{AutoAdminJob, spawn_task};
 #[cfg(test)]
 use platform::management::OperationEvent;
 use platform::management::OperationInput;
+use storage::AutoAdminPolicy;
 mod stop;
 // Legacy terminals send held keys as Press events and provide no release event.
 // Keep consuming the action key until it is released, another key is pressed,
 // or its repeat stream has been quiet long enough for a deliberate new press.
 const ACTION_KEY_QUIET_TIME: Duration = Duration::from_millis(750);
 
-pub(super) fn policy_label(policy: storage::AutoAdminPolicy) -> String {
+pub(super) fn policy_label(policy: AutoAdminPolicy, system: bool) -> String {
     i18n::tr!(match policy {
-        storage::AutoAdminPolicy::Automatic => "aa-policy-automatic",
-        storage::AutoAdminPolicy::Manual => "aa-policy-manual",
-        storage::AutoAdminPolicy::Deny => "aa-policy-deny",
+        AutoAdminPolicy::Automatic if system => "aa-policy-system-automatic",
+        AutoAdminPolicy::Manual if system => "aa-policy-system-manual",
+        AutoAdminPolicy::Automatic => "aa-policy-automatic",
+        AutoAdminPolicy::Manual => "aa-policy-manual",
+        AutoAdminPolicy::Deny => "aa-policy-deny",
     })
 }
 
@@ -219,6 +222,18 @@ impl ShellSession {
         responses: mpsc::Sender<OperationInput>,
         task_class: TaskClass,
     ) -> Option<AutoAdminJob> {
+        let system = privileged.then(AutoAdminPolicy::system).flatten();
+        self.begin_auto_admin_job(description, privileged, responses, task_class, system)
+    }
+
+    fn begin_auto_admin_job(
+        &mut self,
+        description: String,
+        privileged: bool,
+        responses: mpsc::Sender<OperationInput>,
+        task_class: TaskClass,
+        system: Option<AutoAdminPolicy>,
+    ) -> Option<AutoAdminJob> {
         self.synchronize_overlay_focus();
         if self
             .auto_admin
@@ -231,15 +246,22 @@ impl ShellSession {
             self.notify_status(i18n::msg!("aa-busy"));
             return None;
         }
-        let policy = if privileged {
+        let policy = if let Some(policy) = system {
+            #[cfg(target_os = "linux")]
+            {
+                self.privilege_session =
+                    privilege_session::PrivilegeSession::for_system_operation(policy);
+            }
+            policy
+        } else if privileged {
             // A config read failure must never silently grant automatic approval.
             match self.storage_manager.as_ref().map(|s| s.load_config()) {
                 Some(Ok(config)) => config.auto_admin,
-                Some(Err(_)) => storage::AutoAdminPolicy::Deny,
-                None => storage::AutoAdminPolicy::Manual,
+                Some(Err(_)) => AutoAdminPolicy::Deny,
+                None => AutoAdminPolicy::Manual,
             }
         } else {
-            storage::AutoAdminPolicy::Automatic
+            AutoAdminPolicy::Automatic
         };
         if let Some(request) = self.auto_admin.task_request.take() {
             self.tasks.complete(TaskDomain::AutoAdmin, request);
@@ -280,6 +302,61 @@ impl ShellSession {
         self.resize_auto_admin();
         self.synchronize_overlay_focus();
         Some(job)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn change_system_auto_admin(&mut self, policy: AutoAdminPolicy) {
+        let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
+            self.set_settings_error(i18n::msg!("management-worker-unavailable"));
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        // Changing the permission itself always requires a password, including leaving Deny.
+        let Some(job) = self.begin_auto_admin_job(
+            i18n::tr!("aa-policy-change", policy = policy_label(policy, true)),
+            true,
+            tx,
+            TaskClass::Operation,
+            Some(AutoAdminPolicy::Manual),
+        ) else {
+            return;
+        };
+        let authority = self.privilege_session.clone();
+        let worker_job = job.clone();
+        if let Ok(worker) = spawn_task(
+            &group,
+            TaskId::from_static("auto-admin-policy"),
+            self.language.clone(),
+            Some(&job),
+            move || {
+                let result = worker_job.run_approved(
+                    |error| error.to_string(),
+                    || {
+                        authority
+                            .ensure(|| {
+                                worker_job.read_secret(
+                                    &rx,
+                                    "sudo-password",
+                                    i18n::tr!("management-auth-prompt"),
+                                )
+                            })
+                            .map_err(|error| error.to_string())?;
+                        if !worker_job.accepts_input() {
+                            authority.revoke();
+                            return Err(i18n::tr!("platform-management-cancelled"));
+                        }
+                        authority
+                            .execute(platform::linux::privilege_session::Request::SetAutoAdmin(
+                                policy,
+                            ))
+                            .map_err(|_| i18n::tr!("aa-policy-save-failed"))
+                    },
+                );
+                worker_job.finish_result(&result, |()| i18n::tr!("aa-completed"));
+            },
+        ) {
+            job.retain_worker(worker);
+        }
     }
     pub(in crate::session) fn auto_admin_visible(&self) -> bool {
         self.auto_admin.visible
