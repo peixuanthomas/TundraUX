@@ -34,6 +34,21 @@ fn mark_portable_fixture(install: &Path) {
 }
 
 #[test]
+fn update_distinguishes_github_rate_limits_from_other_http_errors() {
+    use reqwest::{StatusCode, header::HeaderMap};
+    let mut headers = HeaderMap::new();
+    let forbidden = StatusCode::FORBIDDEN;
+    assert!(!UpdateError::http(forbidden, &headers).is_rate_limited());
+    assert!(UpdateError::http(StatusCode::TOO_MANY_REQUESTS, &headers).is_rate_limited());
+    headers.insert("x-ratelimit-remaining", "0".parse().unwrap());
+    assert!(UpdateError::http(forbidden, &headers).is_rate_limited());
+    headers.clear();
+    headers.insert("retry-after", "60".parse().unwrap());
+    assert!(UpdateError::http(forbidden, &headers).is_rate_limited());
+    assert!(!UpdateError::http(StatusCode::SERVICE_UNAVAILABLE, &headers).is_rate_limited());
+}
+
+#[test]
 fn update_compare_relations_are_mapped_from_local_to_remote() {
     assert_eq!(
         relation_from_compare("identical", 0, 0),

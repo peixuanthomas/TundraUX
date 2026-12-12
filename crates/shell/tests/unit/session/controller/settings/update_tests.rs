@@ -39,7 +39,7 @@ fn ubuntu_updates_ignore_beta_preference_and_offer_only_compatible_releases() {
 }
 
 #[test]
-fn ubuntu_no_release_and_failed_check_have_distinct_translated_messages() {
+fn ubuntu_update_errors_are_localized_without_remote_details_and_can_be_retried() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (108, 20),
@@ -59,24 +59,116 @@ fn ubuntu_no_release_and_failed_check_have_distinct_translated_messages() {
     let no_release = state.settings_update_state.status.clone();
     assert!(state.settings_update_state.error.is_none());
     assert!(state.settings_update_state.selected_build().is_none());
+    let remote = std::io::Error::other("HTTP 503: private response body");
     events
-        .send(SettingsUpdateTaskEvent::CheckCompleted(Err(
-            "HTTP 503".into()
-        )))
+        .send(SettingsUpdateTaskEvent::checked(Err(remote.into()), true))
         .unwrap();
     state.poll_settings_background_tasks();
     assert!(state.settings_update_state.check_result.is_none());
     assert!(state.settings_update_state.error.is_some());
+    let failed = state.settings_update_state.status.clone();
+    events
+        .send(SettingsUpdateTaskEvent::UbuntuCheckFailed { rate_limited: true })
+        .unwrap();
+    state.poll_settings_background_tasks();
+    assert!(!state.settings_update_state.busy);
+    assert!(state.settings_update_state.activity.is_none());
     for snapshot in settings_language_snapshots() {
+        let (unavailable, limited, retry) = if snapshot.code() == "zh-CN" {
+            ("无法检查", "已达上限", "再次检查")
+        } else {
+            ("Unable to check", "rate limit reached", "Check again")
+        };
         let _language = i18n::enter_snapshot(snapshot);
         assert_eq!(
             no_release.render_current(),
             i18n::tr!("settings-ubuntu-no-update")
         );
-        let error = state.settings_update_state.status.render_current();
+        let error = failed.render_current();
         assert!(
-            error.contains("GitHub") && error.contains("F5") && error.contains("HTTP 503"),
+            error.contains(unavailable) && !error.contains("HTTP 503"),
             "{error}"
+        );
+        let (cards, _) = update_settings_view(
+            &app::update::current_build_identity(),
+            &state.settings_update_state,
+            PlatformKind::Linux,
+            true,
+            false,
+        );
+        let row = &cards[0].items[2];
+        assert!(
+            row.label.contains("GitHub") && row.label.contains(limited),
+            "{row:?}"
+        );
+        assert!(row.value.contains(retry) && row.value.contains("F5"));
+        assert_eq!(row.field, ui::SettingsField::CheckUpdates);
+        assert_eq!(row.kind, ui::SettingsControlKind::Action);
+        assert!(row.enabled);
+    }
+}
+
+#[test]
+fn ubuntu_update_check_button_has_a_full_row_target_and_disables_during_checks() {
+    let mut state = SettingsUpdateState {
+        ubuntu_system: true,
+        busy: true,
+        phase: Some(app::update::UpdatePhase::Checking),
+        status: i18n::msg!("settings-checking-updates").into(),
+        ..Default::default()
+    };
+    let view = |state: &SettingsUpdateState| {
+        update_settings_view(
+            &app::update::current_build_identity(),
+            state,
+            PlatformKind::Linux,
+            true,
+            true,
+        )
+    };
+    for snapshot in settings_language_snapshots() {
+        let _language = i18n::enter_snapshot(snapshot);
+        let (cards, _) = view(&state);
+        let row = &cards[0].items[2];
+        assert!(!row.enabled);
+        assert_eq!(row.label, i18n::tr!("settings-checking-updates"));
+    }
+    state.busy = false;
+    state.phase = None;
+    state.status = i18n::msg!("settings-ubuntu-no-update").into();
+    let (cards, update) = view(&state);
+    let field = ui::SettingsField::CheckUpdates;
+    let model = ui::SettingsViewModel {
+        cards,
+        update: Some(update),
+        selected_category: ui::SettingsCategory::Update,
+        selected_field: field,
+        focus: ui::SettingsFocus::Content,
+        form_selected: 0,
+        form_interaction: Default::default(),
+        selected_application: Default::default(),
+        status: String::new(),
+        locked_message: None,
+        scroll_offset: 0,
+        animation_editor: None,
+        number_editor: None,
+        picker: None,
+        color_editor: None,
+        weather_location_editor: None,
+        file_extensions_editor: None,
+        time_sync_server_editor: None,
+    };
+    let layout = ui::settings_layout(Rect::new(0, 0, 108, 20), &model);
+    let row = layout
+        .fields
+        .iter()
+        .find(|row| row.field == field)
+        .unwrap()
+        .area;
+    for x in [row.x, row.right() - 1] {
+        assert_eq!(
+            ui::settings_hit_test(&layout, (x, row.y)),
+            Some(ui::SettingsHitTarget::Field(field))
         );
     }
 }

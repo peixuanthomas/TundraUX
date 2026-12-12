@@ -557,6 +557,8 @@ pub fn execute(
     Ok(i18n::tr!("system-settings-completed"))
 }
 
+pub const UBUNTU_UPDATE_RATE_LIMITED: i32 = 75;
+
 fn update_tundraux(
     command: &ManagementCommand,
     io: &mut dyn OperationInteraction,
@@ -599,13 +601,11 @@ fn update_tundraux(
     );
     check(flag)?;
     let exit = result.map_err(error)?;
-    if exit.code != Some(0) {
-        return Err(error(i18n::tr!(
-            "settings-update-failed",
-            reason = exit.stderr.utf8_lossy().trim()
-        )));
+    match exit.code {
+        Some(0) => Ok(i18n::tr!("settings-ubuntu-pending")),
+        Some(UBUNTU_UPDATE_RATE_LIMITED) => Err(error(i18n::tr!("settings-ubuntu-rate-limited"))),
+        _ => Err(error(i18n::tr!("settings-ubuntu-install-failed"))),
     }
-    Ok(i18n::tr!("settings-ubuntu-pending"))
 }
 
 #[cfg(test)]

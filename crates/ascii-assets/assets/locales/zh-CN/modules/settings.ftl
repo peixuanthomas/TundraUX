@@ -427,9 +427,12 @@ settings-device-not-obtained = 暂无
 
 settings-update-mode = 更新模式
 settings-ubuntu-channel = TundraUX 系统版（Ubuntu）
-settings-ubuntu-help = 只安装与本系统兼容的版本。按 F5 重新检查。
+settings-ubuntu-help = 只显示与本系统兼容的 TundraUX 更新。
+settings-ubuntu-recheck = { settings-check-again } (F5)
 settings-ubuntu-no-update = 暂无可用的 TundraUX 系统版更新。
-settings-ubuntu-check-failed = 按 F5 重新检查 GitHub。{ $reason }
+settings-ubuntu-check-failed = 无法检查 GitHub 更新，请稍后重试。
+settings-ubuntu-rate-limited = GitHub 请求次数已达上限，请稍后重试。
+settings-ubuntu-install-failed = 无法准备更新，已保留当前版本。
 settings-ubuntu-incompatible = 更新包与本系统不兼容，已保留当前版本。
 settings-ubuntu-install = 下载并校验供所有用户使用的 TundraUX。更新将在下次开机时生效，个人文件和设置会保留。
 settings-ubuntu-approve = 为所有用户安装 TundraUX 构建 { $sha }

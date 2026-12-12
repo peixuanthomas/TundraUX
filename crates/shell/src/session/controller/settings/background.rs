@@ -188,12 +188,19 @@ impl ShellSession {
         match self.settings_task_runtime.submit_update_check(
             app::update::current_build_identity(),
             self.settings_update_state.mode,
+            self.settings_update_state.ubuntu_system,
         ) {
             Ok(()) => {
                 self.register_settings_update(TaskClass::Query);
                 self.settings_update_state.busy = true;
                 self.settings_update_state.phase = Some(app::update::UpdatePhase::Checking);
-                self.settings_update_state.status = i18n::msg!("settings-checking-github").into();
+                self.settings_update_state.status =
+                    i18n::msg!(if self.settings_update_state.ubuntu_system {
+                        "settings-checking-updates"
+                    } else {
+                        "settings-checking-github"
+                    })
+                    .into();
                 self.notify_status(i18n::msg!("settings-checking-updates"));
             }
             Err(error) => self.set_update_error(error),
@@ -375,6 +382,14 @@ impl ShellSession {
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
         self.update_restart_requested = false;
         let message = message.into();
+        self.settings_update_state.busy = false;
+        self.settings_update_state.phase = Some(app::update::UpdatePhase::Failed);
+        if self.settings_update_state.ubuntu_system {
+            self.settings_update_state.status = message.clone();
+            self.settings_update_state.error = Some(message.clone());
+            self.notify_status(message);
+            return;
+        }
         // Keep backend diagnostics intact while adding context to the UI.
         let diagnostic = match &message {
             i18n::LocalizedText::Raw(raw) => raw.clone(),
@@ -384,8 +399,6 @@ impl ShellSession {
             "startup-update-error-explanation",
             details = message
         ));
-        self.settings_update_state.busy = false;
-        self.settings_update_state.phase = Some(app::update::UpdatePhase::Failed);
         self.settings_update_state.status =
             i18n::msg!("settings-update-failed", reason = message.clone()).into();
         self.settings_update_state.error = Some(message.clone());
@@ -466,14 +479,13 @@ impl ShellSession {
                     self.settings_update_state.check_result = Some(result);
                     self.reveal_selected_update_commit();
                 }
-                SettingsUpdateTaskEvent::CheckCompleted(Err(error))
-                    if self.settings_update_state.ubuntu_system =>
-                {
+                SettingsUpdateTaskEvent::UbuntuCheckFailed { rate_limited } => {
                     self.settings_update_state.check_result = None;
-                    self.set_update_error(i18n::msg!(
-                        "settings-ubuntu-check-failed",
-                        reason = error
-                    ));
+                    self.set_update_error(i18n::msg!(if rate_limited {
+                        "settings-ubuntu-rate-limited"
+                    } else {
+                        "settings-ubuntu-check-failed"
+                    }));
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Err(error))
                 | SettingsUpdateTaskEvent::PrepareCompleted(Err(error)) => {

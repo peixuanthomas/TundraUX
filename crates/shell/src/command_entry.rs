@@ -38,7 +38,12 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
         && command == "__ubuntu-stage"
     {
         if let Err(error) = app::update::ubuntu::stage(sha) {
-            fail(error.to_string());
+            // AA knows the user's language. Never send remote error bodies back through stderr.
+            std::process::exit(if error.is_rate_limited() {
+                platform::management::system_settings::UBUNTU_UPDATE_RATE_LIMITED
+            } else {
+                1
+            });
         }
         return;
     }

@@ -11,11 +11,32 @@ pub(in crate::session) struct SettingsTimeSyncValidationEvent {
 pub(in crate::session) enum SettingsUpdateTaskEvent {
     Progress(app::update::UpdateProgress),
     CheckCompleted(Result<app::update::UpdateCheckResult, i18n::LocalizedText>),
+    UbuntuCheckFailed {
+        rate_limited: bool,
+    },
     PrepareCompleted(Result<std::path::PathBuf, i18n::LocalizedText>),
     PreparationFailed(app::update::UpdateError),
     #[cfg(target_os = "linux")]
     UbuntuStaged,
     Cancelled,
+}
+
+impl SettingsUpdateTaskEvent {
+    pub(super) fn checked(
+        result: Result<app::update::UpdateCheckResult, app::update::UpdateError>,
+        ubuntu_system: bool,
+    ) -> Self {
+        match result {
+            Err(error) if error.is_cancelled() && error.retained_staging().is_none() => {
+                Self::Cancelled
+            }
+            // A GitHub error can contain arbitrary response text. Keep it out of the desktop.
+            Err(error) if ubuntu_system => Self::UbuntuCheckFailed {
+                rate_limited: error.is_rate_limited(),
+            },
+            result => Self::CheckCompleted(result.map_err(|error| error.to_string().into())),
+        }
+    }
 }
 
 pub(in crate::session) struct SettingsUpdateControl {
@@ -171,6 +192,7 @@ impl ShellSettingsTaskRuntime {
         &self,
         identity: app::update::BuildIdentity,
         mode: storage::LinuxUpdateMode,
+        ubuntu_system: bool,
     ) -> Result<(), i18n::LocalizedText> {
         let task_group = self.shared.task_group.clone().ok_or_else(|| {
             i18n::LocalizedText::from(i18n::msg!("shell-update-worker-is-unavailable"))
@@ -207,29 +229,22 @@ impl ShellSettingsTaskRuntime {
         let worker = task_group
             .spawn_thread_with_cancellation(TaskSpec::one_shot(task_id), move |watchdog_cancel| {
                 let cancel = worker_cancel.with_watchdog(watchdog_cancel);
-                let _ = events.send(SettingsUpdateTaskEvent::Progress(
-                    app::update::UpdateProgress {
-                        detail: app::update::UpdateProgressDetail::Status,
-                        phase: app::update::UpdatePhase::Checking,
-                        message: "Checking GitHub default branch".to_string(),
-                    },
-                ));
+                if !ubuntu_system {
+                    let _ = events.send(SettingsUpdateTaskEvent::Progress(
+                        app::update::UpdateProgress {
+                            detail: app::update::UpdateProgressDetail::Status,
+                            phase: app::update::UpdatePhase::Checking,
+                            message: "Checking GitHub default branch".to_string(),
+                        },
+                    ));
+                }
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     app::update::check_for_updates_in_mode_cancellable(&identity, mode, &cancel)
                 }));
                 match result {
                     Ok(result) => {
-                        let event = match result {
-                            Err(error)
-                                if error.is_cancelled() && error.retained_staging().is_none() =>
-                            {
-                                SettingsUpdateTaskEvent::Cancelled
-                            }
-                            result => SettingsUpdateTaskEvent::CheckCompleted(
-                                result.map_err(|error| error.to_string().into()),
-                            ),
-                        };
-                        let _ = events.send(event);
+                        let _ =
+                            events.send(SettingsUpdateTaskEvent::checked(result, ubuntu_system));
                     }
                     Err(payload) => {
                         let _ = events.send(SettingsUpdateTaskEvent::CheckCompleted(Err(

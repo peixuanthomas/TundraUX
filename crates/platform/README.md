@@ -52,7 +52,7 @@ Current management types cover services, processes, packages, networks, disks, u
 | `system_config`, `config_backups`, `ssh`, `firewall`, `listening_ports` | Protected configuration and history, SSH validation and recovery, native firewall rules and listening socket inventory |
 
 - Queries use the current process's permissions; operations requiring additional permissions first go through AA and system authorization.
-- System updates require the root-owned Ubuntu installation at `/opt/tundraux`. The AA operation accepts a commit ID and invokes the installed updater with a clean environment. See [Ubuntu system updates](../app/docs/update.md#ubuntu-system-image).
+- System updates require the root-owned Ubuntu installation at `/opt/tundraux`. The AA operation accepts a commit ID and invokes the installed updater with a clean environment. AA uses the exit code to report rate limits and failures in the user's language without displaying the updater's error output. See [Ubuntu system updates](../app/docs/update.md#ubuntu-system-image).
 - On the Ubuntu image, the owner's AA policy comes from `/etc/tundraux/aa-policy`. Every privileged AA request gets a new connection. The passwordless entry accepts one request from the installed Shell and cannot change the policy.
 - Batch operations check all targets first. Services use one systemctl invocation, processes are bound to their original identity, and changes from the same cron source are saved together.
 - APT, DNF, and pacman support batch package operations. DNF5 takes validated package names directly for transactions and repository queries. Pacman installation and upgrades include a full system upgrade.

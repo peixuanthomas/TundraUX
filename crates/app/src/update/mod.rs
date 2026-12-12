@@ -206,6 +206,7 @@ pub struct PreparedUpdate {
 pub struct UpdateError {
     message: String,
     http_status: Option<u16>,
+    rate_limited: bool,
     cancelled: bool,
     retained_staging: Option<PathBuf>,
 }
@@ -228,12 +229,13 @@ impl UpdateError {
     pub fn is_cancelled(&self) -> bool {
         self.cancelled
     }
+    pub fn is_rate_limited(&self) -> bool {
+        self.rate_limited
+    }
     pub fn cancelled() -> Self {
         Self {
-            message: "Update cancelled".into(),
-            http_status: None,
             cancelled: true,
-            retained_staging: None,
+            ..Self::new("Update cancelled")
         }
     }
     fn context(mut self, context: &str) -> Self {
@@ -245,17 +247,27 @@ impl UpdateError {
         Self {
             message: message.into(),
             http_status: None,
+            rate_limited: false,
             cancelled: false,
             retained_staging: None,
         }
     }
 
-    fn http(status: u16, message: impl Into<String>) -> Self {
+    fn http(status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap) -> Self {
+        let rate_limited = status == 429
+            || status == 403
+                && (headers
+                    .get("x-ratelimit-remaining")
+                    .is_some_and(|v| v == "0")
+                    || headers.contains_key("retry-after"));
         Self {
-            message: message.into(),
-            http_status: Some(status),
-            cancelled: false,
-            retained_staging: None,
+            http_status: Some(status.as_u16()),
+            rate_limited,
+            ..Self::new(if rate_limited {
+                "GitHub API rate limit exceeded; try again after the limit resets".to_owned()
+            } else {
+                format!("GitHub returned HTTP {status}")
+            })
         }
     }
 }
@@ -530,23 +542,12 @@ fn checked(response: Response) -> Result<Response, UpdateError> {
         return Ok(response);
     }
     let status = response.status();
-    let limited = status.as_u16() == 403
-        && response
-            .headers()
-            .get("x-ratelimit-remaining")
-            .is_some_and(|v| v == "0");
-    let body = response.text()?;
-    if limited {
-        Err(UpdateError::http(
-            status.as_u16(),
-            "GitHub API rate limit exceeded; try again after the limit resets",
-        ))
-    } else {
-        Err(UpdateError::http(
-            status.as_u16(),
-            format!("GitHub returned HTTP {status}: {}", tail(&body, 512)),
-        ))
+    let mut error = UpdateError::http(status, response.headers());
+    if !error.is_rate_limited() {
+        let body = response.text()?;
+        error.message.push_str(&format!(": {}", tail(&body, 512)));
     }
+    Err(error)
 }
 
 fn source_archive_url(sha: &str) -> Result<String, UpdateError> {

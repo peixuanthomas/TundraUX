@@ -181,10 +181,12 @@ impl ShellSession {
             status: if let Some(reason) = unavailable_reason.as_ref() {
                 reason.clone()
             } else if state.category == ui::SettingsCategory::Update {
-                if update
+                let idle = update
                     .as_ref()
-                    .is_some_and(|update| update.panel == ui::SettingsUpdatePanel::Idle)
-                    && !self.settings_update_state.ubuntu_system
+                    .is_some_and(|update| update.panel == ui::SettingsUpdatePanel::Idle);
+                if idle && self.settings_update_state.ubuntu_system {
+                    i18n::tr!("settings-ubuntu-help")
+                } else if idle
                     && self.settings_update_state.check_result.is_some()
                     && self.settings_update_state.error.is_none()
                 {
@@ -297,6 +299,22 @@ pub(super) fn update_settings_view(
         "",
         Kind::ReadOnly,
     ));
+    if update.ubuntu_system {
+        items.push(
+            Item::new(
+                Field::CheckUpdates,
+                if available {
+                    i18n::tr!("settings-check-updates")
+                } else {
+                    update.status.render_current()
+                },
+                i18n::tr!("settings-ubuntu-recheck"),
+                i18n::tr!("settings-ubuntu-help"),
+                Kind::Action,
+            )
+            .enabled(supported && !working),
+        );
+    }
     if source {
         items.push(Item::new(
             Field::RemoteVersion,

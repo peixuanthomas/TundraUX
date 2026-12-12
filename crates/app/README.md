@@ -83,7 +83,7 @@ Update and rollback restarts carry the active Shell username, configuration file
 
 ### Updates and logs
 
-The Ubuntu image uses [system updates](docs/update.md#ubuntu-system-image) for all users. After AA approval, it downloads a compatible build, verifies the checksum and checks the new program as an unprivileged user. The login service switches versions before the next sign-in.
+The Ubuntu image uses [system updates](docs/update.md#ubuntu-system-image) for all users. The updater identifies GitHub rate limits from HTTP status and headers so Settings can explain when to retry without showing server responses. After AA approval, it downloads a compatible build, verifies the checksum and checks the new program as an unprivileged user. The login service switches versions before the next sign-in.
 
 Portable updates prepare Shell and the complete `vim/` together, validate the Vim bundle, and roll back on failure or startup timeout. A migration from a two-executable installation also retains the old CLI for rollback. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version; Windows also checks the iconv DLL, license, and source code.
 

@@ -427,9 +427,12 @@ settings-device-not-obtained = None
 
 settings-update-mode = Update mode
 settings-ubuntu-channel = TundraUX for Ubuntu
-settings-ubuntu-help = Only compatible system builds are offered. Press F5 to check again.
-settings-ubuntu-no-update = No newer compatible TundraUX build is available.
-settings-ubuntu-check-failed = Press F5 to retry the GitHub check. { $reason }
+settings-ubuntu-help = Only compatible TundraUX system updates are shown.
+settings-ubuntu-recheck = { settings-check-again } (F5)
+settings-ubuntu-no-update = No newer compatible build is available.
+settings-ubuntu-check-failed = Unable to check GitHub. Try again later.
+settings-ubuntu-rate-limited = GitHub rate limit reached. Try again later.
+settings-ubuntu-install-failed = Could not prepare the update. Your current version is unchanged.
 settings-ubuntu-incompatible = The update is incompatible with this system. The current version was kept.
 settings-ubuntu-install = Download and verify TundraUX for all users. The update takes effect on the next boot. Your files and settings stay in place.
 settings-ubuntu-approve = Install TundraUX build { $sha } for all users
