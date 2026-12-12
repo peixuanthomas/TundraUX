@@ -59,12 +59,8 @@ fn wav_duration_seek_and_probe_use_content_not_filename() {
     ));
 }
 
-#[test]
-fn output_pause_resume_volume_and_seek_use_no_real_device() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = wav(&dir, 44_100, 2);
-    let mut snapshot = Snapshot::default();
-    let mut outputs = Outputs {
+fn virtual_outputs() -> Outputs {
+    Outputs {
         context: Some(
             ContextBuilder::new()
                 .preferred_backends([Backend::Null])
@@ -72,7 +68,50 @@ fn output_pause_resume_volume_and_seek_use_no_real_device() {
                 .unwrap(),
         ),
         ..Default::default()
-    };
+    }
+}
+
+#[test]
+fn rejected_device_initialization_allows_seeking_and_retrying_the_same_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = wav(&dir, 44_100, 2);
+    let mut snapshot = Snapshot::default();
+    let mut outputs = virtual_outputs();
+    let mut stream = Stream::new(Source::open(&path, &mut snapshot).unwrap()).unwrap();
+    stream.fill().unwrap();
+    // An unsupported channel count makes miniaudio reject device initialization on every host.
+    stream.source.channels = 255;
+    assert_eq!(
+        stream.play(&mut outputs, &snapshot),
+        Err(AudioError::NoDevice)
+    );
+    stream.source.channels = 2;
+    stream.seek(Duration::from_millis(500)).unwrap();
+    stream.play(&mut outputs, &snapshot).unwrap();
+    stream.pause();
+}
+
+#[test]
+fn refresh_tracks_device_identity_and_reports_a_missing_selection() {
+    let mut snapshot = Snapshot::default();
+    let mut outputs = virtual_outputs();
+    outputs.refresh(&mut snapshot).unwrap();
+    snapshot.device = Some(0);
+    snapshot.devices[0] = "Old device name".into();
+    outputs.refresh(&mut snapshot).unwrap();
+    assert_eq!(snapshot.device, Some(0));
+    outputs.ids.clear();
+    assert_eq!(outputs.refresh(&mut snapshot), Err(AudioError::DeviceLost));
+    assert_eq!(snapshot.device, None);
+    assert_eq!(snapshot.devices.len(), 1);
+}
+
+#[test]
+fn output_pause_resume_volume_and_seek_use_no_real_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = wav(&dir, 44_100, 2);
+    let mut snapshot = Snapshot::default();
+    let mut outputs = virtual_outputs();
     outputs.refresh(&mut snapshot).unwrap();
     assert!(!snapshot.devices.is_empty());
     snapshot.device = Some(0);

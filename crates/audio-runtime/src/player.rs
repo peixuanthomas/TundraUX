@@ -67,7 +67,9 @@ impl Player {
             Command::Open(paths) => self.add(paths, true)?,
             Command::AddFolder(folder) => {
                 let paths = folder_contents(&folder, cancel)?;
-                self.add(paths, self.state.queue.is_empty())?;
+                if !cancel.is_cancelled() {
+                    self.add(paths, self.state.queue.is_empty())?;
+                }
             }
             Command::Play(index) => self.play(index)?,
             Command::Toggle => match self.state.status {
@@ -115,12 +117,7 @@ impl Player {
             }
             Command::SetMode(mode) => self.state.mode = mode,
             Command::RefreshDevices => self.outputs.refresh(&mut self.state)?,
-            Command::SetDevice(device) => {
-                self.state.device = device;
-                if self.state.status == Status::Playing {
-                    self.resume()?;
-                }
-            }
+            Command::SetDevice(device) => self.set_device(device)?,
             Command::Remove(index) if index < self.state.queue.len() => {
                 let removed = self.state.current == Some(index);
                 let playing = self.state.status == Status::Playing;
@@ -198,6 +195,18 @@ impl Player {
         if let Some(stream) = &mut self.stream {
             stream.play(&mut self.outputs, &self.state)?;
             self.state.status = Status::Playing;
+        }
+        Ok(())
+    }
+
+    fn set_device(&mut self, device: Option<usize>) -> Result<(), AudioError> {
+        // A refresh can remove a row before its click arrives from the UI.
+        if device.is_some_and(|index| index >= self.state.devices.len()) {
+            return Err(AudioError::NoDevice);
+        }
+        self.state.device = device;
+        if self.state.status == Status::Playing {
+            self.resume()?;
         }
         Ok(())
     }
@@ -320,6 +329,17 @@ mod tests {
         state.remove(0);
         assert_eq!(state.current, None);
         assert_eq!(previous, queue());
+    }
+
+    #[test]
+    fn stale_device_selection_leaves_the_previous_output_available() {
+        let mut player = Player::default();
+        player.state.devices.push("Speaker".into());
+        player.set_device(Some(0)).unwrap();
+        assert_eq!(player.set_device(Some(1)), Err(AudioError::NoDevice));
+        assert_eq!(player.state.device, Some(0));
+        player.set_device(None).unwrap();
+        assert_eq!(player.state.device, None);
     }
 
     #[test]

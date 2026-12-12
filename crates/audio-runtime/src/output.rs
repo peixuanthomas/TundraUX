@@ -39,11 +39,18 @@ impl Outputs {
     }
 
     pub fn refresh(&mut self, state: &mut Snapshot) -> Result<(), AudioError> {
-        let selected = state.device.and_then(|index| state.devices.get(index));
-        let outputs = self
+        let Some(outputs) = self
             .context()?
             .get_devices()
-            .map_err(|_| AudioError::NoDevice)?;
+            .ok()
+            .filter(|outputs| !outputs.playback.is_empty())
+        else {
+            // Let a retry reconnect if the host audio service has restarted.
+            *self = Self::default();
+            state.device = None;
+            state.devices.clear();
+            return Err(AudioError::NoDevice);
+        };
         let (ids, devices): (Vec<_>, Vec<String>) = outputs
             .playback
             .iter()
@@ -56,9 +63,15 @@ impl Outputs {
                 (output.device_id(), name)
             })
             .unzip();
-        state.device = selected.and_then(|name| devices.iter().position(|entry| entry == name));
+        let selected = state.device;
+        state.device = selected
+            .and_then(|index| self.ids.get(index))
+            .and_then(|id| ids.iter().position(|entry| entry == id));
         state.devices = devices;
         self.ids = ids;
+        if selected.is_some() && state.device.is_none() {
+            return Err(AudioError::DeviceLost);
+        }
         Ok(())
     }
 }
@@ -99,11 +112,18 @@ impl Stream {
         if let Some(index) = state.device {
             builder.playback_device_id(outputs.ids.get(index).ok_or(AudioError::NoDevice)?);
         }
-        // The previous device has released its reader, leaving queued samples intact.
-        let mut receiver = HeapCons::new(self.sender.rb_ref().clone());
+        // maudio can retain an unused callback after initialization fails. Only a running
+        // device may take the queue's sole reader, so seeking and retrying remain possible.
+        let buffer = Arc::downgrade(self.sender.rb_ref());
+        let mut receiver = None;
         let mut device = builder
             .with_callback(move |_, samples| {
-                let filled = receiver.pop_slice(samples);
+                if receiver.is_none() {
+                    receiver = buffer.upgrade().map(HeapCons::new);
+                }
+                let filled = receiver
+                    .as_mut()
+                    .map_or(0, |reader| reader.pop_slice(samples));
                 samples[filled..].fill(0.0);
             })
             .map_err(|_| AudioError::NoDevice)?;
