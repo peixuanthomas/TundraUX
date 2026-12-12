@@ -75,7 +75,6 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
         frozen: false,
         close_status: WindowClose::Idle,
         last_status: None,
-        pending_explorer_selection: None,
         output: VecDeque::new(),
         input_fences: InputFences::default(),
         frame_sequence: 0,

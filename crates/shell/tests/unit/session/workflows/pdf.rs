@@ -387,3 +387,36 @@ fn failed_pdf_preview_returns_to_explorer_and_reports_the_error_locally() {
         assert_no_system_open(&platform);
     }
 }
+
+#[test]
+fn download_opens_only_the_requested_entry_from_the_initial_listing() {
+    for (exists, open) in [(true, true), (false, true), (true, false)] {
+        let (mut state, platform, _guard, path) = pdf_fixture(SAMPLE);
+        let requested = if exists {
+            path.clone()
+        } else {
+            path.with_file_name("missing.pdf")
+        };
+        WindowLaunch::ExplorerPath {
+            path: path.parent().unwrap().as_os_str().to_owned(),
+            diagnostics: false,
+            select: Some(requested.into_os_string()),
+            open,
+        }
+        .activate(&mut state, &platform);
+
+        if open && exists {
+            wait_for_pdf(&mut state, &platform, 0);
+            assert_eq!(state.active_screen(), ShellScreen::Editor);
+            assert_eq!(
+                state.app.editor_state().unwrap().document.path.as_ref(),
+                Some(&path)
+            );
+        } else {
+            assert_eq!(state.active_screen(), ShellScreen::Explorer);
+            state.apply_explorer_command(app::explorer::ExplorerCommand::Refresh, &platform);
+            assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        }
+        assert_no_system_open(&platform);
+    }
+}

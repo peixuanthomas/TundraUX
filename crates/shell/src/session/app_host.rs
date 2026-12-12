@@ -109,7 +109,6 @@ struct AppHostSession {
     frozen: bool,
     close_status: WindowClose,
     last_status: Option<WindowStatus>,
-    pending_explorer_selection: Option<(PathBuf, bool)>,
     output: VecDeque<AppToShell>,
     input_fences: InputFences,
     frame_sequence: u64,
@@ -236,12 +235,6 @@ impl AppHostSession {
         services.sync_session(&mut state);
         timings.session_sync_us = sync_started.elapsed().as_micros() as u64;
         let _language = i18n::enter_snapshot(state.language.clone());
-        let select = match &launch {
-            WindowLaunch::ExplorerPath { select, open, .. } => {
-                select.clone().map(|path| (PathBuf::from(path), *open))
-            }
-            _ => None,
-        };
         let theme = ui::TundraTheme::default_dark();
         if let Some([width, height]) = init.image_cell_size {
             state.terminal_image_cell_size = [width.max(1), height.max(1)];
@@ -291,7 +284,6 @@ impl AppHostSession {
             frozen: false,
             close_status: WindowClose::Idle,
             last_status: None,
-            pending_explorer_selection: select,
             output: VecDeque::new(),
             input_fences: InputFences::default(),
             frame_sequence: 0,
@@ -700,15 +692,6 @@ impl AppHostSession {
         changed |= self.vim.poll(&mut self.state, self.platform.as_ref())
             | self.scripts.poll(&mut self.state, self.platform.as_ref())
             | terminal_changed;
-        if let Some((path, open)) = &self.pending_explorer_selection
-            && self.state.select_explorer_path(path)
-        {
-            if *open {
-                self.state.open_selected_download(self.platform.as_ref());
-            }
-            self.pending_explorer_selection = None;
-            changed = true;
-        }
         if let Some(routed) = self.compositor.take_deferred_close(&self.state) {
             let action = self
                 .state

@@ -304,7 +304,7 @@ impl WindowLaunch {
                 path,
                 diagnostics,
                 select,
-                ..
+                open,
             } => {
                 let Some(storage) = state.storage_manager.clone() else {
                     return;
@@ -315,8 +315,14 @@ impl WindowLaunch {
                     ExplorerPurpose::Browse
                 };
                 state.open_explorer_at(platform, &storage, path.into(), purpose);
+                // Resolve once against this listing. A later refresh may contain an unrelated file.
                 if let Some(select) = select {
-                    state.select_explorer_path(Path::new(&select));
+                    let found = state.select_explorer_path(Path::new(&select));
+                    if open && found {
+                        state.open_selected_download(platform);
+                    } else if open {
+                        state.notify_toast(i18n::msg!("web-file-missing"));
+                    }
                 }
             }
             Self::Logs => state.open_logs(),
