@@ -294,10 +294,10 @@ impl ShellSession {
             return;
         };
         let (tx, rx) = mpsc::channel();
-        let Some(job) = self.begin_auto_admin(
+        let Some(job) = self.begin_confirmed_setting_change(
             i18n::tr!("settings-ubuntu-approve", sha = short_sha(&sha)),
-            true,
             tx,
+            storage::AutoAdminPolicy::system(),
         ) else {
             return;
         };

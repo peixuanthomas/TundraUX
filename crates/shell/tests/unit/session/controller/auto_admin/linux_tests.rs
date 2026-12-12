@@ -5,6 +5,34 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 #[test]
+fn confirmed_ubuntu_settings_prompt_for_password_without_a_second_yes_or_no() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (108, 20),
+        ShellHomeMode::User,
+    );
+    for policy in [AutoAdminPolicy::Manual, AutoAdminPolicy::Deny] {
+        let (tx, _) = mpsc::channel();
+        let job = state
+            .begin_confirmed_setting_change("Timezone".into(), tx, Some(policy))
+            .unwrap();
+        if policy == AutoAdminPolicy::Manual {
+            assert_eq!(job.phase(), RUNNING);
+            let mut asked = false;
+            let result = state.privilege_session.ensure(|| {
+                asked = true;
+                Err(platform::management::ManagementError::Cancelled)
+            });
+            assert!(asked && result.is_err());
+        } else {
+            assert_eq!(job.phase(), DENIED);
+        }
+        job.cancel();
+        state.close_auto_admin();
+    }
+}
+
+#[test]
 fn each_image_request_uses_a_fresh_authority_and_the_current_policy() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

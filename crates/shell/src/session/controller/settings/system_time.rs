@@ -263,7 +263,24 @@ impl ShellSession {
             return;
         };
         let (tx, rx) = mpsc::channel();
-        let Some(aa) = self.begin_auto_admin(i18n::tr!("settings-time-sync"), true, tx) else {
+        let approval = if command.action == "set_system_timezone"
+            && let Some((before, after)) = command
+                .identity
+                .get("timezone")
+                .zip(command.values.get("timezone"))
+        {
+            self.begin_confirmed_setting_change(
+                format!(
+                    "{}   {before} → {after}",
+                    i18n::tr!("system-settings-timezone")
+                ),
+                tx,
+                storage::AutoAdminPolicy::system(),
+            )
+        } else {
+            self.begin_auto_admin(i18n::tr!("settings-time-sync"), true, tx)
+        };
+        let Some(aa) = approval else {
             return;
         };
         #[cfg(target_os = "linux")]

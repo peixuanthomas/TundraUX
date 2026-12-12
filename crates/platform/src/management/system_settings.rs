@@ -443,7 +443,7 @@ fn valid_hostname(value: &str) -> bool {
 }
 pub fn execute(
     command: &ManagementCommand,
-    _: &ExecutionContext,
+    context: &ExecutionContext,
     io: &mut dyn OperationInteraction,
     flag: &AtomicBool,
 ) -> Result<String, ManagementError> {
@@ -490,19 +490,25 @@ pub fn execute(
             {
                 return Err(invalid());
             }
-            super::configuration::confirm_preview(
-                "system-settings-apply",
-                &i18n::tr!("system-settings-review"),
-                &[format!(
-                    "{}: {old} → {value}",
-                    i18n::tr!(if hostname {
-                        "system-settings-hostname"
-                    } else {
-                        "system-settings-timezone"
-                    })
-                )],
-                io,
-            )?;
+            // The Ubuntu picker already showed the destination and required Apply.
+            if hostname
+                || command.target.as_deref() != Some("time")
+                || crate::linux::privilege_session::system_policy(context.actor_uid).is_none()
+            {
+                super::configuration::confirm_preview(
+                    "system-settings-apply",
+                    &i18n::tr!("system-settings-review"),
+                    &[format!(
+                        "{}: {old} → {value}",
+                        i18n::tr!(if hostname {
+                            "system-settings-hostname"
+                        } else {
+                            "system-settings-timezone"
+                        })
+                    )],
+                    io,
+                )?;
+            }
             check(flag)?;
             let fresh = state(&connection)?;
             if (if hostname {

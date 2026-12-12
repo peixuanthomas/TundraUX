@@ -3,6 +3,7 @@
 Linux management operations launch the current Shell executable in helper mode.
 The helper checks that the parent is the matching root process for this user.
 It accepts both password approval and the Ubuntu image's supervised AA command.
+The Ubuntu time zone picker confirms changes before calling the helper. The helper checks the previous value again and verifies the new zone with Ubuntu.
 
 `platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands. Shell and CLI select those operations, and platform backends own native file, process, authorization, and command handling.
 

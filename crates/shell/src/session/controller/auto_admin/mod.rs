@@ -304,6 +304,21 @@ impl ShellSession {
         Some(job)
     }
 
+    pub(super) fn begin_confirmed_setting_change(
+        &mut self,
+        description: String,
+        responses: mpsc::Sender<OperationInput>,
+        system: Option<AutoAdminPolicy>,
+    ) -> Option<AutoAdminJob> {
+        let job =
+            self.begin_auto_admin_job(description, true, responses, TaskClass::Operation, system)?;
+        // Apply already confirmed the choice. The new manual session still needs a password.
+        if system == Some(AutoAdminPolicy::Manual) {
+            job.decide(true);
+        }
+        Some(job)
+    }
+
     #[cfg(target_os = "linux")]
     pub(super) fn change_system_auto_admin(&mut self, policy: AutoAdminPolicy) {
         let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
@@ -312,11 +327,9 @@ impl ShellSession {
         };
         let (tx, rx) = mpsc::channel();
         // Changing the permission itself always requires a password, including leaving Deny.
-        let Some(job) = self.begin_auto_admin_job(
+        let Some(job) = self.begin_confirmed_setting_change(
             i18n::tr!("aa-policy-change", policy = policy_label(policy, true)),
-            true,
             tx,
-            TaskClass::Operation,
             Some(AutoAdminPolicy::Manual),
         ) else {
             return;
