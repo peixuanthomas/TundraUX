@@ -2,6 +2,18 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// Fit a viewport to the capture limit while keeping the terminal's aspect ratio.
+pub fn viewport_size(width: u32, height: u32) -> (u32, u32) {
+    if width == 0 || height == 0 {
+        return (0, 0);
+    }
+    let scale = (1920.0 / f64::from(width))
+        .min(1200.0 / f64::from(height))
+        .min(1.0);
+    let scale_axis = |pixels| (f64::from(pixels) * scale).round().max(1.) as u32;
+    (scale_axis(width), scale_axis(height))
+}
+
 /// Commands use opaque tab and element IDs supplied by this browser instance.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {

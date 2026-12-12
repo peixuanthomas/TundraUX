@@ -342,9 +342,13 @@ impl BrowserHost {
             v.set_offset(v.scroll, body.height);
             changed = before != (v.scroll, v.wrap_width);
         }
+        let (width, height) = browser_runtime::viewport_size(
+            u32::from(body.width) * u32::from(v.cell[0]),
+            u32::from(body.height) * u32::from(v.cell[1]),
+        );
         let viewport = Command::Viewport {
-            width: u32::from(body.width) * u32::from(v.cell[0]),
-            height: u32::from(body.height) * u32::from(v.cell[1]),
+            width,
+            height,
             visible: visible && v.web() && !body.is_empty(),
             graphics: v.graphics(),
         };

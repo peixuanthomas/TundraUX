@@ -197,6 +197,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn proportionally_larger_terminals_share_a_capped_viewport() {
+        for size in [(2240, 1120), (2560, 1280), (1920, 960)] {
+            assert_eq!(viewport_size(size.0, size.1), (1920, 960));
+        }
+        assert_eq!(viewport_size(800, 2400), (400, 1200));
+        assert_eq!(viewport_size(640, 480), (640, 480));
+        assert_eq!(viewport_size(0, 480), (0, 0));
+    }
+
+    #[test]
     fn coalesced_page_precedes_pixels_and_new_document_drops_old_frame() {
         let events = Events::default();
         for id in 1..5 {

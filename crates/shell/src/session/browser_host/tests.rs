@@ -455,6 +455,17 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
             ));
             page.view.frame.is_some()
         });
+        let large = Rect::new(0, 0, 280, 73);
+        settle(|| {
+            host.poll_browser(&mut page, watchdog, &clip, large, true);
+            page.view
+                .frame
+                .as_ref()
+                .is_some_and(|frame| (frame.width, frame.height) == (1920, 960))
+        });
+        let frame = page.view.frame.as_ref().unwrap().id;
+        assert!(!host.update_viewport(&mut page.view, Rect::new(0, 0, 320, 83), true));
+        assert_eq!(page.view.frame.as_ref().unwrap().id, frame);
         host.poll_browser(&mut page, watchdog, &clip, main, false);
         assert!(matches!(
             host.viewport,

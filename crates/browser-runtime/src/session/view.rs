@@ -94,11 +94,7 @@ impl Session<'_> {
         visible: bool,
     ) -> io::Result<()> {
         let visible = visible && width > 0 && height > 0;
-        let scale = (1920.0 / f64::from(width))
-            .min(1200.0 / f64::from(height))
-            .min(1.0);
-        let width = (f64::from(width) * scale).round().max(1.) as u32;
-        let height = (f64::from(height) * scale).round().max(1.) as u32;
+        let (width, height) = crate::viewport_size(width, height);
         let v = &self.view;
         if (v.width, v.height, v.graphics, v.visible) == (width, height, graphics, visible) {
             return Ok(());
