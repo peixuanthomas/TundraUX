@@ -1181,6 +1181,10 @@ impl Workspace {
 }
 
 fn flush_window_requests(window: &mut Window) {
+    // AppHost accepts only the handshake until Welcome lets us prepend Init.
+    if window.init.is_some() {
+        return;
+    }
     let Some(stream) = &mut window.stream else {
         return;
     };

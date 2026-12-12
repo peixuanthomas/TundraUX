@@ -224,6 +224,68 @@ impl Drop for User {
 }
 
 #[test]
+fn browser_settings_open_with_pending_status_and_return_to_the_browser() {
+    let user = User::new("browser-settings");
+    let terminal = user.start(None);
+    user.home();
+    user.open("Launcher", false);
+    user.until("Launcher", |frame| frame["page"] == "Launcher");
+    user.open("Browser", true);
+    for rows in [40, 20] {
+        if rows == 20 {
+            terminal
+                ._master
+                .resize(PtySize {
+                    rows,
+                    cols: 140,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
+                .unwrap();
+        }
+        user.until("Browser settings button", |frame| {
+            frame["height"] == rows
+                && frame["nodes"].as_array().is_some_and(|nodes| {
+                    nodes.iter().any(|n| {
+                        n["id"]
+                            .as_str()
+                            .is_some_and(|id| id.ends_with("web.settings"))
+                    })
+                })
+        });
+        user.open("Browser settings", false);
+        let settings = user.until("Browser settings", |frame| {
+            let text = frame["lines"].to_string();
+            assert!(!text.contains("Could not open the window"), "{text}");
+            text.contains("Search engine") && text.contains("Google")
+        });
+        let close = settings["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|node| {
+                node["actionable"] == true
+                    && node["id"]
+                        .as_str()
+                        .is_some_and(|id| id.contains("workspace.close."))
+            })
+            .max_by_key(|node| node["rect"]["y"].as_u64())
+            .expect("Settings close button");
+        assert_eq!(close["rect"]["y"].as_u64().unwrap() > 10, rows == 40);
+        user.ui(&["click", "--id", close["id"].as_str().unwrap()]);
+        user.until("Browser after closing Settings", |frame| {
+            frame["page"] == "Browser" && !frame["lines"].to_string().contains("Search engine")
+        });
+    }
+    user.open("Minimize", false);
+    user.home();
+    user.open("Settings", false);
+    user.until("Settings while Browser is minimized", |frame| {
+        frame["page"] == "Settings" && frame["lines"].to_string().contains("Application settings")
+    });
+}
+
+#[test]
 fn explorer_keyboard_returns_its_space_to_the_window_bar_while_open() {
     fn rect(frame: &Value, id: &str) -> Option<shell_control::Rect> {
         let node = frame["nodes"]
