@@ -16,6 +16,7 @@ Choose the native crate that changed. Local sockets or named pipes, PTYs and chi
 | Layout, input, or window composition | [Compact UI and motion acceptance](#compact-ui-and-motion-acceptance) and the relevant keyboard, pointer, or touch workflow |
 | Process cleanup, native management, or terminal I/O | [Unix command line and watchdog](#unix-command-line-and-watchdog) or [Linux PTY and system operations](#linux-pty-and-system-operations) |
 | Vim, embedded Command Line, or script debugging | [Real Vim regression tests](#real-vim-regression-tests) and [child-terminal checks](#child-terminals-scripts-and-launcher) |
+| Music, Browser, file pickers or the optional Chromium engine | [Music and Browser](#music-and-browser) |
 | Documentation only | Verify links and heading anchors, confirm command examples and paths against source, and run `git diff --check` |
 
 ## Routine checks
@@ -61,6 +62,46 @@ cargo +1.95.0 test --workspace --locked
 ```
 
 CI configuration is in [cross-platform.yml](../.github/workflows/cross-platform.yml) and [linux.yml](../.github/workflows/linux.yml). The [Vim engine workflow](../.github/workflows/vim-engine-release.yml) checks bundled Vim packaging. Run Linux-related checks in WSL or native Linux, and Windows and macOS checks on their own platforms.
+
+## Music and Browser
+
+The default suite exercises the queue, shared picker, upload filters, archive integrity, rollback, file delivery and UI without a live browser or audio output. The UI tests use both languages, true color and ANSI at 108 × 20, 120 × 36 and 180 × 50.
+
+```sh
+cargo test --locked -p audio-runtime -p browser-runtime
+cargo test --locked -p app --lib update::browser
+cargo test --locked -p ui --test music --test browser
+cargo test --locked -p shell --lib browser
+cargo test --locked -p shell --lib music
+```
+
+These additional checks are opt-in. Use an ordinary user account with an available output device, FFmpeg on PATH, and permission to run a sandboxed browser and a loopback HTTP listener. The native audio test uses silent samples. The installer test downloads the official stable release to a temporary directory, checks its signature, tests startup and recovery, then uninstalls it. It does not keep an engine for the subsequent tests.
+
+```sh
+cargo test --locked -p audio-runtime -- --ignored --test-threads=1
+cargo test --locked -p app --lib live_stable_install_probe_and_uninstall -- --ignored
+TUNDRA_TEST_CHROMIUM="/path/to/verified/executable" cargo test --locked -p browser-runtime -- --ignored --test-threads=1
+TUNDRA_TEST_BROWSER_ENGINE="/path/to/browser-engine" cargo test --locked -p shell --lib managed_engine_uses_private_profile_and_pauses_graphics_when_hidden -- --ignored
+```
+
+Use an engine installed by UX. The engine directory has a `versions.json` pointer. Inside its active subdirectory the executable is `Brave Browser.app/Contents/MacOS/Brave Browser`, `brave` or `brave.exe`, depending on the platform. The native tests cover JavaScript, cookies, Chinese text, private profiles, tabs, changing fields, dialogs, multiple files, cropping, zoom, background capture and process shutdown.
+
+The [macOS end-to-end test](../scripts/tests/daily-apps.py) creates a random `--user` account and enables automation only there. It copies the verified engine, generates silent audio and serves a disposable local page. Normal browser update checks may consult Brave release metadata. The script verifies bookmark and history searches, switching tabs with a live form, a Chinese search and the resulting download, password masking, a numbered save, verifying a downloaded DOCX opens read-only in Editor, cancelling the picker and uploading a different file, background music, playback of a downloaded WAV in the original player and terminal restoration. It removes the test account, profile, logs and files after the run.
+
+```sh
+cargo build --locked --release -p shell --bin tundra-shell
+TUNDRA_TEST_BROWSER_ENGINE="/absolute/path/to/browser-engine"
+python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 108x20 --language zh-CN --protocol text --ansi --measure
+python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 120x36 --language zh-CN --protocol kitty --measure
+python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 120x36 --protocol iterm2 --ansi --measure
+python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 180x50 --protocol sixel --measure
+```
+
+For these four commands set `TUNDRA_TEST_BROWSER_ENGINE` in your shell to the absolute verified engine directory. The PTY checks the emitted color codes, the negotiated image protocol, the page response to a click and the exit of all observed UX processes. Only the 180 × 50 case has room for two full-height panes in this set. Also check physical terminals, speakers, hot-unplug and touch hardware on each release platform.
+
+The script reports diagnostic workspace traces. **frame-presented** measures accepted frame to terminal presentation and reports terminal output time separately. **input-presented** measures dispatched input until the originating pane presents a frame with that serial, which can include time spent minimized behind a picker. The summary counts inputs acknowledged after a newer serial from another window and retains them in the totals. These values include trace overhead and cannot certify the separate drawing and PTY budgets below. **--measure** adds three-second samples of the process tree, including Chromium descendants. CPU is per logical core and excludes exited processes. Summed RSS counts shared mappings in each process. The updating fixture changes its heading four times per second.
+
+See the [macOS measurements](daily-apps.md#macos-验证记录). Before system integration, follow the [Ubuntu QEMU handoff](daily-apps.md#ubuntu-qemu-分支接入清单). On Windows x86-64 verify inherited private pipes, sandbox startup, Unicode save paths, audio device changes and job cleanup. On Linux x86-64 verify operation without a sound server, then repeat with working audio, the renderer sandbox and foot.
 
 ## Unix command line and watchdog
 
