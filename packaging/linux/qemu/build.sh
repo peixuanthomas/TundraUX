@@ -64,7 +64,7 @@ if [[ -s /etc/timezone ]]; then
 fi
 genisoimage -quiet -V cidata -r -J -o seed.iso seed
 
-TUNDRA_VM_DIR=$work timeout 30m bash "$here/run.sh" \
+TUNDRA_VM_DIR=$work TUNDRA_VM_BUILDER=1 timeout 30m bash "$here/run.sh" \
   -display none -serial stdio -no-reboot \
   -smbios type=1,product=TundraUX-Builder,serial=ds=nocloud \
   -drive file=seed.iso,format=raw,if=virtio,readonly=on | tee build.log

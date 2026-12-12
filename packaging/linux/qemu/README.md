@@ -74,10 +74,10 @@ bash packaging/linux/qemu/run.sh
 ```
 
 The builder verifies Ubuntu's signed checksums and starts a temporary VM with
-a read-only setup disk. Only the guest runs `install.sh`. After the guest
-shuts down, the builder checks the disk before saving it. An existing disk
-is preserved. To test a separate build, set `TUNDRA_VM_DIR` to another
-directory for both scripts.
+a read-only setup disk and a serial console. This VM runs `install.sh` without
+a virtual GPU. After the guest shuts down, the builder checks the disk
+before saving it. An existing disk is preserved. To test a separate build,
+set `TUNDRA_VM_DIR` to another directory for both scripts.
 
 ## Use a fresh disk in another VM
 
