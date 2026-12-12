@@ -193,14 +193,7 @@ impl BrowserPageState {
                     v.focus = Row(v.selected);
                 }
             }
-            Engine => v.panel_to(
-                Panel::Engine,
-                if v.engine.available.is_some() {
-                    Install
-                } else {
-                    Check
-                },
-            ),
+            Engine => v.panel_to(Panel::Engine, v.engine.primary_control()),
             ClearHistory | ClearSites | Uninstall | DeleteData => {
                 v.panel_to(Panel::Confirm(c), Cancel)
             }

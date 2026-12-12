@@ -1,7 +1,7 @@
 //! Shared page geometry for terminal rendering, automation and pointer input.
 use crate::components::TextInput;
 use app::browser::{BrowserData, SearchEngine};
-use app::update::browser::{Progress, Release};
+use app::update::browser::{Progress, Recovery, Release};
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Kind, Page, Tab, Upload};
 use ratatui::layout::Rect;
 use std::{path::PathBuf, sync::Arc};
@@ -104,11 +104,29 @@ pub struct EngineView {
     pub directory: PathBuf,
     pub installed: Option<String>,
     pub damaged: bool,
-    pub can_rollback: bool,
+    pub recovery: Recovery,
     pub available: Option<Release>,
     pub progress: Option<Progress>,
     pub busy: bool,
     pub running: bool,
+}
+
+impl EngineView {
+    pub fn install_candidate(&self) -> Option<&Release> {
+        self.available
+            .as_ref()
+            .filter(|_| !self.damaged || self.recovery.can_reinstall)
+    }
+
+    pub fn primary_control(&self) -> Control {
+        if self.progress.is_some() {
+            Control::CancelJob
+        } else if self.install_candidate().is_some() {
+            Control::Install
+        } else {
+            Control::Check
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -189,7 +207,11 @@ impl Default for BrowserView {
 impl BrowserView {
     pub fn panel_to(&mut self, panel: Panel, focus: Control) {
         self.panel = panel;
-        self.focus = focus;
+        self.focus = if panel == Panel::Engine && self.engine.progress.is_some() {
+            Control::CancelJob
+        } else {
+            focus
+        };
         self.pressed = None;
         self.hover = None;
         self.selected = 0;

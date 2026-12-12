@@ -1,5 +1,5 @@
 use super::*;
-use engine::{Engine, Progress, Release};
+use engine::{Engine, Progress, Recovery, Release};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -7,7 +7,7 @@ pub(super) struct Operation {
     action: Control,
     automatic: bool,
     progress: mpsc::Receiver<Progress>,
-    pub(super) worker: Worker<(Outcome, bool)>,
+    pub(super) worker: Worker<(Outcome, Recovery)>,
 }
 
 pub(super) enum Outcome {
@@ -84,7 +84,7 @@ impl BrowserHost {
             None => return changed,
         };
         page.job = None;
-        if action == Control::Rollback && !page.view.engine.can_rollback {
+        if action == Control::Rollback && !page.view.engine.recovery.can_rollback {
             page.view.focus = Control::Check;
             page.view
                 .notice(i18n::tr!("browser-engine-no-backup"), true);
@@ -105,7 +105,7 @@ impl BrowserHost {
         let v = &mut page.view;
         let profile = self.profile.clone().unwrap();
         let directory = v.engine.directory.clone();
-        let release = v.engine.available.clone();
+        let release = v.engine.install_candidate().cloned();
         let browser = if action == Control::Check {
             None
         } else {
@@ -170,7 +170,7 @@ impl BrowserHost {
                 }
                 _ => Err(io::ErrorKind::InvalidInput.into()),
             };
-            Ok((result?, engine::can_rollback(&directory)))
+            Ok((result?, engine::recovery(&directory)))
         });
         match worker {
             Ok(worker) => {
@@ -201,19 +201,15 @@ impl BrowserHost {
         page: &mut BrowserPageState,
         watchdog: &AppWatchdog,
         op: Operation,
-        result: io::Result<(Outcome, bool)>,
+        result: io::Result<(Outcome, Recovery)>,
     ) {
         let v = &mut page.view;
         v.engine.busy = false;
         v.engine.progress = None;
         if v.panel == Panel::Engine {
-            v.focus = if v.engine.available.is_some() && !v.engine.damaged {
-                Control::Install
-            } else {
-                Control::Check
-            };
+            v.focus = v.engine.primary_control();
         }
-        let (outcome, can_rollback) = match result {
+        let (outcome, recovery) = match result {
             Err(_) if op.worker.cancel.is_cancelled() => {
                 if v.panel == Panel::Engine {
                     v.notice(i18n::tr!("web-cancelled"), false);
@@ -228,7 +224,7 @@ impl BrowserHost {
             }
             Ok(result) => result,
         };
-        v.engine.can_rollback = can_rollback;
+        v.engine.recovery = recovery;
         let installed = match outcome {
             Outcome::Startup(data, installed) => {
                 if op.action == Control::DeleteData {
@@ -246,6 +242,7 @@ impl BrowserHost {
                     Err(error) => {
                         v.engine.damaged = true;
                         v.engine.installed = None;
+                        v.focus = v.engine.primary_control();
                         failed(v, error);
                         return;
                     }
@@ -255,8 +252,8 @@ impl BrowserHost {
                 let current = v.engine.installed.as_ref();
                 let update = current.is_some_and(|version| *version != release.version);
                 v.engine.available = Some(release);
-                if v.panel == Panel::Engine && !v.engine.damaged {
-                    v.focus = Control::Install;
+                if v.panel == Panel::Engine {
+                    v.focus = v.engine.primary_control();
                     if !v.error && current.is_some() && !update {
                         v.notice(i18n::tr!("web-latest"), false);
                     }
@@ -270,6 +267,7 @@ impl BrowserHost {
         v.engine.damaged = false;
         v.engine.installed = installed.as_ref().map(|item| item.version.clone());
         let Some(installed) = installed else {
+            v.focus = v.engine.primary_control();
             return;
         };
         let path = self.profile.as_ref().unwrap().path();

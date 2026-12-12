@@ -106,6 +106,9 @@ impl BrowserPageState {
             return None;
         }
         if matches!(key.key, K::Enter | K::Space | K::Char(' ')) && focus != Canvas {
+            if v.panel == Panel::Engine && layout(area, v).rect(focus).is_none() {
+                return None;
+            }
             return self.activate(area, focus, clipboard);
         }
         let height = layout(area, v).body.height;

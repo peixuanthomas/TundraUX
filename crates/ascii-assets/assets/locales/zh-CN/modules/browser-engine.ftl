@@ -1,4 +1,6 @@
-browser-engine-invalid = 已安装的浏览器内核不完整或路径不安全。请重新安装或恢复上一版本。
+browser-engine-invalid = 已安装的浏览器内核不完整或路径不安全。
+browser-engine-repair = 内核文件损坏或缺失，请检查更新后重新安装。可用的备份会保留。
+browser-engine-replace = 无法读取内核版本记录。请先卸载内核，再重新安装。书签和网站数据会保留。
 browser-engine-busy = 另一个窗口正在管理浏览器内核，请等它完成后重试。
 browser-engine-older = 下载版本低于已安装的浏览器内核版本，请重新检查更新。
 browser-engine-probe-failed = 浏览器内核启动失败，原有安装未改动。{ $error }

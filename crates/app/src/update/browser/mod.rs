@@ -34,6 +34,12 @@ pub struct Engine {
     pub executable: PathBuf,
 }
 
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recovery {
+    pub can_reinstall: bool,
+    pub can_rollback: bool,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct Versions {
     active: String,
@@ -111,6 +117,10 @@ fn read_versions(directory: &Path) -> Result<Option<Versions>, UpdateError> {
 }
 
 impl Versions {
+    fn rollback_slot(self) -> Option<String> {
+        self.previous.filter(|slot| slot != &self.active)
+    }
+
     fn publish(&self, directory: &Path) -> Result<(), UpdateError> {
         let bytes = serde_json::to_vec(self).map_err(|_| invalid())?;
         platform::atomic_write_document(&directory.join(POINTER), &bytes)
@@ -146,15 +156,17 @@ pub fn installed(directory: &Path) -> Result<Option<Engine>, UpdateError> {
         .transpose()
 }
 
-fn rollback_slot(directory: &Path) -> Result<String, UpdateError> {
-    read_versions(directory)?
-        .and_then(|versions| versions.previous.filter(|slot| slot != &versions.active))
-        .ok_or_else(|| UpdateError::new(i18n::tr!("browser-engine-no-backup")))
-}
-
-/// Check the backup without starting Chromium. Rollback repeats the check under the lock.
-pub fn can_rollback(directory: &Path) -> bool {
-    rollback_slot(directory).is_ok_and(|slot| engine(directory, &slot).is_ok())
+/// A valid version record permits repair even if the active executable is missing.
+pub fn recovery(directory: &Path) -> Recovery {
+    let Ok(Some(versions)) = read_versions(directory) else {
+        return Recovery::default();
+    };
+    Recovery {
+        can_reinstall: true,
+        can_rollback: versions
+            .rollback_slot()
+            .is_some_and(|slot| engine(directory, &slot).is_ok()),
+    }
 }
 
 pub fn install(
@@ -264,7 +276,9 @@ pub fn rollback(
 ) -> Result<Engine, UpdateError> {
     cancel.check()?;
     let _lock = acquire(directory)?;
-    let active = rollback_slot(directory)?;
+    let active = read_versions(directory)?
+        .and_then(Versions::rollback_slot)
+        .ok_or_else(|| UpdateError::new(i18n::tr!("browser-engine-no-backup")))?;
     let engine = checked_engine(directory, &active, cancel, probe)?;
     let versions = Versions {
         active,

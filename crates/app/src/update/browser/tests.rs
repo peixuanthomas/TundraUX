@@ -86,20 +86,22 @@ fn publish(root: &Path, version: &str) -> Engine {
 fn rollback_requires_a_distinct_backup_with_an_executable() {
     let temp = temp();
     let root = temp.path();
-    assert!(!can_rollback(root));
+    assert_eq!(recovery(root), Recovery::default());
     let first = publish(root, "1.0.0");
-    assert!(!can_rollback(root));
+    assert!(recovery(root).can_reinstall);
+    assert!(!recovery(root).can_rollback);
     let mut invalid = read_versions(root).unwrap().unwrap();
     invalid.previous = Some(invalid.active.clone());
     invalid.publish(root).unwrap();
-    assert!(!can_rollback(root));
+    assert!(!recovery(root).can_rollback);
     assert!(rollback(root, &UpdateCancellation::default(), |_| panic!()).is_err());
     let second = publish(root, "1.1.0");
-    assert!(can_rollback(root));
+    assert!(recovery(root).can_rollback);
     fs::remove_file(second.executable).unwrap();
-    assert!(can_rollback(root));
+    assert!(recovery(root).can_rollback);
     fs::remove_file(first.executable).unwrap();
-    assert!(!can_rollback(root));
+    assert!(!recovery(root).can_rollback);
+    assert!(recovery(root).can_reinstall);
 }
 
 #[test]
@@ -126,7 +128,7 @@ fn failed_or_cancelled_probes_preserve_current_and_backup() {
     }
     let cancel = UpdateCancellation::default();
     assert_eq!(rollback(root, &cancel, |_| Ok(())).unwrap(), first);
-    assert!(!can_rollback(root));
+    assert!(!recovery(root).can_rollback);
     assert!(!second.executable.exists());
     assert!(rollback(root, &cancel, |_| panic!()).is_err());
 }
@@ -198,6 +200,8 @@ fn repairing_a_missing_executable_preserves_the_working_backup() {
     let broken = publish(root, "1.1.0");
     fs::remove_file(&broken.executable).unwrap();
     assert!(installed(root).is_err());
+    assert!(recovery(root).can_reinstall);
+    assert!(recovery(root).can_rollback);
     let repaired = publish(root, "1.1.0");
     assert_eq!(installed(root).unwrap(), Some(repaired));
     assert_eq!(
@@ -276,7 +280,7 @@ fn reinstall_keeps_only_one_backup_and_uninstall_preserves_unrelated_files() {
     drop(lock);
     uninstall(root).unwrap();
     assert_eq!(installed(root).unwrap(), None);
-    assert!(!can_rollback(root));
+    assert_eq!(recovery(root), Recovery::default());
     assert!(!current.executable.exists());
     assert!(!new.executable.exists());
     assert_eq!(fs::read_to_string(data).unwrap(), "private");
@@ -297,6 +301,7 @@ fn rejects_unsafe_state_downgrades_and_insufficient_space_before_downloading() {
     )
     .unwrap();
     assert!(installed(root).is_err());
+    assert_eq!(recovery(root), Recovery::default());
     uninstall(root).unwrap();
     let current = publish(root, "2.0.0");
     let target = Release {

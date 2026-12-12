@@ -1,4 +1,6 @@
-browser-engine-invalid = The installed browser engine is incomplete or unsafe. Reinstall it or restore the previous version.
+browser-engine-invalid = The installed browser engine is incomplete or unsafe.
+browser-engine-repair = Engine files are missing or damaged. Check for updates and reinstall. Any usable backup will be kept.
+browser-engine-replace = Unreadable version record. Uninstall the engine, then reinstall. Your browsing data will be kept.
 browser-engine-busy = Another window is managing the browser engine. Try again after it finishes.
 browser-engine-older = This download is older than the installed browser engine. Check for updates again.
 browser-engine-probe-failed = The browser engine could not start. The current installation is unchanged. { $error }

@@ -75,7 +75,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |
 | `browser.ftl` | Browser navigation, page controls, search, bookmarks, history, transfers and browser settings |
-| `browser-engine.ftl` | Browser installation, package verification and recovery errors |
+| `browser-engine.ftl` | Browser installation, package verification, missing file repair and removal of a broken version record |
 
 ## Default asset repair
 

@@ -235,7 +235,13 @@ fn panel(
     match v.panel {
         Panel::Engine => {
             text.push(i18n::tr!("web-source"));
-            if let Some(version) = &v.engine.installed {
+            if v.engine.damaged {
+                text.push(if v.engine.recovery.can_reinstall {
+                    i18n::tr!("browser-engine-repair")
+                } else {
+                    i18n::tr!("browser-engine-replace")
+                });
+            } else if let Some(version) = &v.engine.installed {
                 text.push(format!("{}  {version}", i18n::tr!("web-installed")));
             } else {
                 text.push(i18n::tr!("web-engine-intro"));

@@ -148,9 +148,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 if v.engine.progress.is_some() {
                     a.push((CancelJob, i18n::tr!("web-cancel")));
                 } else if !v.engine.busy {
-                    if let Some(release) = &v.engine.available
-                        && !v.engine.damaged
-                    {
+                    if let Some(release) = v.engine.install_candidate() {
                         a.push((
                             Install,
                             match v.engine.installed.as_ref() {
@@ -158,6 +156,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                                     i18n::tr!("web-reinstall")
                                 }
                                 Some(_) => i18n::tr!("web-update"),
+                                None if v.engine.damaged => i18n::tr!("web-reinstall"),
                                 None => i18n::tr!("web-install"),
                             },
                         ));
@@ -166,7 +165,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                     if v.engine.installed.is_some() {
                         a.push((Restart, i18n::tr!("web-restart")));
                     }
-                    if v.engine.can_rollback {
+                    if v.engine.recovery.can_rollback {
                         a.push((Rollback, i18n::tr!("web-rollback")));
                     }
                     if v.engine.damaged || v.engine.installed.is_some() {

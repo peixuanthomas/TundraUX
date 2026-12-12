@@ -279,7 +279,8 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
         let snap = render(area, &view, ctx);
         assert!(!snap.nodes.iter().any(|n| n.id == "screen/web.rollback"));
         assert!(layout(area, &view).rect(Control::Rollback).is_none());
-        view.engine.can_rollback = true;
+        view.engine.recovery.can_rollback = true;
+        view.engine.recovery.can_reinstall = true;
         let snap = render(area, &view, ctx);
         assert_eq!(node(&snap, "install").name, i18n::tr!("web-update"));
         for id in ["restart", "rollback", "uninstall", "close"] {
@@ -292,11 +293,19 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
         view.engine.installed = None;
         view.engine.damaged = true;
         view.focus = Control::Rollback;
-        assert!(node(&render(area, &view, ctx), "rollback").focused);
-        view.engine.can_rollback = false;
+        let snap = render(area, &view, ctx);
+        assert!(node(&snap, "rollback").focused);
+        assert_eq!(node(&snap, "install").name, i18n::tr!("web-reinstall"));
+        let text = snap.lines.join("\n");
+        assert!(text.contains(&i18n::tr!("browser-engine-repair")));
+        view.engine.recovery = Default::default();
         view.focus = Control::Uninstall;
         assert!(layout(area, &view).rect(Control::Rollback).is_none());
-        assert!(node(&render(area, &view, ctx), "uninstall").focused);
+        assert!(layout(area, &view).rect(Control::Install).is_none());
+        let snap = render(area, &view, ctx);
+        assert!(node(&snap, "uninstall").focused);
+        let text = snap.lines.join("\n");
+        assert!(text.contains(&i18n::tr!("browser-engine-replace")));
 
         view.panel_to(Panel::Menu, Control::SearchEngine);
         let snap = render(area, &view, ctx);

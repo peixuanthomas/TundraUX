@@ -127,7 +127,7 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     let mut page = BrowserPageState::default();
     let clip = text_clipboard::SessionTextClipboard::standalone();
     page.view.engine.installed = Some("1.0.0".into());
-    page.view.engine.can_rollback = true;
+    page.view.engine.recovery.can_rollback = true;
     page.view.engine.running = true;
     page.view.panel_to(Panel::Web, Control::Address);
     host.event(
@@ -386,6 +386,39 @@ fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
 }
 
 #[test]
+fn missing_engine_files_offer_reinstallation_without_discarding_the_version_record() {
+    exercise(|watchdog, path, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile);
+        host.checked = Some(Instant::now());
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = path.join("repair");
+        fs::create_dir(&page.view.engine.directory).unwrap();
+        let pointer = page.view.engine.directory.join("versions.json");
+        let record = br#"{"active":"brave-1.0.0-123456789012"}"#;
+        fs::write(&pointer, record).unwrap();
+        page.view.engine.available = Some(engine::Release {
+            version: "1.0.0".into(),
+            size: 1024,
+        });
+        page.job = Some(Control::Engine);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(page.view.engine.damaged);
+        assert!(page.view.engine.recovery.can_reinstall);
+        assert_eq!(page.view.focus, Control::Install);
+        assert_eq!(fs::read(&pointer).unwrap(), record);
+        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
+        assert!(layout.rect(Control::Install).is_some());
+        assert!(layout.rect(Control::Restart).is_none());
+        assert!(layout.rect(Control::Rollback).is_none());
+        assert!(host.browser.is_none());
+    });
+}
+
+#[test]
 fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
     exercise(|watchdog, path, profile| {
         let mut host = BrowserHost::default();
@@ -396,25 +429,32 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
         fs::create_dir(&page.view.engine.directory).unwrap();
         let pointer = page.view.engine.directory.join("versions.json");
         fs::write(&pointer, b"bad").unwrap();
-        page.view.engine.can_rollback = true;
+        page.view.engine.recovery.can_rollback = true;
+        page.view.engine.available = Some(engine::Release {
+            version: "1.0.0".into(),
+            size: 1024,
+        });
         page.job = Some(Control::Engine);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(page.view.engine.damaged);
-        assert!(!page.view.engine.can_rollback);
+        assert_eq!(page.view.engine.recovery, engine::Recovery::default());
+        assert_eq!(page.view.focus, Control::Check);
         assert!(page.view.error);
         assert_eq!(fs::read(&pointer).unwrap(), b"bad");
         let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
         assert!(layout.rect(Control::Uninstall).is_some());
         assert!(layout.rect(Control::Rollback).is_none());
+        assert!(layout.rect(Control::Install).is_none());
         page.job = Some(Control::Uninstall);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(!page.view.engine.damaged);
+        assert_eq!(page.view.focus, Control::Install);
         assert!(!pointer.exists());
     });
 }
