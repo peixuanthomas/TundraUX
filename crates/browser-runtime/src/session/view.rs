@@ -13,7 +13,7 @@ pub(super) struct View {
     height: u32,
     zoom: u16,
     visible: bool,
-    graphics: bool,
+    pub(super) graphics: bool,
     next_check: Instant,
     refresh: bool,
     text: Option<TextPage>,

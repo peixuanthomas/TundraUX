@@ -1,7 +1,7 @@
 use crate::downloads::Downloads;
 use crate::page::{clean, destination, text};
 use crate::pipe::Pipe;
-use crate::{Command, Dialog, Event, Events, Page, Tab, Upload};
+use crate::{Command, Dialog, Event, Events, Page, Tab};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io;
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use watchdog::ThreadCancellation;
 
 mod input;
+mod upload;
 mod view;
 
 struct TabState {
@@ -21,8 +22,13 @@ struct TabState {
     world: Option<u64>,
     generation: u64,
     loading: Option<Instant>,
-    dialog: Option<u64>,
-    picker: Option<(u64, u64, bool)>,
+    dialog: Option<PendingDialog>,
+    picker: Option<upload::Chooser>,
+}
+
+struct PendingDialog {
+    value: Dialog,
+    announced: bool,
 }
 
 enum Reply {
@@ -41,14 +47,13 @@ enum Reply {
     Tree,
     Excerpt,
     Element(usize),
-    Object(Option<String>),
+    Object(input::Action),
     Activated,
+    Edited(Option<(String, u8)>),
+    FieldCopy,
     Copy,
     Find,
-    File {
-        node: u64,
-        multiple: bool,
-    },
+    File(upload::Request),
 }
 
 impl Reply {
@@ -197,11 +202,13 @@ impl<'a> Session<'a> {
                 continue;
             }
             // Keep text typed immediately after a click behind that element's focus change.
-            if self
-                .pending
-                .values()
-                .any(|v| matches!(v.reply, Reply::Object(_) | Reply::Activated))
-                && self.tabs.iter().all(|v| v.dialog.is_none())
+            if self.pending.values().any(|v| {
+                v.tab == self.active
+                    && matches!(
+                        v.reply,
+                        Reply::Object(_) | Reply::Activated | Reply::Edited(_) | Reply::FieldCopy
+                    )
+            }) && self.tab(self.active).is_some_and(|v| v.dialog.is_none())
             {
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
@@ -273,6 +280,7 @@ impl<'a> Session<'a> {
             return;
         };
         self.view.page.tab = self.active;
+        self.view.page.document = tab.generation;
         self.view.page.title.clone_from(&tab.info.title);
         self.view.page.url.clone_from(&tab.info.url);
         self.view.page.loading = tab.loading.is_some();
@@ -290,7 +298,18 @@ impl<'a> Session<'a> {
         self.setup_view()?;
         self.send(id, "Page.bringToFront", json!({}))?;
         self.publish_tabs();
+        self.show_dialog();
         Ok(())
+    }
+
+    fn show_dialog(&mut self) {
+        if let Some(dialog) = self.tab_mut(self.active).and_then(|t| t.dialog.as_mut())
+            && !dialog.announced
+        {
+            dialog.announced = true;
+            let message = dialog.value.clone();
+            self.events.push(Event::Dialog(message));
+        }
     }
 
     fn attach(
@@ -346,6 +365,7 @@ impl<'a> Session<'a> {
         state.generation = generation;
         state.world = None;
         state.picker = None;
+        state.dialog = None;
         let url = if frame["unreachableUrl"].is_string() {
             &frame["unreachableUrl"]
         } else {
@@ -467,30 +487,27 @@ impl<'a> Session<'a> {
                 }
             }
             "Page.javascriptDialogOpening" => {
-                let dialog = self.next();
-                self.tab_mut(id).unwrap().dialog = Some(dialog);
-                self.switch(id)?;
-                self.events.push(Event::Dialog(Dialog {
-                    id: dialog,
+                let Some(origin) = crate::page::origin(text(&data["url"])) else {
+                    self.send(id, "Page.handleJavaScriptDialog", json!({"accept":false}))?;
+                    self.events.push(Event::Error("UNSUPPORTED_URL".into()));
+                    return Ok(());
+                };
+                let value = Dialog {
+                    id: self.next(),
+                    tab: id,
+                    origin,
                     kind: text(&data["type"]).into(),
                     message: clean(text(&data["message"]), 4096),
                     default: clean(text(&data["defaultPrompt"]), 1024),
-                }));
+                };
+                self.tab_mut(id).unwrap().dialog = Some(PendingDialog {
+                    value,
+                    announced: false,
+                });
+                self.show_dialog();
             }
             "Page.javascriptDialogClosed" => tab.dialog = None,
-            "Page.fileChooserOpened" => {
-                if let Some(node) = data["backendNodeId"].as_u64() {
-                    self.request(
-                        id,
-                        "DOM.describeNode",
-                        json!({"backendNodeId":node,"depth":0}),
-                        Reply::File {
-                            node,
-                            multiple: data["mode"] == "selectMultiple",
-                        },
-                    )?;
-                }
-            }
+            "Page.fileChooserOpened" => self.open_chooser(id, data)?,
             "Page.screencastFrame" => self.screencast(id, data)?,
             _ => {}
         }
@@ -527,19 +544,9 @@ impl<'a> Session<'a> {
                     self.send(tab, "Page.navigateToHistoryEntry", json!({"entryId":entry}))?;
                 }
             }
-            Reply::File { node, multiple } => {
-                let id = self.next();
-                self.tab_mut(tab).unwrap().picker = Some((id, node, multiple));
-                self.switch(tab)?;
-                self.events.push(Event::Upload(Upload {
-                    id,
-                    multiple,
-                    accept: clean(
-                        crate::page::attr(&data["node"], "accept").unwrap_or_default(),
-                        1024,
-                    ),
-                }));
-            }
+            Reply::File(request) => self.file_reply(tab, request, data)?,
+            Reply::Copy | Reply::Find | Reply::Edited(_) | Reply::FieldCopy | Reply::Activated
+                if tab != self.active => {}
             Reply::Copy => {
                 let selection = text(&data["result"]["value"]);
                 if !selection.is_empty() {
@@ -549,7 +556,22 @@ impl<'a> Session<'a> {
             Reply::Find => self
                 .events
                 .push(Event::Found(data["result"]["value"] == true)),
-            Reply::Object(value) => self.activate(tab, value, text(&data["object"]["objectId"]))?,
+            Reply::Object(action) => {
+                self.activate(tab, action, text(&data["object"]["objectId"]))?
+            }
+            Reply::Edited(key) => {
+                if data["result"]["value"] != true {
+                    self.events.push(Event::Error("STALE_INPUT".into()));
+                } else if let Some((key, modifiers)) = key {
+                    self.key(&key, modifiers)?;
+                }
+                self.view.invalidate();
+            }
+            Reply::FieldCopy => match data["result"]["value"].as_str() {
+                Some("") => {}
+                Some(text) => self.events.push(Event::Copied(text.into())),
+                _ => self.events.push(Event::Error("STALE_INPUT".into())),
+            },
             Reply::Activated => {
                 if data["result"]["value"] != true {
                     self.events.push(Event::Error("STALE_ELEMENT".into()));

@@ -30,6 +30,11 @@ pub(crate) fn destination(input: &str) -> Option<String> {
     .then(|| url.into())
 }
 
+pub(crate) fn origin(input: &str) -> Option<String> {
+    let url = Url::parse(input).ok()?;
+    matches!(url.scheme(), "https" | "http").then(|| url.origin().ascii_serialization())
+}
+
 fn property<'a>(node: &'a Value, name: &str) -> &'a Value {
     node["properties"]
         .as_array()
@@ -160,7 +165,7 @@ impl TextPage {
     }
 }
 
-pub(crate) fn attr<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
+fn attr<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
     node["attributes"]
         .as_array()?
         .chunks_exact(2)
@@ -246,6 +251,22 @@ pub(crate) const ACTIVATE: &str = r#"function(value){
     this.dispatchEvent(new Event('input', {bubbles:true}));
     this.dispatchEvent(new Event('change', {bubbles:true}));
     return true;
+}"#;
+
+// Verify and insert in the same isolated-world turn. A page may move focus in a click handler.
+pub(crate) const EDIT: &str = r#"function(action, text){
+    if (!this.isConnected || this.ownerDocument !== document ||
+        this.getRootNode().activeElement !== this || this.matches(':disabled')) return false;
+    if (action === 'key') return true;
+    if (action === 'copy') {
+        if (this.type === 'password') return '';
+        const selection = this.selectionStart != null
+            ? this.value.substring(this.selectionStart, this.selectionEnd)
+            : getSelection().toString();
+        return selection.slice(0, 512 * 1024);
+    }
+    if (this.readOnly || !(this.matches('input:not([type=file]),textarea') || this.isContentEditable)) return false;
+    return document.execCommand('insertText', false, text);
 }"#;
 
 pub(crate) const SELECTION: &str = r#"(() => {

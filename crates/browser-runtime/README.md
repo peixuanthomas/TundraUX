@@ -18,9 +18,13 @@ and restarts the engine. Shell manages bookmarks, history and preferences separa
 Shell sends `Command` values and reads `Event` values after task notifications.
 The command and event queues are bounded. A full command queue reports
 `WouldBlock` so the host can retry. New page, image and progress snapshots
-replace previous snapshots. Element IDs belong to one document. Keyboard
-input is tied to the last document the host received. Password fields publish
-only a mask, and command and image debug output omits input and pixels.
+replace previous snapshots. `Page.document` changes when a document is replaced.
+Fragment navigation and `history.pushState` keep the document and its image.
+Text-mode typing, key commands and copying carry the original element ID.
+The isolated script checks that this element still owns focus before acting.
+Password fields publish only a mask. Debug output for commands and frames omits
+input and pixels. Dialogs keep their initiating origin and tab. A background
+dialog waits until that tab becomes active.
 
 Text mode reads Chromium's accessibility tree and requests DOM details for
 controls. An isolated script observes mutations, focus, selection and title.
@@ -29,8 +33,9 @@ detailed controls. A protocol message over 12 MiB is discarded. An oversized
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
-Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels. Repeated
-images are suppressed. Pointer coordinates refer to the delivered frame,
+Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels. A static
+page that produces no first frame gets a single screenshot after 250 ms.
+Repeated images are suppressed. Pointer coordinates refer to the delivered frame,
 including when zoom changes its resolution. `Viewport` switches the display
 without navigation and suspends capture and sampling while hidden.
 
@@ -40,10 +45,17 @@ For intercepted document or other responses marked as an attachment or
 `application/octet-stream`, Chromium waits at the response headers until
 `AcceptDownload` or `CancelDownload`. Browser-generated files such as Blob
 downloads can bypass those headers and start in the private staging directory.
-Chromium writes GUID filenames. Shell confirms the final destination and
-delivers a finished file before the session ends. Remaining staging files are
-removed on session close. Only a matching chooser request can send selected
-files to the page. An empty list cancels the request.
+Chromium writes GUID filenames. Suggested names omit path components, avoid
+Windows device names and retain common extensions when shortened. Shell confirms
+the final destination and delivers a finished file before the session ends.
+Remaining staging files are removed on session close.
+
+Upload prompts use the requesting frame's HTTP(S) origin. The worker retains
+the original control in an isolated context and checks it again on confirmation.
+Changing tabs, replacing the control, changing file filters or supplying a
+symlink cancels delivery. Each path must be an absolute regular file with
+no linked ancestors. The shared explorer filter enforces the requested types.
+An empty list cancels the request.
 
 ## Tests
 

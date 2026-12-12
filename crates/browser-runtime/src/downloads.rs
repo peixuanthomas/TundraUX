@@ -260,11 +260,37 @@ fn header<'a>(data: &'a Value, name: &str) -> &'a str {
 }
 
 fn safe_name(value: &str) -> String {
-    let name = value.rsplit(['/', '\\']).next().unwrap_or_default();
-    let mut name = clean(name.trim(), 180);
-    name.truncate(name.floor_char_boundary(240));
-    if name.is_empty() || matches!(name.as_str(), "." | "..") || name.contains(':') {
+    let component = value.rsplit(['/', '\\']).next().unwrap_or_default();
+    let mut name = component
+        .trim()
+        .replace(|c: char| c.is_control() || "<>:\"|?*".contains(c), "_");
+    name.truncate(name.trim_end_matches([' ', '.']).len());
+    if name.is_empty() {
         return "download".into();
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let port = stem
+        .strip_prefix("COM")
+        .or_else(|| stem.strip_prefix("LPT"));
+    if matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || port.is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
+    {
+        name.insert(0, '_');
+    }
+    // Leave room for collision suffixes while keeping extensions such as .tar.gz.
+    if name.len() > 240 {
+        let tail = name.ceil_char_boundary(name.len() - 48);
+        let suffix = name[tail..].find('.').map_or(name.len(), |i| tail + i);
+        let end = name.floor_char_boundary(240 - (name.len() - suffix));
+        name.replace_range(end..suffix, "");
+        name.truncate(name.trim_end_matches([' ', '.']).len());
     }
     name
 }
@@ -283,6 +309,18 @@ mod tests {
         assert_eq!(safe_name(".."), "download");
         assert!(!valid_guid("../sensitive"));
         assert!(valid_guid("f82b02c4-12d8-41b4-9f58-22a503900c4e"));
+    }
+
+    #[test]
+    fn suggested_names_are_portable_and_preserve_the_real_extension() {
+        assert_eq!(safe_name("nul.mp3."), "_nul.mp3");
+        assert_eq!(safe_name("Lpt².txt"), "_Lpt².txt");
+        assert_eq!(safe_name("COM1 .bin "), "_COM1 .bin");
+        assert_eq!(safe_name("COM10.txt"), "COM10.txt");
+        assert_eq!(safe_name(r#"x?*<>|":.wav..."#), "x_______.wav");
+        let short = safe_name(&format!("{}.tar.gz", "音乐".repeat(200)));
+        assert!(short.len() <= 240);
+        assert!(short.ends_with(".tar.gz"));
     }
 
     #[test]

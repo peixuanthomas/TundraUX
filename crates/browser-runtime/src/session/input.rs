@@ -4,6 +4,26 @@ use crate::{Command, Event, Kind};
 use serde_json::json;
 use std::io;
 
+pub(super) enum Action {
+    Activate(Option<String>),
+    Text(String),
+    Key(String, u8),
+    Copy,
+}
+
+impl Action {
+    fn stale(&self) -> Event {
+        Event::Error(
+            if matches!(self, Self::Activate(_)) {
+                "STALE_ELEMENT"
+            } else {
+                "STALE_INPUT"
+            }
+            .into(),
+        )
+    }
+}
+
 impl Session<'_> {
     pub(super) fn command(&mut self, command: Command) -> io::Result<()> {
         let tab = self.active;
@@ -57,15 +77,22 @@ impl Session<'_> {
                 self.set_view(width, height, graphics, visible)?;
             }
             Command::Zoom(percent) => self.zoom(percent)?,
-            Command::Activate(id) => self.resolve(id, None)?,
-            Command::SetValue { id, value } => self.resolve(id, Some(value))?,
+            Command::Activate(id) => self.resolve(id, Action::Activate(None))?,
+            Command::SetValue { id, value } => self.resolve(id, Action::Activate(Some(value)))?,
+            Command::Text(text) | Command::Input { text, .. } if text.len() > 512 * 1024 => {
+                self.events.push(Event::Error("INPUT_TOO_LARGE".into()));
+            }
+            Command::Input { id, text } => self.resolve(id, Action::Text(text))?,
+            Command::InputKey { id, key, modifiers } => {
+                self.resolve(id, Action::Key(key, modifiers))?
+            }
+            Command::InputCopy(id) => self.resolve(id, Action::Copy)?,
+            Command::Text(_) | Command::Key { .. } if !self.view.graphics => {
+                self.events.push(Event::Error("STALE_INPUT".into()));
+            }
             Command::Text(text) => {
-                if text.len() <= 512 * 1024 {
-                    self.send(tab, "Input.insertText", json!({"text":text}))?;
-                    self.view.invalidate();
-                } else {
-                    self.events.push(Event::Error("INPUT_TOO_LARGE".into()));
-                }
+                self.send(tab, "Input.insertText", json!({"text":text}))?;
+                self.view.invalidate();
             }
             Command::Key { key, modifiers } => self.key(&key, modifiers)?,
             Command::Pointer {
@@ -79,44 +106,25 @@ impl Session<'_> {
                 let expression = format!("window.find({}, false, {backwards}, true)", json!(text));
                 self.evaluate(&expression, Reply::Find)?;
             }
-            Command::Upload { id, paths } => {
-                let Some(state) = self
+            Command::Upload { id, paths } => self.upload(id, paths)?,
+            Command::Dialog { id, accept, text } => {
+                let Some(dialog) = self
                     .tabs
                     .iter_mut()
-                    .find(|v| v.picker.is_some_and(|v| v.0 == id))
+                    .filter_map(|v| v.dialog.as_mut())
+                    .find(|d| d.value.id == id)
                 else {
-                    self.events.push(Event::Error("STALE_ELEMENT".into()));
                     return Ok(());
                 };
-                let (_, node, multiple) = state.picker.take().unwrap();
-                if (!multiple && paths.len() > 1)
-                    || paths
-                        .iter()
-                        .any(|p| !p.is_absolute() || p.to_str().is_none() || !p.is_file())
-                {
-                    self.events.push(Event::Error("INVALID_UPLOAD".into()));
+                if dialog.value.tab != tab {
+                    dialog.announced = false;
                     return Ok(());
                 }
-                let tab = state.info.id;
-                if !paths.is_empty() {
-                    self.send(
-                        tab,
-                        "DOM.setFileInputFiles",
-                        json!({"files":paths,"backendNodeId":node}),
-                    )?;
-                    self.view.invalidate();
+                let mut answer = json!({"accept":accept});
+                if accept && dialog.value.kind == "prompt" {
+                    answer["promptText"] = text.into();
                 }
-            }
-            Command::Dialog { id, accept, text } => {
-                if let Some(state) = self.tabs.iter_mut().find(|v| v.dialog == Some(id)) {
-                    state.dialog = None;
-                    let tab = state.info.id;
-                    self.send(
-                        tab,
-                        "Page.handleJavaScriptDialog",
-                        json!({"accept":accept,"promptText":text}),
-                    )?;
-                }
+                self.send(tab, "Page.handleJavaScriptDialog", answer)?;
             }
             Command::AcceptDownload(id) => self.downloads.accept(&mut self.pipe, &id)?,
             Command::CancelDownload(id) => self.downloads.cancel(&mut self.pipe, &id)?,
@@ -125,11 +133,12 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn resolve(&mut self, id: u64, value: Option<String>) -> io::Result<()> {
+    fn resolve(&mut self, id: u64, action: Action) -> io::Result<()> {
         let Some(tab) = self.tab(self.active) else {
             return Ok(());
         };
         let Some(world) = tab.world else {
+            self.events.push(action.stale());
             return Ok(());
         };
         let current = self
@@ -138,15 +147,14 @@ impl Session<'_> {
             .items
             .iter()
             .find(|v| v.id == id && v.interactive());
-        if tab.generation != (id >> 32)
-            || current.is_none()
-            || value.is_some()
-                && !matches!(
-                    current.map(|v| &v.kind),
-                    Some(Kind::Input | Kind::Textarea | Kind::Password | Kind::Select(_))
-                )
-        {
-            self.events.push(Event::Error("STALE_ELEMENT".into()));
+        let allowed = match current.map(|item| &item.kind) {
+            None => false,
+            Some(Kind::Input | Kind::Textarea | Kind::Password) => true,
+            Some(Kind::Select(_)) => matches!(action, Action::Activate(_)),
+            Some(_) => matches!(action, Action::Activate(None)),
+        };
+        if tab.generation != (id >> 32) || !allowed {
+            self.events.push(action.stale());
             return Ok(());
         }
         self.request(
@@ -155,28 +163,43 @@ impl Session<'_> {
             json!({
                 "backendNodeId": id as u32,"executionContextId":world
             }),
-            Reply::Object(value),
+            Reply::Object(action),
         )
     }
 
-    pub(super) fn activate(
-        &mut self,
-        tab: u64,
-        value: Option<String>,
-        object: &str,
-    ) -> io::Result<()> {
-        if object.is_empty() || tab != self.active {
-            self.events.push(Event::Error("STALE_ELEMENT".into()));
+    pub(super) fn activate(&mut self, tab: u64, action: Action, object: &str) -> io::Result<()> {
+        if tab != self.active {
+            if !object.is_empty() {
+                self.send(tab, "Runtime.releaseObject", json!({"objectId":object}))?;
+            }
             return Ok(());
         }
+        if object.is_empty() {
+            self.events.push(action.stale());
+            return Ok(());
+        }
+        let (script, arguments, reply) = match action {
+            Action::Activate(value) => (page::ACTIVATE, json!([{"value":value}]), Reply::Activated),
+            Action::Text(text) => (
+                page::EDIT,
+                json!([{"value":"text"},{"value":text}]),
+                Reply::Edited(None),
+            ),
+            Action::Key(key, modifiers) => (
+                page::EDIT,
+                json!([{"value":"key"}]),
+                Reply::Edited(Some((key, modifiers))),
+            ),
+            Action::Copy => (page::EDIT, json!([{"value":"copy"}]), Reply::FieldCopy),
+        };
         self.request(
             tab,
             "Runtime.callFunctionOn",
             json!({
-                "objectId":object,"functionDeclaration":page::ACTIVATE,
-                "arguments":[{"value":value}],"userGesture":true,"returnByValue":true
+                "objectId":object,"functionDeclaration":script,
+                "arguments":arguments,"userGesture":true,"returnByValue":true
             }),
-            Reply::Activated,
+            reply,
         )?;
         self.send(tab, "Runtime.releaseObject", json!({"objectId":object}))?;
         Ok(())
@@ -196,7 +219,7 @@ impl Session<'_> {
         )
     }
 
-    fn key(&mut self, key: &str, modifiers: u8) -> io::Result<()> {
+    pub(super) fn key(&mut self, key: &str, modifiers: u8) -> io::Result<()> {
         let vk = match key {
             "Backspace" => 8,
             "Tab" => 9,

@@ -29,7 +29,18 @@ pub enum Command {
         id: u64,
         value: String,
     },
-    /// Plain text or paste into the current DOM focus.
+    /// Text-mode commands are tied to the specific field the user activated.
+    Input {
+        id: u64,
+        text: String,
+    },
+    InputKey {
+        id: u64,
+        key: String,
+        modifiers: u8,
+    },
+    InputCopy(u64),
+    /// Graphics mode delegates focus to the page.
     Text(String),
     /// DOM key name or character. CDP modifier mask: Alt=1 Ctrl=2 Meta=4 Shift=8.
     Key {
@@ -89,6 +100,8 @@ pub struct Tab {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub tab: u64,
+    /// Changes on document replacement, stays stable for fragments and history.pushState.
+    pub document: u64,
     pub title: String,
     pub url: String,
     pub loading: bool,
@@ -167,6 +180,8 @@ impl fmt::Debug for Frame {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Upload {
     pub id: u64,
+    /// Security origin of the requesting document, including its non-default port.
+    pub origin: String,
     pub multiple: bool,
     pub accept: String,
 }
@@ -174,6 +189,8 @@ pub struct Upload {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dialog {
     pub id: u64,
+    pub tab: u64,
+    pub origin: String,
     /// One of alert, confirm, prompt, beforeunload.
     pub kind: String,
     pub message: String,

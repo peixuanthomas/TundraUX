@@ -41,6 +41,31 @@ onkeydown="if(event.key=='Enter')document.title=this.value">
 <p id="cookie"></p><script>document.querySelector('#cookie').textContent=document.cookie||'Empty';</script>"#;
 const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion</h1>
 <script>let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
+const GUARDED: &str = r#"<!doctype html><meta charset=utf-8>
+<label>Secret<input type=password onclick="other.focus()"></label>
+<label>Other<input id=other onkeydown="document.title='Unexpected key'"></label>
+<input id=picker type=file accept=".txt" onchange="document.title='Unexpected upload'">
+<button onclick="picker.accept='.pdf'; document.title='Changed'">Change filter</button>"#;
+const CONTAINER: &str = r#"<!doctype html><body>
+<iframe id="child" style="position:fixed;top:0;left:0;border:0"></iframe>
+<script>
+window.onmessage = event => document.title = event.data;
+child.src = 'http://127.0.0.1:' + location.search.slice(1) + '/child';
+</script>"#;
+const CHILD: &str = r#"<!doctype html>
+<input type=file accept=".txt" style="position:fixed;left:0;top:0;width:200px;height:55px"
+onchange="parent.postMessage('Delivered','*')">
+<script>parent.postMessage('Frame ready','*')</script>"#;
+const DIALOG_OWNER: &str = r#"<!doctype html><h1>Owner</h1>
+<script>onstorage = e => {
+    if (e.key === 'ask') {
+        localStorage.setItem('started','1');
+        document.title = prompt('Original tab');
+    }
+}</script>"#;
+const DIALOG_SENDER: &str = r#"<!doctype html><button onclick="localStorage.setItem('ask','1')">Ask</button>
+<input aria-label="Foreground">
+<script>onstorage = e => { if(e.key==='started') document.title='Started'; }</script>"#;
 
 fn serve(listener: TcpListener, stop: &AtomicBool) {
     listener.set_nonblocking(true).unwrap();
@@ -61,9 +86,14 @@ fn serve(listener: TcpListener, stop: &AtomicBool) {
             Some("/") => ("Content-Type: text/html", MAIN),
             Some("/next") => ("Content-Type: text/html", NEXT),
             Some("/animated") => ("Content-Type: text/html", ANIMATED),
+            Some("/guarded") => ("Content-Type: text/html", GUARDED),
+            Some(path) if path.starts_with("/container?") => ("Content-Type: text/html", CONTAINER),
+            Some("/child") => ("Content-Type: text/html", CHILD),
+            Some("/owner") => ("Content-Type: text/html", DIALOG_OWNER),
+            Some("/sender") => ("Content-Type: text/html", DIALOG_SENDER),
             Some("/static") => (
                 "Content-Type: text/html",
-                "<title>Host Test</title><h1>Hello</h1><input value=sample>",
+                "<title>Host Test</title><h1>Hello</h1><input value=sample><script>onkeydown=()=>history.pushState({},'', '#state')</script>",
             ),
             Some("/download") => (
                 "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"result.txt\"",
@@ -175,20 +205,40 @@ fn interactive_page() {
         let named = |label: &str| main.items.iter().find(|v| v.text == label).unwrap().id;
         let query = item(&Kind::Input);
         send(Command::Activate(query));
-        send(Command::Text("中文输入".into()));
+        send(Command::Input {
+            id: query,
+            text: "中文输入".into(),
+        });
         page(browser, |p| {
             p.focused == Some(query)
                 && p.caret == Some(4)
                 && p.items.iter().any(|v| v.value == "中文输入")
         });
+        send(Command::InputKey {
+            id: query,
+            key: "a".into(),
+            modifiers: 2,
+        });
+        send(Command::InputCopy(query));
+        wait(browser, |e| matches!(e,Event::Copied(s) if s == "中文输入"));
 
         let password = item(&Kind::Password);
         send(Command::Activate(password));
-        send(Command::Text("private-123".into()));
+        send(Command::Input {
+            id: password,
+            text: "private-123".into(),
+        });
         page(browser, |p| {
             p.focused == Some(password) && p.items.iter().any(|v| v.value == "***********")
         });
-        send(Command::Key {
+        send(Command::InputKey {
+            id: password,
+            key: "a".into(),
+            modifiers: 2,
+        });
+        send(Command::InputCopy(password));
+        send(Command::InputKey {
+            id: password,
             key: "Enter".into(),
             modifiers: 0,
         });
@@ -212,6 +262,8 @@ fn interactive_page() {
             unreachable!()
         };
         assert_eq!(dialog.message, "Example");
+        assert_eq!(dialog.tab, main.tab);
+        assert_eq!(dialog.origin, url.trim_end_matches('/'));
         send(Command::Dialog {
             id: dialog.id,
             accept: true,
@@ -231,6 +283,7 @@ fn interactive_page() {
             unreachable!()
         };
         assert!(upload.multiple);
+        assert_eq!(upload.origin, url.trim_end_matches('/'));
         assert_eq!(upload.accept, ".txt");
         send(Command::Upload {
             id: upload.id,
@@ -320,6 +373,8 @@ fn interactive_page() {
             });
         }
         page(browser, |p| p.title == "Clicked");
+        // Discard click frames already waiting before the zoom request.
+        while browser.try_recv().is_some() {}
         send(Command::Zoom(125));
         let Event::Frame(zoomed) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
             unreachable!()
@@ -366,6 +421,187 @@ fn interactive_page() {
 
 #[test]
 #[ignore = "requires a real Chromium executable and local loopback"]
+fn iframe_upload_uses_the_requesting_origin_and_original_control() {
+    with_browser(|browser, url, root| {
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = other.local_addr().unwrap();
+        let done = AtomicBool::new(false);
+        thread::scope(|scope| {
+            scope.spawn(|| serve(other, &done));
+            let _stop = Stop(&done);
+            let send = |command| browser.send(command).unwrap();
+            send(Command::Navigate(format!(
+                "{url}container?{}",
+                address.port()
+            )));
+            page(browser, |p| p.title == "Frame ready");
+            send(Command::Viewport {
+                width: 800,
+                height: 480,
+                graphics: true,
+                visible: true,
+            });
+            let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
+                unreachable!()
+            };
+            for action in [Pointer::Press, Pointer::Release] {
+                send(Command::Pointer {
+                    frame: frame.id,
+                    x: 25,
+                    y: 16,
+                    action,
+                });
+            }
+            let Event::Upload(request) = wait(browser, |e| matches!(e, Event::Upload(_))) else {
+                unreachable!()
+            };
+            assert_eq!(request.origin, format!("http://{address}"));
+            assert!(!request.multiple);
+            let file = root.join("fixture.txt");
+            std::fs::write(&file, "fixture").unwrap();
+            send(Command::Upload {
+                id: request.id,
+                paths: vec![file],
+            });
+            page(browser, |p| p.title == "Delivered");
+        });
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn changed_focus_or_file_target_rejects_queued_input() {
+    with_browser(|browser, url, root| {
+        let send = |command| browser.send(command).unwrap();
+        send(Command::Navigate(format!("{url}guarded")));
+        let doc = page(browser, |p| has(p, "Change filter"));
+        let item = |kind: Kind| doc.items.iter().find(|v| v.kind == kind).unwrap().id;
+        let id = item(Kind::Password);
+        send(Command::Activate(id));
+        for command in [
+            Command::Input {
+                id,
+                text: "private-123".into(),
+            },
+            Command::InputKey {
+                id,
+                key: "Enter".into(),
+                modifiers: 0,
+            },
+            Command::InputCopy(id),
+        ] {
+            send(command);
+            wait(browser, |e| matches!(e,Event::Error(v) if v=="STALE_INPUT"));
+        }
+        let choose = || {
+            send(Command::Activate(item(Kind::File)));
+            let Event::Upload(request) = wait(browser, |e| matches!(e, Event::Upload(_))) else {
+                unreachable!()
+            };
+            assert_eq!(request.origin, url.trim_end_matches('/'));
+            request.id
+        };
+        let text = root.join("safe.txt");
+        let pdf = root.join("example.pdf");
+        for file in [&text, &pdf] {
+            std::fs::write(file, "fixture").unwrap();
+        }
+        send(Command::Upload {
+            id: choose(),
+            paths: vec![pdf.clone()],
+        });
+        wait(
+            browser,
+            |e| matches!(e,Event::Error(v) if v=="INVALID_UPLOAD"),
+        );
+        let id = choose();
+        send(Command::Activate(item(Kind::Button)));
+        page(browser, |p| p.title == "Changed");
+        send(Command::Upload {
+            id,
+            paths: vec![text],
+        });
+        wait(
+            browser,
+            |e| matches!(e,Event::Error(v) if v=="INVALID_UPLOAD"),
+        );
+        let id = choose();
+        send(Command::NewTab(url.to_owned()));
+        page(browser, |p| p.tab != doc.tab && has(p, "你好"));
+        send(Command::Upload {
+            id,
+            paths: vec![pdf],
+        });
+        wait(
+            browser,
+            |e| matches!(e,Event::Error(v) if v=="STALE_ELEMENT"),
+        );
+        send(Command::SwitchTab(doc.tab));
+        let current = page(browser, |p| p.tab == doc.tab && has(p, "Change filter"));
+        assert!(
+            current
+                .items
+                .iter()
+                .all(|it| it.kind != Kind::Input || it.value.is_empty())
+        );
+        assert_eq!(current.title, "Changed");
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn a_background_prompt_waits_for_its_tab() {
+    with_browser(|browser, url, _| {
+        let send = |command| browser.send(command).unwrap();
+        send(Command::Navigate(format!("{url}owner")));
+        let owner = page(browser, |p| has(p, "Owner"));
+        send(Command::NewTab(format!("{url}sender")));
+        let sender = page(browser, |p| has(p, "Ask"));
+        let item = |kind| sender.items.iter().find(|it| it.kind == kind).unwrap().id;
+        send(Command::Activate(item(Kind::Button)));
+        wait(browser, |event| {
+            assert!(!matches!(event, Event::Dialog(_)));
+            matches!(event, Event::Page(p) if p.tab==sender.tab && p.title=="Started")
+        });
+        let id = item(Kind::Input);
+        send(Command::Activate(id));
+        send(Command::Input {
+            id,
+            text: "Foreground".into(),
+        });
+        page(browser, |p| {
+            p.tab == sender.tab && p.items.iter().any(|i| i.value == "Foreground")
+        });
+        send(Command::SwitchTab(owner.tab));
+        let Event::Dialog(dialog) = wait(browser, |e| matches!(e, Event::Dialog(_))) else {
+            unreachable!()
+        };
+        assert_eq!(dialog.tab, owner.tab);
+        assert_eq!(dialog.origin, url.trim_end_matches('/'));
+        assert_eq!(dialog.message, "Original tab");
+        send(Command::SwitchTab(sender.tab));
+        page(browser, |p| p.tab == sender.tab && has(p, "Ask"));
+        send(Command::Dialog {
+            id: dialog.id,
+            accept: true,
+            text: "Wrong tab".into(),
+        });
+        send(Command::SwitchTab(owner.tab));
+        wait(
+            browser,
+            |e| matches!(e,Event::Dialog(repeated) if repeated == &dialog),
+        );
+        send(Command::Dialog {
+            id: dialog.id,
+            accept: true,
+            text: "Confirmed".into(),
+        });
+        page(browser, |p| p.tab == owner.tab && p.title == "Confirmed");
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
 fn a_static_site_gets_a_frame_without_a_resize() {
     with_browser(|browser, url, _| {
         let send = |command| browser.send(command).unwrap();
@@ -377,7 +613,7 @@ fn a_static_site_gets_a_frame_without_a_resize() {
         };
         send(Command::Navigate(format!("{url}static")));
         send(viewport(false, true));
-        page(browser, |p| has(p, "Hello"));
+        let original = page(browser, |p| has(p, "Hello"));
         for _ in 0..2 {
             send(viewport(true, true));
             wait(
@@ -386,6 +622,21 @@ fn a_static_site_gets_a_frame_without_a_resize() {
             );
             send(viewport(true, false));
         }
+        send(viewport(true, true));
+        let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
+            unreachable!()
+        };
+        send(Command::Key {
+            key: "m".into(),
+            modifiers: 0,
+        });
+        let updated = page(browser, |p| p.url.ends_with("#state"));
+        assert_eq!(updated.document, original.document);
+        send(Command::Reload);
+        page(browser, |p| {
+            p.tab == original.tab && p.document != original.document
+        });
+        wait(browser, |e| matches!(e,Event::Frame(f) if f.id!=frame.id));
     });
 }
 
