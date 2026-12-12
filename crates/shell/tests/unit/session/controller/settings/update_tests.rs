@@ -52,11 +52,13 @@ fn ubuntu_update_errors_are_localized_without_remote_details_and_can_be_retried(
         .unwrap();
     empty.release = None;
     empty.head_sha.clear();
+    state.notify_status(i18n::msg!("settings-checking-updates"));
     events
         .send(SettingsUpdateTaskEvent::CheckCompleted(Ok(empty)))
         .unwrap();
     state.poll_settings_background_tasks();
     let no_release = state.settings_update_state.status.clone();
+    assert_eq!(state.status_text(), &no_release);
     assert!(state.settings_update_state.error.is_none());
     assert!(state.settings_update_state.selected_build().is_none());
     let remote = std::io::Error::other("HTTP 503: private response body");
@@ -184,6 +186,7 @@ fn staged_ubuntu_update_waits_for_next_boot_without_exiting_the_desktop() {
     state.settings_update_state = checked_update_state(app::update::UpdateRelation::Unknown);
     state.settings_update_state.ubuntu_system = true;
     state.settings_update_state.busy = true;
+    state.notify_status(i18n::msg!("settings-ubuntu-downloading"));
     state
         .settings_task_runtime
         .shared
@@ -195,6 +198,7 @@ fn staged_ubuntu_update_waits_for_next_boot_without_exiting_the_desktop() {
     assert!(!state.settings_update_state.busy);
     assert!(state.settings_update_state.check_result.is_none());
     assert!(state.update_apply_manifest.is_none());
+    assert_eq!(state.status_text(), &state.settings_update_state.status);
     assert_eq!(
         state.settings_update_state.status,
         i18n::LocalizedText::from(i18n::msg!("settings-ubuntu-pending"))

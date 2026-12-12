@@ -366,6 +366,7 @@ impl ShellSession {
                 self.settings_update_state.phase = Some(app::update::UpdatePhase::Downloading);
                 self.settings_update_state.status =
                     i18n::msg!("settings-ubuntu-downloading").into();
+                self.notify_status(self.settings_update_state.status.clone());
             }
             Err(error) => self.set_update_error(error.to_string()),
         }
@@ -377,6 +378,7 @@ impl ShellSession {
         self.settings_update_state.phase = None;
         self.settings_update_state.check_result = None;
         self.settings_update_state.status = i18n::msg!("settings-ubuntu-pending").into();
+        self.notify_status(self.settings_update_state.status.clone());
     }
 
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
@@ -470,6 +472,9 @@ impl ShellSession {
                     } else {
                         checked_update_label(&result).into()
                     };
+                    if self.settings_update_state.ubuntu_system {
+                        self.notify_status(self.settings_update_state.status.clone());
+                    }
                     self.settings_update_state.git_selected =
                         result.git_rows().iter().position(|row| {
                             row.commit
