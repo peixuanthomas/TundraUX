@@ -531,3 +531,32 @@ fn graphics_mode_is_clipped_to_the_page_and_does_not_replay_other_tabs() {
         }
     });
 }
+
+#[test]
+fn text_view_wraps_words_and_preserves_hard_breaks_when_copying() {
+    let mut view = page(Rect::new(1, 2, 106, 16));
+    let items = &mut Arc::make_mut(&mut view.page).items;
+    items.truncate(1);
+    let text = "Hello world\n\n中文 e\u{301} xxxxxxxxxxxx";
+    items[0].text = text.into();
+    view.reflow(8);
+    assert_eq!(view.lines[0].text, "Hello ");
+    assert_eq!(view.lines[1].text, "world");
+    assert!(view.lines.iter().all(|line| line.text.width() <= 8));
+    view.selection = Some(((0, 0), (view.lines.len() - 1, u16::MAX)));
+    assert_eq!(view.selected_text().as_deref(), Some(text));
+}
+
+#[test]
+fn resizing_the_text_view_keeps_focus_on_the_same_field() {
+    let mut view = page(Rect::new(1, 2, 106, 16));
+    Arc::make_mut(&mut view.page).items[0].text = "A long title ".repeat(6);
+    view.reflow(15);
+    let Control::Row(focus) = view.focus else {
+        panic!()
+    };
+    assert!(focus > 3);
+    assert_eq!(view.lines[focus].index, 3);
+    view.reflow(92);
+    assert_eq!(view.focus, Control::Row(3));
+}

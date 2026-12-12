@@ -85,6 +85,7 @@ pub enum Control {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowserLine {
     pub index: usize,
+    wrapped: bool,
     pub text: String,
 }
 
@@ -296,7 +297,14 @@ impl BrowserView {
         if self.wrap_width == width {
             return;
         }
+        let focused = match self.focus {
+            Control::Row(row) if self.web() && self.wrap_width != 0 => {
+                self.lines.get(row).map(|line| line.index)
+            }
+            _ => None,
+        };
         let anchor = self.lines.get(self.scroll).map(|line| line.index);
+        self.selection = None;
         self.wrap_width = width;
         let mut lines = Vec::new();
         for (index, item) in self.page.items.iter().enumerate() {
@@ -336,42 +344,60 @@ impl BrowserView {
                 _ => item.text.clone(),
             };
             if matches!(item.kind, Kind::Input | Kind::Password | Kind::Textarea) {
-                lines.push(BrowserLine { index, text });
+                lines.push(BrowserLine {
+                    index,
+                    text,
+                    wrapped: false,
+                });
                 continue;
             }
-            let start = lines.len();
+            let limit = if matches!(item.kind, Kind::Button | Kind::File) {
+                usize::from(width - 2)
+            } else {
+                usize::from(width)
+            };
             for part in text.lines() {
                 let mut size = 0;
-                let mut row = String::new();
-                for g in part.graphemes(true) {
-                    let w = g.width();
-                    let limit = if matches!(item.kind, Kind::Button | Kind::File) {
-                        width - 2
-                    } else {
-                        width
-                    };
-                    if size + w > limit as usize && !row.is_empty() {
-                        lines.push(BrowserLine {
-                            index,
-                            text: std::mem::take(&mut row),
-                        });
-                        size = 0;
-                    }
-                    if !g.chars().any(char::is_control) {
-                        row.push_str(g);
-                        size += w;
+                let mut row = BrowserLine {
+                    index,
+                    text: String::new(),
+                    wrapped: false,
+                };
+                for word in part.split_word_bounds() {
+                    let w = word.width();
+                    let break_before = size > 0 && w <= limit && size + w > limit;
+                    for (i, g) in word.graphemes(true).enumerate() {
+                        if g.chars().any(char::is_control) {
+                            continue;
+                        }
+                        let width = g.width();
+                        if (break_before && i == 0) || (size > 0 && size + width > limit) {
+                            lines.push(row);
+                            row = BrowserLine {
+                                index,
+                                text: String::new(),
+                                wrapped: true,
+                            };
+                            size = 0;
+                        }
+                        row.text.push_str(g);
+                        size += width;
                     }
                 }
-                if !row.is_empty() {
-                    lines.push(BrowserLine { index, text: row });
-                }
+                lines.push(row);
             }
-            if start == lines.len() && item.interactive() {
+            if text.is_empty() && item.interactive() {
                 lines.push(BrowserLine {
                     index,
                     text: i18n::tr!("web-button"),
+                    wrapped: false,
                 });
             }
+        }
+        if let Some(index) = focused
+            && let Some(row) = lines.iter().position(|line| line.index == index)
+        {
+            self.focus = Control::Row(row);
         }
         if let Some(anchor) = anchor
             && self.lines.get(self.scroll).is_some_and(|line| {
@@ -405,7 +431,7 @@ impl BrowserView {
         let mut text = String::new();
         for (i, line) in rows.iter().enumerate() {
             let (start, end) = self.selection_columns(i + a.0.min(b.0))?;
-            if i > 0 && rows[i - 1].index != line.index {
+            if i > 0 && !line.wrapped {
                 text.push('\n');
             }
             if self.page.items[line.index].kind == Kind::Password {
