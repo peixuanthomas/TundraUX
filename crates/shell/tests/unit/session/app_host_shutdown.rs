@@ -81,8 +81,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
     }
 }
 
-#[test]
-fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
+fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();
     let paths = platform::build_binary_dir_app_paths(&root).unwrap();
@@ -90,44 +89,73 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
         root.join("reports"),
         root.join("fallback"),
         root.join("watchdog"),
-        "app-host-hover-test",
+        "app-host-browser-test",
         "test",
     ))
     .unwrap();
     let watchdog = process
         .register_app(AppDescriptor::new(
-            AppId::from_static("app-host-hover-test"),
-            "AppHost hover test",
+            AppId::from_static("app-host-browser-test"),
+            "AppHost browser test",
             "test",
             AppCriticality::Optional,
         ))
         .unwrap();
     let mut host = host(watchdog, &paths);
     host.state.enter_screen(ShellScreen::Browser);
-    host.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
-    let moved = InputEvent::mouse_moved((2, 3));
-    host.state.update_button_input_mode(&moved);
-    assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
-    host.redraw.did_draw(Instant::now());
-
-    host.receive(ShellToApp::CancelPointer {
-        layout: host.layout,
-    })
-    .unwrap();
-    assert_eq!(host.state.interaction.hover_position(), None);
-    assert_eq!(host.state.pages.browser.view.pressed, None);
-    assert!(matches!(
-        host.state.pages.browser.commands.pop_front(),
-        Some(browser_runtime::Command::CancelPointer)
-    ));
-    assert!(host.focused && host.redraw.is_due(Instant::now()));
-    host.state.update_button_input_mode(&moved);
-    assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
-
+    run(&mut host);
     host.shutdown().unwrap();
     drop(host);
     drop(process);
     runtime.shutdown().unwrap();
+}
+
+#[test]
+fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
+    with_browser_host(|host| {
+        host.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
+        let moved = InputEvent::mouse_moved((2, 3));
+        host.state.update_button_input_mode(&moved);
+        assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+        host.redraw.did_draw(Instant::now());
+
+        host.receive(ShellToApp::CancelPointer {
+            layout: host.layout,
+        })
+        .unwrap();
+        assert_eq!(host.state.interaction.hover_position(), None);
+        assert_eq!(host.state.pages.browser.view.pressed, None);
+        assert!(matches!(
+            host.state.pages.browser.commands.pop_front(),
+            Some(browser_runtime::Command::CancelPointer)
+        ));
+        assert!(host.focused && host.redraw.is_due(Instant::now()));
+        host.state.update_button_input_mode(&moved);
+        assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+    });
+}
+
+#[test]
+fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_not() {
+    with_browser_host(|host| {
+        while host
+            .state
+            .notification_dismiss_active_modal_without_response()
+        {}
+        host.state.pages.browser.job = Some(ui::browser::Control::Check);
+        assert!(!host.has_running_operations());
+        host.state.pages.browser.job = Some(ui::browser::Control::Install);
+        host.request_close();
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Checking);
+        assert!(host.state.notification_has_active_modal());
+        host.state.apply_input(InputEvent::key(InputKey::Escape));
+        assert_eq!(host.state.window_close, WindowClose::Cancelled);
+        assert_eq!(
+            host.state.pages.browser.job,
+            Some(ui::browser::Control::Install)
+        );
+    });
 }
 
 #[test]

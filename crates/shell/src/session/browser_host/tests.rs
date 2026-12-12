@@ -341,11 +341,14 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         assert_eq!(page.view.panel, Panel::Save(0));
         assert!(!host.poll_downloads(&mut page, watchdog));
         assert!(source.exists());
+        assert!(!host.has_running_operations(&page));
         page.view.transfers[0].target = Some(destination.clone());
+        assert!(host.has_running_operations(&page));
         settle(|| {
             host.poll_downloads(&mut page, watchdog);
             page.view.transfers[0].saved.is_some()
         });
+        assert!(!host.has_running_operations(&page));
         assert_eq!(fs::read(destination).unwrap(), b"keep");
         assert_eq!(fs::read(path.join("song (2).wav")).unwrap(), b"RIFF");
         assert!(!source.exists());
@@ -355,7 +358,10 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         assert_eq!(records[0].saved, page.view.transfers[0].saved);
         assert!(!records[0].can_choose_path());
         host.download(&mut page.view, download("2", DownloadState::InProgress));
+        page.view.transfers[1].target = Some(path.join("cancel.wav"));
+        assert!(host.has_running_operations(&page));
         host.cancel_download(&mut page.view, "2");
+        assert!(!host.has_running_operations(&page));
         host.download(
             &mut page.view,
             download("2", DownloadState::Finished(path.join("late"))),

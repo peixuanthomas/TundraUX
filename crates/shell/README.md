@@ -10,7 +10,7 @@ Music uses one AppHost. Opening more audio files focuses its window and appends 
 
 Music checks button presses on release, preserves selection during reordering and tracks the active device when outputs change order. A modal or a loss of pointer capture cancels slider previews and releases a browser drag outside the page.
 
-[BrowserHost](src/session/browser_host.rs) starts one managed Chromium process on demand, using a private profile for the current UX account. Engine settings expose only valid keyboard actions. Invalid install or rollback requests preserve the session and downloads. Explicit data deletion can clear a corrupt account record.
+[BrowserHost](src/session/browser_host.rs) starts one managed Chromium process on demand, using a private profile for the current UX account. Engine settings expose only valid keyboard actions. Invalid install or rollback requests preserve the session and downloads. Explicit data deletion can clear a corrupt account record. Closing a window during an engine installation or an approved download requires confirmation. Automatic version checks never block closing.
 
 The [browser controller](src/session/controller/browser/) routes keyboard, pointer and clipboard input to the focused control. A change of document, field or dialog cancels pending screen keyboard presses. Select fields support filtering and submit the chosen DOM value. Find steps between text matches or uses Chromium in the original view. Hidden pages pause capture and an unchanged capture size preserves the last frame.
 

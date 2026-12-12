@@ -32,6 +32,21 @@ impl Profile {
 }
 
 impl BrowserHost {
+    pub(in crate::session) fn has_running_operations(&self, page: &BrowserPageState) -> bool {
+        self.management
+            .as_ref()
+            .is_some_and(|op| op.action == Control::Install)
+            || page.job == Some(Control::Install)
+            || page.view.transfers.iter().any(|transfer| {
+                transfer.target.is_some()
+                    && transfer.saved.is_none()
+                    && matches!(
+                        transfer.info.state,
+                        DownloadState::InProgress | DownloadState::Finished(_)
+                    )
+            })
+    }
+
     pub(super) fn manage(
         &mut self,
         page: &mut BrowserPageState,
