@@ -83,9 +83,9 @@ Update and rollback restarts carry the active Shell username, configuration file
 
 ### Updates and logs
 
-Updates prepare Shell, CLI, and the complete `vim/` together, validate assets, licenses, and upstream metadata, and roll them all back on failure or startup timeout. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version; Windows also checks the iconv DLL, license, and source code.
+Updates prepare Shell and the complete `vim/` together, validate the Vim bundle, and roll back on failure or startup timeout. A migration from a two-executable installation also retains the old CLI for rollback. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version; Windows also checks the iconv DLL, license, and source code.
 
-The restarted desktop receives the update result and acknowledges startup. New app windows and later desktop restarts start with a fresh environment.
+The restarted desktop receives the update result and acknowledges startup. On Linux, a successful portable update also installs the target build's `README-LINUX.txt`. A rollback retains the guide for the restored build. New app windows and later desktop restarts start with a fresh environment.
 
 Source updates can build a commit from any branch in the public remote history. Git reads the history and draws its branches and merges without checking out files. After confirmation, the updater downloads and builds the selected commit. It reuses a complete installed Vim when its upstream metadata matches the selected source's pin. Cargo and Vim output goes to an `update-*.log` file that remains after build failure or cancellation.
 

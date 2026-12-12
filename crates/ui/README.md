@@ -46,13 +46,13 @@ The notification panel sits under the header. Its full status and single column 
 
 Pages render only the content in `ShellFrameLayout.main` and their own overlays. Shell handles the header, window bar, Toast, and modal dialogs, using the same layout for rendering and clicks.
 
-The first-run setup fills the terminal with a single page. The top-right screen-keyboard button has its own row. Expanding the keyboard leaves the wizard and its actions above the keys.
+The first-run setup fills the terminal with a single page. The bottom row holds the screen-keyboard button at the right edge. Expanding the keyboard leaves the wizard and its actions above the keys.
 
-The title at the left opens the power menu, which includes Tasks. Its list of actions is centered in the dialog. The status text can be left-aligned, centered, or right-aligned. Screen keyboard, Help, clock and Back follow it. When **Show Back button** is on, the right edge shows Esc and its current action. A dimmed Esc marks a tool with no return step.
+The title at the left opens the power menu, which includes Tasks. Its list of actions is centered in the dialog. The status text can be left-aligned, centered, or right-aligned. Help, clock and Back follow it. When **Show Back button** is on, the right edge shows Esc and its current action. A dimmed Esc marks a tool with no return step.
 
 Each app window has a complete frame with **Minimize**, **Split**, and **Close** controls. In full color, all three controls brighten their background on hover and brighten it further when pressed. Close keeps a readable red label. The Split menu offers left/right, top/bottom, and full screen, with unavailable actions disabled. Full screen retains only the chosen pane and minimizes the others. Window controls, rendering, automation, and hit testing share the same geometry.
 
-The window bar uses the full bottom row. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
+The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
 
 `WorkspaceTree` stores incremental splits, allowing each axis once per path and at most four panes in a 2×2 grid. T layouts preserve the untouched pane. Size-driven hiding projects this topology without discarding it; growing the terminal restores the hidden panes. At the 108×20 minimum, a single app has 106×16 content cells. Complete frames and one-cell gaps require 217×20 for left/right, 108×39 for top/bottom, and 217×39 for four panes.
 

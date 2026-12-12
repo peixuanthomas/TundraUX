@@ -87,7 +87,7 @@ A floating Toast leaves keyboard focus with the current page. The compositor blo
 
 presentation assembles ViewModels from `AppSnapshot` and the necessary session state. `ScreenCompositor` handles final rendering; it does not decide application state or return targets during rendering.
 
-The global `ShellFrameLayout` defines the header, central `main`, and bottom window bar. The title opens the power menu even while an app has a dialog open. The status, screen keyboard, Help, clock, and contextual Back controls follow the title. Each app has a frame around its content. Rendering, hit testing, PTY sizing, and effects use the same content rectangle. Buttons activate on release inside the original target. Leaving the button, resizing, losing focus, or opening an overlay cancels a pending press.
+The global `ShellFrameLayout` defines the header, central `main`, and bottom window bar. The title opens the power menu even while an app has a dialog open. The status, Help, clock, and contextual Back controls follow the title. Each app has a frame around its content. Rendering, hit testing, PTY sizing, and effects use the same content rectangle. Buttons activate on release inside the original target. Leaving the button, resizing, losing focus, or opening an overlay cancels a pending press.
 
 Compositing order:
 
@@ -157,7 +157,7 @@ Logs keep F3 expert controls visible across row and filter changes; Tab traverse
 
 ## On-screen keyboard for AA and Command Line
 
-The compositor places the on-screen keyboard control in the header. It covers text input in AA, Command Line, management forms, custom setup colors, settings, the editor, file paths, and search.
+The on-screen keyboard opens from the bottom right, beside the window bar. It covers text input in AA, Command Line, management forms, custom setup colors, settings, the editor, file paths, and search.
 
 - Virtual keys enter the normal input flow of the current page or child terminal. The Paste key sends the workspace clipboard text to that same target.
 - Ctrl, Alt, Shift, and CapsLock can be latched by tapping; key combinations continue to be sent to the current program.

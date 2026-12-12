@@ -9,9 +9,9 @@ fn fullscreen_layout_keeps_keyboard_controls_outside_the_page() {
     let bounds = Rect::new(0, 0, 108, 20);
     let standalone = ShellFrameLayout::fullscreen(bounds).with_keyboard_launcher(true);
     let launcher = standalone.keyboard_launcher.unwrap();
-    assert_eq!(launcher.y, bounds.y);
+    assert_eq!(launcher.bottom(), bounds.bottom());
     assert_eq!(launcher.right(), bounds.right());
-    assert_eq!(standalone.main, Rect::new(0, 1, 108, 19));
+    assert_eq!(standalone.main, Rect::new(0, 0, 108, 19));
     assert!(standalone.main.intersection(launcher).is_empty());
 
     let keyboard = crate::screen_keyboard_input_layout_with_visibility(

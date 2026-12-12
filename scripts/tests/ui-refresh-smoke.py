@@ -98,13 +98,15 @@ def run_case(binary, language, color, motion, sizes, samples):
         def has_modal(frame):
             return any(item["id"].startswith("modal/") for item in frame["nodes"])
 
-        def assert_header(frame, keyboard_id=None):
+        def assert_chrome(frame, keyboard_id=None):
             assert not any(item["id"] == "chrome/shell.tasks" for item in frame["nodes"])
             ids = ["chrome/shell.power", "chrome/shell.status", "chrome/shell.help",
                    "chrome/shell.status.time", "chrome/shell.back"]
             assert "Esc" in node(frame, "chrome/shell.back")["name"]
             if keyboard_id is not None:
-                ids.insert(2, keyboard_id)
+                rect = node(frame, keyboard_id)["rect"]
+                assert rect["height"] == 1 and rect["y"] == frame["height"] - 1
+                assert rect["x"] + rect["width"] == frame["width"]
             right = 0
             for identifier in ids:
                 rect = node(frame, identifier)["rect"]
@@ -236,7 +238,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                     rect = item["rect"]
                     assert item["actionable"] and rect["y"] >= 1
                     assert rect["y"] + rect["height"] <= rows - 1, "Home entry overlaps window bar"
-                assert_header(current)
+                assert_chrome(current)
                 tap(current, home_entry(current, settings_label))
                 until(lambda frame: frame["page"] == "Settings" and not frame["animation_running"] and
                       any(item["id"].startswith("page/settings.") and item["actionable"]
@@ -257,20 +259,20 @@ def run_case(binary, language, color, motion, sizes, samples):
                 current = until(lambda frame: frame["page"] == "Launcher")
                 current = until(lambda frame: node(frame, "page/launcher.search")["focused"])
                 keyboard = next(item for item in current["nodes"] if item["id"].endswith("/input.keyboard"))
-                assert_header(current, keyboard["id"])
+                assert_chrome(current, keyboard["id"])
                 tap(current, keyboard["id"])
                 current = until(lambda frame: not frame["animation_running"] and
                                 any(item["id"] == "keyboard/screen-keyboard.letter.a"
                                     for item in frame["nodes"]) and
                                 node(frame, "page/launcher.search")["actionable"])
-                assert_header(current)
+                assert_chrome(current)
                 assert node(current, "page/launcher.search")["actionable"]
                 toggle = next(item for item in current["nodes"] if item["id"].endswith("/screen-keyboard.toggle"))
                 tap(current, toggle["id"])
                 current = until(lambda frame: not frame["animation_running"] and
                                 any(item["id"].endswith("/input.keyboard") for item in frame["nodes"]) and
                                 node(frame, "page/launcher.search")["actionable"])
-                assert_header(current, keyboard["id"])
+                assert_chrome(current, keyboard["id"])
                 wide = "中文e\u0301😀"
                 send(b"\x1b[200~" + wide.encode() + b"\x1b[201~")
                 current = until(lambda frame: wide in node(frame, "page/launcher.search")["text"])

@@ -487,7 +487,7 @@ fn single_line_bars_leave_the_full_main_and_keep_control_regions_separate() {
 }
 
 #[test]
-fn keyboard_entry_uses_the_header_and_the_panel_uses_the_bottom_row() {
+fn keyboard_entry_uses_the_bottom_right_until_the_panel_opens() {
     for (width, height) in [(108, 20), (120, 36), (180, 50)] {
         let bounds = Rect::new(0, 0, width, height);
         let context = RenderContext::default();
@@ -495,9 +495,11 @@ fn keyboard_entry_uses_the_header_and_the_panel_uses_the_bottom_row() {
             .with_help_button(true)
             .with_keyboard_launcher(true);
         let launcher = layout.keyboard_launcher.unwrap();
-        assert_eq!(launcher.y, 0);
-        assert_eq!(launcher.right() + 1, layout.help_button.unwrap().x);
-        assert_eq!(layout.status_message.unwrap().right(), launcher.x);
+        assert_eq!((launcher.right(), launcher.bottom()), (width, height));
+        assert_eq!(
+            layout.status_message.unwrap().right(),
+            layout.help_button.unwrap().x
+        );
         assert_eq!(layout.main, Rect::new(0, 1, width, height - 2));
         assert_eq!(layout.with_keyboard_launcher(true), layout);
         let hidden = screen_keyboard_input_layout(bounds, false, false);
@@ -529,9 +531,12 @@ fn keyboard_entry_uses_the_header_and_the_panel_uses_the_bottom_row() {
 }
 
 #[test]
-fn running_windows_leave_the_top_status_visible_and_use_the_full_bottom_row() {
-    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
-        for error in [false, true] {
+fn window_bar_gives_the_keyboard_entry_its_share_of_the_bottom_row() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for (language, error) in [("en-US", false), ("zh-CN", true)] {
+        let pack = i18n::LanguageSnapshot::load(&assets, language, 1).unwrap();
+        let _language = i18n::enter_snapshot(std::sync::Arc::new(pack.snapshot));
+        for (width, height) in [(108, 20), (120, 36), (180, 50)] {
             let mut model = chrome(width, height);
             model.status.status = "就绪 e\u{301}".into();
             model.status.error = error.then(|| "出错 e\u{301}".into());
@@ -543,23 +548,32 @@ fn running_windows_leave_the_top_status_visible_and_use_the_full_bottom_row() {
             )
             .with_help_button(true)
             .with_back_button(true, None)
-            .with_keyboard_launcher(true);
-            let layout = original.with_workspace_taskbar(true);
+            .with_workspace_taskbar(true);
+            let layout = original.with_keyboard_launcher(true);
             assert_eq!(layout.main, original.main);
+            let keyboard = layout.keyboard_launcher.unwrap();
             assert_eq!(
-                layout.workspace_taskbar,
+                usize::from(keyboard.width),
+                ratatui::text::Span::raw(i18n::tr!("screen-keyboard-show")).width() + 2
+            );
+            assert_eq!(
+                original.workspace_taskbar,
                 Some(Rect::new(0, height - 1, width, 1))
             );
+            assert_eq!(
+                layout.workspace_taskbar.unwrap(),
+                Rect::new(0, height - 1, keyboard.x, 1)
+            );
+            assert_eq!((keyboard.right(), keyboard.bottom()), (width, height));
             assert_eq!(layout.status_message, original.status_message);
             let message = layout.status_message.unwrap();
-            let keyboard = layout.keyboard_launcher.unwrap();
             let help = layout.help_button.unwrap();
             let time = layout.time_button.unwrap();
             let back = layout.back_button.unwrap();
-            let controls = [layout.title, message, keyboard, help, time, back];
+            let controls = [layout.title, message, help, time, back];
             assert!(controls.iter().all(|area| area.y == 0 && area.height == 1));
             assert!(controls.windows(2).all(|pair| pair[0].right() <= pair[1].x));
-            assert_eq!(message.right(), keyboard.x);
+            assert_eq!(message.right(), help.x);
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal
                 .draw(|frame| render_shell_chrome(frame, &layout, &model, &context))

@@ -103,7 +103,6 @@ pub struct ShellFrameLayout {
     pub keyboard_launcher: Option<Rect>,
     help_width: u16,
     time_width: u16,
-    keyboard_width: u16,
 }
 
 impl ShellFrameLayout {
@@ -150,7 +149,6 @@ impl ShellFrameLayout {
                 .map_or(0, |label| {
                     usize_to_u16(terminal_width(label).saturating_add(2))
                 }),
-            keyboard_width: 0,
         }
     }
 
@@ -181,7 +179,6 @@ impl ShellFrameLayout {
                     bottom,
                 };
                 self.workspace_taskbar = None;
-                self.layout_header();
             }
             ShellLayout::Compact(_) => {
                 self.main.height = keyboard
@@ -189,41 +186,29 @@ impl ShellFrameLayout {
                     .min(self.bounds.bottom())
                     .saturating_sub(self.main.y);
                 self.shell = ShellLayout::Compact(self.main);
-                self.keyboard_launcher = None;
             }
         }
+        self.keyboard_launcher = None;
         self
     }
 
-    /// The keyboard entry follows the status message or gets its own row.
+    /// Use the bottom bar for the entry, or reserve the last page row without a bar.
     pub fn with_keyboard_launcher(mut self, available: bool) -> Self {
         if !available || self.keyboard_launcher.is_some() {
             return self;
         }
-        if let ShellLayout::Full { top, bottom, .. } = self.shell
-            && top.is_empty()
-            && !self.main.is_empty()
-        {
-            let row = Rect::new(self.main.x, self.main.y, self.main.width, 1);
-            self.keyboard_launcher = Some(crate::screen_keyboard_launcher_area(row));
-            self.main.y += 1;
-            self.main.height -= 1;
-            self.shell = ShellLayout::Full {
-                top,
-                main: self.main,
-                bottom,
-            };
-        } else if self.is_compact() {
-            if !self.main.is_empty() {
-                self.keyboard_launcher = Some(crate::screen_keyboard_launcher_area(self.main));
-                self.main.height = self.main.height.saturating_sub(1);
-                self.shell = ShellLayout::Compact(self.main);
+        let area = match &mut self.shell {
+            ShellLayout::Full { top, bottom, .. } if !top.is_empty() => *bottom,
+            ShellLayout::Compact(main) | ShellLayout::Full { main, .. } => {
+                let area = *main;
+                main.height = main.height.saturating_sub(1);
+                self.main = *main;
+                area
             }
-        } else {
-            self.keyboard_width = crate::screen_keyboard_launcher_area(self.bounds).width;
-            self.layout_header();
-        }
-        self
+        };
+        self.keyboard_launcher =
+            (!area.is_empty()).then(|| crate::screen_keyboard_launcher_area(area));
+        self.with_workspace_taskbar(self.workspace_taskbar.is_some())
     }
 
     pub fn with_back_button(mut self, visible: bool, action: Option<BackAction>) -> Self {
@@ -268,7 +253,12 @@ impl ShellFrameLayout {
 
     pub fn with_workspace_taskbar(mut self, available: bool) -> Self {
         self.workspace_taskbar = match self.shell {
-            ShellLayout::Full { bottom, .. } if available && !bottom.is_empty() => Some(bottom),
+            ShellLayout::Full { mut bottom, .. } if available && !bottom.is_empty() => {
+                if let Some(launcher) = self.keyboard_launcher {
+                    bottom.width = launcher.x - bottom.x;
+                }
+                Some(bottom)
+            }
             _ => None,
         };
         self
@@ -299,22 +289,16 @@ impl ShellFrameLayout {
         let title_space = title_width.saturating_add(1).min(area.width);
         area.x += title_space;
         area.width -= title_space;
-        let ShellLayout::Full { bottom, .. } = self.shell else {
+        if self.is_compact() {
             self.status_message = (!area.is_empty()).then_some(area);
             return;
-        };
+        }
 
         let time_width = self
             .time_width
             .min(area.width.saturating_sub(MIN_STATUS_MESSAGE_WIDTH + 1));
         self.time_button = take_header_button(&mut area, time_width);
         self.help_button = take_header_button(&mut area, self.help_width);
-        self.keyboard_launcher = if bottom.is_empty() {
-            None
-        } else {
-            let width = self.keyboard_width.min(area.width.saturating_sub(2));
-            take_header_button(&mut area, width)
-        };
         self.status_message = (!area.is_empty()).then_some(area);
     }
 }

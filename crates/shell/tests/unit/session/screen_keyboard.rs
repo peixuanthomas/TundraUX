@@ -12,7 +12,7 @@ fn session() -> ShellSession {
 }
 
 #[test]
-fn closed_keyboard_entry_uses_header_without_covering_page_content() {
+fn closed_keyboard_entry_uses_bottom_right_without_covering_page_content() {
     for (width, height) in [(108, 20), (120, 36), (180, 50)] {
         let mut state = session();
         state.terminal_size = (width, height);
@@ -27,10 +27,10 @@ fn closed_keyboard_entry_uses_header_without_covering_page_content() {
         let layout = state.input_keyboard_content_layout(base);
         let launcher = state.keyboard_launcher_area().unwrap();
         assert_eq!(layout.keyboard_launcher, Some(launcher));
-        assert_eq!(launcher.y, 0);
+        assert_eq!((launcher.right(), launcher.bottom()), (width, height));
         assert!(layout.main.intersection(launcher).is_empty());
         assert_eq!(layout.main, Rect::new(0, 1, width, height - 2));
-        assert!(layout.status_message.unwrap().right() <= launcher.x);
+        assert_eq!(layout.status_message, base.status_message);
         state.toggle_input_keyboard();
         state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
         let shown = state.input_keyboard_content_layout(base);
@@ -110,7 +110,7 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
     state.refresh_hit_map();
     assert!(!state.input_keyboard_open());
-    assert_eq!(state.touch_main(), Rect::new(0, 1, 108, 19));
+    assert_eq!(state.touch_main(), Rect::new(0, 0, 108, 19));
 }
 
 #[test]

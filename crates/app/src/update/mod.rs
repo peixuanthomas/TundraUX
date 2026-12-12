@@ -28,6 +28,8 @@ const API_ROOT: &str = "https://api.github.com";
 const USER_AGENT: &str = "TundraUX-updater/1";
 mod git;
 #[cfg(target_os = "linux")]
+const LINUX_GUIDE: &str = "README-LINUX.txt";
+#[cfg(target_os = "linux")]
 mod release;
 mod toolchain;
 mod vim;
@@ -1380,6 +1382,10 @@ fn scan_update_recovery(
             TransactionState::Committed
             | TransactionState::RolledBack
             | TransactionState::Cancelled => {
+                #[cfg(target_os = "linux")]
+                if manifest.state == TransactionState::Committed {
+                    publish_linux_guide(&manifest)?;
+                }
                 let _ = fs::remove_dir_all(&manifest.transaction_dir);
             }
             TransactionState::Prepared => {
@@ -1578,7 +1584,12 @@ fn run_update_transaction(
             launch_and_verify_new_shell_with_operations(manifest_path, manifest, operations)
         });
     match apply_result {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            #[cfg(target_os = "linux")]
+            publish_linux_guide(manifest)?;
+            cleanup_committed_payload(manifest);
+            Ok(())
+        }
         Err(error) => match rollback_and_restart_with_operations(
             manifest_path,
             manifest,
@@ -1683,10 +1694,42 @@ fn launch_and_verify_new_shell_with_operations(
         fs::rename(installed, backup)?;
         manifest.cli_replaced = true;
     }
+    #[cfg(target_os = "linux")]
+    {
+        let installed = manifest.install_dir.join(LINUX_GUIDE);
+        platform::validate_no_follow_path(&installed, false)
+            .map_err(|error| UpdateError::new(error.to_string()))?;
+        if installed.try_exists()? && !installed.is_file() {
+            return Err(UpdateError::new(
+                "installed Linux guide is not a regular file",
+            ));
+        }
+        // Older updaters stage only executables and Vim. Their helper carries the target guide.
+        platform::atomic_write_document(
+            &manifest.transaction_dir.join(LINUX_GUIDE),
+            include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt"),
+        )
+        .map_err(|error| UpdateError::new(error.to_string()))?;
+    }
     manifest.state = TransactionState::Committed;
-    write_manifest(manifest_path, manifest)?;
-    cleanup_committed_payload(manifest);
-    Ok(())
+    write_manifest(manifest_path, manifest)
+}
+
+#[cfg(target_os = "linux")]
+fn publish_linux_guide(manifest: &TransactionManifest) -> Result<(), UpdateError> {
+    let staged = manifest.transaction_dir.join(LINUX_GUIDE);
+    let installed = manifest.install_dir.join(LINUX_GUIDE);
+    match fs::rename(staged, installed) {
+        Ok(()) => {
+            File::open(&manifest.install_dir)?.sync_all()?;
+            Ok(())
+        }
+        // Already published, or a journal from before helpers carried the guide.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(UpdateError::new(format!(
+            "could not install Linux guide: {error}"
+        ))),
+    }
 }
 
 #[cfg(any(windows, target_os = "linux"))]
