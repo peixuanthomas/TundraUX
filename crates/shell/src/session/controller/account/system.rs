@@ -109,6 +109,7 @@ impl ShellSession {
             event => form.handle_event(event, area),
         };
         if automatic != (form.fields[3].value == "true") {
+            form.message_error = false;
             form.message = i18n::tr!(if automatic {
                 "ui-auth-manual-hint"
             } else {
@@ -134,6 +135,7 @@ impl ShellSession {
         let password = Zeroizing::new(std::mem::take(&mut form.fields[1].value));
         let confirmed = *password == form.fields[2].value;
         clear_passwords(form);
+        form.message_error = true;
         if username.len() > 31
             || !username.starts_with(|c: char| c.is_ascii_lowercase())
             || !username
@@ -169,6 +171,7 @@ impl ShellSession {
             appearance: system.appearance.clone(),
         };
         form.message = i18n::tr!("ui-auth-creating");
+        form.message_error = false;
         form.submit_disabled = true;
         form.cancel_disabled = true;
         for field in &mut form.fields {
@@ -213,6 +216,7 @@ impl ShellSession {
             _ => (1, i18n::tr!("ui-auth-provision-failed")),
         };
         form.message = message;
+        form.message_error = true;
         form.selected = selected.max(usize::from(form.fields[0].read_only));
         form.submit_disabled = false;
         form.cancel_disabled = false;

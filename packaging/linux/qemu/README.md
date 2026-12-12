@@ -16,8 +16,9 @@ that user's home directory and permissions.
    Ubuntu administrator. Sign-in also accepts other Linux users you create.
 
 Click the top-left title or press Esc on Home to open the power menu.
-**Exit TundraUX** signs out. Use **Power off** or **Reboot** to stop or
-restart Ubuntu. The sign-in screen can also power off the VM.
+**Sign out** returns to the password prompt. **Reload desktop** restarts
+TundraUX in your session. Use **Shut down computer** or **Restart computer**
+to stop or restart Ubuntu. The sign-in screen can also power off the VM.
 
 The locked system account `tundra` runs setup and the sign-in screen only.
 Its one-time permission to create the owner is removed after setup. With

@@ -2140,7 +2140,11 @@ pub fn render_management_overlay(
                 .map(Line::from)
                 .collect::<Vec<_>>(),
         )
-        .style(Style::default().fg(context.theme.muted)),
+        .style(Style::default().fg(if form.message_error {
+            context.theme.danger
+        } else {
+            context.theme.muted
+        })),
         message,
     );
     for (index, area) in &layout.fields {

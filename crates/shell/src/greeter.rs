@@ -278,6 +278,7 @@ pub(super) fn run() -> io::Result<()> {
                     }
                     form = previous;
                     form.message = i18n::tr!("ui-greeter-power-failed");
+                    form.message_error = true;
                     continue;
                 }
                 let password = take_password(&mut form);
@@ -287,9 +288,11 @@ pub(super) fn run() -> io::Result<()> {
                     || matches!(username, "tundra" | "root")
                 {
                     form.message = i18n::tr!("shell-invalid-username-or-password");
+                    form.message_error = true;
                     continue;
                 }
                 form.message = i18n::tr!("ui-greeter-busy");
+                form.message_error = false;
                 terminal.terminal_mut().draw(|frame| {
                     render(frame, &form, &banner, &theme, buttons.clone());
                 })?;
@@ -300,6 +303,7 @@ pub(super) fn run() -> io::Result<()> {
                     Ok(false) => i18n::tr!("shell-invalid-username-or-password"),
                     Err(_) => i18n::tr!("ui-greeter-unavailable"),
                 };
+                form.message_error = true;
             }
             _ => {}
         }

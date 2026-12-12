@@ -18,6 +18,35 @@ fn example() -> FormDialog {
 }
 
 #[test]
+fn application_forms_highlight_invalid_input_with_the_theme_error_color() {
+    let mut form = example();
+    form.message = "Invalid".to_owned();
+    let mut terminal = Terminal::new(TestBackend::new(108, 25)).unwrap();
+    let context = RenderContext::default();
+    for error in [false, true] {
+        form.message_error = error;
+        terminal
+            .draw(|frame| form.render_frame(frame, frame.area(), &context))
+            .unwrap();
+        let cell = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .find(|cell| cell.symbol() == "I")
+            .unwrap();
+        assert_eq!(
+            cell.fg,
+            if error {
+                context.theme.danger
+            } else {
+                context.theme.muted
+            }
+        );
+    }
+}
+
+#[test]
 fn enter_advances_each_field_then_submits_without_changing_controls() {
     let area = Rect::new(0, 0, 80, 25);
     let mut form = example();

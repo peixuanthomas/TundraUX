@@ -384,7 +384,6 @@ impl ShellSession {
                 self.capture_modal_focus_context();
                 self.enter_screen(ShellScreen::ExitConfirm);
                 self.pages.common.active_popup = None;
-                self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-confirm-exit")));
                 self.show_exit_confirmation_modal(platform);
                 if routed.target == RoutedTarget::Component(ShellComponent::TopBar)
                     && routed.input.is_keyboard()
@@ -2111,18 +2110,34 @@ impl ShellSession {
         // Native Linux availability and authorization are evaluated by the background
         // logind request. Opening this menu must not synchronously call the system bus.
         let native_linux = platform.kind() == PlatformKind::Linux && platform.is_native_backend();
+        let desktop = native_linux
+            && platform::installation::current_installation().backend
+                == platform::installation::UpdateBackend::UbuntuSystem;
+        self.notify_status(i18n::msg!(if desktop {
+            "shell-power-menu"
+        } else {
+            "shell-confirm-exit"
+        }));
         let poweroff_available = platform.capabilities().power == CapabilityStatus::Supported
             && (native_linux || platform.can_poweroff().unwrap_or(false));
         let mut actions = vec![
             ShellNotificationAction::new(
                 "restore-terminal",
-                i18n::LocalizedText::from(i18n::msg!("shell-exit-tundraux")),
+                i18n::msg!(if desktop {
+                    "shell-sign-out"
+                } else {
+                    "shell-exit-tundraux"
+                }),
             )
             .with_shortcut(InputKey::Char('y'))
             .with_follow_up(ShellCommand::ConfirmExit),
             ShellNotificationAction::new(
                 "restart",
-                i18n::LocalizedText::from(i18n::msg!("shell-restart-tundraux")),
+                i18n::msg!(if desktop {
+                    "shell-reload-desktop"
+                } else {
+                    "shell-restart-tundraux"
+                }),
             )
             .with_shortcut(InputKey::Char('r'))
             .with_follow_up(ShellCommand::Restart),
@@ -2167,9 +2182,17 @@ impl ShellSession {
             i18n::LocalizedText::from(i18n::msg!("shell-choose-an-action-esc-returns-to-tundraux"));
         self.notify_modal_with_options(
             ShellNotification::modal(
-                i18n::LocalizedText::from(i18n::msg!("shell-exit-power")),
+                i18n::msg!(if desktop {
+                    "shell-power-menu"
+                } else {
+                    "shell-exit-power"
+                }),
                 message,
-                ui::NotificationTone::Warning,
+                if desktop {
+                    ui::NotificationTone::Info
+                } else {
+                    ui::NotificationTone::Warning
+                },
                 actions,
             )
             .with_key(EXIT_CONFIRM_NOTIFICATION_KEY)

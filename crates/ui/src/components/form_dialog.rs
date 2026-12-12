@@ -219,6 +219,7 @@ pub struct FormDialog {
     pub identity: String,
     pub title: String,
     pub message: String,
+    pub message_error: bool,
     pub message_scroll: u16,
     pub fields: Vec<FormField>,
     pub columns: usize,

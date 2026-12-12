@@ -240,6 +240,7 @@ fn ubuntu_setup_masks_both_passwords_and_clears_mismatches_for_retry() {
     state.apply_input(InputEvent::key(InputKey::F(10)));
     let form = state.account_form().unwrap();
     assert_eq!(form.message, i18n::tr!("ui-auth-password-mismatch"));
+    assert!(form.message_error);
     assert_eq!(form.selected, 1);
     assert_eq!(form.fields[0].value, "alice");
     assert!(

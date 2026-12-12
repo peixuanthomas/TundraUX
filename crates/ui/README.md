@@ -38,7 +38,7 @@ Settings hints, dialog messages, and F1 help use the bundled [English and Chines
 
 First-run setup has a progress rail for language and time, theme and border, and icons and motion. Completed steps can be reopened from the rail. The wheel scrolls choice lists while preserving the selected value. The time, window, and icon samples reflect the current choices. Image previews use the same native icon rendering as Home. Controls use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.
 
-The Ubuntu image adds a system time zone selector and a fourth step for account creation. Both the final action and the default appearance shortcut lead to the same form. Password and confirmation fields stay masked in the terminal and in automation snapshots.
+The Ubuntu image adds a system time zone selector and a fourth step for account creation. Both the final action and the default appearance shortcut lead to the same form. Password and confirmation fields stay masked in the terminal and in automation snapshots. Setup and sign-in show validation errors in the theme's danger color.
 
 Screens with separate `model.rs`, `layout.rs`, and `render.rs` keep the data, rectangles, and drawing code together. Reuse the layout result wherever pointer targets, focus, or an embedded viewport need to match the display.
 
