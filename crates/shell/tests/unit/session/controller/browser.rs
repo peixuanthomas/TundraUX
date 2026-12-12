@@ -119,6 +119,29 @@ fn typing_and_selection_use_dom_focus_while_browser_diagnostics_hide_keys() {
 }
 
 #[test]
+fn filtering_options_keeps_the_original_dom_value_and_rejects_an_empty_result() {
+    let mut s = browser();
+    click(&mut s, Control::Row(3));
+    assert_eq!(s.pages.browser.view.focus, Control::Field);
+    key(&mut s, InputKey::Char('乙'));
+    assert_eq!(s.pages.browser.view.selected_item(), Some(1));
+    key(&mut s, InputKey::Char('甲'));
+    key(&mut s, InputKey::Down);
+    key(&mut s, InputKey::Enter);
+    assert_eq!(s.pages.browser.view.panel, Panel::Select(4));
+    assert!(s.pages.browser.commands.is_empty());
+    key(&mut s, InputKey::Backspace);
+    key(&mut s, InputKey::Enter);
+    assert_eq!(
+        s.pages.browser.commands.pop_back(),
+        Some(Command::SetValue {
+            id: 4,
+            value: "b".into()
+        })
+    );
+}
+
+#[test]
 fn search_bookmark_and_history_actions_stay_in_this_window() {
     let mut s = browser();
     click(&mut s, Control::Star);

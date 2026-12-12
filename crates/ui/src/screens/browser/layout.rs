@@ -270,8 +270,13 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 vec![cancel, ok]
             }
             Panel::Select(_) => {
-                top = 1;
-                vec![cancel, ok]
+                l.bar(row(1), vec![(Field, String::new())]);
+                top = 2;
+                if v.selected_item().is_some() {
+                    vec![cancel, ok]
+                } else {
+                    vec![cancel]
+                }
             }
             Panel::Save(_) => vec![cancel, (Apply, i18n::tr!("web-save-as"))],
             Panel::Upload => vec![cancel, (Apply, i18n::tr!("web-choose"))],

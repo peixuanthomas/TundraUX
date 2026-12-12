@@ -24,7 +24,8 @@ Text-mode typing, key commands and copying carry the original element ID.
 The isolated script checks that this element still owns focus before acting.
 Input dispatch completes before a subsequent DOM operation can read the selection
 or change the focused field.
-Password fields publish only a mask. Debug output for commands and frames omits
+Select fields map accessible labels back to submitted option values. Text inputs
+with suggestions stay editable. Password fields publish only a mask. Debug output for commands and frames omits
 input and pixels. Dialogs keep their initiating origin and tab. A background
 dialog waits until that tab becomes active.
 

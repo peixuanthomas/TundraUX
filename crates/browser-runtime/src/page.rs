@@ -193,11 +193,17 @@ fn describe(item: &mut Item, node: &Value) {
     } else if field == "INPUT" && ty.eq_ignore_ascii_case("file") {
         item.kind = Kind::File;
         item.value.clear();
+    } else if field == "INPUT" && matches!(item.kind, Kind::Select(_)) {
+        item.kind = Kind::Input;
     } else if field == "TEXTAREA" {
         item.kind = Kind::Textarea;
     } else if field == "SELECT" {
         let mut options = Vec::new();
         collect_options(node, &mut options);
+        // Chromium's accessibility value is the displayed label, not the submitted value.
+        if let Some((_, value)) = options.iter().find(|(label, _)| *label == item.value) {
+            item.value.clone_from(value);
+        }
         item.kind = Kind::Select(options);
     } else if field.is_empty() {
         item.value.clear();
@@ -253,6 +259,8 @@ pub(crate) const ACTIVATE: &str = r#"function(value){
     this.focus({preventScroll: true});
     if (value === null) { this.click(); return true; }
     if (this.readOnly || this.type === 'file') return false;
+    if (this.matches('select') && !Array.from(this.options).some(
+        option => option.value === value && !option.matches(':disabled'))) return false;
     if (this.isContentEditable) {
         this.textContent = value;
     } else if (this.matches('input,textarea,select')) {
@@ -322,6 +330,28 @@ mod tests {
         assert_eq!(items[0].text, "标题");
         assert_eq!(items[1].id, 4 << 32 | 8);
         assert_eq!(items[1].text, "点击");
+    }
+
+    #[test]
+    fn accessibility_combobox_distinguishes_autocomplete_and_submitted_option_values() {
+        let tree = json!({"nodes":[{"nodeId":"1","role":{"value":"combobox"},
+            "backendDOMNodeId":8, "value":{"value":"上海"}}]});
+        let mut page = TextPage::from_tree(&tree, 7);
+        page.describe(
+            0,
+            &json!({"nodeName":"SELECT", "children":[
+                {"nodeName":"OPTION","attributes":["value","bj"],"children":[{"nodeValue":"北京"}]},
+                {"nodeName":"OPTION","attributes":["value","sh"],"children":[{"nodeValue":"上海"}]}
+            ]}),
+        );
+        assert_eq!(page.items[0].value, "sh");
+        let mut page = TextPage::from_tree(&tree, 7);
+        page.describe(
+            0,
+            &json!({"nodeName":"INPUT","attributes":["list","cities"]}),
+        );
+        assert_eq!(page.items[0].kind, Kind::Input);
+        assert_eq!(page.items[0].value, "上海");
     }
 
     #[test]

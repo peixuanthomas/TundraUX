@@ -342,10 +342,23 @@ fn filtered_library_and_form_controls_follow_the_visibly_selected_row() {
         assert!(node(&snap, "field").text.contains("书签乙"));
         assert!(node(&snap, "url").text.contains("https://example.test/2"));
         assert!(node(&snap, "apply").actionable);
+        view.field.set_value("");
         view.panel_to(Panel::Select(6), Control::Row(1));
         view.selected = 1;
         let snap = render(area, &view, ctx);
         assert!(node(&snap, "row.1").text.contains("上海"));
+        view.focus = Control::Field;
+        view.field.set_value("海");
+        view.selected = 0;
+        let snap = render(area, &view, ctx);
+        assert_eq!(view.selected_item(), Some(1));
+        assert!(node(&snap, "row.0").text.contains("上海"));
+        assert!(node(&snap, "field").focused);
+        view.field.set_value("深圳");
+        let snap = render(area, &view, ctx);
+        assert!(view.selected_item().is_none());
+        assert!(!snap.nodes.iter().any(|n| n.id.ends_with("web.apply")));
+        view.field.set_value("");
         view.dialog = Some(Dialog {
             id: 2,
             tab: 7,

@@ -262,7 +262,8 @@ impl BrowserPageState {
                 .iter()
                 .position(|opt| opt.1 == item.value)
                 .unwrap_or(0);
-            v.panel_to(Panel::Select(id), Control::Row(index));
+            v.field = input("web.filter", i18n::tr!("ui-workspace-search"));
+            v.panel_to(Panel::Select(id), Control::Field);
             v.selected = index;
             scroll_to(v, index, layout(area, v).body.height);
         } else {
@@ -302,10 +303,9 @@ impl BrowserPageState {
                 v.panel_to(Panel::Web, Control::Star);
             }
             Panel::Select(id) => {
+                let index = v.selected_item()?;
                 if let Some(value) = v.page.items.iter().find_map(|item| match &item.kind {
-                    Kind::Select(opts) if item.id == id => {
-                        opts.get(v.selected).map(|o| o.1.clone())
-                    }
+                    Kind::Select(opts) if item.id == id => opts.get(index).map(|o| o.1.clone()),
                     _ => None,
                 }) {
                     self.commands.push_back(Command::SetValue { id, value });

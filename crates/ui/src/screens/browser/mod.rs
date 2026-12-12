@@ -247,7 +247,19 @@ impl BrowserView {
                 .items
                 .iter()
                 .find_map(|item| match &item.kind {
-                    Kind::Select(options) if item.id == id => Some((0..options.len()).collect()),
+                    Kind::Select(options) if item.id == id => {
+                        let query = self.field.value().to_lowercase();
+                        Some(
+                            options
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, (name, _))| {
+                                    query.is_empty() || name.to_lowercase().contains(&query)
+                                })
+                                .map(|(index, _)| index)
+                                .collect(),
+                        )
+                    }
                     _ => None,
                 })
                 .unwrap_or_default(),

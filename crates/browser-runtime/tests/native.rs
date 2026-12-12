@@ -267,11 +267,21 @@ fn interactive_page() {
             .iter()
             .find(|it| matches!(&it.kind,Kind::Select(v) if v.len()==2))
             .unwrap();
+        assert_eq!(select.value, "red");
         send(Command::SetValue {
             id: select.id,
             value: "blue".into(),
         });
-        page(browser, |p| has(p, "blue"));
+        let changed = page(browser, |p| has(p, "blue"));
+        assert_eq!(
+            changed
+                .items
+                .iter()
+                .find(|i| i.id == select.id)
+                .unwrap()
+                .value,
+            "blue"
+        );
         send(Command::Activate(named("Prompt")));
         let Event::Dialog(dialog) = wait(browser, |e| matches!(e, Event::Dialog(_))) else {
             unreachable!()

@@ -113,7 +113,7 @@ impl BrowserPageState {
         let max = v.content_len().saturating_sub(1);
         let start = if list { v.selected } else { v.scroll };
         let next = match key.key {
-            K::Down if list && focus == Field => 0,
+            K::Down if list && focus == Field && !matches!(v.panel, Panel::Select(_)) => 0,
             K::Down => start.saturating_add(1),
             K::Up => start.saturating_sub(1),
             K::Home => 0,
@@ -141,7 +141,7 @@ impl BrowserPageState {
                 v.focus = Canvas;
                 v.set_offset(next, height);
             }
-        } else {
+        } else if !list {
             self.tab(area, matches!(key.key, K::Up | K::PageUp | K::Home));
         }
         None
@@ -204,7 +204,10 @@ impl BrowserPageState {
         if v.panel == Panel::Find && control == Control::Field {
             v.selection = None;
         }
-        if matches!(v.panel, Panel::Bookmarks | Panel::History) {
+        if matches!(
+            v.panel,
+            Panel::Bookmarks | Panel::History | Panel::Select(_)
+        ) {
             v.selected = 0;
             v.list_scroll = 0;
         }
