@@ -46,7 +46,8 @@ pub(in crate::session) struct EditorLoadTaskRequest {
 pub(in crate::session) struct EditorLoadedTaskDocument {
     pub(in crate::session) state: EditorState,
     pub(in crate::session) pdf: Option<app::editor::PdfPreviewDocument>,
-    pub(in crate::session) fingerprint: DocumentFingerprint,
+    pub(in crate::session) video: Option<video_runtime::Source>,
+    pub(in crate::session) fingerprint: Option<DocumentFingerprint>,
     pub(in crate::session) total_bytes: u64,
     pub(in crate::session) rich_blocks: Option<std::sync::Arc<[ui::EditorRenderBlock]>>,
     pub(in crate::session) office_graphics: Option<app::rich_document::RichProjection>,
@@ -647,6 +648,27 @@ pub(in crate::session) fn load_editor_document_task(
         completed_bytes: 0,
         total_bytes: None,
     });
+    let preview = || {
+        EditorState::from_read_only_document(app::editor::EditorDocument::from_text(
+            Some(request.path.clone()),
+            app::editor::DocumentKind::PlainText,
+            "",
+        ))
+    };
+    if app::editor::is_video_path(&request.path) {
+        // Videos stream from the file and never occupy the editor's whole-document budget.
+        let source = video_runtime::Source::open(&request.path, is_cancelled)
+            .map_err(super::video::message)?;
+        return Ok(EditorLoadedTaskDocument {
+            state: preview(),
+            pdf: None,
+            video: Some(source),
+            fingerprint: None,
+            total_bytes: 0,
+            rich_blocks: None,
+            office_graphics: None,
+        });
+    }
     let mut last_reported = 0_u64;
     let mut byte_permit = None;
     let mut budget_error = None;
@@ -719,12 +741,7 @@ pub(in crate::session) fn load_editor_document_task(
     let (state, pdf) = if app::editor::is_pdf_path(&request.path) {
         let pdf = app::editor::PdfPreviewDocument::open(loaded.bytes)
             .map_err(|error| error.render_current())?;
-        let document = app::editor::EditorDocument::from_text(
-            Some(request.path.clone()),
-            app::editor::DocumentKind::PlainText,
-            "",
-        );
-        (EditorState::from_read_only_document(document), Some(pdf))
+        (preview(), Some(pdf))
     } else if app::editor::is_preview_image_path(&request.path) {
         let decoded =
             EditorState::open_preview_image(request.path.clone(), &loaded.bytes, &is_cancelled);
@@ -782,7 +799,8 @@ pub(in crate::session) fn load_editor_document_task(
     Ok(EditorLoadedTaskDocument {
         state,
         pdf,
-        fingerprint: loaded.fingerprint,
+        video: None,
+        fingerprint: Some(loaded.fingerprint),
         total_bytes: loaded_bytes,
         rich_blocks,
         office_graphics,

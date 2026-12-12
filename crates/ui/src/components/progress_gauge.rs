@@ -84,3 +84,39 @@ impl Widget for ProgressGauge<'_> {
         Paragraph::new(Line::from(spans)).render(label_area, buffer);
     }
 }
+
+pub(crate) fn render_media_slider(
+    frame: &mut ratatui::Frame<'_>,
+    rect: Rect,
+    context: &crate::RenderContext,
+    component: super::ComponentState,
+    id: &str,
+    label: String,
+    ratio: f64,
+) {
+    crate::automation::control(id, "slider", &label, rect, component, &["click", "drag"]);
+    let theme = context.compatibility_theme();
+    if component.disabled {
+        frame.render_widget(
+            Paragraph::new(label)
+                .centered()
+                .style(theme.disabled_style()),
+            rect,
+        );
+        return;
+    }
+    let fill = if component.active {
+        theme.button_pressed_color()
+    } else {
+        context.theme.accent
+    };
+    let track = if component.focused || component.hovered {
+        context.theme.accent_soft
+    } else {
+        context.theme.raised
+    };
+    frame.render_widget(
+        ProgressGauge::new(label, ratio, fill, track, &context.theme),
+        rect,
+    );
+}

@@ -217,6 +217,29 @@ fn default_editor_routes_common_text_files() {
 }
 
 #[test]
+fn video_associations_open_read_only_and_leave_audio_and_typescript_alone() {
+    for name in [
+        "短片.MP4",
+        "demo.webm",
+        "reel.MOV",
+        "test.mkv",
+        "clip.avi",
+        "demo.m2ts",
+    ] {
+        let path = std::path::Path::new(name);
+        assert!(app::explorer::is_editor_document_path(path));
+        assert!(app::editor::is_read_only_preview_path(path));
+        assert!(!app::explorer::is_editor_document_path_with_extensions(
+            path,
+            &["txt"]
+        ));
+    }
+    for name in ["module.ts", "song.m4a", "audio.ogg", "clip.mp4.txt"] {
+        assert!(!app::editor::is_video_path(std::path::Path::new(name)));
+    }
+}
+
+#[test]
 fn ordinary_markdown_extensions_open_as_source_and_offer_reading() {
     for path in ["README.md", "notes.MARKDOWN", "notes.MdOwn", "notes.mKd"] {
         let editor = EditorState::open(path, b"# raw **markdown**").unwrap();

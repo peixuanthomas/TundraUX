@@ -29,9 +29,25 @@ Standalone photos can retain up to 4096 pixels on the longest side for zooming. 
 
 Tall PNGs open at a readable width. Scroll with the mouse wheel, the scrollbar, or the Up and Down keys. Page Up and Page Down move one screen. Home jumps to the top and End to the bottom.
 
-For a standalone image, use **Zoom in** and **Zoom out** in the footer or press `+` and `-`. Zoom starts at the center of the image. Use the arrow keys to move around the enlarged image, including on terminals that draw color blocks.
+For a standalone image, use **Zoom in** and **Zoom out** in the footer or press `+` and `-`. Zoom starts at the center of the image. Use the arrow keys, wheel or scrollbars to move around the enlarged image. On graphics terminals the previous image stays visible while the new crop is prepared.
 
 Markdown, CSV, TSV, HTML, XML and SVG open as editable source. RTF and OpenDocument (`.odt`, `.ods`, `.odp` and their templates) use different document structures. They are candidates for separate readers, alongside WPS native formats (`.wps`, `.et`, `.dps`), iWork (`.pages`, `.numbers`, `.key`), EPUB and XPS. The rich preview currently supports the Office families listed above. [Microsoft’s file format reference](https://learn.microsoft.com/en-us/office/compatibility/office-file-format-reference)
+
+## Video playback
+
+Open a local video with Enter or a double click in Explorer, or press **Ctrl+O** in Editor. Playback starts in a read-only window. Install FFmpeg with both `ffmpeg` and `ffprobe` on PATH. The installed codecs determine which files can play.
+
+Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. If you customized the editor suffix list, use **Open in Editor** or add the desired suffixes to it.
+
+| Action | Controls |
+| --- | --- |
+| Play, pause or replay | Click the picture or playback button, press Space or K, or use the media keys |
+| Seek | Click or drag the timeline. Left and Right move 5 seconds, J and L move 10. Home jumps to the start and End pauses on the last frame. |
+| Speed | Use Slower and Faster, `[` and `]`, or `<` and `>` for 0.5× through 2× in 0.25× steps. |
+| Sound | Drag the volume bar or use Up, Down, `+` or `-`. Left and Right change volume when the volume bar has focus. M toggles mute. |
+| Navigation | Tab or Shift+Tab selects controls, Enter activates, F1 shows help, Ctrl+Q closes the window. |
+
+Hidden video windows suspend playback until shown again. If the audio device is unavailable the picture keeps playing. Kitty, Sixel and iTerm2 graphics show image frames. Other terminals use color blocks.
 
 ## PDF preview
 

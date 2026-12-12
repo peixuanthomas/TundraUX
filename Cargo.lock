@@ -6412,6 +6412,7 @@ dependencies = [
  "toml",
  "ui",
  "unicode-segmentation",
+ "video-runtime",
  "vim-runtime",
  "vt100",
  "watchdog",
@@ -7795,6 +7796,7 @@ dependencies = [
  "tachyonfx",
  "unicode-segmentation",
  "unicode-width 0.2.0",
+ "video-runtime",
  "workspace-protocol",
  "zip 6.0.0",
 ]

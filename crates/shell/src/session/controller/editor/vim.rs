@@ -33,6 +33,7 @@ impl ShellSession {
 
     pub(in crate::session) fn editor_vim_available(&self) -> bool {
         self.pages.editor.editor_pdf.is_none()
+            && self.pages.editor.editor_video.is_none()
             && !self
                 .pages
                 .editor

@@ -11,6 +11,7 @@ mod rich_blocks;
 mod search_bar;
 mod settings;
 pub(in crate::session) mod tasks;
+pub(in crate::session) mod video;
 mod view;
 mod vim;
 use crate::session::*;
@@ -106,6 +107,7 @@ impl ShellSession {
         self.pages.editor.editor_preview_request = None;
         self.pages.editor.editor_preview_task.cancel();
         self.pages.editor.editor_pdf = None;
+        self.pages.editor.editor_video = None;
         self.pages.editor.editor_picture_zoom = None;
         self.pages.editor.editor_markdown_reading.clear();
         self.pages.editor.editor_office_graphics.cancel();

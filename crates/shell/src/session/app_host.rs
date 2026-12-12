@@ -691,6 +691,9 @@ impl AppHostSession {
         if self.focused && self.visible && !self.frozen {
             changed |= self.state.poll_package_launcher();
         }
+        if self.state.pages.editor.selected_id().is_some() {
+            changed |= self.state.poll_editor_video(self.visible && !self.frozen);
+        }
         if self.state.pages.music.selected_id().is_some() {
             changed |= self.poll_music();
         }

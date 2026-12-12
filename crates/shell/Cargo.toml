@@ -42,6 +42,7 @@ required-features = ["native-tests"]
 [dependencies]
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
+video-runtime = { path = "../video-runtime" }
 update-compat = { package = "cli", path = "../update-compat" }
 rustyline = "17.0"
 shlex = "2.0"

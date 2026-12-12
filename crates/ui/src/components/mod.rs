@@ -66,6 +66,7 @@ pub use page_action_bar::{
 };
 pub use picker::Picker;
 pub use progress_gauge::ProgressGauge;
+pub(crate) use progress_gauge::render_media_slider;
 pub use rainbow_text::RainbowText;
 pub use scrollbar::{Scrollbar, ScrollbarOrientation};
 pub use sidebar_workspace::{SidebarWorkspaceLayout, WorkspaceFocus};

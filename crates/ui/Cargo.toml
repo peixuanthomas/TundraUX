@@ -11,6 +11,7 @@ path = "src/lib.rs"
 [dependencies]
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
+video-runtime = { path = "../video-runtime" }
 shell-control = { path = "../shell-control" }
 workspace-protocol = { path = "../workspace-protocol" }
 serde = { version = "1", features = ["derive"] }

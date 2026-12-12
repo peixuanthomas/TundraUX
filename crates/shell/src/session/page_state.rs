@@ -310,6 +310,7 @@ impl Default for ExplorerPageState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorPageState {
     pub(super) editor_pdf: Option<super::controller::EditorPdfPreview>,
+    pub(super) editor_video: Option<super::controller::EditorVideoPreview>,
     pub(super) editor_picture_zoom: Option<ui::EditorPreviewZoom>,
     pub(super) script: super::controller::script::ScriptPageState,
     pub(super) editor_selected_menu: ui::EditorMenu,
@@ -364,6 +365,7 @@ impl Default for EditorPageState {
     fn default() -> Self {
         Self {
             editor_pdf: None,
+            editor_video: None,
             editor_picture_zoom: None,
             script: Default::default(),
             editor_selected_menu: ui::EditorMenu::File,

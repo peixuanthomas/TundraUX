@@ -74,7 +74,7 @@ The tall PNG decoder writes each sampled scanline into RGBA strips of up to 512 
 
 Office tables use the rich editor's table model. Word cell paragraphs and explicit line breaks display on separate lines, and nested table text stays inside its containing cell. Superscript and subscript digits and common operators use Unicode glyphs. Other text in superscript or subscript runs is displayed on the baseline.
 
-Explorer's default editor associations use the built-in suffixes and LSH's filename and path patterns, including `Cargo.lock`, `Gemfile`, and `.git/config`. A custom or empty suffix list takes precedence.
+Explorer's default editor associations use the built-in suffixes and LSH's filename and path patterns, including `Cargo.lock`, `Gemfile`, and `.git/config`. A custom or empty suffix list takes precedence. Local video files open as read-only previews. The editor and Explorer icons share the video suffixes from Storage, keeping `.ts` for TypeScript and `.m4a` for Music.
 
 Standalone raster previews retain up to 4096 pixels on the longest side. Tall PNGs use their separate strip decoder and keep up to 4096 pixels across the reading width. Embedded document pictures retain their smaller shared budget.
 

@@ -1,6 +1,6 @@
 use crate::RenderContext;
 use crate::components::{
-    Button, ButtonEmphasis, ComponentState, ProgressGauge, Scrollbar, Surface, fill_button_gaps,
+    Button, ButtonEmphasis, ComponentState, Scrollbar, Surface, fill_button_gaps,
     truncate_to_terminal_width,
 };
 use audio_runtime::{AudioError, Snapshot, Status};
@@ -346,31 +346,7 @@ fn render_slider(
             f64::from(level) / 100.0,
         )
     };
-    crate::automation::control(id, "slider", &label, rect, component, &["click", "drag"]);
-    let theme = context.compatibility_theme();
-    if component.disabled {
-        frame.render_widget(
-            Paragraph::new(label)
-                .centered()
-                .style(theme.disabled_style()),
-            rect,
-        );
-        return;
-    }
-    let fill = if component.active {
-        theme.button_pressed_color()
-    } else {
-        context.theme.accent
-    };
-    let track = if component.focused || component.hovered {
-        context.theme.accent_soft
-    } else {
-        context.theme.raised
-    };
-    frame.render_widget(
-        ProgressGauge::new(label, ratio, fill, track, &context.theme),
-        rect,
-    );
+    crate::components::render_media_slider(frame, rect, context, component, id, label, ratio);
 }
 
 fn filename(model: &MusicView, index: usize) -> String {

@@ -682,7 +682,8 @@ fn a_closed_editors_late_load_cannot_replace_a_new_editor() {
             result: Box::new(Ok(EditorLoadedTaskDocument {
                 state: EditorState::new(),
                 pdf: None,
-                fingerprint: fingerprint(),
+                video: None,
+                fingerprint: Some(fingerprint()),
                 total_bytes: 0,
                 rich_blocks: None,
                 office_graphics: None,

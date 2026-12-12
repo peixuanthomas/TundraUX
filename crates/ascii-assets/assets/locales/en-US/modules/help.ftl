@@ -262,6 +262,14 @@ ui-help-editor-settings = Editor settings
 ui-help-settings-number-save-all = Save settings
 ui-help-editor-settings-cancel = Cancel changes
 
+ui-help-video-title = Video playback
+ui-help-video-toggle = Play, pause or replay. You can also click the picture.
+ui-help-video-seek = Go back or ahead 5 seconds, or drag the timeline.
+ui-help-video-jump = Go back or ahead 10 seconds.
+ui-help-video-ends = Jump to the start or pause on the last frame.
+ui-help-video-speed = Slow down or speed up playback (0.5× to 2×).
+ui-help-video-volume = Raise or lower the volume.
+ui-help-video-mute = Mute or restore sound.
 ui-help-pdf-title = PDF preview
 ui-help-pdf-pages = Go to the previous or next page
 ui-help-pdf-jump = Enter a page number to jump to

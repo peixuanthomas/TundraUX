@@ -1260,7 +1260,7 @@ fn explorer_icon_key(
         }
         "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" | "heic" => "image",
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" => "audio",
-        "mp4" | "mkv" | "avi" | "mov" | "webm" => "video",
+        suffix if storage::EDITOR_VIDEO_EXTENSIONS.contains(&suffix) => "video",
         _ if archive::is_recognized_archive(path) => "archive",
         _ => "file",
     }

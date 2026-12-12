@@ -262,6 +262,14 @@ ui-help-editor-settings = 编辑器设置
 ui-help-settings-number-save-all = 保存设置
 ui-help-editor-settings-cancel = 取消更改
 
+ui-help-video-title = 视频播放
+ui-help-video-toggle = 播放、暂停或重播，也可以点击画面。
+ui-help-video-seek = 后退或前进 5 秒，也可以拖动进度条定位。
+ui-help-video-jump = 后退或前进 10 秒。
+ui-help-video-ends = 跳到开头或暂停在最后一帧。
+ui-help-video-speed = 降低或提高播放速度（0.5 倍到 2 倍）。
+ui-help-video-volume = 调高或调低音量。
+ui-help-video-mute = 静音或恢复声音。
 ui-help-pdf-title = PDF 预览
 ui-help-pdf-pages = 上一页或下一页
 ui-help-pdf-jump = 输入要跳转的页码

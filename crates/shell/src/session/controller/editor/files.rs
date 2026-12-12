@@ -659,6 +659,7 @@ impl ShellSession {
         let EditorLoadedTaskDocument {
             mut state,
             pdf,
+            video,
             fingerprint,
             total_bytes,
             rich_blocks,
@@ -666,7 +667,11 @@ impl ShellSession {
         } = document;
         match load.operation {
             EditorLoadOperation::Open { reload, .. } => {
-                if let Some(pdf) = pdf {
+                if let Some(video) = video {
+                    self.pages.editor.editor_video =
+                        Some(super::video::EditorVideoPreview::new(video));
+                    self.pages.editor.script.enabled = false;
+                } else if let Some(pdf) = pdf {
                     self.pages.editor.editor_pdf = Some(super::pdf::EditorPdfPreview::new(pdf));
                     self.pages.editor.script.enabled = false;
                 } else if app::editor::is_preview_image_path(&path) {
@@ -701,7 +706,7 @@ impl ShellSession {
                 }
                 self.pages.editor.editor_cursor_acceleration = None;
                 self.pages.editor.editor_settings_dialog = None;
-                self.pages.editor.editor_fingerprint = Some(fingerprint);
+                self.pages.editor.editor_fingerprint = fingerprint;
                 self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
                 self.pages.editor.editor_open_menu = None;
                 self.pages.editor.editor_selected_toolbar_action = None;
@@ -766,7 +771,7 @@ impl ShellSession {
                         revision: self.app.editor_state().map_or(0, EditorState::revision),
                         blocks,
                     });
-                self.pages.editor.editor_fingerprint = Some(fingerprint);
+                self.pages.editor.editor_fingerprint = fingerprint;
                 self.pages.editor.editor_read_session = Some(EditorReadSession {
                     reload: session.reload,
                     total_bytes,

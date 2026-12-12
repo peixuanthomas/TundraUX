@@ -364,10 +364,7 @@ fn pre_heic_editor_defaults_upgrade_once_and_allow_removing_heic() {
     let manager = StorageManager::open(paths.clone()).unwrap().manager;
     let mut config = manager.load_config().unwrap();
     config.editor.explorer_open_extensions_version = 1;
-    config
-        .editor
-        .explorer_open_extensions
-        .retain(|extension| extension != "heic");
+    config.editor.explorer_open_extensions.truncate(140);
     let previous = config.editor.explorer_open_extensions.clone();
     let path = &manager.layout().config_path;
     fs::write(path, toml::to_string(&config).unwrap()).unwrap();
@@ -390,6 +387,38 @@ fn pre_heic_editor_defaults_upgrade_once_and_allow_removing_heic() {
         .unwrap();
     assert_eq!(opted_out.editor.explorer_open_extensions, previous);
     cleanup(&base);
+}
+
+#[test]
+fn video_defaults_upgrade_existing_associations_without_restoring_a_removed_heic() {
+    for (count, upgrade) in [(141, true), (140, false)] {
+        let base = unique_temp_root("pre-video-default");
+        let paths = app_paths(&base);
+        let manager = StorageManager::open(paths.clone()).unwrap().manager;
+        let mut config = manager.load_config().unwrap();
+        config.editor.explorer_open_extensions_version = 2;
+        config.editor.explorer_open_extensions.truncate(count);
+        fs::write(
+            &manager.layout().config_path,
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let upgraded = StorageManager::open(paths)
+            .unwrap()
+            .manager
+            .load_config()
+            .unwrap();
+        let expected = if upgrade {
+            EditorConfig::default()
+        } else {
+            config.editor
+        };
+        assert_eq!(
+            upgraded.editor.explorer_open_extensions,
+            expected.explorer_open_extensions
+        );
+        cleanup(&base);
+    }
 }
 
 #[test]

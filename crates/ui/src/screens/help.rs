@@ -11,6 +11,7 @@ pub enum PageHelpScreen {
     CommandLine,
     Editor,
     Pdf,
+    Video,
     Script,
     Settings,
     Logs,
@@ -27,7 +28,7 @@ pub enum PageHelpScreen {
 }
 
 impl PageHelpScreen {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Home,
         Self::Setup,
         Self::Explorer,
@@ -35,6 +36,7 @@ impl PageHelpScreen {
         Self::CommandLine,
         Self::Editor,
         Self::Pdf,
+        Self::Video,
         Self::Script,
         Self::Settings,
         Self::Logs,
@@ -636,6 +638,24 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
                 editor_window(),
             ],
         ),
+        PageHelpScreen::Video => (
+            i18n::tr!("ui-help-video-title"),
+            vec![section(
+                i18n::tr!("ui-help-actions"),
+                vec![
+                    row("Space / K", i18n::tr!("ui-help-video-toggle")),
+                    row("← / →", i18n::tr!("ui-help-video-seek")),
+                    row("J / L", i18n::tr!("ui-help-video-jump")),
+                    row("Home / End", i18n::tr!("ui-help-video-ends")),
+                    row("[ / ] · < / >", i18n::tr!("ui-help-video-speed")),
+                    row("↑ / ↓ · + / -", i18n::tr!("ui-help-video-volume")),
+                    row("M", i18n::tr!("ui-help-video-mute")),
+                    row("Tab / Shift+Tab", i18n::tr!("ui-help-pdf-focus")),
+                    row("Ctrl/Cmd+O", i18n::tr!("ui-help-pdf-open")),
+                    row("Ctrl+Q", i18n::tr!("ui-help-window-close")),
+                ],
+            )],
+        ),
         PageHelpScreen::Pdf => (
             i18n::tr!("ui-help-pdf-title"),
             vec![section(
@@ -673,6 +693,7 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
             | PageHelpScreen::Launcher
             | PageHelpScreen::Editor
             | PageHelpScreen::Pdf
+            | PageHelpScreen::Video
             | PageHelpScreen::Script
             | PageHelpScreen::CommandLine
     ) {

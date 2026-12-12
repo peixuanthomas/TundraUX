@@ -40,6 +40,11 @@ impl ShellSession {
         platform: &dyn Platform,
         received_at: Instant,
     ) {
+        if self.pages.editor.editor_video.is_some() && self.pages.editor.editor_load_state.is_none()
+        {
+            self.handle_editor_video_key(&key, platform);
+            return;
+        }
         if self.pages.editor.editor_pdf.is_some() && self.pages.editor.editor_load_state.is_none() {
             self.handle_editor_pdf_key(&key, platform);
             return;
@@ -568,6 +573,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn handle_editor_paste(&mut self, value: String) {
+        if self.pages.editor.editor_video.is_some() {
+            return;
+        }
         if self.pages.editor.editor_pdf.is_some() {
             self.handle_editor_pdf_form(InputEvent::Paste(value));
             return;
@@ -593,6 +601,11 @@ impl ShellSession {
         mouse: MouseInput,
         platform: &dyn Platform,
     ) {
+        if self.pages.editor.editor_video.is_some() && self.pages.editor.editor_load_state.is_none()
+        {
+            self.handle_editor_video_pointer(mouse, platform);
+            return;
+        }
         if self.pages.editor.editor_pdf.is_some() && self.pages.editor.editor_load_state.is_none() {
             self.handle_editor_pdf_pointer(mouse, platform);
             return;

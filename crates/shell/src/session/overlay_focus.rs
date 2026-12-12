@@ -157,6 +157,9 @@ impl ShellSession {
         self.drag_tracker = None;
         self.pages.editor.editor_table_resize = None;
         self.pages.editor.editor_drag_anchor = None;
+        if let Some(video) = &mut self.pages.editor.editor_video {
+            video.cancel_pointer();
+        }
         self.pages.editor.script.pointer = None;
         self.pages.editor.script.drag = None;
         if self.pages.music.selected_id().is_some() {

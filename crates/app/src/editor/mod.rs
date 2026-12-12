@@ -2,7 +2,7 @@
 //!
 //! The built-in editor edits the canonical document as plain text. Markdown
 //! files use a text buffer with an optional read-only reading view. Office
-//! and PDF files have separate read-only previews.
+//! files, PDFs, images and videos have separate read-only previews.
 
 mod background;
 pub mod c_syntax;
@@ -44,8 +44,19 @@ pub fn is_preview_image_path(path: &std::path::Path) -> bool {
         )
 }
 
-pub fn is_read_only_preview_path(path: &std::path::Path) -> bool {
-    is_pdf_path(path) || is_preview_image_path(path) || OfficeFormat::from_path(path).is_some()
+pub fn is_video_path(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        storage::EDITOR_VIDEO_EXTENSIONS
+            .iter()
+            .any(|suffix| extension.eq_ignore_ascii_case(suffix))
+    })
+}
+
+pub fn is_read_only_preview_path(path: &Path) -> bool {
+    is_pdf_path(path)
+        || is_preview_image_path(path)
+        || is_video_path(path)
+        || OfficeFormat::from_path(path).is_some()
 }
 
 mod document;

@@ -584,12 +584,31 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "tiff",
     "webp",
     "heic",
+    "mp4",
+    "m4v",
+    "mov",
+    "mkv",
+    "webm",
+    "avi",
+    "mpg",
+    "mpeg",
+    "wmv",
+    "flv",
+    "3gp",
+    "mts",
+    "m2ts",
+    "ogv",
 ];
 const STORED_EDITOR_EXTENSIONS_V0: &[&str] =
     DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(108).0;
 const STORED_EDITOR_EXTENSIONS_V1: &[&str] =
     DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(140).0;
-const EDITOR_EXTENSIONS_VERSION: u8 = 2;
+const STORED_EDITOR_EXTENSIONS_V2: &[&str] =
+    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(141).0;
+pub const EDITOR_VIDEO_EXTENSIONS: &[&str] = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS
+    .split_at(STORED_EDITOR_EXTENSIONS_V2.len())
+    .1;
+const EDITOR_EXTENSIONS_VERSION: u8 = 3;
 pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS: usize = 256;
 pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN: usize = 64;
 
@@ -648,7 +667,8 @@ impl EditorConfig {
                 .iter()
                 .copied()
                 .filter(|ext| !matches!(*ext, "docx" | "xlsx"));
-            if self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V1
+            if self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V2
+                || (version <= 1 && self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V1)
                 || (version == 0
                     && (self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V0
                         || self
