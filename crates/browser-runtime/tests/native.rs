@@ -701,6 +701,36 @@ fn a_background_prompt_waits_for_its_tab() {
 
 #[test]
 #[ignore = "requires a real Chromium executable and local loopback"]
+fn activating_graphics_during_a_new_tab_navigation_keeps_frames_arriving() {
+    with_browser(|browser, url, _| {
+        let send = |command| browser.send(command).unwrap();
+        let viewport = |graphics| Command::Viewport {
+            width: 944,
+            height: 464,
+            graphics,
+            visible: true,
+        };
+        let mut tab = page(browser, |p| p.url == "about:blank").tab;
+        for _ in 0..3 {
+            send(Command::NewTab(String::new()));
+            tab = page(browser, |p| p.tab != tab && p.url == "about:blank").tab;
+            send(viewport(false));
+            send(Command::Navigate(format!("{url}animated")));
+            page(browser, |p| p.tab == tab && p.url.ends_with("/animated"));
+            send(viewport(true));
+            page(browser, |p| {
+                p.tab == tab && p.title == "Animated" && !p.loading
+            });
+            // One or two initial paint screenshots must not count as a running stream.
+            for _ in 0..4 {
+                wait(browser, |e| matches!(e, Event::Frame(f) if f.tab == tab));
+            }
+        }
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
 fn a_static_site_gets_a_frame_without_a_resize() {
     with_browser(|browser, url, _| {
         let send = |command| browser.send(command).unwrap();

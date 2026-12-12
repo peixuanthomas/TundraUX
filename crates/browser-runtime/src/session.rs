@@ -44,6 +44,7 @@ enum Reply {
     Navigate,
     NavigationHistory(i64),
     Changes,
+    StartScreencast,
     Screenshot,
     Tree,
     Excerpt,
@@ -62,7 +63,12 @@ impl Reply {
     fn is_visual(&self) -> bool {
         matches!(
             self,
-            Self::Changes | Self::Screenshot | Self::Tree | Self::Excerpt | Self::Element(_)
+            Self::Changes
+                | Self::StartScreencast
+                | Self::Screenshot
+                | Self::Tree
+                | Self::Excerpt
+                | Self::Element(_)
         )
     }
 }

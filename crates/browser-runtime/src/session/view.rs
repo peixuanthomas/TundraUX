@@ -11,6 +11,7 @@ use zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
 
 const FRAME_INTERVAL: Duration = Duration::from_nanos(1_000_000_000 / 30);
+const MAX_CAPTURE_STARTS: u8 = 4;
 // Terminal encoding and transport can still be showing a preceding frame.
 const POINTER_GRACE: Duration = Duration::from_millis(500);
 
@@ -29,6 +30,7 @@ pub(super) struct View {
     previous_frames: VecDeque<(u64, Instant)>,
     held: Option<u64>,
     acknowledgements: Vec<u64>,
+    start_attempts: u8,
     capture_due: Instant,
     snapshot_due: Option<Instant>,
     pending_image: Option<String>,
@@ -51,6 +53,7 @@ impl Default for View {
             previous_frames: VecDeque::new(),
             held: None,
             acknowledgements: Vec::new(),
+            start_attempts: 0,
             capture_due: Instant::now(),
             snapshot_due: None,
             pending_image: None,
@@ -74,6 +77,7 @@ impl View {
         self.last_frame = None;
         self.previous_frames.clear();
         self.pending_image = None;
+        self.start_attempts = self.start_attempts.min(1);
         self.capture_due = Instant::now();
         self.held = None;
         self.await_paint();
@@ -164,11 +168,22 @@ impl Session<'_> {
             }),
         )?;
         if self.view.graphics {
-            self.send(self.active,"Page.startScreencast",json!({
-                "format":"jpeg","quality":86,"maxWidth":self.view.width,"maxHeight":self.view.height
-            }))?;
+            self.view.start_attempts = 0;
+            self.start_screencast()?;
         }
         Ok(())
+    }
+
+    fn start_screencast(&mut self) -> io::Result<()> {
+        self.view.start_attempts += 1;
+        self.request(
+            self.active,
+            "Page.startScreencast",
+            json!({
+                "format":"jpeg","quality":86,"maxWidth":self.view.width,"maxHeight":self.view.height
+            }),
+            Reply::StartScreencast,
+        )
     }
 
     pub(super) fn sample(&mut self) -> io::Result<()> {
@@ -229,9 +244,22 @@ impl Session<'_> {
 
     pub(super) fn view_reply(&mut self, reply: Reply, data: &Value) -> io::Result<()> {
         match reply {
+            Reply::StartScreencast => {
+                if data.is_object() {
+                    self.view.start_attempts = 0;
+                } else if self.view.start_attempts < MAX_CAPTURE_STARTS {
+                    self.view.await_paint();
+                }
+                return Ok(());
+            }
             Reply::Screenshot => {
                 if !self.decode_frame(page::text(&data["data"])) {
                     self.events.push(Event::Error("FRAME_DECODE".into()));
+                }
+                // Chromium can reject the start while attaching a new renderer.
+                // The fallback screenshot gives it time to become active before retrying.
+                if (1..MAX_CAPTURE_STARTS).contains(&self.view.start_attempts) {
+                    self.start_screencast()?;
                 }
                 return Ok(());
             }
@@ -370,6 +398,7 @@ impl Session<'_> {
             return Ok(());
         }
         // Acknowledge only at the display cadence. Chromium may already have several frames in flight.
+        self.view.start_attempts = 0;
         if self.view.acknowledgements.len() < 4 {
             self.view.acknowledgements.push(session);
         } else {

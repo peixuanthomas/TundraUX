@@ -50,6 +50,9 @@ The worker polls promptly during a burst or a partial message and backs off
 when the page is still.
 The host and runtime use the same capped viewport dimensions so a proportional
 resize above that limit keeps the last image of a static page. If no image arrives within 250 ms of setup or page load, the worker requests one screenshot.
+If Chromium rejects the stream while attaching a new page, the worker retries
+after the initial screenshot, up to three times. A successful stream needs
+no further retries or periodic screenshots.
 If Chromium signals a change with a cropped stream image, the worker requests
 a full viewport screenshot. It keeps one screenshot request in flight and
 suppresses repeated images. Pointer coordinates refer to the delivered frame,
