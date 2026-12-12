@@ -77,6 +77,11 @@ impl ShellSession {
     pub fn route_input_at(&mut self, input: InputEvent, received_at: Instant) -> RoutedEvent {
         let _language = i18n::enter_snapshot(self.language.clone());
         self.synchronize_overlay_focus();
+        if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost)
+            && self.active_screen() == ShellScreen::Music
+        {
+            self.handle_music_input(input.clone());
+        }
         self.update_click_record(&input, received_at);
         let back_button = self.is_back_button_press(&input);
         let input = if back_button {
@@ -1427,6 +1432,10 @@ impl ShellSession {
             }
             ShellCommand::OpenUserManagement => {
                 self.open_user_management();
+                ShellAction::Redraw
+            }
+            ShellCommand::MusicInput(event) => {
+                self.handle_music_input(event);
                 ShellAction::Redraw
             }
             ShellCommand::OpenClock => {

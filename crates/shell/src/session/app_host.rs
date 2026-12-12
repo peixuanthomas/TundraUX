@@ -92,6 +92,7 @@ struct AppHostSession {
     command_lines: CommandLineHosts,
     vim: vim_host::EditorVimHost,
     scripts: script_host::ScriptHosts,
+    player: Option<audio_runtime::Player>,
     terminal: Terminal<TestBackend>,
     theme: ui::TundraTheme,
     theme_reloader: UserThemeReloader,
@@ -268,6 +269,7 @@ impl AppHostSession {
             command_lines: CommandLineHosts::new(watchdog.clone()),
             vim: vim_host::EditorVimHost::new(watchdog.clone()),
             scripts: script_host::ScriptHosts::new(watchdog.clone()),
+            player: None,
             terminal: Terminal::new(TestBackend::new(terminal_size.0, terminal_size.1))
                 .unwrap_or_else(|error| match error {}),
             theme,
@@ -587,6 +589,15 @@ impl AppHostSession {
                 self.state.window_task_ids = ids.into_iter().collect();
                 self.redraw.request_redraw();
             }
+            ShellToApp::OpenMusic(paths) if self.state.pages.music.selected_id().is_some() => {
+                self.state
+                    .pages
+                    .music
+                    .commands
+                    .push_back(audio_runtime::Command::Open(
+                        paths.into_iter().map(|p| p.0).collect(),
+                    ));
+            }
             ShellToApp::FilePickerResult { request, paths } => {
                 let _language = i18n::enter_snapshot(self.state.language.clone());
                 self.state.finish_file_picker(
@@ -599,6 +610,33 @@ impl AppHostSession {
             _ => {}
         }
         Ok(())
+    }
+
+    fn poll_music(&mut self) -> bool {
+        let mut failed = false;
+        while let Some(command) = self.state.pages.music.commands.pop_front() {
+            if self.player.is_none() {
+                self.player = audio_runtime::Player::start(&self.watchdog).ok();
+            }
+            if self
+                .player
+                .as_ref()
+                .is_none_or(|p| p.send(command).is_err())
+            {
+                self.player = None;
+                failed = true;
+                break;
+            }
+        }
+        if failed {
+            self.state.pages.music.view.snapshot.error = Some(audio_runtime::AudioError::Worker);
+            return true;
+        }
+        if let Some(snapshot) = self.player.as_mut().and_then(audio_runtime::Player::poll) {
+            self.state.update_music(snapshot);
+            return true;
+        }
+        false
     }
 
     fn poll(&mut self, now: Instant) -> io::Result<()> {
@@ -622,6 +660,9 @@ impl AppHostSession {
         }
         if self.focused && self.visible && !self.frozen {
             changed |= self.state.poll_package_launcher();
+        }
+        if self.state.pages.music.selected_id().is_some() {
+            changed |= self.poll_music();
         }
         changed |= self.state.poll_input_keyboard(now);
         if self

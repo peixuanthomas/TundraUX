@@ -38,6 +38,7 @@ impl WindowOwner {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WindowApplication {
+    Music,
     Clock,
     CommandLine,
     Editor,
@@ -58,6 +59,10 @@ pub(super) enum PickMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowLaunch {
+    Music {
+        #[serde(with = "workspace_protocol::native_paths")]
+        paths: Vec<PathBuf>,
+    },
     Clock,
     CommandLine {
         directory: Option<OsString>,
@@ -112,6 +117,7 @@ impl WindowLaunch {
             "settings" => Self::Settings,
             "system-status" | "system_status" => Self::SystemStatus,
             "logs" => Self::Logs,
+            "music" => Self::Music { paths: Vec::new() },
             "clock" => Self::Clock,
             "command-line" => Self::command_line(),
             "editor" => Self::Editor,
@@ -175,6 +181,7 @@ impl WindowLaunch {
 
     pub(super) fn for_new_session(&self) -> Self {
         match self {
+            Self::Music { .. } => Self::Music { paths: Vec::new() },
             Self::CommandLine { external: None, .. } => Self::command_line(),
             Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
             Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::Explorer,
@@ -188,6 +195,7 @@ impl WindowLaunch {
 
     pub(super) fn application(&self) -> WindowApplication {
         match self {
+            Self::Music { .. } => WindowApplication::Music,
             Self::Clock => WindowApplication::Clock,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
             Self::Editor | Self::EditorPath(_) | Self::EditorReport { .. } | Self::Script => {
@@ -210,6 +218,7 @@ impl WindowLaunch {
                 external: Some(_), ..
             } => "terminal",
             _ => match self.application() {
+                WindowApplication::Music => "music",
                 WindowApplication::Clock => "clock",
                 WindowApplication::CommandLine => "command-line",
                 WindowApplication::Editor => "editor",
@@ -234,6 +243,7 @@ impl WindowLaunch {
                 ..
             } => external.title().into(),
             _ => match self.application() {
+                WindowApplication::Music => i18n::msg!("music-title").into(),
                 WindowApplication::Clock => i18n::msg!("shell-clock").into(),
                 WindowApplication::CommandLine => i18n::msg!("shell-command-line").into(),
                 WindowApplication::Editor => i18n::msg!("shell-editor").into(),
@@ -248,6 +258,7 @@ impl WindowLaunch {
 
     pub(super) fn activate(self, state: &mut ShellSession, platform: &dyn Platform) {
         match self {
+            Self::Music { paths } => state.open_music(paths),
             Self::Clock => state.open_clock(),
             Self::CommandLine {
                 directory,
@@ -336,6 +347,25 @@ impl ShellSession {
             true
         })
         .unwrap_or(false)
+    }
+
+    pub(in crate::session) fn open_music(&mut self, paths: Vec<PathBuf>) {
+        if self.route_window_launch(WindowLaunch::Music {
+            paths: paths.clone(),
+        }) {
+            return;
+        }
+        if self.active_screen() != ShellScreen::Music {
+            self.enter_new_page(ShellScreen::Music);
+            self.notify_status(i18n::msg!("music-title"));
+            self.refresh_hit_map();
+        }
+        if !paths.is_empty() {
+            self.pages
+                .music
+                .commands
+                .push_back(audio_runtime::Command::Open(paths));
+        }
     }
 
     pub(in crate::session) fn route_window_launch(&mut self, launch: WindowLaunch) -> bool {

@@ -135,3 +135,8 @@ lines = [' _____ ', '|v == |', '|v == |', '|o____|']
 label = "Clock"
 image = "app_icons/clock.png"
 lines = ['  ___  ', ' / | \ ', '|  +--|', ' \___/ ']
+
+[items."builtin.music"]
+label = "Music"
+image = "app_icons/music.png"
+lines = ['  ____ ', ' |   | ', ' |  (o)', '(o)    ']

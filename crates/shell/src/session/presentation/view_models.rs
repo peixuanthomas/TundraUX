@@ -1806,7 +1806,22 @@ impl ShellSession {
                 ui::ExplorerToolbarAction::Back => !state.back_history.is_empty(),
                 ui::ExplorerToolbarAction::Forward => !state.forward_history.is_empty(),
                 ui::ExplorerToolbarAction::Up => !is_trash && state.current_path.parent().is_some(),
-                ui::ExplorerToolbarAction::Open => !is_trash && model.selected_count == 1,
+                ui::ExplorerToolbarAction::Open => {
+                    !is_trash
+                        && (model.selected_count == 1
+                            || (model.selected_count > 1
+                                && state
+                                    .entries
+                                    .iter()
+                                    .filter(|e| state.is_selected(&e.path))
+                                    .all(|e| {
+                                        audio_runtime::is_audio_path(&e.path)
+                                            && matches!(
+                                                e.open_policy,
+                                                platform::FileOpenPolicy::SystemDefault
+                                            )
+                                    })))
+                }
                 ui::ExplorerToolbarAction::New => !is_trash && !busy,
                 ui::ExplorerToolbarAction::Cut
                 | ui::ExplorerToolbarAction::Copy

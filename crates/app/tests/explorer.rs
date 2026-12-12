@@ -1405,3 +1405,54 @@ fn unix_millis() -> u64 {
         .map(|duration| duration.as_millis() as u64)
         .unwrap_or(0)
 }
+
+#[test]
+fn music_respects_editor_overrides_and_queues_in_display_order() {
+    use app::explorer::{ExplorerEffect, ExplorerOpenTarget};
+    let fixture = Fixture::new("audio-route");
+    let storage = fixture.storage();
+    let actor = session();
+    for file in ["B.mp3", "A.FLAC", "C.txt"] {
+        fs::write(fixture.documents.join(file), []).unwrap();
+    }
+    let mut state = ExplorerState::new(&fixture.documents, true);
+    let controller = ExplorerController::default();
+    controller.apply(
+        &mut state,
+        ExplorerCommand::Refresh,
+        Some(&actor),
+        &fixture.platform,
+        &storage,
+    );
+    select_name(&mut state, "B.mp3");
+    let open = |state: &mut ExplorerState, c: &ExplorerController| {
+        c.apply(
+            state,
+            ExplorerCommand::OpenSelected,
+            Some(&actor),
+            &fixture.platform,
+            &storage,
+        )
+    };
+    assert!(
+        matches!(open(&mut state,&controller), ExplorerEffect::OpenRequested(r) if r.target==ExplorerOpenTarget::Music)
+    );
+    assert!(
+        matches!(open(&mut state,&ExplorerController::default().with_editor_extensions(vec!["mp3".into()])),ExplorerEffect::OpenRequested(r) if r.target==ExplorerOpenTarget::Editor)
+    );
+    state.selected_paths = [
+        fixture.documents.join("B.mp3"),
+        fixture.documents.join("A.FLAC"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        open(&mut state, &controller),
+        ExplorerEffect::PlayFiles(vec![
+            fixture.documents.join("A.FLAC"),
+            fixture.documents.join("B.mp3")
+        ])
+    );
+    state.selected_paths.insert(fixture.documents.join("C.txt"));
+    assert_eq!(open(&mut state, &controller), ExplorerEffect::None);
+}

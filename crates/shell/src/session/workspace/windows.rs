@@ -303,7 +303,10 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<()> {
-        if !new_session && self.restore_running_window(|running| launch.can_reuse(running)) {
+        if !matches!(launch, WindowLaunch::Music { .. })
+            && !new_session
+            && self.restore_running_window(|running| launch.can_reuse(running))
+        {
             return Ok(());
         }
         self.open_window(launch, auth, source)?;
@@ -353,6 +356,21 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<SessionId> {
+        if let WindowLaunch::Music { paths } = &launch
+            && self.restore_running_window(|running| matches!(running, WindowLaunch::Music { .. }))
+            && let Some(id) = self.selection.focused()
+        {
+            if !paths.is_empty() {
+                self.windows
+                    .get_mut(&id)
+                    .unwrap()
+                    .queued
+                    .push_back(ShellToApp::OpenMusic(
+                        paths.iter().cloned().map(NativePath).collect(),
+                    ));
+            }
+            return Ok(id);
+        }
         // The watchdog can receive an older window ID.
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
         let id = SessionId(NEXT_SESSION.fetch_add(1, Ordering::Relaxed));

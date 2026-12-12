@@ -4,6 +4,8 @@
 
 Each warning, error, or critical alert gets a report ID and keeps its original localizable message. A dialog produces a report when its caller marks it as a problem. Hosts drain these reports independently of the currently visible page. Dismissing an ID clears its matching live alert. A later occurrence under the same key has its own ID.
 
+An explicit editor preference takes precedence over Music. Opening supported local audio files checks read access before handing the queue to the existing Music window.
+
 Explorer file pickers apply an optional folder, extension or MIME filter to regular and recursive results. Folders remain available for navigation.
 
 ## Modules

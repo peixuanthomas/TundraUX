@@ -60,6 +60,7 @@ pub(in crate::session) fn build_shell_hit_map(
                     ShellScreen::Management => ShellComponent::Management,
                     ShellScreen::Logs => ShellComponent::Logs,
                     ShellScreen::FirstRunSetup => ShellComponent::SetupLanguage,
+                    ShellScreen::Music => ShellComponent::Music,
                     ShellScreen::Clock => ShellComponent::Clock,
                     _ => ShellComponent::CompactHome,
                 },
@@ -71,6 +72,7 @@ pub(in crate::session) fn build_shell_hit_map(
                         | ShellScreen::Management
                         | ShellScreen::Logs
                         | ShellScreen::FirstRunSetup
+                        | ShellScreen::Music
                         | ShellScreen::Clock
                 ) {
                     ShellHitLayer::AppContent
@@ -162,6 +164,11 @@ pub(in crate::session) fn build_shell_hit_map(
                         }
                     }
                 }
+                ShellScreen::Music => regions.push(ShellHitRegion {
+                    component: ShellComponent::Music,
+                    area: main,
+                    layer: ShellHitLayer::AppContent,
+                }),
                 ShellScreen::Clock => {
                     regions.push(ShellHitRegion {
                         component: ShellComponent::Clock,

@@ -101,7 +101,7 @@ impl Message for ShellToApp {
                             .map_or(0, |language| value_bytes(language))
                 }
                 Self::TaskAction { id, .. } => id.capacity(),
-                Self::FilePickerResult { paths, .. } => paths
+                Self::OpenMusic(paths) | Self::FilePickerResult { paths, .. } => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())
                     .sum(),

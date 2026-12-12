@@ -603,6 +603,7 @@ pub struct ExplorerOperationProgress {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExplorerOpenTarget {
+    Music,
     SystemDefault,
     Editor,
     Launcher,
@@ -620,6 +621,7 @@ pub enum ExplorerEffect {
     #[default]
     None,
     OpenRequested(ExplorerOpenRequest),
+    PlayFiles(Vec<PathBuf>),
     PersistConfig(ExplorerConfig),
 }
 
@@ -636,8 +638,7 @@ impl ExplorerOpenRouteResolver for SystemDefaultOpenRouteResolver {
     }
 }
 
-/// Routes documents supported by the built-in editor while leaving every
-/// other file type with the operating system.
+/// User editor associations take precedence over audio playback.
 #[derive(Debug, Clone)]
 pub struct EditorAwareOpenRouteResolver {
     extensions: Vec<String>,
@@ -678,6 +679,8 @@ impl ExplorerOpenRouteResolver for EditorAwareOpenRouteResolver {
     fn route(&self, path: &Path, attributes: &FileAttributes) -> ExplorerOpenTarget {
         if attributes.is_file && is_editor_document_path_with_extensions(path, &self.extensions) {
             ExplorerOpenTarget::Editor
+        } else if attributes.is_file && audio_runtime::is_audio_path(path) {
+            ExplorerOpenTarget::Music
         } else {
             ExplorerOpenTarget::SystemDefault
         }

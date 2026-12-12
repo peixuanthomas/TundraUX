@@ -10,6 +10,7 @@ mod editor;
 mod explorer;
 mod help;
 mod launcher;
+mod music;
 mod notifications;
 pub(super) mod script;
 mod settings;

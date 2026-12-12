@@ -75,6 +75,7 @@ pub enum ShellToApp {
     TaskCatalog {
         ids: Vec<String>,
     },
+    OpenMusic(Vec<NativePath>),
     FilePickerResult {
         request: u64,
         paths: Vec<NativePath>,

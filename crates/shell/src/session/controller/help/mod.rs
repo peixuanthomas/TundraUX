@@ -48,6 +48,7 @@ impl ShellSession {
             ShellScreen::Management => self.management_help_screen(),
             ShellScreen::Diagnostics => ui::PageHelpScreen::Diagnostics,
             ShellScreen::SystemStatus => ui::PageHelpScreen::SystemStatus,
+            ShellScreen::Music => ui::PageHelpScreen::Music,
             ShellScreen::Clock => ui::PageHelpScreen::Clock,
         };
         ui::page_help(screen)

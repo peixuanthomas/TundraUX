@@ -35,6 +35,7 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     match screen {
         ShellScreen::FirstRunSetup => ShellComponent::SetupLanguage,
         ShellScreen::Home => ShellComponent::Home,
+        ShellScreen::Music => ShellComponent::Music,
         ShellScreen::Clock => ShellComponent::ClockNewButton,
         ShellScreen::Diagnostics => ShellComponent::Diagnostics,
         ShellScreen::Logs => ShellComponent::Logs,
@@ -49,9 +50,10 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     }
 }
 
-const PAGE_SCREENS: [ShellScreen; 13] = [
+const PAGE_SCREENS: [ShellScreen; 14] = [
     ShellScreen::FirstRunSetup,
     ShellScreen::Home,
+    ShellScreen::Music,
     ShellScreen::Clock,
     ShellScreen::Diagnostics,
     ShellScreen::Logs,
@@ -484,6 +486,7 @@ impl ShellSession {
             ShellScreen::Diagnostics => i18n::msg!("shell-diagnostics"),
             ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
+            ShellScreen::Music => i18n::msg!("music-title"),
             ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
         };
@@ -749,6 +752,12 @@ impl ShellSession {
                     return (
                         RoutedTarget::Component(ShellComponent::CommandLine),
                         ShellCommand::CommandLineKey(key.clone()),
+                    );
+                }
+                ShellScreen::Music => {
+                    return (
+                        RoutedTarget::Component(ShellComponent::Music),
+                        ShellCommand::MusicInput(InputEvent::Key(key.clone())),
                     );
                 }
                 ShellScreen::Management if self.management_native_escape() => {

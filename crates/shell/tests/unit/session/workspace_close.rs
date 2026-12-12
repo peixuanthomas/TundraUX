@@ -1263,3 +1263,31 @@ fn notification_panel_drains_the_last_report_when_the_window_exit_arrives_first(
         "Last window report"
     );
 }
+
+#[test]
+fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
+    let mut workspace = Workspace::new(None, false);
+    let id = SessionId(23);
+    let mut music = window(Size::new(106, 16));
+    music.launch = WindowLaunch::Music { paths: vec![] };
+    workspace.windows.insert(id, music);
+    workspace.selection.open(id);
+    workspace.selection.open(SessionId(24));
+    let path = PathBuf::from("月光.flac");
+    workspace
+        .open_requested(
+            WindowLaunch::Music {
+                paths: vec![path.clone()],
+            },
+            true,
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(workspace.windows.len(), 1);
+    assert_eq!(workspace.selection.focused(), Some(id));
+    assert_eq!(
+        workspace.windows[&id].queued.back(),
+        Some(&ShellToApp::OpenMusic(vec![NativePath(path)]))
+    );
+}

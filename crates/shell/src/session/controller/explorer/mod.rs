@@ -850,6 +850,7 @@ impl ShellSession {
     ) {
         match effect {
             ExplorerEffect::None => {}
+            ExplorerEffect::PlayFiles(paths) => self.open_music(paths),
             ExplorerEffect::PersistConfig(_explorer) if !can_change_settings => {
                 // Sorting is deliberately session-local for non-admin users. The controller has
                 // already updated the in-memory projection; skip persistence of shared defaults.
@@ -906,6 +907,9 @@ impl ShellSession {
                 }
             },
             ExplorerEffect::OpenRequested(request) => match request.target {
+                ExplorerOpenTarget::Music => {
+                    self.open_music(vec![request.path]);
+                }
                 ExplorerOpenTarget::Archive => {
                     self.open_archive_extraction(request.path, None, None)
                 }

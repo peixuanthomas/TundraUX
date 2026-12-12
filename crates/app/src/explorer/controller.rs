@@ -317,6 +317,27 @@ impl ExplorerController {
                 ExplorerEffect::None
             }
             command @ (ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor) => {
+                if matches!(command, ExplorerCommand::OpenSelected)
+                    && state.effective_selected_count() > 1
+                    && !state.current_location.is_trash()
+                {
+                    let mut paths = Vec::new();
+                    for entry in state.entries.iter().filter(|e| state.is_selected(&e.path)) {
+                        if self.open_resolver.route(&entry.path, &entry.attributes)
+                            != ExplorerOpenTarget::Music
+                            || !matches!(entry.open_policy, FileOpenPolicy::SystemDefault)
+                        {
+                            return Ok(ExplorerEffect::None);
+                        }
+                        self.file_service.authorize(
+                            session,
+                            PermissionAction::ReadFile,
+                            &entry.path,
+                        )?;
+                        paths.push(entry.path.clone());
+                    }
+                    return Ok(ExplorerEffect::PlayFiles(paths));
+                }
                 let Some(entry) = state.single_selected_entry().cloned() else {
                     return Ok(ExplorerEffect::None);
                 };

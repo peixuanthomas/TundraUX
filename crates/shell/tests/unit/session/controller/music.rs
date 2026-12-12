@@ -1,0 +1,137 @@
+use super::*;
+
+const AREA: Rect = Rect::new(1, 2, 106, 16);
+
+fn music() -> MusicView {
+    MusicView {
+        snapshot: Snapshot {
+            queue: std::sync::Arc::new((0..15).map(|i| format!("{i}.mp3").into()).collect()),
+            current: Some(0),
+            status: Status::Playing,
+            duration: Some(Duration::from_secs(120)),
+            devices: vec!["USB".into()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn target(view: &MusicView, control: Control) -> Rect {
+    music_layout(AREA, view)
+        .into_iter()
+        .find(|(id, _)| *id == control)
+        .unwrap()
+        .1
+}
+
+#[test]
+fn keyboard_opens_files_and_folders_and_navigates_a_long_queue() {
+    let mut view = music();
+    let mut key = |k| input(&mut view, AREA, InputEvent::key(k));
+    assert_eq!(key(InputKey::Enter), Some(Action::Pick(false)));
+    key(InputKey::Tab);
+    assert_eq!(key(InputKey::Enter), Some(Action::Pick(true)));
+    key(InputKey::End);
+    assert_eq!(
+        key(InputKey::Enter),
+        Some(Action::Playback(Command::Play(14)))
+    );
+    assert_eq!(
+        key(InputKey::Delete),
+        Some(Action::Playback(Command::Remove(14)))
+    );
+    assert_eq!(
+        key(InputKey::Char(' ')),
+        Some(Action::Playback(Command::Toggle))
+    );
+    assert_eq!(view.focus, Control::Track(14));
+    assert_eq!(view.offset, 15 - music_capacity(AREA));
+    assert!(!target(&view, Control::Track(14)).is_empty());
+}
+
+#[test]
+fn release_inside_and_drag_update_the_actual_slider_and_cancel_on_focus_loss() {
+    let mut view = music();
+    let seek = target(&view, Control::Seek);
+    let end = seek.right() - 1;
+    let mut pointer = |m| input(&mut view, AREA, InputEvent::Mouse(m));
+    assert_eq!(
+        pointer(MouseInput::down(seek.x, seek.y, PointerButton::Left)),
+        None
+    );
+    assert_eq!(
+        pointer(MouseInput::drag(end, seek.y, PointerButton::Left)),
+        None
+    );
+    assert_eq!(
+        pointer(MouseInput::up(end, seek.y, PointerButton::Left)),
+        Some(Action::Playback(Command::Seek(Duration::from_secs(120))))
+    );
+    let volume = target(&view, Control::Volume);
+    input(
+        &mut view,
+        AREA,
+        InputEvent::Mouse(MouseInput::down(volume.x, volume.y, PointerButton::Left)),
+    );
+    input(&mut view, AREA, InputEvent::FocusLost);
+    assert_eq!(
+        input(
+            &mut view,
+            AREA,
+            InputEvent::Mouse(MouseInput::up(volume.x, volume.y, PointerButton::Left))
+        ),
+        None
+    );
+    assert!(view.pressed.is_none());
+    assert!(view.preview_percent.is_none());
+}
+
+#[test]
+fn output_selection_and_touch_cancellation_do_not_require_hover() {
+    let mut view = music();
+    let outputs = target(&view, Control::Output);
+    let mut pointer = |m| input(&mut view, AREA, InputEvent::Mouse(m));
+    pointer(MouseInput::down(outputs.x, outputs.y, PointerButton::Left));
+    pointer(MouseInput::drag(0, 0, PointerButton::Left));
+    assert_eq!(
+        pointer(MouseInput::up(outputs.x, outputs.y, PointerButton::Left)),
+        None
+    );
+    pointer(MouseInput::down(outputs.x, outputs.y, PointerButton::Left));
+    assert_eq!(
+        pointer(MouseInput::up(outputs.x, outputs.y, PointerButton::Left)),
+        Some(Action::Playback(Command::RefreshDevices))
+    );
+    assert!(view.devices_open);
+    let device = target(&view, Control::Device(1));
+    input(
+        &mut view,
+        AREA,
+        InputEvent::Mouse(MouseInput::down(device.x, device.y, PointerButton::Left)),
+    );
+    let command = input(
+        &mut view,
+        AREA,
+        InputEvent::Mouse(MouseInput::up(device.x, device.y, PointerButton::Left)),
+    );
+    assert_eq!(command, Some(Action::Playback(Command::SetDevice(Some(0)))));
+    assert!(!view.devices_open);
+    assert_eq!(view.focus, Control::Output);
+}
+
+#[test]
+fn queue_changes_cancel_stale_presses_and_progress_preserves_selection() {
+    let mut view = music();
+    let row = target(&view, Control::Track(3));
+    let down = MouseInput::down(row.x, row.y, PointerButton::Left);
+    input(&mut view, AREA, InputEvent::Mouse(down));
+    let mut state = view.snapshot.clone();
+    std::sync::Arc::make_mut(&mut state.queue).remove(1);
+    apply_snapshot(&mut view, AREA, state);
+    assert!(view.pressed.is_none());
+    input(&mut view, AREA, InputEvent::key(InputKey::End));
+    let mut state = view.snapshot.clone();
+    state.position = Duration::from_secs(1);
+    apply_snapshot(&mut view, AREA, state);
+    assert_eq!(view.selected, 13);
+}

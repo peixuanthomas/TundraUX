@@ -9,6 +9,7 @@ license.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+audio-runtime = { path = "../audio-runtime" }
 shell-control = { path = "../shell-control" }
 workspace-protocol = { path = "../workspace-protocol" }
 serde = { version = "1", features = ["derive"] }

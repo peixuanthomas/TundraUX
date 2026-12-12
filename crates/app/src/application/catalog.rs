@@ -94,6 +94,7 @@ impl BuiltInApplicationDescriptor {
             "builtin.explorer" => msg!("shell-explorer").into(),
             "builtin.settings" => msg!("shell-settings").into(),
             "builtin.system-status" => msg!("shell-system-status").into(),
+            "builtin.music" => msg!("music-title").into(),
             "builtin.clock" => msg!("shell-clock").into(),
             "builtin.logs" => msg!("app-catalog-logs-name").into(),
             "builtin.services" => msg!("app-catalog-services-name").into(),
@@ -118,6 +119,7 @@ impl BuiltInApplicationDescriptor {
             "builtin.explorer" => msg!("shell-browse-files").into(),
             "builtin.settings" => msg!("shell-adjust-tundraux").into(),
             "builtin.system-status" => msg!("shell-view-storage-and-network-health").into(),
+            "builtin.music" => msg!("music-description").into(),
             "builtin.clock" => msg!("app-catalog-clock-description").into(),
             "builtin.logs" => msg!("app-catalog-logs-description").into(),
             "builtin.services" => msg!("app-catalog-services-description").into(),
@@ -207,6 +209,7 @@ pub const BUILT_IN_APPLICATIONS: &[BuiltInApplicationDescriptor] = &[
         "System Status",
         "View storage and network health",
     ),
+    application("builtin.music", "Music", "Play local audio files"),
     application("builtin.clock", "Clock", "Set alarms and countdowns"),
     management_application(
         "builtin.users",
