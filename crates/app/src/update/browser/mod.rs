@@ -151,7 +151,7 @@ pub fn install(
     release: &Release,
     progress: &mut dyn FnMut(Progress),
     cancel: &UpdateCancellation,
-    probe: impl FnOnce(&Path) -> io::Result<()>,
+    probe: impl FnMut(&Path) -> io::Result<()>,
 ) -> Result<Engine, UpdateError> {
     cancel.check()?;
     let _lock = acquire(directory)?;
@@ -162,6 +162,8 @@ pub fn install(
     {
         return Err(UpdateError::new(i18n::tr!("browser-engine-older")));
     }
+    // An interrupted extraction can consume the space needed to retry the installation.
+    let _ = remove_unused(directory, old.as_ref());
     let mut meter = Progress {
         total: release.size,
         ..Default::default()
@@ -185,19 +187,13 @@ pub fn install(
     activate(directory, staged, old, cancel, probe)
 }
 
-fn activate(
+fn checked_engine(
     directory: &Path,
-    staged: tempfile::TempDir,
-    old: Option<Versions>,
+    slot: &str,
     cancel: &UpdateCancellation,
     probe: impl FnOnce(&Path) -> io::Result<()>,
 ) -> Result<Engine, UpdateError> {
     cancel.check()?;
-    let slot = staged
-        .path()
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or_else(invalid)?;
     let candidate = engine(directory, slot)?;
     let result = probe(&candidate.executable);
     cancel.check()?;
@@ -207,34 +203,65 @@ fn activate(
             error = error.to_string()
         ))
     })?;
+    Ok(candidate)
+}
+
+fn activate(
+    directory: &Path,
+    staged: tempfile::TempDir,
+    old: Option<Versions>,
+    cancel: &UpdateCancellation,
+    mut probe: impl FnMut(&Path) -> io::Result<()>,
+) -> Result<Engine, UpdateError> {
+    let slot = staged
+        .path()
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(invalid)?;
+    let candidate = checked_engine(directory, slot, cancel, &mut probe)?;
     let versions = Versions {
         active: slot.to_owned(),
         previous: old.and_then(|versions| {
-            if engine(directory, &versions.active).is_ok() {
-                Some(versions.active)
-            } else {
-                versions.previous
+            let current = engine(directory, &versions.active);
+            // A failed upgrade can leave an executable present but unable to launch.
+            if let Ok(current) = current
+                && (versions.previous.is_none() || probe(&current.executable).is_ok())
+            {
+                return Some(versions.active);
             }
+            versions.previous
         }),
     };
     cancel.check()?;
-    versions.publish(directory)?;
-    let _ = staged.keep();
+    let result = versions.publish(directory);
+    // A directory sync may fail after the pointer has already been replaced.
+    if result.is_ok()
+        || read_versions(directory).map_or(true, |v| v.is_some_and(|v| v.active == slot))
+    {
+        let _ = staged.keep();
+    }
+    result?;
     // A running old Windows executable may still be locked. Reclaim it on a later install.
     let _ = remove_unused(directory, Some(&versions));
     Ok(candidate)
 }
 
-pub fn rollback(directory: &Path) -> Result<Engine, UpdateError> {
+pub fn rollback(
+    directory: &Path,
+    cancel: &UpdateCancellation,
+    probe: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<Engine, UpdateError> {
+    cancel.check()?;
     let _lock = acquire(directory)?;
     let active = read_versions(directory)?
         .and_then(|versions| versions.previous)
         .ok_or_else(|| UpdateError::new(i18n::tr!("browser-engine-no-backup")))?;
-    let engine = engine(directory, &active)?;
+    let engine = checked_engine(directory, &active, cancel, probe)?;
     let versions = Versions {
         active,
         previous: None,
     };
+    cancel.check()?;
     versions.publish(directory)?;
     let _ = remove_unused(directory, Some(&versions));
     Ok(engine)
@@ -244,10 +271,12 @@ pub fn uninstall(directory: &Path) -> Result<(), UpdateError> {
     let _lock = acquire(directory)?;
     let path = directory.join(POINTER);
     safe_path(&path)?;
+    // Keep the recovery controls available if a running process still holds a file.
+    remove_unused(directory, None)?;
     if path.try_exists()? {
         fs::remove_file(path)?;
     }
-    remove_unused(directory, None)
+    Ok(())
 }
 
 fn remove_unused(directory: &Path, keep: Option<&Versions>) -> Result<(), UpdateError> {
@@ -256,6 +285,7 @@ fn remove_unused(directory: &Path, keep: Option<&Versions>) -> Result<(), Update
         let name = entry.file_name();
         let Some(slot) = name.to_str() else { continue };
         if slot_version(slot).is_none()
+            || !entry.file_type()?.is_dir()
             || keep.is_some_and(|k| k.active == slot || k.previous.as_deref() == Some(slot))
         {
             continue;

@@ -1,7 +1,7 @@
 browser-engine-invalid = The installed browser engine is incomplete or unsafe. Reinstall it or restore the previous version.
 browser-engine-busy = Another window is managing the browser engine. Try again after it finishes.
 browser-engine-older = This download is older than the installed browser engine. Check for updates again.
-browser-engine-probe-failed = The new browser engine could not start. The current installation is unchanged. { $error }
+browser-engine-probe-failed = The browser engine could not start. The current installation is unchanged. { $error }
 browser-engine-no-backup = No previous browser engine is available to restore.
 browser-engine-unavailable = Could not get the stable Brave release. Check your connection and try again.
 browser-engine-unsupported = The browser engine is unavailable for this platform.

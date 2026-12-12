@@ -104,9 +104,69 @@ fn failed_or_cancelled_probes_preserve_current_and_backup() {
         assert!(!candidate.exists());
         assert_eq!(installed(root).unwrap().as_ref(), Some(&second));
     }
-    assert_eq!(rollback(root).unwrap(), first);
+    let cancel = UpdateCancellation::default();
+    assert_eq!(rollback(root, &cancel, |_| Ok(())).unwrap(), first);
     assert!(!second.executable.exists());
-    assert!(rollback(root).is_err());
+    assert!(rollback(root, &cancel, |_| panic!()).is_err());
+}
+
+#[test]
+fn rollback_tests_the_backup_under_lock_and_preserves_both_slots_on_failure() {
+    let temp = temp();
+    let root = temp.path();
+    let backup = publish(root, "1.0.0");
+    let current = publish(root, "1.1.0");
+    let pointer = fs::read(root.join(POINTER)).unwrap();
+    for cancelled in [false, true] {
+        let cancel = UpdateCancellation::default();
+        let result = rollback(root, &cancel, |path| {
+            assert_eq!(path, backup.executable);
+            assert_eq!(installed(root).unwrap().as_ref(), Some(&current));
+            assert!(uninstall(root).is_err());
+            if cancelled {
+                cancel.cancel();
+                Ok(())
+            } else {
+                Err(io::Error::other("unable to launch renderer"))
+            }
+        });
+        assert_eq!(result.unwrap_err().is_cancelled(), cancelled);
+        assert_eq!(fs::read(root.join(POINTER)).unwrap(), pointer);
+        assert!(current.executable.is_file());
+        assert!(backup.executable.is_file());
+    }
+    assert_eq!(
+        rollback(root, &UpdateCancellation::default(), |_| Ok(())).unwrap(),
+        backup
+    );
+}
+
+#[test]
+fn install_retry_reclaims_interrupted_extraction_before_checking_space() {
+    let temp = temp();
+    let root = temp.path();
+    let backup = publish(root, "1.0.0");
+    let current = publish(root, "1.1.0");
+    let interrupted = staged(root, "1.2.0").keep();
+    let unrelated = root.join("brave-1.2.0-0123456789ab");
+    fs::write(&unrelated, b"keep").unwrap();
+    let cancel = UpdateCancellation::default();
+    let release = Release {
+        version: "1.2.0".into(),
+        size: 1,
+    };
+    let result = install(
+        root,
+        &release,
+        &mut |_| cancel.cancel(),
+        &cancel,
+        |_| panic!(),
+    );
+    assert!(result.unwrap_err().is_cancelled());
+    assert!(!interrupted.exists());
+    assert!(current.executable.is_file());
+    assert!(backup.executable.is_file());
+    assert_eq!(fs::read(&unrelated).unwrap(), b"keep");
 }
 
 #[test]
@@ -119,7 +179,36 @@ fn repairing_a_missing_executable_preserves_the_working_backup() {
     assert!(installed(root).is_err());
     let repaired = publish(root, "1.1.0");
     assert_eq!(installed(root).unwrap(), Some(repaired));
-    assert_eq!(rollback(root).unwrap(), backup);
+    assert_eq!(
+        rollback(root, &UpdateCancellation::default(), |_| Ok(())).unwrap(),
+        backup
+    );
+}
+
+#[test]
+fn repair_does_not_replace_a_working_backup_with_an_unlaunchable_executable() {
+    let temp = temp();
+    let root = temp.path();
+    let backup = publish(root, "1.0.0");
+    let broken = publish(root, "1.1.0");
+    let cancel = UpdateCancellation::default();
+    let repaired = activate(
+        root,
+        staged(root, "1.1.0"),
+        read_versions(root).unwrap(),
+        &cancel,
+        |path| {
+            if path == broken.executable {
+                Err(io::Error::other("missing browser dependencies"))
+            } else {
+                Ok(())
+            }
+        },
+    )
+    .unwrap();
+    assert!(!broken.executable.exists());
+    assert_eq!(installed(root).unwrap(), Some(repaired));
+    assert_eq!(rollback(root, &cancel, |_| Ok(())).unwrap(), backup);
 }
 
 #[test]
@@ -298,7 +387,12 @@ fn live_stable_install_probe_and_uninstall() {
         ]
     );
     assert_eq!(installed(&root).unwrap().as_ref(), Some(&engine));
-    browser_runtime::probe(&engine.executable).unwrap();
+    // Simulate a later installation whose executable has disappeared.
+    let broken = publish(&root, &release.version);
+    fs::remove_file(broken.executable).unwrap();
+    let restored = rollback(&root, &cancel, browser_runtime::probe).unwrap();
+    assert_eq!(restored, engine);
+    assert_eq!(installed(&root).unwrap().as_ref(), Some(&engine));
     uninstall(&root).unwrap();
     assert_eq!(installed(&root).unwrap(), None);
     assert!(!engine.executable.exists());
