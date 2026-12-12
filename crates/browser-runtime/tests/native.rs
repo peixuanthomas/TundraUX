@@ -40,7 +40,9 @@ onclick="document.title='Clicked'">Click</button>
 onkeydown="if(event.key=='Enter')document.title=this.value">
 <p id="cookie"></p><script>document.querySelector('#cookie').textContent=document.cookie||'Empty';</script>"#;
 const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion</h1>
-<script>let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
+<button style="position:fixed;left:0;top:0;width:200px;height:80px" onclick="document.title='Clicked '+(++count)">Click</button>
+<script>let count=0;onkeydown=()=>document.title='Count '+count;
+let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
 const GUARDED: &str = r#"<!doctype html><meta charset=utf-8>
 <label>Secret<input type=password onclick="other.focus()"></label>
 <label>Other<input id=other onkeydown="document.title='Unexpected key'"></label>
@@ -654,8 +656,22 @@ fn viewport_and_errors() {
             visible,
         };
         send(viewport(true));
-        wait(browser, |e| matches!(e, Event::Frame(_)));
-        wait(browser, |e| matches!(e, Event::Frame(_)));
+        let Event::Frame(displayed) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
+            unreachable!()
+        };
+        wait(
+            browser,
+            |e| matches!(e,Event::Frame(newer) if newer.id != displayed.id),
+        );
+        for action in [Pointer::Press, Pointer::Release] {
+            send(Command::Pointer {
+                frame: displayed.id,
+                x: 50,
+                y: 25,
+                action,
+            });
+        }
+        page(browser, |p| p.title == "Clicked 1");
         send(viewport(false));
         send(Command::Find {
             text: "Motion".into(),
@@ -667,7 +683,26 @@ fn viewport_and_errors() {
             assert!(!matches!(event, Event::Frame(_)))
         }
         send(viewport(true));
-        wait(browser, |e| matches!(e, Event::Frame(_)));
+        let Event::Frame(current) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
+            unreachable!()
+        };
+        // Only the current viewport can receive an interaction after being hidden.
+        for frame in [displayed.id, current.id] {
+            for action in [Pointer::Press, Pointer::Release] {
+                send(Command::Pointer {
+                    frame,
+                    x: 50,
+                    y: 25,
+                    action,
+                });
+            }
+        }
+        send(Command::Key {
+            key: "ArrowRight".into(),
+            modifiers: 0,
+        });
+        let count = page(browser, |p| p.title.starts_with("Count "));
+        assert_eq!(count.title, "Count 2");
         send(Command::Navigate("file:///local/fixture.txt".into()));
         wait(
             browser,

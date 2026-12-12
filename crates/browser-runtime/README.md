@@ -35,8 +35,13 @@ custom widgets may need the graphics view.
 
 Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels. A static
 page that produces no first frame gets a single screenshot after 250 ms.
-Repeated images are suppressed. Pointer coordinates refer to the delivered frame,
-including when zoom changes its resolution. `Viewport` switches the display
+If Chromium signals a change with a cropped stream image, the worker requests
+a full viewport screenshot. It keeps one screenshot request in flight and
+suppresses repeated images. Pointer coordinates refer to the delivered frame,
+including when zoom changes its resolution. Clicks can refer to a frame replaced
+up to 500 ms ago while the terminal catches up. Only the IDs of recent frames
+are retained. A different tab, document, image size, zoom, or display mode
+invalidates those IDs. `Viewport` switches the display
 without navigation and suspends capture and sampling while hidden.
 
 ## Transfers

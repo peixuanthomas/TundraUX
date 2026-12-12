@@ -2,10 +2,15 @@ use super::{Reply, Session};
 use crate::page::{self, TextPage};
 use crate::{Event, Frame, Item, Kind, Page, Pointer};
 use base64::{Engine, engine::general_purpose::STANDARD};
+use image::ImageDecoder;
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+// Terminal encoding and transport can still be showing a preceding frame.
+const POINTER_GRACE: Duration = Duration::from_millis(500);
 
 pub(super) struct View {
     pub page: Page,
@@ -19,6 +24,7 @@ pub(super) struct View {
     text: Option<TextPage>,
     caret: Option<usize>,
     last_frame: Option<Frame>,
+    previous_frames: VecDeque<(u64, Instant)>,
     held: Option<u64>,
     acknowledgements: Vec<u64>,
     capture_due: Instant,
@@ -40,6 +46,7 @@ impl Default for View {
             text: None,
             caret: None,
             last_frame: None,
+            previous_frames: VecDeque::new(),
             held: None,
             acknowledgements: Vec::new(),
             capture_due: Instant::now(),
@@ -63,6 +70,7 @@ impl View {
 
     pub(super) fn reset_frame(&mut self) {
         self.last_frame = None;
+        self.previous_frames.clear();
         self.pending_image = None;
         self.capture_due = Instant::now();
         self.first_frame_due = Some(self.capture_due + Duration::from_millis(250));
@@ -153,7 +161,13 @@ impl Session<'_> {
         if !self.view.visible || self.active == 0 {
             return Ok(());
         }
-        if self.view.graphics && self.view.capture_due <= Instant::now() {
+        if self.view.graphics
+            && self.view.capture_due <= Instant::now()
+            && !self
+                .pending
+                .values()
+                .any(|v| matches!(v.reply, Reply::Screenshot))
+        {
             while let Some(session) = self.view.acknowledgements.pop() {
                 self.send(
                     self.active,
@@ -161,17 +175,17 @@ impl Session<'_> {
                     json!({"sessionId":session}),
                 )?;
             }
-            if let Some(bytes) = self.view.pending_image.take() {
+            // Some headless windows stream a cropped surface even after the CSS viewport changes.
+            let cropped = self.view.pending_image.take().is_some_and(|bytes| {
                 self.view.capture_due = Instant::now() + Duration::from_millis(85);
-                self.decode_frame(&bytes)?;
-            }
-            // An unchanged compositor surface may never emit an initial screencast frame.
-            if self.view.last_frame.is_none()
+                !self.decode_frame(&bytes)
+            });
+            let missing = self.view.last_frame.is_none()
                 && self
                     .view
                     .first_frame_due
-                    .is_some_and(|date| date <= Instant::now())
-            {
+                    .is_some_and(|date| date <= Instant::now());
+            if cropped || missing {
                 self.view.first_frame_due = None;
                 self.request(
                     self.active,
@@ -203,8 +217,8 @@ impl Session<'_> {
     pub(super) fn view_reply(&mut self, reply: Reply, data: &Value) -> io::Result<()> {
         match reply {
             Reply::Screenshot => {
-                if self.view.last_frame.is_none() && self.view.pending_image.is_none() {
-                    self.decode_frame(page::text(&data["data"]))?;
+                if !self.decode_frame(page::text(&data["data"])) {
+                    self.events.push(Event::Error("FRAME_DECODE".into()));
                 }
                 return Ok(());
             }
@@ -344,10 +358,10 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn decode_frame(&mut self, encoded: &str) -> io::Result<()> {
+    fn decode_frame(&mut self, encoded: &str) -> bool {
         let tab = self.active;
         let Ok(bytes) = STANDARD.decode(encoded) else {
-            return Ok(());
+            return false;
         };
         let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes));
         decoder.set_format(image::ImageFormat::Jpeg);
@@ -356,24 +370,26 @@ impl Session<'_> {
         limits.max_image_height = Some(1200);
         limits.max_alloc = Some(64 * 1024 * 1024);
         decoder.limits(limits);
-        let Ok(decoded) = decoder.decode() else {
-            self.events.push(Event::Error("FRAME_DECODE".into()));
-            return Ok(());
+        let Ok(decoder) = decoder.into_decoder() else {
+            return false;
         };
-        let pixels = decoded.into_rgba8();
-        let (width, height) = pixels.dimensions();
+        let (width, height) = decoder.dimensions();
         // A screencast can be delivered at CSS resolution. Ignore stale frames on resize.
         let (css_width, css_height) = self.view.css_size();
         let fits = |w, h| width.abs_diff(w) <= 3 && height.abs_diff(h) <= 3;
         if !fits(self.view.width, self.view.height) && !fits(css_width, css_height) {
-            return Ok(());
+            return false;
         }
+        let Ok(decoded) = image::DynamicImage::from_decoder(decoder) else {
+            return false;
+        };
+        let pixels = decoded.into_rgba8();
         if self.view.last_frame.as_ref().is_some_and(|old| {
             old.width == width
                 && old.height == height
                 && old.rgba.as_ref() == pixels.as_raw().as_slice()
         }) {
-            return Ok(());
+            return true;
         }
         let frame = Frame {
             id: self.next(),
@@ -382,10 +398,18 @@ impl Session<'_> {
             height,
             rgba: Arc::from(pixels.into_raw()),
         };
-        self.view.last_frame = Some(frame.clone());
+        let previous = &mut self.view.previous_frames;
+        if let Some(old) = self.view.last_frame.replace(frame.clone()) {
+            if (old.tab, old.width, old.height) == (tab, width, height) {
+                previous.retain(|(_, at)| at.elapsed() <= POINTER_GRACE);
+                previous.push_back((old.id, Instant::now()));
+            } else {
+                previous.clear();
+            }
+        }
         self.events
             .publish(self.tab(tab).unwrap().generation, Event::Frame(frame));
-        Ok(())
+        true
     }
 
     pub(super) fn pointer(&mut self, id: u64, x: u32, y: u32, action: Pointer) -> io::Result<()> {
@@ -393,7 +417,14 @@ impl Session<'_> {
             return Ok(());
         };
         let held = self.view.held;
-        if (frame.id != id && held != Some(id)) || x >= frame.width || y >= frame.height {
+        let current = frame.id == id
+            || held == Some(id)
+            || self
+                .view
+                .previous_frames
+                .iter()
+                .any(|&(old, at)| old == id && at.elapsed() <= POINTER_GRACE);
+        if !current || x >= frame.width || y >= frame.height {
             return Ok(());
         }
         let (width, height) = self.view.css_size();
