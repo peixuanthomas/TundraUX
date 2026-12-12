@@ -1,6 +1,6 @@
 use browser_runtime::{Browser, Command, DownloadState, Event, Kind, Page, Pointer};
-use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -71,44 +71,54 @@ const DIALOG_SENDER: &str = r#"<!doctype html><button onclick="localStorage.setI
 
 fn serve(listener: TcpListener, stop: &AtomicBool) {
     listener.set_nonblocking(true).unwrap();
-    while !stop.load(Ordering::Relaxed) {
-        let Ok((mut stream, _)) = listener.accept() else {
-            thread::sleep(Duration::from_millis(5));
-            continue;
-        };
-        stream
-            .set_read_timeout(Some(Duration::from_millis(400)))
-            .unwrap();
-        let mut request = [0; 4096];
-        let Ok(n) = stream.read(&mut request) else {
-            continue;
-        };
-        let request = String::from_utf8_lossy(&request[..n]);
-        let (headers, body) = match request.split_ascii_whitespace().nth(1) {
-            Some("/") => ("Content-Type: text/html", MAIN),
-            Some("/next") => ("Content-Type: text/html", NEXT),
-            Some("/animated") => ("Content-Type: text/html", ANIMATED),
-            Some("/guarded") => ("Content-Type: text/html", GUARDED),
-            Some(path) if path.starts_with("/container?") => ("Content-Type: text/html", CONTAINER),
-            Some("/child") => ("Content-Type: text/html", CHILD),
-            Some("/owner") => ("Content-Type: text/html", DIALOG_OWNER),
-            Some("/sender") => ("Content-Type: text/html", DIALOG_SENDER),
-            Some("/static") => (
-                "Content-Type: text/html",
-                "<title>Host Test</title><h1>Hello</h1><input value=sample><script>onkeydown=()=>history.pushState({},'', '#state')</script>",
-            ),
-            Some("/download") => (
-                "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"result.txt\"",
-                "Downloaded file",
-            ),
-            _ => ("Content-Type: text/plain", ""),
-        };
-        let _ = write!(
-            stream,
-            "HTTP/1.1 200 OK\r\n{headers}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-            body.len()
-        );
+    thread::scope(|scope| {
+        while !stop.load(Ordering::Relaxed) {
+            let Ok((stream, _)) = listener.accept() else {
+                thread::sleep(Duration::from_millis(5));
+                continue;
+            };
+            // Chromium can open an idle connection before sending another request.
+            scope.spawn(move || respond(stream));
+        }
+    });
+}
+
+fn respond(mut stream: TcpStream) {
+    stream.set_nonblocking(false).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut lines = BufReader::new(&stream).take(16 * 1024).lines();
+    let Some(Ok(request)) = lines.next() else {
+        return;
+    };
+    if !lines.map_while(Result::ok).any(|line| line.is_empty()) {
+        return;
     }
+    let (headers, body) = match request.split_ascii_whitespace().nth(1) {
+        Some("/") => ("Content-Type: text/html", MAIN),
+        Some("/next") => ("Content-Type: text/html", NEXT),
+        Some("/animated") => ("Content-Type: text/html", ANIMATED),
+        Some("/guarded") => ("Content-Type: text/html", GUARDED),
+        Some(path) if path.starts_with("/container?") => ("Content-Type: text/html", CONTAINER),
+        Some("/child") => ("Content-Type: text/html", CHILD),
+        Some("/owner") => ("Content-Type: text/html", DIALOG_OWNER),
+        Some("/sender") => ("Content-Type: text/html", DIALOG_SENDER),
+        Some("/static") => (
+            "Content-Type: text/html",
+            "<title>Host Test</title><h1>Hello</h1><input value=sample><script>onkeydown=()=>history.pushState({},'', '#state')</script>",
+        ),
+        Some("/download") => (
+            "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"result.txt\"",
+            "Downloaded file",
+        ),
+        _ => ("Content-Type: text/plain", ""),
+    };
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\n{headers}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
 }
 
 #[track_caller]
@@ -152,6 +162,33 @@ impl Drop for Stop<'_> {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed)
     }
+}
+
+#[test]
+#[ignore = "requires local loopback"]
+fn server_handles_preconnect_and_fragmented_headers() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let done = AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| serve(listener, &done));
+        let _stop = Stop(&done);
+        let mut first = TcpStream::connect(addr).unwrap();
+        first.write_all(b"GET /ani").unwrap();
+        let mut second = TcpStream::connect(addr).unwrap();
+        second
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        let mut body = String::new();
+        second.read_to_string(&mut body).unwrap();
+        assert!(body.ends_with(MAIN));
+        first
+            .write_all(b"mated HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        body.clear();
+        first.read_to_string(&mut body).unwrap();
+        assert!(body.ends_with(ANIMATED));
+    });
 }
 
 fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {

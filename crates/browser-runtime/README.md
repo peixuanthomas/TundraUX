@@ -73,7 +73,9 @@ An empty list cancels the request.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
 tab navigation and graphics. These tests use temporary profiles and a local
-loopback listener. One test deliberately stops its own child process.
+loopback listener. The fixture handles concurrent connections and reads complete
+request headers even when Chromium opens a connection early. One test
+deliberately stops its own child process.
 
 ```sh
 TUNDRA_TEST_CHROMIUM="/absolute/path/to/browser" cargo test --locked -p browser-runtime -- --ignored

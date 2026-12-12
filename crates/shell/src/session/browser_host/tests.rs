@@ -606,7 +606,7 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
 #[test]
 #[ignore = "requires a verified Brave engine directory and permission to bind a loopback port"]
 fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
-    use std::io::{Read, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     let directory = PathBuf::from(std::env::var_os("TUNDRA_TEST_BROWSER_ENGINE").unwrap());
     exercise(|watchdog, _, profile| {
@@ -625,10 +625,15 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         let clip = text_clipboard::SessionTextClipboard::standalone();
         settle(|| {
             if let Ok((mut stream, _)) = listener.accept() {
+                stream.set_nonblocking(false).unwrap();
                 stream
                     .set_read_timeout(Some(Duration::from_millis(300)))
                     .unwrap();
-                if stream.read(&mut [0; 2048]).is_ok() {
+                let mut headers = BufReader::new(&stream)
+                    .take(16 * 1024)
+                    .lines()
+                    .map_while(Result::ok);
+                if headers.any(|line| line.is_empty()) {
                     let body = "<title>Host Test</title><h1>Hello</h1><input value=sample>";
                     let _ = write!(
                         stream,
