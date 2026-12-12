@@ -311,7 +311,7 @@ impl ShellSession {
                         add(
                             TouchScroll::SettingsCategories,
                             layout.category_scrollbar,
-                            ui::SettingsCategory::ALL.len(),
+                            model.categories.len(),
                             layout.category_capacity,
                             layout.category_window_start,
                         );
@@ -625,9 +625,9 @@ impl ShellSession {
                     .into_iter()
                     .find(|region| region.kind == kind)
                     .map_or(1, |region| region.viewport);
+                let categories = self.settings_categories();
                 self.select_settings_category(
-                    ui::SettingsCategory::ALL[(offset + capacity.saturating_sub(1))
-                        .min(ui::SettingsCategory::ALL.len() - 1)],
+                    categories[(offset + capacity.saturating_sub(1)).min(categories.len() - 1)],
                 );
             }
             TouchScroll::Clock => self.pages.clock.clock_entry_window_start = offset,

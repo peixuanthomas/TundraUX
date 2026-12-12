@@ -348,6 +348,7 @@ settings-category-name =
         [Appearance] { ui-settings-appearance }
         [RegionTime] { ui-settings-region-time }
         [System] { ui-settings-system }
+        [Display] { ui-settings-display }
         [Applications] { ui-settings-applications }
         [FileExplorer] { ui-settings-file-explorer }
         [Editor] { ui-settings-editor }
@@ -372,6 +373,15 @@ settings-device-sound-input-volume-help = 调整输入设备的音量。
 settings-device-sound-input-mute = 麦克风静音
 settings-device-sound-input-mute-help = 开启或关闭麦克风静音。
 settings-device-card-display = 显示与亮度
+settings-display-mode = 分辨率和刷新率
+settings-display-hz = { $size } · { $hz } Hz
+settings-display-current = 当前使用
+settings-display-help = 请选择屏幕支持的分辨率和刷新率。按 F5 重新检测。
+settings-display-saved = 已切换并保存显示模式。下次登录时将重新调整字体。
+settings-display-unavailable = 无法读取当前屏幕的显示模式。按 F5 重试。
+settings-display-changed = 屏幕或支持的显示模式已改变。请按 F5 刷新后重新选择。
+settings-display-failed = 无法切换显示模式。按 F5 重新检测屏幕。
+settings-display-save-failed = 无法为下次登录保存显示模式。按 F5 刷新。
 settings-device-display-device = 显示设备
 settings-device-display-device-help = 选择要调整的显示设备。
 settings-device-display-brightness = 屏幕亮度

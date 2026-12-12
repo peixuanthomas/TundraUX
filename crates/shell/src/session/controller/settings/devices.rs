@@ -11,9 +11,8 @@ pub(super) const SOUND_FIELDS: &[ui::SettingsField] = &[
 ];
 
 pub(super) const DISPLAY_FIELDS: &[ui::SettingsField] = &[
+    ui::SettingsField::DisplayMode,
     ui::SettingsField::DisplayDevice,
-    ui::SettingsField::DisplayBrightness,
-    ui::SettingsField::DisplayAutomaticBrightness,
 ];
 
 pub(super) const WIFI_FIELDS: &[ui::SettingsField] = &[
@@ -48,6 +47,7 @@ impl ShellSession {
         let snapshot = self.system_settings_backend.snapshot();
         let availability = match category {
             ui::SettingsCategory::Sound => snapshot.sound.availability,
+            ui::SettingsCategory::Display if self.pages.settings.display.is_some() => return None,
             ui::SettingsCategory::Display => snapshot.display.availability,
             ui::SettingsCategory::Wifi => snapshot.wifi.availability,
             ui::SettingsCategory::Bluetooth => snapshot.bluetooth.availability,

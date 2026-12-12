@@ -2,6 +2,8 @@ mod animation;
 mod applications;
 mod background;
 pub(in crate::session) mod devices;
+mod display;
+pub(in crate::session) use display::DisplaySettings;
 mod form_dialog;
 mod forms;
 mod number;
@@ -129,6 +131,13 @@ impl ShellSession {
             Instant::now(),
         );
         self.enter_new_page(ShellScreen::Settings);
+        #[cfg(target_os = "linux")]
+        if self.platform_kind == PlatformKind::Linux
+            && std::env::var_os("SWAYSOCK").is_some()
+            && app::update::ubuntu::installed()
+        {
+            self.pages.settings.display = Some(DisplaySettings::default());
+        }
         self.pages.settings.settings_state = Some(SettingsState {
             focus: Default::default(),
             form_selected: 0,
@@ -265,9 +274,9 @@ impl ShellSession {
             match key.key {
                 InputKey::Up | InputKey::Left => self.select_settings_category_delta(-1),
                 InputKey::Down => self.select_settings_category_delta(1),
-                InputKey::Home => self.select_settings_category(ui::SettingsCategory::ALL[0]),
+                InputKey::Home => self.select_settings_category(self.settings_categories()[0]),
                 InputKey::End => {
-                    self.select_settings_category(*ui::SettingsCategory::ALL.last().unwrap())
+                    self.select_settings_category(*self.settings_categories().last().unwrap())
                 }
                 InputKey::Enter | InputKey::Char(' ') | InputKey::Right => {
                     self.select_settings_field_at(0)
@@ -279,7 +288,8 @@ impl ShellSession {
         }
 
         let state = self.pages.settings.settings_state.as_ref().unwrap();
-        if state.category == ui::SettingsCategory::Update {
+        let category = state.category;
+        if category == ui::SettingsCategory::Update {
             if key.key == InputKey::F(5) && key.phase == InputPhase::Press {
                 self.begin_update_check();
                 self.refresh_hit_map();
@@ -304,6 +314,9 @@ impl ShellSession {
                         && state.selected_field == ui::SettingsField::ApplicationList
                 });
         match &key.key {
+            InputKey::F(5) if category == ui::SettingsCategory::Display => {
+                self.refresh_display();
+            }
             InputKey::Up if choosing_application => self.select_settings_application_delta(-1),
             InputKey::Down if choosing_application => self.select_settings_application_delta(1),
             InputKey::Right | InputKey::Enter | InputKey::Char(' ') if choosing_application => {
@@ -489,7 +502,9 @@ impl ShellSession {
                 if !model.picker.is_some_and(|picker| {
                     matches!(
                         picker.kind,
-                        ui::SettingsPickerKind::AutoAdmin | ui::SettingsPickerKind::ScreenTimeout
+                        ui::SettingsPickerKind::AutoAdmin
+                            | ui::SettingsPickerKind::ScreenTimeout
+                            | ui::SettingsPickerKind::DisplayMode
                     )
                 }) {
                     self.apply_settings_picker_selection();
@@ -530,6 +545,14 @@ impl ShellSession {
         }
     }
 
+    pub(in crate::session) fn settings_categories(&self) -> &'static [ui::SettingsCategory] {
+        if self.pages.settings.display.is_some() {
+            &ui::SettingsCategory::WITH_DISPLAY
+        } else {
+            &ui::SettingsCategory::ALL
+        }
+    }
+
     pub(in crate::session) fn select_settings_category_delta(&mut self, delta: isize) {
         let Some(current) = self
             .pages
@@ -540,13 +563,14 @@ impl ShellSession {
         else {
             return;
         };
-        let index = ui::SettingsCategory::ALL
+        let categories = self.settings_categories();
+        let index = categories
             .iter()
             .position(|category| *category == current)
             .unwrap_or(0) as isize;
-        let count = ui::SettingsCategory::ALL.len() as isize;
+        let count = categories.len() as isize;
         let next = (index + delta).rem_euclid(count) as usize;
-        self.select_settings_category(ui::SettingsCategory::ALL[next]);
+        self.select_settings_category(categories[next]);
     }
 
     pub(in crate::session) fn select_settings_category(&mut self, category: ui::SettingsCategory) {
@@ -571,6 +595,9 @@ impl ShellSession {
             "settings-category-status",
             category = format!("{category:?}")
         ));
+        if category == ui::SettingsCategory::Display {
+            self.refresh_display();
+        }
         if category == ui::SettingsCategory::Update {
             if entering_update
                 && !self.settings_update_state.busy
@@ -724,6 +751,9 @@ impl ShellSession {
             return;
         }
         match field {
+            ui::SettingsField::DisplayMode => {
+                self.open_settings_picker(ui::SettingsPickerKind::DisplayMode)
+            }
             ui::SettingsField::AutoAdmin => {
                 self.open_settings_picker(ui::SettingsPickerKind::AutoAdmin)
             }
@@ -770,7 +800,8 @@ impl ShellSession {
             ui::SettingsField::CheckUpdates => self.begin_update_check(),
             ui::SettingsField::StartUpdate => self.open_update_confirmation(),
             ui::SettingsField::RestartComputer => self.request_ubuntu_restart(),
-            ui::SettingsField::ApplicationList
+            ui::SettingsField::DisplayDevice
+            | ui::SettingsField::ApplicationList
             | ui::SettingsField::BorderColor
             | ui::SettingsField::AccentColor
             | ui::SettingsField::BackgroundColor

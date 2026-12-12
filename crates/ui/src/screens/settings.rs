@@ -49,6 +49,15 @@ impl SettingsCategory {
         Self::Update,
         Self::Reset,
     ];
+    pub const WITH_DISPLAY: [Self; 7] = [
+        Self::Appearance,
+        Self::RegionTime,
+        Self::System,
+        Self::Display,
+        Self::Applications,
+        Self::Update,
+        Self::Reset,
+    ];
 
     pub fn is_system_device(self) -> bool {
         matches!(
@@ -114,6 +123,7 @@ pub enum SettingsField {
     SoundInputVolume,
     SoundInputMute,
     DisplayDevice,
+    DisplayMode,
     DisplayBrightness,
     DisplayAutomaticBrightness,
     WifiEnabled,
@@ -286,6 +296,7 @@ impl SettingsCardViewModel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsPickerKind {
     ColorScheme,
+    DisplayMode,
     AutoAdmin,
     ScreenTimeout,
     TopBarStatusAlignment,
@@ -400,6 +411,7 @@ pub struct SettingsTimeSyncServerEditorViewModel {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsViewModel {
+    pub categories: &'static [SettingsCategory],
     pub focus: SettingsFocus,
     pub form_selected: usize,
     pub form_interaction: crate::components::FormInteraction,
@@ -496,8 +508,13 @@ pub struct SettingsLayout {
 }
 
 pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout {
-    let labels = SettingsCategory::ALL.map(|category| category.label());
-    let active = SettingsCategory::ALL
+    let labels: Vec<_> = model
+        .categories
+        .iter()
+        .map(|category| category.label())
+        .collect();
+    let active = model
+        .categories
         .iter()
         .position(|category| *category == model.selected_category)
         .unwrap_or(0);
@@ -561,8 +578,10 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
             row.width = row.width.saturating_sub(2);
         }
     }
-    let category_cards = SettingsCategory::ALL
-        .into_iter()
+    let category_cards = model
+        .categories
+        .iter()
+        .copied()
         .zip(&workspace.navigation)
         .filter(|(_, area)| !area.is_empty())
         .map(|(category, area)| SettingsCategoryLayout {
@@ -892,8 +911,10 @@ pub fn render_settings_content(
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, layout.main, context);
-    let buttons = SettingsCategory::ALL
-        .into_iter()
+    let buttons = model
+        .categories
+        .iter()
+        .copied()
         .map(|category| {
             let mut button = Button::new(
                 format!("settings.category.{category:?}").to_ascii_lowercase(),
@@ -905,7 +926,8 @@ pub fn render_settings_content(
             button
         })
         .collect::<Vec<_>>();
-    let active = SettingsCategory::ALL
+    let active = model
+        .categories
         .iter()
         .position(|category| *category == model.selected_category)
         .unwrap_or(0);
@@ -914,7 +936,7 @@ pub fn render_settings_content(
         .render_navigation(frame, &buttons, active, context);
     if let Some(track) = layout.category_scrollbar {
         Scrollbar::new(
-            SettingsCategory::ALL.len(),
+            model.categories.len(),
             layout.category_capacity,
             layout.category_window_start,
         )
@@ -1513,13 +1535,22 @@ fn settings_picker_dialog(area: Rect, picker: &SettingsPickerViewModel) -> Rect 
     if picker.kind == SettingsPickerKind::Timezone {
         return centered(area, area.width.min(78), area.height.min(24));
     }
+    let height = picker
+        .options
+        .len()
+        .max(1)
+        .saturating_add(8 + usize::from(picker.searchable) * 2)
+        .min(24)
+        .min(usize::from(area.height)) as u16;
+    let list = picker_list_area(Rect { height, ..area }, false, picker.searchable);
+    let scrollbar = list.width - picker_rows_area(list, picker.options.len()).width;
     let content = picker
         .options
         .iter()
         .map(|option| terminal_width(&format!("{}  {}", option.label, option.detail)) + 2)
         .max()
         .unwrap_or(0);
-    let width = content
+    let width = (content + usize::from(scrollbar))
         .max(terminal_width(&picker.title))
         .max(
             terminal_width(&i18n::tr!("ui-settings-touch-apply"))
@@ -1529,13 +1560,6 @@ fn settings_picker_dialog(area: Rect, picker: &SettingsPickerViewModel) -> Rect 
         .saturating_add(6)
         .clamp(32, 78)
         .min(usize::from(area.width)) as u16;
-    let height = picker
-        .options
-        .len()
-        .max(1)
-        .saturating_add(8 + usize::from(picker.searchable) * 2)
-        .min(24)
-        .min(usize::from(area.height)) as u16;
     centered(area, width, height)
 }
 

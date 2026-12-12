@@ -144,6 +144,8 @@ On a fresh [Ubuntu image](../../packaging/linux/qemu/README.md), the login servi
 
 The new Ubuntu account starts with File Explorer, Launcher, Command Line, Settings and Editor on Home. Open other apps in Launcher or add their shortcuts back to Home. Setup preserves an existing shortcut list.
 
+In the Ubuntu image's Sway desktop, **Settings → Display** shows the first active screen and its current resolution and refresh rate. The searchable list pairs each resolution with the rates reported by `wlr-randr`. Press F5 to refresh. Applying a choice checks the output again, switches immediately and saves the verified mode for this account. A temporary scale keeps the workspace usable on smaller screens until the next sign-in adjusts the font.
+
 If power is lost after the image helper creates the account, the next setup reads the pending username from `/etc/tundraux/pending`. The username stays locked and the password field takes focus.
 
 The on-screen keyboard opens from the bottom right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard. On terminals that report both a key and its shifted character, Shell uses the character for text and keeps Shift for shortcuts.

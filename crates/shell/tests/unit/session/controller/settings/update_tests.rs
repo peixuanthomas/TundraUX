@@ -141,6 +141,7 @@ fn ubuntu_update_check_button_has_a_full_row_target_and_disables_during_checks()
     let (cards, update) = view(&state);
     let field = ui::SettingsField::CheckUpdates;
     let model = ui::SettingsViewModel {
+        categories: &ui::SettingsCategory::ALL,
         cards,
         update: Some(update),
         selected_category: ui::SettingsCategory::Update,

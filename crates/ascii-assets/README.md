@@ -66,6 +66,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |
 | `settings.ftl`, `ui-settings.ftl` | Language selection, disk space alerts, file extension examples, time server hints, portable update modes and Ubuntu update progress, restart, retry and GitHub rate limit messages |
 | `settings.ftl` | File Explorer's startup card and last-folder checkbox |
+| `settings.ftl`, `ui-settings.ftl` | Ubuntu display modes, current refresh rate, and screen detection and save errors |
 | `help.ftl` | Desktop shortcuts for Command Line, switching and closing windows, and keyboard navigation between settings categories and page controls |
 | `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |
 | `shell-messages.ftl` | Startup notice for classic colors and Ubuntu power menu actions |

@@ -14,7 +14,7 @@ mod launcher;
 mod notifications;
 pub(super) mod script;
 mod settings;
-pub(in crate::session) use settings::SystemTimeSettings;
+pub(in crate::session) use settings::{DisplaySettings, SystemTimeSettings};
 pub(super) mod system_status;
 pub(super) use input::touch_pages::*;
 

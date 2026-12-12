@@ -11,7 +11,7 @@ apt-get -o Acquire::Languages=none -o APT::Update::Error-Mode=any update
 apt-get -y --no-install-recommends install polkitd
 apt-get -y --no-install-recommends install \
   greetd sudo accountsservice python3 tzdata ca-certificates util-linux coreutils xdg-user-dirs \
-  cage foot wlr-randr dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
+  cage sway foot wlr-randr dmz-cursor-theme fonts-dejavu-core fonts-wqy-microhei \
   xdg-utils libglib2.0-bin libtinfo6 initramfs-tools busybox-initramfs
 apt-get clean
 systemctl disable --now greetd.service
@@ -26,6 +26,11 @@ ln -s tundraux-provision /usr/local/libexec/tundraux-aa
 install -m 644 /mnt/greetd.toml /etc/tundraux/greetd.toml
 install -m 755 /mnt/greeter.sh /usr/local/libexec/tundraux-greeter
 install -m 755 /mnt/desktop.sh /usr/local/bin/tundraux-desktop
+cat >/etc/tundraux/sway.conf <<'EOF'
+xwayland disable
+default_border none
+exec "/usr/local/bin/tundraux-session /opt/tundraux/tundra-shell; /usr/bin/swaymsg exit"
+EOF
 echo '# manual' >/etc/tundraux/aa-policy
 echo 'tundra ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/tundraux-provision ""' >/etc/sudoers.d/91-tundraux-provision
 chmod 440 /etc/sudoers.d/91-tundraux-provision

@@ -7,6 +7,7 @@ impl ShellSession {
         if !matches!(
             kind,
             ui::SettingsPickerKind::ColorScheme
+                | ui::SettingsPickerKind::DisplayMode
                 | ui::SettingsPickerKind::Theme
                 | ui::SettingsPickerKind::DefaultThemeIcons
                 | ui::SettingsPickerKind::BorderColor
@@ -16,13 +17,21 @@ impl ShellSession {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
+        let options = if kind == ui::SettingsPickerKind::DisplayMode {
+            let Some(options) = self.display_mode_options() else {
+                return;
+            };
+            options
+        } else {
+            Vec::new()
+        };
         let selected_index = self.settings_picker_initial_index(kind);
         let image_icons_supported = self.terminal_capabilities.image_protocol;
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.picker = Some(SettingsPickerState {
                 editing: Default::default(),
-                options: Vec::new(),
+                options,
                 kind,
                 query: String::new(),
                 selected_index,
@@ -67,6 +76,7 @@ impl ShellSession {
                 .position(|shell| *shell == config.command_line.shell.for_current_platform())
                 .unwrap(),
             ui::SettingsPickerKind::SystemTimeServers => 0,
+            ui::SettingsPickerKind::DisplayMode => self.current_display_mode_index(),
             ui::SettingsPickerKind::ColorScheme => self
                 .app
                 .active_appearance()
@@ -288,6 +298,11 @@ impl ShellSession {
             return;
         }
         match picker.kind {
+            ui::SettingsPickerKind::DisplayMode => {
+                if let Some(index) = option.source_index {
+                    self.apply_display_mode(index);
+                }
+            }
             ui::SettingsPickerKind::ColorScheme => {
                 let Some(mut appearance) = self.app.active_appearance().cloned() else {
                     return;

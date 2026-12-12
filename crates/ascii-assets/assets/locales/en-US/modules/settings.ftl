@@ -348,6 +348,7 @@ settings-category-name =
         [Appearance] { ui-settings-appearance }
         [RegionTime] { ui-settings-region-time }
         [System] { ui-settings-system }
+        [Display] { ui-settings-display }
         [Applications] { ui-settings-applications }
         [FileExplorer] { ui-settings-file-explorer }
         [Editor] { ui-settings-editor }
@@ -372,6 +373,15 @@ settings-device-sound-input-volume-help = Adjust the input device volume.
 settings-device-sound-input-mute = Mute microphone
 settings-device-sound-input-mute-help = Mute or unmute the microphone.
 settings-device-card-display = Display and brightness
+settings-display-mode = Resolution and refresh rate
+settings-display-hz = { $size } · { $hz } Hz
+settings-display-current = Current
+settings-display-help = Choose a supported mode. Press F5 to check the display again.
+settings-display-saved = Display mode saved. The font will adjust at your next sign-in.
+settings-display-unavailable = Cannot read the current display. Press F5 to retry.
+settings-display-changed = The display has changed. Press F5 and choose a mode again.
+settings-display-failed = Could not switch display mode. Press F5 to check the screen.
+settings-display-save-failed = Cannot save the display mode for the next sign-in. Press F5 to refresh.
 settings-device-display-device = Display device
 settings-device-display-device-help = Choose the display to adjust.
 settings-device-display-brightness = Screen brightness

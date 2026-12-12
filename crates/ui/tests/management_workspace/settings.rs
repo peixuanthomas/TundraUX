@@ -357,6 +357,7 @@ fn system_and_update_settings_keep_errors_in_the_footer() {
     let context = ui::RenderContext::default();
     for category in [SettingsCategory::System, SettingsCategory::Update] {
         let mut model = SettingsViewModel {
+            categories: &SettingsCategory::ALL,
             selected_category: category,
             selected_field: SettingsField::SystemLowPercentage,
             cards: vec![SettingsCardViewModel::new(
@@ -604,6 +605,46 @@ fn time_sync_server_editor_shows_validation_state_and_captures_clicks() {
 }
 
 #[test]
+fn display_mode_picker_leaves_room_for_the_current_marker_and_scrollbar() {
+    let mut model = sample_model();
+    model.categories = &SettingsCategory::WITH_DISPLAY;
+    model.selected_category = SettingsCategory::Display;
+    model.selected_field = SettingsField::DisplayMode;
+    let mut options = vec![SettingsPickerOptionViewModel::new(
+        "1280×800 · 74.994 Hz",
+        "Current",
+    )];
+    options.extend(
+        (60..90).map(|hz| SettingsPickerOptionViewModel::new(format!("1920×1080 · {hz} Hz"), "")),
+    );
+    model.picker = Some(SettingsPickerViewModel {
+        editing: Default::default(),
+        kind: SettingsPickerKind::DisplayMode,
+        title: "Resolution and refresh rate".into(),
+        query: String::new(),
+        options,
+        selected_index: 0,
+        window_start: 0,
+        searchable: true,
+    });
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_settings(
+                    frame,
+                    frame.area(),
+                    &chrome(),
+                    &model,
+                    &TundraTheme::default_dark(),
+                );
+            })
+            .unwrap();
+        assert!(terminal_output(&terminal).contains("1280×800 · 74.994 Hz  Current"));
+    }
+}
+
+#[test]
 fn picker_truncates_wide_labels_by_terminal_columns() {
     let mut model = sample_model();
     model.picker = Some(SettingsPickerViewModel {
@@ -681,6 +722,7 @@ fn picker_truncates_wide_labels_by_terminal_columns() {
 
 fn sample_model() -> SettingsViewModel {
     SettingsViewModel {
+        categories: &SettingsCategory::ALL,
         focus: Default::default(),
         form_selected: 0,
         form_interaction: Default::default(),

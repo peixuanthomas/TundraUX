@@ -42,8 +42,8 @@ ui-settings-locked-value = { $value } 已锁定
 
 ui-settings-sound = 声音
 ui-settings-sound-description = 音量、静音与声音设备
-ui-settings-display = 显示与亮度
-ui-settings-display-description = 显示设备、亮度与自动亮度
+ui-settings-display = 显示
+ui-settings-display-description = 屏幕分辨率和刷新率
 ui-settings-wifi = Wi-Fi
 ui-settings-wifi-description = 连接和管理无线网络
 ui-settings-bluetooth = 蓝牙

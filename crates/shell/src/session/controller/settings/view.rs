@@ -86,6 +86,10 @@ impl ShellSession {
         } else {
             let cards = if let Some(reason) = unavailable_reason.as_deref() {
                 system_device_cards(state.category, reason)
+            } else if state.category == ui::SettingsCategory::Display
+                && let Some(display) = &self.pages.settings.display
+            {
+                vec![display.card()]
             } else {
                 settings_cards(
                     state,
@@ -171,6 +175,7 @@ impl ShellSession {
             }
         });
         Some(ui::SettingsViewModel {
+            categories: self.settings_categories(),
             focus: state.focus,
             form_selected: state.form_selected,
             form_interaction: state.form_interaction.clone(),
@@ -1217,6 +1222,14 @@ pub(in crate::session) fn settings_picker_options(
                 )
             })
             .collect(),
+        ui::SettingsPickerKind::DisplayMode => picker
+            .options
+            .iter()
+            .map(|(label, detail)| {
+                ui::SettingsPickerOptionViewModel::new(label, detail)
+                    .with_keywords([label.replace('×', "x")])
+            })
+            .collect(),
         ui::SettingsPickerKind::SystemTimeServers => picker
             .options
             .iter()
@@ -1305,6 +1318,7 @@ pub(in crate::session) fn color_picker_initial_index(color: storage::BorderColor
 
 pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
     match kind {
+        ui::SettingsPickerKind::DisplayMode => i18n::tr!("settings-display-mode"),
         ui::SettingsPickerKind::AutoAdmin => i18n::tr!("aa-policy"),
         ui::SettingsPickerKind::ScreenTimeout => i18n::tr!("settings-screen-timeout"),
         ui::SettingsPickerKind::TopBarStatusAlignment => {
@@ -1324,6 +1338,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
 
 pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
     match kind {
+        ui::SettingsPickerKind::DisplayMode => i18n::tr!("settings-display-mode"),
         ui::SettingsPickerKind::AutoAdmin => i18n::tr!("aa-policy"),
         ui::SettingsPickerKind::ScreenTimeout => i18n::tr!("settings-screen-timeout"),
         ui::SettingsPickerKind::TopBarStatusAlignment => {

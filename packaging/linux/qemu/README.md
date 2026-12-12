@@ -1,8 +1,9 @@
 # TundraUX on Ubuntu in VirtualBox and QEMU
 
 This experiment runs Ubuntu Minimal 24.04 LTS on x86-64. The VM starts a single
-Wayland application on its first console. Cage gives the screen and input devices
-to foot, which runs TundraUX with Sixel image support. The login service
+Wayland application on its first console. Cage runs setup and sign-in. Sway
+runs the signed-in desktop with no panel or desktop shortcuts of its own.
+Both use foot to run TundraUX with Sixel image support. The login service
 is greetd. Ubuntu checks the account password and starts the desktop with
 that user's home directory and permissions.
 
@@ -14,6 +15,24 @@ that user's home directory and permissions.
    characters. Manual approval is the default. Create the account.
 3. At sign-in, type the password and press Enter. The first user is a local
    Ubuntu administrator. Sign-in also accepts other Linux users you create.
+
+The first account starts with File Explorer, Launcher, Command Line, Settings
+and Editor on Home. Open Launcher for the other applications.
+
+In **Settings → Display**, choose a resolution and refresh rate together.
+The list starts on the current mode of the first active virtual screen.
+Press F5 to refresh it. Select a row and choose **Apply**, or press Enter.
+The change takes effect immediately. On small screens, the desktop scales
+down until the next sign-in, when foot adjusts the font to the new width.
+
+The session reads `$XDG_CONFIG_HOME/TundraUX/display-mode` (normally
+`~/.config/TundraUX/display-mode`) before starting foot. If the saved output
+or mode is unavailable, the desktop keeps the compositor's startup mode.
+The sign-in screen ignores personal display preferences.
+
+The Display page requires the Sway session shipped with this image. Ubuntu
+24.04's Cage exits when applying an output configuration. Updating only the
+Shell on an older Cage image leaves the page hidden.
 
 Click the top-left title or press Esc on Home to open the power menu.
 **Sign out** returns to the password prompt. **Reload desktop** restarts

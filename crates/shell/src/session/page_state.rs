@@ -106,18 +106,11 @@ impl Default for SetupPageState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SettingsPageState {
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
-}
-impl Default for SettingsPageState {
-    fn default() -> Self {
-        Self {
-            settings_state: None,
-            profile_draft_revision: None,
-        }
-    }
+    pub(super) display: Option<controller::DisplaySettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
