@@ -2243,6 +2243,9 @@ fn exit_buttons_activate_on_first_release_across_ticks_and_redraws() {
         );
         assert_eq!(state.restart_requested, restart, "{id}");
         assert!(!state.notification_has_active_modal(), "{id}");
+        if matches!(expected, ShellAction::Reboot | ShellAction::PowerOff) {
+            assert_eq!(state.active_screen(), ShellScreen::Home, "{id}");
+        }
     }
 }
 

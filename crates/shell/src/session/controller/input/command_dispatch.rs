@@ -443,6 +443,10 @@ impl ShellSession {
                 if !self.stop_session_tasks(false) {
                     return ShellAction::Redraw;
                 }
+                // AA must belong to the underlying page. ExitConfirm hides AA while its menu is open.
+                if self.active_screen() == ShellScreen::ExitConfirm {
+                    self.dismiss_power_menu(received_at);
+                }
                 if self.wait_for_session_exit(routed.command.clone()) {
                     return ShellAction::Redraw;
                 }

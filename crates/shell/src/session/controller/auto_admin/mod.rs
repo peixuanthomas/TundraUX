@@ -116,6 +116,23 @@ impl ShellSession {
             .as_ref()
             .is_some_and(AutoAdminJob::power_succeeded)
     }
+    fn begin_power_job(
+        &mut self,
+        reboot: bool,
+        responses: mpsc::Sender<OperationInput>,
+        desktop: bool,
+    ) -> Option<AutoAdminJob> {
+        let job = self.begin_auto_admin(
+            i18n::tr!(if reboot { "aa-reboot" } else { "aa-poweroff" }),
+            true,
+            responses,
+        )?;
+        // The desktop power action was already selected. logind and AA still check permission.
+        if desktop {
+            job.decide(true);
+        }
+        Some(job)
+    }
     pub(in crate::session) fn start_auto_admin_power(
         &mut self,
         reboot: bool,
@@ -125,11 +142,11 @@ impl ShellSession {
             return;
         };
         let (responses, inputs) = mpsc::channel();
-        let Some(job) = self.begin_auto_admin(
-            i18n::tr!(if reboot { "aa-reboot" } else { "aa-poweroff" }),
-            true,
-            responses,
-        ) else {
+        let desktop = platform.kind() == PlatformKind::Linux
+            && platform.is_native_backend()
+            && platform::installation::current_installation().backend
+                == platform::installation::UpdateBackend::UbuntuSystem;
+        let Some(job) = self.begin_power_job(reboot, responses, desktop) else {
             return;
         };
         let worker_job = job.clone();

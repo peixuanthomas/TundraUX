@@ -5,6 +5,68 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 #[test]
+fn power_shortcuts_return_home_before_aa_and_show_any_required_password() {
+    for (key, action) in [('b', ShellAction::Reboot), ('p', ShellAction::PowerOff)] {
+        for desktop in [false, true] {
+            let mut state = ShellSession::new_for_home_mode(
+                ShellLaunchConfig::default(),
+                (128, 42),
+                ShellHomeMode::User,
+            );
+            while state.notification_dismiss_active_modal_without_response() {}
+            state.set_navigation_path(vec![ShellScreen::Home]);
+            state.refresh_hit_map();
+            let home = state.active_page_id();
+            state.apply_input(InputEvent::key(InputKey::Escape));
+            assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
+            assert_eq!(
+                state.apply_input(InputEvent::key(InputKey::Char(key))),
+                action
+            );
+            assert_eq!(state.active_screen(), ShellScreen::Home);
+            assert_eq!(state.active_page_id(), home);
+            assert!(!state.notification_has_active_modal());
+
+            // Exercise the same job as the runtime without issuing a real power request.
+            let (tx, rx) = mpsc::channel();
+            let job = state
+                .begin_power_job(action == ShellAction::Reboot, tx, desktop)
+                .unwrap();
+            assert!(state.auto_admin_visible());
+            assert_eq!(
+                state.tasks.owner(
+                    TaskDomain::AutoAdmin,
+                    state.auto_admin.task_request.unwrap()
+                ),
+                Some(TaskOwner::Page(home))
+            );
+            if desktop {
+                assert_eq!(job.phase(), RUNNING);
+                job.emit(&OperationEvent::Question {
+                    id: "sudo-password".into(),
+                    prompt: String::new(),
+                    choices: vec![],
+                    secret: true,
+                });
+                let model = state.auto_admin_view().unwrap();
+                assert!(model.input_sensitive && model.body.asks_password());
+            } else {
+                assert_eq!(job.phase(), WAITING);
+                assert!(state.auto_admin_view().unwrap().confirming);
+            }
+            state.apply_input(InputEvent::key(InputKey::Escape));
+            assert!(!state.notification_has_active_modal());
+            assert!(!job.accepts_input());
+            assert_eq!(
+                rx.try_iter()
+                    .any(|input| matches!(input, OperationInput::Cancel)),
+                desktop
+            );
+        }
+    }
+}
+
+#[test]
 fn confirmed_ubuntu_settings_prompt_for_password_without_a_second_yes_or_no() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
