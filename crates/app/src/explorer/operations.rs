@@ -18,6 +18,8 @@ pub struct ExplorerUndoMove {
     source_parent: platform::FileIdentity,
     target_parent: platform::FileIdentity,
     identity: platform::FileIdentity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    trash_id: Option<TrashEntryId>,
 }
 
 impl ExplorerUndoMove {
@@ -32,7 +34,40 @@ impl ExplorerUndoMove {
             source_parent: platform::file_identity(source_parent)?,
             target_parent: platform::file_identity(target_parent)?,
             identity: platform::file_identity(source)?,
+            trash_id: None,
         })
+    }
+
+    pub(super) fn move_to_trash(
+        platform: &dyn Platform,
+        source: &Path,
+        moves: &mut Option<Vec<Self>>,
+    ) -> Result<(), PlatformError> {
+        let Some(batch) = moves.as_mut() else {
+            return platform.move_to_trash(&[source.to_owned()]);
+        };
+        let parent = source
+            .parent()
+            .and_then(|p| platform::file_identity(p).ok());
+        let identity = platform::file_identity(source).ok();
+        let receipt = platform.move_to_trash_for_undo(source)?;
+        // Trash may append a suffix to keep several files with the same name.
+        let movement = receipt.and_then(|(id, target)| {
+            Some(Self {
+                source: source.to_owned(),
+                source_parent: parent?,
+                target_parent: platform::file_identity(target.parent()?).ok()?,
+                target,
+                identity: identity?,
+                trash_id: Some(id),
+            })
+        });
+        if let Some(movement) = movement.filter(Self::target_matches) {
+            batch.push(movement);
+        } else {
+            *moves = None;
+        }
+        Ok(())
     }
 
     pub(super) fn target_matches(&self) -> bool {
@@ -47,7 +82,11 @@ impl ExplorerUndoMove {
             || platform::file_identity(self.target.parent().unwrap())? != self.target_parent
             || !self.target_matches()
         {
-            return Err(undo_error(&self.target));
+            return Err(undo_error(if self.trash_id.is_some() {
+                &self.source
+            } else {
+                &self.target
+            }));
         }
         Ok(())
     }
@@ -140,6 +179,23 @@ impl ExplorerFileService {
         Ok(())
     }
 
+    pub(super) fn forget_trash(&self, id: Option<TrashEntryId>) -> Result<(), ExplorerError> {
+        if self.apply_shared(ExplorerSharedRequest::ForgetTrash(id.clone()))? {
+            return Ok(());
+        }
+        let mut operations = self
+            .operations
+            .lock()
+            .expect("Explorer operations lock poisoned");
+        operations.history.retain_mut(|batch| {
+            batch.retain(|movement| {
+                movement.trash_id.is_none() || id.is_some() && movement.trash_id != id
+            });
+            !batch.is_empty()
+        });
+        Ok(())
+    }
+
     pub(super) fn undo(
         &self,
         state: &mut ExplorerState,
@@ -188,7 +244,14 @@ impl ExplorerFileService {
         let count = batch.len();
         while let Some(movement) = batch.last() {
             movement.validate()?;
-            platform.rename_path_no_replace(&movement.target, &movement.source)?;
+            if let Some(id) = &movement.trash_id {
+                platform.restore_trash_item(
+                    id,
+                    TrashRestoreTarget::DestinationPath(movement.source.clone()),
+                )?;
+            } else {
+                platform.rename_path_no_replace(&movement.target, &movement.source)?;
+            }
             batch.pop();
         }
         operations.history.pop();

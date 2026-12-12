@@ -69,6 +69,8 @@ Saving in the Editor updates the file size and modification time in open Explore
 
 Press **Ctrl+Shift+N** in File Explorer to create a folder in the open directory, including while the sidebar has focus. Explorer also accepts **Ctrl+N** for terminals that omit Shift. Text inputs and dialogs keep their own shortcuts.
 
+On Ubuntu, press **Ctrl+Z** or click **Undo** to restore the last batch moved to Trash. If a name is already in use, move the new item aside and try again. You can also restore individual items from Trash.
+
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.
 
 Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.

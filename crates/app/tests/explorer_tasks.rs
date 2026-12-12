@@ -894,6 +894,116 @@ fn delete_plan_moves_each_path_to_trash() {
     assert_eq!(fs::read(trashed[0].path()).unwrap(), b"recoverable");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_trash_undo_preserves_conflicts_and_restores_only_this_batch() {
+    use app::explorer::{ExplorerFileService, ExplorerSharedRequest};
+
+    // Give native Trash a private data directory without mutating other test threads.
+    if std::env::var_os("TUNDRA_TEST_TRASH").is_none() {
+        let tree = TempTree::new("trash-undo");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "linux_trash_undo_preserves_conflicts_and_restores_only_this_batch",
+            ])
+            .env("TUNDRA_TEST_TRASH", &tree.root)
+            .env("XDG_DATA_HOME", &tree.root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let data = PathBuf::from(std::env::var_os("TUNDRA_TEST_TRASH").unwrap());
+    assert!(data.is_absolute());
+    assert_eq!(std::env::var_os("XDG_DATA_HOME").unwrap(), data.as_os_str());
+    let tree = TempTree::new("trash-batch");
+    let platform = Arc::new(platform::linux::LinuxPlatform);
+    let first = tree.path("photo.png");
+    let second = tree.path("folder");
+    fs::write(&first, "older").unwrap();
+    platform
+        .move_to_trash(std::slice::from_ref(&first))
+        .unwrap();
+    fs::write(&first, "newer").unwrap();
+    fs::create_dir(&second).unwrap();
+    fs::write(second.join("note"), "nested").unwrap();
+    let engine = engine(platform.clone(), tree.path("unused"));
+    engine
+        .submit(ExplorerTaskPlan::DeleteToTrash(ExplorerDeletePlan::new(
+            vec![first.clone(), second.clone()],
+        )))
+        .unwrap();
+    let (_, summary) = finished(&engine);
+    assert_eq!(summary.succeeded_items, 2, "{:?}", summary.failures);
+    assert_eq!(summary.undo_moves.as_ref().map(Vec::len), Some(2));
+    let files = ExplorerFileService::default();
+    let actor = identity::AuthSession {
+        source: identity::IdentitySource::SystemCurrentProcess,
+        session_id: "trash-undo".into(),
+        user_id: "admin".into(),
+        username: "admin".into(),
+        role: identity::UserRole::Admin,
+        started_at_epoch_ms: 0,
+    };
+    let request = ExplorerSharedRequest::RecordMoves(summary.undo_moves);
+    let encoded = serde_json::to_vec(&request).unwrap();
+    let apply = |request| files.apply_shared_request(request, Some(&actor), platform.as_ref());
+    assert!(
+        apply(serde_json::from_slice(&encoded).unwrap())
+            .unwrap()
+            .can_undo
+    );
+    fs::write(&first, "occupied").unwrap();
+    assert!(apply(ExplorerSharedRequest::Undo).is_err());
+    assert_eq!(fs::read_to_string(&first).unwrap(), "occupied");
+    assert!(!second.exists());
+    fs::remove_file(&first).unwrap();
+    let result = apply(ExplorerSharedRequest::Undo).unwrap();
+    assert_eq!(result.undone, 2);
+    assert!(!result.can_undo);
+    assert_eq!(fs::read_to_string(&first).unwrap(), "newer");
+    assert_eq!(fs::read_to_string(second.join("note")).unwrap(), "nested");
+    assert_eq!(
+        fs::read_to_string(data.join("Trash/files/photo.png")).unwrap(),
+        "older"
+    );
+    assert_eq!(fs::read_dir(data.join("Trash/info")).unwrap().count(), 1);
+
+    engine
+        .submit(ExplorerTaskPlan::DeleteToTrash(ExplorerDeletePlan::new(
+            vec![first.clone(), second.clone()],
+        )))
+        .unwrap();
+    let (_, summary) = finished(&engine);
+    apply(ExplorerSharedRequest::RecordMoves(summary.undo_moves)).unwrap();
+    let folder = platform
+        .list_trash()
+        .unwrap()
+        .into_iter()
+        .find(|item| item.original_path.as_ref() == Some(&second))
+        .unwrap();
+    platform
+        .restore_trash_item(&folder.id, platform::TrashRestoreTarget::OriginalLocation)
+        .unwrap();
+    assert!(
+        apply(ExplorerSharedRequest::ForgetTrash(Some(folder.id)))
+            .unwrap()
+            .can_undo
+    );
+    let item = data.join("Trash/files/photo.png.1");
+    fs::rename(&item, data.join("moved")).unwrap();
+    fs::write(&item, "replacement").unwrap();
+    assert!(apply(ExplorerSharedRequest::Undo).is_err());
+    assert!(!first.exists());
+    assert_eq!(fs::read_to_string(item).unwrap(), "replacement");
+    assert!(
+        !apply(ExplorerSharedRequest::ForgetTrash(None))
+            .unwrap()
+            .can_undo
+    );
+}
+
 #[test]
 fn archive_task_stages_replacements_and_preserves_existing_output_on_error() {
     use app::explorer::archive::ArchiveFormat;

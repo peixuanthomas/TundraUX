@@ -31,6 +31,8 @@ Hosts can install one process-local `task_events` notifier. Result channels noti
 
 Explorer moves, renames, and undo share `file_operations`: Linux uses `renameat2(RENAME_NOREPLACE)`, macOS uses `renamex_np(RENAME_EXCL)`, and Windows uses `MoveFileExW` without replacement. An existing destination preserves both files. File identities serialize over authenticated session IPC so the shared undo service can validate the same object and parent directories across app processes.
 
+Linux reports the exact Trash entry ID and destination when Explorer requests undo. The native restore operation consumes the matching Trash metadata only after restoring the item.
+
 System command sessions use a fixed interpreter after its first execution. Windows supports CMD, Windows PowerShell, and PowerShell 7. Unix supports the platform default, sh, Bash, Zsh, and Fish. The session reads the working directory and exported environment after each command.
 
 Named TundraUX users have independent application paths. Their names never select an operating-system account or change its home directory or permissions.

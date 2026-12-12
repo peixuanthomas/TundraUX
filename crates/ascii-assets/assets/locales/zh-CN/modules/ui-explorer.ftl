@@ -89,6 +89,6 @@ ui-explorer-save-filename = 文件名
 ui-explorer-save-confirm = 保存
 ui-explorer-save-cancel = 取消
 ui-explorer-undo = 撤销
-ui-explorer-undo-move = 撤销移动/重命名
+ui-explorer-undo-move = 撤销移动、重命名或删除
 
 ui-explorer-filter-matches = { " " }（{ $count } 个匹配）

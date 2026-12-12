@@ -94,8 +94,8 @@ app-explorer-type-trashed-folder = 废纸篓文件夹
 app-explorer-type-trashed-file = 废纸篓文件
 app-explorer-undo-changed = 无法撤销：{ $path } 已变化，或原位置已有项目。
 app-explorer-undo-busy = 请等待当前文件操作完成后再撤销。
-app-explorer-undo-empty = 没有可撤销的移动或重命名。
-app-explorer-undone = 已撤销 { $count } 项移动或重命名。
+app-explorer-undo-empty = 没有可撤销的文件操作。
+app-explorer-undone = 已撤销 { $count } 项文件操作。
 app-explorer-undo-unavailable = { $message } 此操作无法撤销，撤销记录已清除。
 
 explorer-archive-create-menu = 压缩为…

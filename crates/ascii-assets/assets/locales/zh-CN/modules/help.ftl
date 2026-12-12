@@ -44,7 +44,7 @@ ui-help-explorer-delete = 移到回收站
 ui-help-explorer-copy = 复制
 ui-help-explorer-cut = 剪切
 ui-help-explorer-paste = 粘贴
-ui-help-explorer-undo = 撤销上次移动或重命名
+ui-help-explorer-undo = 撤销移动、重命名或移至废纸篓
 ui-help-explorer-menu = 打开更多操作，可从中选择压缩文件
 ui-help-explorer-trash-restore = 在回收站中还原所选项
 

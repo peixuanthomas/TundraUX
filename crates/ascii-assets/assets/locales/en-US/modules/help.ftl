@@ -44,7 +44,7 @@ ui-help-explorer-delete = Move to Trash
 ui-help-explorer-copy = Copy
 ui-help-explorer-cut = Cut
 ui-help-explorer-paste = Paste
-ui-help-explorer-undo = Undo the last move or rename
+ui-help-explorer-undo = Undo a move, rename or move to Trash
 ui-help-explorer-menu = Open the actions menu to compress files
 ui-help-explorer-trash-restore = Restore selected items from Trash
 

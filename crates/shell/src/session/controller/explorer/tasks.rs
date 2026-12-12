@@ -22,6 +22,12 @@ pub(in crate::session) enum ShellExplorerTaskKind {
     Archive,
 }
 
+impl ShellExplorerTaskKind {
+    fn records_undo(self) -> bool {
+        matches!(self, Self::Move { .. } | Self::Delete)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(in crate::session) struct ShellExplorerTaskContext {
     pub(in crate::session) id: ExplorerTaskId,
@@ -951,13 +957,14 @@ impl ShellSession {
                         } else {
                             Vec::new()
                         };
-                    let moves = matches!(context.kind, ShellExplorerTaskKind::Move { .. })
+                    let moves = context
+                        .kind
+                        .records_undo()
                         .then(|| summary.undo_moves.clone());
                     self.finish_explorer_shared_operation(moves, moved_sources);
                 }
                 ExplorerTaskEvent::Panicked { .. } => {
-                    let moves =
-                        matches!(context.kind, ShellExplorerTaskKind::Move { .. }).then_some(None);
+                    let moves = context.kind.records_undo().then_some(None);
                     self.finish_explorer_shared_operation(moves, Vec::new());
                 }
                 _ => {}
@@ -1040,9 +1047,9 @@ impl ShellSession {
                         arg2 = summary.skipped_items
                     )
                 };
-                let message: i18n::LocalizedText = if context.is_some_and(|context| {
-                    matches!(context.kind, ShellExplorerTaskKind::Move { .. })
-                }) && summary.undo_moves.is_none()
+                let message: i18n::LocalizedText = if context
+                    .is_some_and(|context| context.kind.records_undo())
+                    && summary.undo_moves.is_none()
                 {
                     i18n::msg!(
                         "app-explorer-undo-unavailable",
@@ -1232,9 +1239,7 @@ impl ShellSession {
                 };
                 let has_error = summary.failed_items > 0
                     || (!summary.cancelled && summary.fatal_error.is_some());
-                let message = if matches!(context.kind, ShellExplorerTaskKind::Move { .. })
-                    && summary.undo_moves.is_none()
-                {
+                let message = if context.kind.records_undo() && summary.undo_moves.is_none() {
                     i18n::LocalizedText::from(i18n::msg!(
                         "app-explorer-undo-unavailable",
                         message = message

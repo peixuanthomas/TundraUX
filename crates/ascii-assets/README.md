@@ -55,7 +55,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, AutoAdmin choice buttons, Linux password prompts and retry messages, and Ubuntu password policy choices |
 | `app-explorer.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
 | `app-tasks.ftl` | File task progress and errors, including unsupported copy sources |
-| `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
+| `ui-explorer.ftl`, `app-explorer.ftl` | Short toolbar labels, path controls, Open and Save pickers, and feedback for undoing moves, renames and moves to Trash. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents and images, preview errors, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, progress, and errors |
 | `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, terminal-size prompt, first-run time and appearance previews, Ubuntu account creation, password validation and AutoAdmin choices |

@@ -408,10 +408,11 @@ impl ExplorerController {
                         msg!("app-explorer-wrong-dump-confirmation"),
                     )));
                 }
-                if let Err(error) = platform.empty_trash() {
-                    // Emptying may be partially completed by the native shell. Never leave a
-                    // confirmation that can replay against a now-different Trash snapshot.
-                    state.pending_dialog = None;
+                // Emptying can partially succeed, so neither confirmation nor undo can be replayed.
+                let result = platform.empty_trash();
+                state.pending_dialog = None;
+                self.file_service.forget_trash(None)?;
+                if let Err(error) = result {
                     if let Err(refresh_error) =
                         self.file_service.refresh(state, session, platform, storage)
                     {
@@ -424,7 +425,6 @@ impl ExplorerController {
                     }
                     return Err(error.into());
                 }
-                state.pending_dialog = None;
                 match self.file_service.refresh(state, session, platform, storage) {
                     Ok(()) => state.set_success(msg!("app-explorer-trash-emptied")),
                     Err(error) => {

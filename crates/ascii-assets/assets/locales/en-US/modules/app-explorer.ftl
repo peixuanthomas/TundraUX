@@ -94,8 +94,8 @@ app-explorer-type-trashed-folder = Trashed folder
 app-explorer-type-trashed-file = Trashed file
 app-explorer-undo-changed = Cannot undo: { $path } changed, or its original location is occupied.
 app-explorer-undo-busy = Wait for the current file operation to finish before undoing.
-app-explorer-undo-empty = No move or rename is available to undo.
-app-explorer-undone = Undid { $count } move or rename operation(s).
+app-explorer-undo-empty = No file operations to undo.
+app-explorer-undone = Undid file operations on { $count } item(s).
 app-explorer-undo-unavailable = { $message } This operation cannot be undone; undo history was cleared.
 
 explorer-archive-create-menu = Compress to…

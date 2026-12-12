@@ -325,17 +325,15 @@ impl ExplorerFileService {
             total_bytes: None,
             cancellable: false,
         });
-        if let Err(error) = platform.move_to_trash(paths) {
-            state.operation = None;
-            // Native Trash APIs may report a partial operation. The old confirmation snapshot is
-            // therefore no longer safe to replay blindly; refresh and require a new selection.
-            if state
-                .pending_dialog
-                .as_ref()
-                .is_some_and(|dialog| dialog.kind == ExplorerDialogKind::DeleteToTrash)
-            {
-                state.pending_dialog = None;
-            }
+        let mut moves = Some(Vec::new());
+        let result = paths
+            .iter()
+            .try_for_each(|path| ExplorerUndoMove::move_to_trash(platform, path, &mut moves));
+        state.operation = None;
+        // A partial delete invalidates the original confirmation, even if recording fails.
+        state.pending_dialog = None;
+        let recorded = self.record_moves(moves);
+        if let Err(error) = result {
             if let Err(refresh_error) = self.refresh(state, session, platform, storage) {
                 log_secondary_explorer(
                     "refresh_after_trash_failure",
@@ -347,8 +345,7 @@ impl ExplorerFileService {
             return Err(error.into());
         }
 
-        state.operation = None;
-        state.pending_dialog = None;
+        recorded?;
         state.clear_selection();
         if let Err(error) = self.refresh(state, session, platform, storage) {
             state.message = None;
@@ -598,6 +595,7 @@ impl ExplorerFileService {
                 Some(&backup_dir),
             );
         }
+        self.forget_trash(Some(pending.id.clone()))?;
         self.finish_restore_commit(state, session, platform, storage, restored)
     }
 
@@ -612,6 +610,7 @@ impl ExplorerFileService {
     ) -> Result<(), ExplorerError> {
         let restored = platform.restore_trash_item(id, target)?;
         state.pending_restore = None;
+        self.forget_trash(Some(id.clone()))?;
         self.finish_restore_commit(state, session, platform, storage, restored)
     }
 

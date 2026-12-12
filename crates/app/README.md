@@ -30,6 +30,8 @@ Callers modify state through `AppCommand` and read a consistent view through `Ap
 
 Explorer manages directories, filtering, sorting, multiple selection, the clipboard, and operation progress. Optional subfolder searches match names under the current directory and retain each result’s native path. The cancellable scan respects directory read permissions and visibility settings and skips directory links. `ExplorerTaskEngine` provides cancellation, checkpoints, and recovery for lengthy file tasks; the platform layer performs the actual copy, move, trash, and directory operations.
 
+On Linux, Undo can restore a batch moved to Trash. It checks the original locations and file identities before restoring the specific entries. Manual restore removes the corresponding entry from undo history. Emptying Trash removes all pending Trash records.
+
 Copy planning rejects special files such as named pipes and sockets, including inside selected folders. Unix copy sources are opened without following final symlinks or waiting for a pipe writer. Explorer checks the opened handle is a regular file before it writes a staged copy.
 
 Explorer's live display options are projected separately from the startup folder preference, which Shell applies when opening a new browser window.

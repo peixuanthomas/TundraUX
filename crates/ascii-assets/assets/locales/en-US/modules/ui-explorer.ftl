@@ -98,7 +98,7 @@ ui-explorer-save-filename = File name
 ui-explorer-save-confirm = Save
 ui-explorer-save-cancel = Cancel
 ui-explorer-undo = Undo
-ui-explorer-undo-move = Undo move/rename
+ui-explorer-undo-move = Undo move, rename or delete
 
 ui-explorer-filter-matches = { " " }({ $count ->
     [one] { $count } match

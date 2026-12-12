@@ -12,6 +12,7 @@ pub enum ExplorerSharedRequest {
     ConsumeCutPaths(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     SetBusy(bool),
     RecordMoves(Option<Vec<ExplorerUndoMove>>),
+    ForgetTrash(Option<TrashEntryId>),
     Undo,
     Batch(Vec<ExplorerSharedRequest>),
 }
@@ -98,6 +99,7 @@ impl ExplorerFileService {
             ExplorerSharedRequest::ConsumeCutPaths(paths) => self.consume_cut_paths(&paths)?,
             ExplorerSharedRequest::SetBusy(busy) => self.set_operation_busy(busy)?,
             ExplorerSharedRequest::RecordMoves(moves) => self.record_moves(moves)?,
+            ExplorerSharedRequest::ForgetTrash(id) => self.forget_trash(id)?,
             ExplorerSharedRequest::Undo => undone = self.undo_batch(session, platform)?,
             ExplorerSharedRequest::Batch(requests) => {
                 for request in requests {

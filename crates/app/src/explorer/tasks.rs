@@ -582,7 +582,7 @@ pub struct ExplorerTaskHandle {
 
 /// A trash adapter used while replacing an existing transfer destination.
 ///
-/// User-initiated delete tasks bypass this adapter and call [`Platform::move_to_trash`] directly.
+/// User-initiated deletes use [`Platform::move_to_trash_for_undo`] instead.
 /// Native shells should use [`SystemExplorerTrash`] so replacement victims also enter the
 /// operating system Trash instead of a Tundra-private directory.
 pub trait ExplorerTrash: Send + Sync + 'static {
@@ -1477,7 +1477,11 @@ fn execute_task(
                     context.summary.failed_sources.push(path);
                     continue;
                 }
-                match platform.move_to_trash(std::slice::from_ref(&path)) {
+                match super::ExplorerUndoMove::move_to_trash(
+                    platform,
+                    &path,
+                    &mut context.summary.undo_moves,
+                ) {
                     Ok(()) => {
                         if let Err(error) = context.checkpoint(
                             "delete_committed",

@@ -221,7 +221,9 @@ impl NetworkStatus {
 
 /// A platform-owned identifier for an item currently in the system Trash.
 /// Callers must not infer paths or other platform details from its value.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct TrashEntryId(String);
 
 impl TrashEntryId {
@@ -646,6 +648,15 @@ pub trait Platform: Send + Sync {
         Err(PlatformError::Unsupported {
             capability: "trash.move",
         })
+    }
+
+    /// Returns the actual Trash entry and path when the backend can track a move for undo.
+    fn move_to_trash_for_undo(
+        &self,
+        path: &Path,
+    ) -> Result<Option<(TrashEntryId, PathBuf)>, PlatformError> {
+        self.move_to_trash(&[path.to_path_buf()])?;
+        Ok(None)
     }
 
     fn empty_trash(&self) -> Result<(), PlatformError> {

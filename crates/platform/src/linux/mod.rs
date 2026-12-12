@@ -244,6 +244,13 @@ impl Platform for LinuxPlatform {
         Ok(())
     }
 
+    fn move_to_trash_for_undo(
+        &self,
+        path: &Path,
+    ) -> Result<Option<(TrashEntryId, PathBuf)>, PlatformError> {
+        move_one_to_trash(path).map(Some)
+    }
+
     fn empty_trash(&self) -> Result<(), PlatformError> {
         for root in trash_roots()? {
             empty_trash_root(&root)?;
@@ -1218,7 +1225,7 @@ fn list_trash_root(root: &TrashRoot) -> Result<Vec<TrashEntry>, PlatformError> {
     Ok(entries)
 }
 
-fn move_one_to_trash(path: &Path) -> Result<(), PlatformError> {
+fn move_one_to_trash(path: &Path) -> Result<(TrashEntryId, PathBuf), PlatformError> {
     if !path.is_absolute() {
         return Err(PlatformError::InvalidInput {
             message: "Trash paths must be absolute".to_string(),
@@ -1252,7 +1259,10 @@ fn move_one_to_trash(path: &Path) -> Result<(), PlatformError> {
     move_one_to_trash_root(path, &root)
 }
 
-fn move_one_to_trash_root(path: &Path, root: &TrashRoot) -> Result<(), PlatformError> {
+fn move_one_to_trash_root(
+    path: &Path,
+    root: &TrashRoot,
+) -> Result<(TrashEntryId, PathBuf), PlatformError> {
     let file_name = path
         .file_name()
         .and_then(|value| value.to_str())
@@ -1272,7 +1282,7 @@ fn move_one_to_trash_root(path: &Path, root: &TrashRoot) -> Result<(), PlatformE
             error,
         ));
     }
-    Ok(())
+    Ok((trash_id(root, &name), destination))
 }
 
 fn empty_trash_root(root: &TrashRoot) -> Result<(), PlatformError> {
@@ -1315,6 +1325,11 @@ fn restore_trash_item(
     target: TrashRestoreTarget,
 ) -> Result<PathBuf, PlatformError> {
     let (root, name) = parse_trash_id(id)?;
+    // Undo may restore a batch. A home Trash entry needs no scan of other mounts.
+    let home = home_trash_root()?;
+    if root == home.root {
+        return restore_trash_item_from_root(&home, &name, target);
+    }
     let roots = trash_roots()?;
     let root = roots
         .into_iter()
