@@ -6,7 +6,7 @@ Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) su
 
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. Shell returns the result to the requesting window only after a clean picker exit.
 
-Music validates button presses on release and keeps queue selection stable during reordering. It uses a single AppHost. Opening more audio files focuses the window and appends to its queue. The audio worker keeps playing while the window is hidden and stops when the host exits.
+Music validates button presses on release and keeps queue selection stable during reordering. The output list follows the active device when its order changes. It uses a single AppHost. Opening more audio files focuses the window and appends to its queue. The audio worker keeps playing while the window is hidden and stops when the host exits.
 
 ## Launch options
 

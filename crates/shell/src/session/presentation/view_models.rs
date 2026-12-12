@@ -1661,9 +1661,11 @@ impl ShellSession {
         let _language = i18n::enter_snapshot(self.language.clone());
         let purpose = &self.pages.explorer.explorer_purpose;
         let browse_title_id = match purpose {
-            ExplorerPurpose::EditorOpen | ExplorerPurpose::Pick(_) => {
-                Some(i18n::ids::UI_EXPLORER_OPEN_TITLE)
+            ExplorerPurpose::EditorOpen => Some(i18n::ids::UI_EXPLORER_OPEN_TITLE),
+            ExplorerPurpose::Pick(window_launch::PickMode::Folder) => {
+                Some(i18n::ids::PICKER_FOLDER_TITLE)
             }
+            ExplorerPurpose::Pick(_) => Some(i18n::ids::PICKER_FILES_TITLE),
             _ if self.window_owner == WindowOwner::App(WindowApplication::Explorer) => None,
             _ => Some(i18n::ids::SHELL_EXPLORER),
         };
@@ -1806,22 +1808,11 @@ impl ShellSession {
                 ui::ExplorerToolbarAction::Back => !state.back_history.is_empty(),
                 ui::ExplorerToolbarAction::Forward => !state.forward_history.is_empty(),
                 ui::ExplorerToolbarAction::Up => !is_trash && state.current_path.parent().is_some(),
-                ui::ExplorerToolbarAction::Open => {
-                    !is_trash
-                        && (model.selected_count == 1
-                            || (model.selected_count > 1
-                                && state
-                                    .entries
-                                    .iter()
-                                    .filter(|e| state.is_selected(&e.path))
-                                    .all(|e| {
-                                        audio_runtime::is_audio_path(&e.path)
-                                            && matches!(
-                                                e.open_policy,
-                                                platform::FileOpenPolicy::SystemDefault
-                                            )
-                                    })))
-                }
+                ui::ExplorerToolbarAction::Open => match model.selected_count {
+                    0 => false,
+                    1 => !is_trash,
+                    _ => self.app.explorer_controller().can_open_music_queue(state),
+                },
                 ui::ExplorerToolbarAction::New => !is_trash && !busy,
                 ui::ExplorerToolbarAction::Cut
                 | ui::ExplorerToolbarAction::Copy

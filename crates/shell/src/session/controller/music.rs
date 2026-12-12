@@ -38,6 +38,8 @@ enum Action {
 fn apply_snapshot(view: &mut MusicView, area: Rect, state: Snapshot) {
     let changed = state.current != view.snapshot.current;
     let edited = !std::sync::Arc::ptr_eq(&view.snapshot.queue, &state.queue);
+    let outputs_changed =
+        view.snapshot.device != state.device || view.snapshot.devices != state.devices;
     if changed
         && (!edited || state.queue.len() > view.snapshot.queue.len())
         && let Some(current) = state.current
@@ -45,8 +47,10 @@ fn apply_snapshot(view: &mut MusicView, area: Rect, state: Snapshot) {
         view.selected = current;
     }
     view.selected = view.selected.min(state.queue.len().saturating_sub(1));
-    view.selected_device = view.selected_device.min(state.devices.len());
-    if view.snapshot.devices != state.devices || edited {
+    if outputs_changed {
+        view.selected_device = state.device.map_or(0, |index| index + 1);
+    }
+    if outputs_changed || edited {
         cancel_input(view);
     }
     view.snapshot = state;
@@ -55,7 +59,7 @@ fn apply_snapshot(view: &mut MusicView, area: Rect, state: Snapshot) {
     } else if !view.enabled(view.focus) {
         view.focus = Control::Open;
     }
-    if changed || edited {
+    if changed || edited || (outputs_changed && view.devices_open) {
         ensure_visible(view, area);
     }
 }

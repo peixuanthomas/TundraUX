@@ -1415,8 +1415,10 @@ fn music_respects_editor_overrides_and_queues_in_display_order() {
     for file in ["B.mp3", "A.FLAC", "C.txt"] {
         fs::write(fixture.documents.join(file), []).unwrap();
     }
+    fs::create_dir(fixture.documents.join("D.mp3")).unwrap();
     let mut state = ExplorerState::new(&fixture.documents, true);
     let controller = ExplorerController::default();
+    let editor = ExplorerController::default().with_editor_extensions(vec!["mp3".into()]);
     controller.apply(
         &mut state,
         ExplorerCommand::Refresh,
@@ -1434,18 +1436,19 @@ fn music_respects_editor_overrides_and_queues_in_display_order() {
             &storage,
         )
     };
-    assert!(
-        matches!(open(&mut state,&controller), ExplorerEffect::OpenRequested(r) if r.target==ExplorerOpenTarget::Music)
-    );
-    assert!(
-        matches!(open(&mut state,&ExplorerController::default().with_editor_extensions(vec!["mp3".into()])),ExplorerEffect::OpenRequested(r) if r.target==ExplorerOpenTarget::Editor)
-    );
+    assert!(matches!(open(&mut state, &controller),
+        ExplorerEffect::OpenRequested(r) if r.target == ExplorerOpenTarget::Music));
+    assert!(matches!(open(&mut state, &editor),
+        ExplorerEffect::OpenRequested(r) if r.target == ExplorerOpenTarget::Editor));
     state.selected_paths = [
         fixture.documents.join("B.mp3"),
         fixture.documents.join("A.FLAC"),
     ]
     .into_iter()
     .collect();
+    assert!(controller.can_open_music_queue(&state));
+    assert!(!editor.can_open_music_queue(&state));
+    assert_eq!(open(&mut state, &editor), ExplorerEffect::None);
     assert_eq!(
         open(&mut state, &controller),
         ExplorerEffect::PlayFiles(vec![
@@ -1453,6 +1456,11 @@ fn music_respects_editor_overrides_and_queues_in_display_order() {
             fixture.documents.join("B.mp3")
         ])
     );
-    state.selected_paths.insert(fixture.documents.join("C.txt"));
-    assert_eq!(open(&mut state, &controller), ExplorerEffect::None);
+    for name in ["C.txt", "D.mp3"] {
+        let path = fixture.documents.join(name);
+        state.selected_paths.insert(path.clone());
+        assert!(!controller.can_open_music_queue(&state));
+        assert_eq!(open(&mut state, &controller), ExplorerEffect::None);
+        state.selected_paths.remove(&path);
+    }
 }

@@ -18,6 +18,24 @@ impl ExplorerController {
         self
     }
 
+    pub fn can_open_music_queue(&self, state: &ExplorerState) -> bool {
+        let count = state.effective_selected_count();
+        if count < 2 || state.current_location.is_trash() {
+            return false;
+        }
+        let mut playable = 0;
+        for entry in state.entries.iter().filter(|e| state.is_selected(&e.path)) {
+            if !matches!(entry.open_policy, FileOpenPolicy::SystemDefault)
+                || self.open_resolver.route(&entry.path, &entry.attributes)
+                    != ExplorerOpenTarget::Music
+            {
+                return false;
+            }
+            playable += 1;
+        }
+        playable == count
+    }
+
     pub fn apply(
         &self,
         state: &mut ExplorerState,
@@ -318,23 +336,12 @@ impl ExplorerController {
             }
             command @ (ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor) => {
                 if matches!(command, ExplorerCommand::OpenSelected)
-                    && state.effective_selected_count() > 1
-                    && !state.current_location.is_trash()
+                    && self.can_open_music_queue(state)
                 {
-                    let mut paths = Vec::new();
-                    for entry in state.entries.iter().filter(|e| state.is_selected(&e.path)) {
-                        if self.open_resolver.route(&entry.path, &entry.attributes)
-                            != ExplorerOpenTarget::Music
-                            || !matches!(entry.open_policy, FileOpenPolicy::SystemDefault)
-                        {
-                            return Ok(ExplorerEffect::None);
-                        }
-                        self.file_service.authorize(
-                            session,
-                            PermissionAction::ReadFile,
-                            &entry.path,
-                        )?;
-                        paths.push(entry.path.clone());
+                    let paths = state.effective_selected_paths();
+                    for path in &paths {
+                        self.file_service
+                            .authorize(session, PermissionAction::ReadFile, path)?;
                     }
                     return Ok(ExplorerEffect::PlayFiles(paths));
                 }

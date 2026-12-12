@@ -120,6 +120,37 @@ fn output_selection_and_touch_cancellation_do_not_require_hover() {
 }
 
 #[test]
+fn output_refresh_follows_the_active_device_and_cancels_a_stale_click() {
+    let mut view = music();
+    view.snapshot.device = Some(0);
+    activate(&mut view, AREA, Control::Output);
+    let row = target(&view, Control::Device(1));
+    let down = MouseInput::down(row.x, row.y, PointerButton::Left);
+    input(&mut view, AREA, InputEvent::Mouse(down));
+    let mut state = view.snapshot.clone();
+    state.devices = (0..14).map(|_| "USB".into()).collect();
+    state.device = Some(13);
+    apply_snapshot(&mut view, AREA, state);
+    assert!(view.pressed.is_none());
+    assert_eq!(view.focus, Control::Device(14));
+    assert!(!target(&view, Control::Device(14)).is_empty());
+
+    let mut state = view.snapshot.clone();
+    state.device = Some(0);
+    apply_snapshot(&mut view, AREA, state);
+    assert_eq!(view.focus, Control::Device(1));
+    assert_eq!(view.device_offset, 1);
+    input(&mut view, AREA, InputEvent::key(InputKey::Down));
+    let mut state = view.snapshot.clone();
+    state.position = Duration::from_secs(1);
+    apply_snapshot(&mut view, AREA, state);
+    assert_eq!(
+        input(&mut view, AREA, InputEvent::key(InputKey::Enter)),
+        Some(Action::Playback(Command::SetDevice(Some(1))))
+    );
+}
+
+#[test]
 fn queue_changes_cancel_stale_presses_and_progress_preserves_selection() {
     let mut view = music();
     let row = target(&view, Control::Track(3));
@@ -152,4 +183,35 @@ fn moving_tracks_keeps_the_selection_and_an_empty_queue_keeps_toolbar_focus() {
     view.focus = Control::Mode;
     apply_snapshot(&mut view, AREA, Snapshot::default());
     assert_eq!(view.focus, Control::Mode);
+}
+
+#[test]
+fn shared_button_capture_delivers_mute_only_on_release() {
+    let mut session = ShellSession::new(ShellLaunchConfig::default(), (120, 36));
+    session.open_music(Vec::new());
+    let ui::ShellLayout::Full { main, .. } = session.shell_layout_for(Rect::new(0, 0, 120, 36))
+    else {
+        panic!("expected full layout");
+    };
+    let area = music_layout(main, &session.pages.music.view)
+        .into_iter()
+        .find(|(control, _)| *control == Control::Mute)
+        .unwrap()
+        .1;
+    session.button_regions.push(ui::components::ButtonRegion {
+        id: "music.mute".into(),
+        area,
+        disabled: false,
+    });
+    let point = (area.x, area.y);
+    for event in [
+        InputEvent::mouse_down(PointerButton::Left, point),
+        InputEvent::mouse_up(PointerButton::Left, point),
+    ] {
+        assert!(session.pages.music.commands.is_empty());
+        if let Some(input) = session.prepare_button_input(event, Instant::now()) {
+            session.handle_music_input(input);
+        }
+    }
+    assert_eq!(session.pages.music.commands, [Command::Mute]);
 }
