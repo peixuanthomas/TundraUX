@@ -146,6 +146,17 @@ pub fn installed(directory: &Path) -> Result<Option<Engine>, UpdateError> {
         .transpose()
 }
 
+fn rollback_slot(directory: &Path) -> Result<String, UpdateError> {
+    read_versions(directory)?
+        .and_then(|versions| versions.previous.filter(|slot| slot != &versions.active))
+        .ok_or_else(|| UpdateError::new(i18n::tr!("browser-engine-no-backup")))
+}
+
+/// Check the backup without starting Chromium. Rollback repeats the check under the lock.
+pub fn can_rollback(directory: &Path) -> bool {
+    rollback_slot(directory).is_ok_and(|slot| engine(directory, &slot).is_ok())
+}
+
 pub fn install(
     directory: &Path,
     release: &Release,
@@ -253,9 +264,7 @@ pub fn rollback(
 ) -> Result<Engine, UpdateError> {
     cancel.check()?;
     let _lock = acquire(directory)?;
-    let active = read_versions(directory)?
-        .and_then(|versions| versions.previous)
-        .ok_or_else(|| UpdateError::new(i18n::tr!("browser-engine-no-backup")))?;
+    let active = rollback_slot(directory)?;
     let engine = checked_engine(directory, &active, cancel, probe)?;
     let versions = Versions {
         active,

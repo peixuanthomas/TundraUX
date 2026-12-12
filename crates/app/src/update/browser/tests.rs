@@ -83,6 +83,26 @@ fn publish(root: &Path, version: &str) -> Engine {
 }
 
 #[test]
+fn rollback_requires_a_distinct_backup_with_an_executable() {
+    let temp = temp();
+    let root = temp.path();
+    assert!(!can_rollback(root));
+    let first = publish(root, "1.0.0");
+    assert!(!can_rollback(root));
+    let mut invalid = read_versions(root).unwrap().unwrap();
+    invalid.previous = Some(invalid.active.clone());
+    invalid.publish(root).unwrap();
+    assert!(!can_rollback(root));
+    assert!(rollback(root, &UpdateCancellation::default(), |_| panic!()).is_err());
+    let second = publish(root, "1.1.0");
+    assert!(can_rollback(root));
+    fs::remove_file(second.executable).unwrap();
+    assert!(can_rollback(root));
+    fs::remove_file(first.executable).unwrap();
+    assert!(!can_rollback(root));
+}
+
+#[test]
 fn failed_or_cancelled_probes_preserve_current_and_backup() {
     let temp = temp();
     let root = temp.path();
@@ -106,6 +126,7 @@ fn failed_or_cancelled_probes_preserve_current_and_backup() {
     }
     let cancel = UpdateCancellation::default();
     assert_eq!(rollback(root, &cancel, |_| Ok(())).unwrap(), first);
+    assert!(!can_rollback(root));
     assert!(!second.executable.exists());
     assert!(rollback(root, &cancel, |_| panic!()).is_err());
 }
@@ -255,6 +276,7 @@ fn reinstall_keeps_only_one_backup_and_uninstall_preserves_unrelated_files() {
     drop(lock);
     uninstall(root).unwrap();
     assert_eq!(installed(root).unwrap(), None);
+    assert!(!can_rollback(root));
     assert!(!current.executable.exists());
     assert!(!new.executable.exists());
     assert_eq!(fs::read_to_string(data).unwrap(), "private");

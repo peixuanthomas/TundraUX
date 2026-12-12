@@ -104,6 +104,7 @@ pub struct EngineView {
     pub directory: PathBuf,
     pub installed: Option<String>,
     pub damaged: bool,
+    pub can_rollback: bool,
     pub available: Option<Release>,
     pub progress: Option<Progress>,
     pub busy: bool,

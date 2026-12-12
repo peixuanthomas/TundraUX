@@ -127,6 +127,7 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     let mut page = BrowserPageState::default();
     let clip = text_clipboard::SessionTextClipboard::standalone();
     page.view.engine.installed = Some("1.0.0".into());
+    page.view.engine.can_rollback = true;
     page.view.engine.running = true;
     page.view.panel_to(Panel::Web, Control::Address);
     host.event(
@@ -364,6 +365,27 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
 }
 
 #[test]
+fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
+    exercise(|watchdog, path, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile);
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = path.join("browser-engine");
+        page.view.engine.installed = Some("1.0.0".into());
+        page.view.engine.running = true;
+        page.view.address.set_value("https://example.com/");
+        host.download(&mut page.view, download("1", DownloadState::InProgress));
+        page.job = Some(Control::Rollback);
+        assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
+        assert!(host.management.is_none());
+        assert!(page.view.error);
+        assert!(page.view.engine.running);
+        assert_eq!(page.view.address.value(), "https://example.com/");
+        assert_eq!(page.view.transfers[0].info.state, DownloadState::InProgress);
+    });
+}
+
+#[test]
 fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
     exercise(|watchdog, path, profile| {
         let mut host = BrowserHost::default();
@@ -374,17 +396,19 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
         fs::create_dir(&page.view.engine.directory).unwrap();
         let pointer = page.view.engine.directory.join("versions.json");
         fs::write(&pointer, b"bad").unwrap();
+        page.view.engine.can_rollback = true;
         page.job = Some(Control::Engine);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(page.view.engine.damaged);
+        assert!(!page.view.engine.can_rollback);
         assert!(page.view.error);
         assert_eq!(fs::read(&pointer).unwrap(), b"bad");
         let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
         assert!(layout.rect(Control::Uninstall).is_some());
-        assert!(layout.rect(Control::Rollback).is_some());
+        assert!(layout.rect(Control::Rollback).is_none());
         page.job = Some(Control::Uninstall);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());

@@ -4,7 +4,7 @@
 
 [Music](src/screens/music.rs) shares its queue, device picker, playback and volume geometry with pointer input and automation. It exposes a cancel action even while the first folder is still being read.
 
-[Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. Text mode wraps words and grapheme clusters to terminal columns, keeps focus on the same control across resizes, preserves paragraph breaks when copying and masks passwords. Find uses the editor’s grapheme-aware literal search, skips password fields, and highlights matches across soft wraps. Web selection lists filter option labels while preserving the original option indices. Original view draws the latest visible frame in the page area through the shared terminal image cache.
+[Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. Text mode wraps words and grapheme clusters to terminal columns, keeps focus on the same control across resizes, preserves paragraph breaks when copying and masks passwords. Find uses the editor’s grapheme-aware literal search, skips password fields, and highlights matches across soft wraps. Engine settings offer rollback only when a different, usable backup is present. Web selection lists filter option labels while preserving the original option indices. Original view draws the latest visible frame in the page area through the shared terminal image cache.
 
 ## Module structure
 

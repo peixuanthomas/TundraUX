@@ -7,7 +7,7 @@ pub(super) struct Operation {
     action: Control,
     automatic: bool,
     progress: mpsc::Receiver<Progress>,
-    pub(super) worker: Worker<Outcome>,
+    pub(super) worker: Worker<(Outcome, bool)>,
 }
 
 pub(super) enum Outcome {
@@ -84,6 +84,12 @@ impl BrowserHost {
             None => return changed,
         };
         page.job = None;
+        if action == Control::Rollback && !page.view.engine.can_rollback {
+            page.view.focus = Control::Check;
+            page.view
+                .notice(i18n::tr!("browser-engine-no-backup"), true);
+            return true;
+        }
         if action == Control::Check {
             self.checked = Some(Instant::now());
         }
@@ -112,7 +118,7 @@ impl BrowserHost {
                 browser.shutdown();
             }
             cancel.check().map_err(io::Error::other)?;
-            match action {
+            let result: io::Result<Outcome> = match action {
                 Control::Engine => Ok(Outcome::Startup(
                     profile.storage.load_browser_data(&profile.user).ok(),
                     engine::installed(&directory),
@@ -163,7 +169,8 @@ impl BrowserHost {
                     ))
                 }
                 _ => Err(io::ErrorKind::InvalidInput.into()),
-            }
+            };
+            Ok((result?, engine::can_rollback(&directory)))
         });
         match worker {
             Ok(worker) => {
@@ -194,7 +201,7 @@ impl BrowserHost {
         page: &mut BrowserPageState,
         watchdog: &AppWatchdog,
         op: Operation,
-        result: io::Result<Outcome>,
+        result: io::Result<(Outcome, bool)>,
     ) {
         let v = &mut page.view;
         v.engine.busy = false;
@@ -206,7 +213,7 @@ impl BrowserHost {
                 Control::Check
             };
         }
-        let installed = match result {
+        let (outcome, can_rollback) = match result {
             Err(_) if op.worker.cancel.is_cancelled() => {
                 if v.panel == Panel::Engine {
                     v.notice(i18n::tr!("web-cancelled"), false);
@@ -219,7 +226,11 @@ impl BrowserHost {
                 }
                 return;
             }
-            Ok(Outcome::Startup(data, installed)) => {
+            Ok(result) => result,
+        };
+        v.engine.can_rollback = can_rollback;
+        let installed = match outcome {
+            Outcome::Startup(data, installed) => {
                 if op.action == Control::DeleteData {
                     v.transfers.clear();
                     page.initial = None;
@@ -240,7 +251,7 @@ impl BrowserHost {
                     }
                 }
             }
-            Ok(Outcome::Checked(release)) => {
+            Outcome::Checked(release) => {
                 let current = v.engine.installed.as_ref();
                 let update = current.is_some_and(|version| *version != release.version);
                 v.engine.available = Some(release);
@@ -254,7 +265,7 @@ impl BrowserHost {
                 }
                 return;
             }
-            Ok(Outcome::Ready(installed)) => installed,
+            Outcome::Ready(installed) => installed,
         };
         v.engine.damaged = false;
         v.engine.installed = installed.as_ref().map(|item| item.version.clone());

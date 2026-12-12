@@ -277,6 +277,10 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
         view.engine.running = true;
         view.focus = Control::Install;
         let snap = render(area, &view, ctx);
+        assert!(!snap.nodes.iter().any(|n| n.id == "screen/web.rollback"));
+        assert!(layout(area, &view).rect(Control::Rollback).is_none());
+        view.engine.can_rollback = true;
+        let snap = render(area, &view, ctx);
         assert_eq!(node(&snap, "install").name, i18n::tr!("web-update"));
         for id in ["restart", "rollback", "uninstall", "close"] {
             assert!(node(&snap, id).actionable);
@@ -289,6 +293,10 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
         view.engine.damaged = true;
         view.focus = Control::Rollback;
         assert!(node(&render(area, &view, ctx), "rollback").focused);
+        view.engine.can_rollback = false;
+        view.focus = Control::Uninstall;
+        assert!(layout(area, &view).rect(Control::Rollback).is_none());
+        assert!(node(&render(area, &view, ctx), "uninstall").focused);
 
         view.panel_to(Panel::Menu, Control::SearchEngine);
         let snap = render(area, &view, ctx);

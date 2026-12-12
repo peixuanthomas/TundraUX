@@ -163,17 +163,17 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                         ));
                     }
                     a.push((Check, i18n::tr!("web-check")));
-                    if v.engine.damaged {
+                    if v.engine.installed.is_some() {
+                        a.push((Restart, i18n::tr!("web-restart")));
+                    }
+                    if v.engine.can_rollback {
                         a.push((Rollback, i18n::tr!("web-rollback")));
+                    }
+                    if v.engine.damaged || v.engine.installed.is_some() {
                         a.push((Uninstall, i18n::tr!("web-uninstall")));
                     }
                     if v.engine.installed.is_none() {
                         a.push((DeleteData, i18n::tr!("web-delete-data")));
-                    }
-                    if v.engine.installed.is_some() {
-                        a.push((Restart, i18n::tr!("web-restart")));
-                        a.push((Rollback, i18n::tr!("web-rollback")));
-                        a.push((Uninstall, i18n::tr!("web-uninstall")));
                     }
                 }
                 if v.engine.running {
