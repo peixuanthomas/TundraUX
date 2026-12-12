@@ -27,6 +27,8 @@ Sampling runs every 5 seconds in the foreground and every 30 seconds in the back
 
 System Status displays data according to the current process's OS permissions. Operating-system write operations check permissions separately.
 
+Storage alerts check the remaining percentage on every volume. Each fixed free-space threshold applies only when the volume's total capacity exceeds it. This keeps a nearly empty 100 MiB EFI partition from triggering a permanent 1 GiB critical warning.
+
 ## Weather and time
 
 The application and startup prefetch use Open-Meteo. Weather memory and disk caches last 300 seconds; location, address, and geocoding caches last 24 hours. Explicit refresh bypasses the cache.

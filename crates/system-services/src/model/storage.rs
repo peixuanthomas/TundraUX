@@ -32,14 +32,13 @@ impl StorageThresholds {
             return StoragePressure::Unknown;
         }
 
-        let percentage_at_most = |threshold: u8| {
-            u128::from(available) * 100 <= u128::from(total) * u128::from(threshold)
+        let at_or_below = |bytes: u64, percentage: u8| {
+            (total > bytes && available <= bytes)
+                || u128::from(available) * 100 <= u128::from(total) * u128::from(percentage)
         };
-        if available <= self.critical_available_bytes
-            || percentage_at_most(self.critical_percentage)
-        {
+        if at_or_below(self.critical_available_bytes, self.critical_percentage) {
             StoragePressure::Critical
-        } else if available <= self.low_available_bytes || percentage_at_most(self.low_percentage) {
+        } else if at_or_below(self.low_available_bytes, self.low_percentage) {
             StoragePressure::Low
         } else {
             StoragePressure::Normal

@@ -41,6 +41,27 @@ fn storage_pressure_classification_covers_boundaries_and_precedence() {
 }
 
 #[test]
+fn small_boot_volumes_only_use_thresholds_they_can_exceed() {
+    let thresholds = StorageThresholds {
+        low_available_bytes: 5 * 1024,
+        low_percentage: 10,
+        critical_available_bytes: 1024,
+        critical_percentage: 5,
+    };
+
+    for (total, available, expected) in [
+        (100, 98, StoragePressure::Normal),
+        (100, 10, StoragePressure::Low),
+        (100, 5, StoragePressure::Critical),
+        (1024, 1024, StoragePressure::Normal),
+        (4096, 3072, StoragePressure::Normal),
+        (4096, 1024, StoragePressure::Critical),
+    ] {
+        assert_eq!(thresholds.classify(Some(total), Some(available)), expected);
+    }
+}
+
+#[test]
 fn storage_pressure_rejects_unknown_and_invalid_capacities() {
     let thresholds = StorageThresholds {
         low_available_bytes: 1,
