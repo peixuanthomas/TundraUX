@@ -10,7 +10,7 @@ const ROOT: &str = "https://github.com/brave/brave-browser/releases";
 const RELEASE_KEY: &[u8] = include_bytes!("brave-release.asc");
 const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Release {
     pub version: String,
     pub size: u64,

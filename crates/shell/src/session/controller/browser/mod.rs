@@ -8,6 +8,7 @@ mod keyboard;
 mod pointer;
 
 enum FileAction {
+    Settings,
     Pick(PickMode),
     Show(PathBuf, bool),
 }
@@ -36,6 +37,11 @@ impl ShellSession {
             _ => None,
         };
         match action {
+            Some(FileAction::Settings) => {
+                if !self.route_window_launch(WindowLaunch::BrowserSettings) {
+                    self.open_browser_settings();
+                }
+            }
             Some(FileAction::Pick(mode)) if page.picker.is_none() => {
                 let panel = page.view.panel;
                 let request = PageInstanceId::new().get();

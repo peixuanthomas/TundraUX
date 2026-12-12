@@ -1334,6 +1334,76 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
 }
 
 #[test]
+fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_page() {
+    use ui::browser::Control;
+    let mut state = shell_state();
+    let mut workspace = Workspace::new(None, false);
+    let (web, settings) = (SessionId(1), SessionId(2));
+    let mut browser = window(Size::new(106, 16));
+    browser.launch = WindowLaunch::Browser { url: None };
+    workspace.windows.insert(web, browser);
+    let mut panel = window(Size::new(106, 16));
+    panel.launch = WindowLaunch::BrowserSettings;
+    workspace.windows.insert(settings, panel);
+    workspace.selection.open(web);
+    workspace
+        .open_requested(WindowLaunch::BrowserSettings, false, None, Some(web))
+        .unwrap();
+    assert_eq!(workspace.selection.focused(), Some(settings));
+    assert_eq!(
+        workspace
+            .windows
+            .get_mut(&settings)
+            .unwrap()
+            .queued
+            .pop_front(),
+        Some(ShellToApp::ShowBrowserSettings)
+    );
+    let request =
+        |message: WindowRequest| AppToShell::OpenApp(serde_json::to_value(message).unwrap());
+    let mut status = BrowserSettings::default();
+    status.engine.directory = "private".into();
+    for provider in [
+        app::browser::SearchEngine::Google,
+        app::browser::SearchEngine::Bing,
+    ] {
+        status.provider = provider;
+        workspace
+            .receive(
+                web,
+                request(WindowRequest::BrowserStatus(status.clone())),
+                &mut state,
+            )
+            .unwrap();
+    }
+    let value = serde_json::to_value(&status).unwrap();
+    assert!(value["engine"].get("directory").is_none());
+    assert_eq!(workspace.windows[&settings].queued.len(), 1);
+    assert_eq!(
+        workspace.windows[&settings].queued.front(),
+        Some(&ShellToApp::BrowserStatus(Some(value)))
+    );
+    workspace
+        .receive(
+            settings,
+            request(WindowRequest::BrowserAction(Control::SetSearchEngine(
+                app::browser::SearchEngine::Google,
+            ))),
+            &mut state,
+        )
+        .unwrap();
+    assert_eq!(
+        workspace.windows[&web].queued.back(),
+        Some(&ShellToApp::BrowserAction(
+            serde_json::to_value(Control::SetSearchEngine(app::browser::SearchEngine::Google))
+                .unwrap()
+        ))
+    );
+    workspace.finish_window_exit(settings, Some(0), false, &mut state);
+    assert_eq!(workspace.selection.focused(), Some(web));
+}
+
+#[test]
 fn browser_launch_restores_the_window_and_forwards_links_to_the_same_engine() {
     let mut workspace = Workspace::new(None, false);
     let id = SessionId(45);

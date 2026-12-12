@@ -100,14 +100,11 @@ impl BrowserPageState {
             }
             Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
-            SearchEngine => {
-                let data = Arc::make_mut(&mut v.data);
-                data.search_engine = match data.search_engine {
-                    app::browser::SearchEngine::DuckDuckGo => app::browser::SearchEngine::Google,
-                    app::browser::SearchEngine::Google => app::browser::SearchEngine::Bing,
-                    app::browser::SearchEngine::Bing => app::browser::SearchEngine::DuckDuckGo,
-                };
-                self.dirty = true;
+            Settings => {
+                if v.panel == Panel::Menu {
+                    v.panel_to(Panel::Web, More);
+                }
+                return Some(FileAction::Settings);
             }
             Bookmarks | History => {
                 v.field = input("web.filter", i18n::tr!("web-filter"));
@@ -198,14 +195,9 @@ impl BrowserPageState {
                     v.focus = Row(v.selected);
                 }
             }
-            Engine => v.panel_to(Panel::Engine, v.engine.primary_control()),
-            ClearHistory | ClearSites | Uninstall | DeleteData => {
-                v.panel_to(Panel::Confirm(c), Cancel)
-            }
-            Install | Restart | Rollback if v.engine.running => {
-                v.panel_to(Panel::Confirm(c), Cancel)
-            }
-            Check | Install | Restart | Rollback | CancelJob => self.job = Some(c),
+            ClearHistory => v.panel_to(Panel::ConfirmHistory, Cancel),
+            Engine | SearchEngine | SetSearchEngine(_) | ClearSites | Uninstall | DeleteData
+            | Check | Install | Restart | Rollback | CancelJob => {}
             Close | Cancel => self.dismiss(),
             Apply | Field | Url => return self.confirm(area, clipboard),
             Row(row) if v.web() => self.follow(row, area),
@@ -324,18 +316,10 @@ impl BrowserPageState {
                     return Some(FileAction::Pick(PickMode::Download(t.info.name.clone())));
                 }
             }
-            Panel::Confirm(Control::ClearHistory) => {
+            Panel::ConfirmHistory => {
                 Arc::make_mut(&mut v.data).history.clear();
                 self.dirty = true;
                 return self.activate(area, Control::History, clipboard);
-            }
-            Panel::Confirm(Control::ClearSites) => {
-                v.panel_to(Panel::Web, Control::Address);
-                self.commands.push_back(Command::ClearSiteData);
-            }
-            Panel::Confirm(job) => {
-                v.panel_to(Panel::Engine, Control::Check);
-                self.job = Some(job);
             }
             _ => {}
         }
@@ -364,13 +348,7 @@ impl BrowserPageState {
         match v.panel {
             Panel::Dialog => self.reply(false),
             panel @ (Panel::Save(_) | Panel::Upload) => self.answer_picker(panel, vec![]),
-            Panel::Confirm(Control::ClearSites | Control::ClearHistory) => {
-                v.panel_to(Panel::Menu, Control::History)
-            }
-            Panel::Confirm(Control::DeleteData) if v.engine.running => {
-                v.panel_to(Panel::Menu, Control::DeleteData)
-            }
-            Panel::Confirm(c) => v.panel_to(Panel::Engine, c),
+            Panel::ConfirmHistory => v.panel_to(Panel::History, Control::ClearHistory),
             Panel::Engine if !v.engine.running => {}
             Panel::Select(id) => {
                 let focus = v

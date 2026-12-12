@@ -6,16 +6,23 @@ pub enum SettingsApplication {
     FileExplorer,
     Editor,
     CommandLine,
+    Browser,
 }
 
 impl SettingsApplication {
-    pub const ALL: [Self; 3] = [Self::FileExplorer, Self::Editor, Self::CommandLine];
+    pub const ALL: [Self; 4] = [
+        Self::FileExplorer,
+        Self::Editor,
+        Self::CommandLine,
+        Self::Browser,
+    ];
 
     pub fn label(self) -> String {
         match self {
             Self::FileExplorer => i18n::tr!("ui-settings-file-explorer"),
             Self::Editor => i18n::tr!("ui-settings-editor"),
             Self::CommandLine => i18n::tr!("shell-command-line"),
+            Self::Browser => i18n::tr!("browser-title"),
         }
     }
 }

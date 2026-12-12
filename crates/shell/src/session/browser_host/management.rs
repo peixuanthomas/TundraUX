@@ -10,6 +10,12 @@ pub(super) struct Operation {
     pub(super) worker: Worker<(Outcome, Recovery)>,
 }
 
+impl Operation {
+    pub(super) fn startup(&self) -> bool {
+        self.action == Control::Engine || self.action == Control::DeleteData
+    }
+}
+
 pub(super) enum Outcome {
     Startup(
         Option<BrowserData>,
@@ -82,9 +88,10 @@ impl BrowserHost {
         let action = match page.job {
             Some(Control::DeleteData) if self.save.is_some() => return changed,
             Some(action) => action,
-            None if self
-                .checked
-                .is_none_or(|when| when.elapsed() >= CHECK_INTERVAL) =>
+            None if page.settings_actions.is_empty()
+                && self
+                    .checked
+                    .is_none_or(|when| when.elapsed() >= CHECK_INTERVAL) =>
             {
                 Control::Check
             }
@@ -92,13 +99,13 @@ impl BrowserHost {
         };
         page.job = None;
         if action == Control::Install && page.view.engine.install_candidate().is_none() {
-            page.view.focus = Control::Check;
+            page.view.focus = Control::Settings;
             page.view
                 .notice(i18n::tr!("browser-engine-unavailable"), true);
             return true;
         }
         if action == Control::Rollback && !page.view.engine.recovery.can_rollback {
-            page.view.focus = Control::Check;
+            page.view.focus = Control::Settings;
             page.view
                 .notice(i18n::tr!("browser-engine-no-backup"), true);
             return true;
@@ -109,7 +116,7 @@ impl BrowserHost {
         if action != Control::Check {
             self.reset_page(page);
             page.view.engine.running = false;
-            page.view.panel_to(Panel::Engine, Control::Check);
+            page.view.panel_to(Panel::Engine, Control::Settings);
         }
         if action == Control::DeleteData {
             page.dirty = false;
@@ -174,6 +181,10 @@ impl BrowserHost {
                     engine::uninstall(&directory).map_err(io::Error::other)?;
                     Ok(Outcome::Ready(None))
                 }
+                Control::ClearSites => {
+                    browser_runtime::clear_site_data(&profile.path())?;
+                    Ok(Outcome::Ready(None))
+                }
                 Control::DeleteData => {
                     profile.clear()?;
                     Ok(Outcome::Startup(
@@ -193,9 +204,6 @@ impl BrowserHost {
                 v.engine.busy = true;
                 if matches!(action, Control::Install | Control::Check) {
                     v.engine.progress = Some(Progress::default());
-                    if v.panel == Panel::Engine {
-                        v.focus = Control::CancelJob;
-                    }
                 }
                 self.management = Some(Operation {
                     action,
@@ -219,9 +227,6 @@ impl BrowserHost {
         let v = &mut page.view;
         v.engine.busy = false;
         v.engine.progress = None;
-        if v.panel == Panel::Engine {
-            v.focus = v.engine.primary_control();
-        }
         let (outcome, recovery) = match result {
             Err(_) if op.worker.cancel.is_cancelled() => {
                 if v.panel == Panel::Engine {
@@ -232,6 +237,7 @@ impl BrowserHost {
             Err(error) => {
                 if !op.automatic || v.panel == Panel::Engine && !v.error {
                     failed(v, error);
+                    self.settings_error = Some(v.status.clone());
                 }
                 return;
             }
@@ -255,7 +261,6 @@ impl BrowserHost {
                     Err(error) => {
                         v.engine.damaged = true;
                         v.engine.installed = None;
-                        v.focus = v.engine.primary_control();
                         failed(v, error);
                         return;
                     }
@@ -266,7 +271,6 @@ impl BrowserHost {
                 let update = current.is_some_and(|version| *version != release.version);
                 v.engine.available = Some(release);
                 if v.panel == Panel::Engine {
-                    v.focus = v.engine.primary_control();
                     if !v.error && current.is_some() && !update {
                         v.notice(i18n::tr!("web-latest"), false);
                     }
@@ -280,7 +284,6 @@ impl BrowserHost {
         v.engine.damaged = false;
         v.engine.installed = installed.as_ref().map(|item| item.version.clone());
         let Some(installed) = installed else {
-            v.focus = v.engine.primary_control();
             return;
         };
         let path = self.profile.as_ref().unwrap().path();
@@ -305,6 +308,7 @@ impl BrowserHost {
             self.save = None;
             if result.is_err() {
                 page.view.notice(i18n::tr!("web-save-failed-data"), true);
+                self.settings_error = Some(page.view.status.clone());
                 changed = true;
             }
         }
@@ -325,6 +329,7 @@ impl BrowserHost {
                 Ok(worker) => self.save = Some(worker),
                 Err(error) => {
                     failed(&mut page.view, error);
+                    self.settings_error = Some(page.view.status.clone());
                     changed = true;
                 }
             }

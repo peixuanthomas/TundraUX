@@ -67,7 +67,13 @@ impl ShellSession {
         let global_enabled = self.can_change_global_settings();
         let identity = app::update::current_build_identity();
         let unavailable_reason = self.system_settings_unavailable_reason(state.category);
-        let (mut cards, update) = if state.category == ui::SettingsCategory::Update {
+        let browser = self.pages.settings.browser.as_ref().filter(|_| {
+            state.category == ui::SettingsCategory::Applications
+                && state.application == ui::SettingsApplication::Browser
+        });
+        let (mut cards, update) = if let Some(browser) = browser {
+            (browser.cards(), None)
+        } else if state.category == ui::SettingsCategory::Update {
             let update_platform = if cfg!(target_os = "linux") {
                 PlatformKind::Linux
             } else if cfg!(windows) {
@@ -170,6 +176,22 @@ impl ShellSession {
                 validating: editor.validating,
             }
         });
+        let help = browser.and_then(|settings| {
+            if settings.engine.busy || settings.engine.damaged || settings.error.is_some() {
+                return None;
+            }
+            cards
+                .iter()
+                .flat_map(|card| &card.items)
+                .find(|item| {
+                    item.field == state.selected_field
+                        && !matches!(
+                            item.field,
+                            ui::SettingsField::Browser(ui::browser::Control::Check)
+                        )
+                })
+                .map(|item| item.description.clone())
+        });
         Some(ui::SettingsViewModel {
             focus: state.focus,
             form_selected: state.form_selected,
@@ -178,7 +200,9 @@ impl ShellSession {
             selected_category: state.category,
             selected_field: state.selected_field,
             cards,
-            status: if let Some(reason) = unavailable_reason.as_ref() {
+            status: if let Some(browser) = browser {
+                help.unwrap_or_else(|| browser.status())
+            } else if let Some(reason) = unavailable_reason.as_ref() {
                 reason.clone()
             } else if state.category == ui::SettingsCategory::Update {
                 if update
@@ -194,7 +218,8 @@ impl ShellSession {
             } else {
                 state.status.render_current()
             },
-            locked_message: (!global_enabled
+            locked_message: (browser.is_none()
+                && !global_enabled
                 && state.category != ui::SettingsCategory::Appearance
                 && !state.category.is_system_device())
             .then_some(i18n::tr!("settings-locked")),
@@ -1158,6 +1183,15 @@ pub(in crate::session) fn settings_picker_options(
                 ui::SettingsPickerOptionViewModel::new(status_alignment_label(alignment), "")
             })
             .collect(),
+        ui::SettingsPickerKind::BrowserSearchEngine => BrowserSettings::PROVIDERS
+            .into_iter()
+            .map(|provider| {
+                ui::SettingsPickerOptionViewModel::new(
+                    ui::browser::BrowserView::provider_name(provider),
+                    "",
+                )
+            })
+            .collect(),
         ui::SettingsPickerKind::CommandLineShell => SystemCommandShell::choices()
             .iter()
             .map(|&shell| {
@@ -1260,6 +1294,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
+        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-edit-servers"),
         ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),
@@ -1279,6 +1314,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
+        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-servers"),
         ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),

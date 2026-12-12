@@ -77,6 +77,9 @@ pub enum ShellToApp {
     },
     OpenMusic(Vec<NativePath>),
     OpenUrl(String),
+    ShowBrowserSettings,
+    BrowserStatus(Option<Value>),
+    BrowserAction(Value),
     FilePickerResult {
         request: u64,
         paths: Vec<NativePath>,

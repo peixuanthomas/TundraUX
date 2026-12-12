@@ -6,6 +6,8 @@ File pickers return a vector of native paths to the initiating window with the o
 
 `OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
+`ShowBrowserSettings` reselects the browser page in Settings. `BrowserStatus` carries the current search provider, engine state and errors to Settings. `BrowserAction` sends a selection back to the browser. Page content, bookmarks and browsing history stay in the browser.
+
 ## Modules
 
 | Location | Responsibility |

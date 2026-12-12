@@ -76,6 +76,18 @@ pub(in crate::session) const UPDATE_SETTINGS_FIELDS: &[ui::SettingsField] = &[
 ];
 
 impl ShellSession {
+    pub(in crate::session) fn open_browser_settings(&mut self) {
+        if self.active_screen() != ShellScreen::Settings {
+            self.open_settings();
+        }
+        if self.active_screen() == ShellScreen::Settings {
+            self.select_settings_category(ui::SettingsCategory::Applications);
+            self.select_settings_application(ui::SettingsApplication::Browser);
+            self.select_settings_field_at(1);
+            self.refresh_hit_map();
+        }
+    }
+
     pub(in crate::session) fn open_settings(&mut self) {
         if self.is_strict_guest() {
             self.notify_status(i18n::msg!("settings-guest-read-only"));
@@ -724,6 +736,10 @@ impl ShellSession {
             return;
         }
         match field {
+            ui::SettingsField::Browser(ui::browser::Control::SearchEngine) => {
+                self.open_settings_picker(ui::SettingsPickerKind::BrowserSearchEngine)
+            }
+            ui::SettingsField::Browser(action) => self.request_browser_setting(action),
             ui::SettingsField::AutoAdmin => {
                 self.open_settings_picker(ui::SettingsPickerKind::AutoAdmin)
             }
@@ -1136,12 +1152,19 @@ impl ShellSession {
         if category.is_system_device() {
             return;
         }
-        let category_name = if category == ui::SettingsCategory::Applications {
+        let browser = category == ui::SettingsCategory::Applications
+            && application == ui::SettingsApplication::Browser;
+        let category_name = if browser {
+            application.label()
+        } else if category == ui::SettingsCategory::Applications {
             format!("{application:?}")
         } else {
             format!("{category:?}")
         };
-        if category != ui::SettingsCategory::Appearance && !self.can_change_global_settings() {
+        if !browser
+            && category != ui::SettingsCategory::Appearance
+            && !self.can_change_global_settings()
+        {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
@@ -1176,6 +1199,12 @@ impl ShellSession {
             return;
         };
         if category.is_system_device() {
+            return;
+        }
+        if category == ui::SettingsCategory::Applications
+            && application == ui::SettingsApplication::Browser
+        {
+            self.apply_browser_setting(ui::browser::Control::SetSearchEngine(Default::default()));
             return;
         }
         if category == ui::SettingsCategory::Appearance {
@@ -1227,6 +1256,7 @@ impl ShellSession {
                 ui::SettingsApplication::FileExplorer => config.explorer = defaults.explorer,
                 ui::SettingsApplication::Editor => config.editor = defaults.editor,
                 ui::SettingsApplication::CommandLine => config.command_line = defaults.command_line,
+                ui::SettingsApplication::Browser => return,
             },
             ui::SettingsCategory::Appearance => unreachable!(),
             ui::SettingsCategory::Update

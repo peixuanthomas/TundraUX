@@ -44,6 +44,22 @@ fn settle(mut complete: impl FnMut() -> bool) {
     }
 }
 
+fn settings_controls(page: &BrowserPageState) -> Vec<Control> {
+    let settings = BrowserSettings {
+        engine: page.view.engine.clone(),
+        ..Default::default()
+    };
+    settings
+        .cards()
+        .iter()
+        .flat_map(|card| &card.items)
+        .filter_map(|item| match item.field {
+            ui::SettingsField::Browser(action) => Some(action),
+            _ => None,
+        })
+        .collect()
+}
+
 fn item(id: u64, text: &str) -> Item {
     Item {
         id,
@@ -53,6 +69,44 @@ fn item(id: u64, text: &str) -> Item {
         url: String::new(),
         disabled: false,
     }
+}
+
+#[test]
+fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors() {
+    exercise(|watchdog, path, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        host.checked = Some(Instant::now());
+        let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+        state.open_browser(None);
+        let page = &mut state.pages.browser;
+        page.view.panel_to(Panel::Web, Control::Address);
+        page.view.engine.directory = path.join("browser-engine");
+        page.view.notice("private navigation error".into(), true);
+        Arc::make_mut(&mut page.view.data)
+            .bookmarks
+            .push(app::browser::Bookmark {
+                title: "Example".into(),
+                url: "https://example.org/".into(),
+            });
+        page.settings_actions
+            .push_back(Control::SetSearchEngine(app::browser::SearchEngine::Bing));
+        host.poll(
+            &mut state,
+            &platform::mock::UnsupportedPlatform,
+            watchdog,
+            false,
+        );
+        let Some(WindowRequest::BrowserStatus(status)) = state.window_launches.pop_front() else {
+            panic!()
+        };
+        assert_eq!(status.provider, app::browser::SearchEngine::Bing);
+        assert!(status.error.is_none());
+        host.stop();
+        let saved = profile.storage.load_browser_data(&profile.user).unwrap();
+        assert_eq!(saved.search_engine, status.provider);
+        assert_eq!(saved.bookmarks.len(), 1);
+    });
 }
 
 #[test]
@@ -236,9 +290,9 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     assert!(page.view.error);
     assert!(page.view.status.contains("CHROMIUM_BrokenPipe"));
     assert_eq!(page.view.panel, Panel::Engine);
-    let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
-    assert!(layout.rect(Control::Restart).is_some());
-    assert!(layout.rect(Control::Rollback).is_some());
+    let controls = settings_controls(&page);
+    assert!(controls.contains(&Control::Restart));
+    assert!(controls.contains(&Control::Rollback));
 }
 
 #[test]
@@ -486,9 +540,9 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
                     .graphics
             );
         }
-        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
-        assert!(layout.rect(Control::DeleteData).is_some());
-        assert!(layout.rect(Control::Uninstall).is_none());
+        let controls = settings_controls(&page);
+        assert!(controls.contains(&Control::DeleteData));
+        assert!(!controls.contains(&Control::Uninstall));
         page.job = Some(Control::DeleteData);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
@@ -552,12 +606,12 @@ fn missing_engine_files_offer_reinstallation_without_discarding_the_version_reco
         });
         assert!(page.view.engine.damaged);
         assert!(page.view.engine.recovery.can_reinstall);
-        assert_eq!(page.view.focus, Control::Install);
+        assert_eq!(page.view.engine.primary_control(), Control::Install);
         assert_eq!(fs::read(&pointer).unwrap(), record);
-        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
-        assert!(layout.rect(Control::Install).is_some());
-        assert!(layout.rect(Control::Restart).is_none());
-        assert!(layout.rect(Control::Rollback).is_none());
+        let controls = settings_controls(&page);
+        assert!(controls.contains(&Control::Install));
+        assert!(!controls.contains(&Control::Restart));
+        assert!(!controls.contains(&Control::Rollback));
         assert!(host.browser.is_none());
     });
 }
@@ -585,20 +639,20 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
         });
         assert!(page.view.engine.damaged);
         assert_eq!(page.view.engine.recovery, engine::Recovery::default());
-        assert_eq!(page.view.focus, Control::Check);
+        assert_eq!(page.view.engine.primary_control(), Control::Check);
         assert!(page.view.error);
         assert_eq!(fs::read(&pointer).unwrap(), b"bad");
-        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
-        assert!(layout.rect(Control::Uninstall).is_some());
-        assert!(layout.rect(Control::Rollback).is_none());
-        assert!(layout.rect(Control::Install).is_none());
+        let controls = settings_controls(&page);
+        assert!(controls.contains(&Control::Uninstall));
+        assert!(!controls.contains(&Control::Rollback));
+        assert!(!controls.contains(&Control::Install));
         page.job = Some(Control::Uninstall);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(!page.view.engine.damaged);
-        assert_eq!(page.view.focus, Control::Install);
+        assert_eq!(page.view.engine.primary_control(), Control::Install);
         assert!(!pointer.exists());
     });
 }

@@ -14,6 +14,8 @@ mod tests;
 #[derive(Default)]
 pub(super) struct BrowserHost {
     browser: Option<Browser>,
+    published: Option<BrowserSettings>,
+    settings_error: Option<String>,
     profile: Option<Profile>,
     management: Option<management::Operation>,
     checked: Option<Instant>,
@@ -171,9 +173,52 @@ impl BrowserHost {
             page.view.cell = cell;
             changed = true;
         }
+        if page.job.is_none()
+            && self.management.as_ref().is_none_or(|op| !op.startup())
+            && let Some(action) = page.settings_actions.pop_front()
+        {
+            self.settings_error = None;
+            let v = &mut page.view;
+            match action {
+                Control::SetSearchEngine(provider) => {
+                    Arc::make_mut(&mut v.data).search_engine = provider;
+                    page.dirty = true;
+                }
+                Control::ClearSites if v.engine.running => {
+                    page.commands.push_back(Command::ClearSiteData)
+                }
+                Control::ClearSites if !v.engine.busy => page.job = Some(action),
+                Control::DeleteData => page.job = Some(action),
+                _ if v.engine.actions().iter().any(|(id, _)| *id == action) => {
+                    page.job = Some(action)
+                }
+                _ => {}
+            }
+            changed = true;
+        }
         changed |= self.manage(page, watchdog, language);
         changed |= self.poll_browser(page, watchdog, &clipboard, main, visible);
-        changed | self.save_data(page, watchdog)
+        changed |= self.save_data(page, watchdog);
+        let view = &page.view;
+        let error = self.settings_error.as_deref().or_else(|| {
+            (view.panel == Panel::Engine && view.error).then_some(view.status.as_str())
+        });
+        if self.published.as_ref().is_none_or(|last| {
+            last.engine != view.engine
+                || last.provider != view.data.search_engine
+                || last.error.as_deref() != error
+        }) {
+            let status = BrowserSettings {
+                provider: view.data.search_engine,
+                engine: view.engine.clone(),
+                error: error.map(str::to_owned),
+            };
+            self.published = Some(status.clone());
+            state
+                .window_launches
+                .push_back(WindowRequest::BrowserStatus(status));
+        }
+        changed
     }
 
     fn poll_browser(
@@ -290,7 +335,7 @@ impl BrowserHost {
                 self.browser.take();
                 self.reset_page(page);
                 page.view.engine.running = false;
-                page.view.panel_to(Panel::Engine, Control::Restart);
+                page.view.panel_to(Panel::Engine, Control::Settings);
                 if !page.view.error {
                     page.view.notice(i18n::tr!("web-closed"), true);
                 }

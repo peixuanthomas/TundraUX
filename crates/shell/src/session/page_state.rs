@@ -59,6 +59,7 @@ pub(super) struct BrowserPageState {
     pub(super) view: ui::browser::BrowserView,
     pub(super) commands: VecDeque<browser_runtime::Command>,
     pub(super) job: Option<ui::browser::Control>,
+    pub(super) settings_actions: VecDeque<ui::browser::Control>,
     pub(super) dirty: bool,
     pub(super) picker: Option<(u64, ui::browser::Panel)>,
     pub(super) links: VecDeque<String>,
@@ -126,12 +127,14 @@ impl Default for SetupPageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SettingsPageState {
+    pub(super) browser: Option<BrowserSettings>,
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
 }
 impl Default for SettingsPageState {
     fn default() -> Self {
         Self {
+            browser: None,
             settings_state: None,
             profile_draft_revision: None,
         }

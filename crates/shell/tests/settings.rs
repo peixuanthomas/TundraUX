@@ -621,6 +621,102 @@ fn linux_update_mode_saves_keyboard_and_mouse_choices_across_reopen() {
 }
 
 #[test]
+fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
+    use app::browser::{Bookmark, SearchEngine};
+    use ui::browser::Control;
+    let fixture = FixtureRoot::new("browser-settings");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut data = manager.load_browser_data("NormalUser").unwrap();
+    data.bookmarks.push(Bookmark {
+        title: "Site".into(),
+        url: "https://example.org/".into(),
+    });
+    manager.save_browser_data("NormalUser", &data).unwrap();
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_category(&mut state, &platform, SettingsCategory::Applications);
+    for key in ["Down", "Down", "Down", "Enter"] {
+        press(&mut state, &platform, key);
+    }
+    let model = state.to_settings_view_model().unwrap();
+    assert_eq!(
+        model.selected_field,
+        SettingsField::Browser(Control::SearchEngine)
+    );
+    assert_eq!(model.cards[0].items[0].value, "Google");
+    assert_eq!(model.cards.len(), 3);
+    for size in [(108, 20), (120, 40)] {
+        let ui::ShellLayout::Full { main, .. } =
+            ui::compute_shell_layout(Rect::new(0, 0, size.0, size.1))
+        else {
+            panic!()
+        };
+        let layout = ui::settings_layout(main, &model);
+        let applications = layout.applications.unwrap();
+        assert!(!applications.options.last().unwrap().1.is_empty());
+        assert!(
+            layout
+                .fields
+                .iter()
+                .all(|item| item.area.x >= applications.detail.x)
+        );
+    }
+    press(&mut state, &platform, "Enter");
+    let picker = state.to_settings_view_model().unwrap().picker.unwrap();
+    assert_eq!(picker.kind, SettingsPickerKind::BrowserSearchEngine);
+    assert_eq!(
+        picker
+            .options
+            .iter()
+            .map(|o| o.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Google", "Bing", "DuckDuckGo"]
+    );
+    press(&mut state, &platform, "Down");
+    press(&mut state, &platform, "Enter");
+    data.search_engine = SearchEngine::Bing;
+    assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
+    assert_eq!(
+        manager
+            .load_browser_data("AdminUser")
+            .unwrap()
+            .search_engine,
+        SearchEngine::Google
+    );
+    let profile = manager.browser_profile("NormalUser");
+    fs::create_dir_all(profile.join("chromium")).unwrap();
+    fs::write(profile.join("chromium").join("cookies"), b"cookie").unwrap();
+    fs::write(profile.join("keep"), b"keep").unwrap();
+    select_field(
+        &mut state,
+        &platform,
+        SettingsField::Browser(Control::ClearSites),
+    );
+    for key in ["Enter", "Left", "Enter"] {
+        press(&mut state, &platform, key);
+    }
+    assert!(!profile.join("chromium").exists());
+    assert!(profile.join("keep").exists());
+    assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
+    select_field(
+        &mut state,
+        &platform,
+        SettingsField::Browser(Control::DeleteData),
+    );
+    press(&mut state, &platform, "Enter");
+    press(&mut state, &platform, "Enter");
+    assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
+    press(&mut state, &platform, "Enter");
+    press(&mut state, &platform, "Left");
+    press(&mut state, &platform, "Enter");
+    assert_eq!(
+        manager.load_browser_data("NormalUser").unwrap(),
+        Default::default()
+    );
+}
+
+#[test]
 fn application_list_switches_with_pointer_without_changing_saved_settings() {
     let fixture = FixtureRoot::new("application-settings-pointer");
     let platform = mock_platform(fixture.path());
@@ -636,6 +732,7 @@ fn application_list_switches_with_pointer_without_changing_saved_settings() {
     for application in [
         SettingsApplication::Editor,
         SettingsApplication::CommandLine,
+        SettingsApplication::Browser,
         SettingsApplication::FileExplorer,
     ] {
         let model = state.to_settings_view_model().unwrap();
@@ -668,6 +765,8 @@ fn application_list_switches_with_pointer_without_changing_saved_settings() {
                 SettingsApplication::FileExplorer => SettingsField::ShowHidden,
                 SettingsApplication::Editor => SettingsField::ExplorerOpenExtensions,
                 SettingsApplication::CommandLine => SettingsField::CommandLineShell,
+                SettingsApplication::Browser =>
+                    SettingsField::Browser(ui::browser::Control::SearchEngine),
             }
         );
         assert_eq!(manager.load_config().unwrap(), original);

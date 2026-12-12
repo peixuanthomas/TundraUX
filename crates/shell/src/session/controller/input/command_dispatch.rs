@@ -917,6 +917,10 @@ impl ShellSession {
                 self.restore_settings_defaults();
                 ShellAction::Redraw
             }
+            ShellCommand::BrowserSettingConfirmed(action) => {
+                self.apply_browser_setting(action);
+                ShellAction::Redraw
+            }
             ShellCommand::SettingsResetConfirmed(target) => {
                 self.confirm_settings_reset(target);
                 ShellAction::Redraw

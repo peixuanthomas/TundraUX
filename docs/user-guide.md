@@ -74,17 +74,17 @@ Minimize Music or split the workspace before opening Browser. Opening another re
 
 ### Visit a site
 
-The first launch offers an optional download of Brave's stable Chromium engine for Linux x86-64, Windows x86-64 or Apple Silicon macOS. Review the version, size and destination before choosing **Download and install**. TundraUX verifies the signed checksum, checks the archive and tests startup before activating the engine. Use **More → Browser engine** to check for updates, reinstall, restore a previous working version or uninstall. Finish pending transfers before changing engines. If you close Browser during installation or after choosing a download destination, press **Esc** in the confirmation to keep the task running. See [installation and recovery](../crates/app/docs/update.md).
+The first launch offers an optional download of Brave's stable Chromium engine for Linux x86-64, Windows x86-64 or Apple Silicon macOS. Review the version, size and destination. Open **Browser settings** and choose **Download and install**. TundraUX verifies the signed checksum, checks the archive and tests startup before activating the engine. Use **Settings → Application settings → Browser** to check for updates, reinstall, restore a previous working version or uninstall. Finish pending transfers before changing engines. If you close Browser during installation or after choosing a download destination, press **Esc** in the confirmation to keep the task running. See [installation and recovery](../crates/app/docs/update.md).
 
-Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search defaults to Google. Change it under **More**. In Explorer you can enter an HTTP or HTTPS link in the path field. In Markdown reading view click a link. In a rich document use **Ctrl+click** or place the caret on the link and press **Ctrl+Enter**.
+Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search defaults to Google. **More → Browser settings** opens the browser page in system settings, where you can change your search engine. Settings opens below Browser when both windows fit. On shorter screens it opens full screen. Click **×** to return to your previous layout. In Explorer you can enter an HTTP or HTTPS link in the path field. In Markdown reading view click a link. In a rich document use **Ctrl+click** or place the caret on the link and press **Ctrl+Enter**.
 
 | Task | Control |
 | --- | --- |
-| Go back, forward or refresh | **Alt+←**, **Alt+→**, **F5**. During loading the refresh button becomes **Stop**. |
-| Open, switch or close a tab | **Ctrl+T**, **Ctrl+Tab**, or the **×** on each tab. The **+** after the tabs opens a new tab with bookmarked sites. Scroll the tab strip to see more tabs. |
+| Go back, forward or refresh | **Alt+←**, **Alt+→**, **F5**. Choose **Refresh** under **More**. While loading, **Go** becomes **Stop**. |
+| Open, switch or close a tab | **Ctrl+T**, **Ctrl+Tab**, or the **×** on each tab. The **+** after the tabs opens a new tab with up to four bookmarks per row. Click a title to visit the site or scroll to see more. Scroll the tab strip to see more tabs. |
 | Follow a link or fill a form | **Tab** or **Shift+Tab** to move focus, **Enter** to activate. Type to filter options in a selection list. **Esc** returns from editing. |
 | Copy, paste, find or zoom | Select text and use **Ctrl+C** or **Ctrl+V**. **Ctrl+F** opens Find. **F3** repeats the search. **Ctrl++/−** changes page zoom. |
-| Save or revisit a page | **Ctrl+D** edits a bookmark. **More** opens bookmarks, history and site data controls. |
+| Save or revisit a page | **Ctrl+D** edits a bookmark. Use **More** for bookmarks, history, downloads and copying the current address. |
 
 Text view works on plain terminals. With Sixel, Kitty or iTerm2 image support, **Original view** shows the same live page, including form values. Switch back with **Text view**. The choice is saved. Some custom controls and embedded frames require the original view. High-frame-rate media and DRM playback are outside the supported workflow.
 
@@ -92,7 +92,7 @@ Text view works on plain terminals. With Sixel, Kitty or iTerm2 image support, *
 
 Review the source, filename and available size, then choose a destination in Explorer. Existing names get a numbered suffix. Browser-generated files may begin in private temporary storage before you choose a destination. Use **Ctrl+J** to check progress, cancel, open a finished file or show its folder. Programs and scripts never run automatically. To upload, review the requesting site, choose the allowed file or files in Explorer and press **F10**. **Esc** cancels.
 
-The browser has a private user profile. Removing the engine keeps bookmarks, history and site data. Clearing website data restarts the browser and signs you out of sites. Deleting personal browser data requires a separate confirmation and leaves saved files in place. [中文操作与系统验收](daily-apps.md)
+The browser has a private user profile. Removing the engine keeps bookmarks, history and site data. Under **Privacy and data**, clearing site data signs you out of websites and restarts Browser if it is running. Deleting personal browser data requires a separate confirmation and leaves saved files in place. [中文操作与系统验收](daily-apps.md)
 
 ## Launch programs and run commands
 

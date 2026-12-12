@@ -12,7 +12,7 @@ mod release;
 
 pub use release::Release;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Phase {
     #[default]
     Checking,
@@ -21,7 +21,7 @@ pub enum Phase {
     Verifying,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Progress {
     pub phase: Phase,
     pub downloaded: u64,
@@ -34,7 +34,7 @@ pub struct Engine {
     pub executable: PathBuf,
 }
 
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Recovery {
     pub can_reinstall: bool,
     pub can_rollback: bool,
@@ -49,11 +49,14 @@ struct Versions {
 const POINTER: &str = "versions.json";
 
 pub fn directory(platform: &dyn Platform) -> Result<PathBuf, UpdateError> {
-    Ok(platform
+    let paths = platform
         .app_paths()
-        .map_err(|error| UpdateError::new(error.to_string()))?
-        .data_path()
-        .join("browser-engine"))
+        .map_err(|error| UpdateError::new(error.to_string()))?;
+    Ok(directory_in(paths.data_path()))
+}
+
+pub fn directory_in(data_path: &Path) -> PathBuf {
+    data_path.join("browser-engine")
 }
 
 fn invalid() -> UpdateError {

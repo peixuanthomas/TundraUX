@@ -280,7 +280,10 @@ impl Workspace {
                         );
                     }
                 }
-                WindowRequest::ShowLauncher { .. } | WindowRequest::AddLauncherCommand { .. } => {}
+                WindowRequest::ShowLauncher { .. }
+                | WindowRequest::AddLauncherCommand { .. }
+                | WindowRequest::BrowserStatus(_)
+                | WindowRequest::BrowserAction(_) => {}
             }
         }
         if self
@@ -296,6 +299,65 @@ impl Workspace {
         Ok(redraw)
     }
 
+    fn send_browser_status(&mut self, status: Option<serde_json::Value>) {
+        for window in self
+            .windows
+            .values_mut()
+            .filter(|w| w.launch.application() == window_launch::WindowApplication::Settings)
+        {
+            window
+                .queued
+                .retain(|m| !matches!(m, ShellToApp::BrowserStatus(_)));
+            window
+                .queued
+                .push_back(ShellToApp::BrowserStatus(status.clone()));
+        }
+    }
+
+    fn route_browser_setting(
+        &mut self,
+        state: &ShellSession,
+        action: ui::browser::Control,
+    ) -> io::Result<()> {
+        use ui::browser::Control;
+        if let Some(browser) = self
+            .windows
+            .values_mut()
+            .find(|w| matches!(w.launch, WindowLaunch::Browser { .. }))
+        {
+            if browser.close == CloseProgress::Idle {
+                browser
+                    .queued
+                    .push_back(ShellToApp::BrowserAction(serde_json::to_value(action)?));
+            }
+        } else if matches!(
+            action,
+            Control::SetSearchEngine(_) | Control::ClearSites | Control::DeleteData
+        ) {
+            let status = BrowserSettings::change_offline(state, action);
+            self.send_browser_status(Some(serde_json::to_value(status)?));
+        } else if matches!(
+            action,
+            Control::Check | Control::Restart | Control::Rollback | Control::Uninstall
+        ) {
+            // The browser owns installation and profile locks even when opened from Settings.
+            let previous = std::mem::take(&mut self.selection);
+            let result = self.open_window(
+                WindowLaunch::Browser { url: None },
+                state.auth_session(),
+                None,
+            );
+            self.selection = previous;
+            let browser = self.windows.get_mut(&result?).unwrap();
+            if action != Control::Restart && action != Control::Check {
+                browser
+                    .queued
+                    .push_back(ShellToApp::BrowserAction(serde_json::to_value(action)?));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn open_requested(
         &mut self,
         launch: WindowLaunch,
@@ -303,6 +365,24 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<()> {
+        if launch == WindowLaunch::BrowserSettings
+            && !new_session
+            && let Some(source) = source
+            && let Some((&id, settings)) = self.windows.iter_mut().rev().find(|(_, w)| {
+                w.launch == launch
+                    && w.close == CloseProgress::Idle
+                    && matches!(w.state, ProcessState::Running | ProcessState::Starting)
+            })
+        {
+            settings.queued.push_back(ShellToApp::ShowBrowserSettings);
+            self.cancel_capture();
+            if self.selection.includes(id) {
+                self.selection.focus(id);
+            } else {
+                self.selection.open_below(source, id, &self.layout);
+            }
+            return Ok(());
+        }
         if !matches!(
             launch,
             WindowLaunch::Music { .. } | WindowLaunch::Browser { .. }
@@ -412,12 +492,24 @@ impl Workspace {
         self.cancel_capture();
         if let Some(source) = source {
             self.cancel_chooser();
-            self.selection.open_from(source, id, &self.layout);
+            if launch == WindowLaunch::BrowserSettings {
+                self.selection.open_below(source, id, &self.layout);
+            } else {
+                self.selection.open_from(source, id, &self.layout);
+            }
         } else {
             if let Some(chooser) = self.chooser.take() {
                 self.split_launch = Some((chooser.source, id));
             }
             self.selection.open(id);
+        }
+        let mut queued = VecDeque::new();
+        if launch.application() == window_launch::WindowApplication::Settings
+            && let Some(status) = &self.browser_status
+        {
+            queued.push_back(ShellToApp::BrowserStatus(Some(serde_json::to_value(
+                status,
+            )?)));
         }
         self.taskbar_order.push(id);
         self.windows.insert(
@@ -433,7 +525,7 @@ impl Workspace {
                 starting_presenting: false,
                 status: WindowStatus::default(),
                 state: ProcessState::Starting,
-                queued: VecDeque::new(),
+                queued,
                 viewport: None,
                 close: CloseProgress::Idle,
                 picked_files: Vec::new(),
@@ -475,7 +567,14 @@ impl Workspace {
         self.input_recipients.remove(&id);
         self.task_catalogs.remove(&id);
         self.deleting_launcher.remove(&id);
-        self.windows.remove(&id);
+        if self
+            .windows
+            .remove(&id)
+            .is_some_and(|w| matches!(w.launch, WindowLaunch::Browser { .. }))
+        {
+            self.browser_status = None;
+            self.send_browser_status(None);
+        }
         self.performance.forget_window(id);
         self.taskbar_order.retain(|&window| window != id);
         if self
@@ -769,6 +868,13 @@ impl Workspace {
             }
             AppToShell::OpenApp(launch) => {
                 let request = serde_json::from_value(launch)?;
+                if let WindowRequest::BrowserStatus(status) = request {
+                    if matches!(window.launch, WindowLaunch::Browser { .. }) {
+                        self.send_browser_status(Some(serde_json::to_value(&status)?));
+                        self.browser_status = Some(status);
+                    }
+                    return Ok(false);
+                }
                 if state.content_screen() != ShellScreen::Launcher
                     && self.selection.focused() == Some(id)
                     && self.pending_global.is_none()
@@ -785,6 +891,13 @@ impl Workspace {
                                 state.auth_session(),
                                 Some(id),
                             )?;
+                        }
+                        WindowRequest::BrowserAction(action)
+                            if window.launch.application()
+                                == window_launch::WindowApplication::Settings
+                                && !state.is_strict_guest() =>
+                        {
+                            self.route_browser_setting(state, action)?;
                         }
                         WindowRequest::AddLauncherCommand { name, command }
                             if window.launch.application()
@@ -895,7 +1008,9 @@ impl Workspace {
             }
             AppToShell::ShellAction(HostAction::Reset(target)) => {
                 let allowed = match window.launch {
-                    WindowLaunch::Settings => state.can_request_settings_reset(&target),
+                    WindowLaunch::Settings | WindowLaunch::BrowserSettings => {
+                        state.can_request_settings_reset(&target)
+                    }
                     WindowLaunch::CommandLine { external: None, .. } => {
                         target == workspace_protocol::ResetTarget::UserData
                     }

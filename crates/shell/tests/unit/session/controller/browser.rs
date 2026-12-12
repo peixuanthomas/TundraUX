@@ -547,58 +547,45 @@ fn transfers_require_the_original_picker_and_never_launch_on_completion() {
 }
 
 #[test]
-fn opening_engine_settings_during_a_check_focuses_only_the_visible_cancel_action() {
-    for cached in [false, true] {
+fn browser_settings_open_the_system_page_from_more_and_from_startup() {
+    for installed in [true, false] {
         let mut s = browser();
-        let v = &mut s.pages.browser.view;
-        v.engine.installed = Some("1.0.0".into());
-        v.engine.available = cached.then(|| app::update::browser::Release {
-            version: "1.1.0".into(),
-            size: 1024,
-        });
-        v.engine.busy = true;
-        v.engine.progress = Some(Default::default());
-        click(&mut s, Control::More);
-        click(&mut s, Control::Engine);
-        assert_eq!(s.pages.browser.view.focus, Control::CancelJob);
-        key(&mut s, InputKey::Enter);
-        assert_eq!(s.pages.browser.job.take(), Some(Control::CancelJob));
-        s.pages.browser.view.focus = if cached {
-            Control::Install
+        s.window_owner = WindowOwner::App(WindowApplication::Browser);
+        if installed {
+            click(&mut s, Control::More);
         } else {
-            Control::Check
-        };
-        key(&mut s, InputKey::Enter);
-        assert_eq!(s.pages.browser.view.panel, Panel::Engine);
-        assert!(s.pages.browser.job.is_none());
+            s.pages.browser.view.engine.running = false;
+            s.pages
+                .browser
+                .view
+                .panel_to(Panel::Engine, Control::Settings);
+        }
+        let bounds = area(&s);
+        let rect = layout(bounds, &s.pages.browser.view)
+            .rect(Control::Settings)
+            .unwrap();
+        s.handle_browser_input(InputEvent::mouse_down(
+            PointerButton::Left,
+            (rect.x, rect.y),
+        ));
+        s.handle_browser_input(InputEvent::mouse_up(
+            PointerButton::Left,
+            (rect.x, rect.y - 1),
+        ));
+        assert!(s.window_launches.is_empty());
+        click(&mut s, Control::Settings);
+        assert!(matches!(
+            s.window_launches.pop_front(),
+            Some(window_launch::WindowRequest::Open {
+                launch: WindowLaunch::BrowserSettings,
+                new_session: false,
+            })
+        ));
+        assert_eq!(
+            s.pages.browser.view.panel,
+            if installed { Panel::Web } else { Panel::Engine }
+        );
     }
-}
-
-#[test]
-fn engine_actions_require_confirmation_and_releases_outside_do_not_activate() {
-    let mut s = browser();
-    let bounds = area(&s);
-    let v = &mut s.pages.browser.view;
-    v.panel_to(Panel::Engine, Control::Check);
-    v.engine.installed = Some("1.0.0".into());
-    let rect = layout(bounds, v).rect(Control::Uninstall).unwrap();
-    s.handle_browser_input(InputEvent::mouse_down(
-        PointerButton::Left,
-        (rect.x, rect.y),
-    ));
-    s.handle_browser_input(InputEvent::mouse_up(
-        PointerButton::Left,
-        (rect.x, rect.y - 1),
-    ));
-    assert_eq!(s.pages.browser.view.panel, Panel::Engine);
-    click(&mut s, Control::Uninstall);
-    assert!(s.pages.browser.job.is_none());
-    assert_eq!(s.pages.browser.view.focus, Control::Cancel);
-    key(&mut s, InputKey::Escape);
-    assert!(s.pages.browser.job.is_none());
-    click(&mut s, Control::Uninstall);
-    click(&mut s, Control::Apply);
-    assert_eq!(s.pages.browser.job, Some(Control::Uninstall));
 }
 
 #[test]

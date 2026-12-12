@@ -593,6 +593,28 @@ impl AppHostSession {
                 self.state.window_task_ids = ids.into_iter().collect();
                 self.redraw.request_redraw();
             }
+            ShellToApp::ShowBrowserSettings
+                if self.state.active_screen() == ShellScreen::Settings =>
+            {
+                self.state.open_browser_settings();
+                self.redraw.request_redraw();
+            }
+            ShellToApp::BrowserStatus(status)
+                if self.state.pages.settings.selected_id().is_some() =>
+            {
+                let status = status.map(serde_json::from_value).transpose()?;
+                self.state.receive_browser_status(status);
+                self.redraw.request_redraw();
+            }
+            ShellToApp::BrowserAction(action)
+                if self.state.pages.browser.selected_id().is_some() =>
+            {
+                self.state
+                    .pages
+                    .browser
+                    .settings_actions
+                    .push_back(serde_json::from_value(action)?);
+            }
             ShellToApp::OpenUrl(url) if self.state.pages.browser.selected_id().is_some() => {
                 self.state.open_browser(Some(url));
                 self.redraw.request_redraw();

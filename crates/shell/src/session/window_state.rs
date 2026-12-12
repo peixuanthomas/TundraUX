@@ -15,6 +15,7 @@ pub(super) struct WindowSelection {
 struct WindowReturn {
     source: Option<SessionId>,
     covered: Option<SessionId>,
+    previous: Option<WorkspaceTree>,
 }
 
 impl WindowSelection {
@@ -76,6 +77,37 @@ impl WindowSelection {
             WindowReturn {
                 source: Some(source),
                 covered,
+                previous: None,
+            },
+        );
+    }
+
+    pub(super) fn open_below(
+        &mut self,
+        source: SessionId,
+        id: SessionId,
+        layout: &WorkspaceLayout,
+    ) {
+        self.cancel_add();
+        let axis = WorkspaceSplitMode::TopBottom;
+        let previous = if self
+            .tree
+            .as_ref()
+            .is_some_and(|tree| layout.can_split(tree, source, axis))
+            && self.split(source, axis)
+        {
+            self.open(id);
+            None
+        } else {
+            self.focused = Some(id);
+            self.tree.replace(WorkspaceTree::Window(id))
+        };
+        self.opened_from.insert(
+            id,
+            WindowReturn {
+                source: Some(source),
+                covered: None,
+                previous,
             },
         );
     }
@@ -181,6 +213,16 @@ impl WindowSelection {
             .and_then(|window| window.covered)
             .filter(|covered| !ids.contains(covered));
         let source = self.opener(id);
+        if ids.len() == 1
+            && let Some(previous) = self
+                .opened_from
+                .get(&id)
+                .and_then(|entry| entry.previous.clone())
+        {
+            self.tree = Some(previous);
+            self.focused = source.or_else(|| self.visible().first().copied());
+            return;
+        }
         if let Some(covered) = covered {
             self.replace(id, covered);
         } else {
@@ -206,6 +248,11 @@ impl WindowSelection {
         self.saved.remove(&id);
         self.opened_from.remove(&id);
         for window in self.opened_from.values_mut() {
+            if let Some(previous) = &window.previous
+                && previous.ids().contains(&id)
+            {
+                window.previous = previous.without(id);
+            }
             if window.source == Some(id) {
                 window.source = None;
             }

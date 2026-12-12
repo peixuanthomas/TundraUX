@@ -23,6 +23,33 @@ fn layout(windows: &WindowSelection, width: u16, height: u16) -> WorkspaceLayout
 }
 
 #[test]
+fn browser_settings_open_only_below_or_temporarily_fullscreen() {
+    let (browser, settings) = (SessionId(1), SessionId(2));
+    for (width, height, rows) in [(217, 39, 2), (108, 39, 2), (217, 20, 1), (108, 20, 1)] {
+        let mut windows = WindowSelection::default();
+        windows.open(browser);
+        windows.open_below(browser, settings, &layout(&windows, width, height));
+        assert_eq!(windows.focused(), Some(settings));
+        assert_eq!(windows.tree.as_ref().unwrap().dimensions(), (1, rows));
+        assert_eq!(windows.visible().last(), Some(&settings));
+        windows.remove(settings);
+        assert_eq!(windows.visible(), vec![browser]);
+        assert_eq!(windows.focused(), Some(browser));
+    }
+    let mut windows = WindowSelection::default();
+    windows.open(browser);
+    windows.split(browser, WorkspaceSplitMode::LeftRight);
+    windows.open(SessionId(3));
+    windows.focus(browser);
+    let original = windows.tree.clone();
+    windows.open_below(browser, settings, &layout(&windows, 217, 20));
+    assert_eq!(windows.visible(), vec![settings]);
+    windows.remove(settings);
+    assert_eq!(windows.tree, original);
+    assert_eq!(windows.focused(), Some(browser));
+}
+
+#[test]
 fn related_windows_try_right_then_below_then_replace_and_return_to_the_opener() {
     let (opener, child) = (SessionId(1), SessionId(2));
     for (width, height, columns, rows) in [(217, 39, 2, 1), (108, 39, 1, 2), (108, 20, 1, 1)] {

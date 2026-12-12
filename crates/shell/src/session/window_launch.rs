@@ -6,6 +6,8 @@ use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowRequest {
+    BrowserStatus(BrowserSettings),
+    BrowserAction(ui::browser::Control),
     Open {
         launch: WindowLaunch,
         new_session: bool,
@@ -103,6 +105,7 @@ pub(super) enum WindowLaunch {
     Management(ManagementQuery),
     Script,
     Settings,
+    BrowserSettings,
     SystemStatus,
 }
 
@@ -168,6 +171,7 @@ impl WindowLaunch {
             return running.launcher_id() == Some(id);
         }
         let regular_open = match self {
+            Self::BrowserSettings => return matches!(running, Self::BrowserSettings),
             Self::CommandLine {
                 directory,
                 external,
@@ -214,7 +218,7 @@ impl WindowLaunch {
             }
             Self::Logs | Self::ServiceLogs { .. } => WindowApplication::Logs,
             Self::Management(query) => WindowApplication::Management(query.kind),
-            Self::Settings => WindowApplication::Settings,
+            Self::Settings | Self::BrowserSettings => WindowApplication::Settings,
             Self::SystemStatus => WindowApplication::SystemStatus,
         }
     }
@@ -344,6 +348,7 @@ impl WindowLaunch {
             Self::Management(query) => state.open_management_query(query),
             Self::Script => state.open_script_editor(),
             Self::Settings => state.open_settings(),
+            Self::BrowserSettings => state.open_browser_settings(),
             Self::SystemStatus => state.open_system_status(),
         }
     }

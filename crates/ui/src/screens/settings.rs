@@ -99,6 +99,7 @@ pub enum SettingsFocus {
 pub enum SettingsField {
     ColorScheme,
     ApplicationList,
+    Browser(crate::browser::Control),
     CommandLineShell,
     AutoAdmin,
     AutomationEnabled,
@@ -289,6 +290,7 @@ pub enum SettingsPickerKind {
     ScreenTimeout,
     TopBarStatusAlignment,
     CommandLineShell,
+    BrowserSearchEngine,
     Theme,
     DefaultThemeIcons,
     Language,
@@ -1432,7 +1434,13 @@ fn render_settings_control(
     .with_capture_name(&item.label);
     if matches!(
         item.field,
-        SettingsField::ResetAllSettings | SettingsField::ResetUserData
+        SettingsField::ResetAllSettings
+            | SettingsField::ResetUserData
+            | SettingsField::Browser(
+                crate::browser::Control::DeleteData
+                    | crate::browser::Control::ClearSites
+                    | crate::browser::Control::Uninstall
+            )
     ) {
         button = button.with_emphasis(ButtonEmphasis::Danger);
     }

@@ -54,6 +54,8 @@ const CLOCK_DUE_NOTIFICATION_KEY_PREFIX: &str = "clock.due";
 mod app_host;
 mod automation;
 mod browser_host;
+mod browser_settings;
+use browser_settings::BrowserSettings;
 mod clock_workspace;
 pub use app_host::run_app_host;
 mod command_line_runtime;

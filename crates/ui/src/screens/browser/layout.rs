@@ -121,6 +121,40 @@ impl BrowserLayout {
     }
 }
 
+impl EngineView {
+    pub fn actions(&self) -> Vec<(Control, String)> {
+        let mut a = vec![];
+        if self.progress.is_some() {
+            a.push((CancelJob, i18n::tr!("web-cancel")));
+        } else if !self.busy {
+            if let Some(release) = self.install_candidate() {
+                a.push((
+                    Install,
+                    match self.installed.as_ref() {
+                        Some(current) if current == &release.version => {
+                            i18n::tr!("web-reinstall")
+                        }
+                        Some(_) => i18n::tr!("web-update"),
+                        None if self.damaged => i18n::tr!("web-reinstall"),
+                        None => i18n::tr!("web-install"),
+                    },
+                ));
+            }
+            a.push((Check, i18n::tr!("web-check")));
+            if self.installed.is_some() {
+                a.push((Restart, i18n::tr!("web-restart")));
+            }
+            if self.recovery.can_rollback {
+                a.push((Rollback, i18n::tr!("web-rollback")));
+            }
+            if self.damaged || self.installed.is_some() {
+                a.push((Uninstall, i18n::tr!("web-uninstall")));
+            }
+        }
+        a
+    }
+}
+
 pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     let row =
         |n: u16| Rect::new(area.x, area.y.saturating_add(n), area.width, 1).intersection(area);
@@ -200,71 +234,47 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
         let ok = (Apply, i18n::tr!("web-confirm"));
         let actions = match v.panel {
             Panel::Engine => {
-                let mut a = vec![];
-                if v.engine.progress.is_some() {
-                    a.push((CancelJob, i18n::tr!("web-cancel")));
-                } else if !v.engine.busy {
-                    if let Some(release) = v.engine.install_candidate() {
-                        a.push((
-                            Install,
-                            match v.engine.installed.as_ref() {
-                                Some(current) if current == &release.version => {
-                                    i18n::tr!("web-reinstall")
-                                }
-                                Some(_) => i18n::tr!("web-update"),
-                                None if v.engine.damaged => i18n::tr!("web-reinstall"),
-                                None => i18n::tr!("web-install"),
-                            },
-                        ));
-                    }
-                    a.push((Check, i18n::tr!("web-check")));
-                    if v.engine.installed.is_some() {
-                        a.push((Restart, i18n::tr!("web-restart")));
-                    }
-                    if v.engine.recovery.can_rollback {
-                        a.push((Rollback, i18n::tr!("web-rollback")));
-                    }
-                    if v.engine.damaged || v.engine.installed.is_some() {
-                        a.push((Uninstall, i18n::tr!("web-uninstall")));
-                    }
-                    if v.engine.installed.is_none() {
-                        a.push((DeleteData, i18n::tr!("web-delete-data")));
-                    }
-                }
-                if v.engine.running {
-                    a.push(close);
-                }
-                a
+                let width = area.width.min(32);
+                let y = area.y + (area.height / 2 + 3).min(area.height.saturating_sub(2));
+                let button = Rect::new(area.x + (area.width - width) / 2, y, width, 1);
+                l.controls
+                    .push((Settings, button, i18n::tr!("web-settings")));
+                return l;
             }
             Panel::Menu => {
-                l.bar(
-                    row(1),
-                    vec![
-                        (Bookmarks, i18n::tr!("web-bookmarks")),
-                        (History, i18n::tr!("web-history")),
-                        (Downloads, i18n::tr!("web-downloads")),
-                        (CopyAddress, i18n::tr!("web-copy-address")),
-                    ],
-                );
-                l.bar(
-                    row(2),
-                    vec![
-                        (
-                            SearchEngine,
-                            format!("{}  {}", i18n::tr!("web-search-engine"), v.provider()),
-                        ),
-                        (Engine, i18n::tr!("web-engine")),
-                    ],
-                );
-                l.bar(
-                    row(3),
-                    vec![
-                        (ClearSites, i18n::tr!("web-clear-site")),
-                        (DeleteData, i18n::tr!("web-delete-data")),
-                    ],
-                );
-                top = 4;
-                vec![close]
+                let items = [
+                    (Bookmarks, i18n::tr!("web-bookmarks")),
+                    (History, i18n::tr!("web-history")),
+                    (Downloads, i18n::tr!("web-downloads")),
+                    (CopyAddress, i18n::tr!("web-copy-address")),
+                    (
+                        Refresh,
+                        if v.page.loading {
+                            i18n::tr!("web-stop")
+                        } else {
+                            i18n::tr!("web-reload")
+                        },
+                    ),
+                    (Settings, i18n::tr!("web-settings")),
+                    close,
+                ];
+                let width = area.width.min(32);
+                let step = if area.height >= 17 { 2 } else { 1 };
+                let y = area.y
+                    + area
+                        .height
+                        .saturating_sub((items.len() as u16 - 1) * step + 1)
+                        / 2;
+                for (i, (id, label)) in items.into_iter().enumerate() {
+                    let rect = Rect::new(
+                        area.x + (area.width - width) / 2,
+                        y + i as u16 * step,
+                        width,
+                        1,
+                    );
+                    l.controls.push((id, rect, label));
+                }
+                return l;
             }
             Panel::Bookmarks | Panel::History => {
                 l.bar(row(1), vec![(Field, String::new())]);
@@ -335,14 +345,10 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             }
             Panel::Save(_) => vec![cancel, (Apply, i18n::tr!("web-save-as"))],
             Panel::Upload => vec![cancel, (Apply, i18n::tr!("web-choose"))],
-            Panel::Confirm(_) => vec![cancel, ok],
+            Panel::ConfirmHistory => vec![cancel, ok],
             _ => vec![],
         };
         use crate::components::{PageAction, PageActionBar};
-        let mut actions = actions;
-        if v.panel == Panel::Engine {
-            actions.reverse();
-        }
         let footer = PageActionBar::new("web.footer")
             .with_actions(
                 actions

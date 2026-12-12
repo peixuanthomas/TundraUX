@@ -44,6 +44,11 @@ impl ShellNotificationAction {
                 | ClockDeleteEntry(_)
                 | DeleteLauncherWindow(_)
                 | SettingsResetConfirmed(_)
+                | BrowserSettingConfirmed(
+                    ui::browser::Control::DeleteData
+                        | ui::browser::Control::ClearSites
+                        | ui::browser::Control::Uninstall
+                )
                 | EditorDiscardAndClose
                 | PageCloseCancelTasks(_)
                 | ManagementDiscardForm(..)

@@ -318,7 +318,7 @@ fn selection_includes_whole_graphemes_and_uses_wrapped_row_offsets() {
 }
 
 #[test]
-fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
+fn startup_and_more_link_to_settings_and_keep_daily_actions_in_browser() {
     matrix(|area, ctx| {
         let mut view = BrowserView::default();
         view.engine.directory = "内核/Brave".into();
@@ -331,67 +331,83 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
         for part in ["内核/Brave", "1.2.3", "20.0 MiB", &i18n::tr!("web-source")] {
             assert!(text.contains(part));
         }
-        assert_eq!(node(&snap, "install").name, i18n::tr!("web-install"));
+        assert!(node(&snap, "settings").focused);
+        assert!(layout(area, &view).rect(Control::Install).is_none());
+        assert_eq!(
+            view.engine.actions()[0],
+            (Control::Install, i18n::tr!("web-install"))
+        );
         view.engine.progress = Some(Progress {
             phase: Phase::Downloading,
             downloaded: 2 << 20,
             total: 20 << 20,
         });
-        view.panel_to(Panel::Engine, Control::CancelJob);
         let snap = render(area, &view, ctx);
         assert!(snap.lines.join("\n").contains("2.0 MiB / 20.0 MiB"));
-        assert!(node(&snap, "canceljob").focused);
-        assert!(layout(area, &view).rect(Control::Install).is_none());
-
+        assert_eq!(
+            view.engine.actions(),
+            vec![(Control::CancelJob, i18n::tr!("web-cancel"))]
+        );
         view.engine.progress = None;
         view.engine.installed = Some("1.2.2".into());
-        view.engine.running = true;
-        view.focus = Control::Install;
-        let snap = render(area, &view, ctx);
-        assert!(!snap.nodes.iter().any(|n| n.id == "screen/web.rollback"));
-        assert!(layout(area, &view).rect(Control::Rollback).is_none());
+        assert_eq!(view.engine.actions()[0].1, i18n::tr!("web-update"));
+        assert!(
+            !view
+                .engine
+                .actions()
+                .iter()
+                .any(|(a, _)| *a == Control::Rollback)
+        );
         view.engine.recovery.can_rollback = true;
-        view.engine.recovery.can_reinstall = true;
-        let snap = render(area, &view, ctx);
-        assert_eq!(node(&snap, "install").name, i18n::tr!("web-update"));
-        for id in ["restart", "rollback", "uninstall", "close"] {
-            assert!(node(&snap, id).actionable);
-        }
+        assert!(
+            view.engine
+                .actions()
+                .iter()
+                .any(|(a, _)| *a == Control::Rollback)
+        );
         view.engine.installed = Some("1.2.3".into());
-        let snap = render(area, &view, ctx);
-        assert_eq!(node(&snap, "install").name, i18n::tr!("web-reinstall"));
-        view.engine.running = false;
+        assert_eq!(view.engine.actions()[0].1, i18n::tr!("web-reinstall"));
         view.engine.installed = None;
         view.engine.damaged = true;
-        view.focus = Control::Rollback;
-        let snap = render(area, &view, ctx);
-        assert!(node(&snap, "rollback").focused);
-        assert_eq!(node(&snap, "install").name, i18n::tr!("web-reinstall"));
-        let text = snap.lines.join("\n");
-        assert!(text.contains(&i18n::tr!("browser-engine-repair")));
+        view.engine.recovery.can_reinstall = true;
+        assert!(
+            render(area, &view, ctx)
+                .lines
+                .join("\n")
+                .contains(&i18n::tr!("browser-engine-repair"))
+        );
         view.engine.recovery = Default::default();
-        view.focus = Control::Uninstall;
-        assert!(layout(area, &view).rect(Control::Rollback).is_none());
-        assert!(layout(area, &view).rect(Control::Install).is_none());
-        let snap = render(area, &view, ctx);
-        assert!(node(&snap, "uninstall").focused);
-        let text = snap.lines.join("\n");
-        assert!(text.contains(&i18n::tr!("browser-engine-replace")));
+        assert!(
+            render(area, &view, ctx)
+                .lines
+                .join("\n")
+                .contains(&i18n::tr!("browser-engine-replace"))
+        );
 
-        view.panel_to(Panel::Menu, Control::SearchEngine);
+        view.panel_to(Panel::Menu, Control::Settings);
         let snap = render(area, &view, ctx);
-        assert!(node(&snap, "searchengine").text.contains("Google"));
-        for action in [
-            Control::ClearSites,
-            Control::ClearHistory,
-            Control::DeleteData,
-            Control::Uninstall,
+        assert!(node(&snap, "settings").focused);
+        for id in [
+            "bookmarks",
+            "history",
+            "downloads",
+            "copyaddress",
+            "refresh",
         ] {
-            view.panel_to(Panel::Confirm(action), Control::Cancel);
-            let snap = render(area, &view, ctx);
-            assert!(view.modal() && node(&snap, "cancel").focused);
-            assert!(node(&snap, "apply").actionable);
+            assert_eq!(node(&snap, id).rect.x, node(&snap, "settings").rect.x);
         }
+        for control in [
+            Control::SearchEngine,
+            Control::ClearSites,
+            Control::DeleteData,
+            Control::Engine,
+        ] {
+            assert!(layout(area, &view).rect(control).is_none());
+        }
+        view.panel_to(Panel::ConfirmHistory, Control::Cancel);
+        let snap = render(area, &view, ctx);
+        assert!(view.modal() && node(&snap, "cancel").focused);
+        assert!(node(&snap, "apply").actionable);
     });
 }
 

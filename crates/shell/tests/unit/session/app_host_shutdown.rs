@@ -136,6 +136,85 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
 }
 
 #[test]
+fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
+    use ui::browser::Control;
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        let model = host.state.to_settings_view_model().unwrap();
+        assert_eq!(model.selected_category, ui::SettingsCategory::Applications);
+        assert_eq!(model.selected_application, ui::SettingsApplication::Browser);
+        assert_eq!(
+            model.selected_field,
+            ui::SettingsField::Browser(Control::SearchEngine)
+        );
+        let mut status = BrowserSettings::default();
+        status.provider = app::browser::SearchEngine::Bing;
+        status.engine.installed = Some("1.2.3".into());
+        status.engine.running = true;
+        status.engine.recovery.can_rollback = true;
+        host.receive(ShellToApp::BrowserStatus(Some(
+            serde_json::to_value(&status).unwrap(),
+        )))
+        .unwrap();
+        let model = host.state.to_settings_view_model().unwrap();
+        assert_eq!(model.cards[0].items[0].value, "Bing");
+        let engine = &model.cards[1];
+        assert!(engine.title.contains("1.2.3"));
+        assert_eq!(engine.items.len(), 4);
+        let mut terminal = Terminal::new(TestBackend::new(106, 16)).unwrap();
+        let context =
+            ui::RenderContext::from_theme(&host.theme, Default::default(), Default::default());
+        let capture = ui::automation::FrameCapture::begin(Rect::new(0, 0, 106, 16), "settings");
+        terminal
+            .draw(|frame| {
+                let layout = ui::settings_layout(frame.area(), &model);
+                ui::render_settings_content(frame, &layout, &model, &context);
+            })
+            .unwrap();
+        let snapshot = capture.finish(terminal.backend().buffer());
+        let text = snapshot.lines.join("\n");
+        for label in [
+            "Bing",
+            "1.2.3",
+            &i18n::tr!("web-check"),
+            &i18n::tr!("web-delete-data"),
+        ] {
+            assert!(text.contains(label), "{text}");
+        }
+        host.state.apply_input(InputEvent::key(InputKey::Enter));
+        let picker = host.state.to_settings_view_model().unwrap().picker.unwrap();
+        assert_eq!(picker.selected_index, 1);
+        host.state.apply_input(InputEvent::key(InputKey::Up));
+        host.state.apply_input(InputEvent::key(InputKey::Enter));
+        assert!(matches!(
+            host.state.window_launches.pop_back(),
+            Some(WindowRequest::BrowserAction(Control::SetSearchEngine(
+                app::browser::SearchEngine::Google
+            )))
+        ));
+        host.state.apply_input(InputEvent::key(InputKey::Down));
+        status.engine.busy = true;
+        status.engine.progress = Some(Default::default());
+        host.receive(ShellToApp::BrowserStatus(Some(
+            serde_json::to_value(status).unwrap(),
+        )))
+        .unwrap();
+        let model = host.state.to_settings_view_model().unwrap();
+        assert_eq!(model.cards[1].items.len(), 1);
+        assert_eq!(
+            model.selected_field,
+            ui::SettingsField::Browser(Control::CancelJob)
+        );
+        host.state.apply_input(InputEvent::key(InputKey::Enter));
+        assert!(matches!(
+            host.state.window_launches.pop_back(),
+            Some(WindowRequest::BrowserAction(Control::CancelJob))
+        ));
+    });
+}
+
+#[test]
 fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_not() {
     with_browser_host(|host| {
         while host

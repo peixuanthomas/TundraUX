@@ -128,6 +128,7 @@ pub enum ShellCommand {
     SettingsPointer(MouseInput),
     SettingsRestoreDefaultsConfirmed,
     SettingsResetConfirmed(workspace_protocol::ResetTarget),
+    BrowserSettingConfirmed(ui::browser::Control),
     SettingsWeatherLocationConfirmed,
     EditorSaveAndClose,
     EditorDiscardAndClose,

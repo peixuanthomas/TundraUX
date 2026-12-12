@@ -7,6 +7,7 @@ impl ShellSession {
         if !matches!(
             kind,
             ui::SettingsPickerKind::ColorScheme
+                | ui::SettingsPickerKind::BrowserSearchEngine
                 | ui::SettingsPickerKind::Theme
                 | ui::SettingsPickerKind::DefaultThemeIcons
                 | ui::SettingsPickerKind::BorderColor
@@ -59,6 +60,16 @@ impl ShellSession {
                 .iter()
                 .position(|alignment| *alignment == config.top_bar.status_alignment)
                 .unwrap(),
+            ui::SettingsPickerKind::BrowserSearchEngine => BrowserSettings::PROVIDERS
+                .iter()
+                .position(|&engine| {
+                    self.pages
+                        .settings
+                        .browser
+                        .as_ref()
+                        .is_some_and(|browser| engine == browser.provider)
+                })
+                .unwrap_or_default(),
             ui::SettingsPickerKind::CommandLineShell => SystemCommandShell::choices()
                 .iter()
                 .position(|shell| *shell == config.command_line.shell.for_current_platform())
@@ -285,6 +296,13 @@ impl ShellSession {
             return;
         }
         match picker.kind {
+            ui::SettingsPickerKind::BrowserSearchEngine => {
+                let index = option.source_index.unwrap_or(picker.selected_index);
+                self.pages.settings.settings_state.as_mut().unwrap().picker = None;
+                self.apply_browser_setting(ui::browser::Control::SetSearchEngine(
+                    BrowserSettings::PROVIDERS[index],
+                ));
+            }
             ui::SettingsPickerKind::ColorScheme => {
                 let Some(mut appearance) = self.app.active_appearance().cloned() else {
                     return;

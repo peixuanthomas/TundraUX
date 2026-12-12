@@ -28,10 +28,12 @@ pub enum Panel {
     Dialog,
     Upload,
     Save(usize),
-    Confirm(Control),
+    ConfirmHistory,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum Control {
     #[default]
     Address,
@@ -42,6 +44,7 @@ pub enum Control {
     Star,
     Downloads,
     More,
+    Settings,
     New,
     CloseTab(u64),
     Tab(u64),
@@ -57,6 +60,7 @@ pub enum Control {
     History,
     Engine,
     SearchEngine,
+    SetSearchEngine(SearchEngine),
     Field,
     Url,
     Apply,
@@ -98,8 +102,9 @@ pub struct Transfer {
     pub saving: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EngineView {
+    #[serde(skip)]
     pub directory: PathBuf,
     pub installed: Option<String>,
     pub damaged: bool,
@@ -187,7 +192,7 @@ impl Default for BrowserView {
             status: String::new(),
             error: false,
             panel: Panel::Engine,
-            focus: Control::Check,
+            focus: Control::Settings,
             hover: None,
             pressed: None,
             address: input("web.address", i18n::tr!("web-address")),
@@ -206,11 +211,7 @@ impl Default for BrowserView {
 impl BrowserView {
     pub fn panel_to(&mut self, panel: Panel, focus: Control) {
         self.panel = panel;
-        self.focus = if panel == Panel::Engine && self.engine.progress.is_some() {
-            Control::CancelJob
-        } else {
-            focus
-        };
+        self.focus = focus;
         self.pressed = None;
         self.hover = None;
         self.selected = 0;
@@ -254,7 +255,7 @@ impl BrowserView {
     pub fn modal(&self) -> bool {
         matches!(
             self.panel,
-            Panel::Dialog | Panel::Confirm(_) | Panel::Upload | Panel::Save(_)
+            Panel::Dialog | Panel::ConfirmHistory | Panel::Upload | Panel::Save(_)
         )
     }
     pub fn indices(&self) -> Vec<usize> {
@@ -335,7 +336,10 @@ impl BrowserView {
         }
     }
     pub fn provider(&self) -> &'static str {
-        match self.data.search_engine {
+        Self::provider_name(self.data.search_engine)
+    }
+    pub fn provider_name(engine: SearchEngine) -> &'static str {
+        match engine {
             SearchEngine::DuckDuckGo => "DuckDuckGo",
             SearchEngine::Google => "Google",
             SearchEngine::Bing => "Bing",

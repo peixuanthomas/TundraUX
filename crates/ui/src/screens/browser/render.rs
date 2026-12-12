@@ -28,7 +28,7 @@ pub fn render_browser(
     if !v.web() {
         let line = Rect::new(area.x, area.y, area.width, 1);
         let title = match v.panel {
-            Panel::Menu => i18n::tr!("web-settings"),
+            Panel::Menu => i18n::tr!("web-more"),
             Panel::Engine => i18n::tr!("web-engine"),
             Panel::Bookmark(_) => i18n::tr!("web-star"),
             Panel::Bookmarks => i18n::tr!("web-bookmarks"),
@@ -40,8 +40,25 @@ pub fn render_browser(
             Panel::Dialog => i18n::tr!("web-dialog"),
             _ => i18n::tr!("web-confirm"),
         };
-        frame.render_widget(Paragraph::new(title).style(theme.title_style()), line);
-        panel(frame, area, &l, v, ctx);
+        let heading = Paragraph::new(title).style(theme.title_style());
+        if matches!(v.panel, Panel::Menu | Panel::Engine) {
+            let first = l.controls[0].1;
+            let gap = if v.panel == Panel::Menu { 2 } else { 9 };
+            let top = first.y.saturating_sub(gap).max(area.y);
+            frame.render_widget(heading.centered(), Rect::new(first.x, top, first.width, 1));
+            if v.panel == Panel::Engine {
+                panel(
+                    frame,
+                    Rect::new(area.x, top + 1, area.width, first.y.saturating_sub(top + 1)),
+                    &l,
+                    v,
+                    ctx,
+                );
+            }
+        } else {
+            frame.render_widget(heading, line);
+            panel(frame, area, &l, v, ctx);
+        }
     } else if v.new_tab() && v.data.bookmarks.is_empty() {
         let welcome = Rect::new(
             l.body.x,
@@ -162,32 +179,15 @@ pub fn render_browser(
                     button = button
                         .with_current(id == v.page.tab)
                         .with_capture_role("tab");
-                } else if c == Control::Apply
-                    && matches!(
-                        v.panel,
-                        Panel::Confirm(
-                            Control::Uninstall
-                                | Control::DeleteData
-                                | Control::ClearHistory
-                                | Control::ClearSites
-                        )
-                    )
+                } else if c == Control::Apply && v.panel == Panel::ConfirmHistory
+                    || matches!(c, Control::Remove | Control::ClearHistory)
                 {
                     button = button.with_emphasis(ButtonEmphasis::Danger);
                 } else if matches!(
                     c,
-                    Control::Install | Control::Apply | Control::Go | Control::Open
+                    Control::Apply | Control::Go | Control::Open | Control::Settings
                 ) {
                     button = button.with_emphasis(ButtonEmphasis::Primary);
-                } else if matches!(
-                    c,
-                    Control::Uninstall
-                        | Control::Remove
-                        | Control::DeleteData
-                        | Control::ClearHistory
-                        | Control::ClearSites
-                ) {
-                    button = button.with_emphasis(ButtonEmphasis::Danger);
                 }
                 button.render_borderless_frame(frame, rect, &theme);
             }
@@ -240,6 +240,27 @@ pub fn render_browser(
     );
 }
 
+impl EngineView {
+    pub fn progress_label(&self) -> String {
+        if let Some(p) = self.progress {
+            return match p.phase {
+                Phase::Checking => i18n::tr!("web-checking"),
+                Phase::Downloading => format!(
+                    "{}  {} / {}",
+                    i18n::tr!("web-downloading"),
+                    bytes(p.downloaded),
+                    bytes(p.total)
+                ),
+                Phase::Verifying => i18n::tr!("web-verifying"),
+                Phase::Extracting => i18n::tr!("web-extracting"),
+            };
+        } else if self.busy {
+            return i18n::tr!("web-busy");
+        }
+        String::new()
+    }
+}
+
 fn panel(
     frame: &mut TerminalFrame<'_>,
     area: Rect,
@@ -276,29 +297,9 @@ fn panel(
                 i18n::tr!("web-location"),
                 v.engine.directory.display()
             ));
-            if let Some(p) = v.engine.progress {
-                text.push(match p.phase {
-                    Phase::Checking => i18n::tr!("web-checking"),
-                    Phase::Downloading => format!(
-                        "{}  {} / {}",
-                        i18n::tr!("web-downloading"),
-                        bytes(p.downloaded),
-                        bytes(p.total)
-                    ),
-                    Phase::Verifying => i18n::tr!("web-verifying"),
-                    Phase::Extracting => i18n::tr!("web-extracting"),
-                });
-            } else if v.engine.busy {
-                text.push(i18n::tr!("web-busy"));
-            }
+            text.push(v.engine.progress_label());
         }
-        Panel::Confirm(c) => text.push(match c {
-            Control::ClearSites => i18n::tr!("web-clear-site-prompt"),
-            Control::ClearHistory => i18n::tr!("web-clear-history-prompt"),
-            Control::DeleteData => i18n::tr!("web-delete-data-prompt"),
-            Control::Uninstall => i18n::tr!("web-uninstall-prompt"),
-            _ => i18n::tr!("web-restart-prompt"),
-        }),
+        Panel::ConfirmHistory => text.push(i18n::tr!("web-clear-history-prompt")),
         Panel::Dialog => {
             if let Some(d) = &v.dialog {
                 text.extend([d.origin.clone(), d.message.clone()]);
@@ -334,6 +335,16 @@ fn panel(
             );
         }
         _ => {}
+    }
+    if v.panel == Panel::Engine {
+        frame.render_widget(
+            Paragraph::new(text.join("\n"))
+                .style(theme.body_style())
+                .centered()
+                .wrap(Wrap { trim: false }),
+            area,
+        );
+        return;
     }
     let y = area.y.saturating_add(1);
     let height = l.body.bottom().saturating_sub(y);
