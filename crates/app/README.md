@@ -4,7 +4,7 @@
 
 Each warning, error, or critical alert gets a report ID and keeps its original localizable message. A dialog produces a report when its caller marks it as a problem. Hosts drain these reports independently of the currently visible page. Dismissing an ID clears its matching live alert. A later occurrence under the same key has its own ID.
 
-The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback.
+Explorer and browser uploads use the same file type filter from `platform`. The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback.
 
 Explorer file pickers apply an optional folder, extension or MIME filter to regular and recursive results. Folders remain available for navigation.
 

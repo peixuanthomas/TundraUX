@@ -20,6 +20,7 @@ name = "shell_control"
 required-features = ["native-tests"]
 
 [dependencies]
+mime_guess = "2"
 interprocess = { version = "2.4.6", features = ["tokio"] }
 tokio = { version = "1", features = ["net", "io-util"] }
 shell-control = { path = "../shell-control" }

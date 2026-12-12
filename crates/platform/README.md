@@ -20,6 +20,8 @@ Linux management operations launch the current Shell executable in helper mode.
 | [`linux_logs`](src/linux_logs.rs), [`log_file`](src/log_file.rs), [`task_history`](src/task_history.rs) | Read native logs or selected log files; record operation summaries and captured output for pages, helpers, and scheduled tasks. |
 | [`task_events`](src/task_events.rs), [`diagnostics`](src/diagnostics.rs), [`error_details`](src/error_details.rs) | Deliver results and wake host loops; diagnose runtime capabilities and retain native error information. |
 
+Explorer and browser uploads share [PickerFilter](src/picker.rs) so both check the same file extensions and MIME types before passing a selection to the page.
+
 Document reads reject FIFOs, devices, symbolic links, and other non-regular files, and recheck file identity after opening.
 
 SessionServices provides the workspace text clipboard on every platform, including headless terminals.

@@ -4,10 +4,9 @@ pub use tasks::ExplorerTaskOperation;
 
 use i18n::{LocalizedError, LocalizedText, msg};
 
-mod picker;
 mod search;
 mod state;
-pub use picker::PickerFilter;
+pub use platform::PickerFilter;
 pub use search::{ExplorerSearchRequest, ExplorerSearchResults};
 
 mod controller;

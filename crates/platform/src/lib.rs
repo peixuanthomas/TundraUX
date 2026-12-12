@@ -23,6 +23,7 @@ pub mod management;
 pub mod mock;
 pub use launch::LaunchOptions;
 mod paths;
+mod picker;
 mod platform;
 mod process;
 #[cfg(unix)]
@@ -55,6 +56,7 @@ pub use paths::{
     build_macos_app_paths, build_windows_app_paths, cleanup_temp_path, create_temp_dir,
     create_temp_file,
 };
+pub use picker::PickerFilter;
 pub use platform::{
     CapabilityStatus, DirectoryEntryMetadata, DirectoryListing, DirectoryListingWarning,
     ExecutableKind, ExternalOpenPolicy, FileAttributes, FileOpenPolicy, LocalVolume,
