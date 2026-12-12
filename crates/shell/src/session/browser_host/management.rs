@@ -76,6 +76,12 @@ impl BrowserHost {
             None => return changed,
         };
         page.job = None;
+        if action == Control::Install && page.view.engine.install_candidate().is_none() {
+            page.view.focus = Control::Check;
+            page.view
+                .notice(i18n::tr!("browser-engine-unavailable"), true);
+            return true;
+        }
         if action == Control::Rollback && !page.view.engine.recovery.can_rollback {
             page.view.focus = Control::Check;
             page.view
@@ -115,7 +121,7 @@ impl BrowserHost {
                     profile.storage.load_browser_data(&profile.user).ok(),
                     engine::installed(&directory),
                 )),
-                Control::Check => engine::check(cancel)
+                Control::Check => engine::check(&directory, cancel)
                     .map(Outcome::Checked)
                     .map_err(io::Error::other),
                 Control::Install => {

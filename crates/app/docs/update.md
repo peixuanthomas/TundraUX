@@ -55,7 +55,7 @@ See [Update tests](update-tests.md) for test entry points.
 
 ## Browser engine
 
-The optional browser uses a separate, per-user installation. The first check follows the [Brave stable release](https://github.com/brave/brave-browser/releases/latest) redirect and reads the platform ZIP size. Downloading requires confirmation. The supported targets are Linux x86-64, Windows x86-64 and Apple Silicon macOS.
+The optional browser uses a separate, per-user installation. The first check follows the [Brave stable release](https://github.com/brave/brave-browser/releases/latest) redirect and reads the platform ZIP size. Downloading requires confirmation. Both the update check and the locked installation compare semantic versions so an older release cannot be offered as an update. The supported targets are Linux x86-64, Windows x86-64 and Apple Silicon macOS.
 
 For each ZIP, the installer verifies the OpenPGP signature on the original `.sha256` file, checks its package name and compares the SHA-256 digest with the downloaded bytes. The [pinned key](../src/update/browser/brave-release.asc) comes from [Brave signing keys](https://brave.com/signing-keys/) under **GitHub Checksums - Release Channel**. Its fingerprint is `B840 1070 20F8 BED8 3CF7 696D EDC0 814C 91A8 144D`. A signing key change requires a reviewed application update. A missing or invalid signature stops installation.
 

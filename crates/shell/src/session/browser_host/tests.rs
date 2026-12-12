@@ -509,6 +509,10 @@ fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
         page.view.engine.running = true;
         page.view.address.set_value("https://example.com/");
         host.download(&mut page.view, download("1", DownloadState::InProgress));
+        page.job = Some(Control::Install);
+        assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
+        assert!(page.view.error && page.view.engine.running);
+        assert!(host.management.is_none());
         page.job = Some(Control::Rollback);
         assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
         assert!(host.management.is_none());

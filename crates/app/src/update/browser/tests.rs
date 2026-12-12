@@ -46,7 +46,7 @@ fn signed_download_must_be_complete_match_the_digest_and_not_be_cancelled() {
         &mut |_| cancel.cancel(),
     );
     assert!(cancelled.unwrap_err().is_cancelled());
-    assert!(check(&cancel).unwrap_err().is_cancelled());
+    assert!(check(temp().path(), &cancel).unwrap_err().is_cancelled());
 }
 
 fn temp() -> tempfile::TempDir {
@@ -162,6 +162,34 @@ fn rollback_tests_the_backup_under_lock_and_preserves_both_slots_on_failure() {
         rollback(root, &UpdateCancellation::default(), |_| Ok(())).unwrap(),
         backup
     );
+}
+
+#[test]
+fn update_checks_and_installations_reject_a_downgrade_before_download() {
+    let temp = temp();
+    let root = temp.path();
+    let active = publish(root, "1.10.0");
+    let slots = read_versions(root).unwrap();
+    let mut release = Release {
+        version: "1.9.9".into(),
+        size: 1,
+    };
+    assert!(candidate_version(&release, slots.as_ref()).is_err());
+    assert!(
+        install(
+            root,
+            &release,
+            &mut |_| panic!(),
+            &UpdateCancellation::default(),
+            |_| panic!()
+        )
+        .is_err()
+    );
+    assert_eq!(installed(root).unwrap(), Some(active));
+    for version in ["1.10.0", "1.11.0"] {
+        release.version = version.into();
+        assert!(candidate_version(&release, slots.as_ref()).is_ok());
+    }
 }
 
 #[test]
@@ -389,7 +417,7 @@ fn live_stable_install_probe_and_uninstall() {
     let temp = temp();
     let root = temp.path().join("browser-engine");
     let cancel = UpdateCancellation::default();
-    let release = check(&cancel).unwrap();
+    let release = check(&root, &cancel).unwrap();
     let mut phases = Vec::new();
     let engine = install(
         &root,

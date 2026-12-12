@@ -10,7 +10,7 @@ use std::time::Duration;
 mod archive;
 mod release;
 
-pub use release::{Release, check};
+pub use release::Release;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -169,6 +169,25 @@ pub fn recovery(directory: &Path) -> Recovery {
     }
 }
 
+fn candidate_version(
+    release: &Release,
+    current: Option<&Versions>,
+) -> Result<Version, UpdateError> {
+    let version = release::version(&release.version)?;
+    if let Some(current) = current
+        && version < slot_version(&current.active).ok_or_else(invalid)?
+    {
+        return Err(UpdateError::new(i18n::tr!("browser-engine-older")));
+    }
+    Ok(version)
+}
+
+pub fn check(directory: &Path, cancel: &UpdateCancellation) -> Result<Release, UpdateError> {
+    let release = release::check(cancel)?;
+    candidate_version(&release, read_versions(directory)?.as_ref())?;
+    Ok(release)
+}
+
 pub fn install(
     directory: &Path,
     release: &Release,
@@ -179,12 +198,7 @@ pub fn install(
     cancel.check()?;
     let _lock = acquire(directory)?;
     let old = read_versions(directory)?;
-    let version = release::version(&release.version)?;
-    if let Some(current) = &old
-        && version < slot_version(&current.active).ok_or_else(invalid)?
-    {
-        return Err(UpdateError::new(i18n::tr!("browser-engine-older")));
-    }
+    let version = candidate_version(release, old.as_ref())?;
     // An interrupted extraction can consume the space needed to retry the installation.
     let _ = remove_unused(directory, old.as_ref());
     let mut meter = Progress {
