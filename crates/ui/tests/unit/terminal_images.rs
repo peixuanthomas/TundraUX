@@ -268,7 +268,7 @@ fn kitty_zoom_sends_only_the_compressed_crop_and_scales_it_in_the_terminal() {
 }
 
 #[test]
-fn workspace_kitty_keeps_raw_uploads_when_compression_saves_little() {
+fn workspace_kitty_sends_raw_rgb_for_noisy_opaque_pixels_and_keeps_real_alpha() {
     let area = workspace_protocol::Rect {
         x: 1,
         y: 1,
@@ -311,9 +311,20 @@ fn workspace_kitty_keeps_raw_uploads_when_compression_saves_little() {
         .unwrap();
     let symbol = screen.backend().buffer()[(area.x, area.y)].symbol();
     let (controls, pixels) = kitty_packets(symbol, false);
-    assert!(controls.contains("a=T,U=1,f=32,t=d,"));
+    assert!(controls.contains("a=T,U=1,f=24,t=d,"));
     assert!(!controls.contains("o=z"));
-    assert_eq!(pixels.as_slice(), image.rgba.as_ref());
+    assert_eq!(pixels.len(), (width * height * 3) as usize);
+    for (rgb, rgba) in pixels.chunks_exact(3).zip(image.rgba.chunks_exact(4)) {
+        assert_eq!(rgb, &rgba[..3]);
+    }
+
+    let mut alpha = image.rgba.to_vec();
+    *alpha.last_mut().unwrap() = 92;
+    let (_, packet) =
+        kitty::encode(&alpha, [width, height], Size::new(20, 16), 123, false).unwrap();
+    let (controls, pixels) = kitty_packets(&packet, false);
+    assert!(controls.contains("a=T,U=1,f=32,t=d,"));
+    assert_eq!(pixels, alpha);
 }
 
 #[test]

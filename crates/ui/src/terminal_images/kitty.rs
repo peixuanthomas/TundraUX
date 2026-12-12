@@ -24,13 +24,29 @@ pub(super) fn encode(
 ) -> Option<(Kitty, String)> {
     let mut payload = Cow::Borrowed(rgba);
     let mut compression = "";
-    if rgba.len() >= 64 * 1024 {
+    let mut format = 32;
+    const SAMPLE: usize = 32 * 1024;
+    if rgba.len() >= 2 * SAMPLE {
         let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
-        encoder.write_all(rgba).ok()?;
-        let compressed = encoder.finish().ok()?;
-        if compressed.len() <= rgba.len() / 4 * 3 {
-            payload = Cow::Owned(compressed);
-            compression = "o=z,";
+        // Reuse the probe as the start of the stream. Noisy photos can skip a
+        // full deflate pass whose result would be larger than raw RGB.
+        encoder.write_all(&rgba[..SAMPLE]).ok()?;
+        encoder.flush().ok()?;
+        if encoder.total_out() <= (SAMPLE / 4 * 3) as u64 {
+            encoder.write_all(&rgba[SAMPLE..]).ok()?;
+            let compressed = encoder.finish().ok()?;
+            if compressed.len() <= rgba.len() / 4 * 3 {
+                payload = Cow::Owned(compressed);
+                compression = "o=z,";
+            }
+        }
+        if compression.is_empty() && rgba.chunks_exact(4).all(|pixel| pixel[3] == 255) {
+            let mut rgb = vec![0; rgba.len() / 4 * 3];
+            for (dst, src) in rgb.chunks_exact_mut(3).zip(rgba.chunks_exact(4)) {
+                dst.copy_from_slice(&src[..3]);
+            }
+            payload = Cow::Owned(rgb);
+            format = 24;
         }
     }
 
@@ -56,7 +72,7 @@ pub(super) fn encode(
         if index == 0 {
             let _ = write!(
                 upload,
-                "i={id},a=T,U=1,f=32,t=d,s={width},v={height},c={cols},r={rows},{compression}"
+                "i={id},a=T,U=1,f={format},t=d,s={width},v={height},c={cols},r={rows},{compression}"
             );
         }
         let _ = write!(upload, "m={};", u8::from(index != last));
