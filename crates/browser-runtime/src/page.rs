@@ -99,7 +99,17 @@ impl TextPage {
                 && let Some(kind) = kind(node)
                 && !(suppress_text && matches!(kind, Kind::Text | Kind::Image))
             {
-                let mut name = clean(text(&node["name"]["value"]), 8192);
+                let label = text(&node["name"]["value"]);
+                let mut name = if kind == Kind::Text {
+                    label
+                        .chars()
+                        .take(8192)
+                        .filter(|&ch| ch == '\n' || ch == '\t' || !ch.is_control())
+                        .collect::<String>()
+                        .replace('\t', "    ")
+                } else {
+                    clean(label, 8192)
+                };
                 if name.is_empty() && matches!(kind, Kind::Input | Kind::Select(_)) {
                     name = clean(text(property(node, "placeholder")), 512);
                 }
@@ -312,6 +322,14 @@ mod tests {
         assert_eq!(items[0].text, "标题");
         assert_eq!(items[1].id, 4 << 32 | 8);
         assert_eq!(items[1].text, "点击");
+    }
+
+    #[test]
+    fn readable_text_preserves_line_breaks_without_terminal_escape_codes() {
+        let tree = json!({"nodes":[{"nodeId":"1","role":{"value":"StaticText"},
+            "name":{"value":"first\n\t中文\u{1b}[7m"}}]});
+        let page = TextPage::from_tree(&tree, 3);
+        assert_eq!(page.items[0].text, "first\n    中文[7m");
     }
 
     #[test]

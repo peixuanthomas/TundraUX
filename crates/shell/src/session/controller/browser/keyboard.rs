@@ -201,6 +201,9 @@ impl BrowserPageState {
         input.handle_event_borderless(event, rect);
         v.focus = control;
         v.notice(String::new(), false);
+        if v.panel == Panel::Find && control == Control::Field {
+            v.selection = None;
+        }
         if matches!(v.panel, Panel::Bookmarks | Panel::History) {
             v.selected = 0;
             v.list_scroll = 0;
@@ -284,29 +287,7 @@ impl BrowserPageState {
             self.commands.push_back(Command::Find { text, backwards });
             return;
         }
-        let query = text.to_lowercase();
-        let n = v.lines.len();
-        let start = v
-            .selection
-            .map_or(v.scroll, |(a, _)| a.0)
-            .min(n.saturating_sub(1));
-        let first = usize::from(v.selection.is_some());
-        let row = (first..n + first)
-            .map(|d| {
-                if backwards {
-                    (start + n - d) % n
-                } else {
-                    (start + d) % n
-                }
-            })
-            .find(|&row| {
-                let line = &v.lines[row];
-                v.page.items[line.index].kind != Kind::Password
-                    && line.text.to_lowercase().contains(&query)
-            });
-        if let Some(row) = row {
-            let end = v.wrap_width.saturating_sub(1);
-            v.selection = Some(((row, 0), (row, end)));
+        if let Some(row) = v.find_text(&text, backwards) {
             scroll_to(v, row, layout(area, v).body.height);
             v.notice(String::new(), false);
         } else {

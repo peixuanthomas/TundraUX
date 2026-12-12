@@ -425,6 +425,60 @@ impl BrowserView {
             },
         ))
     }
+    pub fn find_text(&mut self, query: &str, backwards: bool) -> Option<usize> {
+        use app::editor::search::{SearchEngine, SearchOptions};
+        let search = SearchEngine::new(
+            query,
+            SearchOptions {
+                case_sensitive: false,
+                ..Default::default()
+            },
+        )
+        .ok()?;
+        let mut source = String::new();
+        let mut starts = Vec::with_capacity(self.lines.len());
+        for (i, line) in self.lines.iter().enumerate() {
+            if i > 0 && !line.wrapped {
+                source.push('\n');
+            }
+            starts.push(source.len());
+            if self.page.items[line.index].kind != Kind::Password {
+                source.push_str(&line.text);
+            }
+        }
+        let matches = search.find_all(&source);
+        let position = |byte: usize| {
+            let row = starts
+                .partition_point(|&start| start <= byte)
+                .saturating_sub(1);
+            (
+                row,
+                source[starts[row]..byte].width().min(u16::MAX as usize) as u16,
+            )
+        };
+        let anchor = self.selection.map_or(
+            (self.scroll, if backwards { u16::MAX } else { 0 }),
+            |(a, b)| a.min(b),
+        );
+        let index = matches.partition_point(|m| {
+            let pos = position(m.start);
+            pos < anchor || (!backwards && self.selection.is_some() && pos == anchor)
+        });
+        let found = if backwards {
+            matches[..index].last().or_else(|| matches.last())
+        } else {
+            matches.get(index).or_else(|| matches.first())
+        }?;
+        let start = position(found.start);
+        // A match ending exactly at a soft wrap belongs to the preceding row.
+        let end_row = starts
+            .partition_point(|&byte| byte < found.end)
+            .saturating_sub(1);
+        let end = source[starts[end_row]..found.end].width().saturating_sub(1);
+        self.selection = Some((start, (end_row, end.min(u16::MAX as usize) as u16)));
+        Some(start.0)
+    }
+
     pub fn selected_text(&self) -> Option<String> {
         let (a, b) = self.selection?;
         let rows = self.lines.get(a.0.min(b.0)..=a.0.max(b.0))?;

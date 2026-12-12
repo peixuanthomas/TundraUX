@@ -560,3 +560,25 @@ fn resizing_the_text_view_keeps_focus_on_the_same_field() {
     view.reflow(92);
     assert_eq!(view.focus, Control::Row(3));
 }
+
+#[test]
+fn find_matches_text_across_soft_wraps_and_skips_secrets() {
+    let mut view = page(Rect::new(1, 2, 106, 16));
+    let items = &mut Arc::make_mut(&mut view.page).items;
+    items.truncate(4);
+    items[0].text = "参考 abcDEFghi next x x".into();
+    items[3].value = "restricted".into();
+    view.reflow(8);
+    assert_eq!(view.find_text("abcDEFghi", false), Some(0));
+    assert_eq!(view.selected_text().as_deref(), Some("abcDEFghi"));
+    assert!(view.find_text("x", false).is_some());
+    let first = view.selection;
+    assert!(view.find_text("x", false).is_some());
+    assert_ne!(first, view.selection);
+    assert!(view.find_text("x", true).is_some());
+    assert_eq!(first, view.selection);
+    assert!(view.find_text("参考 ABC", false).is_some());
+    assert_eq!(view.selected_text().as_deref(), Some("参考 abc"));
+    assert_eq!(view.find_text("restricted", false), None);
+    assert_eq!(view.find_text("•••", false), None);
+}

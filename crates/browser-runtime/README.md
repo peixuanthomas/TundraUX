@@ -27,7 +27,7 @@ input and pixels. Dialogs keep their initiating origin and tab. A background
 dialog waits until that tab becomes active.
 
 Text mode reads Chromium's accessibility tree and requests DOM details for
-controls. An isolated script observes mutations, focus, selection and title.
+controls. Static text keeps line breaks, expands tabs and filters terminal control characters. An isolated script observes mutations, focus, selection and title.
 The text snapshot is limited to 4,096 items, around 512 KiB of text and 256
 detailed controls. A protocol message over 12 MiB is discarded. An oversized
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
