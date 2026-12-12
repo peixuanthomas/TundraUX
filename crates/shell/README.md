@@ -314,7 +314,7 @@ The guardian smoke test uses a temporary home and runtime directory on Unix.
 python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
 ```
 
-Automation tests use short Unix socket paths. File-operation fixtures resolve the system temporary directory before exercising save, undo, and recovery.
+Automation tests use short Unix socket paths. File-operation fixtures resolve the system temporary directory before exercising save, undo, and recovery. Explorer and update cancellation fixtures reserve directories atomically so parallel tests cannot delete one another’s files.
 Editor and Explorer tests seed temporary user profiles and exercise their workflows through `ShellSession`. First-run setup is covered by the account workflow tests.
 
 ## Related documentation

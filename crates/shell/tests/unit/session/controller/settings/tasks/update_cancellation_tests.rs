@@ -15,14 +15,11 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
-            "tundra-update-cancel-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let root = tempfile::Builder::new()
+            .prefix("tundra-update-cancel-")
+            .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
+            .unwrap()
+            .keep();
         let (watchdog, process) =
             watchdog::WatchdogRuntime::start_isolated(watchdog::WatchdogConfig::new(
                 root.join("reports"),

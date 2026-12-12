@@ -138,15 +138,11 @@ fn explorer_terminal_test_fixture() -> (
     platform::mock::MockPlatform,
     SystemStatusTempGuard,
 ) {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    let root = tempfile::Builder::new()
+        .prefix("tundra-shell-explorer-terminal-")
+        .tempdir_in(std::env::temp_dir().canonicalize().unwrap())
         .unwrap()
-        .as_nanos();
-    let temp = std::env::temp_dir().canonicalize().unwrap();
-    let root = temp.join(format!(
-        "tundra-shell-explorer-terminal-{}-{unique}",
-        std::process::id()
-    ));
+        .keep();
     let guard = SystemStatusTempGuard(root.clone());
     let directory = root.join("中文 空格 & $ ` ' (folder)");
     std::fs::create_dir_all(&directory).unwrap();
