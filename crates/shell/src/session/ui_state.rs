@@ -489,6 +489,7 @@ pub(super) enum ExplorerPurpose {
     Browse,
     DiagnosticsLogs,
     EditorOpen,
+    Pick(window_launch::PickMode),
     EditorSaveAs {
         snapshot: Option<app::editor::SaveSnapshot>,
         input: ui::components::TextInput,
@@ -578,7 +579,7 @@ pub struct UiSessionState {
     pub(super) window_owner: super::window_launch::WindowOwner,
     pub(super) window_launches: VecDeque<WindowRequest>,
     pub(super) editor_file_picker: Option<EditorFilePicker>,
-    pub(super) window_picked_file: Option<PathBuf>,
+    pub(super) window_picked_files: Vec<PathBuf>,
     pub(super) window_delete_launcher: Option<workspace_protocol::SessionId>,
     pub(super) window_close: super::app_host::WindowClose,
     pub(super) window_close_explicit: bool,

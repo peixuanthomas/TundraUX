@@ -1661,7 +1661,9 @@ impl ShellSession {
         let _language = i18n::enter_snapshot(self.language.clone());
         let purpose = &self.pages.explorer.explorer_purpose;
         let browse_title_id = match purpose {
-            ExplorerPurpose::EditorOpen => Some(i18n::ids::UI_EXPLORER_OPEN_TITLE),
+            ExplorerPurpose::EditorOpen | ExplorerPurpose::Pick(_) => {
+                Some(i18n::ids::UI_EXPLORER_OPEN_TITLE)
+            }
             _ if self.window_owner == WindowOwner::App(WindowApplication::Explorer) => None,
             _ => Some(i18n::ids::SHELL_EXPLORER),
         };
@@ -1822,6 +1824,24 @@ impl ShellSession {
                 }
                 _ => true,
             };
+        }
+        if let ExplorerPurpose::Pick(mode) = purpose {
+            use ui::ExplorerToolbarAction::*;
+            use window_launch::PickMode;
+            model.toolbar.buttons.retain(|b| {
+                matches!(b.action, Back | Forward | Up | Open)
+                    || (b.action == SelectionMode
+                        && matches!(mode, PickMode::Files { multiple: true, .. }))
+            });
+            if let Some(button) = model.toolbar.buttons.iter_mut().find(|b| b.action == Open) {
+                button.label = if *mode == PickMode::Folder {
+                    i18n::tr!("picker-use-folder")
+                } else {
+                    i18n::tr!("picker-use-files")
+                };
+                button.enabled =
+                    !is_trash && (*mode == PickMode::Folder || model.selected_count > 0);
+            }
         }
         model.operation = state.operation.as_ref().map(|operation| {
             let phase = match operation.phase {

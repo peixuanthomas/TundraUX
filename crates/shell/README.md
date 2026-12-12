@@ -4,6 +4,8 @@
 
 Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.
 
+An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. Shell returns the result to the requesting window only after a clean picker exit.
+
 ## Launch options
 
 `tundra-shell --user demo --config ./demo.toml --set language=zh-CN --set top_bar.show_time=false` selects independent TundraUX data and an existing configuration file. Omit any option you do not need. The default user uses the existing system-account data. New names open first-run setup. The actual OS account supplies the home directory and permissions. All windows, the built-in CLI, and Shell restarts share the selection.

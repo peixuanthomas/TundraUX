@@ -150,6 +150,7 @@ pub enum ShellCommand {
     ExplorerContextItem(usize),
     ExplorerToggleFocused,
     ExplorerOpenSelected,
+    ConfirmPicker,
     ExplorerSavePickerInput(InputEvent),
     ExplorerOpenParent,
     ExplorerOpenBack,

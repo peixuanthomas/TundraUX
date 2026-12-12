@@ -4,8 +4,10 @@ pub use tasks::ExplorerTaskOperation;
 
 use i18n::{LocalizedError, LocalizedText, msg};
 
+mod picker;
 mod search;
 mod state;
+pub use picker::PickerFilter;
 pub use search::{ExplorerSearchRequest, ExplorerSearchResults};
 
 mod controller;
@@ -70,6 +72,7 @@ pub struct ExplorerState {
     pub current_path: PathBuf,
     pub current_location: ExplorerLocation,
     pub all_entries: Vec<ExplorerEntry>,
+    pub picker_filter: Option<PickerFilter>,
     pub entries: Vec<ExplorerEntry>,
     pub selected_index: usize,
     pub selected_paths: BTreeSet<PathBuf>,

@@ -101,9 +101,10 @@ impl Message for ShellToApp {
                             .map_or(0, |language| value_bytes(language))
                 }
                 Self::TaskAction { id, .. } => id.capacity(),
-                Self::FilePickerResult { path, .. } => {
-                    path.as_ref().map_or(0, |path| path.0.as_os_str().len())
-                }
+                Self::FilePickerResult { paths, .. } => paths
+                    .iter()
+                    .map(|p| size_of_val(p) + p.0.as_os_str().len())
+                    .sum(),
                 Self::DismissNotificationReports { ids } => ids.capacity() * size_of::<u64>(),
                 Self::TaskCatalog { ids } => ids
                     .iter()
@@ -162,7 +163,10 @@ impl Message for AppToShell {
             + match self {
                 Self::TaskAction { id, .. } | Self::LaunchFailed(id) => id.capacity(),
                 Self::OpenApp(value) | Self::NotificationReport(value) => value_bytes(value),
-                Self::FilePicked(path) => path.0.as_os_str().len(),
+                Self::FilesPicked(paths) => paths
+                    .iter()
+                    .map(|p| size_of_val(p) + p.0.as_os_str().len())
+                    .sum(),
                 Self::Status(status) => status
                     .task_ids
                     .iter()

@@ -591,7 +591,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 assert_eq!(std::path::Path::new(&picker.current_path), nested);
                 assert_eq!(picker.save_picker.unwrap().input.value(), "first.txt");
                 state.submit_editor_save_as_from_explorer(&platform);
-                assert_eq!(state.window_picked_file, Some(path));
+                assert_eq!(state.window_picked_files, vec![path]);
             }
             state.apply_explorer_command(ExplorerCommand::Search(String::new()), &platform);
             assert!(state.pages.explorer.search_request.is_none());

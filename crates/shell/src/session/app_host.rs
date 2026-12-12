@@ -587,11 +587,11 @@ impl AppHostSession {
                 self.state.window_task_ids = ids.into_iter().collect();
                 self.redraw.request_redraw();
             }
-            ShellToApp::FilePickerResult { request, path } => {
+            ShellToApp::FilePickerResult { request, paths } => {
                 let _language = i18n::enter_snapshot(self.state.language.clone());
-                self.state.finish_editor_file_picker(
+                self.state.finish_file_picker(
                     request,
-                    path.map(|path| path.0),
+                    paths.into_iter().map(|p| p.0).collect(),
                     self.platform.as_ref(),
                 );
                 self.redraw.request_redraw();
@@ -682,9 +682,14 @@ impl AppHostSession {
             self.output
                 .push_back(AppToShell::OpenApp(serde_json::to_value(launch)?));
         }
-        if let Some(path) = self.state.window_picked_file.take() {
-            self.output
-                .push_back(AppToShell::FilePicked(workspace_protocol::NativePath(path)));
+        if !self.state.window_picked_files.is_empty() {
+            let paths = self
+                .state
+                .window_picked_files
+                .drain(..)
+                .map(workspace_protocol::NativePath)
+                .collect();
+            self.output.push_back(AppToShell::FilesPicked(paths));
         }
         if let Some((id, cancel)) = self.state.window_task_action.take() {
             self.output.push_back(AppToShell::TaskAction { id, cancel });

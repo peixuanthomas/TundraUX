@@ -49,6 +49,14 @@ pub(super) enum WindowApplication {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum PickMode {
+    Editor(Option<String>),
+    Files { multiple: bool, accept: String },
+    Folder,
+    Download(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowLaunch {
     Clock,
     CommandLine {
@@ -67,7 +75,7 @@ pub(super) enum WindowLaunch {
     Explorer,
     ExplorerPicker {
         request: u64,
-        suggested_name: Option<String>,
+        mode: PickMode,
     },
     ExplorerPath {
         path: OsString,
@@ -269,12 +277,7 @@ impl WindowLaunch {
                 }
             }
             Self::Explorer => state.open_explorer(platform),
-            Self::ExplorerPicker { suggested_name, .. } => {
-                state.open_default_explorer(platform, ExplorerPurpose::EditorOpen);
-                if state.active_screen() == ShellScreen::Explorer {
-                    state.configure_editor_picker(suggested_name, None);
-                }
-            }
+            Self::ExplorerPicker { mode, .. } => state.open_file_picker(platform, mode),
             Self::ExplorerPath {
                 path,
                 diagnostics,

@@ -2,6 +2,8 @@
 
 Private IPC messages and framing for the workspace guardian, Shell, app hosts, and shared services. The crate depends on neither terminal rendering nor application state. The external CLI `ui` commands continue to use [shell-control](../shell-control/README.md).
 
+File pickers return a vector of native paths to the initiating window with the original request ID. An empty vector cancels the request.
+
 ## Modules
 
 | Location | Responsibility |

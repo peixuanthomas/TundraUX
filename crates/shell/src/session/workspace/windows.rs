@@ -401,7 +401,7 @@ impl Workspace {
                 queued: VecDeque::new(),
                 viewport: None,
                 close: CloseProgress::Idle,
-                picked_file: None,
+                picked_files: Vec::new(),
                 force_when_started: false,
                 view_requested: None,
                 launch_error: false,
@@ -515,15 +515,15 @@ impl Workspace {
             && let WindowLaunch::ExplorerPicker { request, .. } = window.launch
             && let Some(source) = self.selection.opener(id)
         {
-            let path = if code == Some(0) && !forced {
-                window.picked_file.take()
+            let paths = if code == Some(0) && !forced {
+                std::mem::take(&mut window.picked_files)
             } else {
-                None
+                Vec::new()
             };
             if let Some(opener) = self.windows.get_mut(&source) {
                 opener
                     .queued
-                    .push_back(ShellToApp::FilePickerResult { request, path });
+                    .push_back(ShellToApp::FilePickerResult { request, paths });
             }
         }
         if self.deleting_launcher.remove(&id)
@@ -776,15 +776,15 @@ impl Workspace {
                 {
                     window.queued.push_back(ShellToApp::FilePickerResult {
                         request,
-                        path: None,
+                        paths: Vec::new(),
                     });
                 }
             }
-            AppToShell::FilePicked(path) => {
+            AppToShell::FilesPicked(paths) => {
                 if matches!(window.launch, WindowLaunch::ExplorerPicker { .. })
                     && window.close == CloseProgress::Idle
                 {
-                    window.picked_file = Some(path);
+                    window.picked_files = paths;
                     self.request_close(id);
                 }
             }
@@ -808,7 +808,7 @@ impl Workspace {
             }
             AppToShell::CloseCancelled => {
                 window.close = CloseProgress::Idle;
-                window.picked_file = None;
+                window.picked_files.clear();
                 self.deleting_launcher.remove(&id);
                 self.hide_close_wait(id);
                 self.pending_global = None;

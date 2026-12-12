@@ -943,7 +943,7 @@ impl ShellSession {
         let request = PageInstanceId::new().get();
         if self.route_window_launch(WindowLaunch::ExplorerPicker {
             request,
-            suggested_name,
+            mode: window_launch::PickMode::Editor(suggested_name),
         }) {
             self.editor_file_picker = Some(EditorFilePicker {
                 request,
@@ -1039,7 +1039,7 @@ impl ShellSession {
         if let Some(snapshot) = snapshot {
             self.save_editor_document(path, snapshot, platform);
         } else {
-            self.window_picked_file = Some(path);
+            self.window_picked_files = vec![path];
         }
         true
     }

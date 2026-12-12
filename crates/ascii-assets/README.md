@@ -2,6 +2,8 @@
 
 `ascii-assets` loads, validates, and repairs themes, ASCII artwork, icons, fonts, and language resource files, and calculates the dimensions needed for rendering. [i18n](../i18n/README.md) handles language loading and translation.
 
+The picker language module contains the actions and validation messages shared by file and folder selection windows.
+
 ## Modules
 
 | Module | Responsibility |

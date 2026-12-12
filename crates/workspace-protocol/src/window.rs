@@ -77,7 +77,7 @@ pub enum ShellToApp {
     },
     FilePickerResult {
         request: u64,
-        path: Option<NativePath>,
+        paths: Vec<NativePath>,
     },
     Back {
         layout: LayoutGeneration,
@@ -109,7 +109,7 @@ pub enum AppToShell {
     NotificationReport(Value),
     ToggleTasks,
     OpenApp(Value),
-    FilePicked(NativePath),
+    FilesPicked(Vec<NativePath>),
     LaunchFailed(String),
     CloseRequested,
     CloseDeferred,

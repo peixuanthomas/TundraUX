@@ -143,7 +143,7 @@ fn managed_save_picker_keeps_its_draft_in_the_editor_and_cancels_a_pending_close
         launch:
             WindowLaunch::ExplorerPicker {
                 request,
-                suggested_name: Some(_),
+                mode: window_launch::PickMode::Editor(Some(_)),
             },
         ..
     }) = state.window_launches.pop_front()

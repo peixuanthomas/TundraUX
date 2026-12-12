@@ -2,6 +2,7 @@ mod archive;
 pub(in crate::session) use archive::ExplorerArchiveDialog;
 mod focus;
 mod input;
+mod picker;
 mod save_picker;
 mod search;
 pub(in crate::session) mod tasks;
@@ -575,6 +576,26 @@ impl ShellSession {
                 return;
             }
         }
+        if matches!(
+            self.pages.explorer.explorer_purpose,
+            ExplorerPurpose::Pick(_)
+        ) {
+            if matches!(command, ExplorerCommand::NavigateTrash) {
+                return;
+            }
+            if matches!(
+                command,
+                ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor
+            ) && self.app.explorer_state().is_some_and(|state| {
+                state.effective_selected_count() > 1
+                    || state
+                        .selected_entry()
+                        .is_some_and(|entry| !entry.attributes.is_dir)
+            }) {
+                self.confirm_picker();
+                return;
+            }
+        }
         if matches!(command, ExplorerCommand::OpenSelected)
             && self.select_explorer_save_filename(platform)
         {
@@ -908,7 +929,7 @@ impl ShellSession {
                     if self.window_owner.is_app()
                         && self.pages.explorer.explorer_purpose == ExplorerPurpose::EditorOpen
                     {
-                        self.window_picked_file = Some(request.path);
+                        self.window_picked_files = vec![request.path];
                     } else {
                         self.open_editor_path(request.path);
                     }
@@ -1314,6 +1335,14 @@ impl ShellSession {
                     }
                     state.drag = None;
                 });
+            }
+            ExplorerToolbarAction::Open
+                if matches!(
+                    self.pages.explorer.explorer_purpose,
+                    ExplorerPurpose::Pick(_)
+                ) =>
+            {
+                self.confirm_picker()
             }
             ExplorerToolbarAction::Open => {
                 self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)

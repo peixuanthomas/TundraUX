@@ -1110,6 +1110,10 @@ impl ShellSession {
                 self.apply_explorer_command(ExplorerCommand::ToggleFocused, platform);
                 ShellAction::Redraw
             }
+            ShellCommand::ConfirmPicker => {
+                self.confirm_picker();
+                ShellAction::Redraw
+            }
             ShellCommand::ExplorerOpenSelected => {
                 self.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
                 ShellAction::Redraw

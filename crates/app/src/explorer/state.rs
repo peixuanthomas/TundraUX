@@ -14,6 +14,7 @@ impl ExplorerState {
         Self {
             current_path: current_path.clone(),
             current_location: ExplorerLocation::Directory(current_path),
+            picker_filter: None,
             all_entries: Vec::new(),
             entries: Vec::new(),
             selected_index: 0,
@@ -222,6 +223,12 @@ impl ExplorerState {
                     .iter()
                     .flat_map(|result| &result.entries),
             )
+            .filter(|entry| {
+                self.picker_filter.as_ref().is_none_or(|filter| {
+                    entry.attributes.is_dir
+                        || (entry.attributes.is_file && filter.accepts(&entry.path))
+                })
+            })
             .filter(|entry| self.show_hidden || !entry.attributes.hidden)
             .filter(|entry| self.show_system || !entry.attributes.system)
             .filter(|entry| query.is_empty() || entry.name.to_lowercase().contains(&query))

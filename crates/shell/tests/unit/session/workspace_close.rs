@@ -18,7 +18,7 @@ pub(super) fn window(minimum: Size) -> Window {
         queued: VecDeque::new(),
         viewport: None,
         close: CloseProgress::Idle,
-        picked_file: None,
+        picked_files: Vec::new(),
         force_when_started: false,
         view_requested: None,
         launch_error: false,
@@ -158,7 +158,10 @@ fn only_a_completed_picker_returns_a_selected_path_to_its_opener() {
         let mut picker_window = window(Size::new(106, 16));
         picker_window.launch = WindowLaunch::ExplorerPicker {
             request: 7,
-            suggested_name: None,
+            mode: window_launch::PickMode::Files {
+                multiple: true,
+                accept: String::new(),
+            },
         };
         workspace.windows.insert(picker, picker_window);
         workspace.selection.open(opener);
@@ -167,7 +170,11 @@ fn only_a_completed_picker_returns_a_selected_path_to_its_opener() {
             .open_from(opener, picker, &workspace.layout);
 
         workspace
-            .receive(picker, AppToShell::FilePicked(path.clone()), &mut state)
+            .receive(
+                picker,
+                AppToShell::FilesPicked(vec![path.clone(), NativePath("二.mp3".into())]),
+                &mut state,
+            )
             .unwrap();
         assert_eq!(
             workspace.windows[&picker].queued.back(),
@@ -184,7 +191,11 @@ fn only_a_completed_picker_returns_a_selected_path_to_its_opener() {
             workspace.windows[&opener].queued.back(),
             Some(&ShellToApp::FilePickerResult {
                 request: 7,
-                path: (!forced && !cancelled).then_some(path)
+                paths: if !forced && !cancelled {
+                    vec![path, NativePath("二.mp3".into())]
+                } else {
+                    vec![]
+                }
             })
         );
         assert_eq!(workspace.selection.focused(), Some(opener));

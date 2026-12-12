@@ -33,7 +33,9 @@ impl ShellSession {
             (BackAction::Cancel, ShellCommand::ExplorerClearFilter)
         } else if matches!(
             self.pages.explorer.explorer_purpose,
-            ExplorerPurpose::EditorOpen | ExplorerPurpose::EditorSaveAs { .. }
+            ExplorerPurpose::EditorOpen
+                | ExplorerPurpose::Pick(_)
+                | ExplorerPurpose::EditorSaveAs { .. }
         ) {
             (BackAction::PreviousPage, ShellCommand::CloseExplorer)
         } else if !state.back_history.is_empty() {
@@ -167,6 +169,16 @@ impl ShellSession {
                     key.key == InputKey::BackTab || key.modifiers.shift,
                 ),
             );
+        }
+        if key.key == InputKey::F(10)
+            && key.is_unmodified_action_key()
+            && matches!(
+                self.pages.explorer.explorer_purpose,
+                ExplorerPurpose::Pick(_)
+            )
+            && self.pages.explorer.explorer_input_mode == ExplorerInputMode::Browse
+        {
+            return (target, ShellCommand::ConfirmPicker);
         }
         let focus = self.pages.explorer.explorer_focus;
         if matches!(

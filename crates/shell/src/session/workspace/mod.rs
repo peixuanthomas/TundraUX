@@ -44,7 +44,7 @@ struct Window {
     queued: VecDeque<ShellToApp>,
     viewport: Option<ShellToApp>,
     close: CloseProgress,
-    picked_file: Option<NativePath>,
+    picked_files: Vec<NativePath>,
     force_when_started: bool,
     view_requested: Option<ShellToApp>,
     launch_error: bool,
