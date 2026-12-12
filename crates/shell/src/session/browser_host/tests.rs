@@ -140,6 +140,34 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
 }
 
 #[test]
+fn startup_blank_page_does_not_take_keyboard_input_back_from_the_site() {
+    let mut page = BrowserPageState::default();
+    let url = "https://example.com/";
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    page.view.address.set_value(url);
+    let mut snapshot = Page {
+        tab: 1,
+        url: "about:blank".into(),
+        ..Page::default()
+    };
+    for document in 1..=2 {
+        snapshot.document = document;
+        update_page(&mut page, snapshot.clone(), 108);
+        assert_eq!(page.view.focus, Control::Canvas);
+        assert_eq!(page.view.address.value(), url);
+    }
+    snapshot.document += 1;
+    snapshot.url = url.into();
+    update_page(&mut page, snapshot.clone(), 108);
+    assert_eq!(page.view.focus, Control::Canvas);
+    snapshot.tab += 1;
+    snapshot.url = "about:blank".into();
+    update_page(&mut page, snapshot, 108);
+    assert_eq!(page.view.focus, Control::Address);
+    assert!(page.view.address.value().is_empty());
+}
+
+#[test]
 fn page_changes_retain_address_draft_focus_and_safe_indices() {
     let mut page = BrowserPageState::default();
     page.view.panel_to(Panel::Web, Control::Address);

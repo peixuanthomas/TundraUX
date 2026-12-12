@@ -22,7 +22,7 @@ The [browser controller](src/session/controller/browser/) routes keyboard, point
 
 Explorer returns file selections to the original request. It resolves requested downloads in the initial directory listing, including an explicitly selected hidden file. Only built-in viewers can open a download and a missing file cannot launch on a later refresh.
 
-Explorer's address field and web links in rich text open in Browser. Links arriving during startup or a confirmation wait in order, then open in separate tabs. Changing tabs preserves cleared history.
+Explorer's address field and web links in rich text open in Browser. Links arriving during startup or a confirmation wait in order, then open in separate tabs. After a navigation is submitted, the engine's initial blank page leaves keyboard focus on the site. Changing tabs preserves cleared history.
 
 ## Launch options
 

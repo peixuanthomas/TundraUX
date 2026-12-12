@@ -513,7 +513,12 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
     let switched = old.tab != next.tab;
     let replaced = switched || old.document != next.document;
     let moved = replaced || old.url != next.url;
-    if moved && (v.focus != Control::Address || v.address.value() == display_address(&old.url)) {
+    // Chromium can report its startup tab after the user has already submitted an address.
+    let initial_blank = v.new_tab() && (old.tab == 0 || !switched) && next.url == "about:blank";
+    if moved
+        && !initial_blank
+        && (v.focus != Control::Address || v.address.value() == display_address(&old.url))
+    {
         v.address.set_value(display_address(&next.url));
     }
     if replaced {
@@ -524,7 +529,7 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         if v.web() && matches!(v.focus, Control::Row(_) | Control::Shortcut(_)) {
             v.focus = Control::Canvas;
         }
-        if v.web() && next.url == "about:blank" {
+        if v.web() && next.url == "about:blank" && !initial_blank {
             v.focus = Control::Address;
         }
         if let Some(index) = v.tabs.iter().position(|tab| tab.id == next.tab) {
