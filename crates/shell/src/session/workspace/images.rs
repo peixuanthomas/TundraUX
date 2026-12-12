@@ -47,6 +47,7 @@ impl Workspace {
 #[derive(Default)]
 pub(in crate::session) struct PaneImages {
     pub(in crate::session) cache: TerminalImageCache,
+    pub(in crate::session) kitty_uploads: Vec<String>,
     requests: Vec<WorkspaceImageRequest>,
     encoding: Latest<Vec<EncodedWorkspaceImage>>,
     redraw_when_idle: bool,
@@ -79,8 +80,10 @@ impl PaneImages {
         if took_result || (!self.requests.is_empty() && !self.encoding.busy()) {
             let mut encoded = encoded.unwrap_or_default().into_iter();
             for request in self.requests.drain(..) {
-                self.cache
-                    .finish_workspace_image(request, encoded.next().unwrap_or_default());
+                self.kitty_uploads.extend(
+                    self.cache
+                        .finish_workspace_image(request, encoded.next().unwrap_or_default()),
+                );
             }
         }
         let mut current_visible = false;

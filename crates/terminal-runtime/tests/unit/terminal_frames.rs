@@ -84,6 +84,27 @@ fn scrolling_moves_existing_image_cells_in_both_directions() {
 
 #[cfg(unix)]
 #[test]
+fn kitty_upload_precedes_the_synchronized_placement_and_cleanup() {
+    let mut terminal = test_terminal();
+    let mut update = SynchronizedFrame::begin(&mut terminal).unwrap();
+    let upload = "\x1b_Gq=2,i=3,a=T,U=1,f=24,s=1,v=1;AAAA\x1b\\";
+    let visible = "\x1b[38;2;0;0;3m\u{10eeee}\x1b_Ga=d,d=I,i=2\x1b\\";
+    update
+        .terminal_mut()
+        .backend_mut()
+        .write_all(visible.as_bytes())
+        .unwrap();
+    update
+        .present_with_kitty_uploads([upload.to_string()])
+        .unwrap();
+    let writer = &terminal.backend().writer().output;
+    let output = String::from_utf8(writer.writes.concat()).unwrap();
+    assert_eq!(output, format!("{upload}\x1b[?2026h{visible}\x1b[?2026l"));
+    assert_eq!(writer.flushes, 1);
+}
+
+#[cfg(unix)]
+#[test]
 fn screen_clear_cells_image_cleanup_and_cursor_reach_the_host_in_one_write() {
     let mut terminal = test_terminal();
     let mut update = SynchronizedFrame::begin(&mut terminal).unwrap();

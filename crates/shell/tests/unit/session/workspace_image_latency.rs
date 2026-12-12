@@ -80,17 +80,21 @@ fn changing_frames_and_crops_present_completed_images_without_crossing_documents
         wait(&pane);
         image.source[0] = offset;
         let next = draw(&mut pane, &image);
-        assert!(
-            next.contains("\x1b_G") && next.contains('\u{10eeee}'),
-            "{offset}: missing upload"
-        );
+        assert!(next.contains('\u{10eeee}') && !next.contains("\x1b_G"));
+        let uploads = std::mem::take(&mut pane.kitty_uploads);
+        assert_eq!(uploads.len(), 1, "{offset}: expected one virtual image");
+        assert!(uploads[0].contains("a=T,U=1,"));
     }
     wait(&pane);
     image.image_id += 1;
     image.rgba = [180, 32, 4, 255].repeat(64 * 64).into();
-    assert!(draw(&mut pane, &image).contains("\x1b_G"));
+    assert!(draw(&mut pane, &image).contains('\u{10eeee}'));
     wait(&pane);
-    assert!(draw(&mut pane, &image).contains("\x1b_G"));
+    assert!(draw(&mut pane, &image).contains('\u{10eeee}'));
+    assert_eq!(pane.kitty_uploads.len(), 2);
+    pane.kitty_uploads.clear();
+    assert!(draw(&mut pane, &image).contains('\u{10eeee}'));
+    assert!(pane.kitty_uploads.is_empty());
     assert!(pane.requests.is_empty());
     image.image_id += 1;
     image.preview_id = Some(11);

@@ -139,7 +139,24 @@ impl<'a, W: Write> SynchronizedFrame<'a, W> {
     /// Publish text, images, and cursor state together. Terminals without the
     /// synchronization extension still receive the commands in one batch.
     pub fn present(self) -> io::Result<()> {
+        self.present_with_kitty_uploads(std::iter::empty())
+    }
+
+    /// Upload virtual images without changing visible cells. Only their placements,
+    /// old image cleanup, and other screen updates need to be synchronized.
+    pub fn present_with_kitty_uploads(
+        self,
+        uploads: impl IntoIterator<Item = String>,
+    ) -> io::Result<()> {
         let writer = self.terminal.backend_mut().writer_mut();
+        // Kitty resolves Unicode placements lazily. A long paused update can snapshot
+        // the previous frame before its placeholders have become visible.
+        for upload in uploads {
+            if let Err(error) = writer.output.write_all(upload.as_bytes()) {
+                let _ = finish_pending_update(&mut writer.output);
+                return Err(error);
+            }
+        }
         if !writer.buffering {
             return Ok(());
         }

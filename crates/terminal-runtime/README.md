@@ -19,7 +19,7 @@ Shell decides when to take over or hand back the terminal; this crate applies an
 
 `TerminalGuard` hides the host cursor when entering the alternate screen and manages raw mode, mouse, focus, bracketed paste, and enhanced key reporting. Normal exit, temporary handoff of the terminal, and catchable failures all restore modes enabled by the program. On Windows, cleanup also releases the display if an inline image was interrupted.
 
-On ANSI terminals the guard buffers a whole frame, including resize clears, image commands and cursor updates, before writing it to the host. On Windows, the command that releases a frame also hides the cursor when the app has no cursor to display. This keeps ConPTY from delaying the hide until after the frame appears. The guardian can release the display after an interrupted write.
+On ANSI terminals the guard buffers a whole frame, including resize clears, image commands and cursor updates, before writing it to the host. Virtual Kitty images can be uploaded while the previous frame is still visible. The synchronized update then places the new image and removes the old one together. On Windows, the command that releases a frame also hides the cursor when the app has no cursor to display. This keeps ConPTY from delaying the hide until after the frame appears. The guardian can release the display after an interrupted write.
 
 When a full-width rich-text canvas scrolls, a synchronized frame can move its existing terminal rows and apply the same move to Ratatui's previous frame. The next draw sends the newly exposed or changed cells, including image rows, and keeps the surrounding header and footer in place.
 

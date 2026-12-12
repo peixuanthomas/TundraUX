@@ -1388,7 +1388,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     crossterm::execute!(update.terminal_mut().backend_mut(), cursor_style)?;
                     vim_cursor_style = cursor_style;
                 }
-                update.present()?;
+                update.present_with_kitty_uploads(compositor.drain_kitty_uploads())?;
                 if let Some(windows) = &mut workspace {
                     windows.did_present(&state, output_started_at.elapsed().as_micros() as u64);
                 }

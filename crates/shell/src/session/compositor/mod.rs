@@ -169,6 +169,12 @@ impl ScreenCompositor {
         self.terminal_image_picker = picker;
     }
 
+    pub(super) fn drain_kitty_uploads(&mut self) -> impl Iterator<Item = String> {
+        self.workspace_images
+            .values_mut()
+            .flat_map(|pane| pane.kitty_uploads.drain(..))
+    }
+
     pub(super) fn take_terminal_image_cleanup(&mut self) -> Vec<u8> {
         for cache in self.terminal_images.values_mut() {
             self.terminal_image_cleanup.extend(cache.take_cleanup());

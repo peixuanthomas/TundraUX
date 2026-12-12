@@ -68,10 +68,15 @@ struct PreparedImage {
 }
 
 impl PreparedImage {
+    fn take_kitty_upload(&mut self) -> Option<String> {
+        let upload = self.kitty_upload.take()?;
+        self.bytes = self.bytes.saturating_sub(upload.capacity());
+        Some(upload)
+    }
+
     fn render(&mut self, frame: &mut Frame<'_>, target: Rect, first_row: u16) {
         self.protocol.render(frame, target, first_row);
-        if let Some(mut upload) = self.kitty_upload.take() {
-            self.bytes = self.bytes.saturating_sub(upload.capacity());
+        if let Some(mut upload) = self.take_kitty_upload() {
             let cell = &mut frame.buffer_mut()[(target.x, target.y)];
             upload.push_str(cell.symbol());
             cell.set_symbol(&upload);
@@ -565,13 +570,15 @@ impl TerminalImageCache {
     }
 
     /// Keep the result under its original key even if the displayed source has advanced.
+    /// Send the returned virtual Kitty image before synchronizing its visible cells.
+    #[must_use]
     pub fn finish_workspace_image(
         &mut self,
         request: WorkspaceImageRequest,
         encoded: EncodedWorkspaceImage,
-    ) {
+    ) -> Option<String> {
         let key = request.key;
-        if let Some(image) = encoded.0 {
+        if let Some(mut image) = encoded.0 {
             if let Some((id, area)) = request.preview {
                 self.preview_placements.push(PreviewPlacement {
                     id,
@@ -579,9 +586,12 @@ impl TerminalImageCache {
                     area,
                 });
             }
+            let upload = image.take_kitty_upload();
             self.entries.insert(key, image);
+            upload
         } else {
             self.failed.insert(key);
+            None
         }
     }
 
