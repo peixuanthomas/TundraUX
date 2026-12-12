@@ -15,6 +15,12 @@ const MAX_CAPTURE_STARTS: u8 = 4;
 // Terminal encoding and transport can still be showing a preceding frame.
 const POINTER_GRACE: Duration = Duration::from_millis(500);
 
+struct PreviousFrame {
+    id: u64,
+    size: (u32, u32),
+    replaced: Instant,
+}
+
 pub(super) struct View {
     pub page: Page,
     width: u32,
@@ -27,7 +33,7 @@ pub(super) struct View {
     text: Option<TextPage>,
     caret: Option<usize>,
     last_frame: Option<Frame>,
-    previous_frames: VecDeque<(u64, Instant)>,
+    previous_frames: VecDeque<PreviousFrame>,
     held: Option<u64>,
     acknowledgements: Vec<u64>,
     start_attempts: u8,
@@ -86,6 +92,40 @@ impl View {
     pub(super) fn await_paint(&mut self) {
         // Chromium can send an empty surface before a new document paints and then go quiet.
         self.snapshot_due = Some(Instant::now() + Duration::from_millis(250));
+    }
+
+    fn replace_frame(&mut self, frame: Frame) {
+        if let Some(old) = self.last_frame.replace(frame) {
+            // A screenshot and a screencast can use different resolutions for the same viewport.
+            self.previous_frames
+                .retain(|f| Some(f.id) == self.held || f.replaced.elapsed() <= POINTER_GRACE);
+            self.previous_frames.push_back(PreviousFrame {
+                id: old.id,
+                size: (old.width, old.height),
+                replaced: Instant::now(),
+            });
+        }
+    }
+
+    fn pointer_position(&self, id: u64, x: u32, y: u32) -> Option<(f64, f64)> {
+        let frame = self.last_frame.as_ref()?;
+        let (w, h) = if frame.id == id {
+            (frame.width, frame.height)
+        } else {
+            self.previous_frames
+                .iter()
+                .find(|f| {
+                    f.id == id && (self.held == Some(id) || f.replaced.elapsed() <= POINTER_GRACE)
+                })?
+                .size
+        };
+        let (width, height) = self.css_size();
+        (x < w && y < h).then(|| {
+            (
+                f64::from(x) * f64::from(width) / f64::from(w),
+                f64::from(y) * f64::from(height) / f64::from(h),
+            )
+        })
     }
 
     pub(super) fn streaming(&self) -> bool {
@@ -450,38 +490,17 @@ impl Session<'_> {
             height,
             rgba: Arc::from(pixels),
         };
-        let previous = &mut self.view.previous_frames;
-        if let Some(old) = self.view.last_frame.replace(frame.clone()) {
-            if (old.tab, old.width, old.height) == (tab, width, height) {
-                previous.retain(|(_, at)| at.elapsed() <= POINTER_GRACE);
-                previous.push_back((old.id, Instant::now()));
-            } else {
-                previous.clear();
-            }
-        }
+        self.view.replace_frame(frame.clone());
         self.events
             .publish(self.tab(tab).unwrap().generation, Event::Frame(frame));
         true
     }
 
     pub(super) fn pointer(&mut self, id: u64, x: u32, y: u32, action: Pointer) -> io::Result<()> {
-        let Some(frame) = &self.view.last_frame else {
+        let Some((x, y)) = self.view.pointer_position(id, x, y) else {
             return Ok(());
         };
         let held = self.view.held;
-        let current = frame.id == id
-            || held == Some(id)
-            || self
-                .view
-                .previous_frames
-                .iter()
-                .any(|&(old, at)| old == id && at.elapsed() <= POINTER_GRACE);
-        if !current || x >= frame.width || y >= frame.height {
-            return Ok(());
-        }
-        let (width, height) = self.view.css_size();
-        let x = f64::from(x) * f64::from(width) / f64::from(frame.width);
-        let y = f64::from(y) * f64::from(height) / f64::from(frame.height);
         let data = match action {
             Pointer::Press => {
                 self.view.held = Some(id);
@@ -510,5 +529,40 @@ impl Session<'_> {
         }
         self.send(self.active, "Input.dispatchMouseEvent", data)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoomed_input_uses_the_displayed_frame_size_until_the_view_changes() {
+        let mut view = View {
+            width: 800,
+            height: 480,
+            zoom: 125,
+            ..View::default()
+        };
+        let frame = |id, width, height| Frame {
+            id,
+            tab: 1,
+            width,
+            height,
+            rgba: Arc::from([]),
+        };
+        view.replace_frame(frame(1, 800, 480));
+        view.replace_frame(frame(2, 640, 384));
+        assert_eq!(view.pointer_position(1, 750, 150), Some((600.0, 120.0)));
+        assert_eq!(view.pointer_position(2, 600, 120), Some((600.0, 120.0)));
+        assert_eq!(view.pointer_position(2, 750, 150), None);
+        view.previous_frames[0].replaced -= POINTER_GRACE + Duration::from_millis(1);
+        assert_eq!(view.pointer_position(1, 750, 150), None);
+        view.held = Some(1);
+        view.replace_frame(frame(3, 640, 384));
+        assert_eq!(view.pointer_position(1, 750, 150), Some((600.0, 120.0)));
+        view.reset_frame();
+        assert_eq!(view.pointer_position(1, 750, 150), None);
+        assert_eq!(view.pointer_position(3, 600, 120), None);
     }
 }
