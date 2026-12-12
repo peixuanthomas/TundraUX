@@ -23,7 +23,7 @@ On ANSI terminals the guard buffers a whole frame, including resize clears, imag
 
 When a full-width rich-text canvas scrolls, a synchronized frame can move its existing terminal rows and apply the same move to Ratatui's previous frame. The next draw sends the newly exposed or changed cells, including image rows, and keeps the surrounding header and footer in place.
 
-Startup detection can read the terminal's base colors, default foreground/background, and true-color capability. Queries support fragmented replies and common terminators; rendering only reads cached results. WSL in Windows Terminal prefers win32-input-mode; other terminals use Kitty or xterm key reporting according to their capabilities.
+Startup detection can read the terminal's base colors, default foreground/background, and true-color capability. Queries support fragmented replies and common terminators; rendering only reads cached results. WSL in Windows Terminal prefers win32-input-mode. Other terminals use Kitty or xterm key reporting according to their capabilities. With Kitty reporting, the guard requests the shifted character from the terminal's keyboard layout, so Shift can type symbols such as `_` while remaining available for shortcuts.
 
 ## Child terminals
 

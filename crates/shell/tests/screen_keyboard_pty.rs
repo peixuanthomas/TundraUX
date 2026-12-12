@@ -812,7 +812,7 @@ fn screen_keyboard_tracks_enhanced_physical_presses_and_restores_reporting() {
     terminal.wait_for("restored enhanced terminal", |screen| {
         !screen.alternate_screen() && screen.contents().contains(RESTORED_MARKER)
     });
-    assert!(terminal.raw.windows(6).any(|bytes| bytes == b"\x1b[>11u"));
+    assert!(terminal.raw.windows(6).any(|bytes| bytes == b"\x1b[>15u"));
     assert!(terminal.raw.windows(5).any(|bytes| bytes == b"\x1b[<1u"));
     terminal.finish();
 }

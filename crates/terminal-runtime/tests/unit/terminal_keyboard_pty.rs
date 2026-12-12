@@ -91,6 +91,16 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
             assert!(crossterm::event::poll(Duration::from_secs(5)).unwrap());
             assert_eq!(crossterm::event::read().unwrap(), Event::Key(expected));
         }
+        for (character, modifiers) in [
+            ('_', KeyModifiers::SHIFT),
+            ('X', KeyModifiers::CONTROL | KeyModifiers::SHIFT),
+        ] {
+            assert!(crossterm::event::poll(Duration::from_secs(5)).unwrap());
+            assert_eq!(
+                crossterm::event::read().unwrap(),
+                Event::Key(KeyEvent::new(KeyCode::Char(character), modifiers))
+            );
+        }
         guard.restore().unwrap();
         guard.resume().unwrap();
         println!("KITTY_REPORT_RESUMED");
@@ -138,14 +148,17 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
     receive_kitty_until(&rx, &mut output, &mut writer, b"KITTY_REPORT_READY");
     for (key, _) in cases {
         writer
-            .write_all(&crate::input::kitty_key_event_bytes(&key, 11).unwrap())
+            .write_all(&crate::input::kitty_key_event_bytes(&key, 15).unwrap())
             .unwrap();
     }
+    writer
+        .write_all(b"\x1b[45:95;2:1u\x1b[120:88;6:1u")
+        .unwrap();
     writer.flush().unwrap();
     receive_kitty_until(&rx, &mut output, &mut writer, b"KITTY_REPORT_RESUMED");
     writer
         .write_all(
-            &crate::input::kitty_key_event_bytes(&UiKeyEvent::new(UiKey::Enter), 11).unwrap(),
+            &crate::input::kitty_key_event_bytes(&UiKeyEvent::new(UiKey::Enter), 15).unwrap(),
         )
         .unwrap();
     writer.flush().unwrap();
@@ -161,7 +174,7 @@ fn kitty_reports_round_trip_with_all_phases_and_extended_keys() {
     assert!(
         output
             .windows(6)
-            .filter(|bytes| *bytes == b"\x1b[>11u")
+            .filter(|bytes| *bytes == b"\x1b[>15u")
             .count()
             >= 2
     );

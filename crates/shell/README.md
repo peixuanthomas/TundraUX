@@ -125,7 +125,7 @@ Click the workspace title to open the power menu, which includes Tasks. Click th
 
 First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
 
-The on-screen keyboard opens from the top right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard.
+The on-screen keyboard opens from the top right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard. On terminals that report both a key and its shifted character, Shell uses the character for text and keeps Shift for shortcuts.
 
 ## Windows
 
