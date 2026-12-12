@@ -37,7 +37,7 @@ struct ImageKey {
     crop: [u32; 4],
     size: Size,
     scrolling: bool,
-    kitty_preview: bool,
+    single_preview: Option<Rect>,
     backend: Option<EditorGraphicsProtocol>,
     cell_size: (u16, u16),
     tmux: bool,
@@ -123,6 +123,7 @@ impl PreparedProtocol {
 #[derive(Clone)]
 pub struct WorkspaceImageRequest {
     preview: Option<(u64, Rect)>,
+    replacing: bool,
     key: ImageKey,
     image: TerminalImageFragment,
     bytes: usize,
@@ -151,7 +152,13 @@ impl WorkspaceImageRequest {
     }
 
     pub fn encode(&self) -> EncodedWorkspaceImage {
-        EncodedWorkspaceImage(prepare_image(&self.image, &self.key, &mut None, self.bytes))
+        EncodedWorkspaceImage(prepare_image(
+            &self.image,
+            &self.key,
+            &mut None,
+            self.bytes,
+            self.replacing,
+        ))
     }
 }
 
@@ -701,13 +708,14 @@ impl TerminalImageCache {
                     key.size = local.as_size();
                     // The wire ID identifies the pixels even after they leave and re-enter a frame.
                     key.data = 0;
-                } else if key.backend == Some(EditorGraphicsProtocol::Kitty) && !key.tmux {
-                    // A standalone preview can swap in one command. Shared or scrolling images
-                    // need Unicode placements to track each visible copy independently.
-                    key.kitty_preview = encode.is_some()
-                        && asset.preview_id.is_some()
-                        && images.len() == 1
-                        && asset.visible == [asset.area];
+                } else if !key.tmux
+                    && encode.is_some()
+                    && asset.preview_id.is_some()
+                    && images.len() == 1
+                    && asset.visible == [asset.area]
+                {
+                    // A packet that overwrites a preview in place must not be reused after a move.
+                    key.single_preview = Some(piece);
                 }
                 let preview =
                     asset
@@ -820,6 +828,7 @@ impl TerminalImageCache {
             }
             let prepared = if let Some(encode) = encode {
                 let request = WorkspaceImageRequest {
+                    replacing: false,
                     preview: preview
                         .filter(|_| !key.scrolling)
                         .map(|(id, _)| (id, target)),
@@ -838,7 +847,7 @@ impl TerminalImageCache {
                     None => return PieceStatus::Pending,
                 }
             } else {
-                let Some(prepared) = prepare_image(image, &key, canvas, stored) else {
+                let Some(prepared) = prepare_image(image, &key, canvas, stored, false) else {
                     return PieceStatus::Finished;
                 };
                 prepared
@@ -893,7 +902,7 @@ impl TerminalImageCache {
         let mut data = HashSet::new();
         let mut bytes = self.cached_bytes_with_data(&mut data);
         let mut working = 0;
-        for request in requests {
+        for mut request in requests {
             if selected.len() == limit {
                 break;
             }
@@ -915,6 +924,11 @@ impl TerminalImageCache {
                 bytes = next_bytes;
                 working = next_working;
                 data.insert(source);
+                request.replacing = request.key.single_preview.is_some()
+                    && self
+                        .preview_placements
+                        .iter()
+                        .any(|old| request.preview == Some((old.id, old.area)));
                 selected.push(request);
             }
         }
@@ -998,7 +1012,7 @@ impl ImageKey {
             crop,
             size: target.as_size(),
             scrolling: false,
-            kitty_preview: false,
+            single_preview: None,
             backend: picker.and_then(EditorImagePicker::protocol),
             cell_size: picker.map_or((1, 2), EditorImagePicker::cell_size),
             tmux: picker.is_some_and(EditorImagePicker::is_tmux),
@@ -1279,6 +1293,7 @@ fn prepare_image(
     key: &ImageKey,
     canvas: &mut Option<Option<RgbaImage>>,
     bytes: usize,
+    replacing: bool,
 ) -> Option<PreparedImage> {
     let native = key
         .backend
@@ -1402,7 +1417,26 @@ fn prepare_image(
         }
         (PreparedProtocol::Rows(rows), stored)
     } else {
-        let protocol = encode(resized, key.size)?;
+        let opaque_update = replacing
+            && resized
+                .as_bytes()
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 255);
+        let mut protocol = encode(resized, key.size)?;
+        if opaque_update {
+            // ratatui-image erases every row before sending pixels. Leave the old picture
+            // visible during transfer and preserve any cursor controls around the packet.
+            let (data, header) = match &mut protocol {
+                Protocol::Sixel(image) => (&mut image.data, "\x1bP"),
+                Protocol::ITerm2(image) => (&mut image.data, "\x1b]1337;"),
+                _ => unreachable!(),
+            };
+            if let Some(clear) = data.find(&format!("\x1b[{}X", key.size.width))
+                && let Some(length) = data[clear..].find(header)
+            {
+                data.drain(clear..clear + length);
+            }
+        }
         let stored = match &protocol {
             Protocol::ITerm2(iterm) => ENTRY_OVERHEAD + iterm.data.capacity(),
             Protocol::Sixel(sixel) => ENTRY_OVERHEAD + sixel.data.capacity(),

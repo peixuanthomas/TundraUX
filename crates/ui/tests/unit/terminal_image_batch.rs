@@ -30,6 +30,7 @@ fn batch_counts_unique_pixels_and_peak_working_space_with_the_existing_cache() {
                 };
                 WorkspaceImageRequest {
                     preview: None,
+                    replacing: false,
                     key: ImageKey::new(&image, image.source, area, frame, probe.picker()),
                     image,
                     bytes,

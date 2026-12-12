@@ -57,7 +57,7 @@ pub(super) fn encode(
         width: cols,
         height: rows,
     } = key.size;
-    let (action, protocol) = if key.kitty_preview {
+    let (action, protocol) = if key.single_preview.is_some() {
         // Keep the cursor at the anchor, then advance one cell as expected by Crossterm.
         let place = format!("\x1b_Gq=2,a=p,i={id},p=1,c={cols},r={rows},C=1\x1b\\ ");
         ("a=t", PreparedProtocol::KittyPreview(place))

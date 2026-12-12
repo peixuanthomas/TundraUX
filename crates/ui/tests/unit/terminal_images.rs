@@ -159,6 +159,72 @@ fn kitty_uses_unicode_placements_for_tmux_and_shared_previews() {
 }
 
 #[test]
+fn opaque_sixel_and_iterm_updates_keep_the_previous_frame_until_the_new_pixels_arrive() {
+    let area = Rect::new(0, 0, 8, 4);
+    for backend in [
+        EditorGraphicsProtocol::Sixel,
+        EditorGraphicsProtocol::Iterm2,
+    ] {
+        let picker = picker(backend, false);
+        let mut terminal = Terminal::new(TestBackend::new(8, 4)).unwrap();
+        let mut cache = TerminalImageCache::default();
+        let mut picture = fragment();
+        picture.area.height = 2;
+        picture.cell_size = [8, 16];
+        let mut draw = |picture: &TerminalImageFragment| {
+            cache.capture_workspace(area);
+            cache.capture_preview(area, area, picture, 1, None);
+            let images = cache.take_workspace_images();
+            let mut work = Vec::new();
+            terminal
+                .draw(|frame| {
+                    cache.render_workspace_with(
+                        frame,
+                        area,
+                        &images,
+                        &picker,
+                        Color::Black,
+                        Some(&mut |request| {
+                            work.push(request.clone());
+                            None
+                        }),
+                    );
+                })
+                .unwrap();
+            let request = cache.workspace_image_batch(work, 1).pop().unwrap();
+            let encoded = request.encode();
+            assert!(cache.finish_workspace_image(request, encoded).is_none());
+            terminal
+                .draw(|frame| {
+                    cache.render_workspace_with(
+                        frame,
+                        area,
+                        &images,
+                        &picker,
+                        Color::Black,
+                        Some(&mut |_| None),
+                    );
+                })
+                .unwrap();
+            let cell = &terminal.backend().buffer()[(picture.area.x, picture.area.y)];
+            assert!(cell.symbol().contains("\x1bP") || cell.symbol().contains("]1337;File="));
+            cell.symbol().contains("\x1b[2X")
+        };
+        assert!(draw(&picture));
+        picture.image_id += 1;
+        assert!(
+            !draw(&picture),
+            "{backend:?} cleared a complete opaque frame"
+        );
+        picture.area.x += 1;
+        assert!(draw(&picture));
+        picture.image_id += 1;
+        Arc::make_mut(&mut picture.rgba)[3] = 0;
+        assert!(draw(&picture));
+    }
+}
+
+#[test]
 fn fitted_preview_transfers_visible_resolution_and_keeps_the_original_for_zoom() {
     let mut image = fragment();
     image.width = 256;
@@ -625,7 +691,7 @@ fn opaque_viewports_build_the_cell_fallback_without_a_full_size_canvas() {
         .draw(|frame| {
             let mut canvas = None;
             let key = ImageKey::new(&image, image.source, image.area, frame, None);
-            let prepared = prepare_image(&image, &key, &mut canvas, 0).unwrap();
+            let prepared = prepare_image(&image, &key, &mut canvas, 0, false).unwrap();
             assert!(canvas.is_none());
             prepared.protocol.render(frame, image.area, 0);
         })
