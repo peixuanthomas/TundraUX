@@ -523,16 +523,50 @@ impl ShellSession {
         path: &std::path::Path,
         platform: &dyn Platform,
     ) {
+        if crate::session_services::SessionServicesClient::current().is_some() {
+            let request = app::explorer::ExplorerSharedRequest::Saved(path.to_owned());
+            let queued = crate::session_services::SessionServicesClient::encode(&request).and_then(
+                |operation| {
+                    self.submit_workspace_write(
+                        workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
+                        false,
+                        |state, result| {
+                            if result.is_err() {
+                                state.notify_status(i18n::msg!("workspace-services-unavailable"));
+                            }
+                        },
+                    )
+                },
+            );
+            if queued.is_err() {
+                self.notify_status(i18n::msg!("workspace-services-unavailable"));
+            }
+        }
+        self.refresh_saved_explorers(Some(path), platform);
+    }
+
+    pub(in crate::session) fn refresh_saved_explorers(
+        &mut self,
+        path: Option<&std::path::Path>,
+        platform: &dyn Platform,
+    ) {
         for id in self.pages.explorer.ids() {
             self.with_page_context(id, |session| {
                 let matching_directory = session.app.explorer_state().is_some_and(|state| {
                     matches!(&state.current_location,
                         app::explorer::ExplorerLocation::Directory(directory)
-                            if Some(directory.as_path()) == path.parent() || (state.include_subfolders && !state.query.is_empty() && path.starts_with(directory)))
+                            if path.is_none_or(|path| Some(directory.as_path()) == path.parent()
+                                || (state.include_subfolders && !state.query.is_empty() && path.starts_with(directory))))
                 });
-                if matching_directory {
-                    session.apply_explorer_command(ExplorerCommand::Refresh, platform);
+                if !matching_directory {
+                    return;
                 }
+                if let Some(path) = path
+                    && session.update_explorer_state(|state| state.refresh_saved_entry(path, platform)) == Some(true)
+                {
+                    return;
+                }
+                session.apply_explorer_command(ExplorerCommand::Refresh, platform);
             });
         }
     }

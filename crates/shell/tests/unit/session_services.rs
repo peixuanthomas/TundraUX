@@ -323,6 +323,19 @@ fn windows_share_explorer_state_and_unregister_releases_activity() {
         first,
         ExplorerSharedRequest::SetClipboard(Some(clipboard.clone())),
     );
+    let path = fixture.root.join("保存.txt");
+    for revision in 1..=2 {
+        update_files(
+            &mut state,
+            first,
+            ExplorerSharedRequest::Saved(path.clone()),
+        );
+        let (_, shared): (u64, ExplorerSharedSnapshot) =
+            read(&mut state, second, ServiceOperation::ReadFileOperations);
+        let saved = shared.last_save.unwrap();
+        assert_eq!(saved.revision, revision);
+        assert_eq!(saved.path, path);
+    }
     let (_, shared): (u64, ExplorerSharedSnapshot) =
         read(&mut state, second, ServiceOperation::ReadFileOperations);
     assert_eq!(shared.clipboard, Some(clipboard));

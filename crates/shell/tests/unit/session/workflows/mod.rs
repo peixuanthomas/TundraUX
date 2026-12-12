@@ -12,7 +12,7 @@ mod pdf;
 mod status_dashboard;
 mod status_monitoring;
 
-struct SystemStatusTempGuard(PathBuf);
+pub(super) struct SystemStatusTempGuard(PathBuf);
 
 impl Drop for SystemStatusTempGuard {
     fn drop(&mut self) {
@@ -133,7 +133,7 @@ fn explorer_routing_test_state() -> ShellSession {
     state
 }
 
-fn explorer_terminal_test_fixture() -> (
+pub(super) fn explorer_terminal_test_fixture() -> (
     ShellSession,
     platform::mock::MockPlatform,
     SystemStatusTempGuard,

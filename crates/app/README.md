@@ -34,6 +34,8 @@ Copy planning rejects special files such as named pipes and sockets, including i
 
 Explorer's live display options are projected separately from the startup folder preference, which Shell applies when opening a new browser window.
 
+The shared file service records the latest successful editor save and its revision. Explorer updates the matching file's metadata and reapplies the active filter and sort while keeping selection by path. When several saves arrive together, Explorer reloads the directory once.
+
 Filtering a listing removes selections that are no longer visible. The selected count comes from the current selection, and a single selected file can remain selected while keyboard focus moves to another row.
 
 `ExplorerFileService` shares copied and cut files across pages and app processes in the current Shell session. Workers use a bounded shared-operations backend; the services process owns the clipboard, busy state, and undo history and scopes them to that session. It records completed moves and renames within one filesystem for cross-page undo. Undo restores the location while preserving later content edits, checks the object and both parent-directory identities, and rejects replaced objects or an occupied original path without recursively scanning directories. Cross-volume moves, replacements, and directory merges cannot be undone and clear older undo records. Native paths retain their original bytes or UTF-16 units over IPC. The system file clipboard is not connected; the text clipboard does not carry file transfers.

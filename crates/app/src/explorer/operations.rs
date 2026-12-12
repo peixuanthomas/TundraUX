@@ -3,6 +3,7 @@ use super::*;
 #[derive(Debug, Default)]
 pub(super) struct ExplorerFileOperations {
     pub clipboard: Option<ExplorerClipboard>,
+    pub last_save: Option<ExplorerSavedFile>,
     pub(super) history: Vec<Vec<ExplorerUndoMove>>,
     pub busy: bool,
     pub shared_can_undo: bool,

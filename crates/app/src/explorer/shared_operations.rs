@@ -7,6 +7,7 @@ static SHARED_OPERATIONS: OnceLock<Arc<dyn ExplorerSharedOperations>> = OnceLock
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ExplorerSharedRequest {
     Snapshot,
+    Saved(#[serde(with = "workspace_protocol::native_path")] PathBuf),
     SetClipboard(Option<ExplorerClipboard>),
     ConsumeCutPaths(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     SetBusy(bool),
@@ -15,8 +16,17 @@ pub enum ExplorerSharedRequest {
     Batch(Vec<ExplorerSharedRequest>),
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExplorerSavedFile {
+    pub revision: u64,
+    #[serde(with = "workspace_protocol::native_path")]
+    pub path: PathBuf,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ExplorerSharedSnapshot {
+    #[serde(default)]
+    pub last_save: Option<ExplorerSavedFile>,
     pub clipboard: Option<ExplorerClipboard>,
     pub can_undo: bool,
     pub busy: bool,
@@ -55,6 +65,7 @@ impl ExplorerFileService {
             .lock()
             .expect("Explorer operations lock poisoned");
         ExplorerSharedSnapshot {
+            last_save: operations.last_save.clone(),
             clipboard: operations.clipboard.clone(),
             can_undo: !operations.busy
                 && (operations.shared_can_undo || !operations.history.is_empty()),
@@ -72,6 +83,17 @@ impl ExplorerFileService {
         let mut undone = 0;
         match request {
             ExplorerSharedRequest::Snapshot => {}
+            ExplorerSharedRequest::Saved(path) => {
+                let mut operations = self
+                    .operations
+                    .lock()
+                    .expect("Explorer operations lock poisoned");
+                let revision = operations
+                    .last_save
+                    .as_ref()
+                    .map_or(1, |save| save.revision + 1);
+                operations.last_save = Some(ExplorerSavedFile { revision, path });
+            }
             ExplorerSharedRequest::SetClipboard(clipboard) => self.set_clipboard(clipboard)?,
             ExplorerSharedRequest::ConsumeCutPaths(paths) => self.consume_cut_paths(&paths)?,
             ExplorerSharedRequest::SetBusy(busy) => self.set_operation_busy(busy)?,
@@ -107,6 +129,7 @@ impl ExplorerFileService {
             .operations
             .lock()
             .expect("Explorer operations lock poisoned");
+        operations.last_save = snapshot.last_save;
         operations.clipboard = snapshot.clipboard;
         operations.busy = snapshot.busy;
         operations.shared_can_undo = snapshot.can_undo;

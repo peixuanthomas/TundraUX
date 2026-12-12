@@ -404,10 +404,19 @@ impl SessionServicesClient {
             && let Ok(files) = &snapshot.files
             && sync.files_revision != Some(files.revision)
         {
-            state
-                .app
-                .refresh_shared_explorer()
-                .map_err(io::Error::other)?;
+            let (_, shared) =
+                Self::decode::<app::explorer::ExplorerSharedSnapshot>(&snapshot.files)?;
+            if let Some(save) = &shared.last_save
+                && sync.saved_file_revision != save.revision
+            {
+                // A single snapshot can cover several saves to different paths.
+                let path = (sync.files_revision.is_none()
+                    || sync.saved_file_revision + 1 == save.revision)
+                    .then_some(save.path.as_path());
+                state.refresh_saved_explorers(path, platform::native_platform().as_ref());
+            }
+            sync.saved_file_revision = shared.last_save.as_ref().map_or(0, |save| save.revision);
+            state.app.apply_shared_explorer_snapshot(shared);
             sync.files_revision = Some(files.revision);
             changed = true;
         }

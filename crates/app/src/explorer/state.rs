@@ -211,6 +211,33 @@ impl ExplorerState {
         self.selection_anchor = self.selected_path();
     }
 
+    pub fn refresh_saved_entry(&mut self, path: &Path, platform: &dyn Platform) -> bool {
+        let Some(entry) = self
+            .all_entries
+            .iter_mut()
+            .chain(
+                self.subfolder_results
+                    .iter_mut()
+                    .flat_map(|results| &mut results.entries),
+            )
+            .find(|entry| entry.path == path)
+        else {
+            return false;
+        };
+        let Ok(attributes) = platform.file_attributes(&entry.path) else {
+            return false;
+        };
+        let policy = platform.file_open_policy(&entry.path, &attributes);
+        *entry = ExplorerEntry::from_metadata(
+            entry.path.clone(),
+            entry.name.clone(),
+            Some(attributes),
+            policy,
+        );
+        self.apply_projection();
+        true
+    }
+
     pub fn apply_projection(&mut self) {
         let focused_path = self.selected_entry().map(|entry| entry.path.clone());
         let query = self.query.to_lowercase();

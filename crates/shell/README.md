@@ -63,6 +63,8 @@ Opening an archive in Explorer prompts for an extraction folder. **More → Comp
 
 Explorer's asynchronous Rename and Undo completions merge refreshed listings into the live page, preserving search, sort, selection, and navigation changes made while the operation runs.
 
+Saving in the Editor updates the file size and modification time in open Explorer windows, including an unfocused split pane. Explorer uses the session's file notifications and keeps its current selection, scroll position and text input.
+
 Press **Ctrl+Shift+N** in File Explorer to create a folder in the open directory, including while the sidebar has focus. Explorer also accepts **Ctrl+N** for terminals that omit Shift. Text inputs and dialogs keep their own shortcuts.
 
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.

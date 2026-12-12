@@ -27,6 +27,77 @@ fn state() -> ShellSession {
 }
 
 #[test]
+fn explorer_updates_saved_file_once_and_keeps_selection_scroll_and_address_input() {
+    use app::explorer::{ExplorerFileService, ExplorerSharedRequest, ExplorerSortField};
+    let (mut state, platform, _guard) = crate::session::tests::explorer_terminal_test_fixture();
+    let mut data = snapshot(state.app.auth_session());
+    let client = SessionServicesClient::for_test(data.clone());
+    let mut sync = SyncState::default();
+    client
+        .try_sync_session(&mut state, &mut sync, &data)
+        .unwrap();
+    let path = state
+        .update_explorer_state(|explorer| {
+            explorer.sort_field = ExplorerSortField::Size;
+            explorer.selected_index = 0;
+            explorer.viewport_offset = 1;
+            explorer.viewport_follows_focus = false;
+            explorer.selected_path().unwrap()
+        })
+        .unwrap();
+    state.begin_explorer_input(ExplorerInputMode::Address);
+    state.pages.explorer.explorer_input = "/draft".into();
+    state.pages.explorer.explorer_address_cursor = 3;
+    let files = ExplorerFileService::default();
+    let contents = "line 1\nline 2\nline 3\n";
+    std::fs::write(&path, contents).unwrap();
+    let saved = files
+        .apply_shared_request(
+            ExplorerSharedRequest::Saved(path.clone()),
+            state.app.auth_session(),
+            &platform,
+        )
+        .unwrap();
+    data.files = domain(&saved);
+    data.files.as_mut().unwrap().revision += 1;
+    client
+        .try_sync_session(&mut state, &mut sync, &data)
+        .unwrap();
+    let explorer = state.app.explorer_state().unwrap();
+    let entry = explorer.selected_entry().unwrap();
+    assert_eq!(entry.path, path);
+    assert_eq!(entry.size, contents.len() as u64);
+    assert_eq!(entry.attributes.len, entry.size);
+    assert!(entry.modified.is_some());
+    assert_eq!(explorer.selected_paths.len(), 2);
+    assert_eq!(explorer.viewport_offset, 1);
+    assert!(!explorer.viewport_follows_focus);
+    assert_eq!(
+        state.pages.explorer.explorer_input_mode,
+        ExplorerInputMode::Address
+    );
+    assert_eq!(state.pages.explorer.explorer_input, "/draft");
+    assert_eq!(state.pages.explorer.explorer_address_cursor, 3);
+
+    // A clipboard change carries the same save notice and must not read the file again.
+    std::fs::write(&path, "different").unwrap();
+    data.files.as_mut().unwrap().revision += 1;
+    client
+        .try_sync_session(&mut state, &mut sync, &data)
+        .unwrap();
+    assert_eq!(
+        state
+            .app
+            .explorer_state()
+            .unwrap()
+            .selected_entry()
+            .unwrap()
+            .size,
+        contents.len() as u64
+    );
+}
+
+#[test]
 fn pending_save_consumes_no_reply_and_remains_in_close_lifecycle() {
     let mut state = state();
     let client = SessionServicesClient::for_test(snapshot(None));

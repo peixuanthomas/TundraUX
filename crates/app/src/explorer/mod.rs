@@ -15,7 +15,7 @@ mod operations;
 pub use operations::ExplorerUndoMove;
 mod shared_operations;
 pub use shared_operations::{
-    ExplorerSharedOperations, ExplorerSharedRequest, ExplorerSharedSnapshot,
+    ExplorerSavedFile, ExplorerSharedOperations, ExplorerSharedRequest, ExplorerSharedSnapshot,
     install_shared_explorer_operations,
 };
 
