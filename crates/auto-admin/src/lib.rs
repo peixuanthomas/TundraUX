@@ -1,6 +1,7 @@
 //! Approval, operation input and supervised task completion for AutoAdmin.
 //! Shell owns the modal, focus and navigation; this crate owns each job.
 use platform::management::{ManagementError, OperationEvent, OperationInput};
+use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use std::fmt;
 use std::sync::{
@@ -36,9 +37,35 @@ use JobPhase::{Denied as DENIED, Finished as FINISHED, Running as RUNNING, Waiti
 struct Question {
     id: String,
     choices: Vec<String>,
+    buttons: Option<ui::AutoAdminChoices>,
+    selected: Option<usize>,
     secret: bool,
     value: Zeroizing<String>,
     editing: ui::components::TextEditState,
+}
+
+fn choice_buttons(id: &str, choices: &[String], revision: u64) -> Option<ui::AutoAdminChoices> {
+    let [first, second] = choices else {
+        return None;
+    };
+    // Network operations expect fixed English replies even in a translated dialog.
+    let labels = [first, second].map(|choice| match (id, choice.as_str()) {
+        ("network-preview", "Apply") => i18n::tr!("management-form-apply"),
+        ("forget-saved-wifi", "Forget") => i18n::tr!("aa-choice-forget"),
+        ("network-preview" | "forget-saved-wifi", "Cancel") => i18n::tr!("permissions-cancel"),
+        ("network-confirm-120", "Keep") => i18n::tr!("aa-choice-keep"),
+        ("network-confirm-120", "Restore") => i18n::tr!("shell-restore"),
+        _ => choice.clone(),
+    });
+    // Leave room for the number and padding beside Stop in the dialog footer.
+    labels
+        .iter()
+        .all(|label| {
+            !label.trim().is_empty()
+                && !label.chars().any(char::is_control)
+                && label.as_str().cell_width() <= 24
+        })
+        .then_some(ui::AutoAdminChoices { revision, labels })
 }
 
 struct Display {
@@ -330,13 +357,32 @@ impl AutoAdminJob {
                 } else {
                     print_line(&mut d.parser, prompt);
                 }
-                for (index, choice) in choices.iter().enumerate() {
-                    print_line(&mut d.parser, &format!("{}: {choice}", index + 1));
-                }
-                d.status = i18n::tr!("aa-input-required");
+                let buttons = if *secret {
+                    None
+                } else {
+                    choice_buttons(id, choices, d.revision)
+                };
+                let selected = if let Some(buttons) = &buttons {
+                    d.status = i18n::tr!("aa-choice-hint");
+                    let safe = match id.as_str() {
+                        "network-confirm-120" => i18n::tr!("shell-restore"),
+                        "task-history-cleanup" => i18n::tr!("task-action-keep"),
+                        "scheduled_task_save" => i18n::tr!("scheduled-task-cancel"),
+                        _ => i18n::tr!("permissions-cancel"),
+                    };
+                    buttons.labels.iter().position(|label| *label == safe)
+                } else {
+                    for (index, choice) in choices.iter().enumerate() {
+                        print_line(&mut d.parser, &format!("{}: {choice}", index + 1));
+                    }
+                    d.status = i18n::tr!("aa-input-required");
+                    None
+                };
                 d.question = Some(Question {
                     id: id.clone(),
                     choices: choices.clone(),
+                    buttons,
+                    selected,
                     secret: *secret,
                     value: Zeroizing::new(String::new()),
                     editing: Default::default(),
@@ -433,6 +479,26 @@ impl AutoAdminJob {
         }
         let _ = self.0.responses.send(OperationInput::Terminal { bytes });
     }
+    fn submit_answer(&self, display: &mut Display, value: String) {
+        if let Some(question) = display.question.take() {
+            let _ = self.0.responses.send(OperationInput::Answer {
+                id: question.id,
+                value,
+            });
+            display.status = i18n::tr!("aa-running");
+        }
+    }
+    pub fn answer_choice(&self, revision: u64, index: usize) {
+        let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
+        if self.accepts_input()
+            && let Some(q) = &d.question
+            && q.buttons.as_ref().is_some_and(|b| b.revision == revision)
+            && let Some(value) = q.choices.get(index).cloned()
+        {
+            self.submit_answer(&mut d, value);
+            d.revision += 1;
+        }
+    }
     // True means Enter handled a structured question and must not carry over
     // into the terminal or the next password prompt.
     pub fn key(&self, key: &KeyInput) -> bool {
@@ -442,9 +508,27 @@ impl AutoAdminJob {
         let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(q) = &mut d.question {
             match key.key {
+                InputKey::Left
+                | InputKey::Up
+                | InputKey::BackTab
+                | InputKey::Right
+                | InputKey::Down
+                | InputKey::Tab
+                    if q.buttons.is_some() && q.value.is_empty() =>
+                {
+                    if key.phase == InputPhase::Press {
+                        let back =
+                            matches!(key.key, InputKey::Left | InputKey::Up | InputKey::BackTab)
+                                || (key.key == InputKey::Tab && key.modifiers.shift);
+                        q.selected = Some(q.selected.map_or(usize::from(back), |index| 1 - index));
+                        d.status = i18n::tr!("aa-choice-hint");
+                    }
+                }
                 InputKey::Enter if key.phase == InputPhase::Press => {
                     let value = if q.choices.is_empty() {
                         Some(q.value.to_string())
+                    } else if q.value.is_empty() {
+                        q.selected.map(|index| q.choices[index].clone())
                     } else {
                         q.value
                             .trim()
@@ -461,12 +545,7 @@ impl AutoAdminJob {
                             })
                     };
                     if let Some(value) = value {
-                        let _ = self.0.responses.send(OperationInput::Answer {
-                            id: q.id.clone(),
-                            value,
-                        });
-                        d.question = None;
-                        d.status = i18n::tr!("aa-running");
+                        self.submit_answer(&mut d, value);
                     } else {
                         d.status = i18n::tr!("aa-choose-number");
                     }
@@ -653,9 +732,15 @@ impl AutoAdminJob {
             finished,
             add_to_launcher: false,
             approve_selected,
-            button_focus,
+            button_focus: button_focus.or_else(|| {
+                let q = d.question.as_ref()?;
+                q.selected
+                    .filter(|_| q.value.is_empty())
+                    .map(|index| index + 2)
+            }),
             scroll,
             input,
+            choices: d.question.as_ref().and_then(|q| q.buttons.clone()),
             input_sensitive: d.question.as_ref().is_some_and(|question| question.secret),
             input_editing: d
                 .question

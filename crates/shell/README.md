@@ -51,6 +51,8 @@ Packages offers Add to Launcher after a successful install and for selected pack
 | `account/`, `settings/`, `clock/` | First-run setup and account actions, configuration and update dialogs, and clock-item editing and synchronization |
 | `logs/`, `diagnostics/`, `system_status/`, `notifications/`, `help/` | Screen-specific selection, filtering, detail or repair actions, notifications, and contextual F1 help |
 
+For short two-choice AutoAdmin questions, click a button or use the arrow keys and Enter. Typing the original number still works. A mouse press and release must belong to the same choice and question.
+
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
 On the Ubuntu image, the first account can change **Settings → System → AutoAdmin** using its Linux password. Choose a password for every privileged AA operation, automatic approval for built-in operations, or Deny. Login and ordinary terminal sudo keep their password checks. See [Linux authorization](../platform/docs/authorization.md).

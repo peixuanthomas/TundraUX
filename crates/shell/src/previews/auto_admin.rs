@@ -167,6 +167,7 @@ fn preview_model() -> AutoAdminViewModel {
         input_sensitive: false,
         input_editing: Default::default(),
         input: Some(i18n::tr!("aa-preview-safe")),
+        choices: None,
         terminal: Arc::new(snapshot),
     }
 }

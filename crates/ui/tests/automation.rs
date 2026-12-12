@@ -319,6 +319,7 @@ fn aa_secret_is_hidden_while_real_terminal_text_and_wide_characters_remain_visib
         button_focus: None,
         scroll: 0,
         input: Some(secret.into()),
+        choices: None,
         input_sensitive: true,
         input_editing: Default::default(),
         terminal: std::sync::Arc::new(terminal_output),

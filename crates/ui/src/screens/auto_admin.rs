@@ -20,6 +20,12 @@ pub enum AutoAdminStopState {
 }
 
 #[derive(Debug, Clone)]
+pub struct AutoAdminChoices {
+    pub revision: u64,
+    pub labels: [String; 2],
+}
+
+#[derive(Debug, Clone)]
 pub struct AutoAdminViewModel {
     pub description: String,
     pub status: String,
@@ -30,6 +36,7 @@ pub struct AutoAdminViewModel {
     pub button_focus: Option<usize>,
     pub scroll: u16,
     pub input: Option<String>,
+    pub choices: Option<AutoAdminChoices>,
     pub input_editing: crate::components::TextEditState,
     pub input_sensitive: bool,
     pub terminal: Arc<CommandLineTerminalSnapshot>,
@@ -86,7 +93,13 @@ fn authorization_layout(
     let action_height = if stacked_warning {
         2
     } else {
-        u16::from(model.confirming || model.finished || model.can_stop || stopping)
+        u16::from(
+            model.confirming
+                || model.finished
+                || model.can_stop
+                || stopping
+                || model.choices.is_some(),
+        )
     };
     let lines = |text: &str| {
         crate::management_wrapped_lines(text, content_width)
@@ -174,6 +187,8 @@ fn authorization_layout(
     .split(inner);
     let count = if model.confirming || stopping || (model.finished && model.add_to_launcher) {
         2
+    } else if model.choices.is_some() {
+        2 + u16::from(model.can_stop)
     } else {
         1
     };
@@ -191,12 +206,14 @@ fn authorization_layout(
     });
     let mut buttons = std::array::from_fn(|i| button_areas.get(i).copied().unwrap_or_default());
     if !model.confirming && !model.finished && !stopping {
-        buttons[1] = if model.can_stop {
-            buttons[0]
-        } else {
-            Rect::default()
-        };
-        buttons[0] = Rect::default();
+        // Slots 0 and 1 stay reserved for the screen keyboard and Stop.
+        buttons = [Rect::default(); 4];
+        if model.can_stop {
+            buttons[1] = button_areas[0];
+        }
+        if model.choices.is_some() {
+            buttons[2..].copy_from_slice(&button_areas[usize::from(model.can_stop)..]);
+        }
     }
     if stacked_warning {
         let action_width = inner.width.min(24);
@@ -426,12 +443,23 @@ pub(super) fn render_auto_admin_contents(
                 model.button_focus == Some(1),
             ));
         }
+        if let Some(choices) = &model.choices {
+            for (index, id) in ["aa.choice.1", "aa.choice.2"].into_iter().enumerate() {
+                labels.push((
+                    id,
+                    format!("{}  {}", index + 1, choices.labels[index]),
+                    model.button_focus == Some(index + 2),
+                ));
+            }
+        }
         labels
     };
     let theme = DialogLayout::footer_theme(context);
-    let first = usize::from(
-        !model.confirming && !model.finished && model.stop != AutoAdminStopState::Warning,
-    );
+    let first = if model.confirming || model.finished || model.stop == AutoAdminStopState::Warning {
+        0
+    } else {
+        2 - usize::from(model.can_stop)
+    };
     for ((id, label, focused), area) in labels
         .into_iter()
         .zip(layout.buttons.into_iter().skip(first))

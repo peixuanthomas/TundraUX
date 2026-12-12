@@ -35,7 +35,7 @@ pub(in crate::session) struct AutoAdminState {
     approve_selected: bool,
     scroll: u16,
     revision: u64,
-    pointer: Option<(usize, u8, Instant)>,
+    pointer: Option<(usize, u8, Option<u64>, Instant)>,
     terminal_scrollbar_grab: Option<(u16, u8)>,
     suppress_repeats: bool,
     action_key: Option<(InputKey, Instant)>,
@@ -542,13 +542,15 @@ impl ShellSession {
     pub(in crate::session) fn auto_admin_pressed_button(
         &self,
     ) -> Option<ui::components::ButtonRegion> {
-        let (index, phase, _) = self.auto_admin.pointer?;
-        if self.auto_admin.job.as_ref()?.interaction_phase() != phase {
+        let (index, phase, question, _) = self.auto_admin.pointer?;
+        let model = self.auto_admin_model()?;
+        if self.auto_admin.job.as_ref()?.interaction_phase() != phase
+            || model.choices.as_ref().map(|c| c.revision) != question
+        {
             return None;
         }
         let area =
-            ui::auto_admin_layout_in(self.auto_admin_available_area(), &self.auto_admin_model()?)
-                .buttons[index];
+            ui::auto_admin_layout_in(self.auto_admin_available_area(), &model).buttons[index];
         self.button_regions
             .iter()
             .find(|region| region.id.as_str().starts_with("aa.") && region.area == area)
@@ -814,6 +816,7 @@ impl ShellSession {
             }
             InputEvent::Mouse(mouse) => {
                 let model = self.auto_admin_model().unwrap();
+                let question = model.choices.as_ref().map(|c| c.revision);
                 let layout = ui::auto_admin_layout_in(self.auto_admin_available_area(), &model);
                 if let Some(bar) = layout.terminal_scrollbar {
                     match mouse.kind {
@@ -881,16 +884,17 @@ impl ShellSession {
                         {
                             self.auto_admin.approve_selected = index == 0;
                         }
-                        self.auto_admin.pointer =
-                            hit.map(|index| (index, job.interaction_phase(), received_at));
+                        self.auto_admin.pointer = hit
+                            .map(|index| (index, job.interaction_phase(), question, received_at));
                         None
                     }
                     ui::MouseEventKind::Up(ui::MouseButton::Left) => {
                         let previous = self.auto_admin.pointer.take();
                         hit.filter(|h| {
-                            previous.is_some_and(|(index, phase, at)| {
+                            previous.is_some_and(|(index, phase, pressed_question, at)| {
                                 index == *h
                                     && phase == job.interaction_phase()
+                                    && pressed_question == question
                                     && received_at.saturating_duration_since(at)
                                         <= Duration::from_millis(500)
                             })
@@ -918,7 +922,13 @@ impl ShellSession {
                 };
                 if let Some(index) = activated {
                     self.auto_admin.button_focus = None;
-                    self.activate_auto_admin_button(&job, index);
+                    if index >= 2
+                        && let Some(revision) = question
+                    {
+                        job.answer_choice(revision, index - 2);
+                    } else {
+                        self.activate_auto_admin_button(&job, index);
+                    }
                 }
             }
             InputEvent::FocusLost => self.auto_admin.pointer = None,

@@ -129,6 +129,7 @@ fn running_auto_admin_highlights_buttons_and_preserves_masked_input() {
             button_focus: None,
             scroll: 0,
             input: Some("> ••••".into()),
+            choices: None,
             terminal: std::sync::Arc::new(CommandLineTerminalSnapshot::blank(
                 layout.terminal.width,
                 layout.terminal.height,
@@ -289,6 +290,41 @@ fn classic_admin_dialogs_keep_white_borders_on_black() {
 }
 
 #[test]
+fn short_choices_share_the_footer_with_stop_and_export_clickable_buttons() {
+    let bounds = Rect::new(0, 0, 108, 20);
+    let mut model = model(false, false);
+    model.can_stop = true;
+    model.input = Some("> ".into());
+    model.button_focus = Some(2);
+    model.choices = Some(ui::AutoAdminChoices {
+        revision: 1,
+        labels: ["取消".into(), "应用修改".into()],
+    });
+    let layout = ui::auto_admin_layout(bounds, &model);
+    let capture = ui::automation::FrameCapture::begin(bounds, "users");
+    capture.set_group("authorization", "dialog", bounds, false);
+    let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+    terminal
+        .draw(|frame| ui::render_auto_admin(frame, bounds, &model, &RenderContext::default()))
+        .unwrap();
+    let snapshot = capture.finish(terminal.backend().buffer());
+    for (index, id) in [(1, "aa.stop"), (2, "aa.choice.1"), (3, "aa.choice.2")] {
+        let button = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.id.ends_with(id))
+            .unwrap();
+        assert!(button.actionable);
+        assert_eq!(button.focused, index == 2);
+        assert_eq!(button.rect.x, layout.buttons[index].x);
+        assert_eq!(button.rect.width, layout.buttons[index].width);
+        assert!(layout.buttons[index].x >= layout.buttons[index - 1].right());
+    }
+    let footer = &snapshot.lines[usize::from(layout.buttons[2].y)];
+    assert!(footer.contains("取消") && footer.contains("应用修改"));
+}
+
+#[test]
 fn auto_admin_and_previews_show_close_only_after_the_task_ends() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let bounds = Rect::new(0, 0, 120, 40);
@@ -368,6 +404,7 @@ fn model(confirming: bool, finished: bool) -> AutoAdminViewModel {
         button_focus: None,
         scroll: 0,
         input: None,
+        choices: None,
         terminal: std::sync::Arc::new(CommandLineTerminalSnapshot::blank(104, 20)),
     }
 }

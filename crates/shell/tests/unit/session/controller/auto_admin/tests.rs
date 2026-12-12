@@ -105,6 +105,53 @@ fn deny_click_closes_confirmation_without_running_the_operation() {
 }
 
 #[test]
+fn choice_click_must_release_on_the_same_button_and_question() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (108, 20),
+        ShellHomeMode::User,
+    );
+    let (job, rx) = job(storage::AutoAdminPolicy::Automatic);
+    state.auto_admin = AutoAdminState {
+        job: Some(job.clone()),
+        visible: true,
+        ..Default::default()
+    };
+    let question = OperationEvent::Question {
+        id: "permissions-apply".into(),
+        prompt: "Review".into(),
+        choices: vec![
+            i18n::tr!("permissions-cancel"),
+            i18n::tr!("permissions-confirm"),
+        ],
+        secret: false,
+    };
+    job.emit(&question);
+    let buttons = ui::auto_admin_layout_in(
+        state.auto_admin_available_area(),
+        &state.auto_admin_view().unwrap(),
+    )
+    .buttons;
+    let cancel = (buttons[2].x, buttons[2].y);
+    let apply = (buttons[3].x, buttons[3].y);
+    let down = InputEvent::mouse_down(PointerButton::Left, apply);
+    let up = InputEvent::mouse_up(PointerButton::Left, apply);
+    state.handle_auto_admin_input(&down);
+    state.handle_auto_admin_input(&InputEvent::mouse_up(PointerButton::Left, cancel));
+    state.handle_auto_admin_input(&down);
+    job.emit(&question);
+    state.handle_auto_admin_input(&up);
+    state.handle_auto_admin_input(&down);
+    assert!(rx.try_recv().is_err());
+    state.handle_auto_admin_input(&up);
+    assert!(matches!(
+        rx.try_recv().unwrap(),
+        OperationInput::Answer { id, value } if id == "permissions-apply" && value == i18n::tr!("permissions-confirm")
+    ));
+    assert!(rx.try_recv().is_err());
+}
+
+#[test]
 fn held_approval_enter_does_not_answer_the_childs_next_question() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

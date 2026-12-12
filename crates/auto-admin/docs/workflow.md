@@ -27,7 +27,8 @@ Tasks start only once, and write operations are not replayed automatically. Star
 | --- | --- |
 | Terminal focus | Send text, Enter, arrow keys, function keys, key combinations, and paste to the task |
 | Password input | Keep the screen and external snapshots masked; do not write input to history |
-| Numbered backend prompt | Enter the number and press Enter |
+| Two short choices | Click either button or use arrows or Tab and press Enter. Typing a number still works. Cancel, restore or keep records is selected when available. |
+| Long labels or more choices | Enter the number and press Enter |
 | F6 | Switch between the terminal and buttons |
 | Button focus | Select with Tab/arrow keys, activate with Enter/Space, and return to the terminal with Esc |
 | Shift+PageUp/PageDown, mouse wheel | Browse output history |

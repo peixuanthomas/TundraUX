@@ -96,7 +96,7 @@ fn timeout_cancels_mouse_capture_and_a_completed_job_cannot_be_killed() {
     job.request_stop(false);
     rx.try_recv().unwrap();
     let old = job.interaction_phase();
-    state.auto_admin.pointer = Some((1, old, Instant::now()));
+    state.auto_admin.pointer = Some((1, old, None, Instant::now()));
     state.poll_auto_admin_stop(Instant::now() + Duration::from_secs(11));
     assert!(state.auto_admin.pointer.is_none());
     let layout = ui::auto_admin_layout(Rect::new(0, 0, 120, 40), &state.auto_admin_view().unwrap());

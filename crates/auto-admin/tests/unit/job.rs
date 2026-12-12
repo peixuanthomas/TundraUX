@@ -9,6 +9,99 @@ fn job(policy: storage::AutoAdminPolicy) -> (AutoAdminJob, mpsc::Receiver<Operat
 }
 
 #[test]
+fn short_questions_default_to_cancel_and_accept_arrows_or_numbers() {
+    let (job, responses) = job(storage::AutoAdminPolicy::Automatic);
+    let cancel = i18n::tr!("permissions-cancel");
+    let apply = i18n::tr!("permissions-confirm");
+    let question = OperationEvent::Question {
+        id: "permissions-apply".into(),
+        prompt: "Review".into(),
+        choices: vec![cancel.clone(), apply.clone()],
+        secret: false,
+    };
+    for (key, focus, expected) in [
+        (None, Some(2), &cancel),
+        (Some(InputKey::Right), Some(3), &apply),
+        (Some(InputKey::Char('2')), None, &apply),
+    ] {
+        job.emit(&question);
+        if let Some(key) = key {
+            job.key(&KeyInput::new(key));
+        }
+        let model = job.view_model(false, None, 0);
+        assert_eq!(model.button_focus, focus);
+        assert!(model.choices.is_some());
+        assert!(job.key(&KeyInput::new(InputKey::Enter)));
+        assert!(matches!(
+            responses.try_recv().unwrap(),
+            OperationInput::Answer { id, value } if id == "permissions-apply" && &value == expected
+        ));
+    }
+}
+
+#[test]
+fn network_questions_send_the_original_safe_reply_in_both_languages() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    let (job, responses) = job(storage::AutoAdminPolicy::Automatic);
+    for language in ["en-US", "zh-CN"] {
+        let snapshot = i18n::LanguageSnapshot::load(&root, language, 1)
+            .unwrap()
+            .snapshot;
+        let _language = i18n::enter_snapshot(Arc::new(snapshot));
+        for (id, action, safe) in [
+            ("network-confirm-120", "Keep", "Restore"),
+            ("network-preview", "Apply", "Cancel"),
+            ("forget-saved-wifi", "Forget", "Cancel"),
+        ] {
+            job.emit(&OperationEvent::Question {
+                id: id.into(),
+                prompt: "Review".into(),
+                choices: vec![action.into(), safe.into()],
+                secret: false,
+            });
+            let model = job.view_model(false, None, 0);
+            assert_eq!(model.button_focus, Some(3));
+            if language == "zh-CN" {
+                assert_ne!(model.choices.unwrap().labels[1], safe);
+            }
+            job.key(&KeyInput::new(InputKey::Enter));
+            assert!(matches!(
+                responses.try_recv().unwrap(),
+                OperationInput::Answer { value, .. } if value == safe
+            ));
+        }
+    }
+}
+
+#[test]
+fn long_secret_and_multi_choice_questions_keep_numbered_input() {
+    let (job, responses) = job(storage::AutoAdminPolicy::Automatic);
+    for (secret, choices) in [
+        (false, vec!["First".into(), "长".repeat(13)]),
+        (false, vec!["First".into(), "Two\nlines".into()]),
+        (false, vec!["First".into(), "Second".into(), "Third".into()]),
+        (true, vec!["First".into(), "Second".into()]),
+    ] {
+        job.emit(&OperationEvent::Question {
+            id: "choice".into(),
+            prompt: "Choose".into(),
+            choices,
+            secret,
+        });
+        assert!(job.view_model(false, None, 0).choices.is_none());
+        job.key(&KeyInput::new(InputKey::Right));
+        job.key(&KeyInput::new(InputKey::Enter));
+        assert!(responses.try_recv().is_err());
+        job.paste("1");
+        job.key(&KeyInput::new(InputKey::Enter));
+        assert!(matches!(
+            responses.try_recv().unwrap(),
+            OperationInput::Answer { value, .. } if value == "First"
+        ));
+    }
+}
+
+#[test]
 fn structured_questions_edit_at_the_cursor_and_keep_passwords_masked() {
     for secret in [false, true] {
         let (job, responses) = job(storage::AutoAdminPolicy::Automatic);
