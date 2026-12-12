@@ -101,7 +101,7 @@ impl ShellSession {
 }
 
 impl BrowserPageState {
-    fn cancel_press(&mut self) {
+    pub(in crate::session) fn cancel_press(&mut self) {
         self.view.hover = None;
         if self.view.pressed.take() == Some(Control::Canvas) {
             self.commands.push_back(Command::CancelPointer);

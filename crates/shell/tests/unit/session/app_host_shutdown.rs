@@ -103,6 +103,8 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
         ))
         .unwrap();
     let mut host = host(watchdog, &paths);
+    host.state.enter_screen(ShellScreen::Browser);
+    host.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
     let moved = InputEvent::mouse_moved((2, 3));
     host.state.update_button_input_mode(&moved);
     assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
@@ -113,6 +115,11 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
     })
     .unwrap();
     assert_eq!(host.state.interaction.hover_position(), None);
+    assert_eq!(host.state.pages.browser.view.pressed, None);
+    assert!(matches!(
+        host.state.pages.browser.commands.pop_front(),
+        Some(browser_runtime::Command::CancelPointer)
+    ));
     assert!(host.focused && host.redraw.is_due(Instant::now()));
     host.state.update_button_input_mode(&moved);
     assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));

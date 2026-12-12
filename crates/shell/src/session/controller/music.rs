@@ -4,12 +4,16 @@ use ui::music::{MusicControl as Control, MusicView, music_capacity, music_layout
 use ui::{MediaKey, MouseEventKind};
 
 impl ShellSession {
+    pub(in crate::session) fn cancel_music_pointer(&mut self) {
+        cancel_input(&mut self.pages.music.view);
+    }
+
     pub(in crate::session) fn handle_music_input(&mut self, event: InputEvent) {
         let (width, height) = self.terminal_size;
         let ui::ShellLayout::Full { main, .. } =
             self.shell_layout_for(Rect::new(0, 0, width, height))
         else {
-            cancel_input(&mut self.pages.music.view);
+            self.cancel_music_pointer();
             return;
         };
         match input(&mut self.pages.music.view, main, event) {

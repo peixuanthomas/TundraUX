@@ -159,6 +159,12 @@ impl ShellSession {
         self.pages.editor.editor_drag_anchor = None;
         self.pages.editor.script.pointer = None;
         self.pages.editor.script.drag = None;
+        if self.pages.music.selected_id().is_some() {
+            self.cancel_music_pointer();
+        }
+        if self.pages.browser.selected_id().is_some() {
+            self.pages.browser.cancel_press();
+        }
         self.cancel_auto_admin_pointer();
         self.cancel_touch_pages_pointer();
         self.cancel_management_pointer_gesture();
