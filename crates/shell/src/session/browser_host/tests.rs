@@ -313,6 +313,44 @@ fn shutdown_flushes_last_snapshot_and_delete_is_per_account() {
 }
 
 #[test]
+fn confirmed_deletion_clears_a_corrupt_record_and_the_private_site_data() {
+    exercise(|watchdog, path, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        host.checked = Some(Instant::now());
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = path.join("browser-engine");
+        let directory = profile.storage.browser_profile(&profile.user);
+        let record = directory.with_extension("v1.json");
+        fs::create_dir_all(directory.join("chromium")).unwrap();
+        fs::write(directory.join("chromium/Cookies"), b"private").unwrap();
+        fs::write(&record, b"broken").unwrap();
+
+        page.job = Some(Control::Engine);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(page.view.error);
+        assert_eq!(fs::read(&record).unwrap(), b"broken");
+        assert!(directory.join("chromium/Cookies").exists());
+
+        page.job = Some(Control::DeleteData);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(!page.view.error, "{}", page.view.status);
+        host.stop();
+        assert!(!record.exists() && !directory.exists());
+        assert_eq!(
+            profile.storage.load_browser_data(&profile.user).unwrap(),
+            BrowserData::default()
+        );
+    });
+}
+
+#[test]
 fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
     exercise(|watchdog, path, profile| {
         let directory = path.join("browser-engine");

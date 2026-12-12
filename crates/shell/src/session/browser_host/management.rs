@@ -25,16 +25,8 @@ impl Profile {
     }
 
     pub(super) fn clear(&self) -> io::Result<()> {
-        let path = self.path();
-        platform::validate_no_follow_path(&path, false).map_err(io::Error::other)?;
         self.storage
-            .load_browser_data(&self.user)
-            .map_err(io::Error::other)?;
-        if path.try_exists()? {
-            std::fs::remove_dir_all(path)?;
-        }
-        self.storage
-            .save_browser_data(&self.user, &BrowserData::default())
+            .delete_browser_data(&self.user)
             .map_err(io::Error::other)
     }
 }

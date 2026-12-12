@@ -157,6 +157,66 @@ fn browser_saves_never_replace_malformed_or_unsupported_documents() {
 
 #[cfg(unix)]
 #[test]
+fn deleting_browser_data_rejects_links_before_removing_either_account_path() {
+    use std::os::unix::fs::symlink;
+
+    let (base, manager) = browser_fixture();
+    let user = "../读者";
+    let profile = manager.browser_profile(user);
+    let record = profile.with_extension("v1.json");
+    let other = manager.browser_profile("other");
+    let saved = other.join("keep");
+    fs::create_dir(&other).unwrap();
+    fs::write(&saved, b"private").unwrap();
+    fs::create_dir(&profile).unwrap();
+    symlink(&saved, &record).unwrap();
+    assert!(manager.delete_browser_data(user).is_err());
+    assert!(profile.is_dir() && record.is_symlink());
+    fs::remove_file(&record).unwrap();
+    fs::write(&record, b"broken").unwrap();
+    fs::remove_dir(&profile).unwrap();
+    symlink(&other, &profile).unwrap();
+    assert!(manager.delete_browser_data(user).is_err());
+    assert_eq!(fs::read(&record).unwrap(), b"broken");
+    fs::remove_file(&profile).unwrap();
+    fs::create_dir(&profile).unwrap();
+    symlink(&other, profile.join("link")).unwrap();
+    let mut layout = manager.layout().clone();
+    let alias = base.join("redirect");
+    symlink(&layout.data_path, &alias).unwrap();
+    layout.data_path = alias;
+    let redirected = StorageManager::from_layout(layout);
+    assert!(redirected.delete_browser_data(user).is_err());
+    assert!(profile.is_dir() && record.is_file());
+    manager.delete_browser_data(user).unwrap();
+    assert!(!profile.exists() && !record.exists());
+    assert_eq!(fs::read(&saved).unwrap(), b"private");
+    cleanup(&base);
+}
+
+#[test]
+fn explicit_browser_deletion_keeps_downloaded_files_and_other_accounts() {
+    let (base, manager) = browser_fixture();
+    let user = "../读者";
+    let saved = base.join("文档.pdf");
+    fs::write(&saved, b"keep").unwrap();
+    let mut data = BrowserData::default();
+    data.record_download(&saved);
+    manager.save_browser_data(user, &data).unwrap();
+    manager.save_browser_data("other", &data).unwrap();
+    manager.delete_browser_data(user).unwrap();
+    manager.delete_browser_data(user).unwrap();
+    assert_eq!(
+        manager.load_browser_data(user).unwrap(),
+        BrowserData::default()
+    );
+    assert_eq!(manager.load_browser_data("other").unwrap(), data);
+    assert_eq!(fs::read(&saved).unwrap(), b"keep");
+    cleanup(&base);
+}
+
+#[cfg(unix)]
+#[test]
 fn reopening_storage_tightens_only_owned_paths() {
     use std::os::unix::fs::PermissionsExt;
 

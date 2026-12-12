@@ -2,6 +2,8 @@ use crate::{SCHEMA_VERSION, StorageError, StorageManager, schema};
 use platform::DocumentFingerprint;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 const DOCUMENT: &str = "browser";
@@ -94,6 +96,32 @@ impl StorageManager {
 
     pub fn load_browser_data(&self, user_id: &str) -> Result<BrowserData, StorageError> {
         read(&self.browser_record(user_id)).map(|(data, _)| data)
+    }
+
+    /// Remove only this account's private profile and record after explicit confirmation.
+    pub fn delete_browser_data(&self, user_id: &str) -> Result<(), StorageError> {
+        fn present(path: &Path, expected: fn(&fs::Metadata) -> bool) -> Result<bool, StorageError> {
+            platform::validate_no_follow_path(path, false).map_err(platform_error)?;
+            match fs::symlink_metadata(path) {
+                Ok(meta) if expected(&meta) => Ok(true),
+                Ok(_) => Err(platform_error(io::Error::from(io::ErrorKind::InvalidInput))),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(error) => Err(platform_error(error)),
+            }
+        }
+
+        // Validate both paths before removing either. A damaged record need not be parsed.
+        let profile = self.browser_profile(user_id);
+        let record = self.browser_record(user_id);
+        let has_profile = present(&profile, fs::Metadata::is_dir)?;
+        let has_record = present(&record, fs::Metadata::is_file)?;
+        if has_profile {
+            fs::remove_dir_all(profile).map_err(platform_error)?;
+        }
+        if has_record {
+            fs::remove_file(record).map_err(platform_error)?;
+        }
+        Ok(())
     }
 
     pub fn save_browser_data(&self, user_id: &str, data: &BrowserData) -> Result<(), StorageError> {
