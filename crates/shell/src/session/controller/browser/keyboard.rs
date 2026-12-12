@@ -1,0 +1,316 @@
+use super::*;
+
+impl BrowserPageState {
+    pub(super) fn key(
+        &mut self,
+        area: Rect,
+        key: KeyInput,
+        clipboard: &dyn TextClipboard,
+    ) -> Option<FileAction> {
+        use Control::*;
+        use InputKey as K;
+        let v = &mut self.view;
+        v.hover = None;
+        v.pressed = None;
+        if key.key == K::Escape {
+            if self.picker.is_none() {
+                self.dismiss();
+            }
+            return None;
+        }
+        let m = key.modifiers;
+        let ctrl = m.is_control() || m.super_key || m.meta;
+        let focus = v.focus;
+        let local = matches!(focus, Address | Field | Url);
+        if v.web() {
+            if ctrl && let K::Char(ch) = key.key {
+                let c = match ch.to_ascii_lowercase() {
+                    'l' => {
+                        v.focus = Address;
+                        v.address.set_cursor(v.address.value().chars().count());
+                        v.address.set_selection_anchor(Some(0));
+                        v.editing = None;
+                        return None;
+                    }
+                    't' => Some(New),
+                    'r' => Some(Refresh),
+                    'd' => Some(Star),
+                    'f' => Some(Find),
+                    'j' => Some(Downloads),
+                    '+' | '=' => Some(ZoomIn),
+                    '-' => Some(ZoomOut),
+                    'v' if !local => Some(Paste),
+                    'c' if !local => Some(Copy),
+                    _ => None,
+                };
+                if let Some(c) = c {
+                    return self.activate(area, c, clipboard);
+                }
+            }
+            match key.key {
+                K::Left if m.alt => return self.activate(area, Back, clipboard),
+                K::Right if m.alt => return self.activate(area, Forward, clipboard),
+                K::F(5) => return self.activate(area, Refresh, clipboard),
+                K::F(3) => {
+                    self.find(m.shift, area);
+                    return None;
+                }
+                K::Tab | K::BackTab if ctrl => {
+                    if let Some(i) = v.tabs.iter().position(|t| t.id == v.page.tab) {
+                        let n = v.tabs.len();
+                        let dest = if key.key == K::BackTab || m.shift {
+                            (i + n - 1) % n
+                        } else {
+                            (i + 1) % n
+                        };
+                        let id = v.tabs[dest].id;
+                        return self.activate(area, Tab(id), clipboard);
+                    }
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        if v.web() && v.graphics() && focus == Canvas {
+            self.dom_key(key);
+            return None;
+        }
+        if matches!(key.key, K::Tab | K::BackTab) {
+            self.tab(area, key.key == K::BackTab || m.shift);
+            return None;
+        }
+        if v.web() && v.editing.is_some() && matches!(focus, Row(_) | Canvas) {
+            self.dom_key(key);
+            return None;
+        }
+        let list = matches!(
+            v.panel,
+            Panel::Bookmarks | Panel::History | Panel::Downloads | Panel::Select(_)
+        );
+        if local && !(list && matches!(key.key, K::Up | K::Down | K::PageUp | K::PageDown)) {
+            if key.key == K::Enter {
+                if v.panel == Panel::Find && focus == Field {
+                    self.find(m.shift, area);
+                    return None;
+                }
+                if matches!(v.panel, Panel::Bookmark(_)) && focus == Field {
+                    v.focus = Url;
+                    return None;
+                }
+                return self.activate(area, focus, clipboard);
+            }
+            self.text_input(area, focus, InputEvent::Key(key));
+            return None;
+        }
+        if key.has_non_shift_modifier() {
+            return None;
+        }
+        if matches!(key.key, K::Enter | K::Space | K::Char(' ')) && focus != Canvas {
+            return self.activate(area, focus, clipboard);
+        }
+        let height = layout(area, v).body.height;
+        let step = usize::from(height.saturating_sub(1).max(1));
+        let max = v.content_len().saturating_sub(1);
+        let start = if list { v.selected } else { v.scroll };
+        let next = match key.key {
+            K::Down if list && focus == Field => 0,
+            K::Down => start.saturating_add(1),
+            K::Up => start.saturating_sub(1),
+            K::Home => 0,
+            K::End => max,
+            K::PageUp => start.saturating_sub(step),
+            K::PageDown | K::Space | K::Char(' ') => start.saturating_add(step),
+            K::Left | K::Right => {
+                self.tab(area, key.key == K::Left);
+                return None;
+            }
+            K::Delete if v.panel == Panel::Bookmarks => {
+                return self.activate(area, Remove, clipboard);
+            }
+            _ => return None,
+        }
+        .min(max);
+        if list && v.content_len() > 0 {
+            v.selected = next;
+            v.focus = Row(next);
+            scroll_to(v, next, height);
+        } else if v.web() {
+            if v.graphics() {
+                self.dom_key(key);
+            } else {
+                v.focus = Canvas;
+                v.set_offset(next, height);
+            }
+        } else {
+            self.tab(area, matches!(key.key, K::Up | K::PageUp | K::Home));
+        }
+        None
+    }
+
+    fn dom_key(&mut self, key: KeyInput) {
+        use InputKey as K;
+        let m = key.modifiers;
+        let modifiers = u8::from(m.alt)
+            | u8::from(m.is_control()) << 1
+            | u8::from(m.meta || m.super_key) << 2
+            | u8::from(m.shift || key.key == K::BackTab) << 3;
+        let name = match key.key {
+            K::Char(c) if !c.is_control() => c.to_string(),
+            K::Space => " ".into(),
+            K::Enter => "Enter".into(),
+            K::Backspace => "Backspace".into(),
+            K::Tab | K::BackTab => "Tab".into(),
+            K::Delete => "Delete".into(),
+            K::Left => "ArrowLeft".into(),
+            K::Right => "ArrowRight".into(),
+            K::Up => "ArrowUp".into(),
+            K::Down => "ArrowDown".into(),
+            K::Home => "Home".into(),
+            K::End => "End".into(),
+            K::PageDown => "PageDown".into(),
+            K::PageUp => "PageUp".into(),
+            _ => return,
+        };
+        let is_text = modifiers & 7 == 0 && matches!(key.key, K::Char(_) | K::Space);
+        let cmd = match (self.view.graphics(), self.view.editing, is_text) {
+            (true, _, true) => Command::Text(name),
+            (true, _, false) => Command::Key {
+                key: name,
+                modifiers,
+            },
+            (false, Some(id), true) => Command::Input { id, text: name },
+            (false, Some(id), false) => Command::InputKey {
+                id,
+                key: name,
+                modifiers,
+            },
+            _ => return,
+        };
+        self.commands.push_back(cmd);
+    }
+
+    pub(super) fn text_input(&mut self, area: Rect, control: Control, event: InputEvent) {
+        let v = &mut self.view;
+        let Some(rect) = layout(area, v).rect(control) else {
+            return;
+        };
+        let Some(input) = native_input(v, control) else {
+            return;
+        };
+        input.set_focused(true);
+        input.handle_event_borderless(event, rect);
+        v.focus = control;
+        v.notice(String::new(), false);
+        if matches!(v.panel, Panel::Bookmarks | Panel::History) {
+            v.selected = 0;
+            v.list_scroll = 0;
+        }
+    }
+
+    pub(super) fn paste(&mut self, area: Rect, text: String) {
+        let v = &mut self.view;
+        if matches!(v.focus, Control::Address | Control::Field | Control::Url) {
+            let focus = v.focus;
+            self.text_input(area, focus, InputEvent::Paste(text));
+        } else if v.web() && v.graphics() {
+            self.commands.push_back(Command::Text(text));
+        } else if v.web()
+            && let Some(id) = v.editing
+        {
+            self.commands.push_back(Command::Input { id, text });
+        } else if v.web() {
+            v.notice(i18n::tr!("web-paste-target"), true);
+        }
+    }
+
+    fn tab(&mut self, area: Rect, reverse: bool) {
+        let v = &mut self.view;
+        let l = layout(area, v);
+        let mut order = Vec::new();
+        for &(c, _, _) in &l.controls {
+            if matches!(c, Control::Row(_) | Control::Scroll) {
+                continue;
+            }
+            order.push(c);
+        }
+        if v.web() && !v.graphics() {
+            let mut previous = None;
+            for (i, line) in v.lines.iter().enumerate() {
+                let item = &v.page.items[line.index];
+                if item.interactive() && previous != Some(line.index) {
+                    previous = Some(line.index);
+                    order.push(Control::Row(i));
+                }
+            }
+        } else if !v.web() && v.selected_item().is_some() {
+            order.push(Control::Row(v.selected));
+        }
+        if order.is_empty() {
+            return;
+        }
+        let current = order.iter().position(|c| *c == v.focus);
+        let n = order.len();
+        let next = if v.focus == Control::Canvas && !v.graphics() && !reverse {
+            order
+                .iter()
+                .position(|c| matches!(c,Control::Row(i) if *i>=v.scroll))
+                .unwrap_or(0)
+        } else if reverse {
+            (current.unwrap_or(0) + n - 1) % n
+        } else {
+            current.map_or(0, |i| (i + 1) % n)
+        };
+        v.focus = order[next];
+        v.editing = None;
+        if let Control::Row(i) = v.focus {
+            scroll_to(v, i, l.body.height);
+            if v.web() {
+                let item = &v.page.items[v.lines[i].index];
+                if field(&item.kind) {
+                    v.editing = Some(item.id);
+                    self.commands.push_back(Command::Activate(item.id));
+                }
+            }
+        }
+    }
+
+    pub(super) fn find(&mut self, backwards: bool, area: Rect) {
+        let v = &mut self.view;
+        let text = v.field.value().trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        if v.graphics() {
+            self.commands.push_back(Command::Find { text, backwards });
+            return;
+        }
+        let query = text.to_lowercase();
+        let n = v.lines.len();
+        let start = v
+            .selection
+            .map_or(v.scroll, |(a, _)| a.0)
+            .min(n.saturating_sub(1));
+        let first = usize::from(v.selection.is_some());
+        let row = (first..n + first)
+            .map(|d| {
+                if backwards {
+                    (start + n - d) % n
+                } else {
+                    (start + d) % n
+                }
+            })
+            .find(|&row| {
+                let line = &v.lines[row];
+                v.page.items[line.index].kind != Kind::Password
+                    && line.text.to_lowercase().contains(&query)
+            });
+        if let Some(row) = row {
+            let end = v.wrap_width.saturating_sub(1);
+            v.selection = Some(((row, 0), (row, end)));
+            scroll_to(v, row, layout(area, v).body.height);
+            v.notice(String::new(), false);
+        } else {
+            v.notice(i18n::tr!("web-not-found"), true);
+        }
+    }
+}

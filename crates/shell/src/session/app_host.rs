@@ -93,6 +93,7 @@ struct AppHostSession {
     vim: vim_host::EditorVimHost,
     scripts: script_host::ScriptHosts,
     player: Option<audio_runtime::Player>,
+    browser: browser_host::BrowserHost,
     terminal: Terminal<TestBackend>,
     theme: ui::TundraTheme,
     theme_reloader: UserThemeReloader,
@@ -108,7 +109,7 @@ struct AppHostSession {
     frozen: bool,
     close_status: WindowClose,
     last_status: Option<WindowStatus>,
-    pending_explorer_selection: Option<PathBuf>,
+    pending_explorer_selection: Option<(PathBuf, bool)>,
     output: VecDeque<AppToShell>,
     input_fences: InputFences,
     frame_sequence: u64,
@@ -236,7 +237,9 @@ impl AppHostSession {
         timings.session_sync_us = sync_started.elapsed().as_micros() as u64;
         let _language = i18n::enter_snapshot(state.language.clone());
         let select = match &launch {
-            WindowLaunch::ExplorerPath { select, .. } => select.clone().map(PathBuf::from),
+            WindowLaunch::ExplorerPath { select, open, .. } => {
+                select.clone().map(|path| (PathBuf::from(path), *open))
+            }
             _ => None,
         };
         let theme = ui::TundraTheme::default_dark();
@@ -270,6 +273,7 @@ impl AppHostSession {
             vim: vim_host::EditorVimHost::new(watchdog.clone()),
             scripts: script_host::ScriptHosts::new(watchdog.clone()),
             player: None,
+            browser: Default::default(),
             terminal: Terminal::new(TestBackend::new(terminal_size.0, terminal_size.1))
                 .unwrap_or_else(|error| match error {}),
             theme,
@@ -589,6 +593,10 @@ impl AppHostSession {
                 self.state.window_task_ids = ids.into_iter().collect();
                 self.redraw.request_redraw();
             }
+            ShellToApp::OpenUrl(url) if self.state.pages.browser.selected_id().is_some() => {
+                self.state.open_browser(Some(url));
+                self.redraw.request_redraw();
+            }
             ShellToApp::OpenMusic(paths) if self.state.pages.music.selected_id().is_some() => {
                 self.state
                     .pages
@@ -664,6 +672,14 @@ impl AppHostSession {
         if self.state.pages.music.selected_id().is_some() {
             changed |= self.poll_music();
         }
+        if self.state.pages.browser.selected_id().is_some() {
+            changed |= self.browser.poll(
+                &mut self.state,
+                self.platform.as_ref(),
+                &self.watchdog,
+                self.visible && !self.frozen,
+            );
+        }
         changed |= self.state.poll_input_keyboard(now);
         if self
             .theme_reloader
@@ -684,9 +700,12 @@ impl AppHostSession {
         changed |= self.vim.poll(&mut self.state, self.platform.as_ref())
             | self.scripts.poll(&mut self.state, self.platform.as_ref())
             | terminal_changed;
-        if let Some(path) = &self.pending_explorer_selection
+        if let Some((path, open)) = &self.pending_explorer_selection
             && self.state.select_explorer_path(path)
         {
+            if *open {
+                self.state.open_selected_download(self.platform.as_ref());
+            }
             self.pending_explorer_selection = None;
             changed = true;
         }
@@ -1059,6 +1078,8 @@ impl AppHostSession {
         let _language = i18n::enter_snapshot(self.state.language.clone());
         self.vim.stop(&mut self.state);
         self.scripts.stop_all();
+        self.player = None;
+        self.browser.stop();
         if self.state.window_close == WindowClose::Confirmed {
             self.state
                 .remember_explorer_directory(self.state.live_page_ids().into_iter().rev());

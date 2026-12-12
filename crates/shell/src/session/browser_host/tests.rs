@@ -1,0 +1,517 @@
+use super::*;
+use browser_runtime::{Download, Item, Kind, Page};
+use std::fs;
+use std::path::Path;
+use std::thread;
+
+fn exercise(run: impl FnOnce(&AppWatchdog, &Path, Profile)) {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap();
+    let storage = StorageManager::open(platform::AppPaths::from_binary_dir(&path).unwrap())
+        .unwrap()
+        .manager;
+    let profile = Profile {
+        storage,
+        user: "../reader/中文".into(),
+    };
+    let (runtime, process) =
+        watchdog::WatchdogRuntime::start_isolated(watchdog::WatchdogConfig::new(
+            path.join("reports"),
+            path.join("fallback"),
+            path.join("state"),
+            "browser-tests",
+            "test",
+        ))
+        .unwrap();
+    let watchdog = process
+        .register_app(watchdog::AppDescriptor::new(
+            watchdog::AppId::from_static("browser-tests"),
+            "Browser",
+            "test",
+            watchdog::AppCriticality::Optional,
+        ))
+        .unwrap();
+    run(&watchdog, &path, profile);
+    runtime.shutdown().unwrap();
+}
+
+#[track_caller]
+fn settle(mut complete: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !complete() {
+        assert!(Instant::now() < deadline, "browser host did not settle");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn item(id: u64, text: &str) -> Item {
+    Item {
+        id,
+        kind: Kind::Input,
+        text: text.into(),
+        value: String::new(),
+        url: String::new(),
+        disabled: false,
+    }
+}
+
+#[test]
+fn page_changes_retain_address_draft_focus_and_safe_indices() {
+    let mut page = BrowserPageState::default();
+    page.view.panel_to(Panel::Web, Control::Address);
+    let mut snapshot = Page {
+        tab: 1,
+        url: "about:blank".into(),
+        ..Page::default()
+    };
+    update_page(&mut page, snapshot.clone(), 108);
+    assert!(page.view.address.value().is_empty());
+    assert!(!page.dirty);
+    page.view.address.set_value("新闻");
+    snapshot.url = "https://example.com/".into();
+    snapshot.loading = true;
+    update_page(&mut page, snapshot.clone(), 108);
+    assert!(!page.dirty);
+    assert_eq!(page.view.address.value(), "新闻");
+    snapshot.loading = false;
+    snapshot.title = "Example".into();
+    snapshot.items = vec![item(42, "Query")];
+    update_page(&mut page, snapshot.clone(), 108);
+    assert!(page.dirty);
+    assert_eq!(page.view.data.history[0].title, "Example");
+    page.view.focus = Control::Row(0);
+    page.view.editing = Some(42);
+    snapshot.focused = Some(42);
+    snapshot.items.insert(0, item(5, "Another field"));
+    update_page(&mut page, snapshot.clone(), 108);
+    assert_eq!(page.view.focus, Control::Row(1));
+    assert_eq!(page.view.editing, Some(42));
+    page.view.scroll = 1;
+    page.view.frame = Some(browser_runtime::Frame {
+        id: 1,
+        tab: 1,
+        width: 1,
+        height: 1,
+        rgba: vec![0; 4].into(),
+    });
+    snapshot.url.push_str("#reading");
+    update_page(&mut page, snapshot.clone(), 108);
+    assert_eq!(page.view.editing, Some(42));
+    assert_eq!(page.view.scroll, 1);
+    assert!(page.view.frame.is_some());
+    snapshot.focused = Some(5);
+    update_page(&mut page, snapshot.clone(), 108);
+    assert_eq!(page.view.editing, None);
+    snapshot.document += 1;
+    update_page(&mut page, snapshot.clone(), 108);
+    assert!(page.view.frame.is_none());
+    assert_eq!(page.view.scroll, 0);
+    page.view.panel_to(Panel::Upload, Control::Apply);
+    snapshot.items.clear();
+    update_page(&mut page, snapshot, 108);
+    assert_eq!(page.view.panel, Panel::Upload);
+    assert_eq!(page.view.resume_focus(), Control::Canvas);
+}
+
+#[test]
+fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
+    for code in [
+        "net::ERR_CERT_DATE_INVALID",
+        "net::ERR_CONNECTION_TIMED_OUT",
+        "net::ERR_CONNECTION_RESET",
+        "RENDERER_CRASHED",
+    ] {
+        assert!(browser_error(code.into()).contains(code));
+    }
+    let mut host = BrowserHost::default();
+    let mut page = BrowserPageState::default();
+    let clip = text_clipboard::SessionTextClipboard::standalone();
+    page.view.engine.installed = Some("1.0.0".into());
+    page.view.engine.running = true;
+    page.view.panel_to(Panel::Web, Control::Address);
+    host.event(
+        &mut page,
+        Event::Error("CHROMIUM_BrokenPipe".into()),
+        &clip,
+        108,
+    );
+    host.event(&mut page, Event::Closed, &clip, 108);
+    assert!(page.view.error);
+    assert!(page.view.status.contains("CHROMIUM_BrokenPipe"));
+    assert_eq!(page.view.panel, Panel::Engine);
+    let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
+    assert!(layout.rect(Control::Restart).is_some());
+    assert!(layout.rect(Control::Rollback).is_some());
+}
+
+#[test]
+fn queued_prompts_do_not_replace_a_picker_or_an_open_dialog() {
+    let mut page = BrowserPageState::default();
+    let mut host = BrowserHost::default();
+    let clipboard = text_clipboard::SessionTextClipboard::standalone();
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    page.picker = Some((9, Panel::Upload));
+    host.event(
+        &mut page,
+        Event::Dialog(browser_runtime::Dialog {
+            id: 1,
+            tab: 0,
+            origin: "https://dialog.example.org".into(),
+            kind: "prompt".into(),
+            message: "Question".into(),
+            default: "Default".into(),
+        }),
+        &clipboard,
+        108,
+    );
+    host.event(
+        &mut page,
+        Event::Upload(browser_runtime::Upload {
+            origin: "https://uploads.example.org".into(),
+            id: 2,
+            multiple: true,
+            accept: ".txt".into(),
+        }),
+        &clipboard,
+        108,
+    );
+    assert!(!host.show_prompt(&mut page));
+    page.picker = None;
+    assert!(host.show_prompt(&mut page));
+    assert_eq!(page.view.focus, Control::Field);
+    assert_eq!(page.view.field.value(), "Default");
+    page.view.field.set_value("回答");
+    assert!(!host.show_prompt(&mut page));
+    assert_eq!(page.view.field.value(), "回答");
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    assert!(host.show_prompt(&mut page));
+    assert_eq!(page.view.upload.unwrap().accept, ".txt");
+}
+
+#[test]
+fn delivery_failure_releases_staging_and_keeps_the_reason() {
+    exercise(|watchdog, path, _| {
+        let mut page = BrowserPageState::default();
+        let mut host = BrowserHost::default();
+        let missing = path.join("missing");
+        host.download(
+            &mut page.view,
+            download("id", DownloadState::Finished(missing)),
+        );
+        page.view.transfers[0].target = Some(path.join("no.wav"));
+        settle(|| {
+            host.poll_downloads(&mut page, watchdog);
+            page.view.transfers[0].info.state == DownloadState::Failed
+        });
+        assert_eq!(
+            page.commands.pop_front(),
+            Some(Command::CancelDownload("id".into()))
+        );
+        assert!(!host.cancel_download(&mut page.view, "id"));
+        let t = &page.view.transfers[0];
+        assert_eq!(t.info.state, DownloadState::Failed);
+        assert!(t.failure.is_some());
+        assert!(!t.can_choose_path());
+        assert!(page.view.data.downloads.is_empty());
+    });
+}
+
+fn download(id: &str, state: DownloadState) -> Download {
+    Download {
+        id: id.into(),
+        url: "https://example.com/song".into(),
+        name: "song.wav".into(),
+        received: 4,
+        total: Some(4),
+        state,
+    }
+}
+
+#[test]
+fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled() {
+    exercise(|watchdog, path, _| {
+        let mut page = BrowserPageState::default();
+        let mut host = BrowserHost::default();
+        let source = path.join("staged");
+        let destination = path.join("song.wav");
+        fs::write(&source, b"RIFF").unwrap();
+        fs::write(&destination, b"keep").unwrap();
+        host.download(
+            &mut page.view,
+            download("1", DownloadState::Finished(source.clone())),
+        );
+        assert!(host.show_prompt(&mut page));
+        assert_eq!(page.view.panel, Panel::Save(0));
+        assert!(!host.poll_downloads(&mut page, watchdog));
+        assert!(source.exists());
+        page.view.transfers[0].target = Some(destination.clone());
+        settle(|| {
+            host.poll_downloads(&mut page, watchdog);
+            page.view.transfers[0].saved.is_some()
+        });
+        assert_eq!(fs::read(destination).unwrap(), b"keep");
+        assert_eq!(fs::read(path.join("song (2).wav")).unwrap(), b"RIFF");
+        assert!(!source.exists());
+        assert!(page.dirty);
+        let records = downloads::saved_transfers(&page.view.data);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].saved, page.view.transfers[0].saved);
+        assert!(!records[0].can_choose_path());
+        host.download(&mut page.view, download("2", DownloadState::InProgress));
+        host.cancel_download(&mut page.view, "2");
+        host.download(
+            &mut page.view,
+            download("2", DownloadState::Finished(path.join("late"))),
+        );
+        assert_eq!(page.view.transfers[1].info.state, DownloadState::Cancelled);
+        assert!(!host.poll_downloads(&mut page, watchdog));
+    });
+}
+
+#[test]
+fn shutdown_flushes_last_snapshot_and_delete_is_per_account() {
+    exercise(|watchdog, _, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        let mut page = BrowserPageState::default();
+        for title in ["One", "Two", "Three"] {
+            app::browser::record_visit(
+                Arc::make_mut(&mut page.view.data),
+                "https://example.com/",
+                title,
+            );
+            page.dirty = true;
+            host.save_data(&mut page, watchdog);
+        }
+        host.stop();
+        let storage = &profile.storage;
+        assert_eq!(
+            storage.load_browser_data(&profile.user).unwrap().history[0].title,
+            "Three"
+        );
+        let path = storage.browser_profile(&profile.user);
+        assert_eq!(path.parent(), Some(storage.layout().data_path.as_path()));
+        let other = storage.browser_profile("someone else");
+        fs::create_dir_all(path.join("chromium")).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("keep"), b"private").unwrap();
+        profile.clear().unwrap();
+        assert!(!path.exists());
+        assert_eq!(
+            storage.load_browser_data(&profile.user).unwrap(),
+            BrowserData::default()
+        );
+        assert!(other.join("keep").is_file());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&other, &path).unwrap();
+            assert!(profile.clear().is_err());
+            assert!(other.join("keep").is_file());
+        }
+    });
+}
+
+#[test]
+fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
+    exercise(|watchdog, path, profile| {
+        let directory = path.join("browser-engine");
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        host.checked = Some(Instant::now());
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = directory;
+        let data = BrowserData {
+            graphics: true,
+            ..Default::default()
+        };
+        profile
+            .storage
+            .save_browser_data(&profile.user, &data)
+            .unwrap();
+        for command in [Control::Engine, Control::Uninstall] {
+            page.job = Some(command);
+            settle(|| {
+                host.manage(&mut page, watchdog, i18n::current_snapshot());
+                host.management.is_none()
+            });
+            assert!(!page.view.error, "{}", page.view.status);
+            assert!(host.browser.is_none());
+            assert!(page.view.data.graphics);
+            assert!(
+                profile
+                    .storage
+                    .load_browser_data(&profile.user)
+                    .unwrap()
+                    .graphics
+            );
+        }
+        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
+        assert!(layout.rect(Control::DeleteData).is_some());
+        assert!(layout.rect(Control::Uninstall).is_none());
+        page.job = Some(Control::DeleteData);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(!page.view.error, "{}", page.view.status);
+        assert!(host.browser.is_none());
+        assert_eq!(*page.view.data, BrowserData::default());
+        assert_eq!(
+            profile.storage.load_browser_data(&profile.user).unwrap(),
+            BrowserData::default()
+        );
+    });
+}
+
+#[test]
+fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
+    exercise(|watchdog, path, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile);
+        host.checked = Some(Instant::now());
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = path.join("broken");
+        fs::create_dir(&page.view.engine.directory).unwrap();
+        let pointer = page.view.engine.directory.join("versions.json");
+        fs::write(&pointer, b"bad").unwrap();
+        page.job = Some(Control::Engine);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(page.view.engine.damaged);
+        assert!(page.view.error);
+        assert_eq!(fs::read(&pointer).unwrap(), b"bad");
+        let layout = ui::browser::layout(Rect::new(0, 0, 108, 20), &page.view);
+        assert!(layout.rect(Control::Uninstall).is_some());
+        assert!(layout.rect(Control::Rollback).is_some());
+        page.job = Some(Control::Uninstall);
+        settle(|| {
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.management.is_none()
+        });
+        assert!(!page.view.engine.damaged);
+        assert!(!pointer.exists());
+    });
+}
+
+#[test]
+#[ignore = "requires a verified Brave engine directory and permission to bind a loopback port"]
+fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    let directory = PathBuf::from(std::env::var_os("TUNDRA_TEST_BROWSER_ENGINE").unwrap());
+    exercise(|watchdog, _, profile| {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        host.checked = Some(Instant::now());
+        let mut page = BrowserPageState::default();
+        page.view.engine.directory = directory;
+        page.view.image_support = true;
+        page.initial = Some(url.clone());
+        page.job = Some(Control::Engine);
+        let main = Rect::new(0, 0, 120, 36);
+        let clip = text_clipboard::SessionTextClipboard::standalone();
+        settle(|| {
+            if let Ok((mut stream, _)) = listener.accept() {
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(300)))
+                    .unwrap();
+                if stream.read(&mut [0; 2048]).is_ok() {
+                    let body = "<title>Host Test</title><h1>Hello</h1><input value=sample>";
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                }
+            }
+            host.manage(&mut page, watchdog, i18n::current_snapshot());
+            host.poll_browser(&mut page, watchdog, &clip, main, true);
+            host.save_data(&mut page, watchdog);
+            assert!(!page.view.error, "{}", page.view.status);
+            page.view
+                .lines
+                .iter()
+                .any(|line| line.text.contains("Hello"))
+        });
+        assert_eq!(page.view.address.value(), url);
+        assert_eq!(page.view.wrap_width, 119);
+        Arc::make_mut(&mut page.view.data).graphics = true;
+        settle(|| {
+            host.poll_browser(&mut page, watchdog, &clip, main, true);
+            assert!(!page.view.error, "{}", page.view.status);
+            assert!(matches!(
+                host.viewport,
+                Some(Command::Viewport {
+                    width: 960,
+                    height: 528,
+                    graphics: true,
+                    visible: true
+                })
+            ));
+            page.view.frame.is_some()
+        });
+        host.poll_browser(&mut page, watchdog, &clip, main, false);
+        assert!(matches!(
+            host.viewport,
+            Some(Command::Viewport { visible: false, .. })
+        ));
+        assert!(page.view.frame.is_none());
+        host.stop();
+        assert_eq!(
+            profile
+                .storage
+                .load_browser_data(&profile.user)
+                .unwrap()
+                .history[0]
+                .url,
+            url
+        );
+        let profile_path = profile.storage.browser_profile(&profile.user);
+        assert!(profile_path.join("chromium").is_dir());
+        assert_eq!(
+            fs::read_dir(profile_path.join("downloads"))
+                .unwrap()
+                .count(),
+            0
+        );
+    });
+}
+
+#[test]
+fn background_dialog_waits_for_its_tab_and_expires_if_closed() {
+    let mut page = BrowserPageState::default();
+    let mut host = BrowserHost::default();
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    page.view.tabs.push(browser_runtime::Tab {
+        id: 3,
+        title: "Other".into(),
+        url: "https://other.test/".into(),
+    });
+    let prompt = || {
+        Prompt::Dialog(browser_runtime::Dialog {
+            id: 4,
+            tab: 3,
+            origin: "https://other.test".into(),
+            kind: "alert".into(),
+            message: "Message".into(),
+            default: String::new(),
+        })
+    };
+    host.prompts.push_back(prompt());
+    assert!(!host.show_prompt(&mut page));
+    assert_eq!(host.prompts.len(), 1);
+    Arc::make_mut(&mut page.view.page).tab = 3;
+    assert!(host.show_prompt(&mut page));
+    assert_eq!(page.view.panel, Panel::Dialog);
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    page.view.tabs.clear();
+    Arc::make_mut(&mut page.view.page).tab = 1;
+    host.prompts.push_back(prompt());
+    assert!(!host.show_prompt(&mut page));
+    assert!(host.prompts.is_empty());
+}

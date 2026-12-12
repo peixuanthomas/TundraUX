@@ -14,6 +14,7 @@ pub enum ShellCommand {
     CancelWindowClose,
     ManagementDiscardForm(crate::PageInstanceId, bool),
     MusicInput(InputEvent),
+    BrowserInput(InputEvent),
     OpenLogs,
     LogsKey(KeyInput),
     LogsFormInput(InputEvent),

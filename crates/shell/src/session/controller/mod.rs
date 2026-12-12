@@ -3,6 +3,7 @@ pub(super) mod auto_admin;
 mod background;
 mod input;
 pub(super) use auto_admin::{AutoAdminJob, AutoAdminState};
+mod browser;
 mod clock;
 mod command_line;
 mod diagnostics;

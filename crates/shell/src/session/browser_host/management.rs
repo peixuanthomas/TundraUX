@@ -1,0 +1,312 @@
+use super::*;
+use engine::{Engine, Progress, Release};
+
+const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub(super) struct Operation {
+    action: Control,
+    automatic: bool,
+    progress: mpsc::Receiver<Progress>,
+    pub(super) worker: Worker<Outcome>,
+}
+
+pub(super) enum Outcome {
+    Startup(
+        Option<BrowserData>,
+        Result<Option<Engine>, app::update::UpdateError>,
+    ),
+    Checked(Release),
+    Ready(Option<Engine>),
+}
+
+impl Profile {
+    fn path(&self) -> PathBuf {
+        self.storage.browser_profile(&self.user)
+    }
+
+    pub(super) fn clear(&self) -> io::Result<()> {
+        let path = self.path();
+        platform::validate_no_follow_path(&path, false).map_err(io::Error::other)?;
+        self.storage
+            .load_browser_data(&self.user)
+            .map_err(io::Error::other)?;
+        if path.try_exists()? {
+            std::fs::remove_dir_all(path)?;
+        }
+        self.storage
+            .save_browser_data(&self.user, &BrowserData::default())
+            .map_err(io::Error::other)
+    }
+}
+
+impl BrowserHost {
+    pub(super) fn manage(
+        &mut self,
+        page: &mut BrowserPageState,
+        watchdog: &AppWatchdog,
+        language: Arc<i18n::LanguageSnapshot>,
+    ) -> bool {
+        let mut changed = false;
+        if let Some(op) = &self.management {
+            if page.job == Some(Control::CancelJob) {
+                op.worker.cancel.cancel();
+                page.job = None;
+            } else if page.job.is_some() && op.action == Control::Check {
+                op.worker.cancel.cancel();
+            }
+            if let Some(progress) = op.progress.try_iter().last() {
+                page.view.engine.progress = Some(progress);
+                changed = true;
+            }
+            let Some(result) = op.worker.poll() else {
+                return changed;
+            };
+            let op = self.management.take().unwrap();
+            self.finish_operation(page, watchdog, op, result);
+            changed = true;
+        }
+        if page.job == Some(Control::CancelJob) {
+            page.job = None;
+        }
+        if page.view.engine.directory.as_os_str().is_empty() {
+            return changed;
+        }
+        let automatic = page.job.is_none();
+        let action = match page.job {
+            Some(Control::DeleteData) if self.save.is_some() => return changed,
+            Some(action) => action,
+            None if self
+                .checked
+                .is_none_or(|when| when.elapsed() >= CHECK_INTERVAL) =>
+            {
+                Control::Check
+            }
+            None => return changed,
+        };
+        page.job = None;
+        if action == Control::Check {
+            self.checked = Some(Instant::now());
+        }
+        if action != Control::Check {
+            self.reset_page(page);
+            page.view.engine.running = false;
+            page.view.panel_to(Panel::Engine, Control::Check);
+        }
+        if action == Control::DeleteData {
+            page.dirty = false;
+            self.pending_save = None;
+        }
+        let v = &mut page.view;
+        let profile = self.profile.clone().unwrap();
+        let directory = v.engine.directory.clone();
+        let release = v.engine.available.clone();
+        let browser = if action == Control::Check {
+            None
+        } else {
+            self.browser.take()
+        };
+        let (tx, progress) = platform::task_events::channel();
+        let worker = Worker::start(watchdog, "engine", move |cancel| {
+            let _language = i18n::enter_snapshot(language);
+            if let Some(browser) = browser {
+                browser.shutdown();
+            }
+            cancel.check().map_err(io::Error::other)?;
+            match action {
+                Control::Engine => Ok(Outcome::Startup(
+                    profile.storage.load_browser_data(&profile.user).ok(),
+                    engine::installed(&directory),
+                )),
+                Control::Check => engine::check(cancel)
+                    .map(Outcome::Checked)
+                    .map_err(io::Error::other),
+                Control::Install => {
+                    let release = release.ok_or(io::ErrorKind::InvalidInput)?;
+                    let mut last = None;
+                    let installed = engine::install(
+                        &directory,
+                        &release,
+                        &mut |p| {
+                            // Keep installer progress bounded even on a fast network.
+                            if last.is_none_or(|(phase, when): (engine::Phase, Instant)| {
+                                phase != p.phase || when.elapsed() >= Duration::from_millis(100)
+                            }) {
+                                last = Some((p.phase, Instant::now()));
+                                let _ = tx.send(p);
+                            }
+                        },
+                        cancel,
+                        |path| {
+                            browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled())
+                        },
+                    )
+                    .map_err(io::Error::other)?;
+                    Ok(Outcome::Ready(Some(installed)))
+                }
+                Control::Restart => engine::installed(&directory)
+                    .map(Outcome::Ready)
+                    .map_err(io::Error::other),
+                Control::Rollback => engine::rollback(&directory, cancel, |path| {
+                    browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled())
+                })
+                .map(|installed| Outcome::Ready(Some(installed)))
+                .map_err(io::Error::other),
+                Control::Uninstall => {
+                    engine::uninstall(&directory).map_err(io::Error::other)?;
+                    Ok(Outcome::Ready(None))
+                }
+                Control::DeleteData => {
+                    profile.clear()?;
+                    Ok(Outcome::Startup(
+                        Some(BrowserData::default()),
+                        engine::installed(&directory),
+                    ))
+                }
+                _ => Err(io::ErrorKind::InvalidInput.into()),
+            }
+        });
+        match worker {
+            Ok(worker) => {
+                if !automatic {
+                    v.notice(String::new(), false);
+                }
+                v.engine.busy = true;
+                if matches!(action, Control::Install | Control::Check) {
+                    v.engine.progress = Some(Progress::default());
+                    if v.panel == Panel::Engine {
+                        v.focus = Control::CancelJob;
+                    }
+                }
+                self.management = Some(Operation {
+                    action,
+                    automatic,
+                    worker,
+                    progress,
+                });
+            }
+            Err(error) => failed(v, error),
+        }
+        true
+    }
+
+    fn finish_operation(
+        &mut self,
+        page: &mut BrowserPageState,
+        watchdog: &AppWatchdog,
+        op: Operation,
+        result: io::Result<Outcome>,
+    ) {
+        let v = &mut page.view;
+        v.engine.busy = false;
+        v.engine.progress = None;
+        if v.panel == Panel::Engine {
+            v.focus = if v.engine.available.is_some() && !v.engine.damaged {
+                Control::Install
+            } else {
+                Control::Check
+            };
+        }
+        let installed = match result {
+            Err(_) if op.worker.cancel.is_cancelled() => {
+                if v.panel == Panel::Engine {
+                    v.notice(i18n::tr!("web-cancelled"), false);
+                }
+                return;
+            }
+            Err(error) => {
+                if !op.automatic || v.panel == Panel::Engine && !v.error {
+                    failed(v, error);
+                }
+                return;
+            }
+            Ok(Outcome::Startup(data, installed)) => {
+                if op.action == Control::DeleteData {
+                    v.transfers.clear();
+                    page.initial = None;
+                }
+                if let Some(data) = data {
+                    v.transfers = downloads::saved_transfers(&data);
+                    v.data = Arc::new(data);
+                } else {
+                    v.notice(i18n::tr!("web-failed-data"), true);
+                }
+                match installed {
+                    Ok(installed) => installed,
+                    Err(error) => {
+                        v.engine.damaged = true;
+                        v.engine.installed = None;
+                        failed(v, error);
+                        return;
+                    }
+                }
+            }
+            Ok(Outcome::Checked(release)) => {
+                let current = v.engine.installed.as_ref();
+                let update = current.is_some_and(|version| *version != release.version);
+                v.engine.available = Some(release);
+                if v.panel == Panel::Engine && !v.engine.damaged {
+                    v.focus = Control::Install;
+                    if !v.error && current.is_some() && !update {
+                        v.notice(i18n::tr!("web-latest"), false);
+                    }
+                } else if update && v.web() && !v.error {
+                    v.notice(i18n::tr!("web-update-ready"), false);
+                }
+                return;
+            }
+            Ok(Outcome::Ready(installed)) => installed,
+        };
+        v.engine.damaged = false;
+        v.engine.installed = installed.as_ref().map(|item| item.version.clone());
+        let Some(installed) = installed else {
+            return;
+        };
+        let path = self.profile.as_ref().unwrap().path();
+        let downloads = path.join("downloads");
+        match Browser::start(watchdog, installed.executable, path, downloads) {
+            Ok(browser) => {
+                self.browser = Some(browser);
+                v.engine.running = true;
+                v.panel_to(Panel::Web, Control::Address);
+            }
+            Err(error) => failed(v, error),
+        }
+    }
+
+    pub(super) fn save_data(
+        &mut self,
+        page: &mut BrowserPageState,
+        watchdog: &AppWatchdog,
+    ) -> bool {
+        let mut changed = false;
+        if let Some(result) = self.save.as_ref().and_then(Worker::poll) {
+            self.save = None;
+            if result.is_err() {
+                page.view.notice(i18n::tr!("web-save-failed-data"), true);
+                changed = true;
+            }
+        }
+        if std::mem::take(&mut page.dirty) {
+            self.pending_save = Some(page.view.data.clone());
+        }
+        // Serialize saves. While one write is outstanding only the latest snapshot is needed.
+        if self.save.is_none()
+            && let Some(data) = self.pending_save.take()
+        {
+            let profile = self.profile.clone().unwrap();
+            match Worker::start(watchdog, "save", move |_| {
+                profile
+                    .storage
+                    .save_browser_data(&profile.user, &data)
+                    .map_err(io::Error::other)
+            }) {
+                Ok(worker) => self.save = Some(worker),
+                Err(error) => {
+                    failed(&mut page.view, error);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+}

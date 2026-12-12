@@ -1711,6 +1711,7 @@ impl ShellSession {
             if self.route_window_launch(WindowLaunch::ExplorerPath {
                 path: path.as_os_str().to_owned(),
                 diagnostics: false,
+                open: false,
                 select: self
                     .pages
                     .management

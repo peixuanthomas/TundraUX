@@ -35,6 +35,7 @@ pub(super) enum ScreenViewModel {
     Diagnostics(Box<ui::DiagnosticsViewModel>),
     SystemStatus(Box<ui::SystemStatusViewModel>),
     Music(Box<ui::music::MusicView>),
+    Browser(Box<ui::browser::BrowserView>),
     Clock(Box<ui::ClockViewModel>),
 }
 impl ScreenViewModel {
@@ -74,6 +75,7 @@ impl ScreenViewModel {
                     .expect("System Status requires an authenticated session"),
             )),
             ShellScreen::Music => Self::Music(Box::new(state.pages.music.view.clone())),
+            ShellScreen::Browser => Self::Browser(Box::new(state.pages.browser.view.clone())),
             ShellScreen::Clock => Self::Clock(Box::new(
                 state
                     .to_clock_view_model_at(&state.app.snapshot().clock, now)
@@ -96,6 +98,7 @@ impl ScreenViewModel {
             Self::Diagnostics(model) => ui::ScreenContent::Diagnostics(model),
             Self::SystemStatus(model) => ui::ScreenContent::SystemStatus(model),
             Self::Music(model) => ui::ScreenContent::Music(model),
+            Self::Browser(model) => ui::ScreenContent::Browser(model),
             Self::Clock(model) => ui::ScreenContent::Clock(model),
         }
     }
@@ -654,6 +657,14 @@ impl ScreenCompositor {
                         context,
                     );
                 }
+                ui::ScreenContent::Browser(model) => ui::browser::render_browser_images(
+                    frame,
+                    layout.main,
+                    model,
+                    context,
+                    self.terminal_images.entry((page, 0)).or_default(),
+                    picker,
+                ),
                 ui::ScreenContent::CommandLine(model) => {
                     ui::render_command_line_content_with_images(
                         frame,

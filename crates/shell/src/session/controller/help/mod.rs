@@ -49,6 +49,7 @@ impl ShellSession {
             ShellScreen::Diagnostics => ui::PageHelpScreen::Diagnostics,
             ShellScreen::SystemStatus => ui::PageHelpScreen::SystemStatus,
             ShellScreen::Music => ui::PageHelpScreen::Music,
+            ShellScreen::Browser => ui::PageHelpScreen::Browser,
             ShellScreen::Clock => ui::PageHelpScreen::Clock,
         };
         ui::page_help(screen)

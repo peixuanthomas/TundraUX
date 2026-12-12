@@ -4,7 +4,7 @@ Private IPC messages and framing for the workspace guardian, Shell, app hosts, a
 
 File pickers return a vector of native paths to the initiating window with the original request ID. An empty vector cancels the request.
 
-`OpenMusic` forwards native audio paths to the current player without starting a second output stream.
+`OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
 ## Modules
 

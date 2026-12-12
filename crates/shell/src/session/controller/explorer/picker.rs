@@ -79,6 +79,16 @@ impl ShellSession {
                 let selected = state.effective_selected_paths();
                 if selected.is_empty()
                     || (!*multiple && selected.len() != 1)
+                    || selected.iter().any(|path| {
+                        !state
+                            .picker_filter
+                            .as_ref()
+                            .is_some_and(|filter| filter.accepts(path))
+                            || platform::validate_no_follow_path(path, true).is_err()
+                            || !path
+                                .symlink_metadata()
+                                .is_ok_and(|metadata| metadata.is_file())
+                    })
                     || state
                         .entries
                         .iter()
@@ -129,6 +139,10 @@ impl ShellSession {
                     audio_runtime::Command::Open(paths)
                 });
             }
+            return;
+        }
+        if let Some((_, panel)) = self.pages.browser.picker.take_if(|(id, _)| *id == request) {
+            self.finish_browser_picker(panel, paths);
             return;
         }
         self.finish_editor_file_picker(request, paths.into_iter().next(), platform);

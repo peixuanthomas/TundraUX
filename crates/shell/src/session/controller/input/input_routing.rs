@@ -55,6 +55,12 @@ impl ShellSession {
         if self.active_screen() == ShellScreen::Clock {
             return self.route_clock_key(key);
         }
+        if self.active_screen() == ShellScreen::Browser {
+            return (
+                RoutedTarget::Component(ShellComponent::Browser),
+                ShellCommand::BrowserInput(InputEvent::Key(key.clone())),
+            );
+        }
         if self.active_screen() == ShellScreen::Music {
             return (
                 RoutedTarget::Component(ShellComponent::Music),
@@ -491,6 +497,12 @@ impl ShellSession {
 
         if self.active_screen() == ShellScreen::Clock {
             return self.route_clock_mouse(mouse, hit_target);
+        }
+        if self.active_screen() == ShellScreen::Browser {
+            return (
+                RoutedTarget::Component(ShellComponent::Browser),
+                ShellCommand::BrowserInput(InputEvent::Mouse(mouse)),
+            );
         }
         if self.active_screen() == ShellScreen::Music {
             return (

@@ -1291,3 +1291,31 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
         Some(&ShellToApp::OpenMusic(vec![NativePath(path)]))
     );
 }
+
+#[test]
+fn browser_launch_restores_the_window_and_forwards_links_to_the_same_engine() {
+    let mut workspace = Workspace::new(None, false);
+    let id = SessionId(45);
+    let mut browser = window(Size::new(106, 16));
+    browser.launch = WindowLaunch::Browser { url: None };
+    workspace.windows.insert(id, browser);
+    workspace.selection.open(id);
+    workspace.selection.open(SessionId(46));
+    let url = "https://example.org/links?lang=zh".to_owned();
+    workspace
+        .open_requested(
+            WindowLaunch::Browser {
+                url: Some(url.clone()),
+            },
+            true,
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(workspace.windows.len(), 1);
+    assert_eq!(workspace.selection.focused(), Some(id));
+    assert_eq!(
+        workspace.windows[&id].queued.back(),
+        Some(&ShellToApp::OpenUrl(url))
+    );
+}

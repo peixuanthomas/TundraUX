@@ -1,0 +1,159 @@
+use crate::session::{page_state::BrowserPageState, window_launch::PickMode, *};
+use browser_runtime::{Command, Kind};
+use ui::browser::{BrowserView, Control, Panel, input, layout};
+use ui::components::TextInput;
+
+mod actions;
+mod keyboard;
+mod pointer;
+
+enum FileAction {
+    Pick(PickMode),
+    Show(PathBuf, bool),
+}
+
+impl ShellSession {
+    pub(in crate::session) fn handle_browser_input(&mut self, event: InputEvent) {
+        let (width, height) = self.terminal_size;
+        let ui::ShellLayout::Full { main, .. } =
+            self.shell_layout_for(Rect::new(0, 0, width, height))
+        else {
+            return;
+        };
+        let clipboard = self.text_clipboard();
+        let page = &mut *self.pages.browser;
+        let action = match event {
+            InputEvent::Key(key) if key.phase.is_press_like() => page.key(main, key, &clipboard),
+            InputEvent::Mouse(mouse) => page.mouse(main, mouse, &clipboard),
+            InputEvent::Paste(text) => {
+                page.paste(main, text);
+                None
+            }
+            InputEvent::FocusLost | InputEvent::Resize { .. } => {
+                page.view.pressed = None;
+                page.view.hover = None;
+                None
+            }
+            _ => None,
+        };
+        match action {
+            Some(FileAction::Pick(mode)) if page.picker.is_none() => {
+                let panel = page.view.panel;
+                let request = PageInstanceId::new().get();
+                if self.route_window_launch(WindowLaunch::ExplorerPicker { request, mode }) {
+                    self.pages.browser.picker = Some((request, panel));
+                } else {
+                    self.pages
+                        .browser
+                        .view
+                        .notice(i18n::tr!("web-picker-failed"), true);
+                }
+            }
+            Some(FileAction::Show(path, open)) => {
+                if let Some(parent) = path.parent()
+                    && path.is_file()
+                {
+                    self.route_window_launch(WindowLaunch::ExplorerPath {
+                        path: parent.as_os_str().to_owned(),
+                        select: Some(path.into_os_string()),
+                        diagnostics: false,
+                        open,
+                    });
+                } else {
+                    self.pages
+                        .browser
+                        .view
+                        .notice(i18n::tr!("web-file-missing"), true);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(in crate::session) fn finish_browser_picker(
+        &mut self,
+        panel: Panel,
+        mut paths: Vec<PathBuf>,
+    ) {
+        let permission = match panel {
+            Panel::Save(_) => PermissionAction::WriteFile,
+            Panel::Upload => PermissionAction::ReadFile,
+            _ => return,
+        };
+        let denied = paths.iter().any(|path| {
+            !path.is_absolute()
+                || !PermissionService::new(self.debug_policy)
+                    .authorize(
+                        self.auth_session(),
+                        permission,
+                        Some(&path.to_string_lossy()),
+                    )
+                    .allowed
+        });
+        if denied {
+            paths.clear();
+        }
+        let page = &mut *self.pages.browser;
+        page.answer_picker(panel, paths);
+        if denied {
+            page.view.notice(i18n::tr!("picker-invalid-files"), true);
+        }
+    }
+}
+
+impl BrowserPageState {
+    fn answer_picker(&mut self, panel: Panel, paths: Vec<PathBuf>) {
+        let v = &mut self.view;
+        match panel {
+            Panel::Upload => {
+                if let Some(upload) = v.upload.take() {
+                    self.commands.push_back(Command::Upload {
+                        id: upload.id,
+                        paths,
+                    });
+                }
+                v.panel_to(Panel::Web, v.resume_focus());
+            }
+            Panel::Save(i) => {
+                if let Some(t) = v.transfers.get_mut(i).filter(|t| t.can_choose_path()) {
+                    let id = t.info.id.clone();
+                    if let Some(target) = paths.into_iter().next() {
+                        t.target = Some(target);
+                        self.commands.push_back(Command::AcceptDownload(id));
+                        v.panel_to(Panel::Downloads, Control::Row(0));
+                        v.selected = v.transfers.len() - 1 - i;
+                        v.focus = Control::Row(v.selected);
+                    } else {
+                        self.commands.push_back(Command::CancelDownload(id));
+                        v.panel_to(Panel::Web, v.resume_focus());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn native_input(v: &mut BrowserView, c: Control) -> Option<&mut TextInput> {
+    match c {
+        Control::Address => Some(&mut v.address),
+        Control::Field => Some(&mut v.field),
+        Control::Url => Some(&mut v.url),
+        _ => None,
+    }
+}
+
+fn scroll_to(v: &mut BrowserView, index: usize, height: u16) {
+    let offset = v
+        .offset()
+        .clamp((index + 1).saturating_sub(height.max(1) as usize), index);
+    v.set_offset(offset, height);
+}
+
+fn field(kind: &Kind) -> bool {
+    matches!(kind, Kind::Input | Kind::Textarea | Kind::Password)
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/session/controller/browser.rs"]
+mod tests;

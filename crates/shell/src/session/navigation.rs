@@ -36,6 +36,7 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
         ShellScreen::FirstRunSetup => ShellComponent::SetupLanguage,
         ShellScreen::Home => ShellComponent::Home,
         ShellScreen::Music => ShellComponent::Music,
+        ShellScreen::Browser => ShellComponent::Browser,
         ShellScreen::Clock => ShellComponent::ClockNewButton,
         ShellScreen::Diagnostics => ShellComponent::Diagnostics,
         ShellScreen::Logs => ShellComponent::Logs,
@@ -50,10 +51,11 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     }
 }
 
-const PAGE_SCREENS: [ShellScreen; 14] = [
+const PAGE_SCREENS: [ShellScreen; 15] = [
     ShellScreen::FirstRunSetup,
     ShellScreen::Home,
     ShellScreen::Music,
+    ShellScreen::Browser,
     ShellScreen::Clock,
     ShellScreen::Diagnostics,
     ShellScreen::Logs,
@@ -487,6 +489,7 @@ impl ShellSession {
             ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
             ShellScreen::Music => i18n::msg!("music-title"),
+            ShellScreen::Browser => i18n::msg!("browser-title"),
             ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
         };
@@ -646,6 +649,22 @@ impl ShellSession {
                     _ => None,
                 }
             }
+            ShellScreen::Music if self.pages.music.view.devices_open => cancel((
+                RoutedTarget::Component(ShellComponent::Music),
+                ShellCommand::MusicInput(InputEvent::Key(escape.clone())),
+            )),
+            ShellScreen::Browser
+                if self.pages.browser.view.modal()
+                    || self.pages.browser.view.editing.is_some()
+                    || (!self.pages.browser.view.web()
+                        && self.pages.browser.view.engine.running)
+                    || self.pages.browser.view.panel == ui::browser::Panel::Find =>
+            {
+                cancel((
+                    RoutedTarget::Component(ShellComponent::Browser),
+                    ShellCommand::BrowserInput(InputEvent::Key(escape.clone())),
+                ))
+            }
             ShellScreen::Editor => self.editor_local_back(&escape),
             ShellScreen::Management => self.management_local_back(&escape),
             ShellScreen::Logs => self.logs_local_back(&escape),
@@ -758,6 +777,12 @@ impl ShellSession {
                     return (
                         RoutedTarget::Component(ShellComponent::Music),
                         ShellCommand::MusicInput(InputEvent::Key(key.clone())),
+                    );
+                }
+                ShellScreen::Browser => {
+                    return (
+                        RoutedTarget::Component(ShellComponent::Browser),
+                        ShellCommand::BrowserInput(InputEvent::Key(key.clone())),
                     );
                 }
                 ShellScreen::Management if self.management_native_escape() => {

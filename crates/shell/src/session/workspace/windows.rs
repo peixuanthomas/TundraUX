@@ -303,8 +303,10 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<()> {
-        if !matches!(launch, WindowLaunch::Music { .. })
-            && !new_session
+        if !matches!(
+            launch,
+            WindowLaunch::Music { .. } | WindowLaunch::Browser { .. }
+        ) && !new_session
             && self.restore_running_window(|running| launch.can_reuse(running))
         {
             return Ok(());
@@ -356,6 +358,20 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<SessionId> {
+        if let WindowLaunch::Browser { url } = &launch
+            && self
+                .restore_running_window(|running| matches!(running, WindowLaunch::Browser { .. }))
+            && let Some(id) = self.selection.focused()
+        {
+            if let Some(url) = url {
+                self.windows
+                    .get_mut(&id)
+                    .unwrap()
+                    .queued
+                    .push_back(ShellToApp::OpenUrl(url.clone()));
+            }
+            return Ok(id);
+        }
         if let WindowLaunch::Music { paths } = &launch
             && self.restore_running_window(|running| matches!(running, WindowLaunch::Music { .. }))
             && let Some(id) = self.selection.focused()

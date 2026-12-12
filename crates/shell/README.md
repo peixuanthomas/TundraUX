@@ -8,6 +8,8 @@ An Explorer picker can return one file, several files in display order, a folder
 
 Music validates button presses on release and keeps queue selection stable during reordering. The output list follows the active device when its order changes. It uses a single AppHost. Opening more audio files focuses the window and appends to its queue. The audio worker keeps playing while the window is hidden and stops when the host exits.
 
+[BrowserHost](src/session/browser_host.rs) starts the managed Chromium engine on demand. A window owns one browser process and one private profile for the current UX account. The [controller](src/session/controller/browser/) routes keyboard, pointer and screen keyboard events. It submits text to the activated control, pauses image capture for hidden pages, and returns file selections only to the original request. Saved downloads open through Explorer's existing file associations.
+
 ## Launch options
 
 `tundra-shell --user demo --config ./demo.toml --set language=zh-CN --set top_bar.show_time=false` selects independent TundraUX data and an existing configuration file. Omit any option you do not need. The default user uses the existing system-account data. New names open first-run setup. The actual OS account supplies the home directory and permissions. All windows, the built-in CLI, and Shell restarts share the selection.

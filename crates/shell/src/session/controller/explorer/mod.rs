@@ -293,6 +293,7 @@ impl ShellSession {
         if self.route_window_launch(WindowLaunch::ExplorerPath {
             path: start_path.as_os_str().to_owned(),
             diagnostics: matches!(purpose, ExplorerPurpose::DiagnosticsLogs),
+            open: false,
             select: None,
         }) {
             return;
@@ -841,6 +842,34 @@ impl ShellSession {
             self.notification_dismiss_modal_by_key(EXPLORER_CONFLICT_NOTIFICATION_KEY);
         }
     }
+
+    pub(in crate::session) fn open_selected_download(&mut self, platform: &dyn Platform) {
+        let Some(storage) = self.storage_manager.clone() else {
+            return;
+        };
+        let (_, effect) = self.app.dispatch_explorer_at(
+            ExplorerCommand::OpenSelected,
+            platform,
+            &storage,
+            Instant::now(),
+        );
+        // A download may open only a built-in viewer. External launches stay in Explorer.
+        if let ExplorerEffect::OpenRequested(request) = &effect
+            && matches!(
+                request.target,
+                ExplorerOpenTarget::Music
+                    | ExplorerOpenTarget::Editor
+                    | ExplorerOpenTarget::Archive
+            )
+        {
+            self.handle_explorer_effect(effect, platform, &storage, false);
+        } else if let Some(message) = self.app.explorer_state().and_then(|s| s.error.clone()) {
+            self.notify_status(message);
+        } else {
+            self.notify_toast(i18n::msg!("web-explorer-launch"));
+        }
+    }
+
     pub(in crate::session) fn handle_explorer_effect(
         &mut self,
         effect: ExplorerEffect,
@@ -1099,6 +1128,15 @@ impl ShellSession {
         let command = match self.pages.explorer.explorer_input_mode {
             ExplorerInputMode::Browse => return,
             ExplorerInputMode::Address => {
+                if matches!(
+                    self.pages.explorer.explorer_purpose,
+                    ExplorerPurpose::Browse
+                ) && let Some(url) = app::browser::web_url(&trimmed_value)
+                {
+                    self.cancel_explorer_input();
+                    self.open_browser(Some(url));
+                    return;
+                }
                 ExplorerCommand::Navigate(std::path::PathBuf::from(raw_value))
             }
             ExplorerInputMode::Search => ExplorerCommand::Search(trimmed_value),

@@ -76,6 +76,7 @@ pub enum ShellToApp {
         ids: Vec<String>,
     },
     OpenMusic(Vec<NativePath>),
+    OpenUrl(String),
     FilePickerResult {
         request: u64,
         paths: Vec<NativePath>,

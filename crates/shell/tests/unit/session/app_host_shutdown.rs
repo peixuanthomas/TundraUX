@@ -46,6 +46,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
         command_lines: CommandLineHosts::new(watchdog.clone()),
         vim: vim_host::EditorVimHost::new(watchdog.clone()),
         player: None,
+        browser: Default::default(),
         scripts: script_host::ScriptHosts::new(watchdog.clone()),
         watchdog,
         services: SessionServicesClient::for_test(ServiceSessionSnapshot {

@@ -6380,6 +6380,7 @@ dependencies = [
  "ascii-assets",
  "audio-runtime",
  "auto-admin",
+ "browser-runtime",
  "chrono",
  "chrono-tz",
  "cli",

@@ -1,6 +1,13 @@
 use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn record_input_diagnostics(&mut self, routed: &RoutedEvent) {
+        // The focused DOM control may change before the next accessibility update.
+        if self.active_screen() == ShellScreen::Browser
+            && matches!(routed.input, InputEvent::Key(_) | InputEvent::Paste(_))
+        {
+            self.last_key_event = None;
+            return;
+        }
         if matches!(routed.command, ShellCommand::ExplorerArchiveInput(_))
             && matches!(routed.input, InputEvent::Key(_) | InputEvent::Paste(_))
             && self

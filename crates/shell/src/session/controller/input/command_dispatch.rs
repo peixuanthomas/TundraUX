@@ -35,7 +35,10 @@ impl ShellSession {
         if let InputEvent::Paste(value) = &input
             && !matches!(
                 self.active_screen(),
-                ShellScreen::Editor | ShellScreen::Explorer | ShellScreen::Launcher
+                ShellScreen::Editor
+                    | ShellScreen::Explorer
+                    | ShellScreen::Launcher
+                    | ShellScreen::Browser
             )
             && self.page_keyboard_identity().is_some()
         {
@@ -82,6 +85,11 @@ impl ShellSession {
         {
             self.handle_music_input(input.clone());
         }
+        if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost)
+            && self.active_screen() == ShellScreen::Browser
+        {
+            self.handle_browser_input(input.clone());
+        }
         self.update_click_record(&input, received_at);
         let back_button = self.is_back_button_press(&input);
         let input = if back_button {
@@ -111,6 +119,10 @@ impl ShellSession {
             InputEvent::Paste(value) if self.interactive_overlays().last().is_some() => self
                 .route_overlay_paste(value)
                 .expect("active overlay owns paste"),
+            InputEvent::Paste(_) if self.active_screen() == ShellScreen::Browser => (
+                RoutedTarget::Component(ShellComponent::Browser),
+                ShellCommand::BrowserInput(input.clone()),
+            ),
             InputEvent::Paste(value) if self.active_screen() == ShellScreen::Management => (
                 RoutedTarget::Component(ShellComponent::Management),
                 ShellCommand::ManagementPaste(value.clone()),
@@ -1436,6 +1448,10 @@ impl ShellSession {
             }
             ShellCommand::MusicInput(event) => {
                 self.handle_music_input(event);
+                ShellAction::Redraw
+            }
+            ShellCommand::BrowserInput(event) => {
+                self.handle_browser_input(event);
                 ShellAction::Redraw
             }
             ShellCommand::OpenClock => {

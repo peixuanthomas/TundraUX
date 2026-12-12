@@ -1,0 +1,352 @@
+use super::*;
+use crate::session::window_launch::{WindowApplication, WindowOwner};
+use browser_runtime::{Download, DownloadState, Frame, Item, Page, Pointer, Upload};
+use std::sync::Arc;
+use ui::MouseEventKind;
+use ui::browser::Transfer;
+
+fn area(s: &ShellSession) -> Rect {
+    let ui::ShellLayout::Full { main, .. } = s.shell_layout_for(Rect::new(0, 0, 108, 20)) else {
+        panic!("expected full layout");
+    };
+    main
+}
+
+fn item(id: u64, kind: Kind, label: &str) -> Item {
+    Item {
+        id,
+        kind,
+        text: label.into(),
+        value: String::new(),
+        url: String::new(),
+        disabled: false,
+    }
+}
+
+fn browser() -> ShellSession {
+    let mut s = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+    s.open_browser(None);
+    let bounds = area(&s);
+    let v = &mut s.pages.browser.view;
+    v.panel_to(Panel::Web, Control::Canvas);
+    v.engine.running = true;
+    v.page = Arc::new(Page {
+        tab: 1,
+        title: "示例".into(),
+        url: "https://example.org/".into(),
+        items: vec![
+            item(1, Kind::Heading, "Welcome 🌎"),
+            item(2, Kind::Input, "姓名"),
+            item(3, Kind::Password, "Password"),
+            item(
+                4,
+                Kind::Select(vec![("甲".into(), "a".into()), ("乙".into(), "b".into())]),
+                "选择",
+            ),
+            item(5, Kind::Button, "提交"),
+        ],
+        ..Default::default()
+    });
+    v.reflow(bounds.width.saturating_sub(1));
+    s
+}
+
+fn click(s: &mut ShellSession, c: Control) {
+    let rect = layout(area(s), &s.pages.browser.view)
+        .rect(c)
+        .expect("visible control");
+    let pt = (rect.x + rect.width / 2, rect.y);
+    s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));
+    s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, pt));
+}
+
+fn key(s: &mut ShellSession, key: InputKey) {
+    s.handle_browser_input(InputEvent::key(key));
+}
+
+#[test]
+fn typing_and_selection_use_dom_focus_while_browser_diagnostics_hide_keys() {
+    let mut s = browser();
+    key(&mut s, InputKey::Tab);
+    key(&mut s, InputKey::Char('赵'));
+    s.handle_browser_input(InputEvent::paste("文"));
+    key(&mut s, InputKey::Tab);
+    let input = InputEvent::key(InputKey::Char('!'));
+    s.record_input_diagnostics(&RoutedEvent {
+        input: input.clone(),
+        target: RoutedTarget::Component(ShellComponent::Browser),
+        command: ShellCommand::BrowserInput(input.clone()),
+    });
+    assert_eq!(s.last_key_event, None);
+    s.handle_browser_input(input);
+    key(&mut s, InputKey::Enter);
+    assert_eq!(
+        s.pages.browser.commands,
+        [
+            Command::Activate(2),
+            Command::Input {
+                id: 2,
+                text: "赵".into()
+            },
+            Command::Input {
+                id: 2,
+                text: "文".into()
+            },
+            Command::Activate(3),
+            Command::Input {
+                id: 3,
+                text: "!".into()
+            },
+            Command::InputKey {
+                id: 3,
+                key: "Enter".into(),
+                modifiers: 0
+            }
+        ]
+    );
+    click(&mut s, Control::Row(3));
+    assert_eq!(s.pages.browser.view.panel, Panel::Select(4));
+    key(&mut s, InputKey::Down);
+    key(&mut s, InputKey::Enter);
+    assert_eq!(
+        s.pages.browser.commands.back(),
+        Some(&Command::SetValue {
+            id: 4,
+            value: "b".into()
+        })
+    );
+    assert_eq!(s.pages.browser.view.focus, Control::Row(3));
+}
+
+#[test]
+fn search_bookmark_and_history_actions_stay_in_this_window() {
+    let mut s = browser();
+    click(&mut s, Control::Star);
+    assert_eq!(s.pages.browser.view.field.value(), "示例");
+    click(&mut s, Control::Apply);
+    assert!(s.pages.browser.dirty);
+    click(&mut s, Control::More);
+    click(&mut s, Control::Bookmarks);
+    s.handle_browser_input(InputEvent::paste("示例"));
+    assert_eq!(s.pages.browser.view.selected_item(), Some(0));
+    click(&mut s, Control::Edit);
+    s.pages.browser.view.field.set_value("edited");
+    click(&mut s, Control::Apply);
+    assert_eq!(s.pages.browser.view.data.bookmarks[0].title, "edited");
+    click(&mut s, Control::Star);
+    click(&mut s, Control::Remove);
+    assert!(s.pages.browser.view.data.bookmarks.is_empty());
+    let data = Arc::make_mut(&mut s.pages.browser.view.data);
+    app::browser::record_visit(data, "https://example.org/", "visit");
+    click(&mut s, Control::More);
+    click(&mut s, Control::History);
+    click(&mut s, Control::ClearHistory);
+    assert_eq!(s.pages.browser.view.focus, Control::Cancel);
+    assert_eq!(s.pages.browser.view.data.history.len(), 1);
+    click(&mut s, Control::Apply);
+    assert!(s.pages.browser.view.data.history.is_empty());
+    click(&mut s, Control::Close);
+    s.handle_browser_input(InputEvent::key_with_modifiers(
+        InputKey::Char('l'),
+        InputModifiers::CTRL,
+    ));
+    s.handle_browser_input(InputEvent::paste("冬季 风景"));
+    key(&mut s, InputKey::Enter);
+    assert!(
+        matches!(s.pages.browser.commands.back(),Some(Command::Navigate(url)) if url.starts_with("https://duckduckgo.com/?q="))
+    );
+}
+
+#[test]
+fn text_mode_keeps_selection_and_graphics_clicks_are_scaled_to_the_exact_frame() {
+    let mut s = browser();
+    let pos = layout(area(&s), &s.pages.browser.view)
+        .rect(Control::Row(0))
+        .unwrap();
+    s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, (pos.x, pos.y)));
+    let drag = MouseInput::new(pos.x + 6, pos.y, MouseEventKind::Drag(PointerButton::Left));
+    s.handle_browser_input(InputEvent::Mouse(drag));
+    s.handle_browser_input(InputEvent::mouse_up(
+        PointerButton::Left,
+        (pos.x + 6, pos.y),
+    ));
+    click(&mut s, Control::Copy);
+    assert_eq!(s.text_clipboard().read().unwrap(), "Welcome");
+    click(&mut s, Control::Mode);
+    assert!(!s.pages.browser.view.graphics());
+    assert!(s.pages.browser.view.error);
+    s.pages.browser.view.image_support = true;
+    click(&mut s, Control::Mode);
+    let bounds = area(&s);
+    let v = &mut s.pages.browser.view;
+    assert!(v.graphics());
+    assert_eq!(v.page.tab, 1);
+    let body = layout(bounds, v).body;
+    let (width, height) = (u32::from(body.width) * 5, u32::from(body.height) * 10);
+    v.frame = Some(Frame {
+        id: 100,
+        tab: 1,
+        width,
+        height,
+        rgba: vec![0; (width * height * 4) as usize].into(),
+    });
+    let pt = (body.x + 1, body.y + 2);
+    s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));
+    s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, pt));
+    assert_eq!(
+        s.pages.browser.commands,
+        [
+            Command::Pointer {
+                frame: 100,
+                x: 7,
+                y: 25,
+                action: Pointer::Press
+            },
+            Command::Pointer {
+                frame: 100,
+                x: 7,
+                y: 25,
+                action: Pointer::Release
+            }
+        ]
+    );
+    click(&mut s, Control::Mode);
+    assert!(!s.pages.browser.view.graphics());
+    assert_eq!(s.pages.browser.view.page.tab, 1);
+}
+
+#[test]
+fn transfers_require_the_original_picker_and_never_launch_on_completion() {
+    let mut s = browser();
+    s.window_owner = WindowOwner::App(WindowApplication::Browser);
+    let v = &mut s.pages.browser.view;
+    v.upload = Some(Upload {
+        origin: "https://uploads.example.org".into(),
+        id: 19,
+        multiple: true,
+        accept: "image/*".into(),
+    });
+    v.panel_to(Panel::Upload, Control::Apply);
+    click(&mut s, Control::Apply);
+    let (request, _) = s.pages.browser.picker.unwrap();
+    assert!(s.pages.browser.commands.is_empty());
+    assert!(matches!(
+        s.window_launches.back(),
+        Some(window_launch::WindowRequest::Open {
+            launch: WindowLaunch::ExplorerPicker {
+                mode: PickMode::Files { multiple: true, accept }, ..
+            }, ..
+        }) if accept == "image/*"
+    ));
+    let path = std::env::temp_dir();
+    let dirs = platform::UserDirs::new(&path, &path, &path, &path, &path, &path, &path).unwrap();
+    let platform = platform::mock::MockPlatform::new(
+        dirs,
+        platform::AppPaths::from_binary_dir(&path).unwrap(),
+    );
+    s.finish_file_picker(request + 1, vec![], &platform);
+    assert!(s.pages.browser.picker.is_some());
+    s.finish_file_picker(request, vec![], &platform);
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Upload {
+            id: 19,
+            paths: vec![]
+        })
+    );
+    assert_eq!(s.pages.browser.view.panel, Panel::Web);
+    let v = &mut s.pages.browser.view;
+    v.transfers.push(Transfer {
+        info: Download {
+            id: "asset".into(),
+            name: "音频.mp3".into(),
+            url: "https://example.org/asset".into(),
+            received: 0,
+            total: Some(1024),
+            state: DownloadState::InProgress,
+        },
+        saved: None,
+        failure: None,
+        target: None,
+        speed: 0,
+        saving: false,
+    });
+    v.panel_to(Panel::Save(0), Control::Apply);
+    click(&mut s, Control::Apply);
+    assert!(s.pages.browser.commands.is_empty());
+    let path = std::env::temp_dir().join("音频.mp3");
+    s.pages
+        .browser
+        .answer_picker(Panel::Save(0), vec![path.clone()]);
+    assert_eq!(
+        s.pages.browser.view.transfers[0].target.as_ref(),
+        Some(&path)
+    );
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::AcceptDownload("asset".into()))
+    );
+    assert!(s.pages.browser.view.transfers[0].saved.is_none());
+}
+
+#[test]
+fn engine_actions_require_confirmation_and_releases_outside_do_not_activate() {
+    let mut s = browser();
+    let bounds = area(&s);
+    let v = &mut s.pages.browser.view;
+    v.panel_to(Panel::Engine, Control::Check);
+    v.engine.installed = Some("1.0.0".into());
+    let rect = layout(bounds, v).rect(Control::Uninstall).unwrap();
+    s.handle_browser_input(InputEvent::mouse_down(
+        PointerButton::Left,
+        (rect.x, rect.y),
+    ));
+    s.handle_browser_input(InputEvent::mouse_up(
+        PointerButton::Left,
+        (rect.x, rect.y - 1),
+    ));
+    assert_eq!(s.pages.browser.view.panel, Panel::Engine);
+    click(&mut s, Control::Uninstall);
+    assert!(s.pages.browser.job.is_none());
+    assert_eq!(s.pages.browser.view.focus, Control::Cancel);
+    key(&mut s, InputKey::Escape);
+    assert!(s.pages.browser.job.is_none());
+    click(&mut s, Control::Uninstall);
+    click(&mut s, Control::Apply);
+    assert_eq!(s.pages.browser.job, Some(Control::Uninstall));
+}
+
+#[test]
+fn pasting_after_a_field_loses_focus_cannot_expose_text_in_the_address_bar() {
+    let mut session = browser();
+    session.pages.browser.view.focus = Control::Row(2);
+    session.handle_browser_input(InputEvent::paste("hidden-value"));
+    assert!(session.pages.browser.view.address.value().is_empty());
+    assert!(session.pages.browser.commands.is_empty());
+    assert!(session.pages.browser.view.error);
+}
+
+#[test]
+fn cancelled_transfers_do_not_prompt_again_on_enter() {
+    let mut session = browser();
+    let view = &mut session.pages.browser.view;
+    view.transfers.push(Transfer {
+        info: Download {
+            id: "test".into(),
+            name: "aborted.zip".into(),
+            url: String::new(),
+            total: None,
+            received: 0,
+            state: DownloadState::Cancelled,
+        },
+        failure: None,
+        target: None,
+        saved: None,
+        speed: 0,
+        saving: false,
+    });
+    view.panel_to(Panel::Downloads, Control::Row(0));
+    key(&mut session, InputKey::Enter);
+    assert_eq!(session.pages.browser.view.panel, Panel::Downloads);
+    assert!(session.pages.browser.picker.is_none());
+}

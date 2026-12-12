@@ -38,6 +38,7 @@ impl WindowOwner {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WindowApplication {
+    Browser,
     Music,
     Clock,
     CommandLine,
@@ -59,6 +60,9 @@ pub(super) enum PickMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowLaunch {
+    Browser {
+        url: Option<String>,
+    },
     Music {
         #[serde(with = "workspace_protocol::native_paths")]
         paths: Vec<PathBuf>,
@@ -86,6 +90,7 @@ pub(super) enum WindowLaunch {
         path: OsString,
         diagnostics: bool,
         select: Option<OsString>,
+        open: bool,
     },
     Logs,
     ServiceLogs {
@@ -118,6 +123,7 @@ impl WindowLaunch {
             "system-status" | "system_status" => Self::SystemStatus,
             "logs" => Self::Logs,
             "music" => Self::Music { paths: Vec::new() },
+            "browser" => Self::Browser { url: None },
             "clock" => Self::Clock,
             "command-line" => Self::command_line(),
             "editor" => Self::Editor,
@@ -181,6 +187,7 @@ impl WindowLaunch {
 
     pub(super) fn for_new_session(&self) -> Self {
         match self {
+            Self::Browser { .. } => Self::Browser { url: None },
             Self::Music { .. } => Self::Music { paths: Vec::new() },
             Self::CommandLine { external: None, .. } => Self::command_line(),
             Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
@@ -196,6 +203,7 @@ impl WindowLaunch {
     pub(super) fn application(&self) -> WindowApplication {
         match self {
             Self::Music { .. } => WindowApplication::Music,
+            Self::Browser { .. } => WindowApplication::Browser,
             Self::Clock => WindowApplication::Clock,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
             Self::Editor | Self::EditorPath(_) | Self::EditorReport { .. } | Self::Script => {
@@ -219,6 +227,7 @@ impl WindowLaunch {
             } => "terminal",
             _ => match self.application() {
                 WindowApplication::Music => "music",
+                WindowApplication::Browser => "browser",
                 WindowApplication::Clock => "clock",
                 WindowApplication::CommandLine => "command-line",
                 WindowApplication::Editor => "editor",
@@ -244,6 +253,7 @@ impl WindowLaunch {
             } => external.title().into(),
             _ => match self.application() {
                 WindowApplication::Music => i18n::msg!("music-title").into(),
+                WindowApplication::Browser => i18n::msg!("browser-title").into(),
                 WindowApplication::Clock => i18n::msg!("shell-clock").into(),
                 WindowApplication::CommandLine => i18n::msg!("shell-command-line").into(),
                 WindowApplication::Editor => i18n::msg!("shell-editor").into(),
@@ -259,6 +269,7 @@ impl WindowLaunch {
     pub(super) fn activate(self, state: &mut ShellSession, platform: &dyn Platform) {
         match self {
             Self::Music { paths } => state.open_music(paths),
+            Self::Browser { url } => state.open_browser(url),
             Self::Clock => state.open_clock(),
             Self::CommandLine {
                 directory,
@@ -293,6 +304,7 @@ impl WindowLaunch {
                 path,
                 diagnostics,
                 select,
+                ..
             } => {
                 let Some(storage) = state.storage_manager.clone() else {
                     return;
@@ -347,6 +359,28 @@ impl ShellSession {
             true
         })
         .unwrap_or(false)
+    }
+
+    pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {
+        let url = url.and_then(|s| app::browser::web_url(&s));
+        if self.active_screen() != ShellScreen::Browser {
+            if self.route_window_launch(WindowLaunch::Browser { url: url.clone() }) {
+                return;
+            }
+            self.enter_new_page(ShellScreen::Browser);
+            self.notify_status(i18n::msg!("browser-title"));
+            self.refresh_hit_map();
+        }
+        let browser = &mut *self.pages.browser;
+        if let Some(url) = url {
+            if browser.view.engine.running {
+                browser
+                    .commands
+                    .push_back(browser_runtime::Command::NewTab(url));
+            } else {
+                browser.initial = Some(url);
+            }
+        }
     }
 
     pub(in crate::session) fn open_music(&mut self, paths: Vec<PathBuf>) {

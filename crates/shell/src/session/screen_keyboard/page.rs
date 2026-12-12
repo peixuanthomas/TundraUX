@@ -63,6 +63,18 @@ impl ShellSession {
             return accepts_text.then(|| overlay.id.clone());
         }
         match self.active_screen() {
+            ShellScreen::Browser => {
+                let v = &self.pages.browser.view;
+                (matches!(
+                    v.focus,
+                    ui::browser::Control::Address
+                        | ui::browser::Control::Field
+                        | ui::browser::Control::Url
+                ) || v.web()
+                    && (v.editing.is_some()
+                        || v.graphics() && v.focus == ui::browser::Control::Canvas))
+                    .then(|| format!("web:{:?}:{:?}", v.focus, v.editing))
+            }
             ShellScreen::Editor => Some(format!("{:?}", self.active_screen())),
             ShellScreen::Launcher if self.pages.launcher.search.state.focused => {
                 Some("launcher-search".into())
@@ -81,6 +93,9 @@ impl ShellSession {
             target.push_str(&self.management_keyboard_target());
         }
         match self.active_screen() {
+            ShellScreen::Browser => {
+                target.push_str(&format!(":{:?}", self.pages.browser.view.focus));
+            }
             ShellScreen::Explorer => {
                 target.push_str(&format!(":{:?}", self.pages.explorer.explorer_focus));
             }
