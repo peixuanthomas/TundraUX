@@ -61,8 +61,8 @@ fn first_open_creates_storage_directories_and_default_files() {
     cleanup(&base);
 }
 
-fn browser_fixture() -> (PathBuf, StorageManager) {
-    let base = unique_temp_root("browser");
+fn browser_fixture(case: &str) -> (PathBuf, StorageManager) {
+    let base = unique_temp_root(case);
     fs::create_dir(&base).unwrap();
     // macOS exposes its temporary directory through the /var symlink.
     let base = base.canonicalize().unwrap();
@@ -72,7 +72,7 @@ fn browser_fixture() -> (PathBuf, StorageManager) {
 
 #[test]
 fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
-    let (base, manager) = browser_fixture();
+    let (base, manager) = browser_fixture("browser-records");
     let files = || fs::read_dir(&manager.layout().data_path).unwrap().count();
     let before = files();
     let user = "../读者";
@@ -118,7 +118,7 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
 
 #[test]
 fn browser_saves_never_replace_malformed_or_unsupported_documents() {
-    let (base, manager) = browser_fixture();
+    let (base, manager) = browser_fixture("browser-malformed");
     let save = || manager.save_browser_data("reader", &BrowserData::default());
     save().unwrap();
     let path = fs::read_dir(&manager.layout().data_path)
@@ -160,7 +160,7 @@ fn browser_saves_never_replace_malformed_or_unsupported_documents() {
 fn deleting_browser_data_rejects_links_before_removing_either_account_path() {
     use std::os::unix::fs::symlink;
 
-    let (base, manager) = browser_fixture();
+    let (base, manager) = browser_fixture("browser-links");
     let user = "../读者";
     let profile = manager.browser_profile(user);
     let record = profile.with_extension("v1.json");
@@ -196,7 +196,7 @@ fn deleting_browser_data_rejects_links_before_removing_either_account_path() {
 
 #[test]
 fn explicit_browser_deletion_keeps_downloaded_files_and_other_accounts() {
-    let (base, manager) = browser_fixture();
+    let (base, manager) = browser_fixture("browser-delete");
     let user = "../读者";
     let saved = base.join("文档.pdf");
     fs::write(&saved, b"keep").unwrap();

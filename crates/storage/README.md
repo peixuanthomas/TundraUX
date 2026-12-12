@@ -75,4 +75,4 @@ Browser preferences are created only on the first save. Missing data defaults to
 cargo test --locked -p storage
 ```
 
-Tests cover current document formats, invalid schemas, atomic writes, path safety, and corruption recovery.
+Tests cover current document formats, invalid schemas, atomic writes, path safety, and corruption recovery. Concurrent browser tests use separate storage roots for records, malformed data, linked paths and deletion.
