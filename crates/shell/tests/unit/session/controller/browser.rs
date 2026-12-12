@@ -64,6 +64,13 @@ fn key(s: &mut ShellSession, key: InputKey) {
     s.handle_browser_input(InputEvent::key(key));
 }
 
+fn shortcut(s: &mut ShellSession, ch: char) {
+    s.handle_browser_input(InputEvent::key_with_modifiers(
+        InputKey::Char(ch),
+        InputModifiers::CTRL,
+    ));
+}
+
 #[test]
 fn typing_and_selection_use_dom_focus_while_browser_diagnostics_hide_keys() {
     let mut s = browser();
@@ -169,10 +176,7 @@ fn search_bookmark_and_history_actions_stay_in_this_window() {
     click(&mut s, Control::Apply);
     assert!(s.pages.browser.view.data.history.is_empty());
     click(&mut s, Control::Close);
-    s.handle_browser_input(InputEvent::key_with_modifiers(
-        InputKey::Char('l'),
-        InputModifiers::CTRL,
-    ));
+    shortcut(&mut s, 'l');
     s.handle_browser_input(InputEvent::paste("冬季 风景"));
     key(&mut s, InputKey::Enter);
     assert!(
@@ -181,7 +185,7 @@ fn search_bookmark_and_history_actions_stay_in_this_window() {
 }
 
 #[test]
-fn text_mode_keeps_selection_and_graphics_clicks_are_scaled_to_the_exact_frame() {
+fn tabbing_into_a_field_moves_copy_from_the_page_selection_to_that_field() {
     let mut s = browser();
     let pos = layout(area(&s), &s.pages.browser.view)
         .rect(Control::Row(0))
@@ -195,6 +199,43 @@ fn text_mode_keeps_selection_and_graphics_clicks_are_scaled_to_the_exact_frame()
     ));
     click(&mut s, Control::Copy);
     assert_eq!(s.text_clipboard().read().unwrap(), "Welcome");
+    key(&mut s, InputKey::Tab);
+    assert!(s.pages.browser.view.selection.is_none());
+    shortcut(&mut s, 'a');
+    shortcut(&mut s, 'c');
+    assert_eq!(
+        s.pages.browser.commands,
+        [
+            Command::Activate(2),
+            Command::InputKey {
+                id: 2,
+                key: "a".into(),
+                modifiers: 2
+            },
+            Command::InputCopy(2)
+        ]
+    );
+}
+
+#[test]
+fn copying_a_password_preserves_the_clipboard_and_never_requests_a_dom_copy() {
+    let mut s = browser();
+    s.text_clipboard().write("previous".into()).unwrap();
+    click(&mut s, Control::Row(2));
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Activate(3))
+    );
+    shortcut(&mut s, 'c');
+    click(&mut s, Control::Copy);
+    s.pages.browser.view.selection = Some(((2, 0), (2, 7)));
+    click(&mut s, Control::Copy);
+    assert!(s.pages.browser.commands.is_empty());
+    assert_eq!(s.text_clipboard().read().unwrap(), "previous");
+}
+
+fn graphics_browser() -> (ShellSession, (u16, u16)) {
+    let mut s = browser();
     click(&mut s, Control::Mode);
     assert!(!s.pages.browser.view.graphics());
     assert!(s.pages.browser.view.error);
@@ -213,9 +254,78 @@ fn text_mode_keeps_selection_and_graphics_clicks_are_scaled_to_the_exact_frame()
         height,
         rgba: vec![0; (width * height * 4) as usize].into(),
     });
-    let pt = (body.x + 1, body.y + 2);
+    (s, (body.x + 1, body.y + 2))
+}
+
+#[test]
+fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
+    for graphics in [false, true] {
+        let mut s = if graphics {
+            graphics_browser().0
+        } else {
+            browser()
+        };
+        s.text_clipboard().write("paste".into()).unwrap();
+        if graphics {
+            shortcut(&mut s, 'l');
+            key(&mut s, InputKey::Tab);
+            assert_eq!(s.pages.browser.view.focus, Control::Go);
+        } else {
+            click(&mut s, Control::Row(1));
+            assert_eq!(
+                s.pages.browser.commands.pop_front(),
+                Some(Command::Activate(2))
+            );
+            Arc::make_mut(&mut s.pages.browser.view.page).focused = Some(2);
+            click(&mut s, Control::Star);
+            click(&mut s, Control::Apply);
+            assert_eq!(s.pages.browser.view.focus, Control::Star);
+        }
+        shortcut(&mut s, 'v');
+        s.handle_browser_input(InputEvent::paste("terminal"));
+        assert!(s.pages.browser.view.error);
+        for _ in 0..layout(area(&s), &s.pages.browser.view).controls.len() {
+            if s.pages.browser.view.focus == Control::Paste {
+                break;
+            }
+            key(&mut s, InputKey::Tab);
+        }
+        assert_eq!(s.pages.browser.view.focus, Control::Paste);
+        shortcut(&mut s, 'v');
+        assert!(s.pages.browser.commands.is_empty());
+        key(&mut s, InputKey::Enter);
+        let expected = if graphics {
+            Command::Text("paste".into())
+        } else {
+            Command::Input {
+                id: 2,
+                text: "paste".into(),
+            }
+        };
+        assert_eq!(s.pages.browser.commands, [expected]);
+        s.pages.browser.view.frame = None;
+        Arc::make_mut(&mut s.pages.browser.view.page).focused = None;
+        key(&mut s, InputKey::Enter);
+        assert!(s.pages.browser.view.error);
+        assert_eq!(s.pages.browser.commands.len(), 1);
+    }
+}
+
+#[test]
+fn graphics_drags_keep_their_release_across_keyboard_input() {
+    let (mut s, pt) = graphics_browser();
     s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));
-    s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, pt));
+    s.handle_browser_input(InputEvent::key_with_modifiers(
+        InputKey::Right,
+        InputModifiers::SHIFT,
+    ));
+    let end = (pt.0 + 1, pt.1);
+    s.handle_browser_input(InputEvent::Mouse(MouseInput::new(
+        end.0,
+        end.1,
+        MouseEventKind::Drag(PointerButton::Left),
+    )));
+    s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, end));
     assert_eq!(
         s.pages.browser.commands,
         [
@@ -225,17 +335,58 @@ fn text_mode_keeps_selection_and_graphics_clicks_are_scaled_to_the_exact_frame()
                 y: 25,
                 action: Pointer::Press
             },
+            Command::Key {
+                key: "ArrowRight".into(),
+                modifiers: 8
+            },
             Command::Pointer {
                 frame: 100,
-                x: 7,
+                x: 12,
+                y: 25,
+                action: Pointer::Drag
+            },
+            Command::Pointer {
+                frame: 100,
+                x: 12,
                 y: 25,
                 action: Pointer::Release
-            }
+            },
         ]
     );
     click(&mut s, Control::Mode);
     assert!(!s.pages.browser.view.graphics());
     assert_eq!(s.pages.browser.view.page.tab, 1);
+}
+
+#[test]
+fn a_cancelled_graphics_press_cannot_click_when_the_button_comes_up() {
+    let (mut s, pt) = graphics_browser();
+    for event in [
+        InputEvent::FocusLost,
+        InputEvent::Resize {
+            width: 120,
+            height: 36,
+        },
+        InputEvent::key(InputKey::Escape),
+    ] {
+        s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));
+        s.handle_browser_input(event);
+        assert_eq!(s.pages.browser.view.pressed, None);
+        s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, pt));
+        assert_eq!(
+            s.pages.browser.commands,
+            [
+                Command::Pointer {
+                    frame: 100,
+                    x: 7,
+                    y: 25,
+                    action: Pointer::Press
+                },
+                Command::CancelPointer
+            ]
+        );
+        s.pages.browser.commands.clear();
+    }
 }
 
 #[test]

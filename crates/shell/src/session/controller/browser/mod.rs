@@ -14,6 +14,10 @@ enum FileAction {
 
 impl ShellSession {
     pub(in crate::session) fn handle_browser_input(&mut self, event: InputEvent) {
+        if matches!(event, InputEvent::FocusLost | InputEvent::Resize { .. }) {
+            self.pages.browser.cancel_press();
+            return;
+        }
         let (width, height) = self.terminal_size;
         let ui::ShellLayout::Full { main, .. } =
             self.shell_layout_for(Rect::new(0, 0, width, height))
@@ -26,12 +30,7 @@ impl ShellSession {
             InputEvent::Key(key) if key.phase.is_press_like() => page.key(main, key, &clipboard),
             InputEvent::Mouse(mouse) => page.mouse(main, mouse, &clipboard),
             InputEvent::Paste(text) => {
-                page.paste(main, text);
-                None
-            }
-            InputEvent::FocusLost | InputEvent::Resize { .. } => {
-                page.view.pressed = None;
-                page.view.hover = None;
+                page.paste(main, text, false);
                 None
             }
             _ => None,
@@ -102,6 +101,13 @@ impl ShellSession {
 }
 
 impl BrowserPageState {
+    fn cancel_press(&mut self) {
+        self.view.hover = None;
+        if self.view.pressed.take() == Some(Control::Canvas) {
+            self.commands.push_back(Command::CancelPointer);
+        }
+    }
+
     fn answer_picker(&mut self, panel: Panel, paths: Vec<PathBuf>) {
         let v = &mut self.view;
         match panel {

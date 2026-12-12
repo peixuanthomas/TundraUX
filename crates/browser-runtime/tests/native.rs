@@ -709,6 +709,19 @@ fn viewport_and_errors() {
         let Event::Frame(current) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
             unreachable!()
         };
+        send(Command::Pointer {
+            frame: current.id,
+            x: 50,
+            y: 25,
+            action: Pointer::Press,
+        });
+        send(Command::CancelPointer);
+        send(Command::Pointer {
+            frame: current.id,
+            x: 50,
+            y: 25,
+            action: Pointer::Release,
+        });
         // Only the current viewport can receive an interaction after being hidden.
         for frame in [displayed.id, current.id] {
             for action in [Pointer::Press, Pointer::Release] {

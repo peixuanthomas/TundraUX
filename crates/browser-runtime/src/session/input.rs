@@ -105,6 +105,7 @@ impl Session<'_> {
                 y,
                 action,
             } => self.pointer(frame, x, y, action)?,
+            Command::CancelPointer => self.cancel_pointer()?,
             Command::Copy => self.evaluate(page::SELECTION, Reply::Copy)?,
             Command::Find { text, backwards } => {
                 let expression = format!("window.find({}, false, {backwards}, true)", json!(text));

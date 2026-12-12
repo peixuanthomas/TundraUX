@@ -11,9 +11,14 @@ impl BrowserPageState {
         use InputKey as K;
         let v = &mut self.view;
         v.hover = None;
-        v.pressed = None;
+        // A press on the page has already reached Chromium and needs a matching release.
+        if v.pressed != Some(Canvas) {
+            v.pressed = None;
+        }
         if key.key == K::Escape {
-            if self.picker.is_none() {
+            if v.pressed == Some(Canvas) {
+                self.cancel_press();
+            } else if self.picker.is_none() {
                 self.dismiss();
             }
             return None;
@@ -39,7 +44,10 @@ impl BrowserPageState {
                     'j' => Some(Downloads),
                     '+' | '=' => Some(ZoomIn),
                     '-' => Some(ZoomOut),
-                    'v' if !local => Some(Paste),
+                    'v' if !local => {
+                        self.paste_clipboard(area, clipboard, false);
+                        return None;
+                    }
                     'c' if !local => Some(Copy),
                     _ => None,
                 };
@@ -216,18 +224,43 @@ impl BrowserPageState {
         }
     }
 
-    pub(super) fn paste(&mut self, area: Rect, text: String) {
+    pub(super) fn paste_clipboard(
+        &mut self,
+        area: Rect,
+        clipboard: &dyn TextClipboard,
+        from_button: bool,
+    ) {
+        match clipboard.read() {
+            Ok(text) if !text.is_empty() => self.paste(area, text, from_button),
+            _ => self.view.notice(i18n::tr!("web-empty-clip"), true),
+        }
+    }
+
+    pub(super) fn paste(&mut self, area: Rect, text: String, from_button: bool) {
+        use Control::*;
         let v = &mut self.view;
-        if matches!(v.focus, Control::Address | Control::Field | Control::Url) {
-            let focus = v.focus;
+        let focus = v.focus;
+        if matches!(focus, Address | Field | Url) {
             self.text_input(area, focus, InputEvent::Paste(text));
-        } else if v.web() && v.graphics() {
-            self.commands.push_back(Command::Text(text));
-        } else if v.web()
-            && let Some(id) = v.editing
-        {
-            self.commands.push_back(Command::Input { id, text });
         } else if v.web() {
+            // A shortcut on the toolbar must not send clipboard contents into the page.
+            if from_button || matches!(focus, Canvas | Row(_)) {
+                if v.graphics() && v.frame.is_some() {
+                    self.commands.push_back(Command::Text(text));
+                    return;
+                }
+                let target = v.editing.or(v.page.focused.filter(|_| from_button));
+                if !v.graphics()
+                    && let Some(id) = target
+                    && v.page
+                        .items
+                        .iter()
+                        .any(|i| i.id == id && !i.disabled && field(&i.kind))
+                {
+                    self.commands.push_back(Command::Input { id, text });
+                    return;
+                }
+            }
             v.notice(i18n::tr!("web-paste-target"), true);
         }
     }
@@ -276,6 +309,7 @@ impl BrowserPageState {
             if v.web() {
                 let item = &v.page.items[v.lines[i].index];
                 if field(&item.kind) {
+                    v.selection = None;
                     v.editing = Some(item.id);
                     self.commands.push_back(Command::Activate(item.id));
                 }

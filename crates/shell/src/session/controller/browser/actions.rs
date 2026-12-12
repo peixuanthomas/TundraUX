@@ -77,23 +77,26 @@ impl BrowserPageState {
                     v.selected_text()
                 };
                 if let Some(text) = text {
+                    if text.is_empty() {
+                        return None;
+                    }
                     if clipboard.write(text).is_ok() {
                         v.notice(i18n::tr!("web-copied"), false);
                     } else {
                         v.notice(i18n::tr!("web-clipboard-error"), true);
                     }
                 } else if !v.graphics()
-                    && let Some(id) = v.editing
+                    && let Some(id) = v.editing.or(v.page.focused)
+                    && let Some(item) = v.page.items.iter().find(|i| i.id == id && field(&i.kind))
                 {
-                    self.commands.push_back(Command::InputCopy(id));
+                    if !item.disabled && item.kind != Kind::Password {
+                        self.commands.push_back(Command::InputCopy(id));
+                    }
                 } else {
                     self.commands.push_back(Command::Copy);
                 }
             }
-            Paste => match clipboard.read() {
-                Ok(text) if !text.is_empty() => self.paste(area, text),
-                _ => v.notice(i18n::tr!("web-empty-clip"), true),
-            },
+            Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
             SearchEngine => {
                 let data = Arc::make_mut(&mut v.data);

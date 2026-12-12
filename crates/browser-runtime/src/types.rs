@@ -66,6 +66,8 @@ pub enum Command {
         y: u32,
         action: Pointer,
     },
+    /// Release an interrupted press outside the viewport without activating the target.
+    CancelPointer,
     Find {
         text: String,
         backwards: bool,

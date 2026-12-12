@@ -45,7 +45,7 @@ a full viewport screenshot. It keeps one screenshot request in flight and
 suppresses repeated images. Pointer coordinates refer to the delivered frame,
 including when zoom changes its resolution. Clicks can refer to a frame replaced
 up to 500 ms ago while the terminal catches up. Only the IDs of recent frames
-are retained. A different tab, document, image size, zoom, or display mode
+are retained. Interrupted drags release outside the viewport to avoid a stray click. A different tab, document, image size, zoom, or display mode
 invalidates those IDs. `Viewport` switches the display
 without navigation and suspends capture and sampling while hidden.
 

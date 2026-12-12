@@ -117,12 +117,17 @@ impl Session<'_> {
         Ok(())
     }
 
+    pub(super) fn cancel_pointer(&mut self) -> io::Result<()> {
+        if self.view.held.take().is_some() && self.tab(self.active).is_some() {
+            self.send(self.active, "Input.dispatchMouseEvent",
+                json!({"type":"mouseReleased","x":-1,"y":-1,"button":"left","buttons":0,"clickCount":1}))?;
+        }
+        Ok(())
+    }
+
     pub(super) fn stop_capture(&mut self) -> io::Result<()> {
         if self.view.graphics && self.view.visible && self.tab(self.active).is_some() {
-            if self.view.held.is_some() {
-                self.send(self.active, "Input.dispatchMouseEvent",
-                    json!({"type":"mouseReleased","x":-1,"y":-1,"button":"left","buttons":0,"clickCount":1}))?;
-            }
+            self.cancel_pointer()?;
             self.send(self.active, "Page.stopScreencast", json!({}))?;
         }
         self.view.acknowledgements.clear();
