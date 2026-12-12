@@ -38,6 +38,8 @@ flowchart LR
     Shell <-->|Shared state and metrics| Services
     AppHost <-->|Shared state and operation requests| Services
     AppHost -->|PTY or ConPTY| Child[CLI, Vim, script, or external terminal program]
+    AppHost -->|PCM| Output[Audio output device]
+    AppHost <-->|Private pipes| Browser[Sandboxed headless Chromium]
     CLI[tundra-shell command] -->|Opt-in UI control| Shell
     CLI -->|Watchdog list or kill| Guardian
 ```
@@ -56,18 +58,20 @@ The OS account that launches the app owns the run. Startup resolves its identity
 
 ## Crate responsibilities
 
-All 20 members are declared in [Cargo.toml](../Cargo.toml). Each crate README maps its modules, entry points, and targeted checks.
+The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate README maps its modules, entry points, and targeted checks.
 
 | Area | Crate | Responsibility |
 | --- | --- | --- |
 | Workspace | [shell](../crates/shell/README.md) | Binary entry, guardian integration, worker event loops, pages, input routing, and final terminal composition |
-| Workspace | [app](../crates/app/README.md) | Domain commands and state for the editor, Explorer, Launcher, clock, diagnostics, and updates |
+| Workspace | [app](../crates/app/README.md) | Domain commands and state for the editor, Explorer, Launcher, clock, browser, diagnostics, and updates |
 | Workspace | [ui](../crates/ui/README.md) | View models, components, layout, hit geometry, rendering, and frame capture |
 | OS and data | [platform](../crates/platform/README.md) | Native paths, files, processes, terminals, system capabilities, and typed management backends |
 | OS and data | [storage](../crates/storage/README.md) | Versioned application documents, atomic writes, normalization, recovery, and session configuration adapter |
 | OS and data | [identity](../crates/identity/README.md) | Current OS user, session identity, and workspace permission decisions |
 | OS and data | [auto-admin](../crates/auto-admin/README.md) | Approval state, interactive task input, authorization handoff, cancellation, and results |
 | Native runtimes | [terminal-runtime](../crates/terminal-runtime/README.md) | Host terminal guards, child PTY/ConPTY, input encoding, emulation, and snapshots |
+| Native runtimes | [audio-runtime](../crates/audio-runtime/README.md) | Music queue, Symphonia decoding, track metadata and miniaudio playback devices |
+| Native runtimes | [browser-runtime](../crates/browser-runtime/README.md) | Chromium lifecycle, tabs, accessible page content, screencast, input and transfer events |
 | Native runtimes | [vim-runtime](../crates/vim-runtime/README.md) | Real Vim process, buffer bridge, and requests for application-managed saves |
 | Native runtimes | [script-runtime](../crates/script-runtime/README.md) | Linux interpreter execution and bashdb integration, with debugger events and separate terminal I/O |
 | Services and resources | [system-services](../crates/system-services/README.md) | Shared system, time, and weather models; optional collection, polling, and caching runtime |

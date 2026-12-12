@@ -5,6 +5,7 @@ This guide takes you from first launch to everyday tasks. On pages with contextu
 - [Install and start](#install-and-start)
 - [Navigate and arrange windows](#navigate-and-arrange-windows)
 - [Browse and edit files](#browse-and-edit-files)
+- [Listen to music and browse the web](#listen-to-music-and-browse-the-web)
 - [Launch programs and run commands](#launch-programs-and-run-commands)
 - [Manage the system and view its status](#manage-the-system-and-view-its-status)
 - [Use Clock, weather, and appearance settings](#use-clock-weather-and-appearance-settings)
@@ -58,6 +59,40 @@ With the default minimum, left/right needs 217 × 20 cells, top/bottom needs 108
 Markdown files opened in the standard editor are edited as source text. In Vim, commands such as `:w` and `:wq` go through the workspace's save checks. Linux also has a Script Editor with run and debug actions. See [Editor and script workspace](source-editor.md) for the editing, Vim, and Bash debugger controls.
 
 Use **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** in the ordinary editor, a search box, or an editable form. TundraUX shares copied text between your windows until you sign out or close the workspace. Paste from your terminal emulator to type outside text into the focused field.
+
+## Listen to music and browse the web
+
+Open **Music** and **Browser** from Launcher. Use **Add to Home** on either entry to pin it. Existing Home layouts stay in place.
+
+### Play a local queue
+
+Open an audio file in Explorer or press **O** in Music. Pick one or several files and press **F10**. **Add folder** queues audio files directly inside the chosen folder. Supported recordings include MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC, and ADTS AAC. The encoding determines whether a particular file can play.
+
+Use **↑/↓** and **Enter** to start a track. Press **Space** to pause or continue, **←/→** to seek five seconds, **+** or **−** to adjust the player volume, and **M** to mute. You can also drag the time and volume sliders. Use the queue controls to move or remove tracks and cycle through sequential, shuffle, repeat-one and repeat-all playback. If your speakers disconnect, refresh the output list, choose an available device and resume.
+
+Minimize Music or split the workspace before opening Browser. Opening another recording in Explorer sends it to the same player. Closing Music or quitting TundraUX stops playback.
+
+### Visit a site
+
+The first launch offers an optional download of Brave's stable Chromium engine for Linux x86-64, Windows x86-64 or Apple Silicon macOS. Review the version, size and destination before choosing **Download and install**. TundraUX verifies the signed checksum, checks the archive and tests startup before activating the engine. Use **More → Browser engine** to check for updates, reinstall, restore a previous working version or uninstall. Finish pending transfers before changing engines. If you close Browser during installation or after choosing a download destination, press **Esc** in the confirmation to keep the task running. See [installation and recovery](../crates/app/docs/update.md).
+
+Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search defaults to DuckDuckGo. Change it under **More**. In Explorer you can enter an HTTP or HTTPS link in the path field. In Markdown reading view click a link. In a rich document use **Ctrl+click** or place the caret on the link and press **Ctrl+Enter**.
+
+| Task | Control |
+| --- | --- |
+| Go back, forward or refresh | **Alt+←**, **Alt+→**, **F5**. During loading the refresh button becomes **Stop**. |
+| Open, switch or close a tab | **Ctrl+T**, **Ctrl+Tab**, or the **×** in the tab strip |
+| Follow a link or fill a form | **Tab** or **Shift+Tab** to move focus, **Enter** to activate. Type to filter options in a selection list. **Esc** returns from editing. |
+| Copy, paste, find or zoom | Select text and use **Ctrl+C** or **Ctrl+V**. **Ctrl+F** opens Find. **F3** repeats the search. **Ctrl++/−** changes page zoom. |
+| Save or revisit a page | **Ctrl+D** edits a bookmark. **More** opens bookmarks, history and site data controls. |
+
+Text view works on plain terminals. With Sixel, Kitty or iTerm2 image support, **Original view** shows the same live page, including form values. Switch back with **Text view**. The choice is saved. Some custom controls and embedded frames require the original view. High-frame-rate media and DRM playback are outside the supported workflow.
+
+### Move files between Browser and Explorer
+
+Review the source, filename and available size, then choose a destination in Explorer. Existing names get a numbered suffix. Browser-generated files may begin in private temporary storage before you choose a destination. Use **Ctrl+J** to check progress, cancel, open a finished file or show its folder. Programs and scripts never run automatically. To upload, review the requesting site, choose the allowed file or files in Explorer and press **F10**. **Esc** cancels.
+
+The browser has a private user profile. Removing the engine keeps bookmarks, history and site data. Clearing website data restarts the browser and signs you out of sites. Deleting personal browser data requires a separate confirmation and leaves saved files in place. [中文操作与系统验收](daily-apps.md)
 
 ## Launch programs and run commands
 

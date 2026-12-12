@@ -11,6 +11,7 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Install, finish first-time setup, and learn the workspace | [User guide](user-guide.md) · [Linux runtime guide](packaging/linux/README-LINUX.txt) |
 | Split, switch, minimize, and close windows | [Window controls](user-guide.md#navigate-and-arrange-windows) · [Page shortcuts](../crates/shell/docs/session.md#common-shortcuts) |
 | Browse, organize, and select files | [File Explorer](user-guide.md#browse-and-edit-files) · [List multi-selection](list-selection.md) |
+| Listen to music, browse, save files, or upload them | [Music and Browser](user-guide.md#listen-to-music-and-browse-the-web) · [中文使用与系统接入指南](daily-apps.md) |
 | Edit files, use Vim, or debug Bash scripts | [Editor and script workspace](source-editor.md) |
 | Open programs or use the built-in Command Line | [Launcher and Command Line](user-guide.md#launch-programs-and-run-commands) · [CLI commands](../crates/shell/docs/commands.md) |
 | Check logs, trace a task, or recover a stuck window | [Logs](../crates/runtime-log/docs/logs.md) · [Task history](../crates/platform/docs/task-history.md) · [Watchdog commands](../crates/shell/docs/commands.md#watchdog) |
