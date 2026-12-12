@@ -420,3 +420,57 @@ fn download_opens_only_the_requested_entry_from_the_initial_listing() {
         assert_no_system_open(&platform);
     }
 }
+
+#[test]
+fn download_reveals_only_the_requested_hidden_file_without_changing_preferences() {
+    for open in [false, true] {
+        let (mut state, platform, _guard, path) = pdf_fixture(SAMPLE);
+        let directory = path.parent().unwrap();
+        let target = directory.join(".资料.pdf");
+        let other = directory.join(".other.pdf");
+        let mut entries = Vec::new();
+        for file in [&target, &other] {
+            std::fs::copy(&path, file).unwrap();
+            let mut attributes = platform::default_file_attributes(file).unwrap();
+            attributes.hidden = true;
+            entries.push(platform::DirectoryEntryMetadata {
+                path: file.clone(),
+                name: file.file_name().unwrap().to_string_lossy().into_owned(),
+                attributes: Some(attributes),
+                open_policy: platform::FileOpenPolicy::SystemDefault,
+            });
+        }
+        platform.set_directory_listing(
+            directory.to_owned(),
+            platform::DirectoryListing {
+                path: directory.to_owned(),
+                entries,
+                warnings: Vec::new(),
+            },
+        );
+        assert!(!state.app.storage_config().explorer.show_hidden);
+        WindowLaunch::ExplorerPath {
+            path: directory.as_os_str().to_owned(),
+            diagnostics: false,
+            select: Some(target.clone().into_os_string()),
+            open,
+        }
+        .activate(&mut state, &platform);
+        if open {
+            wait_for_pdf(&mut state, &platform, 0);
+            assert_eq!(
+                state.app.editor_state().unwrap().document.path.as_ref(),
+                Some(&target)
+            );
+        } else {
+            let explorer = state.app.explorer_state().unwrap();
+            assert_eq!(explorer.entries.len(), 1);
+            assert_eq!(explorer.selected_path().as_ref(), Some(&target));
+            assert!(!explorer.to_config().show_hidden);
+            state.apply_explorer_command(app::explorer::ExplorerCommand::Refresh, &platform);
+            assert!(state.app.explorer_state().unwrap().entries.is_empty());
+        }
+        assert!(!state.app.storage_config().explorer.show_hidden);
+        assert_no_system_open(&platform);
+    }
+}

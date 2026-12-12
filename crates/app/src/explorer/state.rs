@@ -212,7 +212,28 @@ impl ExplorerState {
         self.selection_anchor = self.selected_path();
     }
 
+    /// Reveal only the requested hidden entry until the next listing or filter change.
+    pub fn reveal_and_select(&mut self, path: &Path) -> bool {
+        if !self.show_hidden
+            && self
+                .all_entries
+                .iter()
+                .any(|entry| entry.attributes.hidden && entry.path == path)
+        {
+            self.project(Some(path));
+        }
+        let Some(index) = self.entries.iter().position(|entry| entry.path == path) else {
+            return false;
+        };
+        self.select_index(index, ExplorerSelectionMode::Replace);
+        true
+    }
+
     pub fn apply_projection(&mut self) {
+        self.project(None);
+    }
+
+    fn project(&mut self, reveal: Option<&Path>) {
         let focused_path = self.selected_entry().map(|entry| entry.path.clone());
         let query = self.query.to_lowercase();
         let mut entries = self
@@ -229,7 +250,9 @@ impl ExplorerState {
                         || (entry.attributes.is_file && filter.accepts(&entry.path))
                 })
             })
-            .filter(|entry| self.show_hidden || !entry.attributes.hidden)
+            .filter(|entry| {
+                self.show_hidden || !entry.attributes.hidden || reveal == Some(entry.path.as_path())
+            })
             .filter(|entry| self.show_system || !entry.attributes.system)
             .filter(|entry| query.is_empty() || entry.name.to_lowercase().contains(&query))
             .cloned()

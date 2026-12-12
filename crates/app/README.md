@@ -6,7 +6,7 @@ Each warning, error, or critical alert gets a report ID and keeps its original l
 
 Explorer and browser uploads use the same file type filter from `platform`. The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback.
 
-Explorer file pickers apply an optional folder, extension or MIME filter to regular and recursive results. Folders remain available for navigation.
+A request to reveal a hidden download includes that entry in one Explorer listing without changing the hidden-file preference. Explorer file pickers apply an optional folder, extension or MIME filter to regular and recursive results. Folders remain available for navigation.
 
 ## Modules
 

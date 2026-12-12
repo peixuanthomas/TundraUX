@@ -357,14 +357,8 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_explorer_path(&mut self, path: &Path) -> bool {
-        self.update_explorer_state(|state| {
-            let Some(index) = state.entries.iter().position(|entry| entry.path == path) else {
-                return false;
-            };
-            state.select_index(index, app::explorer::ExplorerSelectionMode::Replace);
-            true
-        })
-        .unwrap_or(false)
+        self.update_explorer_state(|state| state.reveal_and_select(path))
+            .unwrap_or(false)
     }
 
     pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {
