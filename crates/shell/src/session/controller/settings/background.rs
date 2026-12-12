@@ -336,6 +336,9 @@ impl ShellSession {
                         &|event| {
                             worker_job.emit(&event);
                             let _ = events.send(match event {
+                                OperationEvent::Progress { percent, .. } => {
+                                    SettingsUpdateTaskEvent::UbuntuDownload(percent)
+                                }
                                 OperationEvent::Completed { .. } => {
                                     SettingsUpdateTaskEvent::UbuntuStaged
                                 }
@@ -363,9 +366,9 @@ impl ShellSession {
                 job.retain_worker(worker);
                 self.settings_update_state.busy = true;
                 self.settings_update_state.error = None;
-                self.settings_update_state.phase = Some(app::update::UpdatePhase::Downloading);
-                self.settings_update_state.status =
-                    i18n::msg!("settings-ubuntu-downloading").into();
+                self.settings_update_state.phase = None;
+                self.settings_update_state.activity = None;
+                self.settings_update_state.status = i18n::msg!("settings-ubuntu-preparing").into();
                 self.notify_status(self.settings_update_state.status.clone());
             }
             Err(error) => self.set_update_error(error.to_string()),
@@ -375,10 +378,40 @@ impl ShellSession {
     #[cfg(target_os = "linux")]
     fn show_ubuntu_update_pending(&mut self) {
         self.settings_update_state.busy = false;
-        self.settings_update_state.phase = None;
+        self.settings_update_state.phase = Some(app::update::UpdatePhase::WaitingForRestart);
+        self.settings_update_state.activity = None;
         self.settings_update_state.check_result = None;
         self.settings_update_state.status = i18n::msg!("settings-ubuntu-pending").into();
+        if let Some(state) = self.pages.settings.settings_state.as_mut()
+            && state.category == ui::SettingsCategory::Update
+        {
+            state.selected_field = ui::SettingsField::RestartComputer;
+        }
         self.notify_status(self.settings_update_state.status.clone());
+    }
+
+    pub(super) fn request_ubuntu_restart(&mut self) {
+        if !self.settings_update_state.ubuntu_system
+            || self.settings_update_state.phase != Some(app::update::UpdatePhase::WaitingForRestart)
+        {
+            return;
+        }
+        self.notify_modal_with_options(
+            ShellNotification::modal(
+                i18n::msg!("shell-restart-computer"),
+                i18n::msg!("aa-reboot"),
+                ui::NotificationTone::Warning,
+                vec![
+                    ShellNotificationAction::new("reboot", i18n::msg!("shell-restart-computer"))
+                        .with_follow_up(ShellCommand::Reboot),
+                    ShellNotificationAction::new("later", i18n::msg!("settings-ubuntu-later"))
+                        .with_shortcut(InputKey::Escape)
+                        .cancel(),
+                ],
+            )
+            .for_session()
+            .with_cancel_default(),
+        );
     }
 
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
@@ -387,6 +420,7 @@ impl ShellSession {
         self.settings_update_state.busy = false;
         self.settings_update_state.phase = Some(app::update::UpdatePhase::Failed);
         if self.settings_update_state.ubuntu_system {
+            self.settings_update_state.activity = None;
             self.settings_update_state.status = message.clone();
             self.settings_update_state.error = Some(message.clone());
             self.notify_status(message);
@@ -445,7 +479,7 @@ impl ShellSession {
                 self.set_update_error(error);
                 continue;
             }
-            let done = !matches!(&event, SettingsUpdateTaskEvent::Progress(_)) && !prepared;
+            let done = !event.is_progress() && !prepared;
             if done && let Some(id) = request {
                 self.tasks.complete(TaskDomain::Update, id);
                 self.settings_update_request = None;
@@ -459,6 +493,23 @@ impl ShellSession {
             match event {
                 SettingsUpdateTaskEvent::Progress(progress) => {
                     self.settings_update_state.apply_progress(progress);
+                }
+                SettingsUpdateTaskEvent::UbuntuDownload(percent) => {
+                    let update = &mut self.settings_update_state;
+                    update.phase = Some(app::update::UpdatePhase::Downloading);
+                    update.status = i18n::msg!("settings-ubuntu-downloading").into();
+                    let meter = &mut update
+                        .activity
+                        .get_or_insert_with(Default::default)
+                        .download;
+                    meter.percent = percent.map(u16::from);
+                    meter.label = match percent {
+                        Some(percent) => {
+                            i18n::msg!("settings-ubuntu-percent", percent = percent).into()
+                        }
+                        None => update.status.clone(),
+                    };
+                    self.notify_status(self.settings_update_state.status.clone());
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Ok(result)) => {
                     self.settings_update_state.busy = false;
@@ -510,6 +561,9 @@ impl ShellSession {
                 }
                 SettingsUpdateTaskEvent::Cancelled => {
                     self.update_apply_manifest = None;
+                    if self.settings_update_state.ubuntu_system {
+                        self.settings_update_state.activity = None;
+                    }
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase = Some(app::update::UpdatePhase::Cancelled);
                     self.settings_update_state.error = None;

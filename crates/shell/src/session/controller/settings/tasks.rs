@@ -10,6 +10,7 @@ pub(in crate::session) struct SettingsTimeSyncValidationEvent {
 #[derive(Debug)]
 pub(in crate::session) enum SettingsUpdateTaskEvent {
     Progress(app::update::UpdateProgress),
+    UbuntuDownload(Option<u8>),
     CheckCompleted(Result<app::update::UpdateCheckResult, i18n::LocalizedText>),
     UbuntuCheckFailed {
         rate_limited: bool,
@@ -22,6 +23,10 @@ pub(in crate::session) enum SettingsUpdateTaskEvent {
 }
 
 impl SettingsUpdateTaskEvent {
+    pub(super) fn is_progress(&self) -> bool {
+        matches!(self, Self::Progress(_) | Self::UbuntuDownload(_))
+    }
+
     pub(super) fn checked(
         result: Result<app::update::UpdateCheckResult, app::update::UpdateError>,
         ubuntu_system: bool,
@@ -524,7 +529,7 @@ impl ShellSettingsTaskRuntime {
         drop(receiver);
         let mut events = Vec::new();
         for event in pending {
-            if matches!(event, SettingsUpdateTaskEvent::Progress(_)) {
+            if event.is_progress() {
                 if !self.update_cancelling() {
                     events.push(event);
                 }

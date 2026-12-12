@@ -769,6 +769,7 @@ impl ShellSession {
             ui::SettingsField::UpdateMode => self.switch_update_mode(),
             ui::SettingsField::CheckUpdates => self.begin_update_check(),
             ui::SettingsField::StartUpdate => self.open_update_confirmation(),
+            ui::SettingsField::RestartComputer => self.request_ubuntu_restart(),
             ui::SettingsField::ApplicationList
             | ui::SettingsField::BorderColor
             | ui::SettingsField::AccentColor

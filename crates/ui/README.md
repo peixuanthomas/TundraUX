@@ -139,7 +139,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 - Command Line appears in the application settings list and uses the shared searchable picker for its shell setting.
 - Classic colors use black surfaces, white text and window borders, green selection and focus, and red close and destructive actions. Disabled controls are gray. The active window has a green title. Terminals limited to classic colors use this palette automatically.
 - The Reset category has separate buttons for restoring preferences and clearing all user data. Each button describes its scope and opens a confirmation with Cancel selected.
-- The Release update page adds a large action, download meter, and update notes when an update is available. Source updates use a scrollable Git tree with full-row commit targets and a live output panel that moves below the graph in narrow windows.
+- The Release update page adds a large action, download meter, and update notes when an update is available. On Ubuntu, the check button becomes **Restart computer** once the system update is ready. Source updates use a scrollable Git tree with full-row commit targets and a live output panel that moves below the graph in narrow windows.
 - The shared terminal minimum is 108×20, with all Home entries and the Command Line available at that size. First-time setup keeps completion with default appearance at the bottom of the visible area while its body scrolls. Home shows the system username as read-only text.
 
 ### Input and themes

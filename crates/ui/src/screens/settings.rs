@@ -189,6 +189,7 @@ pub enum SettingsField {
     RemoteVersion,
     CheckUpdates,
     StartUpdate,
+    RestartComputer,
     UpdateMode,
     UpdateGitTree,
 }

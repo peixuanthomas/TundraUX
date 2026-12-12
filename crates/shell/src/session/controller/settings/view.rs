@@ -299,7 +299,15 @@ pub(super) fn update_settings_view(
         "",
         Kind::ReadOnly,
     ));
-    if update.ubuntu_system {
+    if update.ubuntu_system && update.phase == Some(UpdatePhase::WaitingForRestart) {
+        items.push(Item::new(
+            Field::RestartComputer,
+            update.status.render_current(),
+            i18n::tr!("shell-restart-computer"),
+            i18n::tr!("aa-reboot"),
+            Kind::Action,
+        ));
+    } else if update.ubuntu_system {
         items.push(
             Item::new(
                 Field::CheckUpdates,

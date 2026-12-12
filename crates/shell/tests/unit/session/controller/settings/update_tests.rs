@@ -186,16 +186,27 @@ fn staged_ubuntu_update_waits_for_next_boot_without_exiting_the_desktop() {
     state.settings_update_state = checked_update_state(app::update::UpdateRelation::Unknown);
     state.settings_update_state.ubuntu_system = true;
     state.settings_update_state.busy = true;
-    state.notify_status(i18n::msg!("settings-ubuntu-downloading"));
-    state
-        .settings_task_runtime
-        .shared
-        .update_event_tx
-        .send(SettingsUpdateTaskEvent::UbuntuStaged)
+    let events = state.settings_task_runtime.shared.update_event_tx.clone();
+    events
+        .send(SettingsUpdateTaskEvent::UbuntuDownload(Some(60)))
         .unwrap();
+    state.poll_settings_background_tasks();
+    let meter = &state
+        .settings_update_state
+        .activity
+        .as_ref()
+        .unwrap()
+        .download;
+    assert_eq!(meter.percent, Some(60));
+    assert!(meter.label.render_current().contains("60%"));
+    assert!(state.settings_update_state.busy);
+    assert_eq!(state.status_text(), &state.settings_update_state.status);
+
+    events.send(SettingsUpdateTaskEvent::UbuntuStaged).unwrap();
     state.poll_settings_background_tasks();
     assert!(!state.shutdown_requested());
     assert!(!state.settings_update_state.busy);
+    assert!(state.settings_update_state.activity.is_none());
     assert!(state.settings_update_state.check_result.is_none());
     assert!(state.update_apply_manifest.is_none());
     assert_eq!(state.status_text(), &state.settings_update_state.status);
@@ -203,6 +214,21 @@ fn staged_ubuntu_update_waits_for_next_boot_without_exiting_the_desktop() {
         state.settings_update_state.status,
         i18n::LocalizedText::from(i18n::msg!("settings-ubuntu-pending"))
     );
+    let (cards, view) = update_settings_view(
+        &app::update::current_build_identity(),
+        &state.settings_update_state,
+        PlatformKind::Linux,
+        true,
+        true,
+    );
+    assert!(view.action.is_none());
+    let restart = &cards[0].items[2];
+    assert_eq!(restart.field, ui::SettingsField::RestartComputer);
+    assert_eq!(restart.value, i18n::tr!("shell-restart-computer"));
+    assert!(restart.enabled);
+    state.request_ubuntu_restart();
+    assert!(state.notification_has_active_modal());
+    assert!(!state.shutdown_requested());
 }
 
 #[test]

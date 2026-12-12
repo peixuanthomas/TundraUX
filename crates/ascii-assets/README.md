@@ -64,7 +64,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |
 | `settings.ftl` | Top bar contents and alignment, Command Line shell choices, animation phase fields, validation, reset, save, and cancel actions |
 | `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |
-| `settings.ftl`, `ui-settings.ftl` | Language selection, disk space alerts, file extension examples, time server hints, portable update modes and Ubuntu update status, retry and GitHub rate limit messages |
+| `settings.ftl`, `ui-settings.ftl` | Language selection, disk space alerts, file extension examples, time server hints, portable update modes and Ubuntu update progress, restart, retry and GitHub rate limit messages |
 | `settings.ftl` | File Explorer's startup card and last-folder checkbox |
 | `help.ftl` | Desktop shortcuts for Command Line, switching and closing windows, and keyboard navigation between settings categories and page controls |
 | `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |
