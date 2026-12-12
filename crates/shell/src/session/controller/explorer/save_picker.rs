@@ -15,7 +15,7 @@ impl ShellSession {
         let Some(entry) = self
             .app
             .explorer_state()
-            .and_then(|state| state.selected_entry())
+            .and_then(ExplorerState::single_selected_entry)
         else {
             return false;
         };

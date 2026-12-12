@@ -4,7 +4,7 @@
 
 Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.
 
-An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. Shell returns the result to the requesting window only after a clean picker exit.
+An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. Shell returns the result to the requesting window only after a clean picker exit.
 
 Music validates button presses on release and keeps queue selection stable during reordering. The output list follows the active device when its order changes. It uses a single AppHost. Opening more audio files focuses the window and appends to its queue. The audio worker keeps playing while the window is hidden and stops when the host exits. The split chooser can restore a hidden Music or Browser window and excludes instances already on screen.
 

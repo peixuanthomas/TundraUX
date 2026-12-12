@@ -1811,7 +1811,12 @@ impl ShellSession {
                 ui::ExplorerToolbarAction::Open => match model.selected_count {
                     0 => false,
                     1 => !is_trash,
-                    _ => self.app.explorer_controller().can_open_music_queue(state),
+                    _ => {
+                        matches!(
+                            purpose,
+                            ExplorerPurpose::Browse | ExplorerPurpose::DiagnosticsLogs
+                        ) && self.app.explorer_controller().can_open_music_queue(state)
+                    }
                 },
                 ui::ExplorerToolbarAction::New => !is_trash && !busy,
                 ui::ExplorerToolbarAction::Cut

@@ -1,5 +1,167 @@
 use super::*;
 
+fn shared_picker_fixture(
+    save: bool,
+) -> (
+    ShellSession,
+    platform::mock::MockPlatform,
+    SystemStatusTempGuard,
+    PathBuf,
+) {
+    let (mut state, platform, guard) = explorer_terminal_test_fixture();
+    state.storage_manager = Some(
+        StorageManager::open(platform.app_paths().unwrap())
+            .unwrap()
+            .manager,
+    );
+    let root = state.app.explorer_state().unwrap().current_path.clone();
+    std::fs::create_dir(root.join("00-folder")).unwrap();
+    for name in ["first", "second"] {
+        std::fs::rename(
+            root.join(format!("{name}.txt")),
+            root.join(format!("{name}.mp3")),
+        )
+        .unwrap();
+    }
+    state.pages.explorer.explorer_purpose = if save {
+        let mut input = ui::components::TextInput::new("explorer.save.name");
+        input.set_value("draft.mp3");
+        ExplorerPurpose::EditorSaveAs {
+            snapshot: None,
+            input,
+        }
+    } else {
+        state.update_explorer_state(|s| {
+            s.picker_filter = Some(app::explorer::PickerFilter::files(".mp3"))
+        });
+        ExplorerPurpose::Pick(window_launch::PickMode::Files {
+            multiple: true,
+            accept: ".mp3".into(),
+        })
+    };
+    state.apply_explorer_command(ExplorerCommand::Refresh, &platform);
+    state.set_explorer_focus(ui::ExplorerFocus::Files);
+    assert!(state.select_explorer_path(&root.join("first.mp3")));
+    state.refresh_hit_map();
+    (state, platform, guard, root)
+}
+
+#[test]
+fn shared_picker_enter_uses_the_selected_file_after_focus_moves_to_a_folder() {
+    for save in [false, true] {
+        let (mut state, platform, _guard, root) = shared_picker_fixture(save);
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Up, InputModifiers::CTRL),
+            &platform,
+        );
+        let explorer = state.app.explorer_state().unwrap();
+        assert_eq!(explorer.selected_path(), Some(root.join("00-folder")));
+        assert_eq!(explorer.single_selected_entry().unwrap().name, "first.mp3");
+        state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+        assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        if save {
+            assert_eq!(
+                state
+                    .to_explorer_view_model()
+                    .save_picker
+                    .unwrap()
+                    .input
+                    .value(),
+                "first.mp3"
+            );
+            assert!(state.window_picked_files.is_empty());
+        } else {
+            assert_eq!(state.window_picked_files, [root.join("first.mp3")]);
+        }
+    }
+}
+
+#[test]
+fn shared_picker_enter_rejects_mixed_selection_and_never_plays_a_save_selection() {
+    for save in [false, true] {
+        let (mut state, platform, _guard, _) = shared_picker_fixture(save);
+        state.apply_explorer_command(ExplorerCommand::SelectAll, &platform);
+        state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+        assert!(state.window_picked_files.is_empty());
+        if save {
+            state.update_explorer_state(|s| {
+                s.select_index(0, app::explorer::ExplorerSelectionMode::Toggle)
+            });
+            assert!(
+                !state
+                    .to_explorer_layout_view_model()
+                    .toolbar
+                    .buttons
+                    .iter()
+                    .any(|button| {
+                        button.action == ui::ExplorerToolbarAction::Open && button.enabled
+                    })
+            );
+            state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+            assert_eq!(
+                state
+                    .to_explorer_view_model()
+                    .save_picker
+                    .unwrap()
+                    .input
+                    .value(),
+                "draft.mp3"
+            );
+        }
+        assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        assert!(state.window_launches.is_empty());
+    }
+}
+
+#[test]
+fn shared_picker_enter_navigates_the_selected_folder_even_when_a_file_has_focus() {
+    for save in [false, true] {
+        let (mut state, platform, _guard, root) = shared_picker_fixture(save);
+        state.apply_explorer_command(ExplorerCommand::SelectIndex(0), &platform);
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::CTRL),
+            &platform,
+        );
+        state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+        assert_eq!(
+            state.app.explorer_state().unwrap().current_path,
+            root.join("00-folder")
+        );
+        assert!(state.window_picked_files.is_empty());
+    }
+}
+
+#[test]
+fn shared_picker_double_click_or_tap_targets_only_the_pressed_file() {
+    for save in [false, true] {
+        for hover in [false, true] {
+            let (mut state, platform, _guard, root) = shared_picker_fixture(save);
+            state.apply_explorer_command(ExplorerCommand::SelectAll, &platform);
+            let row = explorer_test_layout(&state).rows[2].area;
+            let point = (row.x, row.y);
+            if hover {
+                state.apply_input_with_platform(InputEvent::mouse_moved(point), &platform);
+            }
+            for _ in 0..2 {
+                state.apply_input_with_platform(
+                    InputEvent::mouse_down(PointerButton::Left, point),
+                    &platform,
+                );
+                state.apply_input_with_platform(
+                    InputEvent::mouse_up(PointerButton::Left, point),
+                    &platform,
+                );
+            }
+            if save {
+                assert!(state.window_picked_files.is_empty());
+                state.apply_input_with_platform(InputEvent::key(InputKey::F(10)), &platform);
+            }
+            assert_eq!(state.window_picked_files, [root.join("second.mp3")]);
+            assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        }
+    }
+}
+
 fn open_explorer_blank_context_for_test(state: &mut ShellSession, platform: &dyn Platform) {
     let layout = explorer_test_layout(state);
     let point = (layout.table_body.x, layout.table_body.bottom() - 1);

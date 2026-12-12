@@ -569,38 +569,35 @@ impl ShellSession {
         command: ExplorerCommand,
         platform: &dyn Platform,
     ) {
+        let purpose = &self.pages.explorer.explorer_purpose;
         if matches!(
-            self.pages.explorer.explorer_purpose,
-            ExplorerPurpose::EditorSaveAs { .. }
+            purpose,
+            ExplorerPurpose::Pick(_) | ExplorerPurpose::EditorSaveAs { .. }
         ) {
             if matches!(command, ExplorerCommand::NavigateTrash) {
                 return;
             }
-        }
-        if matches!(
-            self.pages.explorer.explorer_purpose,
-            ExplorerPurpose::Pick(_)
-        ) {
-            if matches!(command, ExplorerCommand::NavigateTrash) {
-                return;
-            }
+            // Ctrl+arrow moves focus without changing which path Enter will open.
             if matches!(
                 command,
                 ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor
-            ) && self.app.explorer_state().is_some_and(|state| {
-                state.effective_selected_count() > 1
-                    || state
-                        .selected_entry()
-                        .is_some_and(|entry| !entry.attributes.is_dir)
-            }) {
-                self.confirm_picker();
+            ) && !self
+                .app
+                .explorer_state()
+                .and_then(ExplorerState::single_selected_entry)
+                .is_some_and(|entry| entry.attributes.is_dir)
+            {
+                match purpose {
+                    ExplorerPurpose::Pick(window_launch::PickMode::Files { .. }) => {
+                        self.confirm_picker()
+                    }
+                    ExplorerPurpose::EditorSaveAs { .. } => {
+                        self.select_explorer_save_filename(platform);
+                    }
+                    _ => {}
+                }
                 return;
             }
-        }
-        if matches!(command, ExplorerCommand::OpenSelected)
-            && self.select_explorer_save_filename(platform)
-        {
-            return;
         }
         let command = if matches!(command, ExplorerCommand::OpenSelected)
             && matches!(
@@ -1332,7 +1329,10 @@ impl ShellSession {
             self.pages.explorer.explorer_purpose,
             ExplorerPurpose::EditorSaveAs { .. }
         ) {
-            if !self.select_explorer_save_filename(platform) && click == ClickKind::Double {
+            if selection_mode == app::explorer::ExplorerSelectionMode::Replace
+                && !self.select_explorer_save_filename(platform)
+                && click == ClickKind::Double
+            {
                 self.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
             }
             return;
