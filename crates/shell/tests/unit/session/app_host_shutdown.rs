@@ -111,6 +111,46 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
 }
 
 #[test]
+fn browser_keeps_native_frames_above_the_open_keyboard() {
+    with_browser_host(|host| {
+        host.state.window_owner =
+            WindowOwner::App(crate::session::window_launch::WindowApplication::Browser);
+        host.compositor.capture_workspace_images = true;
+        let view = &mut host.state.pages.browser.view;
+        view.panel_to(ui::browser::Panel::Web, ui::browser::Control::Address);
+        view.engine.running = true;
+        view.image_support = true;
+        view.graphical_icons = true;
+        view.page = Arc::new(browser_runtime::Page {
+            tab: 1,
+            document: 2,
+            url: "https://example.org/".into(),
+            ..Default::default()
+        });
+        view.frame = Some(browser_runtime::Frame {
+            id: 100,
+            tab: 1,
+            width: 320,
+            height: 180,
+            rgba: vec![255; 320 * 180 * 4].into(),
+        });
+        host.state.toggle_input_keyboard();
+        host.state
+            .advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+        let keyboard = host.state.input_keyboard_layout().keyboard;
+        assert!(host.state.input_keyboard_open() && !keyboard.is_empty());
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert!(!frame.modal);
+        let image = frame
+            .images
+            .iter()
+            .find(|image| image.image_id == 100)
+            .unwrap();
+        assert!(image.area.y + image.area.height + 1 <= keyboard.y);
+    });
+}
+
+#[test]
 fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
     with_browser_host(|host| {
         host.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);

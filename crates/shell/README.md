@@ -179,7 +179,7 @@ PDFs open in the read-only preview. The first batch renders the visible page fir
 
 The window bar shares the bottom row with **Show keyboard** when the focused page or dialog supports input. When the button disappears, the window bar uses the full row. Click a title to focus or restore that window. Click its × button to close it normally. Right-click for **Open**, **New session**, and **Move**. New embedded sessions use the current Launcher settings. Taskbar moves change the taskbar order for the current run. **Delete** is limited to user-added Launcher entries and removes the entry after its selected window closes successfully.
 
-The screen keyboard fits inside the app content. Its bottom row, including Paste, Space, and Hide, sits above the window frame and the window bar.
+The screen keyboard fits inside the app content. Its bottom row, including Paste, Space, and Hide, sits above the window frame and the window bar. Once the keyboard stops moving, the unobstructed page above it can display native images and video.
 
 | After Ctrl+W | Action |
 | --- | --- |

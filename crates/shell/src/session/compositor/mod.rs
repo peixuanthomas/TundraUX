@@ -609,7 +609,7 @@ impl ScreenCompositor {
             && !keyboard_animating
             && !details_animating
             && !script_animating
-            && !state.input_keyboard_open()
+            && layout.main.intersection(keyboard).is_empty()
             && toast_area.is_none();
         if self.capture_workspace_images && native_images_allowed && visible_content {
             let page = state.content_page_id();
