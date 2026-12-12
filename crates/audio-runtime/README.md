@@ -1,0 +1,25 @@
+# audio-runtime
+
+The Music AppHost owns a `Player`. Commands go to a watchdog worker. Shell reads
+the newest `Snapshot` after a task notification. Minimizing the window does not
+stop the worker. Closing it cancels the worker and releases the output device.
+
+Symphonia decodes MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC and ADTS AAC.
+Lofty reads track, artist and album tags without decoding cover art.
+The file extension selects the application. The decoder checks the actual
+format and codec. Adding a folder reads its immediate, regular audio files.
+
+The `maudio` bindings use miniaudio's native backends, loading Linux audio
+libraries at runtime. Only playback opens a device. Pausing or stopping releases
+it. The device callback reads a bounded PCM buffer. Volume and mute apply only
+to this stream.
+
+Run `cargo test --locked -p audio-runtime` for the device-independent tests.
+The optional format test generates temporary files using FFmpeg. The native
+output test requires an available audio device and plays only silent PCM with
+the player's volume set to zero.
+
+```sh
+cargo test --locked -p audio-runtime generated_audio -- --ignored
+cargo test --locked -p audio-runtime native_silent -- --ignored
+```
