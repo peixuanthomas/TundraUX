@@ -26,7 +26,8 @@ Tasks start only once, and write operations are not replayed automatically. Star
 | Focus or action | Behavior |
 | --- | --- |
 | Terminal focus | Send text, Enter, arrow keys, function keys, key combinations, and paste to the task |
-| Password input | Keep the screen and external snapshots masked; do not write input to history |
+| Linux authorization | Enter the Linux sign-in password, then click Continue or press Enter. Cancel or Esc stops the request. A failed attempt clears the input and shows a retry message. |
+| Password input | Keep the screen and external snapshots masked. Passwords stay out of task history. |
 | Two short choices | Click either button or use arrows or Tab and press Enter. Typing a number still works. Cancel, restore or keep records is selected when available. |
 | Long labels or more choices | Enter the number and press Enter |
 | F6 | Switch between the terminal and buttons |

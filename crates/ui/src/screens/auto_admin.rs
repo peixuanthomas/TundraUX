@@ -25,6 +25,22 @@ pub struct AutoAdminChoices {
     pub labels: [String; 2],
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AutoAdminBody {
+    #[default]
+    Terminal,
+    Password,
+    PasswordRetry,
+    Verifying,
+    Status,
+}
+
+impl AutoAdminBody {
+    pub fn asks_password(self) -> bool {
+        matches!(self, Self::Password | Self::PasswordRetry)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AutoAdminViewModel {
     pub description: String,
@@ -37,6 +53,7 @@ pub struct AutoAdminViewModel {
     pub scroll: u16,
     pub input: Option<String>,
     pub choices: Option<AutoAdminChoices>,
+    pub body: AutoAdminBody,
     pub input_editing: crate::components::TextEditState,
     pub input_sensitive: bool,
     pub terminal: Arc<CommandLineTerminalSnapshot>,
@@ -83,10 +100,11 @@ fn authorization_layout(
     model: &AutoAdminViewModel,
 ) -> (AutoAdminLayout, Rect, DialogLayout) {
     let stopping = model.stop == AutoAdminStopState::Warning;
+    let compact = !stopping && model.body != AutoAdminBody::Terminal;
     let width = main
         .width
         .saturating_sub(u16::from(main.width >= 50) * 4)
-        .min(100);
+        .min(if compact { 68 } else { 100 });
     let content_width = DialogLayout::content_width(width);
     let warning_height = u16::from(model.confirming && main.height >= 14);
     let stacked_warning = stopping && content_width < 36;
@@ -113,19 +131,23 @@ fn authorization_layout(
     } else {
         3
     });
-    let status_height = if model.confirming || model.finished || stopping {
+    let status_height = if model.status.is_empty() {
+        0
+    } else if model.confirming || model.finished || stopping || compact {
         lines(&model.status).min(3)
     } else {
         // Keep the PTY size stable as progress messages and input focus change.
         2
     };
     let hint = auto_admin_hint(model);
-    let hint_height = if hint.is_empty() {
+    let hint_height = if model.body.asks_password() {
+        1
+    } else if hint.is_empty() {
         0
     } else {
         lines(&hint).min(3)
     };
-    let terminal_height = if model.confirming || stopping {
+    let terminal_height = if model.confirming || stopping || compact {
         0
     } else if model.finished {
         // Completed/denied requests need only the rows that contain output.
@@ -269,6 +291,8 @@ fn auto_admin_hint(model: &AutoAdminViewModel) -> String {
     model.input.clone().unwrap_or_else(|| {
         if model.finished && model.add_to_launcher {
             i18n::tr!("aa-finished-launcher-hint")
+        } else if model.finished && model.body == AutoAdminBody::Status {
+            String::new()
         } else if model.finished {
             i18n::tr!("aa-finished-hint")
         } else {
@@ -352,7 +376,8 @@ pub(super) fn render_auto_admin_contents(
             )),
         layout.description,
     );
-    if !model.confirming && model.stop != AutoAdminStopState::Warning {
+    if !layout.terminal.is_empty() && !model.confirming && model.stop != AutoAdminStopState::Warning
+    {
         super::command_line::render_terminal_snapshot(
             frame,
             layout.terminal,
@@ -373,8 +398,13 @@ pub(super) fn render_auto_admin_contents(
         }
     }
     frame.render_widget(
-        wrapped_paragraph(&model.status, layout.status.width)
-            .style(Style::default().fg(context.theme.text)),
+        wrapped_paragraph(&model.status, layout.status.width).style(Style::default().fg(
+            if model.body == AutoAdminBody::PasswordRetry {
+                context.theme.danger
+            } else {
+                context.theme.text
+            },
+        )),
         layout.status,
     );
     let hint = hint_override
@@ -392,7 +422,11 @@ pub(super) fn render_auto_admin_contents(
             frame,
             layout.input,
             &DialogLayout::body_theme(context),
-            "> ",
+            if model.body.asks_password() {
+                "  "
+            } else {
+                "> "
+            },
         );
     } else {
         frame.render_widget(
@@ -444,10 +478,20 @@ pub(super) fn render_auto_admin_contents(
             ));
         }
         if let Some(choices) = &model.choices {
-            for (index, id) in ["aa.choice.1", "aa.choice.2"].into_iter().enumerate() {
+            let password = model.body.asks_password();
+            let ids = if password {
+                ["aa.continue", "aa.cancel"]
+            } else {
+                ["aa.choice.1", "aa.choice.2"]
+            };
+            for (index, id) in ids.into_iter().enumerate() {
                 labels.push((
                     id,
-                    format!("{}  {}", index + 1, choices.labels[index]),
+                    if password {
+                        choices.labels[index].clone()
+                    } else {
+                        format!("{}  {}", index + 1, choices.labels[index])
+                    },
                     model.button_focus == Some(index + 2),
                 ));
             }
@@ -467,8 +511,10 @@ pub(super) fn render_auto_admin_contents(
         let mut button = Button::new(id, label);
         if id == "aa.kill" {
             button = button.with_emphasis(ButtonEmphasis::Danger);
-        } else if id == "aa.close" {
+        } else if id == "aa.close" || id == "aa.cancel" {
             button = button.with_emphasis(ButtonEmphasis::Close);
+        } else if id == "aa.continue" {
+            button = button.with_emphasis(ButtonEmphasis::Primary);
         }
         button.set_disabled(!match id {
             "aa.kill" => model.can_kill,

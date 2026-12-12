@@ -1,6 +1,6 @@
 //! Approval, operation input and supervised task completion for AutoAdmin.
 //! Shell owns the modal, focus and navigation; this crate owns each job.
-use platform::management::{ManagementError, OperationEvent, OperationInput};
+use platform::management::{ManagementError, ManagementKind, OperationEvent, OperationInput};
 use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use std::fmt;
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_os = "linux")]
 use std::{collections::VecDeque, io};
 use terminal_runtime::pty::{TerminalSnapshot, to_ui_snapshot};
-use ui::{InputPhase, Key as InputKey, KeyEvent as KeyInput};
+use ui::{AutoAdminBody, InputPhase, Key as InputKey, KeyEvent as KeyInput};
 use watchdog::{ManagedTaskGroup, ManagedThreadHandle, TaskId, TaskSpec};
 use zeroize::Zeroizing;
 
@@ -73,7 +73,7 @@ struct Display {
     status: String,
     question: Option<Question>,
     revision: u64,
-    terminal_stream: bool,
+    body: AutoAdminBody,
     stop: Option<stop::StopRequest>,
 }
 
@@ -136,7 +136,7 @@ impl AutoAdminJob {
                 }),
                 question: None,
                 revision: 0,
-                terminal_stream: false,
+                body: AutoAdminBody::Terminal,
                 stop: None,
             }),
             approved: Condvar::new(),
@@ -209,6 +209,14 @@ impl AutoAdminJob {
                 .unwrap_or_else(|e| e.into_inner())
                 .question
                 .is_some()
+    }
+    pub fn asks_password(&self) -> bool {
+        self.0
+            .display
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .body
+            .asks_password()
     }
     pub fn task_finished(&self) -> bool {
         !self.running()
@@ -316,16 +324,20 @@ impl AutoAdminJob {
                 self.0.helper_connected.store(true, Ordering::Release);
             }
             OperationEvent::TerminalOutput { bytes } => {
-                d.terminal_stream = true;
+                d.body = AutoAdminBody::Terminal;
                 d.parser.process(bytes);
             }
-            OperationEvent::Output { text } => print_line(&mut d.parser, text),
+            OperationEvent::Output { text } => {
+                d.body = AutoAdminBody::Terminal;
+                print_line(&mut d.parser, text);
+            }
             OperationEvent::TaskOutput {
                 offset,
                 end,
                 total,
                 text,
             } => {
+                d.body = AutoAdminBody::Terminal;
                 print_line(
                     &mut d.parser,
                     &i18n::tr!(
@@ -339,9 +351,6 @@ impl AutoAdminJob {
             }
             OperationEvent::Progress { message, percent } => {
                 d.status = percent.map_or_else(|| message.clone(), |p| format!("{p}% {message}"));
-                if !d.terminal_stream {
-                    print_line(&mut d.parser, message);
-                }
             }
             OperationEvent::Question {
                 id,
@@ -352,17 +361,34 @@ impl AutoAdminJob {
                 if self.0.stop_requested.load(Ordering::Acquire) {
                     return;
                 }
-                if id == "sudo-password" {
-                    print_line(&mut d.parser, &i18n::tr!("management-system-authorization"));
+                let password = id == "sudo-password";
+                let buttons = if password {
+                    Some(ui::AutoAdminChoices {
+                        revision: d.revision,
+                        labels: [
+                            i18n::tr!("aa-password-continue"),
+                            i18n::tr!("aa-password-cancel"),
+                        ],
+                    })
                 } else {
+                    d.body = AutoAdminBody::Terminal;
                     print_line(&mut d.parser, prompt);
-                }
-                let buttons = if *secret {
-                    None
-                } else {
-                    choice_buttons(id, choices, d.revision)
+                    if *secret {
+                        None
+                    } else {
+                        choice_buttons(id, choices, d.revision)
+                    }
                 };
-                let selected = if let Some(buttons) = &buttons {
+                let selected = if password {
+                    if d.body == AutoAdminBody::Verifying {
+                        d.body = AutoAdminBody::PasswordRetry;
+                        d.status = i18n::tr!("aa-password-retry");
+                    } else {
+                        d.body = AutoAdminBody::Password;
+                        d.status = i18n::tr!("aa-password-prompt");
+                    }
+                    None
+                } else if let Some(buttons) = &buttons {
                     d.status = i18n::tr!("aa-choice-hint");
                     let safe = match id.as_str() {
                         "network-confirm-120" => i18n::tr!("shell-restore"),
@@ -383,7 +409,7 @@ impl AutoAdminJob {
                     choices: choices.clone(),
                     buttons,
                     selected,
-                    secret: *secret,
+                    secret: password || *secret,
                     value: Zeroizing::new(String::new()),
                     editing: Default::default(),
                 });
@@ -395,16 +421,35 @@ impl AutoAdminJob {
                 if self.phase() != DENIED {
                     self.0.phase.store(FINISHED as u8, Ordering::Release);
                     d.status = message.clone();
-                    print_line(&mut d.parser, message);
+                    // Keep long results scrollable. Short settings results need only a status line.
+                    if d.body != AutoAdminBody::Terminal
+                        && message.lines().count() <= 2
+                        && message.as_str().cell_width() <= 110
+                        && d.parser.screen().contents().is_empty()
+                    {
+                        d.body = AutoAdminBody::Status;
+                    } else {
+                        d.body = AutoAdminBody::Terminal;
+                        print_line(&mut d.parser, message);
+                    }
                 }
                 d.question = None;
                 d.stop = None;
+            }
+            OperationEvent::Started {
+                kind: ManagementKind::SystemSettings,
+                ..
+            } => {
+                d.body = AutoAdminBody::Status;
+                d.status = i18n::tr!("aa-settings-applying");
             }
             OperationEvent::Started {
                 kind,
                 action,
                 target,
             } => {
+                d.body = AutoAdminBody::Terminal;
+                d.status = i18n::tr!("aa-running");
                 print_line(
                     &mut d.parser,
                     &format!(
@@ -488,25 +533,85 @@ impl AutoAdminJob {
             display.status = i18n::tr!("aa-running");
         }
     }
+    fn answer_password(&self, display: &mut Display, cancel: bool) {
+        let Some(question) = &display.question else {
+            return;
+        };
+        if cancel {
+            self.0.stop_requested.store(true, Ordering::Release);
+            display.question = None;
+            display.body = AutoAdminBody::Status;
+            display.status = i18n::tr!("aa-password-cancelled");
+            let _ = self.0.responses.send(OperationInput::Cancel);
+        } else if question.value.is_empty() {
+            display.body = AutoAdminBody::PasswordRetry;
+            display.status = i18n::tr!("aa-password-prompt");
+        } else {
+            let value = question.value.to_string();
+            self.submit_answer(display, value);
+            display.body = AutoAdminBody::Verifying;
+            display.status = i18n::tr!("aa-password-checking");
+        }
+    }
     pub fn answer_choice(&self, revision: u64, index: usize) {
         let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
         if self.accepts_input()
             && let Some(q) = &d.question
             && q.buttons.as_ref().is_some_and(|b| b.revision == revision)
-            && let Some(value) = q.choices.get(index).cloned()
+            && index < 2
         {
-            self.submit_answer(&mut d, value);
+            if q.id == "sudo-password" {
+                self.answer_password(&mut d, index == 1);
+            } else if let Some(value) = q.choices.get(index).cloned() {
+                self.submit_answer(&mut d, value);
+            }
             d.revision += 1;
         }
     }
-    // True means Enter handled a structured question and must not carry over
-    // into the terminal or the next password prompt.
+    // A submission or cancellation key must not reach the next prompt.
     pub fn key(&self, key: &KeyInput) -> bool {
         if !key.phase.is_press_like() || !self.accepts_input() {
             return false;
         }
         let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
+        let password = d.body.asks_password();
+        if d.body == AutoAdminBody::Verifying {
+            return false;
+        }
         if let Some(q) = &mut d.question {
+            if password {
+                let cancel = key.key == InputKey::Escape
+                    || (matches!(key.key, InputKey::Char('c' | 'C')) && key.modifiers.is_control());
+                if cancel
+                    || key.key == InputKey::Enter
+                    || (key.key == InputKey::Space && q.selected.is_some())
+                {
+                    if key.phase == InputPhase::Press {
+                        let cancel = cancel || q.selected == Some(1);
+                        self.answer_password(&mut d, cancel);
+                        d.revision += 1;
+                        return true;
+                    }
+                    return false;
+                }
+                if matches!(key.key, InputKey::Tab | InputKey::BackTab | InputKey::F(6)) {
+                    let back = key.key == InputKey::BackTab || key.modifiers.shift;
+                    q.selected = match (q.selected, back) {
+                        (None, _) => Some(usize::from(back)),
+                        (Some(0), false) => Some(1),
+                        (Some(1), true) => Some(0),
+                        _ => None,
+                    };
+                    d.revision += 1;
+                    return false;
+                }
+                if !matches!(
+                    key.key,
+                    InputKey::Left | InputKey::Up | InputKey::Right | InputKey::Down
+                ) {
+                    q.selected = None;
+                }
+            }
             match key.key {
                 InputKey::Left
                 | InputKey::Up
@@ -514,14 +619,17 @@ impl AutoAdminJob {
                 | InputKey::Right
                 | InputKey::Down
                 | InputKey::Tab
-                    if q.buttons.is_some() && q.value.is_empty() =>
+                    if (password && q.selected.is_some())
+                        || (!password && q.buttons.is_some() && q.value.is_empty()) =>
                 {
                     if key.phase == InputPhase::Press {
                         let back =
                             matches!(key.key, InputKey::Left | InputKey::Up | InputKey::BackTab)
                                 || (key.key == InputKey::Tab && key.modifiers.shift);
                         q.selected = Some(q.selected.map_or(usize::from(back), |index| 1 - index));
-                        d.status = i18n::tr!("aa-choice-hint");
+                        if !password {
+                            d.status = i18n::tr!("aa-choice-hint");
+                        }
                     }
                 }
                 InputKey::Enter if key.phase == InputPhase::Press => {
@@ -583,6 +691,9 @@ impl AutoAdminJob {
     pub fn click_input(&self, point: (u16, u16), mut area: Rect) {
         let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(q) = &mut d.question {
+            if q.secret {
+                q.selected = None;
+            }
             let mut value = if q.secret {
                 "•".repeat(q.value.chars().count())
             } else {
@@ -604,7 +715,13 @@ impl AutoAdminJob {
             return;
         }
         let mut d = self.0.display.lock().unwrap_or_else(|e| e.into_inner());
+        if d.body == AutoAdminBody::Verifying {
+            return;
+        }
         if let Some(q) = &mut d.question {
+            if q.secret {
+                q.selected = None;
+            }
             let mut length = q.value.len();
             let text: String = text
                 .chars()
@@ -727,7 +844,11 @@ impl AutoAdminJob {
         }
         ui::AutoAdminViewModel {
             description: self.0.description.clone(),
-            status: stop::status(&d),
+            status: if self.phase() == FINISHED && d.body == AutoAdminBody::Terminal {
+                String::new()
+            } else {
+                stop::status(&d)
+            },
             confirming: self.phase() == WAITING,
             finished,
             add_to_launcher: false,
@@ -735,12 +856,13 @@ impl AutoAdminJob {
             button_focus: button_focus.or_else(|| {
                 let q = d.question.as_ref()?;
                 q.selected
-                    .filter(|_| q.value.is_empty())
+                    .filter(|_| q.secret || q.value.is_empty())
                     .map(|index| index + 2)
             }),
             scroll,
             input,
             choices: d.question.as_ref().and_then(|q| q.buttons.clone()),
+            body: d.body,
             input_sensitive: d.question.as_ref().is_some_and(|question| question.secret),
             input_editing: d
                 .question
@@ -753,7 +875,7 @@ impl AutoAdminJob {
                 .as_ref()
                 .map_or(ui::AutoAdminStopState::None, |s| s.state),
             can_kill: self.can_kill(),
-            can_stop: cfg!(target_os = "linux"),
+            can_stop: cfg!(target_os = "linux") && !d.body.asks_password(),
         }
     }
 }

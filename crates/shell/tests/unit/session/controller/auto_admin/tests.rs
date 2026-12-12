@@ -152,6 +152,54 @@ fn choice_click_must_release_on_the_same_button_and_question() {
 }
 
 #[test]
+fn password_buttons_submit_or_cancel_without_shrinking_the_backing_terminal() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (128, 42),
+        ShellHomeMode::User,
+    );
+    let (job, rx) = job(storage::AutoAdminPolicy::Automatic);
+    state.auto_admin = AutoAdminState {
+        job: Some(job.clone()),
+        visible: true,
+        ..Default::default()
+    };
+    for index in [2, 3] {
+        job.emit(&OperationEvent::Question {
+            id: "sudo-password".into(),
+            prompt: String::new(),
+            choices: vec![],
+            secret: true,
+        });
+        state.resize_auto_admin();
+        let model = state.auto_admin_view().unwrap();
+        assert!(model.terminal.rows > 1);
+        assert!(state.auto_admin_can_go_back());
+        let layout = ui::auto_admin_layout_in(state.auto_admin_available_area(), &model);
+        assert!(layout.terminal.is_empty());
+        assert!(layout.buttons[1].is_empty());
+        let area = layout.buttons[index];
+        assert!(!area.is_empty());
+        let point = (area.x, area.y);
+        state.handle_auto_admin_input(&InputEvent::Paste("private".into()));
+        state.handle_auto_admin_input(&InputEvent::mouse_down(PointerButton::Left, point));
+        assert!(
+            rx.try_iter()
+                .all(|event| matches!(event, OperationInput::Resize { .. }))
+        );
+        state.handle_auto_admin_input(&InputEvent::mouse_up(PointerButton::Left, point));
+        let answer = rx.try_recv().unwrap();
+        if index == 2 {
+            assert!(
+                matches!(answer, OperationInput::Answer { id, value } if id == "sudo-password" && value == "private")
+            );
+        } else {
+            assert!(matches!(answer, OperationInput::Cancel));
+        }
+    }
+}
+
+#[test]
 fn held_approval_enter_does_not_answer_the_childs_next_question() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

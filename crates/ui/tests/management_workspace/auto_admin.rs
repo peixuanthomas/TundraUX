@@ -130,6 +130,7 @@ fn running_auto_admin_highlights_buttons_and_preserves_masked_input() {
             scroll: 0,
             input: Some("> ••••".into()),
             choices: None,
+            body: Default::default(),
             terminal: std::sync::Arc::new(CommandLineTerminalSnapshot::blank(
                 layout.terminal.width,
                 layout.terminal.height,
@@ -290,6 +291,62 @@ fn classic_admin_dialogs_keep_white_borders_on_black() {
 }
 
 #[test]
+fn linux_password_prompt_keeps_input_and_actions_together_in_both_languages() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for (language, width, height) in [("en-US", 108, 20), ("zh-CN", 128, 42)] {
+        let snapshot = i18n::LanguageSnapshot::load(&root, language, 1)
+            .unwrap()
+            .snapshot;
+        let _language = i18n::enter_snapshot(std::sync::Arc::new(snapshot));
+        let bounds = Rect::new(0, 0, width, height);
+        let mut model = model(false, false);
+        model.body = ui::AutoAdminBody::PasswordRetry;
+        model.status = i18n::tr!("aa-password-retry");
+        model.input_sensitive = true;
+        model.input = Some("> ••••".into());
+        model.choices = Some(ui::AutoAdminChoices {
+            revision: 1,
+            labels: [
+                i18n::tr!("aa-password-continue"),
+                i18n::tr!("aa-password-cancel"),
+            ],
+        });
+        let layout = ui::auto_admin_layout(bounds, &model);
+        assert!(layout.terminal.is_empty());
+        assert!(layout.dialog.width <= 68 && layout.dialog.height <= 16);
+        assert_eq!(layout.input.y, layout.status.bottom());
+        assert_eq!(layout.input.height, 1);
+        let capture = ui::automation::FrameCapture::begin(bounds, "settings");
+        capture.set_group("authorization", "dialog", bounds, false);
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| ui::render_auto_admin(frame, bounds, &model, &RenderContext::default()))
+            .unwrap();
+        let snapshot = capture.finish(terminal.backend().buffer());
+        let input = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.id.ends_with("/aa.input"))
+            .unwrap();
+        assert!(input.sensitive && input.focused);
+        for id in ["/aa.continue", "/aa.cancel"] {
+            assert!(
+                snapshot
+                    .nodes
+                    .iter()
+                    .any(|node| node.id.ends_with(id) && node.actionable)
+            );
+        }
+        assert!(
+            !snapshot
+                .nodes
+                .iter()
+                .any(|node| node.id.ends_with("/aa.stop"))
+        );
+    }
+}
+
+#[test]
 fn short_choices_share_the_footer_with_stop_and_export_clickable_buttons() {
     let bounds = Rect::new(0, 0, 108, 20);
     let mut model = model(false, false);
@@ -405,6 +462,7 @@ fn model(confirming: bool, finished: bool) -> AutoAdminViewModel {
         scroll: 0,
         input: None,
         choices: None,
+        body: Default::default(),
         terminal: std::sync::Arc::new(CommandLineTerminalSnapshot::blank(104, 20)),
     }
 }

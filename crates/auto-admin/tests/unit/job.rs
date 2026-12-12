@@ -152,12 +152,14 @@ fn history_keeps_output_and_result_without_secret_input_or_snapshot_contents() {
     let (job, _) = job(storage::AutoAdminPolicy::Automatic);
     job.record_history(recorder, "services".into());
     job.emit(&OperationEvent::Question {
-        id: "password".into(),
+        id: "sudo-password".into(),
         prompt: "Secret prompt".into(),
         choices: vec![],
         secret: true,
     });
     job.paste("private-password");
+    assert!(!format!("{:?}", job.view_model(false, None, 0)).contains("private-password"));
+    job.key(&KeyInput::new(InputKey::Enter));
     job.emit(&OperationEvent::Snapshot {
         snapshot: platform::management::ManagementSnapshot {
             notices: vec!["protected configuration contents".into()],
@@ -171,6 +173,7 @@ fn history_keeps_output_and_result_without_secret_input_or_snapshot_contents() {
     let (bytes, _) = store.output(&id, 0, 4096).unwrap();
     let text = String::from_utf8(bytes).unwrap();
     assert!(text.contains("safe output"));
+    assert_eq!(text.matches("done").count(), 1);
     assert!(!text.contains("private-password"));
     assert!(!text.contains("protected configuration"));
     assert!(!text.contains("Secret prompt"));
@@ -254,6 +257,158 @@ fn terminal_accepts_yes_no_navigation_paste_and_enter_without_answer_translation
         InputPhase::Release,
     ));
     assert!(rx.try_recv().is_err());
+}
+
+#[test]
+fn password_retry_clears_input_and_ignores_stale_clicks_and_typing_during_verification() {
+    let (job, responses) = job(storage::AutoAdminPolicy::Automatic);
+    let question = OperationEvent::Question {
+        id: "sudo-password".into(),
+        prompt: "System authorization required".into(),
+        choices: vec![],
+        secret: true,
+    };
+    job.emit(&question);
+    let first = job.view_model(false, None, 0);
+    assert_eq!(first.body, AutoAdminBody::Password);
+    assert!(first.input_sensitive);
+    let revision = first.choices.unwrap().revision;
+    job.answer_choice(revision, 0);
+    assert!(responses.try_recv().is_err());
+    job.paste("wrong password");
+    job.answer_choice(revision, 0);
+    assert!(matches!(
+        responses.try_recv().unwrap(),
+        OperationInput::Answer { id, value } if id == "sudo-password" && value == "wrong password"
+    ));
+    assert_eq!(
+        job.view_model(false, None, 0).body,
+        AutoAdminBody::Verifying
+    );
+    job.key(&KeyInput::new(InputKey::Char('x')));
+    job.paste("ignored");
+    job.emit(&question);
+    let retry = job.view_model(false, None, 0);
+    assert_eq!(retry.body, AutoAdminBody::PasswordRetry);
+    assert_eq!(retry.status, i18n::tr!("aa-password-retry"));
+    assert_eq!(retry.input.as_deref(), Some("> "));
+    job.answer_choice(revision, 1);
+    assert!(responses.try_recv().is_err());
+    assert!(job.key(&KeyInput::new(InputKey::Escape)));
+    assert!(matches!(
+        responses.try_recv().unwrap(),
+        OperationInput::Cancel
+    ));
+    assert!(
+        job.0
+            .display
+            .lock()
+            .unwrap()
+            .parser
+            .screen()
+            .contents()
+            .is_empty()
+    );
+}
+
+#[test]
+fn policy_change_accepts_enter_and_keeps_the_result_compact() {
+    let (tx, responses) = mpsc::channel();
+    let job = AutoAdminJob::new(
+        i18n::tr!(
+            "aa-policy-change",
+            policy = i18n::tr!("aa-policy-system-manual")
+        ),
+        storage::AutoAdminPolicy::Manual,
+        tx,
+    );
+    job.decide(true);
+    job.emit(&OperationEvent::Question {
+        id: "sudo-password".into(),
+        prompt: String::new(),
+        choices: vec![],
+        secret: true,
+    });
+    job.paste("private");
+    job.key(&KeyInput::new(InputKey::Tab));
+    assert_eq!(job.view_model(false, None, 0).button_focus, Some(2));
+    assert!(job.key(&KeyInput::new(InputKey::Enter)));
+    assert!(
+        matches!(responses.try_recv().unwrap(), OperationInput::Answer { value, .. } if value == "private")
+    );
+    job.finish(Ok(i18n::tr!("aa-completed")));
+    let result = job.view_model(false, None, 0);
+    assert_eq!(result.body, AutoAdminBody::Status);
+    assert_eq!(result.status, i18n::tr!("aa-completed"));
+    assert!(result.input.is_none() && result.choices.is_none());
+}
+
+#[test]
+fn settings_and_progress_do_not_fill_terminal_or_duplicate_the_result() {
+    let render = |model: &ui::AutoAdminViewModel| {
+        let bounds = Rect::new(0, 0, 128, 42);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(128, 42)).unwrap();
+        terminal
+            .draw(|frame| {
+                ui::render_auto_admin(frame, bounds, model, &ui::RenderContext::default())
+            })
+            .unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    for action in ["set_system_timezone", "update_tundraux"] {
+        let (job, _) = job(storage::AutoAdminPolicy::Automatic);
+        job.emit(&OperationEvent::Started {
+            kind: ManagementKind::SystemSettings,
+            action: action.into(),
+            target: Some("internal".into()),
+        });
+        if action == "update_tundraux" {
+            for percent in 1..=100 {
+                job.emit(&OperationEvent::Progress {
+                    message: "Downloading".into(),
+                    percent: Some(percent),
+                });
+            }
+            let current = job.view_model(false, None, 0);
+            assert_eq!(current.body, AutoAdminBody::Status);
+            assert_eq!(current.status, "100% Downloading");
+            let screen = render(&current);
+            assert!(screen.contains("100% Downloading"));
+            assert_eq!(screen.matches("Downloading").count(), 1);
+        }
+        job.finish(Ok("Updated".into()));
+        let result = job.view_model(false, None, 0);
+        assert_eq!(result.status, "Updated");
+        assert_eq!(render(&result).matches("Updated").count(), 1);
+        assert!(
+            result
+                .terminal
+                .cells
+                .iter()
+                .all(|cell| cell.symbol.trim().is_empty())
+        );
+    }
+}
+
+#[test]
+fn ordinary_terminal_output_and_result_remain_visible_once() {
+    let (job, _) = job(storage::AutoAdminPolicy::Automatic);
+    job.emit(&OperationEvent::TerminalOutput {
+        bytes: b"child output\r\n".to_vec(),
+    });
+    job.finish(Ok("Done".into()));
+    let model = job.view_model(false, None, 0);
+    assert_eq!(model.body, AutoAdminBody::Terminal);
+    assert!(model.status.is_empty());
+    let text = job.0.display.lock().unwrap().parser.screen().contents();
+    assert_eq!(text, "child output\nDone");
 }
 
 #[test]

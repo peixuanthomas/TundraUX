@@ -99,6 +99,7 @@ impl AutoAdminJob {
             self.0.force_requested.store(true, Ordering::Release);
         }
         display.question = None;
+        display.body = AutoAdminBody::Terminal;
         display.stop = Some(StopRequest {
             state: if force {
                 AutoAdminStopState::Killing

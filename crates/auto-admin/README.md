@@ -34,7 +34,9 @@ flowchart LR
 
 Shell can attach Add to Launcher to the finished result for a successful package install. The package page supplies the installed targets, and Launcher handles editing and saving the command.
 
-When a task asks a question with two short choices, AA shows numbered buttons. Use the mouse, arrows and Enter, or type the original number. Cancel, restore or keep records is selected by default when available. Password prompts and long lists keep their text input.
+When a task asks a question with two short choices, AA shows numbered buttons. Use the mouse, arrows and Enter, or type the original number. Cancel, restore or keep records is selected by default when available. Long lists keep their text input.
+
+Linux authorization uses a compact, masked sign-in password field. Failed attempts reopen the field empty with a retry message. System settings show progress in one place and report the result once. AA retains the task history and any actual terminal output.
 
 AA policies are `manual`, `automatic`, and `deny`. On the Ubuntu image, the owner chooses whether each built-in operation that needs administrator access asks for a password or runs automatically. Changing this choice requires the owner's password. Sign-in, terminal sudo and prompts from the running program keep their usual checks. Portable installations use automatic approval only to skip AA confirmation. Passwords are used only for the current input and are not written to logs, arguments, or configuration.
 

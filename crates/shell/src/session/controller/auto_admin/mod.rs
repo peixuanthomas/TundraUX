@@ -379,7 +379,10 @@ impl ShellSession {
 
     pub(in crate::session) fn auto_admin_can_go_back(&self) -> bool {
         self.auto_admin.job.as_ref().is_some_and(|job| {
-            job.stop_warning() || job.phase() != RUNNING || self.auto_admin.button_focus.is_some()
+            job.stop_warning()
+                || job.phase() != RUNNING
+                || job.asks_password()
+                || self.auto_admin.button_focus.is_some()
         })
     }
 
@@ -445,6 +448,8 @@ impl ShellSession {
             model.confirming = false;
             model.finished = false;
             model.stop = ui::AutoAdminStopState::None;
+            model.body = ui::AutoAdminBody::Terminal;
+            model.can_stop = cfg!(target_os = "linux");
             job.resize(ui::auto_admin_layout_in(self.auto_admin_available_area(), &model).terminal);
         }
     }
@@ -754,6 +759,12 @@ impl ShellSession {
                         self.auto_admin.button_focus.unwrap_or(0)
                     };
                     self.activate_auto_admin_button(&job, index);
+                    self.auto_admin.action_key = Some((key.key.clone(), received_at));
+                }
+            }
+            InputEvent::Key(key) if job.asks_password() => {
+                self.auto_admin.button_focus = None;
+                if job.key(key) {
                     self.auto_admin.action_key = Some((key.key.clone(), received_at));
                 }
             }

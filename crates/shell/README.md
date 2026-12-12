@@ -57,7 +57,7 @@ On first **Save and run**, the Script Editor waits for the selected file to fini
 
 On the Ubuntu image, the first account can change **Settings → System → AutoAdmin** using its Linux password. Choose a password for every privileged AA operation, automatic approval for built-in operations, or Deny. Login and ordinary terminal sudo keep their password checks. See [Linux authorization](../platform/docs/authorization.md).
 
-After Apply in the time zone or AutoAdmin picker, or confirmation of a system update, manual approval goes directly to the password prompt. The time zone prompt shows the old and new zones.
+After Apply in the time zone or AutoAdmin picker, or confirmation of a system update, manual approval goes directly to the password prompt. The time zone prompt shows the old and new zones. Enter the Linux sign-in password and click Continue or press Enter. Click Cancel or press Esc to stop. If verification fails, the field clears for another attempt.
 
 Opening an archive in Explorer prompts for an extraction folder. **More → Compress to…** creates an archive from selected files and folders. The dialog handles optional passwords, retries, and destination conflicts. The Tasks view tracks progress and cancellation.
 
