@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use http::{Client, Response};
 use platform::{Platform, PlatformKind, ProcessExit, ProcessSpec};
+pub mod browser;
 mod cancellation;
 mod http;
 pub use cancellation::{

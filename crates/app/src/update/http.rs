@@ -56,6 +56,13 @@ impl Client {
             request: self.inner.get(url),
         }
     }
+
+    pub(super) fn head(&self, url: impl reqwest::IntoUrl) -> Request {
+        Request {
+            client: self.clone(),
+            request: self.inner.head(url),
+        }
+    }
 }
 
 pub(super) struct Request {
@@ -81,6 +88,9 @@ pub(super) struct Response {
     offset: usize,
 }
 impl Response {
+    pub(super) fn url(&self) -> &reqwest::Url {
+        self.inner.url()
+    }
     pub(super) fn content_length(&self) -> Option<u64> {
         self.inner.content_length()
     }

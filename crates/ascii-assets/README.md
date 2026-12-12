@@ -74,6 +74,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `music.ftl` | Music queue, transport, volume, output device picker and decoder errors |
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |
+| `browser-engine.ftl` | Browser installation, package verification and recovery errors |
 
 ## Default asset repair
 

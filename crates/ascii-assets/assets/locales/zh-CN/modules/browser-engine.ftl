@@ -1,0 +1,11 @@
+browser-engine-invalid = 已安装的浏览器内核不完整或路径不安全。请重新安装或恢复上一版本。
+browser-engine-busy = 另一个窗口正在管理浏览器内核，请等它完成后重试。
+browser-engine-older = 下载版本低于已安装的浏览器内核版本，请重新检查更新。
+browser-engine-probe-failed = 新版浏览器内核启动失败，原有安装未改动。{ $error }
+browser-engine-no-backup = 没有可以恢复的旧版浏览器内核。
+browser-engine-unavailable = 无法获取 Brave 稳定版，请检查网络连接后重试。
+browser-engine-unsupported = 当前平台没有可用的浏览器内核。
+browser-engine-signature = Brave 的签名未能确认该版本的校验值，安装已停止。
+browser-engine-damaged = 下载不完整或 SHA-256 校验失败，请重新下载。
+browser-engine-no-space = 安装浏览器内核所需的磁盘空间不足，请释放空间后重试。
+browser-engine-archive = 浏览器安装包损坏或包含不安全的路径，安装已停止。
