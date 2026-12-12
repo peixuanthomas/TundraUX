@@ -1,0 +1,219 @@
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+/// Commands use opaque tab and element IDs supplied by this browser instance.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Command {
+    Navigate(String),
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    NewTab(String),
+    SwitchTab(u64),
+    CloseTab(u64),
+    /// Physical pixel dimensions. Zero or invisible suspends page sampling.
+    Viewport {
+        width: u32,
+        height: u32,
+        graphics: bool,
+        visible: bool,
+    },
+    /// Page zoom in percent.
+    Zoom(u16),
+    /// Activate a link, button or form field. Text fields keep real DOM focus.
+    Activate(u64),
+    /// Set a text field, textarea or select value by ID, sending input and change.
+    SetValue {
+        id: u64,
+        value: String,
+    },
+    /// Plain text or paste into the current DOM focus.
+    Text(String),
+    /// DOM key name or character. CDP modifier mask: Alt=1 Ctrl=2 Meta=4 Shift=8.
+    Key {
+        key: String,
+        modifiers: u8,
+    },
+    /// Coordinates in frame pixels. The frame ID rejects stale targets.
+    Pointer {
+        frame: u64,
+        x: u32,
+        y: u32,
+        action: Pointer,
+    },
+    Find {
+        text: String,
+        backwards: bool,
+    },
+    Copy,
+    Upload {
+        id: u64,
+        paths: Vec<PathBuf>,
+    },
+    Dialog {
+        id: u64,
+        accept: bool,
+        text: String,
+    },
+    AcceptDownload(String),
+    CancelDownload(String),
+    ClearSiteData,
+}
+
+impl fmt::Debug for Command {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Command")
+            .field(&std::mem::discriminant(self))
+            .finish()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Press,
+    Drag,
+    Release,
+    Move,
+    Wheel { dx: i32, dy: i32 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tab {
+    pub id: u64,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Page {
+    pub tab: u64,
+    pub title: String,
+    pub url: String,
+    pub loading: bool,
+    pub focused: Option<u64>,
+    /// Unicode scalar index in the focused control.
+    pub caret: Option<usize>,
+    pub items: Vec<Item>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub id: u64,
+    pub kind: Kind,
+    pub text: String,
+    /// Password controls carry only a run of asterisks.
+    pub value: String,
+    pub url: String,
+    pub disabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    Heading,
+    Image,
+    Link,
+    Button,
+    Input,
+    Password,
+    Textarea,
+    Checkbox(bool),
+    Radio(bool),
+    /// (label, value) pairs for a single selection.
+    Select(Vec<(String, String)>),
+    File,
+}
+
+impl Item {
+    pub fn interactive(&self) -> bool {
+        !self.disabled && !matches!(self.kind, Kind::Text | Kind::Heading | Kind::Image)
+    }
+}
+
+#[derive(Clone)]
+pub struct Frame {
+    pub id: u64,
+    pub tab: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Arc<[u8]>,
+}
+
+impl PartialEq for Frame {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.tab == other.tab
+            && self.width == other.width
+            && self.height == other.height
+            && Arc::ptr_eq(&self.rgba, &other.rgba)
+    }
+}
+
+impl Eq for Frame {}
+
+impl fmt::Debug for Frame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Frame")
+            .field("id", &self.id)
+            .field("tab", &self.tab)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Upload {
+    pub id: u64,
+    pub multiple: bool,
+    pub accept: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dialog {
+    pub id: u64,
+    /// One of alert, confirm, prompt, beforeunload.
+    pub kind: String,
+    pub message: String,
+    pub default: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Download {
+    pub id: String,
+    pub url: String,
+    pub name: String,
+    pub received: u64,
+    pub total: Option<u64>,
+    pub state: DownloadState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DownloadState {
+    InProgress,
+    /// The owner must confirm the final location and deliver this private file.
+    Finished(PathBuf),
+    Cancelled,
+    Failed,
+}
+
+#[derive(Clone, Debug)]
+pub enum Event {
+    Tabs {
+        active: u64,
+        tabs: Vec<Tab>,
+    },
+    Page(Page),
+    Frame(Frame),
+    Upload(Upload),
+    Download(Download),
+    Dialog(Dialog),
+    Copied(String),
+    Found(bool),
+    SiteDataCleared,
+    /// A machine-readable Chromium/OS error code, never raw protocol traffic.
+    Error(String),
+    Closed,
+}

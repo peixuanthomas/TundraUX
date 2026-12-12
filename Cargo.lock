@@ -696,6 +696,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "browser-runtime"
+version = "2.2.1"
+dependencies = [
+ "base64",
+ "image",
+ "libc",
+ "percent-encoding",
+ "platform",
+ "serde_json",
+ "tempfile",
+ "url",
+ "watchdog",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bstr"
 version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

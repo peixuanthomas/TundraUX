@@ -1,0 +1,58 @@
+# browser-runtime
+
+`Browser::start` launches one managed, sandboxed headless Chromium process for a
+Browser window. All its tabs share a UX-owned profile in `<profile>/chromium`.
+The executable comes from the engine installer. The startup probe uses a fresh
+temporary profile, checks the protocol version and runs a script on a blank
+page to verify that the sandboxed renderer also starts.
+
+The worker exchanges NUL-delimited Chrome DevTools Protocol messages over two
+private pipes. Unix passes descriptors 3 and 4. Windows passes the inherited pipe
+handles. The worker opens no debugging socket. `Browser::shutdown` waits for
+normal shutdown or process group cleanup before a profile or engine change.
+`ClearSiteData` closes the engine, removes only the private Chromium profile
+and restarts the engine. Shell manages bookmarks, history and preferences separately.
+
+## Input and views
+
+Shell sends `Command` values and reads `Event` values after task notifications.
+The command and event queues are bounded. A full command queue reports
+`WouldBlock` so the host can retry. New page, image and progress snapshots
+replace previous snapshots. Element IDs belong to one document. Keyboard
+input is tied to the last document the host received. Password fields publish
+only a mask, and command and image debug output omits input and pixels.
+
+Text mode reads Chromium's accessibility tree and requests DOM details for
+controls. An isolated script observes mutations, focus, selection and title.
+The text snapshot is limited to 4,096 items, around 512 KiB of text and 256
+detailed controls. A protocol message over 12 MiB is discarded. An oversized
+tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
+custom widgets may need the graphics view.
+
+Graphics mode uses a Chromium screencast up to 1920 × 1200 pixels. Repeated
+images are suppressed. Pointer coordinates refer to the delivered frame,
+including when zoom changes its resolution. `Viewport` switches the display
+without navigation and suspends capture and sampling while hidden.
+
+## Transfers
+
+For intercepted document or other responses marked as an attachment or
+`application/octet-stream`, Chromium waits at the response headers until
+`AcceptDownload` or `CancelDownload`. Browser-generated files such as Blob
+downloads can bypass those headers and start in the private staging directory.
+Chromium writes GUID filenames. Shell confirms the final destination and
+delivers a finished file before the session ends. Remaining staging files are
+removed on session close. Only a matching chooser request can send selected
+files to the page. An empty list cancels the request.
+
+## Tests
+
+`cargo test --locked -p browser-runtime` runs the engine-independent tests.
+Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
+private startup, recovery, local HTTP pages, controls, transfers, cookies,
+tab navigation and graphics. These tests use temporary profiles and a local
+loopback listener. One test deliberately stops its own child process.
+
+```sh
+TUNDRA_TEST_CHROMIUM="/absolute/path/to/browser" cargo test --locked -p browser-runtime -- --ignored
+```

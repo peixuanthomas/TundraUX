@@ -1,0 +1,255 @@
+//! Supervises an independent, pipe-only Chromium instance for a browser window.
+mod downloads;
+mod page;
+mod pipe;
+mod session;
+mod types;
+
+pub use pipe::{probe, probe_with_cancellation};
+pub use types::*;
+
+use std::collections::VecDeque;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use watchdog::{AppWatchdog, ManagedThreadHandle, TaskId, TaskSpec, ThreadCancellation};
+
+pub struct Browser {
+    worker: Option<ManagedThreadHandle<()>>,
+    commands: mpsc::SyncSender<(u64, Command)>,
+    document: AtomicU64,
+    events: Events,
+}
+
+impl Browser {
+    /// Both directories are private to this UX user. The profile survives normal shutdown.
+    pub fn start(
+        watchdog: &AppWatchdog,
+        executable: PathBuf,
+        profile: PathBuf,
+        downloads: PathBuf,
+    ) -> io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let (commands, receiver) = mpsc::sync_channel(128);
+        let events = Events::default();
+        let output = events.clone();
+        let group = watchdog.task_group("browser");
+        group.reap_finished();
+        let id = TaskId::new(format!("engine-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+            .map_err(io::Error::other)?;
+        let worker = group
+            .spawn_thread_with_cancellation(TaskSpec::one_shot(id), move |cancel| {
+                let result = run(
+                    &executable,
+                    &profile,
+                    &downloads,
+                    &receiver,
+                    &output,
+                    &cancel,
+                );
+                if let Err(error) = result
+                    && !cancel.is_cancelled()
+                {
+                    output.push(Event::Error(format!("CHROMIUM_{:?}", error.kind())));
+                }
+                output.push(Event::Closed);
+            })
+            .map_err(io::Error::other)?;
+        Ok(Self {
+            worker: Some(worker),
+            commands,
+            document: AtomicU64::new(0),
+            events,
+        })
+    }
+
+    pub fn send(&self, command: Command) -> io::Result<()> {
+        let document = self.document.load(Ordering::Acquire);
+        self.commands
+            .try_send((document, command))
+            .map_err(|error| match error {
+                mpsc::TrySendError::Disconnected(_) => io::ErrorKind::BrokenPipe.into(),
+                mpsc::TrySendError::Full(_) => io::ErrorKind::WouldBlock.into(),
+            })
+    }
+
+    pub fn try_recv(&self) -> Option<Event> {
+        let (document, event) = self
+            .events
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop_front()?;
+        if document != 0 {
+            self.document.store(document, Ordering::Release);
+        }
+        Some(event)
+    }
+
+    /// Wait for Chromium to release its executable and user data before an install change.
+    pub fn shutdown(mut self) {
+        if let Some(worker) = self.worker.take() {
+            worker.cancel();
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        if let Some(worker) = &self.worker {
+            worker.cancel();
+        }
+    }
+}
+
+fn run(
+    executable: &Path,
+    profile: &Path,
+    downloads: &Path,
+    commands: &mpsc::Receiver<(u64, Command)>,
+    events: &Events,
+    cancel: &ThreadCancellation,
+) -> io::Result<()> {
+    let user_data = profile.join("chromium");
+    let mut directory = fs::DirBuilder::new();
+    directory.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        directory.mode(0o700);
+    }
+    for root in [profile, downloads] {
+        platform::validate_no_follow_path(root, false).map_err(io::Error::other)?;
+        directory.create(root)?;
+        platform::validate_no_follow_path(root, true).map_err(io::Error::other)?;
+    }
+    let mut serial = 0;
+    loop {
+        directory.create(&user_data)?;
+        platform::validate_no_follow_path(&user_data, true).map_err(io::Error::other)?;
+        let temporary = private_dir(downloads)?;
+        let pipe = pipe::Pipe::open(executable, &user_data, false, || cancel.is_cancelled())?;
+        let mut session = session::Session::new(pipe, temporary.path(), events, &mut serial)?;
+        if !session.run(commands, cancel)? {
+            return Ok(());
+        }
+        drop(session);
+        // Rotate only our browser-owned data, leaving user bookmarks and the engine untouched.
+        let old = private_dir(profile)?;
+        fs::rename(&user_data, old.path().join("old"))?;
+        old.close()?;
+        events.push(Event::SiteDataCleared);
+    }
+}
+
+fn private_dir(parent: &Path) -> io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("tundra-browser-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir_in(parent)
+}
+
+#[derive(Clone, Default)]
+struct Events(Arc<Mutex<VecDeque<(u64, Event)>>>);
+
+impl Events {
+    fn push(&self, value: Event) {
+        self.publish(0, value)
+    }
+
+    fn publish(&self, document: u64, value: Event) {
+        let mut queue = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // A stalled terminal needs the latest page, pixels and progress, never a frame backlog.
+        queue.retain(|(generation, previous)| match (previous, &value) {
+            (Event::Frame(_), Event::Page(_)) if *generation != document => false,
+            (Event::Frame(_), Event::Frame(_))
+            | (Event::Page(_), Event::Page(_))
+            | (Event::Tabs { .. }, Event::Tabs { .. })
+            | (Event::Error(_), Event::Error(_)) => false,
+            (Event::Download(a), Event::Download(b)) => a.id != b.id,
+            _ => true,
+        });
+        if queue.len() >= 128 {
+            queue.pop_front();
+        }
+        // A static site may send just one image. Its page must arrive before that image.
+        if matches!(value, Event::Page(_))
+            && let Some(index) = queue.iter().position(|(_, e)| matches!(e, Event::Frame(_)))
+        {
+            queue.insert(index, (document, value));
+        } else {
+            queue.push_back((document, value));
+        }
+        drop(queue);
+        platform::task_events::notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coalesced_page_precedes_pixels_and_new_document_drops_old_frame() {
+        let events = Events::default();
+        for id in 1..5 {
+            events.publish(
+                1,
+                Event::Frame(Frame {
+                    id,
+                    tab: 1,
+                    width: 1,
+                    height: 1,
+                    rgba: Arc::from(*b"test"),
+                }),
+            );
+            events.publish(
+                1,
+                Event::Page(Page {
+                    tab: 1,
+                    ..Page::default()
+                }),
+            );
+        }
+        {
+            let queue = events.0.lock().unwrap();
+            assert_eq!(queue.len(), 2);
+            assert!(matches!(&queue[0].1, Event::Page(p) if p.tab == 1));
+            assert!(matches!(&queue[1].1, Event::Frame(v) if v.id == 4));
+        }
+        events.publish(
+            2,
+            Event::Page(Page {
+                tab: 2,
+                ..Page::default()
+            }),
+        );
+        let queue = events.0.lock().unwrap();
+        assert_eq!(queue.len(), 1);
+        assert!(matches!(&queue[0].1, Event::Page(p) if p.tab == 2));
+    }
+
+    #[test]
+    fn command_and_frame_debug_do_not_expose_input_or_pixels() {
+        let command = Command::SetValue {
+            id: 2,
+            value: "secret".into(),
+        };
+        assert!(!format!("{command:?}").contains("secret"));
+        let frame = Frame {
+            id: 1,
+            tab: 1,
+            width: 1,
+            height: 1,
+            rgba: Arc::from([215; 4]),
+        };
+        assert!(!format!("{frame:?}").contains("215"));
+    }
+}

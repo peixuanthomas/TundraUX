@@ -1,0 +1,567 @@
+use crate::downloads::Downloads;
+use crate::page::{clean, destination, text};
+use crate::pipe::Pipe;
+use crate::{Command, Dialog, Event, Events, Page, Tab, Upload};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+use watchdog::ThreadCancellation;
+
+mod input;
+mod view;
+
+struct TabState {
+    info: Tab,
+    target: String,
+    session: String,
+    frame: String,
+    world: Option<u64>,
+    generation: u64,
+    loading: Option<Instant>,
+    dialog: Option<u64>,
+    picker: Option<(u64, u64, bool)>,
+}
+
+enum Reply {
+    DownloadPolicy,
+    Attach {
+        target: String,
+        title: String,
+        url: String,
+    },
+    FrameTree,
+    World,
+    Navigate,
+    NavigationHistory(i64),
+    Changes,
+    Screenshot,
+    Tree,
+    Excerpt,
+    Element(usize),
+    Object(Option<String>),
+    Activated,
+    Copy,
+    Find,
+    File {
+        node: u64,
+        multiple: bool,
+    },
+}
+
+impl Reply {
+    fn is_visual(&self) -> bool {
+        matches!(
+            self,
+            Self::Changes | Self::Screenshot | Self::Tree | Self::Excerpt | Self::Element(_)
+        )
+    }
+}
+
+struct Pending {
+    tab: u64,
+    generation: u64,
+    since: Instant,
+    reply: Reply,
+}
+
+pub(crate) struct Session<'a> {
+    pipe: Pipe,
+    events: &'a Events,
+    serial: &'a mut u64,
+    tabs: Vec<TabState>,
+    active: u64,
+    pending: HashMap<u64, Pending>,
+    view: view::View,
+    downloads: Downloads<'a>,
+}
+
+fn tab_url(value: &Value) -> String {
+    destination(text(value))
+        .filter(|v| v.len() <= 8192)
+        .unwrap_or_default()
+}
+
+impl<'a> Session<'a> {
+    pub(crate) fn new(
+        pipe: Pipe,
+        downloads: &'a Path,
+        events: &'a Events,
+        serial: &'a mut u64,
+    ) -> io::Result<Self> {
+        let mut session = Self {
+            pipe,
+            events,
+            serial,
+            tabs: Vec::new(),
+            active: 0,
+            pending: HashMap::new(),
+            view: view::View::default(),
+            downloads: Downloads::new(downloads, events),
+        };
+        session.request(
+            0,
+            "Browser.setDownloadBehavior",
+            json!({
+                "behavior":"allowAndName","downloadPath":downloads,"eventsEnabled":true,
+            }),
+            Reply::DownloadPolicy,
+        )?;
+        Ok(session)
+    }
+
+    fn next(&mut self) -> u64 {
+        *self.serial += 1;
+        *self.serial
+    }
+
+    fn tab(&self, id: u64) -> Option<&TabState> {
+        self.tabs.iter().find(|t| t.info.id == id)
+    }
+
+    fn tab_mut(&mut self, id: u64) -> Option<&mut TabState> {
+        self.tabs.iter_mut().find(|t| t.info.id == id)
+    }
+
+    fn send(&mut self, tab: u64, method: &str, params: Value) -> io::Result<u64> {
+        let session = if tab == 0 {
+            ""
+        } else {
+            &self
+                .tabs
+                .iter()
+                .find(|t| t.info.id == tab)
+                .ok_or(io::ErrorKind::NotFound)?
+                .session
+        };
+        self.pipe.send(session, method, params)
+    }
+
+    fn request(&mut self, tab: u64, method: &str, params: Value, reply: Reply) -> io::Result<()> {
+        if self.pending.len() >= 512 {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+        let id = self.send(tab, method, params)?;
+        let generation = self.tab(tab).map_or(0, |t| t.generation);
+        self.pending.insert(
+            id,
+            Pending {
+                tab,
+                generation,
+                since: Instant::now(),
+                reply,
+            },
+        );
+        Ok(())
+    }
+
+    pub(crate) fn run(
+        &mut self,
+        commands: &mpsc::Receiver<(u64, Command)>,
+        cancel: &ThreadCancellation,
+    ) -> io::Result<bool> {
+        let start = Instant::now();
+        while !cancel.is_cancelled() {
+            self.pipe.flush()?;
+            for _ in 0..64 {
+                let Some(message) = self.pipe.read()? else {
+                    break;
+                };
+                if message.is_null() {
+                    self.excerpt()?;
+                } else if let Some(id) = message["id"].as_u64() {
+                    if let Some(request) = self.pending.remove(&id)
+                        && (request.tab == 0
+                            || self
+                                .tab(request.tab)
+                                .is_some_and(|t| t.generation == request.generation))
+                    {
+                        self.reply(request.tab, request.reply, &message["result"])?;
+                    }
+                } else {
+                    self.event(
+                        text(&message["sessionId"]),
+                        text(&message["method"]),
+                        &message["params"],
+                    )?;
+                }
+            }
+            self.tick()?;
+            if self.active == 0 {
+                if start.elapsed() > Duration::from_secs(15) {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            }
+            // Keep text typed immediately after a click behind that element's focus change.
+            if self
+                .pending
+                .values()
+                .any(|v| matches!(v.reply, Reply::Object(_) | Reply::Activated))
+                && self.tabs.iter().all(|v| v.dialog.is_none())
+            {
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+            let wait = if self.pending.is_empty() { 32 } else { 4 };
+            match commands.recv_timeout(Duration::from_millis(wait)) {
+                Ok((_, Command::ClearSiteData)) => return Ok(true),
+                // A navigation or tab change must never redirect queued keystrokes to a new page.
+                Ok((
+                    doc,
+                    Command::Key { .. } | Command::Text(_) | Command::Copy | Command::Find { .. },
+                )) if !self.tab(self.active).is_some_and(|t| t.generation == doc) => {}
+                Ok((_, command)) => self.command(command)?,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        Ok(false)
+    }
+
+    fn tick(&mut self) -> io::Result<()> {
+        self.downloads.retire(None);
+        for tab in &mut self.tabs {
+            if let Some(since) = tab.loading
+                && since.elapsed() > Duration::from_secs(30)
+                && tab.dialog.is_none()
+                && !self.downloads.waiting(&tab.session)
+            {
+                self.pipe
+                    .send(&tab.session, "Page.stopLoading", json!({}))?;
+                tab.loading = None;
+                self.events.push(Event::Error("NAVIGATION_TIMEOUT".into()));
+            }
+        }
+        // A save dialog may hold the navigation at response headers until the user decides.
+        let mut stalled = false;
+        self.pending.retain(|_, p| {
+            let navigation = matches!(p.reply, Reply::Navigate);
+            if p.since.elapsed() < Duration::from_secs(if navigation { 30 } else { 15 }) {
+                return true;
+            }
+            if let Some(tab) = self.tabs.iter().find(|t| t.info.id == p.tab)
+                && (tab.dialog.is_some() || navigation && self.downloads.waiting(&tab.session))
+            {
+                return true;
+            }
+            stalled |= !navigation;
+            false
+        });
+        if stalled {
+            self.pending.retain(|_, p| !p.reply.is_visual());
+            self.view.reset_text();
+            self.events.push(Event::Error("RENDERER_TIMEOUT".into()));
+        }
+        self.sample()
+    }
+
+    fn publish_tabs(&mut self) {
+        let tabs = self.tabs.iter().map(|t| t.info.clone()).collect();
+        self.events.push(Event::Tabs {
+            active: self.active,
+            tabs,
+        });
+        self.publish_page();
+    }
+
+    fn publish_page(&mut self) {
+        let Some(tab) = self.tabs.iter().find(|t| t.info.id == self.active) else {
+            return;
+        };
+        self.view.page.tab = self.active;
+        self.view.page.title.clone_from(&tab.info.title);
+        self.view.page.url.clone_from(&tab.info.url);
+        self.view.page.loading = tab.loading.is_some();
+        self.events
+            .publish(tab.generation, Event::Page(self.view.page.clone()));
+    }
+
+    fn switch(&mut self, id: u64) -> io::Result<()> {
+        if self.active == id || self.tab(id).is_none() {
+            return Ok(());
+        }
+        self.stop_capture()?;
+        self.active = id;
+        self.view.page = Page::default();
+        self.setup_view()?;
+        self.send(id, "Page.bringToFront", json!({}))?;
+        self.publish_tabs();
+        Ok(())
+    }
+
+    fn attach(
+        &mut self,
+        target: String,
+        title: String,
+        url: String,
+        session: &str,
+    ) -> io::Result<()> {
+        if session.is_empty() {
+            self.events.push(Event::Error("ATTACH_FAILED".into()));
+            return Ok(());
+        }
+        let id = self.next();
+        self.tabs.push(TabState {
+            info: Tab { id, title, url },
+            target,
+            session: session.into(),
+            generation: id,
+            frame: String::new(),
+            world: None,
+            loading: None,
+            dialog: None,
+            picker: None,
+        });
+        self.send(id, "Page.enable", json!({}))?;
+        self.send(
+            id,
+            "Page.setInterceptFileChooserDialog",
+            json!({"enabled":true}),
+        )?;
+        self.send(
+            id,
+            "Fetch.enable",
+            json!({"patterns":[
+                {"resourceType":"Document","requestStage":"Response"},
+                {"resourceType":"Other","requestStage":"Response"}
+            ]}),
+        )?;
+        self.request(id, "Page.getFrameTree", json!({}), Reply::FrameTree)?;
+        self.switch(id)
+    }
+
+    fn new_document(&mut self, tab: u64, frame: &Value) -> io::Result<()> {
+        if frame["parentId"].is_string() || !frame["id"].is_string() {
+            return Ok(());
+        }
+        let generation = self.next();
+        let Some(state) = self.tab_mut(tab) else {
+            return Ok(());
+        };
+        state.frame = text(&frame["id"]).into();
+        state.generation = generation;
+        state.world = None;
+        state.picker = None;
+        let url = if frame["unreachableUrl"].is_string() {
+            &frame["unreachableUrl"]
+        } else {
+            &frame["url"]
+        };
+        state.info.url = tab_url(url);
+        self.pending.retain(|_, v| v.tab != tab);
+        self.request(
+            tab,
+            "Page.createIsolatedWorld",
+            json!({
+                "frameId":frame["id"],"worldName":"TundraUX"
+            }),
+            Reply::World,
+        )?;
+        if tab == self.active {
+            self.view.page = Page::default();
+            self.view.reset_text();
+            self.view.reset_frame();
+        }
+        self.publish_tabs();
+        Ok(())
+    }
+
+    fn target(&mut self, method: &str, data: &Value) -> io::Result<()> {
+        let info = &data["targetInfo"];
+        match method {
+            "Target.targetCreated" if info["type"] == "page" && info["subtype"] != "prerender" => {
+                let target = text(&info["targetId"]);
+                let attaching = self
+                    .pending
+                    .values()
+                    .filter(|v| matches!(v.reply, Reply::Attach { .. }))
+                    .count();
+                if self.tabs.len() + attaching >= 24 {
+                    self.send(0, "Target.closeTarget", json!({"targetId":target}))?;
+                    self.events.push(Event::Error("TAB_LIMIT".into()));
+                } else {
+                    self.request(
+                        0,
+                        "Target.attachToTarget",
+                        json!({"targetId":target,"flatten":true}),
+                        Reply::Attach {
+                            target: target.into(),
+                            title: clean(text(&info["title"]), 1024),
+                            url: tab_url(&info["url"]),
+                        },
+                    )?;
+                }
+            }
+            "Target.targetInfoChanged" => {
+                if let Some(tab) = self.tabs.iter_mut().find(|t| t.target == info["targetId"]) {
+                    tab.info.title = clean(text(&info["title"]), 1024);
+                    let url = tab_url(&info["url"]);
+                    if !url.is_empty() {
+                        tab.info.url = url;
+                    }
+                    self.publish_tabs();
+                }
+            }
+            "Target.targetDestroyed" | "Target.detachedFromTarget" => {
+                let Some(pos) = self
+                    .tabs
+                    .iter()
+                    .position(|t| t.target == data["targetId"] || t.session == data["sessionId"])
+                else {
+                    return Ok(());
+                };
+                let old = self.tabs.remove(pos);
+                self.pending.retain(|_, v| v.tab != old.info.id);
+                self.downloads.retire(Some(&old.session));
+                if self.active == old.info.id {
+                    self.active = 0;
+                    if let Some(tab) = self.tabs.get(pos.min(self.tabs.len().saturating_sub(1))) {
+                        self.switch(tab.info.id)?;
+                    } else {
+                        return Err(io::ErrorKind::BrokenPipe.into());
+                    }
+                } else {
+                    self.publish_tabs();
+                }
+            }
+            "Target.targetCrashed" => self.events.push(Event::Error("RENDERER_CRASHED".into())),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn event(&mut self, session: &str, method: &str, data: &Value) -> io::Result<()> {
+        match method {
+            "Browser.downloadWillBegin" => return self.downloads.starting(&mut self.pipe, data),
+            "Browser.downloadProgress" => {
+                self.downloads.progress(data);
+                return Ok(());
+            }
+            v if v.starts_with("Target.") => return self.target(v, data),
+            "Fetch.requestPaused" => {
+                return self.downloads.intercept(&mut self.pipe, session, data);
+            }
+            _ => {}
+        }
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.session == session) else {
+            return Ok(());
+        };
+        let id = tab.info.id;
+        match method {
+            "Page.frameNavigated" => self.new_document(id, &data["frame"])?,
+            "Page.navigatedWithinDocument" if tab.frame == data["frameId"] => {
+                tab.info.url = tab_url(&data["url"]);
+                self.publish_tabs();
+            }
+            "Page.frameStartedLoading" | "Page.frameStoppedLoading"
+                if tab.frame == data["frameId"] =>
+            {
+                tab.loading = (method == "Page.frameStartedLoading").then(Instant::now);
+                if id == self.active {
+                    self.view.invalidate();
+                    self.publish_page();
+                }
+            }
+            "Page.javascriptDialogOpening" => {
+                let dialog = self.next();
+                self.tab_mut(id).unwrap().dialog = Some(dialog);
+                self.switch(id)?;
+                self.events.push(Event::Dialog(Dialog {
+                    id: dialog,
+                    kind: text(&data["type"]).into(),
+                    message: clean(text(&data["message"]), 4096),
+                    default: clean(text(&data["defaultPrompt"]), 1024),
+                }));
+            }
+            "Page.javascriptDialogClosed" => tab.dialog = None,
+            "Page.fileChooserOpened" => {
+                if let Some(node) = data["backendNodeId"].as_u64() {
+                    self.request(
+                        id,
+                        "DOM.describeNode",
+                        json!({"backendNodeId":node,"depth":0}),
+                        Reply::File {
+                            node,
+                            multiple: data["mode"] == "selectMultiple",
+                        },
+                    )?;
+                }
+            }
+            "Page.screencastFrame" => self.screencast(id, data)?,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn reply(&mut self, tab: u64, reply: Reply, data: &Value) -> io::Result<()> {
+        match reply {
+            Reply::DownloadPolicy => {
+                if !data.is_object() {
+                    return Err(io::ErrorKind::PermissionDenied.into());
+                }
+                self.send(0, "Target.setDiscoverTargets", json!({"discover":true}))?;
+            }
+            Reply::Attach { target, title, url } => {
+                self.attach(target, title, url, text(&data["sessionId"]))?
+            }
+            Reply::FrameTree => self.new_document(tab, &data["frameTree"]["frame"])?,
+            Reply::World => {
+                self.tab_mut(tab).unwrap().world = data["executionContextId"].as_u64();
+                if tab == self.active {
+                    self.view.invalidate();
+                }
+            }
+            Reply::Navigate => {
+                let error = text(&data["errorText"]);
+                if !error.is_empty() && error != "net::ERR_ABORTED" {
+                    self.events.push(Event::Error(clean(error, 128)));
+                }
+            }
+            Reply::NavigationHistory(direction) => {
+                let index = data["currentIndex"].as_i64().unwrap_or(-1) + direction;
+                if let Some(entry) = data["entries"][index as usize]["id"].as_i64() {
+                    self.send(tab, "Page.navigateToHistoryEntry", json!({"entryId":entry}))?;
+                }
+            }
+            Reply::File { node, multiple } => {
+                let id = self.next();
+                self.tab_mut(tab).unwrap().picker = Some((id, node, multiple));
+                self.switch(tab)?;
+                self.events.push(Event::Upload(Upload {
+                    id,
+                    multiple,
+                    accept: clean(
+                        crate::page::attr(&data["node"], "accept").unwrap_or_default(),
+                        1024,
+                    ),
+                }));
+            }
+            Reply::Copy => {
+                let selection = text(&data["result"]["value"]);
+                if !selection.is_empty() {
+                    self.events.push(Event::Copied(selection.into()));
+                }
+            }
+            Reply::Find => self
+                .events
+                .push(Event::Found(data["result"]["value"] == true)),
+            Reply::Object(value) => self.activate(tab, value, text(&data["object"]["objectId"]))?,
+            Reply::Activated => {
+                if data["result"]["value"] != true {
+                    self.events.push(Event::Error("STALE_ELEMENT".into()));
+                }
+                self.view.invalidate();
+            }
+            other => {
+                if tab == self.active {
+                    self.view_reply(other, data)?
+                }
+            }
+        }
+        Ok(())
+    }
+}
