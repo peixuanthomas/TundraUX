@@ -49,7 +49,16 @@ class Website(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.send_response(200)
-        if self.path.startswith("/find?q="):
+        if self.path == "/article":
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            paragraphs = ["<h1>北方之旅</h1>", "<p>漫步雪山</p>",
+                          """<input placeholder="记事" oninput="document.querySelector('output').textContent='笔记'+this.value">
+                          <output>未输入</output>"""]
+            paragraphs.extend(f"<p>站点 {i:03d}</p>" for i in range(130))
+            paragraphs.insert(73, "<p>中途驿站</p>")
+            paragraphs.append("<p>终点到达</p>")
+            body = "".join(paragraphs).encode()
+        elif self.path.startswith("/find?q="):
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             body = b""
             if self.path.startswith("/find?q=" + quote("中文")):
@@ -256,6 +265,39 @@ def run(args, root, account, user, server):
         tabs = [n for n in s["nodes"] if n["role"] == "tab" and "web.tab" in n["id"]]
         return len(tabs) == 2 and "JS tapped ux=demo" not in text(s)
 
+    def read_article():
+        key("l", ctrl=True)
+        ui("text", f"http://127.0.0.1:{server.server_port}/article")
+        key("Enter")
+        article = visible("漫步雪山")
+        assert "终点到达" not in text(article)
+        note = next(n for n in article["nodes"] if n["role"] == "textbox" and "web.item." in n["id"])
+        x = note["rect"]["x"]
+        y = next(i for i, line in enumerate(article["lines"]) if "漫步雪山" in line)
+        ui("drag", "--from-x", x, "--from-y", y, "--to-x", x + 8, "--to-y", y, "--duration", 300)
+        key("c", ctrl=True)
+        visible("已复制到工作区剪贴板" if args.language == "zh-CN" else "Copied to the workspace clipboard")
+        click(note["id"])
+        key("v", ctrl=True)
+        visible("笔记漫步雪山")
+        key("Escape")
+        ui("scroll", "--x", x, "--y", y, "--direction", "down", "--count", 3)
+        wait("scroll", lambda s: "漫步雪山" not in text(s) and "站点 010" in text(s))
+        ui("scroll", "--x", x, "--y", y, "--direction", "up", "--count", 5)
+        visible("漫步雪山")
+        key("End")
+        visible("终点到达")
+        key("Home")
+        visible("北方之旅")
+        key("f", ctrl=True)
+        ui("text", "驿站")
+        key("Enter")
+        visible("中途驿站")
+        key("Escape")
+        key("Home")
+        visible("笔记漫步雪山")
+        print("Chinese selection, clipboard, scrolling and find passed", flush=True)
+
     def choose_directory(expected=UPLOAD):
         page("Explorer")
         key("l", ctrl=True)
@@ -340,6 +382,7 @@ def run(args, root, account, user, server):
         visible("JS tapped ux=demo")
         key("Tab", ctrl=True)
         wait("second tab", blank_tab)
+        read_article()
         click("web.closetab")
         visible("JS tapped ux=demo")
         print("Bookmarks, history and tab switching passed", flush=True)
