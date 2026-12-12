@@ -180,7 +180,7 @@ fn search_bookmark_and_history_actions_stay_in_this_window() {
     s.handle_browser_input(InputEvent::paste("冬季 风景"));
     key(&mut s, InputKey::Enter);
     assert!(
-        matches!(s.pages.browser.commands.back(),Some(Command::Navigate(url)) if url.starts_with("https://duckduckgo.com/?q="))
+        matches!(s.pages.browser.commands.back(),Some(Command::Navigate(url)) if url.starts_with("https://www.google.com/search?q="))
     );
 }
 

@@ -309,7 +309,7 @@ fn engine_controls_cover_install_progress_update_repair_and_confirmations() {
 
         view.panel_to(Panel::Menu, Control::SearchEngine);
         let snap = render(area, &view, ctx);
-        assert!(node(&snap, "searchengine").text.contains("DuckDuckGo"));
+        assert!(node(&snap, "searchengine").text.contains("Google"));
         for action in [
             Control::ClearSites,
             Control::ClearHistory,

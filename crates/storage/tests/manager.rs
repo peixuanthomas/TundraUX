@@ -78,7 +78,7 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     let user = "../读者";
     let defaults = manager.load_browser_data(user).unwrap();
     assert_eq!(defaults, BrowserData::default());
-    assert_eq!(defaults.search_engine, SearchEngine::DuckDuckGo);
+    assert_eq!(defaults.search_engine, SearchEngine::Google);
     assert!(!defaults.graphics);
     assert_eq!(files(), before);
     let history: Vec<_> = (0..503)
@@ -109,7 +109,7 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
     manager.save_browser_data("reader", &defaults).unwrap();
     data.history.clear();
-    data.search_engine = SearchEngine::Google;
+    data.search_engine = SearchEngine::DuckDuckGo;
     manager.save_browser_data(user, &data).unwrap();
     assert_eq!(manager.load_browser_data(user).unwrap(), data);
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);

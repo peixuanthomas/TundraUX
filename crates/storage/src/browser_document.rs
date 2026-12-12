@@ -19,9 +19,9 @@ pub struct Bookmark {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SearchEngine {
-    #[default]
     DuckDuckGo,
     Bing,
+    #[default]
     Google,
 }
 
@@ -34,6 +34,7 @@ pub struct BrowserData {
     #[serde(default)]
     pub downloads: Vec<PathBuf>,
     pub graphics: bool,
+    #[serde(default)]
     pub search_engine: SearchEngine,
 }
 

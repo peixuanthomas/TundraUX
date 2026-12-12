@@ -82,7 +82,7 @@ mod tests {
             "http://127.0.0.1:9876/"
         );
         let query = Url::parse(&resolve("中文 A&B").unwrap()).unwrap();
-        assert_eq!(query.host_str(), Some("duckduckgo.com"));
+        assert_eq!(query.host_str(), Some("www.google.com"));
         assert_eq!(query.query_pairs().next().unwrap().1, "中文 A&B");
     }
     #[test]

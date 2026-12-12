@@ -76,7 +76,7 @@ Minimize Music or split the workspace before opening Browser. Opening another re
 
 The first launch offers an optional download of Brave's stable Chromium engine for Linux x86-64, Windows x86-64 or Apple Silicon macOS. Review the version, size and destination before choosing **Download and install**. TundraUX verifies the signed checksum, checks the archive and tests startup before activating the engine. Use **More → Browser engine** to check for updates, reinstall, restore a previous working version or uninstall. Finish pending transfers before changing engines. If you close Browser during installation or after choosing a download destination, press **Esc** in the confirmation to keep the task running. See [installation and recovery](../crates/app/docs/update.md).
 
-Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search defaults to DuckDuckGo. Change it under **More**. In Explorer you can enter an HTTP or HTTPS link in the path field. In Markdown reading view click a link. In a rich document use **Ctrl+click** or place the caret on the link and press **Ctrl+Enter**.
+Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search defaults to Google. Change it under **More**. In Explorer you can enter an HTTP or HTTPS link in the path field. In Markdown reading view click a link. In a rich document use **Ctrl+click** or place the caret on the link and press **Ctrl+Enter**.
 
 | Task | Control |
 | --- | --- |
