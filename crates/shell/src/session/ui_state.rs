@@ -211,6 +211,7 @@ pub(super) struct SystemStatusAddPickerState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SettingsUpdateState {
     pub(super) mode: storage::LinuxUpdateMode,
+    pub(super) ubuntu_system: bool,
     pub(super) activity: Option<ui::components::UpdateActivityViewModel>,
     pub(super) check_result: Option<app::update::UpdateCheckResult>,
     pub(super) git_selected: Option<usize>,
@@ -227,6 +228,7 @@ impl Default for SettingsUpdateState {
     fn default() -> Self {
         Self {
             mode: storage::LinuxUpdateMode::default(),
+            ubuntu_system: false,
             activity: None,
             check_result: None,
             git_selected: None,
@@ -244,6 +246,9 @@ impl Default for SettingsUpdateState {
 impl SettingsUpdateState {
     pub(super) fn selected_build(&self) -> Option<&str> {
         let check = self.check_result.as_ref()?;
+        if self.ubuntu_system && check.release.is_none() {
+            return None;
+        }
         Some(
             self.git_selected
                 .and_then(|index| check.git_rows().get(index))
@@ -256,6 +261,14 @@ impl SettingsUpdateState {
         let Some(check) = &self.check_result else {
             return false;
         };
+        if self.ubuntu_system {
+            return check.release.is_some()
+                && matches!(
+                    check.relation,
+                    app::update::UpdateRelation::Behind { .. }
+                        | app::update::UpdateRelation::Unknown
+                );
+        }
         identity.dirty
             || if check.release.is_some() {
                 check.relation != app::update::UpdateRelation::Identical

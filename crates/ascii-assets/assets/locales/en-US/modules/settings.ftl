@@ -426,6 +426,15 @@ settings-device-unavailable = Unavailable
 settings-device-not-obtained = None
 
 settings-update-mode = Update mode
+settings-ubuntu-channel = TundraUX for Ubuntu
+settings-ubuntu-help = Only compatible system builds are offered. Press F5 to check again.
+settings-ubuntu-no-update = No newer compatible TundraUX build is available.
+settings-ubuntu-check-failed = Press F5 to retry the GitHub check. { $reason }
+settings-ubuntu-incompatible = The update is incompatible with this system. The current version was kept.
+settings-ubuntu-install = Download and verify TundraUX for all users. The update takes effect on the next boot. Your files and settings stay in place.
+settings-ubuntu-approve = Install TundraUX build { $sha } for all users
+settings-ubuntu-downloading = Downloading and checking the system update…
+settings-ubuntu-pending = Update ready. Restart Ubuntu to use the new version.
 settings-update-mode-release = Release
 settings-update-mode-beta = Beta
 settings-update-mode-source = Source build

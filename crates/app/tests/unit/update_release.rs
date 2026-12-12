@@ -22,6 +22,60 @@ fn release() -> Release {
     }
 }
 
+fn system_release(version: &str) -> Release {
+    let tag_name = format!("ubuntu-v{version}");
+    let prefix =
+        format!("https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/{tag_name}/");
+    Release {
+        tag_name,
+        assets: [
+            format!("tundraux-{version}-ubuntu-system-x86_64.tar.gz"),
+            "SHA256SUMS".into(),
+        ]
+        .into_iter()
+        .map(|name| Asset {
+            browser_download_url: format!("{prefix}{name}"),
+            name,
+            state: "uploaded".into(),
+        })
+        .collect(),
+        ..release()
+    }
+}
+
+#[test]
+fn ubuntu_updates_select_only_published_system_archives_with_matching_checksums() {
+    let mut draft = system_release("3.0.0");
+    draft.draft = true;
+    let mut prerelease = system_release("4.0.0");
+    prerelease.prerelease = true;
+    assert!(
+        ubuntu_release(vec![release(), draft, prerelease])
+            .unwrap()
+            .is_none()
+    );
+    let (_, payload) = ubuntu_release(vec![
+        release(),
+        system_release("2.10.0"),
+        system_release("2.9.0"),
+    ])
+    .unwrap()
+    .unwrap();
+    assert_eq!(payload.version, "2.10.0");
+    assert_eq!(
+        payload.archive_name,
+        "tundraux-2.10.0-ubuntu-system-x86_64.tar.gz"
+    );
+    let mut missing = system_release("2.10.0");
+    missing.assets.pop();
+    assert!(ubuntu_release(vec![missing]).is_err());
+    let mut mismatched = system_release("2.10.0");
+    mismatched.assets[1].browser_download_url = system_release("2.9.0").assets[1]
+        .browser_download_url
+        .clone();
+    assert!(ubuntu_release(vec![mismatched]).is_err());
+}
+
 #[test]
 fn release_selects_published_linux_archive_and_checksum() {
     let mut value = release();
@@ -154,6 +208,55 @@ fn portable_payload() -> Vec<(&'static str, tar::EntryType, &'static [u8])> {
             b"must not overwrite assets",
         ),
     ]
+}
+
+#[test]
+fn ubuntu_payload_requires_system_marker_locales_and_regular_files() {
+    let regular = tar::EntryType::Regular;
+    let mut files = portable_payload();
+    let extract = |files: &[(&str, tar::EntryType, &[u8])]| {
+        let dir = tempfile::tempdir().unwrap();
+        extract_payload(
+            &archive(files)[..],
+            dir.path(),
+            &UpdateCancellation::default(),
+            true,
+        )?;
+        Ok::<_, UpdateError>(dir)
+    };
+    assert!(extract(&files).is_err());
+    files.push((
+        "portable/tundra-installation.json",
+        regular,
+        platform::installation::UBUNTU_MARKER_CONTENT.as_bytes(),
+    ));
+    files.push((
+        "portable/assets/locales/en-US/manifest.toml",
+        regular,
+        b"en-US",
+    ));
+    assert!(extract(&files).is_err());
+    files.push((
+        "portable/assets/locales/zh-CN/manifest.toml",
+        regular,
+        b"zh-CN",
+    ));
+    let dir = extract(&files).unwrap();
+    assert!(
+        dir.path()
+            .join("assets/locales/zh-CN/manifest.toml")
+            .is_file()
+    );
+    assert!(dir.path().join("vim/vim").is_file());
+    let mut portable = files.clone();
+    portable
+        .iter_mut()
+        .find(|entry| entry.0.ends_with("installation.json"))
+        .unwrap()
+        .2 = platform::installation::PORTABLE_MARKER_CONTENT.as_bytes();
+    assert!(extract(&portable).is_err());
+    files.push(("portable/assets/unsafe", tar::EntryType::Symlink, b""));
+    assert!(extract(&files).is_err());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Linux release downloads use the same staging, readiness and rollback as source builds.
+//! Verified Linux downloads for portable installations and the Ubuntu image.
 use super::*;
 use sha2::{Digest, Sha256};
 use std::io::{Seek, Write};
@@ -35,6 +35,66 @@ pub(super) fn check(
     let base = format!("{api_root}/repos/{GITHUB_OWNER}/{GITHUB_REPO}");
     let release: Release = get_json(&client, &format!("{base}/releases/latest"))?;
     let payload = select_payload(&release)?;
+    resolve_release(identity, &client, &base, release, payload)
+}
+
+pub(super) fn check_ubuntu(
+    identity: &BuildIdentity,
+    cancel: &UpdateCancellation,
+) -> Result<UpdateCheckResult, UpdateError> {
+    let client = Client::new(Duration::from_secs(30), cancel)?;
+    let base = format!("{API_ROOT}/repos/{GITHUB_OWNER}/{GITHUB_REPO}");
+    let releases = get_json(&client, &format!("{base}/releases?per_page=100"))?;
+    let Some((release, payload)) = ubuntu_release(releases)? else {
+        return Ok(UpdateCheckResult {
+            default_branch: String::new(),
+            head_sha: String::new(),
+            relation: UpdateRelation::Unknown,
+            commits: Vec::new(),
+            release: None,
+            git_tree: None,
+        });
+    };
+    resolve_release(identity, &client, &base, release, payload)
+}
+
+fn ubuntu_release(releases: Vec<Release>) -> Result<Option<(Release, ReleaseUpdate)>, UpdateError> {
+    let latest = releases
+        .into_iter()
+        .filter_map(|release| {
+            if release.draft || release.prerelease {
+                return None;
+            }
+            let version = release
+                .tag_name
+                .strip_prefix("ubuntu-v")
+                .or_else(|| release.tag_name.strip_prefix('v'))?;
+            let parsed = Version::parse(version).ok()?;
+            if !parsed.pre.is_empty() || !parsed.build.is_empty() {
+                return None;
+            }
+            let name = format!("tundraux-{version}-ubuntu-system-x86_64.tar.gz");
+            release
+                .assets
+                .iter()
+                .any(|a| a.name == name && a.state == "uploaded")
+                .then_some((parsed, release, name))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0));
+    let Some((version, release, name)) = latest else {
+        return Ok(None);
+    };
+    let payload = named_payload(&release, &version, &[name])?;
+    Ok(Some((release, payload)))
+}
+
+fn resolve_release(
+    identity: &BuildIdentity,
+    client: &Client,
+    base: &str,
+    release: Release,
+    payload: ReleaseUpdate,
+) -> Result<UpdateCheckResult, UpdateError> {
     // target_commitish can name a moving branch. Resolve the actual release tag instead.
     let mut url = reqwest::Url::parse(&format!("{base}/commits/"))
         .map_err(|e| UpdateError::new(e.to_string()))?;
@@ -42,7 +102,7 @@ pub(super) fn check(
         .map_err(|_| UpdateError::new("Invalid GitHub URL"))?
         .pop_if_empty()
         .push(&release.tag_name);
-    let commit: ApiCommitRef = get_json(&client, url.as_str())?;
+    let commit: ApiCommitRef = get_json(client, url.as_str())?;
     if !git::is_commit_sha(&commit.sha) {
         return Err(UpdateError::new("Release tag did not resolve to a commit"));
     }
@@ -99,6 +159,14 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
         format!("TundraUX-{}-linux-x86_64-portable.tar.gz", release.tag_name),
         format!("tundraux-{version}-linux-x86_64-portable.tar.gz"),
     ];
+    named_payload(release, &parsed, &names)
+}
+
+fn named_payload(
+    release: &Release,
+    parsed: &Version,
+    names: &[String],
+) -> Result<ReleaseUpdate, UpdateError> {
     let archives: Vec<_> = release
         .assets
         .iter()
@@ -106,7 +174,7 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
         .collect();
     if archives.len() != 1 {
         return Err(UpdateError::new(
-            "Release must contain exactly one matching Linux portable archive",
+            "Release must contain exactly one matching Linux archive",
         ));
     }
     let archive = archives[0];
@@ -126,6 +194,17 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
         .ok_or_else(|| UpdateError::new("Release has no SHA-256 checksum asset"))?;
     validate_asset_url(&archive.browser_download_url)?;
     validate_asset_url(&checksum.browser_download_url)?;
+    let prefix = format!(
+        "https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/{}/",
+        release.tag_name
+    );
+    for asset in [archive, checksum] {
+        if asset.browser_download_url != format!("{prefix}{}", asset.name) {
+            return Err(UpdateError::new(
+                "Release asset does not match its tag and name",
+            ));
+        }
+    }
     Ok(ReleaseUpdate {
         version: parsed.to_string(),
         archive_name: archive.name.clone(),
@@ -209,7 +288,7 @@ fn stage_verified_archive(
     })
 }
 
-fn download_verified(
+pub(super) fn download_verified(
     check: &UpdateCheckResult,
     cache: &Path,
     progress: &mut dyn FnMut(UpdateProgress),
@@ -319,6 +398,15 @@ fn extract_executables(
     destination: &Path,
     cancel: &UpdateCancellation,
 ) -> Result<(), UpdateError> {
+    extract_payload(input, destination, cancel, false)
+}
+
+pub(super) fn extract_payload(
+    input: impl Read,
+    destination: &Path,
+    cancel: &UpdateCancellation,
+    system: bool,
+) -> Result<(), UpdateError> {
     cancel.check()?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(
         cancellation::CancellableReader(input, cancel),
@@ -348,13 +436,27 @@ fn extract_executables(
         let vim = components
             .get(1)
             .is_some_and(|part| part.as_os_str() == "vim");
-        if !executable && !vim {
+        let assets = system
+            && components
+                .get(1)
+                .is_some_and(|part| part.as_os_str() == "assets");
+        let metadata = system
+            && components.len() == 2
+            && matches!(
+                name,
+                platform::installation::PORTABLE_MARKER
+                    | "LICENSE"
+                    | "LICENSE.weathr"
+                    | "LICENSE.opencode"
+            );
+        if !executable && !vim && !assets && !metadata {
             copy_stream(&mut entry, &mut io::sink(), cancel)?;
             continue;
         }
         let kind = entry.header().entry_type();
         if executable && (components.len() != 2 || !kind.is_file())
-            || vim && !(kind.is_file() || kind.is_dir())
+            || metadata && !kind.is_file()
+            || (vim || assets) && !(kind.is_file() || kind.is_dir())
             || kind.is_dir() && entry.size() != 0
         {
             return Err(UpdateError::new(
@@ -403,6 +505,18 @@ fn extract_executables(
     }
     if !found.contains(Path::new(SHELL_FILE)) {
         return Err(UpdateError::new("Release is missing Shell"));
+    }
+    if system {
+        use platform::installation::{PORTABLE_MARKER, UBUNTU_MARKER_CONTENT};
+        if fs::read(destination.join(PORTABLE_MARKER))? != UBUNTU_MARKER_CONTENT.as_bytes() {
+            return Err(UpdateError::new(i18n::tr!("settings-ubuntu-incompatible")));
+        }
+        for code in ["zh-CN", "en-US"] {
+            let manifest = destination.join(format!("assets/locales/{code}/manifest.toml"));
+            if !manifest.is_file() || fs::metadata(manifest)?.len() == 0 {
+                return Err(UpdateError::new(i18n::tr!("settings-ubuntu-incompatible")));
+            }
+        }
     }
     super::vim::validate_bundle(&destination.join("vim"))
 }

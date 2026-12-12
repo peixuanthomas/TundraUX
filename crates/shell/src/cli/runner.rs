@@ -266,7 +266,11 @@ where
             | CliCommand::TestWatchdogCritical
             | CliCommand::TestWatchdogPanic),
         ) => run_watchdog_test(command, managed, stdout, stderr),
-        Ok(CliCommand::UpdateProbe) => update_compat::write_update_probe(stdout),
+        Ok(CliCommand::UpdateProbe) => {
+            #[cfg(target_os = "linux")]
+            let _ = writeln!(stdout, "ubuntu-system=1");
+            update_compat::write_update_probe(stdout)
+        }
         Ok(CliCommand::ApplyUpdate {
             manifest,
             parent_pid,

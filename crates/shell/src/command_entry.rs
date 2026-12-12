@@ -14,6 +14,26 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
         eprintln!("{}", i18n::tr!("shell-entry-failed", error = error));
         std::process::exit(2);
     };
+    #[cfg(target_os = "linux")]
+    if args == ["__ubuntu-activate"] {
+        // A rejected update must not keep the previous installation from reaching login.
+        if let Err(error) = app::update::ubuntu::activate() {
+            eprintln!(
+                "{}",
+                i18n::tr!("settings-update-failed", reason = error.to_string())
+            );
+        }
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let [command, sha] = args
+        && command == "__ubuntu-stage"
+    {
+        if let Err(error) = app::update::ubuntu::stage(sha) {
+            fail(error.to_string());
+        }
+        return;
+    }
     let parsed = cli::parse_args(args);
     let info = parsed.as_ref().is_ok_and(|cmd| cmd.is_help_or_version());
     if !info

@@ -1,6 +1,115 @@
 use super::*;
 
 #[test]
+fn ubuntu_updates_ignore_beta_preference_and_offer_only_compatible_releases() {
+    use app::update::UpdateRelation;
+    let identity = app::update::BuildIdentity {
+        package_version: "1.2.3".into(),
+        commit_sha: Some("a".repeat(40)),
+        dirty: false,
+    };
+    let mut update = checked_update_state(UpdateRelation::Behind { remote_ahead: 1 });
+    update.mode = storage::LinuxUpdateMode::Beta;
+    update.ubuntu_system = true;
+    update.confirmed_sha = update.selected_build().map(str::to_owned);
+    let (cards, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
+    assert_eq!(cards[0].items[0].kind, ui::SettingsControlKind::ReadOnly);
+    assert_eq!(
+        cards[0].items[0].value,
+        i18n::tr!("settings-ubuntu-channel")
+    );
+    assert!(matches!(
+        view.panel,
+        ui::SettingsUpdatePanel::Release { .. }
+    ));
+    assert!(view.action.unwrap().enabled);
+    assert_eq!(
+        view.confirmation.unwrap().body,
+        i18n::tr!("settings-ubuntu-install")
+    );
+    update.check_result.as_mut().unwrap().relation = UpdateRelation::Ahead { local_ahead: 1 };
+    assert!(!update.build_available(&identity));
+    update.check_result.as_mut().unwrap().relation = UpdateRelation::Identical;
+    assert!(!update.build_available(&identity));
+    update.check_result.as_mut().unwrap().relation = UpdateRelation::Unknown;
+    assert!(update.build_available(&identity));
+    update.check_result.as_mut().unwrap().release = None;
+    assert!(!update.build_available(&identity));
+    assert_eq!(update.selected_build(), None);
+}
+
+#[test]
+fn ubuntu_no_release_and_failed_check_have_distinct_translated_messages() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (108, 20),
+        ShellHomeMode::User,
+    );
+    state.settings_update_state.ubuntu_system = true;
+    let events = state.settings_task_runtime.shared.update_event_tx.clone();
+    let mut empty = checked_update_state(app::update::UpdateRelation::Unknown)
+        .check_result
+        .unwrap();
+    empty.release = None;
+    empty.head_sha.clear();
+    events
+        .send(SettingsUpdateTaskEvent::CheckCompleted(Ok(empty)))
+        .unwrap();
+    state.poll_settings_background_tasks();
+    let no_release = state.settings_update_state.status.clone();
+    assert!(state.settings_update_state.error.is_none());
+    assert!(state.settings_update_state.selected_build().is_none());
+    events
+        .send(SettingsUpdateTaskEvent::CheckCompleted(Err(
+            "HTTP 503".into()
+        )))
+        .unwrap();
+    state.poll_settings_background_tasks();
+    assert!(state.settings_update_state.check_result.is_none());
+    assert!(state.settings_update_state.error.is_some());
+    for snapshot in settings_language_snapshots() {
+        let _language = i18n::enter_snapshot(snapshot);
+        assert_eq!(
+            no_release.render_current(),
+            i18n::tr!("settings-ubuntu-no-update")
+        );
+        let error = state.settings_update_state.status.render_current();
+        assert!(
+            error.contains("GitHub") && error.contains("F5") && error.contains("HTTP 503"),
+            "{error}"
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn staged_ubuntu_update_waits_for_next_boot_without_exiting_the_desktop() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    state.settings_update_state = checked_update_state(app::update::UpdateRelation::Unknown);
+    state.settings_update_state.ubuntu_system = true;
+    state.settings_update_state.busy = true;
+    state
+        .settings_task_runtime
+        .shared
+        .update_event_tx
+        .send(SettingsUpdateTaskEvent::UbuntuStaged)
+        .unwrap();
+    state.poll_settings_background_tasks();
+    assert!(!state.shutdown_requested());
+    assert!(!state.settings_update_state.busy);
+    assert!(state.settings_update_state.check_result.is_none());
+    assert!(state.update_apply_manifest.is_none());
+    assert_eq!(
+        state.settings_update_state.status,
+        i18n::LocalizedText::from(i18n::msg!("settings-ubuntu-pending"))
+    );
+}
+
+#[test]
 fn release_view_only_shows_metadata_until_an_update_is_available() {
     use ui::{SettingsField, SettingsUpdatePanel};
     let identity = app::update::BuildIdentity {
@@ -165,6 +274,7 @@ fn settings_language_snapshots() -> Vec<std::sync::Arc<i18n::LanguageSnapshot>> 
             "manifest.toml",
             "modules/settings.ftl",
             "modules/ui-settings.ftl",
+            "modules/regression-startup.ftl",
         ] {
             std::fs::copy(canonical.join(code).join(relative), locale.join(relative)).unwrap();
         }

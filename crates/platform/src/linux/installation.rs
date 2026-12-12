@@ -1,4 +1,4 @@
-use crate::installation::{Installation, PORTABLE_MARKER, UpdateBackend};
+use crate::installation::{Installation, PORTABLE_MARKER, UBUNTU_DIRECTORY, UpdateBackend};
 use crate::service::ServiceError;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
@@ -16,6 +16,14 @@ pub fn detect_current() -> Installation {
             .parent()
             .ok_or("Executable has no installation directory")?
             .to_path_buf();
+        if executable == Path::new(UBUNTU_DIRECTORY).join("tundra-shell") {
+            require_ubuntu_directory(&directory).map_err(|error| error.to_string())?;
+            return Ok(Installation {
+                backend: UpdateBackend::UbuntuSystem,
+                directory: Some(directory),
+                reason: None,
+            });
+        }
         validate_portable_directory(&directory, user.process.uid).map_err(|error| {
             format!("Updates require a writable, user-owned portable installation: {error}")
         })?;
@@ -26,6 +34,30 @@ pub fn detect_current() -> Installation {
         })
     })();
     result.unwrap_or_else(Installation::unavailable)
+}
+
+pub fn require_ubuntu_directory(directory: &Path) -> Result<(), ServiceError> {
+    validate_system_directory(directory, 0)
+}
+
+fn validate_system_directory(directory: &Path, owner: u32) -> Result<(), ServiceError> {
+    let check = |path: &Path, is_dir: bool| {
+        let meta = std::fs::symlink_metadata(path).map_err(|_| ServiceError::Unsupported)?;
+        let regular = if is_dir {
+            meta.is_dir()
+        } else {
+            meta.is_file()
+        };
+        if !regular || meta.uid() != owner || meta.mode() & 0o022 != 0 {
+            return Err(ServiceError::PermissionDenied);
+        }
+        Ok(())
+    };
+    check(directory.parent().ok_or(ServiceError::Unsupported)?, true)?;
+    check(directory, true)?;
+    check(&directory.join("tundra-shell"), false)?;
+    check(&directory.join(PORTABLE_MARKER), false)?;
+    require_marker(directory, "ubuntu-system")
 }
 
 /// Used again immediately before staging/recovery; never establishes privilege.
@@ -56,6 +88,10 @@ fn validate_portable_directory(directory: &Path, uid: u32) -> Result<(), Service
         }
         require_access(&directory.join(name), libc::W_OK)?;
     }
+    require_marker(directory, "portable-user")
+}
+
+fn require_marker(directory: &Path, kind: &str) -> Result<(), ServiceError> {
     let mut contents = Vec::new();
     std::fs::File::open(directory.join(PORTABLE_MARKER))
         .map_err(|_| ServiceError::Unsupported)?
@@ -68,7 +104,7 @@ fn validate_portable_directory(directory: &Path, uid: u32) -> Result<(), Service
     let marker: serde_json::Value =
         serde_json::from_slice(&contents).map_err(|_| ServiceError::Unsupported)?;
     if marker.get("format").and_then(|v| v.as_u64()) != Some(1)
-        || marker.get("kind").and_then(|v| v.as_str()) != Some("portable-user")
+        || marker.get("kind").and_then(|v| v.as_str()) != Some(kind)
     {
         return Err(ServiceError::Unsupported);
     }

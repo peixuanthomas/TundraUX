@@ -10,8 +10,8 @@ if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
   exit 1
 fi
 
-if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--tar-only" ) ]]; then
-  echo "Usage: $0 [--tar-only]" >&2
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--tar-only" && "$1" != "--ubuntu-system" ) ]]; then
+  echo "Usage: $0 [--tar-only|--ubuntu-system]" >&2
   exit 2
 fi
 
@@ -68,6 +68,19 @@ tar -C "$stage_root" -czf "$out_dir/$portable_name.tar.gz" \
   "$portable_name/LICENSE" "$portable_name/LICENSE.weathr" "$portable_name/LICENSE.opencode"
 
 artifacts=("$portable_name-portable.tar.gz" "$portable_name.tar.gz")
+if [[ ${1:-} == --ubuntu-system ]]; then
+  probe=$("$release_dir/tundra-shell" __update-probe)
+  grep -Fqx 'ubuntu-system=1' <<<"$probe"
+  grep -Fqx "version=$version" <<<"$probe"
+  grep -Eq '^commit=[0-9a-f]{40}$' <<<"$probe"
+  system_archive="tundraux-$version-ubuntu-system-x86_64.tar.gz"
+  printf '%s\n' '{"format":1,"kind":"ubuntu-system"}' > "$stage_root/$portable_name/tundra-installation.json"
+  tar -C "$stage_root" -czf "$out_dir/$system_archive" \
+    "$portable_name/tundra-shell" "$portable_name/vim" "$portable_name/assets" \
+    "$portable_name/tundra-installation.json" "$portable_name/LICENSE" \
+    "$portable_name/LICENSE.weathr" "$portable_name/LICENSE.opencode"
+  artifacts+=("$system_archive")
+fi
 (
   cd "$out_dir"
   sha256sum "${artifacts[@]}" > SHA256SUMS

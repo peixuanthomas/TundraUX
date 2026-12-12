@@ -4,6 +4,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateBackend {
     PortableUser,
+    UbuntuSystem,
     Unavailable,
 }
 
@@ -26,6 +27,8 @@ impl Installation {
 
 pub const PORTABLE_MARKER: &str = "tundra-installation.json";
 pub const PORTABLE_MARKER_CONTENT: &str = "{\"format\":1,\"kind\":\"portable-user\"}\n";
+pub const UBUNTU_DIRECTORY: &str = "/opt/tundraux";
+pub const UBUNTU_MARKER_CONTENT: &str = "{\"format\":1,\"kind\":\"ubuntu-system\"}\n";
 
 pub fn current_installation() -> Installation {
     #[cfg(target_os = "linux")]

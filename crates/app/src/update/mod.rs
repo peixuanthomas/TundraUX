@@ -32,6 +32,8 @@ const LINUX_GUIDE: &str = "README-LINUX.txt";
 #[cfg(target_os = "linux")]
 mod release;
 mod toolchain;
+#[cfg(target_os = "linux")]
+pub mod ubuntu;
 mod vim;
 pub use vim::install::{
     VimInstallPhase, VimInstallProgress, install_vim_engine, installed_vim_directory,
@@ -362,6 +364,10 @@ pub fn check_for_updates_in_mode_cancellable(
     cancel: &UpdateCancellation,
 ) -> Result<UpdateCheckResult, UpdateError> {
     cancel.check()?;
+    #[cfg(target_os = "linux")]
+    if ubuntu::installed() {
+        return release::check_ubuntu(identity, cancel);
+    }
     require_current_portable_installation()?;
     #[cfg(target_os = "linux")]
     if mode == storage::LinuxUpdateMode::Release {

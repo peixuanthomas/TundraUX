@@ -184,6 +184,7 @@ impl ShellSession {
                 if update
                     .as_ref()
                     .is_some_and(|update| update.panel == ui::SettingsUpdatePanel::Idle)
+                    && !self.settings_update_state.ubuntu_system
                     && self.settings_update_state.check_result.is_some()
                     && self.settings_update_state.error.is_none()
                 {
@@ -240,7 +241,9 @@ pub(super) fn update_settings_view(
         SettingsItemViewModel as Item, SettingsUpdatePanel as Panel,
     };
     let source = platform == PlatformKind::Windows
-        || platform == PlatformKind::Linux && update.mode == storage::LinuxUpdateMode::Beta;
+        || platform == PlatformKind::Linux
+            && !update.ubuntu_system
+            && update.mode == storage::LinuxUpdateMode::Beta;
     let check = update.check_result.as_ref();
     let release = check.and_then(|check| check.release.as_ref());
     let available = update.build_available(identity);
@@ -263,19 +266,25 @@ pub(super) fn update_settings_view(
     }
     let mut items = Vec::new();
     if matches!(platform, PlatformKind::Linux | PlatformKind::Windows) {
-        let linux = platform == PlatformKind::Linux;
+        let linux = platform == PlatformKind::Linux && !update.ubuntu_system;
         items.push(
             Item::new(
                 Field::UpdateMode,
                 i18n::tr!("settings-update-mode"),
-                if !linux {
+                if update.ubuntu_system {
+                    i18n::tr!("settings-ubuntu-channel")
+                } else if !linux {
                     i18n::tr!("settings-update-mode-source")
                 } else if source {
                     i18n::tr!("settings-update-mode-beta")
                 } else {
                     i18n::tr!("settings-update-mode-release")
                 },
-                i18n::tr!("settings-update-mode-help"),
+                i18n::tr!(if update.ubuntu_system {
+                    "settings-ubuntu-help"
+                } else {
+                    "settings-update-mode-help"
+                }),
                 if linux { Kind::Action } else { Kind::ReadOnly },
             )
             .enabled(!linux || admin && !working),
@@ -360,7 +369,9 @@ pub(super) fn update_settings_view(
                 } else {
                     i18n::tr!("settings-install-update")
                 },
-                body: if release.is_some() {
+                body: if update.ubuntu_system {
+                    i18n::tr!("settings-ubuntu-install")
+                } else if release.is_some() {
                     i18n::tr!("settings-release-install-body")
                 } else {
                     i18n::tr!("settings-build-selected-body", sha = sha.clone())

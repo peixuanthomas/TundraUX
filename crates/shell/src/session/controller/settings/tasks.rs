@@ -13,6 +13,8 @@ pub(in crate::session) enum SettingsUpdateTaskEvent {
     CheckCompleted(Result<app::update::UpdateCheckResult, i18n::LocalizedText>),
     PrepareCompleted(Result<std::path::PathBuf, i18n::LocalizedText>),
     PreparationFailed(app::update::UpdateError),
+    #[cfg(target_os = "linux")]
+    UbuntuStaged,
     Cancelled,
 }
 

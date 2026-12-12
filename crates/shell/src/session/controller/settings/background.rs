@@ -114,6 +114,7 @@ impl ShellSession {
 
     pub(in crate::session) fn switch_update_mode(&mut self) {
         if !cfg!(target_os = "linux")
+            || self.settings_update_state.ubuntu_system
             || !self.can_change_global_settings()
             || self.settings_update_state.busy
             || self.settings_task_runtime.update_busy()
@@ -176,6 +177,14 @@ impl ShellSession {
         self.settings_update_state.check_result = None;
         self.settings_update_state.git_selected = None;
         self.settings_update_state.git_offset = 0;
+        #[cfg(target_os = "linux")]
+        {
+            self.settings_update_state.ubuntu_system = app::update::ubuntu::installed();
+            if self.settings_update_state.ubuntu_system && app::update::ubuntu::pending() {
+                self.show_ubuntu_update_pending();
+                return;
+            }
+        }
         match self.settings_task_runtime.submit_update_check(
             app::update::current_build_identity(),
             self.settings_update_state.mode,
@@ -240,6 +249,11 @@ impl ShellSession {
             self.set_update_error(i18n::msg!("settings-update-check-expired"));
             return;
         };
+        #[cfg(target_os = "linux")]
+        if self.settings_update_state.ubuntu_system {
+            self.start_ubuntu_update(sha);
+            return;
+        }
         let install_dir = match std::env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(std::path::Path::to_path_buf))
@@ -267,6 +281,95 @@ impl ShellSession {
             }
             Err(error) => self.set_update_error(error),
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn start_ubuntu_update(&mut self, sha: String) {
+        use platform::management::{
+            ManagementCommand, ManagementError, ManagementKind, OperationEvent,
+        };
+        use std::sync::atomic::AtomicBool;
+        let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
+            self.set_update_error(i18n::msg!("management-worker-unavailable"));
+            return;
+        };
+        let (tx, rx) = mpsc::channel();
+        let Some(job) = self.begin_auto_admin(
+            i18n::tr!("settings-ubuntu-approve", sha = short_sha(&sha)),
+            true,
+            tx,
+        ) else {
+            return;
+        };
+        let authority = self.privilege_session.clone();
+        job.enable_helper_control();
+        let command = ManagementCommand {
+            kind: ManagementKind::SystemSettings,
+            action: "update_tundraux".into(),
+            target: Some(sha),
+            values: BTreeMap::new(),
+            identity: BTreeMap::new(),
+        };
+        let events = self.settings_task_runtime.shared.update_event_tx.clone();
+        let worker_job = job.clone();
+        let worker = crate::session::controller::auto_admin::spawn_task(
+            &group,
+            TaskId::from_static("update-ubuntu-system"),
+            self.language.clone(),
+            Some(&job),
+            move || {
+                let result = worker_job.run_approved(std::convert::identity, || {
+                    platform::management::client::run(
+                        &authority,
+                        Some(command),
+                        true,
+                        None,
+                        rx,
+                        &AtomicBool::new(false),
+                        &|event| {
+                            worker_job.emit(&event);
+                            let _ = events.send(match event {
+                                OperationEvent::Completed { .. } => {
+                                    SettingsUpdateTaskEvent::UbuntuStaged
+                                }
+                                OperationEvent::Failed { message }
+                                | OperationEvent::Disconnected { message } => {
+                                    SettingsUpdateTaskEvent::PrepareCompleted(Err(message.into()))
+                                }
+                                _ => return,
+                            });
+                        },
+                    )
+                });
+                if let Err(error) = result {
+                    worker_job.finish(Err(error.to_string()));
+                    let _ = events.send(if matches!(error, ManagementError::Cancelled) {
+                        SettingsUpdateTaskEvent::Cancelled
+                    } else {
+                        SettingsUpdateTaskEvent::PrepareCompleted(Err(error.to_string().into()))
+                    });
+                }
+            },
+        );
+        match worker {
+            Ok(worker) => {
+                job.retain_worker(worker);
+                self.settings_update_state.busy = true;
+                self.settings_update_state.error = None;
+                self.settings_update_state.phase = Some(app::update::UpdatePhase::Downloading);
+                self.settings_update_state.status =
+                    i18n::msg!("settings-ubuntu-downloading").into();
+            }
+            Err(error) => self.set_update_error(error.to_string()),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn show_ubuntu_update_pending(&mut self) {
+        self.settings_update_state.busy = false;
+        self.settings_update_state.phase = None;
+        self.settings_update_state.check_result = None;
+        self.settings_update_state.status = i18n::msg!("settings-ubuntu-pending").into();
     }
 
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
@@ -346,7 +449,14 @@ impl ShellSession {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase = None;
                     self.settings_update_state.error = None;
-                    self.settings_update_state.status = checked_update_label(&result).into();
+                    self.settings_update_state.status = if self.settings_update_state.ubuntu_system
+                        && (result.release.is_none()
+                            || matches!(result.relation, app::update::UpdateRelation::Ahead { .. }))
+                    {
+                        i18n::msg!("settings-ubuntu-no-update").into()
+                    } else {
+                        checked_update_label(&result).into()
+                    };
                     self.settings_update_state.git_selected =
                         result.git_rows().iter().position(|row| {
                             row.commit
@@ -357,12 +467,23 @@ impl ShellSession {
                     self.reveal_selected_update_commit();
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Err(error))
+                    if self.settings_update_state.ubuntu_system =>
+                {
+                    self.settings_update_state.check_result = None;
+                    self.set_update_error(i18n::msg!(
+                        "settings-ubuntu-check-failed",
+                        reason = error
+                    ));
+                }
+                SettingsUpdateTaskEvent::CheckCompleted(Err(error))
                 | SettingsUpdateTaskEvent::PrepareCompleted(Err(error)) => {
                     self.set_update_error(error);
                 }
                 SettingsUpdateTaskEvent::PreparationFailed(error) => {
                     self.set_update_error(error.to_string());
                 }
+                #[cfg(target_os = "linux")]
+                SettingsUpdateTaskEvent::UbuntuStaged => self.show_ubuntu_update_pending(),
                 SettingsUpdateTaskEvent::PrepareCompleted(Ok(manifest_path)) => {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase =

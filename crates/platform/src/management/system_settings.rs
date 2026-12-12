@@ -448,6 +448,9 @@ pub fn execute(
     flag: &AtomicBool,
 ) -> Result<String, ManagementError> {
     check(flag)?;
+    if command.action == "update_tundraux" {
+        return update_tundraux(command, io, flag);
+    }
     if command.action == "inspect_system_settings" {
         let snapshot = query(&ManagementQuery::from_inspection(command), flag)?
             .with_authorized_refresh(command);
@@ -546,6 +549,57 @@ pub fn execute(
         snapshot: query(&refresh, flag)?,
     });
     Ok(i18n::tr!("system-settings-completed"))
+}
+
+fn update_tundraux(
+    command: &ManagementCommand,
+    io: &mut dyn OperationInteraction,
+    flag: &AtomicBool,
+) -> Result<String, ManagementError> {
+    let sha = command
+        .target
+        .as_deref()
+        .filter(|value| value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(invalid)?;
+    if unsafe { libc::geteuid() } != 0
+        || crate::installation::current_installation().backend
+            != crate::installation::UpdateBackend::UbuntuSystem
+    {
+        return Err(ManagementError::PermissionDenied(i18n::tr!(
+            "settings-update-admin-required"
+        )));
+    }
+    let spec = crate::ProcessSpec::new("/usr/bin/env")
+        .current_dir("/")
+        .args(["-i", "/opt/tundraux/tundra-shell", "__ubuntu-stage", sha]);
+    let label = i18n::tr!("settings-ubuntu-downloading");
+    io.emit(OperationEvent::Progress {
+        message: label.clone(),
+        percent: None,
+    });
+    let result = crate::native_platform().spawn_streaming_cancellable(
+        &spec,
+        &|| flag.load(Ordering::Acquire),
+        &mut |line| {
+            if !line.stderr
+                && let Ok(percent) = line.text.trim().parse::<u8>()
+            {
+                io.emit(OperationEvent::Progress {
+                    message: label.clone(),
+                    percent: Some(percent),
+                });
+            }
+        },
+    );
+    check(flag)?;
+    let exit = result.map_err(error)?;
+    if exit.code != Some(0) {
+        return Err(error(i18n::tr!(
+            "settings-update-failed",
+            reason = exit.stderr.utf8_lossy().trim()
+        )));
+    }
+    Ok(i18n::tr!("settings-ubuntu-pending"))
 }
 
 #[cfg(test)]

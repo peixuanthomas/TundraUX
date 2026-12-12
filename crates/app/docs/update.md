@@ -1,10 +1,23 @@
 # Application self-updates
 
-Open **Settings → Update** to check the current build and available updates. On Linux, in-app updates require a writable portable directory with the Shell executable and `tundra-installation.json`. System package installations use their own update mechanism.
+Open **Settings → Update** to check the current build and available updates. Linux supports the root-owned Ubuntu image and user-owned portable installations. Other system packages use their own package manager.
 
-The workflow is implemented in [`app::update`](../src/update/). Shell saves settings and exits for replacement; a staged copy of the new Shell runs the update helper.
+## Ubuntu system image
 
-## Update modes
+The [Ubuntu image](../../../packaging/linux/qemu/README.md) installs TundraUX under `/opt/tundraux`. The application directory, its parent, Shell and the `ubuntu-system` installation marker must belong to root and allow writes only by the owner.
+
+Settings checks the latest 100 project releases on GitHub for the highest compatible version. It accepts published stable tags `ubuntu-vX.Y.Z` or `vX.Y.Z` with the matching `tundraux-X.Y.Z-ubuntu-system-x86_64.tar.gz` and SHA-256 file. A portable release or source build cannot replace the login software. Press F5 to check again. Ubuntu packages remain in **Packages**.
+
+1. Review the version and confirm installation for all users. AA applies the selected authorization policy.
+2. The privileged helper receives only the expected commit ID. It checks GitHub again, verifies the downloaded archive and extracts Shell, Vim, resources, licenses and the installation marker into a restricted directory. The new program reports its supported protocol and commit as `nobody`.
+3. The prepared directory becomes `/opt/.tundraux-next`. Keep using the current desktop or restart Ubuntu.
+4. Before login, the service checks the new program again and exchanges the directories atomically. If the check at the final path fails, it restores the old directory. A successful switch leaves one backup in `/opt/.tundraux-previous`. User accounts, home directories and settings stay in place.
+
+To build the additional archive and checksum list from a trusted checkout with a known Git commit, build Vim and run `bash scripts/package-linux.sh --ubuntu-system`. See [update tests](update-tests.md) for an offline check. Packaging does not publish a release.
+
+## Portable update modes
+
+The portable workflow is implemented in [`app::update`](../src/update/). Shell saves settings and exits for replacement. A staged copy of the new Shell runs the update helper.
 
 On Linux, **Settings → Update → Update mode** is saved as `linux_update_mode` in `config.toml`, with `release` as the default.
 
