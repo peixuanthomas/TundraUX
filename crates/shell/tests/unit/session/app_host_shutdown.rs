@@ -436,7 +436,9 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
         .status
         .error
         .unwrap();
-    assert!(reason.contains("broken.png") && reason.contains("Could not preview this image"));
+    assert!(
+        reason.find("Could not preview this image").unwrap() < reason.find("broken.png").unwrap()
+    );
 
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
