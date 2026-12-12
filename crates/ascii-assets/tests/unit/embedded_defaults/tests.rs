@@ -25,6 +25,8 @@ fn embedded_default_theme_covers_required_ascii_assets_and_images() {
         "app_icons/disks.png",
         "app_icons/tasks.png",
         "app_icons/clock.png",
+        "app_icons/music.png",
+        "app_icons/browser.png",
     ] {
         assert!(
             embedded.contains(&(path, path)),
@@ -33,7 +35,7 @@ fn embedded_default_theme_covers_required_ascii_assets_and_images() {
     }
     assert!(!embedded.iter().any(|(key, _)| key.contains("diagnostics")));
     assert!(embedded.contains(&("color_schemes", "color_schemes.toml")));
-    assert_eq!(embedded.len(), required.len() + 16 + 1);
+    assert_eq!(embedded.len(), required.len() + 18 + 1);
     assert_eq!(
         EMBEDDED_DEFAULT_THEME_FILES
             .iter()
@@ -41,7 +43,7 @@ fn embedded_default_theme_covers_required_ascii_assets_and_images() {
                 .extension()
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("png")))
             .count(),
-        16
+        18
     );
     assert!(
         EMBEDDED_DEFAULT_THEME_FILES

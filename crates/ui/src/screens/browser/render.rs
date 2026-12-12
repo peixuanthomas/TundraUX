@@ -1,0 +1,448 @@
+use super::*;
+use crate::components::{
+    Button, ButtonEmphasis, ComponentState, Scrollbar, Surface, truncate_to_terminal_width,
+};
+use crate::{EditorImagePicker, RenderContext, TerminalImageCache};
+use app::update::browser::Phase;
+use ratatui::{
+    Frame as TerminalFrame,
+    layout::HorizontalAlignment,
+    style::Modifier,
+    widgets::{Paragraph, Wrap},
+};
+
+pub fn render_browser(
+    frame: &mut TerminalFrame<'_>,
+    area: Rect,
+    v: &BrowserView,
+    ctx: &RenderContext,
+) {
+    let l = layout(area, v);
+    let theme = ctx.compatibility_theme();
+    Surface::new()
+        .background(ctx.theme.canvas)
+        .render_frame(frame, area, ctx);
+    if area.is_empty() {
+        return;
+    }
+    if !v.web() {
+        let line = Rect::new(area.x, area.y, area.width, 1);
+        let title = match v.panel {
+            Panel::Menu => i18n::tr!("web-settings"),
+            Panel::Engine => i18n::tr!("web-engine"),
+            Panel::Bookmark(_) => i18n::tr!("web-star"),
+            Panel::Bookmarks => i18n::tr!("web-bookmarks"),
+            Panel::History => i18n::tr!("web-history"),
+            Panel::Downloads => i18n::tr!("web-downloads"),
+            Panel::Upload => i18n::tr!("web-upload"),
+            Panel::Save(_) => i18n::tr!("web-download"),
+            Panel::Select(_) => i18n::tr!("web-choose-option"),
+            Panel::Dialog => i18n::tr!("web-dialog"),
+            _ => i18n::tr!("web-confirm"),
+        };
+        frame.render_widget(Paragraph::new(title).style(theme.title_style()), line);
+        panel(frame, area, &l, v, ctx);
+    } else if v.page.url.is_empty() || v.page.url == "about:blank" {
+        let mut welcome = l.body;
+        welcome.y += welcome.height / 3;
+        welcome.height = welcome.height.saturating_sub(l.body.height / 3);
+        frame.render_widget(
+            Paragraph::new(format!("{}\n\n{}", v.provider(), i18n::tr!("web-ready")))
+                .centered()
+                .style(theme.muted_style()),
+            welcome,
+        );
+    } else if v.lines.is_empty() && !v.graphics() && !v.page.loading {
+        frame.render_widget(
+            Paragraph::new(i18n::tr!("web-no-text")).style(theme.muted_style()),
+            l.body,
+        );
+    }
+    let indices = v.indices();
+    for (control, rect, label) in &l.controls {
+        let c = *control;
+        let rect = *rect;
+        let state = ComponentState::default()
+            .focused(v.focus == c)
+            .hovered(v.hover == Some(c))
+            .active(v.pressed == Some(c));
+        match c {
+            Control::Field | Control::Url | Control::Address => {
+                let mut input = match c {
+                    Control::Field => v.field.clone(),
+                    Control::Url => v.url.clone(),
+                    _ => v.address.clone(),
+                };
+                input.set_focused(v.focus == c);
+                input.render_borderless_frame(frame, rect, &theme);
+            }
+            Control::Scroll => Scrollbar::new(v.content_len(), l.body.height as usize, v.offset())
+                .render_frame(frame, rect, ctx),
+            Control::Canvas => crate::automation::control(
+                "web.canvas",
+                "document",
+                &v.page.title,
+                rect,
+                state,
+                &["click", "drag", "scroll"],
+            ),
+            Control::Row(row) if v.web() => web_row(frame, rect, v, row, ctx, state),
+            Control::Row(row) => {
+                let Some(&index) = indices.get(row) else {
+                    continue;
+                };
+                let text = match v.panel {
+                    Panel::Downloads => v.transfers[index].summary(),
+                    Panel::Bookmarks | Panel::History => {
+                        let entry = if v.panel == Panel::Bookmarks {
+                            &v.data.bookmarks[index]
+                        } else {
+                            &v.data.history[index]
+                        };
+                        format!("{}  {}", entry.title, entry.url)
+                    }
+                    Panel::Select(id) => v
+                        .page
+                        .items
+                        .iter()
+                        .find_map(|item| match &item.kind {
+                            Kind::Select(options) if item.id == id => {
+                                options.get(index).map(|opt| opt.0.clone())
+                            }
+                            _ => None,
+                        })
+                        .unwrap_or_default(),
+                    _ => continue,
+                };
+                let mut button = Button::new(
+                    format!("web.row.{row}"),
+                    truncate_to_terminal_width(&text, rect.width.saturating_sub(2) as usize),
+                )
+                .with_current(row == v.selected)
+                .with_label_alignment(HorizontalAlignment::Left)
+                .with_capture_role("listitem")
+                .with_background(ctx.theme.surface);
+                button.state = state;
+                button.render_borderless_frame(frame, rect, &theme);
+            }
+            _ => {
+                let mut button = Button::new(
+                    format!(
+                        "web.{}",
+                        format!("{c:?}")
+                            .to_ascii_lowercase()
+                            .replace(['(', ')'], "")
+                    ),
+                    label.clone(),
+                );
+                button.state = state;
+                let name = match c {
+                    Control::Back => Some(i18n::tr!("web-back")),
+                    Control::Forward => Some(i18n::tr!("web-forward")),
+                    Control::New => Some(i18n::tr!("web-new")),
+                    Control::CloseTab => Some(i18n::tr!("web-close-tab")),
+                    Control::PrevTabs => Some(i18n::tr!("web-previous-tabs")),
+                    Control::NextTabs => Some(i18n::tr!("web-next-tabs")),
+                    Control::ZoomIn => Some(i18n::tr!("web-zoom-in")),
+                    Control::ZoomOut => Some(i18n::tr!("web-zoom-out")),
+                    _ => None,
+                };
+                if let Some(name) = name {
+                    button = button.with_capture_name(name);
+                }
+                if let Control::Tab(id) = c {
+                    button = button
+                        .with_current(id == v.page.tab)
+                        .with_capture_role("tab");
+                } else if c == Control::Apply
+                    && matches!(
+                        v.panel,
+                        Panel::Confirm(
+                            Control::Uninstall
+                                | Control::DeleteData
+                                | Control::ClearHistory
+                                | Control::ClearSites
+                        )
+                    )
+                {
+                    button = button.with_emphasis(ButtonEmphasis::Danger);
+                } else if matches!(
+                    c,
+                    Control::Install | Control::Apply | Control::Go | Control::Open
+                ) {
+                    button = button.with_emphasis(ButtonEmphasis::Primary);
+                } else if matches!(
+                    c,
+                    Control::Uninstall
+                        | Control::Remove
+                        | Control::DeleteData
+                        | Control::ClearHistory
+                        | Control::ClearSites
+                ) {
+                    button = button.with_emphasis(ButtonEmphasis::Danger);
+                }
+                button.render_borderless_frame(frame, rect, &theme);
+            }
+        }
+    }
+    crate::components::fill_button_gaps(
+        frame.buffer_mut(),
+        l.controls
+            .iter()
+            .filter(|(c, _, _)| !matches!(c, Control::Canvas | Control::Row(_) | Control::Scroll))
+            .map(|(_, rect, _)| *rect),
+    );
+    let message = if !v.status.is_empty() {
+        v.status.clone()
+    } else if v.web() && v.page.loading {
+        i18n::tr!("web-loading")
+    } else if v.web() && v.editing.is_some() {
+        i18n::tr!("web-field-hint")
+    } else if let Some(Control::Row(row)) = v.hover.filter(|_| v.web())
+        && let Some(line) = v.lines.get(row)
+        && let item = &v.page.items[line.index]
+        && !item.url.is_empty()
+    {
+        item.url.clone()
+    } else if v.web() {
+        v.page.title.clone()
+    } else {
+        String::new()
+    };
+    frame.render_widget(
+        Paragraph::new(truncate_to_terminal_width(
+            &message,
+            l.status.width as usize,
+        ))
+        .style(if v.error {
+            theme.error_style()
+        } else {
+            theme.muted_style()
+        }),
+        l.status,
+    );
+}
+
+fn panel(
+    frame: &mut TerminalFrame<'_>,
+    area: Rect,
+    l: &BrowserLayout,
+    v: &BrowserView,
+    ctx: &RenderContext,
+) {
+    let theme = ctx.compatibility_theme();
+    let mut text = Vec::new();
+    match v.panel {
+        Panel::Engine => {
+            text.push(i18n::tr!("web-source"));
+            if let Some(version) = &v.engine.installed {
+                text.push(format!("{}  {version}", i18n::tr!("web-installed")));
+            } else {
+                text.push(i18n::tr!("web-engine-intro"));
+            }
+            if let Some(release) = &v.engine.available {
+                text.push(format!(
+                    "{}  {}  ·  {}",
+                    i18n::tr!("web-available"),
+                    release.version,
+                    bytes(release.size)
+                ));
+            }
+            text.push(format!(
+                "{}  {}",
+                i18n::tr!("web-location"),
+                v.engine.directory.display()
+            ));
+            if let Some(p) = v.engine.progress {
+                text.push(match p.phase {
+                    Phase::Checking => i18n::tr!("web-checking"),
+                    Phase::Downloading => format!(
+                        "{}  {} / {}",
+                        i18n::tr!("web-downloading"),
+                        bytes(p.downloaded),
+                        bytes(p.total)
+                    ),
+                    Phase::Verifying => i18n::tr!("web-verifying"),
+                    Phase::Extracting => i18n::tr!("web-extracting"),
+                });
+            } else if v.engine.busy {
+                text.push(i18n::tr!("web-busy"));
+            }
+        }
+        Panel::Confirm(c) => text.push(match c {
+            Control::ClearSites => i18n::tr!("web-clear-site-prompt"),
+            Control::ClearHistory => i18n::tr!("web-clear-history-prompt"),
+            Control::DeleteData => i18n::tr!("web-delete-data-prompt"),
+            Control::Uninstall => i18n::tr!("web-uninstall-prompt"),
+            _ => i18n::tr!("web-restart-prompt"),
+        }),
+        Panel::Dialog => {
+            if let Some(d) = &v.dialog {
+                text.extend([d.origin.clone(), d.message.clone()]);
+            }
+        }
+        Panel::Bookmark(_) => {
+            text.extend([i18n::tr!("web-title"), String::new(), i18n::tr!("web-url")])
+        }
+        Panel::Upload => {
+            if let Some(upload) = &v.upload {
+                text.extend([upload.origin.clone(), upload.accept.clone()]);
+            }
+        }
+        Panel::Save(i) => {
+            if let Some(t) = v.transfers.get(i) {
+                text.extend([
+                    format!(
+                        "{}   {}",
+                        t.info.name,
+                        t.info.total.map_or("—".into(), bytes)
+                    ),
+                    t.info.url.clone(),
+                    i18n::tr!("web-download-confirm"),
+                ]);
+            }
+        }
+        Panel::Bookmarks | Panel::History | Panel::Downloads | Panel::Select(_)
+            if v.content_len() == 0 =>
+        {
+            frame.render_widget(
+                Paragraph::new(i18n::tr!("web-empty")).style(theme.muted_style()),
+                l.body,
+            );
+        }
+        _ => {}
+    }
+    let y = area.y.saturating_add(1);
+    let height = l.body.bottom().saturating_sub(y);
+    let rect = Rect::new(area.x, y, area.width, height);
+    frame.render_widget(
+        Paragraph::new(text.join("\n"))
+            .style(theme.body_style())
+            .wrap(Wrap { trim: false }),
+        rect,
+    );
+}
+
+fn web_row(
+    frame: &mut TerminalFrame<'_>,
+    rect: Rect,
+    v: &BrowserView,
+    row: usize,
+    ctx: &RenderContext,
+    state: ComponentState,
+) {
+    let line = &v.lines[row];
+    let item = &v.page.items[line.index];
+    let theme = ctx.compatibility_theme();
+    let mut style = match item.kind {
+        Kind::Heading => theme.title_style().add_modifier(Modifier::BOLD),
+        Kind::Image => theme.muted_style(),
+        _ if item.disabled => theme.disabled_style(),
+        Kind::Link => theme
+            .body_style()
+            .fg(ctx.theme.accent)
+            .add_modifier(Modifier::UNDERLINED),
+        _ if item.interactive() => theme.raised_style(),
+        _ => theme.body_style(),
+    };
+    let id = format!("web.item.{}.{}", item.id, row);
+    if matches!(item.kind, Kind::Input | Kind::Password | Kind::Textarea) {
+        let name = if item.text.is_empty() {
+            if item.kind == Kind::Password {
+                i18n::tr!("web-password")
+            } else {
+                i18n::tr!("web-input")
+            }
+        } else {
+            item.text.clone()
+        };
+        let mut input = input(&id, name.clone())
+            .with_placeholder("")
+            .with_sensitive(item.kind == Kind::Password);
+        input.set_value(item.value.replace(['\r', '\n'], " "));
+        input.state = state.disabled(item.disabled);
+        if v.editing == Some(item.id)
+            && let Some(caret) = v.page.caret
+        {
+            input.set_cursor(caret.min(input.value().chars().count()));
+        }
+        let prefix = format!(
+            "{}  ",
+            truncate_to_terminal_width(&name, rect.width as usize / 3)
+        );
+        input.render_borderless_frame_with_prefix(frame, rect, &theme, &prefix);
+        return;
+    }
+    if matches!(item.kind, Kind::Button | Kind::File) {
+        let mut button =
+            Button::new(id, line.text.clone()).with_label_alignment(HorizontalAlignment::Left);
+        button.state = state.disabled(item.disabled);
+        button.render_borderless_frame(frame, rect, &theme);
+        return;
+    }
+    if state.focused {
+        style = style.add_modifier(Modifier::REVERSED);
+    } else if state.hovered && item.interactive() {
+        style = style.bg(theme.button_hover_color());
+    }
+    frame.render_widget(Paragraph::new(line.text.as_str()).style(style), rect);
+    if let Some((a, b)) = v.selection_columns(row) {
+        let selection =
+            Rect::new(rect.x.saturating_add(a), rect.y, b.saturating_sub(a), 1).intersection(rect);
+        frame
+            .buffer_mut()
+            .set_style(selection, ctx.theme.filled_style(ctx.theme.accent));
+    }
+    if item.interactive() {
+        let role = match item.kind {
+            Kind::Link => "link",
+            Kind::Checkbox(_) => "checkbox",
+            Kind::Radio(_) => "radio",
+            Kind::Select(_) => "combobox",
+            _ => "button",
+        };
+        crate::automation::control(
+            &id,
+            role,
+            &line.text,
+            rect,
+            state.selected(matches!(
+                item.kind,
+                Kind::Checkbox(true) | Kind::Radio(true)
+            )),
+            &["click"],
+        );
+    }
+}
+
+pub fn render_browser_images(
+    frame: &mut TerminalFrame<'_>,
+    area: Rect,
+    v: &BrowserView,
+    ctx: &RenderContext,
+    images: &mut TerminalImageCache,
+    picker: Option<&EditorImagePicker>,
+) {
+    render_browser(frame, area, v, ctx);
+    let body = layout(area, v).body;
+    let mut viewport = crate::CommandLineTerminalSnapshot::blank(body.width, body.height);
+    if v.web()
+        && v.graphics()
+        && let Some(pic) = &v.frame
+        && pic.tab == v.page.tab
+        && !body.is_empty()
+    {
+        viewport.images.push(crate::TerminalImageFragment {
+            image_id: pic.id,
+            width: pic.width,
+            height: pic.height,
+            rgba: pic.rgba.clone(),
+            source: [0, 0, pic.width, pic.height],
+            padding: [0; 4],
+            cell_size: v.cell,
+            area: Rect::new(0, 0, body.width, body.height),
+            z_index: 0,
+        });
+    }
+    images.render(frame, body, &viewport, picker);
+}

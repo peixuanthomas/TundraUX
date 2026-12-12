@@ -29,6 +29,7 @@ pub(crate) static EMBEDDED_DEFAULT_THEME_FILES: &[EmbeddedDefaultThemeFile] = &[
     embedded_default_theme_file!("explorer_icons", "explorer_icons.toml"),
     embedded_default_theme_file!("app_icons", "app_icons.toml"),
     embedded_default_theme_file!("app_icons/music.png", "app_icons/music.png"),
+    embedded_default_theme_file!("app_icons/browser.png", "app_icons/browser.png"),
     embedded_default_theme_file!("app_icons/clock.png", "app_icons/clock.png"),
     embedded_default_theme_file!("app_icons/command_line.png", "app_icons/command_line.png"),
     embedded_default_theme_file!("app_icons/default.png", "app_icons/default.png"),

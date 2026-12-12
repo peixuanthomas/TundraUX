@@ -2,7 +2,7 @@
 
 `ascii-assets` loads, validates, and repairs themes, ASCII artwork, icons, fonts, and language resource files, and calculates the dimensions needed for rendering. [i18n](../i18n/README.md) handles language loading and translation.
 
-The picker language module contains the actions and validation messages shared by file and folder selection windows.
+The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
 ## Modules
 
@@ -74,6 +74,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `music.ftl` | Music queue, transport, volume, output device picker and decoder errors |
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |
+| `browser.ftl` | Browser navigation, page controls, search, bookmarks, history, transfers and browser settings |
 | `browser-engine.ftl` | Browser installation, package verification and recovery errors |
 
 ## Default asset repair

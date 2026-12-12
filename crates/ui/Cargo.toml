@@ -9,6 +9,7 @@ license.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
 shell-control = { path = "../shell-control" }
 workspace-protocol = { path = "../workspace-protocol" }
@@ -23,6 +24,7 @@ pic-scale = { version = "0.7", default-features = false, features = ["neon", "ss
 ratatui.workspace = true
 ratatui-image.workspace = true
 tachyonfx.workspace = true
+unicode-segmentation = "1.12"
 unicode-width = "0.2"
 app = { path = "../app" }
 ascii-assets = { path = "../ascii-assets" }

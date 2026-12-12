@@ -189,6 +189,8 @@ fn assert_page_leaves_shell_chrome_untouched(content: ScreenContent<'_>) {
         ScreenContent::Diagnostics(_) => "Diagnostics",
         ScreenContent::SystemStatus(_) => "SystemStatus",
         ScreenContent::Clock(_) => "Clock",
+        ScreenContent::Music(_) => "Music",
+        ScreenContent::Browser(_) => "Browser",
     };
     for (width, height) in [(120, 40), (80, 24), (50, 12), (49, 11)] {
         for shape in [BorderShape::Rounded, BorderShape::Square] {
@@ -332,6 +334,8 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         ScreenContent::Diagnostics(&diagnostics),
         ScreenContent::SystemStatus(&system_status),
         ScreenContent::Clock(&clock),
+        ScreenContent::Music(&Default::default()),
+        ScreenContent::Browser(&Default::default()),
     ] {
         assert_page_leaves_shell_chrome_untouched(content);
     }

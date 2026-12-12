@@ -255,6 +255,7 @@ pub(crate) fn load_app_icons(
     let default_apps: &[&str] = if theme_id == crate::DEFAULT_THEME_ID {
         &[
             "builtin.music",
+            "builtin.browser",
             "builtin.clock",
             "builtin.logs",
             "builtin.services",

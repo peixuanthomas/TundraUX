@@ -22,11 +22,12 @@ pub enum PageHelpScreen {
     Diagnostics,
     SystemStatus,
     Music,
+    Browser,
     Clock,
 }
 
 impl PageHelpScreen {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Home,
         Self::Setup,
         Self::Explorer,
@@ -45,6 +46,7 @@ impl PageHelpScreen {
         Self::Diagnostics,
         Self::SystemStatus,
         Self::Music,
+        Self::Browser,
         Self::Clock,
     ];
 }
@@ -503,6 +505,13 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
             vec![section(
                 i18n::tr!("ui-help-actions"),
                 vec![row("", i18n::tr!("music-help"))],
+            )],
+        ),
+        PageHelpScreen::Browser => (
+            i18n::tr!("browser-title"),
+            vec![section(
+                i18n::tr!("ui-help-actions"),
+                vec![row("", i18n::tr!("browser-help"))],
             )],
         ),
         PageHelpScreen::Clock => (

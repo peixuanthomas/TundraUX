@@ -140,3 +140,8 @@ lines = ['  ___  ', ' / | \ ', '|  +--|', ' \___/ ']
 label = "Music"
 image = "app_icons/music.png"
 lines = ['  ____ ', ' |   | ', ' |  (o)', '(o)    ']
+
+[items."builtin.browser"]
+label = "Browser"
+image = "app_icons/browser.png"
+lines = [' .---. ', '(  |  )', '(--+--)', ' ----- ']
