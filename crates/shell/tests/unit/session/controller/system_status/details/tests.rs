@@ -180,6 +180,79 @@ fn status_details_capture_command_line_keys_paste_and_the_back_button() {
 }
 
 #[test]
+fn mini_player_seeks_on_release_and_drops_stale_gestures() {
+    use ui::NotificationPanelAction as Action;
+    use workspace_protocol::{MusicCommand, MusicPlayback, SessionId};
+
+    let mut state = session();
+    let window = SessionId(7);
+    let mut playback = MusicPlayback {
+        track: 0,
+        title: "月光".into(),
+        paused: true,
+        position: Duration::from_secs(12),
+        duration: Some(Duration::from_secs(180)),
+    };
+    state
+        .notification_history
+        .update_music(window, Some(playback.clone()));
+    click_status(&mut state);
+    let model = state.to_notification_view_model().unwrap();
+    let ui::NotificationLayout::Panel(layout) =
+        ui::notification_layout(state.shell_modal_area(), &model)
+    else {
+        panic!()
+    };
+    let track = layout.action_area(Action::MusicSeek).unwrap();
+    let start = (track.x, track.y);
+    let end = (track.right() - 1, track.y);
+    state.apply_input(InputEvent::key(InputKey::Tab));
+    assert_eq!(state.notification_history.focus, Some(Action::MusicSeek));
+    state.apply_input(InputEvent::key(InputKey::Right));
+    let seek = |seconds| WindowRequest::ControlMusic {
+        window,
+        command: MusicCommand::Seek(Duration::from_secs(seconds)),
+    };
+    assert_eq!(state.window_launches.pop_front(), Some(seek(17)));
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, start));
+    state.apply_input(InputEvent::mouse_drag(PointerButton::Left, end));
+    assert!(state.window_launches.is_empty());
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, end));
+    assert_eq!(state.window_launches.pop_front(), Some(seek(180)));
+
+    for cancel in [
+        InputEvent::FocusLost,
+        InputEvent::mouse_drag(PointerButton::Left, (0, 0)),
+    ] {
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, start));
+        state.apply_input(cancel);
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, end));
+        assert!(state.window_launches.is_empty());
+    }
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, start));
+    playback.track += 1;
+    state
+        .notification_history
+        .update_music(window, Some(playback.clone()));
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, end));
+    assert!(state.window_launches.is_empty());
+    playback.duration = None;
+    state
+        .notification_history
+        .update_music(window, Some(playback));
+    assert_eq!(state.notification_history.focus, None);
+    state.apply_input(InputEvent::key(InputKey::Tab));
+    assert_eq!(
+        state.notification_history.focus,
+        Some(Action::MusicPrevious)
+    );
+    state.notification_history.update_music(window, None);
+    assert_eq!(state.notification_history.focus, None);
+    assert!(state.notification_history.panel(false).music.is_none());
+    assert!(state.status_details_visible());
+}
+
+#[test]
 fn notification_panel_keeps_reports_after_recovery_and_clears_the_clicked_occurrence() {
     use ui::NotificationPanelAction as Action;
     let mut state = session();

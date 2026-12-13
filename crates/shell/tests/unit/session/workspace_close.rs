@@ -1334,6 +1334,78 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "native-tests"), ignore = "requires local socket access")]
+fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
+    use ui::NotificationPanelAction as Action;
+    use workspace_protocol::{MusicCommand, MusicPlayback};
+
+    let mut state = shell_state();
+    state.window_owner = window_launch::WindowOwner::Shell;
+    let mut workspace = Workspace::new(None, false);
+    let id = SessionId(23);
+    let (mut music, _peer, _listener) = connected_window(Size::new(106, 16));
+    music.launch = WindowLaunch::Music { paths: vec![] };
+    workspace.windows.insert(id, music);
+    workspace.selection.open(id);
+    workspace.selection.minimize(id);
+    let playback = |paused| {
+        AppToShell::MusicPlayback(Some(MusicPlayback {
+            track: 1,
+            title: "冬日.wav".into(),
+            paused,
+            position: Duration::from_secs(30),
+            duration: Some(Duration::from_secs(120)),
+        }))
+    };
+    assert!(!workspace.receive(id, playback(false), &mut state).unwrap());
+    state.open_status_details();
+    assert!(workspace.receive(id, playback(true), &mut state).unwrap());
+    let model = state.to_notification_view_model().unwrap();
+    assert!(model.panel.as_ref().unwrap().music.as_ref().unwrap().paused);
+    let ui::NotificationLayout::Panel(layout) =
+        ui::notification_layout(state.shell_modal_area(), &model)
+    else {
+        panic!()
+    };
+    for (action, command) in [
+        (Action::MusicPrevious, MusicCommand::Previous),
+        (Action::MusicToggle, MusicCommand::Toggle),
+        (Action::MusicNext, MusicCommand::Next),
+    ] {
+        let rect = layout.action_area(action).unwrap();
+        let point = (rect.x, rect.y);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        assert!(state.window_launches.is_empty());
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        workspace.launch_pending(&mut state).unwrap();
+        assert_eq!(
+            workspace.windows[&id].queued.back(),
+            Some(&ShellToApp::ControlMusic(command))
+        );
+        assert!(state.status_details_visible());
+        assert_eq!(workspace.selection.focused(), None);
+    }
+    state.apply_input(InputEvent::key(InputKey::Tab));
+    assert_eq!(state.notification_history.focus, Some(Action::OpenMusic));
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    workspace.launch_pending(&mut state).unwrap();
+    assert!(!state.status_details_visible());
+    assert_eq!(workspace.selection.focused(), Some(id));
+    assert_eq!(workspace.windows.len(), 1);
+    state.open_status_details();
+    assert!(
+        workspace
+            .receive(id, AppToShell::MusicPlayback(None), &mut state)
+            .unwrap()
+    );
+    assert!(state.notification_history.panel(false).music.is_none());
+    workspace.receive(id, playback(false), &mut state).unwrap();
+    workspace.finish_window_exit(id, None, true, &mut state);
+    assert!(state.notification_history.panel(false).music.is_none());
+    assert!(!workspace.receive(id, playback(false), &mut state).unwrap());
+}
+
+#[test]
 fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_page() {
     use ui::browser::Control;
     let mut state = shell_state();

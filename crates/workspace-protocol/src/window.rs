@@ -6,6 +6,7 @@ use serde_json::Value;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 mod cell_encoding;
 mod cell_reuse;
@@ -76,6 +77,7 @@ pub enum ShellToApp {
         ids: Vec<String>,
     },
     OpenMusic(Vec<NativePath>),
+    ControlMusic(MusicCommand),
     OpenUrl(String),
     ShowBrowserSettings,
     BrowserStatus(Option<Value>),
@@ -111,6 +113,7 @@ pub enum AppToShell {
     InputFence { serial: u64 },
     TaskAction { id: String, cancel: bool },
     Status(WindowStatus),
+    MusicPlayback(Option<MusicPlayback>),
     NotificationReport(Value),
     ToggleTasks,
     OpenApp(Value),
@@ -122,6 +125,24 @@ pub enum AppToShell {
     CloseCancelled,
     Closed,
     ShellAction(ShellAction),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MusicPlayback {
+    pub track: usize,
+    pub title: String,
+    pub paused: bool,
+    pub position: Duration,
+    pub duration: Option<Duration>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MusicCommand {
+    Previous,
+    Toggle,
+    Next,
+    Seek(Duration),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

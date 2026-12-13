@@ -2100,6 +2100,9 @@ impl ShellSession {
                 self.scroll_notification_message(delta, page)
             }
             ShellCommand::NotificationPanelAction(action) => self.activate_panel_action(action),
+            ShellCommand::NotificationMusicSeek(position) => {
+                self.control_panel_music(workspace_protocol::MusicCommand::Seek(position))
+            }
             ShellCommand::NotificationNextAction | ShellCommand::NotificationPreviousAction
                 if self.status_details_visible() =>
             {

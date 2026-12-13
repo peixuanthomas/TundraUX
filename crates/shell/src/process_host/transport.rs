@@ -164,6 +164,7 @@ impl Message for AppToShell {
             + match self {
                 Self::TaskAction { id, .. } | Self::LaunchFailed(id) => id.capacity(),
                 Self::OpenApp(value) | Self::NotificationReport(value) => value_bytes(value),
+                Self::MusicPlayback(Some(music)) => music.title.capacity(),
                 Self::FilesPicked(paths) => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())

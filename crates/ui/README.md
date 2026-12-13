@@ -46,6 +46,8 @@ Screens with separate `model.rs`, `layout.rs`, and `render.rs` keep the data, re
 
 The notification panel sits under the header. Its full status and single column of cards share a scrollable area. Dismiss, open-log, clear-all, and close buttons use the same rectangles for drawing, keyboard navigation, mouse input, and automation.
 
+While Music is playing or paused, a mini player stays above the scrolling area. It shows the track title, the same timeline as Music, and Previous, Play/Pause, Next and Open player buttons. Tracks without a known duration show elapsed time with seeking disabled.
+
 ## Workspace frames
 
 Pages render only the content in `ShellFrameLayout.main` and their own overlays. Shell handles the header, window bar, Toast, and modal dialogs, using the same layout for rendering and clicks.

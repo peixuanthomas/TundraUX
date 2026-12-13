@@ -6,6 +6,10 @@ use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowRequest {
+    ControlMusic {
+        window: workspace_protocol::SessionId,
+        command: workspace_protocol::MusicCommand,
+    },
     BrowserStatus(BrowserSettings),
     BrowserAction(ui::browser::Control),
     Open {

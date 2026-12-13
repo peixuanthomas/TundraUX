@@ -345,10 +345,14 @@ impl ShellSession {
             self.notification_active_modal_component() == Some(ShellComponent::ExitDialog);
         model.scroll_offset = self.pages.common.notification_message_scroll;
         if self.status_details_visible() {
-            model.panel = Some(
-                self.notification_history
-                    .panel(self.diagnostics_can_view_details()),
-            );
+            let mut panel = self
+                .notification_history
+                .panel(self.diagnostics_can_view_details());
+            panel.pointer = self.interaction.hover_position();
+            if !self.interaction.keyboard_focus_visible() {
+                panel.focus = None;
+            }
+            model.panel = Some(panel);
             if let Some(header) = &self.notification_history.header_override {
                 model.message.clone_from(header);
             }

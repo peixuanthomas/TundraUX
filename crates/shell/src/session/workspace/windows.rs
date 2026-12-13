@@ -261,6 +261,11 @@ impl Workspace {
                 break;
             }
             match request {
+                WindowRequest::ControlMusic { window, command } => {
+                    if state.notification_history.music_window() == Some(window) {
+                        self.enqueue(window, ShellToApp::ControlMusic(command));
+                    }
+                }
                 WindowRequest::Open {
                     launch,
                     new_session,
@@ -645,6 +650,7 @@ impl Workspace {
         forced: bool,
         state: &mut ShellSession,
     ) {
+        state.notification_history.update_music(id, None);
         if let Some(window) = self.windows.get_mut(&id)
             && let WindowLaunch::ExplorerPicker { request, .. } = window.launch
             && let Some(source) = self.selection.opener(id)
@@ -811,6 +817,15 @@ impl Workspace {
                     self.cancel_capture();
                 }
             }
+            AppToShell::MusicPlayback(playback) => {
+                if !matches!(window.launch, WindowLaunch::Music { .. })
+                    || window.close != CloseProgress::Idle
+                {
+                    return Ok(false);
+                }
+                state.notification_history.update_music(id, playback);
+                return Ok(state.status_details_visible());
+            }
             AppToShell::NotificationReport(value) => {
                 let report = serde_json::from_value::<app::NotificationReport>(value)?;
                 if report.tone.is_warning_or_higher() {
@@ -951,6 +966,7 @@ impl Workspace {
                 self.hide_close_wait(id);
             }
             AppToShell::CloseStarted => {
+                state.notification_history.update_music(id, None);
                 window.close = CloseProgress::Cleaning(Instant::now());
                 self.input_fences.remove(&id);
             }

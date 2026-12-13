@@ -315,6 +315,12 @@ fn clock(time: Duration) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
+pub(super) fn timeline(position: Duration, duration: Option<Duration>) -> (String, f64) {
+    let total = duration.map(clock).unwrap_or_else(|| "--:--".into());
+    let ratio = position.as_secs_f64() / duration.unwrap_or_default().as_secs_f64().max(0.001);
+    (format!("{} / {total}", clock(position)), ratio)
+}
+
 fn render_slider(
     frame: &mut Frame<'_>,
     rect: Rect,
@@ -332,12 +338,8 @@ fn render_slider(
         let position = preview.map_or(state.position, |percent| {
             duration.mul_f64(f64::from(percent) / 100.0)
         });
-        let total = state.duration.map(clock).unwrap_or_else(|| "--:--".into());
-        (
-            "music.seek",
-            format!("{} / {total}", clock(position)),
-            position.as_secs_f64() / duration.as_secs_f64().max(0.001),
-        )
+        let (label, ratio) = timeline(position, state.duration);
+        ("music.seek", label, ratio)
     } else {
         let level = preview.unwrap_or(state.volume);
         (

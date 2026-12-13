@@ -1,15 +1,25 @@
 use super::layout::wrap_notification_text;
 use super::model::{NotificationTone, NotificationViewModel, notification_tone_prefix};
 use crate::RenderContext;
-use crate::components::{Button, ButtonEmphasis, Scrollbar};
+use crate::components::{
+    Button, ButtonEmphasis, ComponentState, Scrollbar, fill_button_gaps, render_media_slider,
+    truncate_to_terminal_width,
+};
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
+use std::time::Duration;
+use workspace_protocol::MusicPlayback;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotificationPanelAction {
+    MusicSeek,
+    MusicPrevious,
+    MusicToggle,
+    MusicNext,
+    OpenMusic,
     Dismiss(u64),
     Open(u64),
     Clear(u64),
@@ -17,6 +27,19 @@ pub enum NotificationPanelAction {
 }
 
 use NotificationPanelAction as Action;
+
+impl NotificationPanelAction {
+    pub fn is_music(self) -> bool {
+        matches!(
+            self,
+            Self::MusicSeek
+                | Self::MusicPrevious
+                | Self::MusicToggle
+                | Self::MusicNext
+                | Self::OpenMusic
+        )
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotificationCard {
@@ -32,6 +55,9 @@ pub struct NotificationCard {
 pub struct NotificationPanelModel {
     pub cards: Vec<NotificationCard>,
     pub focus: Option<Action>,
+    pub music: Option<MusicPlayback>,
+    pub pointer: Option<(u16, u16)>,
+    pub seeking: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +75,7 @@ pub struct NotificationPanelLayout {
     pub body: Rect,
     pub scrollbar: Option<Rect>,
     pub scroll_offset: usize,
+    timeline: Option<Rect>,
     rows: Vec<(RowStyle, String)>,
     // Card actions keep their logical row even when it is outside the viewport.
     actions: Vec<(Action, Option<usize>, Rect)>,
@@ -66,6 +93,33 @@ impl NotificationPanelLayout {
         let text_width = width.saturating_sub(6).max(1);
         let mut rows = Vec::new();
         let mut actions = Vec::new();
+        let player = panel
+            .music
+            .as_ref()
+            .filter(|_| width >= 64 && bounds.height >= 10);
+        let player_height = if player.is_some() { 4 } else { 0 };
+        let timeline = player.map(|music| {
+            let track = Rect::new(x + 2, y + 2, width - 4, 1);
+            if music.duration.is_some() {
+                actions.push((Action::MusicSeek, None, track));
+            }
+            let buttons = Layout::horizontal([Constraint::Fill(1); 4])
+                .spacing(2)
+                .areas::<4>(Rect::new(track.x, track.y + 1, track.width, 1));
+            let controls = [
+                Action::MusicPrevious,
+                Action::MusicToggle,
+                Action::MusicNext,
+                Action::OpenMusic,
+            ];
+            actions.extend(
+                controls
+                    .into_iter()
+                    .zip(buttons)
+                    .map(|(action, rect)| (action, None, rect)),
+            );
+            track
+        });
         for line in wrap_notification_text(&model.message, text_width) {
             rows.push((RowStyle::Status, line));
         }
@@ -92,17 +146,17 @@ impl NotificationPanelLayout {
             rows.push((RowStyle::Gap, String::new()));
         }
 
-        let height = bounds
-            .height
-            .saturating_sub(2)
-            .min(28)
-            .min(u16::try_from(rows.len().saturating_add(2)).unwrap_or(u16::MAX));
+        let height = bounds.height.saturating_sub(2).min(28).min(
+            u16::try_from(rows.len())
+                .unwrap_or(u16::MAX)
+                .saturating_add(2 + player_height),
+        );
         let area = Rect::new(x, y, width, height);
         let body = Rect::new(
             x.saturating_add(1),
-            y.saturating_add(1),
+            y.saturating_add(1 + player_height),
             width.saturating_sub(2),
-            height.saturating_sub(2),
+            height.saturating_sub(2 + player_height),
         );
         let max_scroll = rows.len().saturating_sub(usize::from(body.height));
         let scroll_offset = model.scroll_offset.min(max_scroll);
@@ -149,6 +203,7 @@ impl NotificationPanelLayout {
         Self {
             area,
             body,
+            timeline,
             rows,
             actions,
             scrollbar,
@@ -172,6 +227,11 @@ impl NotificationPanelLayout {
             .iter()
             .find(|a| a.0 == target && !a.2.is_empty())
             .map(|a| a.2)
+    }
+
+    pub fn seek_position(&self, point: (u16, u16), duration: Duration) -> Option<Duration> {
+        let track = self.timeline.filter(|rect| rect.contains(point.into()))?;
+        Some(duration.mul_f64(f64::from(point.0 - track.x) / f64::from(track.width - 1)))
     }
 
     pub fn move_focus(&self, current: Option<Action>, back: bool) -> (Action, usize) {
@@ -207,6 +267,45 @@ impl NotificationPanelLayout {
             Block::default().style(Style::default().bg(colors.surface)),
             self.area,
         );
+        if let (Some(music), Some(track)) = (&panel.music, self.timeline) {
+            let status = if music.paused {
+                i18n::tr!("music-paused")
+            } else {
+                i18n::tr!("music-now-playing")
+            };
+            let title_width = track.width.saturating_sub(label_width(&status));
+            let title = truncate_to_terminal_width(&music.title, usize::from(title_width));
+            frame.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled(status, Style::default().fg(colors.accent)),
+                    Span::raw("  "),
+                    Span::styled(title, Style::default().fg(colors.text).bold()),
+                ])),
+                Rect::new(track.x, track.y - 1, track.width, 1),
+            );
+            let hover = panel
+                .pointer
+                .filter(|point| track.contains((*point).into()));
+            let preview = hover
+                .filter(|_| panel.seeking)
+                .and_then(|point| self.seek_position(point, music.duration?));
+            let (label, ratio) =
+                crate::music::timeline(preview.unwrap_or(music.position), music.duration);
+            let component = ComponentState::default()
+                .focused(panel.focus == Some(Action::MusicSeek))
+                .hovered(hover.is_some())
+                .active(panel.seeking)
+                .disabled(music.duration.is_none());
+            render_media_slider(
+                frame,
+                track,
+                context,
+                component,
+                &format!("notification.{}.action.music-seek", model.id),
+                label,
+                ratio,
+            );
+        }
         for (index, (kind, text)) in self
             .rows
             .iter()
@@ -238,6 +337,20 @@ impl NotificationPanelLayout {
                 continue;
             }
             let (id, label, name) = match action {
+                Action::MusicSeek => continue,
+                Action::MusicPrevious => {
+                    ("music-previous".into(), i18n::tr!("music-previous"), None)
+                }
+                Action::MusicToggle => {
+                    let label = if panel.music.as_ref().is_some_and(|music| music.paused) {
+                        i18n::tr!("music-play")
+                    } else {
+                        i18n::tr!("music-pause")
+                    };
+                    ("music-toggle".into(), label, None)
+                }
+                Action::MusicNext => ("music-next".into(), i18n::tr!("music-next"), None),
+                Action::OpenMusic => ("music-open".into(), i18n::tr!("music-open-player"), None),
                 Action::Dismiss(id) => (
                     format!("dismiss-{id}"),
                     i18n::tr!("notification-panel-cross"),
@@ -263,8 +376,13 @@ impl NotificationPanelLayout {
                 .with_bracketed_label(false)
                 .with_background(colors.raised)
                 .with_focus_fill(Some(colors.accent_soft));
-            if context.capabilities.color == crate::ColorCapability::Ansi
-                && !matches!(action, Action::Open(_))
+            if *action == Action::MusicToggle {
+                button.emphasis = ButtonEmphasis::Primary;
+            } else if context.capabilities.color == crate::ColorCapability::Ansi
+                && matches!(
+                    action,
+                    Action::Dismiss(_) | Action::Clear(_) | Action::Close
+                )
             {
                 button.emphasis = ButtonEmphasis::Danger;
             }
@@ -273,6 +391,15 @@ impl NotificationPanelLayout {
             }
             button.set_focused(panel.focus == Some(*action));
             button.render_borderless_frame(frame, *area, &context.compatibility_theme());
+        }
+        if self.timeline.is_some() {
+            fill_button_gaps(
+                frame.buffer_mut(),
+                self.actions
+                    .iter()
+                    .filter(|(action, _, _)| action.is_music() && *action != Action::MusicSeek)
+                    .map(|(_, _, rect)| *rect),
+            );
         }
     }
 }

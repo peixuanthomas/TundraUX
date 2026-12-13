@@ -27,9 +27,21 @@ impl ShellSession {
         }
 
         if self.status_details_visible()
+            && self.notification_history.focus == Some(ui::NotificationPanelAction::MusicSeek)
+            && key.phase.is_press_like()
+            && key.is_unmodified_action_key()
+            && matches!(key.key, InputKey::Left | InputKey::Right)
+            && let Some(position) = self.panel_seek_step(key.key == InputKey::Right)
+        {
+            return (target, ShellCommand::NotificationMusicSeek(position));
+        }
+        if self.status_details_visible()
             && key.phase == InputPhase::Press
             && key.is_unmodified_action_key()
-            && matches!(key.key, InputKey::Enter | InputKey::Char(' '))
+            && matches!(
+                key.key,
+                InputKey::Enter | InputKey::Char(' ') | InputKey::Space
+            )
         {
             return (
                 target,

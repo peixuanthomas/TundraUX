@@ -1,7 +1,7 @@
 use super::*;
 use i18n::LocalizedText;
 use ui::NotificationPanelAction as Action;
-use workspace_protocol::SessionId;
+use workspace_protocol::{MusicCommand, MusicPlayback, SessionId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
@@ -15,6 +15,7 @@ struct Entry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct NotificationHistory {
     entries: Vec<Entry>,
+    music: Option<(SessionId, MusicPlayback)>,
     sequence: u64,
     pub(super) pending_dismissals: BTreeMap<SessionId, Vec<u64>>,
     pub(super) displayed_report: Option<u64>,
@@ -26,6 +27,35 @@ pub(super) struct NotificationHistory {
 }
 
 impl NotificationHistory {
+    pub(super) fn music_window(&self) -> Option<SessionId> {
+        self.music.as_ref().map(|(id, _)| *id)
+    }
+
+    pub(super) fn update_music(&mut self, id: SessionId, playback: Option<MusicPlayback>) {
+        if playback.is_none() && self.music_window() != Some(id) {
+            return;
+        }
+        if let (Some((owner, old)), Some(new)) = (&self.music, &playback) {
+            if self.pressed.is_some_and(Action::is_music)
+                && (*owner != id || old.track != new.track || old.title != new.title)
+            {
+                self.pressed = None;
+            }
+        } else {
+            // Showing or hiding the player moves the card buttons.
+            self.pressed = None;
+        }
+        if (playback.is_none() && self.focus.is_some_and(Action::is_music))
+            || (self.focus == Some(Action::MusicSeek)
+                && playback
+                    .as_ref()
+                    .is_none_or(|music| music.duration.is_none()))
+        {
+            self.focus = None;
+        }
+        self.music = playback.map(|music| (id, music));
+    }
+
     pub(super) fn add(
         &mut self,
         window: Option<SessionId>,
@@ -80,6 +110,9 @@ impl NotificationHistory {
         ui::NotificationPanelModel {
             cards,
             focus: self.focus,
+            music: self.music.as_ref().map(|(_, music)| music.clone()),
+            pointer: None,
+            seeking: self.pressed == Some(Action::MusicSeek),
         }
     }
 }
@@ -135,6 +168,27 @@ impl ShellSession {
         }
     }
 
+    pub(super) fn panel_seek_step(&self, forward: bool) -> Option<Duration> {
+        let (_, music) = self.notification_history.music.as_ref()?;
+        let duration = music.duration?;
+        let step = Duration::from_secs(5);
+        Some(if forward {
+            (music.position + step).min(duration)
+        } else {
+            music.position.saturating_sub(step)
+        })
+    }
+
+    pub(super) fn control_panel_music(&mut self, command: MusicCommand) -> ShellAction {
+        if self.status_details_visible()
+            && let Some(window) = self.notification_history.music_window()
+        {
+            self.window_launches
+                .push_back(WindowRequest::ControlMusic { window, command });
+        }
+        ShellAction::Redraw
+    }
+
     pub(super) fn panel_mouse_command(&mut self, mouse: MouseInput) -> ShellCommand {
         let Some(layout) = self.panel_layout() else {
             return ShellCommand::CaptureOverlayInput;
@@ -158,9 +212,21 @@ impl ShellSession {
                             (Action::Clear(_), Some(Action::Clear(_)))
                         ))
                 {
+                    if pressed == Action::MusicSeek {
+                        if let Some((_, music)) = &self.notification_history.music
+                            && let Some(duration) = music.duration
+                            && let Some(position) = layout.seek_position(point, duration)
+                        {
+                            return ShellCommand::NotificationMusicSeek(position);
+                        }
+                        return ShellCommand::CaptureOverlayInput;
+                    }
                     return ShellCommand::NotificationPanelAction(pressed);
                 }
             }
+            ui::MouseEventKind::Drag(PointerButton::Left)
+                if target == Some(Action::MusicSeek)
+                    && self.notification_history.pressed == target => {}
             ui::MouseEventKind::Moved if target == self.notification_history.pressed => {}
             ui::MouseEventKind::Scroll(ScrollDirection::Up | ScrollDirection::Down) => {
                 self.notification_history.pressed = None;
@@ -185,6 +251,16 @@ impl ShellSession {
         }
         match action {
             Action::Close => return self.activate_notification_action(0),
+            Action::MusicPrevious => return self.control_panel_music(MusicCommand::Previous),
+            Action::MusicToggle => return self.control_panel_music(MusicCommand::Toggle),
+            Action::MusicNext => return self.control_panel_music(MusicCommand::Next),
+            Action::MusicSeek => {}
+            Action::OpenMusic => {
+                if self.notification_history.music_window().is_some() {
+                    self.activate_notification_action(0);
+                    self.open_music(Vec::new());
+                }
+            }
             Action::Open(id) => {
                 if self.diagnostics_can_view_details()
                     && let Some(path) = self

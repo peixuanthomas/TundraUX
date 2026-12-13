@@ -6,8 +6,8 @@ use ratatui::{Terminal, backend::TestBackend};
 use watchdog::{AppCriticality, AppDescriptor, AppId};
 use workspace_protocol::{
     AppStartupTimings, AppToShell, Cursor, CursorShape, LayoutGeneration, MAX_IMAGE_BYTES,
-    MIN_CONTENT_SIZE, ShellAction as HostAction, ShellToApp, Size, SupervisorToWorker, WindowFrame,
-    WindowInit, WindowStatus, WorkerToSupervisor,
+    MIN_CONTENT_SIZE, MusicCommand, MusicPlayback, ShellAction as HostAction, ShellToApp, Size,
+    SupervisorToWorker, WindowFrame, WindowInit, WindowStatus, WorkerToSupervisor,
 };
 
 const HOST_TICK: Duration = Duration::from_millis(16);
@@ -628,6 +628,19 @@ impl AppHostSession {
                         paths.into_iter().map(|p| p.0).collect(),
                     ));
             }
+            ShellToApp::ControlMusic(command)
+                if self.state.pages.music.selected_id().is_some()
+                    && self.state.pages.music.view.snapshot.status
+                        != audio_runtime::Status::Stopped =>
+            {
+                use audio_runtime::Command;
+                self.state.pages.music.commands.push_back(match command {
+                    MusicCommand::Previous => Command::Previous,
+                    MusicCommand::Toggle => Command::Toggle,
+                    MusicCommand::Next => Command::Next,
+                    MusicCommand::Seek(position) => Command::Seek(position),
+                });
+            }
             ShellToApp::FilePickerResult { request, paths } => {
                 let _language = i18n::enter_snapshot(self.state.language.clone());
                 self.state.finish_file_picker(
@@ -660,9 +673,23 @@ impl AppHostSession {
         }
         if failed {
             self.state.pages.music.view.snapshot.error = Some(audio_runtime::AudioError::Worker);
+            self.state.pages.music.view.snapshot.status = audio_runtime::Status::Stopped;
+            self.output.push_back(AppToShell::MusicPlayback(None));
             return true;
         }
         if let Some(snapshot) = self.player.as_mut().and_then(audio_runtime::Player::poll) {
+            // A minimized player has no frames, but still owns the playback clock.
+            let playback = snapshot
+                .current
+                .filter(|_| snapshot.status != audio_runtime::Status::Stopped)
+                .map(|track| MusicPlayback {
+                    track,
+                    title: snapshot.title.clone(),
+                    paused: snapshot.status == audio_runtime::Status::Paused,
+                    position: snapshot.position,
+                    duration: snapshot.duration.filter(|value| !value.is_zero()),
+                });
+            self.output.push_back(AppToShell::MusicPlayback(playback));
             self.state.update_music(snapshot);
             return true;
         }

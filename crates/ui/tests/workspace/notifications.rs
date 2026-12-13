@@ -5,6 +5,90 @@ use ui::{
     render_notification_overlay,
 };
 
+#[test]
+fn mini_player_keeps_its_controls_visible_and_aligned_when_notifications_scroll() {
+    use std::{path::Path, sync::Arc, time::Duration};
+    use ui::{
+        ColorCapability, NotificationPanelAction as Action, NotificationPanelModel,
+        automation::FrameCapture,
+    };
+
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    let mut model = long_notification();
+    for language in ["en-US", "zh-CN"] {
+        let _language = i18n::enter_snapshot(Arc::new(
+            i18n::LanguageSnapshot::load(&assets, language, 1)
+                .unwrap()
+                .snapshot,
+        ));
+        for color in [ColorCapability::TrueColor, ColorCapability::Ansi] {
+            let mut theme = TundraTheme::default_dark();
+            theme.color_capability = color;
+            for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+                let area = Rect::new(0, 0, width, height);
+                for paused in [false, true] {
+                    model.scroll_offset = if paused { usize::MAX } else { 0 };
+                    model.panel = Some(NotificationPanelModel {
+                        cards: Vec::new(),
+                        focus: Some(Action::MusicToggle),
+                        pointer: None,
+                        seeking: false,
+                        music: Some(workspace_protocol::MusicPlayback {
+                            track: 1,
+                            title: "月光 e\u{301} 👩‍💻 ".repeat(12),
+                            paused,
+                            position: Duration::from_secs(72),
+                            duration: Some(Duration::from_secs(180)),
+                        }),
+                    });
+                    let NotificationLayout::Panel(layout) = notification_layout(area, &model)
+                    else {
+                        panic!("expected notification panel");
+                    };
+                    assert!(layout.scrollbar.is_some());
+                    let capture = FrameCapture::begin(area, "notifications");
+                    let terminal = draw(area, &model, &theme);
+                    let frame = capture.finish(terminal.backend().buffer());
+                    let text = frame.lines.join("\n");
+                    assert!(text.contains("月光 e\u{301}"), "{text}");
+                    assert!(text.contains("01:12 / 03:00"), "{text}");
+                    assert!(
+                        text.contains(if language == "zh-CN" {
+                            "打开播放器"
+                        } else {
+                            "Open player"
+                        }),
+                        "{text}"
+                    );
+                    let toggle = if paused {
+                        i18n::tr!("music-play")
+                    } else {
+                        i18n::tr!("music-pause")
+                    };
+                    assert!(text.contains(&toggle), "{text}");
+                    for (action, name) in [
+                        (Action::MusicSeek, "music-seek"),
+                        (Action::MusicPrevious, "music-previous"),
+                        (Action::MusicToggle, "music-toggle"),
+                        (Action::MusicNext, "music-next"),
+                        (Action::OpenMusic, "music-open"),
+                    ] {
+                        let rect = layout.action_area(action).unwrap();
+                        assert!(rect.bottom() <= layout.body.y);
+                        assert_eq!(layout.action_at((rect.right() - 1, rect.y)), Some(action));
+                        let node = frame.nodes.iter().find(|n| n.id.ends_with(name)).unwrap();
+                        assert!(node.actionable);
+                        assert_eq!(
+                            (node.rect.x, node.rect.y, node.rect.width),
+                            (rect.x, rect.y, rect.width)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn long_notification() -> NotificationViewModel {
     NotificationViewModel::new(
         "startup-repair",

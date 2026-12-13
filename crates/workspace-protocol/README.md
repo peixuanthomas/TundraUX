@@ -6,6 +6,8 @@ File pickers return a vector of native paths to the initiating window with the o
 
 `OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
+Music sends `MusicPlayback` with the current track index, title, pause state, position and optional duration even while minimized. A stopped player sends `None`. Shell sends `ControlMusic` to that window to skip, pause, resume or seek. The queue and audio output stay in the Music process.
+
 `ShowBrowserSettings` reselects the browser page in Settings. `BrowserStatus` carries the current search provider, engine state and errors to Settings. `BrowserAction` sends a selection back to the browser. Page content, bookmarks and browsing history stay in the browser.
 
 ## Modules
@@ -43,7 +45,7 @@ Window frames also carry styled Markdown headings as text and geometry. The rece
 
 ## Window initialization and input receipts
 
-The current private protocol version is **9**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames identify the report displayed in their status. Shell can dismiss specific report IDs in the originating window.
+The current private protocol version is **11**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames identify the report displayed in their status. Shell can dismiss specific report IDs in the originating window.
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 

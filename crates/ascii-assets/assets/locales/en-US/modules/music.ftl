@@ -1,4 +1,5 @@
 music-title = Music
+music-open-player = Open player
 music-description = Play local audio files
 music-help = O opens files. Use ↑ and ↓ to select a track, Enter to play, Space to pause or resume, ← and → to seek, + and - for volume, and M to mute. Tab moves between controls.
 music-open = Open files

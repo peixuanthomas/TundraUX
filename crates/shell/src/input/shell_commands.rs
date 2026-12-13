@@ -343,6 +343,7 @@ pub enum ShellCommand {
     NotificationPreviousAction,
     NotificationActivateSelected,
     NotificationPanelAction(ui::NotificationPanelAction),
+    NotificationMusicSeek(std::time::Duration),
     NotificationActivateAction(usize),
     NotificationCancel,
     CaptureOverlayInput,

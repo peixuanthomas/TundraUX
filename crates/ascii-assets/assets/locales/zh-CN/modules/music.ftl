@@ -1,4 +1,5 @@
 music-title = 音乐
+music-open-player = 打开播放器
 music-description = 播放本地音乐
 music-help = 按 O 打开文件，↑ 和 ↓ 选曲，Enter 播放，空格暂停或继续，← 和 → 调整进度，+ 和 - 调节音量，M 静音。按 Tab 切换控件。
 music-open = 打开文件
