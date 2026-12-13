@@ -1,61 +1,70 @@
 # TundraUX
 
-Please note that this project is still in an early stage of development, and its features are not yet fully complete.
+English | [简体中文](docs/README.zh-CN.md) · [Download and run](#run) · [User guide](docs/user-guide.md) · [Documentation](docs/README.md)
 
-English | [简体中文](docs/README.zh-CN.md)
+TundraUX brings your files, apps and system tools into one terminal. Split the screen into up to four windows and use the keyboard or mouse to switch between them.
 
-TundraUX brings system tools, files, and everyday apps together in one terminal workspace. It is designed primarily for Linux devices, including those without a graphical desktop, and also runs on macOS and Windows. Some system management features are available only on Linux.
+![Four windows in one Linux terminal with files, music, observation notes and a web page](docs/screenshots/en-US/workspace.png)
 
-You can use it with a keyboard, mouse or both.
+## Make Home your own
 
-## Home
+Find an app in Launcher and pin it to Home. You can add your own programs and rearrange shortcuts by dragging them.
 
-Select a shortcut to open an app. Open Launcher to browse available apps, add custom ones, and choose which shortcuts appear on Home.
+![A customized Home screen with Browser, Music and Linux system tools](docs/screenshots/en-US/home.png)
 
-![TundraUX home screen](docs/screenshots/Main_menu.png)
+## Keep your files and notes together
 
-## File explorer
+Open a note from Explorer and switch to reading view to see the formatted draft. You can also preview photos, PDFs and Office documents.
 
-Browse, search, and organize files and folders.
+![Explorer above a note with a formatted observation table and links](docs/screenshots/en-US/notes.png)
 
-![File explorer](docs/screenshots/Explorer.png)
+## Browse the web
 
-## Split view
+Follow links from your notes, compare pages in separate tabs and choose where to save downloads in Explorer.
 
-Open several apps in the same workspace and use them at the same time.
+![Browser with the Moon and Earth pages from NASA Science open in two tabs](docs/screenshots/en-US/browser.png)
 
-![Editor and command line in split view](docs/screenshots/Split_View.png)
+## Keep music playing
 
-## Scheduled tasks
+Add a folder of songs to the queue and minimize Music. Use the notification panel to pause, skip tracks or move through a song.
 
-View and manage scheduled tasks on Linux.
+![Music playing Northern Lights from a local queue in shuffle mode](docs/screenshots/en-US/music.png)
 
-![Scheduled tasks](docs/screenshots/Tasks.png)
+## Play a local video
 
-## Clock
+Open a video in Explorer and drag the timeline to find a scene. Try slowing down [NASA’s animation of the Moon’s phases](https://svs.gsfc.nasa.gov/5415/) to see the surface in detail.
 
-Check the time and use alarms and countdowns.
+![The Moon animation paused in Editor with the timeline and playback speed controls visible](docs/screenshots/en-US/video.png)
 
-![Clock with alarms and countdowns](docs/screenshots/Clock.png)
+## Manage a Linux machine
 
-## Build from source
+Check services, manage software and schedule tasks even without a graphical desktop. Preview the next five runs before scheduling a weekly software update.
 
-From the project directory:
+![Scheduled tasks showing the next five Monday morning updates before anything is saved](docs/screenshots/en-US/schedule.png)
 
-```sh
-cargo build --locked -p shell
-python3 scripts/build-vim.py --output target/debug/vim
-cargo run --locked -p shell --bin tundra-shell
-```
+## Choose your look
 
-On Windows, use `python` if `python3` is unavailable.
+Preview colors and window borders on first launch. You can change the theme, icons and motion later in Settings.
 
-See the [build guide](docs/README-TECHNICAL.md#building-and-running) for requirements.
+![First-run setup previewing the Midnight Bloom theme and rounded window borders](docs/screenshots/en-US/setup.png)
 
-## Learn more
+<a name="run"></a>
 
-[Download TundraUX](https://github.com/peixuanthomas/TundraUX/releases) · [Documentation](docs/README.md)
+## Run TundraUX
 
-## License
+[Download the archive for your system](https://github.com/peixuanthomas/TundraUX/releases), extract it and open a terminal in the extracted folder. Use at least **108 columns × 20 rows**.
 
-The project code is licensed under [GPL-3.0-only](LICENSE). Bundled third-party components retain their respective licenses.
+| System | Command |
+| --- | --- |
+| Linux or macOS | `./tundra-shell` |
+| Windows (PowerShell) | `.\tundra-shell.exe` |
+
+The screenshots show the Linux development build. Some system tools are Linux-only, and new features may appear here before they reach a release.
+
+To run from source, enter `cargo run --locked -p shell --bin tundra-shell` in the project folder. See the [technical guide](docs/README-TECHNICAL.md#building-and-running) for requirements and optional features.
+
+Project code is licensed under [GPL-3.0-only](LICENSE). Bundled third-party components retain their own licenses.
+
+---
+
+On the [QEMU branch](https://github.com/peixuanthomas/TundraUX/tree/codex/ubuntu-qemu), still in development, an Ubuntu virtual machine boots directly into TundraUX for first-time setup, sign-in and desktop use.
