@@ -11,20 +11,26 @@ TundraUX is a Rust terminal workspace. The Shell manages windows and owns the di
 
 ## Building and running
 
-The [workspace manifest](../Cargo.toml) uses Rust edition 2024 and needs **Rust 1.95** or newer. From the repository root:
+The [workspace manifest](../Cargo.toml) uses Rust edition 2024 and needs **Rust 1.95** or newer. To build and launch the current checkout, run this command from the repository root.
 
 ```sh
-cargo build --locked -p shell
-python3 scripts/build-vim.py --output target/debug/vim
 cargo run --locked -p shell --bin tundra-shell
-cargo run --locked -p shell --bin tundra-shell -- doctor
 ```
 
-The desktop and Command Line use the same executable. For a release build, add `--release` to the Cargo commands and point the Vim step at `target/release/vim`. On Windows, use `python` instead of `python3` and the MSVC toolchain.
+Use `cargo build --locked -p shell` to build without launching. The desktop and command line share `target/debug/tundra-shell` (`tundra-shell.exe` on Windows). Append `-- doctor` to the run command to check the environment. For a release build, add `--release` to the Cargo commands and use `target/release` instead of `target/debug`.
 
-Vim is optional for editor mode. Cargo does not download or build it. The [Vim build guide](packaging/vim.md) covers the Python and native dependencies, offline inputs, and bundle verification; the Linux archive's [runtime guide](packaging/linux/README-LINUX.txt) lists what desktop and account integration need.
+### Terminal and optional features
 
-Use an interactive terminal of at least **108 × 20 cells** for the default single-window layout. Global bars and the window frame leave **106 × 16 cells** for app content. A live child terminal or custom resources can push the minimum higher. Mouse and touch input depend on the host terminal forwarding those events.
+Use an interactive terminal of at least **108 columns × 20 rows**. The bars and frame leave 106 × 16 cells for one app. The [four-window layout](user-guide.md#navigate-and-arrange-windows) needs at least 217 × 39 cells. A child terminal can require more space. Mouse and touch input depend on the host terminal forwarding those events.
+
+| Feature | What you need |
+| --- | --- |
+| Graphics | The Linux screenshots use Kitty with image icons enabled. A terminal that supports Kitty graphics, Sixel or iTerm2 images can display graphics directly. See [first-run setup](user-guide.md#install-and-start) for icon selection and fallback. |
+| Browser | Open Browser in Launcher, choose **Browser settings → Download and install**, and let TundraUX verify and start the Chromium engine. See [browser setup and views](user-guide.md#visit-a-site). |
+| Music | Choose an available audio output. See [playback and queue controls](user-guide.md#play-a-local-queue). |
+| Local video | Install FFmpeg and make sure both `ffmpeg` and `ffprobe` are on `PATH`. The installed decoders determine which files play. See [video playback](source-editor.md#video-playback). |
+| Vim mode | For a debug build, run `python3 scripts/build-vim.py --output target/debug/vim`. On Windows, use `python` and the MSVC toolchain. Cargo builds the standard editor without this step. See the [Vim build guide](packaging/vim.md). |
+| Linux system tools | Available actions depend on the host's services, installed tools and account permissions. See [Linux management](../crates/platform/docs/linux-management.md) and the [Linux runtime guide](packaging/linux/README-LINUX.txt). |
 
 ## Process architecture
 
@@ -71,6 +77,7 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | OS and data | [auto-admin](../crates/auto-admin/README.md) | Approval state, interactive task input, authorization handoff, cancellation, and results |
 | Native runtimes | [terminal-runtime](../crates/terminal-runtime/README.md) | Host terminal guards, child PTY/ConPTY, input encoding, emulation, and snapshots |
 | Native runtimes | [audio-runtime](../crates/audio-runtime/README.md) | Music queue, Symphonia decoding, track metadata and miniaudio playback devices |
+| Native runtimes | [video-runtime](../crates/video-runtime/README.md) | Local video metadata, FFmpeg decoding, seeking and playback timing in Editor |
 | Native runtimes | [browser-runtime](../crates/browser-runtime/README.md) | Chromium lifecycle, tabs, accessible page content, screencast, input and transfer events |
 | Native runtimes | [vim-runtime](../crates/vim-runtime/README.md) | Real Vim process, buffer bridge, and requests for application-managed saves |
 | Native runtimes | [script-runtime](../crates/script-runtime/README.md) | Linux interpreter execution and bashdb integration, with debugger events and separate terminal I/O |
