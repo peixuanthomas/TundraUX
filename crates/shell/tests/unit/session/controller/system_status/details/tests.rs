@@ -28,7 +28,7 @@ fn click_status(state: &mut ShellSession) {
 }
 
 #[test]
-fn status_details_keep_the_displayed_toast_and_alert_text_after_updates() {
+fn status_details_follow_alerts_toasts_and_the_underlying_status() {
     for alert in [false, true] {
         let mut state = session();
         state.notify_status("Base status");
@@ -39,8 +39,7 @@ fn status_details_keep_the_displayed_toast_and_alert_text_after_updates() {
                 ui::NotificationTone::Error,
             );
         }
-        state.displayed_status = Some(state.to_shell_chrome_view_model().status.full_message());
-        let expected = state.displayed_status.clone().unwrap();
+        let expected = state.to_shell_chrome_view_model().status.full_message();
         click_status(&mut state);
         assert!(state.status_details_visible());
         assert_eq!(
@@ -49,10 +48,21 @@ fn status_details_keep_the_displayed_toast_and_alert_text_after_updates() {
         );
         state.notify_toast("A later toast");
         state.notify_status("A later status");
+        if alert {
+            assert_eq!(
+                state.to_notification_view_model().unwrap().message,
+                expected
+            );
+        }
         state.clear_notification_alert();
         assert_eq!(
             state.to_notification_view_model().unwrap().message,
-            expected
+            "A later toast"
+        );
+        state.notification_expire(state.app.notification_center().poll_deadline().unwrap());
+        assert_eq!(
+            state.to_notification_view_model().unwrap().message,
+            "A later status"
         );
         state.apply_input(InputEvent::key(InputKey::Escape));
         assert!(!state.notification_has_active_modal());

@@ -32,7 +32,7 @@ Home starts with **Explorer**, **Launcher**, **Browser**, **Settings**, and **Pa
 
 | What you want to do | How |
 | --- | --- |
-| Read help or a status message | Select **Help** or press **F1**. Click the status text beside the title for the full message and recent warnings. Use **×** on a card or **Clear all**. Press **Esc** to return. |
+| Read help or a status message | Select **Help** or press **F1**. Click the status text beside the title for the full message and recent warnings. The message updates while the panel is open. Use **×** on a card or **Clear all**. Press **Esc** to return. |
 | Go back or dismiss an overlay | Press **Esc** or click the header’s **Back** button to cancel the top dialog, menu, drag, or edit. Press again to return to the previous location in the focused app. At its starting page the app stays open. Vim and terminals handle their own **Esc**. |
 | Open the power menu or Tasks | Click the title at the top left of any page, or press **Esc** on idle Home. Choose **Tasks** to see running work. **Esc** closes the menu. |
 | Minimize, restore, or close | Use the window frame's **Minimize** or **Close** button. In the bottom window bar, click a title to focus or restore it, or click its **×** button to close it normally. |

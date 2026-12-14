@@ -18,10 +18,6 @@ pub(super) struct NotificationHistory {
     music: Option<(SessionId, MusicPlayback)>,
     sequence: u64,
     pub(super) pending_dismissals: BTreeMap<SessionId, Vec<u64>>,
-    pub(super) displayed_report: Option<u64>,
-    pub(super) header_report: Option<u64>,
-    pub(super) header_override: Option<String>,
-    pub(super) refresh_header: bool,
     pub(super) focus: Option<Action>,
     pub(super) pressed: Option<Action>,
 }
@@ -73,24 +69,16 @@ impl NotificationHistory {
         });
     }
 
-    pub(super) fn find_report(
+    pub(super) fn window_report(
         &self,
-        window: Option<SessionId>,
+        window: SessionId,
         report: u64,
-    ) -> Option<(u64, &app::NotificationReport)> {
+    ) -> Option<&app::NotificationReport> {
         self.entries
             .iter()
             .rev()
-            .find(|entry| entry.window == window && entry.report.id == report)
-            .map(|entry| (entry.id, &entry.report))
-    }
-
-    pub(super) fn open_panel(&mut self) {
-        self.header_report = self.displayed_report;
-        self.header_override = None;
-        self.refresh_header = false;
-        self.focus = None;
-        self.pressed = None;
+            .find(|entry| entry.window == Some(window) && entry.report.id == report)
+            .map(|entry| &entry.report)
     }
 
     pub(super) fn panel(&self, can_open_logs: bool) -> ui::NotificationPanelModel {
@@ -289,9 +277,6 @@ impl ShellSession {
                     Action::Clear(through) => entry.id <= through,
                     _ => false,
                 }) {
-                    if history.header_report == Some(entry.id) {
-                        history.refresh_header = true;
-                    }
                     if entry.report.title.is_none() && entry.report.id != 0 {
                         if let Some(window) = entry.window {
                             history

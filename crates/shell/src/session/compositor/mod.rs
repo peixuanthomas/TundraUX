@@ -108,7 +108,6 @@ pub(super) struct PreparedFrame {
     page: ScreenViewModel,
     chrome: ui::ShellChromeViewModel,
     context: ui::RenderContext,
-    notification: Option<ui::NotificationViewModel>,
     help: Option<ui::PageHelpViewModel>,
     time_sync: Option<ui::TimeSyncDialogViewModel>,
     progress_running: bool,
@@ -300,7 +299,6 @@ impl ScreenCompositor {
                 _ => {}
             }
         }
-        let notification = state.to_notification_view_model();
         let time_sync = (state.content_screen() != ShellScreen::CommandLine)
             .then(|| state.to_time_sync_dialog_view_model())
             .flatten();
@@ -308,7 +306,6 @@ impl ScreenCompositor {
             page,
             chrome,
             context,
-            notification,
             help: state.help_open.then(|| state.to_page_help_view_model()),
             time_sync,
             progress_running,
@@ -396,12 +393,6 @@ impl ScreenCompositor {
         frame_context.motion = state.interaction_motion_frame(frame_context.motion);
         let mut chrome = prepared.chrome.clone();
         let launcher_visible = state.content_screen() == ShellScreen::Launcher;
-        let mut displayed_report = state
-            .app
-            .notification_center()
-            .active_report_id()
-            .and_then(|id| state.notification_history.find_report(None, id))
-            .map(|(id, _)| id);
         if !launcher_visible
             && let Some((window, frame)) = workspace
                 .as_ref()
@@ -410,15 +401,25 @@ impl ScreenCompositor {
             chrome.status.status.clone_from(&frame.status);
             if chrome.status.error.is_none()
                 && chrome.status.toast.is_none()
-                && let Some((id, report)) = frame
+                && let Some(report) = frame
                     .status_report
-                    .and_then(|id| state.notification_history.find_report(Some(window), id))
+                    .and_then(|id| state.notification_history.window_report(window, id))
             {
                 chrome.status.error = Some(state.language.render_text(&report.message));
                 chrome.status.alert_tone = report.tone;
-                displayed_report = Some(id);
             }
         }
+        // Resolve the focused window's full status before laying out the panel and its hit targets.
+        let visible_toast = self.toast.as_ref().filter(|toast| {
+            !state.notification_has_active_modal()
+                && chrome.status.error.is_none()
+                && toast.is_visible(frame_context.motion)
+        });
+        state.displayed_status = Some(visible_toast.map_or_else(
+            || chrome.status.full_message(),
+            |toast| toast.message.clone(),
+        ));
+        let notification = state.to_notification_view_model();
         chrome.terminal_size = (bounds.width, bounds.height);
         let layout = state.shell_frame_layout(
             bounds,
@@ -490,13 +491,8 @@ impl ScreenCompositor {
                 modal || page_overlay || workspace_overlay,
             );
         }
-        let toast_area = self
-            .toast
-            .as_ref()
-            .filter(|toast| {
-                overlays.is_empty() && !workspace_overlay && toast.is_visible(frame_context.motion)
-            })
-            .filter(|_| prepared.notification.is_none() && chrome.status.error.is_none())
+        let toast_area = visible_toast
+            .filter(|_| overlays.is_empty() && !workspace_overlay)
             .filter(|_| matches!(layout.shell, ui::ShellLayout::Full { bottom, .. } if !bottom.is_empty()))
             .map(|toast| toast.layout(layout.main))
             .filter(|area| !area.is_empty());
@@ -796,29 +792,11 @@ impl ScreenCompositor {
                 button_hover_context(context, workspace_chrome_point.or(keyboard_point));
             screen_keyboard::render_keyboard_launcher(frame, area, false, false, &keyboard_context);
         }
-        let mut displayed_status = chrome.status.clone();
-        if prepared.notification.is_none()
-            && chrome.status.error.is_none()
-            && let Some(toast) = self.toast.as_ref()
-        {
-            if toast.is_visible(context.motion) {
-                displayed_status.toast = Some(toast.message.clone());
-                displayed_report = None;
-            }
-        }
-        state.displayed_status = Some(displayed_status.full_message());
-        state.notification_history.displayed_report = displayed_report;
-        let refreshed_header = state.notification_history.refresh_header;
-        if refreshed_header {
-            state.notification_history.header_override = state.displayed_status.clone();
-            state.notification_history.header_report = displayed_report;
-            state.notification_history.refresh_header = false;
-        }
         if capture_after_page_overlays {
             self.motion.capture_base(frame.buffer_mut(), state);
         }
         if guide
-            || prepared.notification.is_some()
+            || notification.is_some()
             || prepared.help.is_some()
             || prepared.time_sync.is_some()
         {
@@ -846,11 +824,7 @@ impl ScreenCompositor {
             button_hover_context(context, modal_point.filter(|_| auto_admin.is_none()));
         if guide {
             ui::render_first_run_guide(frame, &layout, &modal_context);
-        } else if let Some(notification) = &prepared.notification {
-            let refreshed = refreshed_header
-                .then(|| state.to_notification_view_model())
-                .flatten();
-            let notification = refreshed.as_ref().unwrap_or(notification);
+        } else if let Some(notification) = &notification {
             ui::render_notification_overlay_with_context(
                 frame,
                 layout.modal_area(),

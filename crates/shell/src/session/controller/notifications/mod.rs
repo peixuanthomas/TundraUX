@@ -364,9 +364,10 @@ impl ShellSession {
                 panel.focus = None;
             }
             model.panel = Some(panel);
-            if let Some(header) = &self.notification_history.header_override {
-                model.message.clone_from(header);
-            }
+            model.message = self
+                .displayed_status
+                .clone()
+                .unwrap_or_else(|| self.to_shell_chrome_view_model().status.full_message());
         }
         Some(model)
     }

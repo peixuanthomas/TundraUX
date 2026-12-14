@@ -18,15 +18,11 @@ impl ShellSession {
         {
             return;
         }
-        let message = self
-            .displayed_status
-            .clone()
-            .unwrap_or_else(|| self.to_shell_chrome_view_model().status.full_message());
-        self.notification_history.open_panel();
+        self.notification_history.focus = None;
         self.notify_modal_with_options(
             ShellNotification::modal(
                 i18n::msg!("shell-status-details-title"),
-                message,
+                String::new(),
                 ui::NotificationTone::Info,
                 vec![
                     ShellNotificationAction::new("close", i18n::msg!("shell-status-details-close"))

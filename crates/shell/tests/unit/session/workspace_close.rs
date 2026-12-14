@@ -1263,12 +1263,12 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
                 .full_message()
         )
     );
-    assert_eq!(
-        state.notification_history.displayed_report,
-        Some(state.notification_history.panel(false).cards[0].id)
-    );
     workspace.remove(clock);
     state.open_status_details();
+    assert_eq!(
+        state.to_notification_view_model().unwrap().message,
+        state.displayed_status.as_deref().unwrap()
+    );
     let cards = state.notification_history.panel(false).cards;
     assert_eq!(cards.len(), 2);
     assert_eq!(cards[0].message, "Foreground app");
@@ -1284,7 +1284,19 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
     // The next AppHost frame may arrive after the desktop has dismissed this report.
     render(&mut state, &mut workspace);
     assert_eq!(state.displayed_status.as_deref(), Some("Editing"));
-    assert_eq!(state.notification_history.displayed_report, None);
+    assert_eq!(
+        state.to_notification_view_model().unwrap().message,
+        "Editing"
+    );
+    let mut update = WindowFrame::new(workspace.generation, Size::new(106, 16));
+    update.status = "Saving 50%".into();
+    workspace.windows.get_mut(&editor).unwrap().frame = Some(Arc::new(update));
+    render(&mut state, &mut workspace);
+    assert_eq!(state.displayed_status.as_deref(), Some("Saving 50%"));
+    assert_eq!(
+        state.to_notification_view_model().unwrap().message,
+        "Saving 50%"
+    );
     editor_host.notify_critical_modal("Critical", "New failure", vec![]);
     deliver(&mut workspace, &mut state, editor, &mut editor_host);
     assert!(!state.status_details_visible());

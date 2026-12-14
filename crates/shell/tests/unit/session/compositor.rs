@@ -27,7 +27,6 @@ fn home_frame(state: &ShellSession, millis: u64, reduced: bool) -> PreparedFrame
             },
             Default::default(),
         ),
-        notification: None,
         help: None,
         time_sync: None,
         progress_running: false,
@@ -493,16 +492,14 @@ fn keyboard_and_pointer_open_the_same_readable_transition_and_navigation_interru
         } else {
             assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
         }
-        let mut frame = home_frame(&state, 1, false);
-        frame.notification = state.to_notification_view_model();
+        let frame = home_frame(&state, 1, false);
         assert_eq!(
             draw(&mut compositor, &mut terminal, &mut state, &frame),
             true
         );
         send(&mut state, &mut compositor, InputEvent::key(InputKey::Tab));
         send(&mut state, &mut compositor, InputEvent::mouse_moved((1, 0)));
-        let mut frame = home_frame(&state, 2, false);
-        frame.notification = state.to_notification_view_model();
+        let frame = home_frame(&state, 2, false);
         assert!(!draw(&mut compositor, &mut terminal, &mut state, &frame));
         assert!(!compositor.motion.is_running());
         send(
@@ -1370,8 +1367,7 @@ fn compact_power_title_and_cancel_button_respond_only_on_matching_release() {
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, title));
         assert_eq!(state.active_screen(), ShellScreen::Home);
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, title));
-        let mut prepared = home_frame(&state, 0, true);
-        prepared.notification = state.to_notification_view_model();
+        let prepared = home_frame(&state, 0, true);
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let layout = state.frame_layout.unwrap();
         let back = layout.back_button.unwrap();
@@ -1742,14 +1738,12 @@ fn global_notification_is_the_only_shell_modal_visual() {
     let mut compositor = ScreenCompositor::default();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     let mut prepared = home_frame(&state, 0, true);
-    prepared.notification = Some(ui::NotificationViewModel::new(
-        "test.modal",
-        ui::NotificationLevel::Modal,
-        ui::NotificationTone::Warning,
+    state.notify_modal(
         "Confirm operation",
         "Keep this dialog visible",
+        ui::NotificationTone::Warning,
         vec![],
-    ));
+    );
     prepared.time_sync = Some(ui::TimeSyncDialogViewModel::new());
     prepared.chrome.status.toast = Some("Background toast".into());
     compositor.synchronize_toast(&prepared.chrome, prepared.context.motion);
@@ -1812,8 +1806,7 @@ fn exit_dialog_round_trip_with_keyboard_mouse_or_touch_alone() {
         }
         assert!(state.notification_has_active_modal(), "{input_mode}");
         assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
-        let mut prepared = home_frame(&state, 50, true);
-        prepared.notification = state.to_notification_view_model();
+        let prepared = home_frame(&state, 50, true);
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         if input_mode == "keyboard" {
             state.apply_input(crossterm_event_to_input(Event::Key(KeyEvent::new(
@@ -1880,7 +1873,7 @@ fn newly_drawn_modal_button_highlights_without_a_previous_button_region() {
     let mut state = session();
     let mut compositor = ScreenCompositor::default();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    let mut prepared = home_frame(&state, 0, true);
+    let prepared = home_frame(&state, 0, true);
     draw(&mut compositor, &mut terminal, &mut state, &prepared);
 
     let id = state.notify_modal(
@@ -1889,10 +1882,9 @@ fn newly_drawn_modal_button_highlights_without_a_previous_button_region() {
         ui::NotificationTone::Info,
         vec![ShellNotificationAction::new("ok", "OK")],
     );
-    prepared.notification = state.to_notification_view_model();
     let ui::NotificationLayout::Dialog(dialog) = ui::notification_layout(
         state.frame_layout.unwrap().modal_area(),
-        prepared.notification.as_ref().unwrap(),
+        &state.to_notification_view_model().unwrap(),
     ) else {
         panic!("expected modal dialog");
     };
@@ -1996,7 +1988,6 @@ fn button_click_allows_short_presses_but_rejects_holds_over_500_ms() {
                 draw(&mut compositor, &mut terminal, &mut state, &prepared);
                 (area.x + 1, area.y)
             } else {
-                prepared.notification = state.to_notification_view_model();
                 draw(&mut compositor, &mut terminal, &mut state, &prepared);
                 let area = state
                     .button_regions
@@ -2324,8 +2315,7 @@ fn exit_buttons_activate_on_first_release_across_ticks_and_redraws() {
         state.apply_input_with_platform(InputEvent::key(InputKey::Escape), &platform);
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-        let mut prepared = home_frame(&state, 0, true);
-        prepared.notification = state.to_notification_view_model();
+        let prepared = home_frame(&state, 0, true);
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let area = state
             .button_regions
@@ -2347,7 +2337,6 @@ fn exit_buttons_activate_on_first_release_across_ticks_and_redraws() {
                 &platform,
                 pressed_at + Duration::from_millis(millis),
             );
-            prepared.notification = state.to_notification_view_model();
             draw(&mut compositor, &mut terminal, &mut state, &prepared);
         }
         assert_eq!(
@@ -2371,8 +2360,7 @@ fn notification_button_release_after_focus_loss_does_not_activate() {
     assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
     let mut compositor = ScreenCompositor::default();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-    let mut prepared = home_frame(&state, 0, true);
-    prepared.notification = state.to_notification_view_model();
+    let prepared = home_frame(&state, 0, true);
     draw(&mut compositor, &mut terminal, &mut state, &prepared);
     let area = state
         .button_regions
@@ -2396,8 +2384,7 @@ fn scrolling_or_leaving_a_pressed_modal_button_cancels_the_click() {
         state.apply_input(InputEvent::key(InputKey::Escape));
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
-        let mut prepared = home_frame(&state, 0, true);
-        prepared.notification = state.to_notification_view_model();
+        let prepared = home_frame(&state, 0, true);
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let area = state
             .button_regions
@@ -2479,7 +2466,6 @@ fn closing_modal_keeps_next_text_input_and_ignores_the_old_mouse_release() {
         draw(&mut compositor, &mut terminal, &mut state, &frame);
         state.notify_modal("Review", "Body", ui::NotificationTone::Info, Vec::new());
         state.refresh_hit_map();
-        frame.notification = state.to_notification_view_model();
         draw(&mut compositor, &mut terminal, &mut state, &frame);
         let now = Instant::now();
         let cancel = compositor
@@ -2643,8 +2629,7 @@ fn notification_panel_automation_renders_both_languages_and_scrolls_at_minimum_s
             capture_enabled: true,
             ..Default::default()
         };
-        let mut frame = home_frame(&state, 500, true);
-        frame.notification = state.to_notification_view_model();
+        let frame = home_frame(&state, 500, true);
         draw(&mut compositor, &mut terminal, &mut state, &frame);
         let snapshot = compositor.snapshot.as_ref().unwrap();
         let has_text = |snapshot: &shell_control::Snapshot, text: &str| {
@@ -2664,8 +2649,25 @@ fn notification_panel_automation_renders_both_languages_and_scrolls_at_minimum_s
                 .iter()
                 .any(|n| n.actionable && n.id.contains(".action.dismiss-"))
         );
+        let panel_id = state.notification_active_modal_id();
+        state.notify_status("Updated status\n完整详情");
+        let frame = home_frame(&state, 600, true);
+        draw(&mut compositor, &mut terminal, &mut state, &frame);
+        let snapshot = compositor.snapshot.as_ref().unwrap();
+        assert!(snapshot.lines[0].contains("Updated status"));
+        assert!(
+            snapshot.lines[1..]
+                .iter()
+                .any(|line| line.contains("Updated status"))
+        );
+        assert!(
+            snapshot.lines[1..]
+                .iter()
+                .any(|line| line.contains("完整详情"))
+        );
+        assert!(!has_text(snapshot, "Full header"));
+        assert_eq!(state.notification_active_modal_id(), panel_id);
         state.apply_input(InputEvent::key(InputKey::End));
-        frame.notification = state.to_notification_view_model();
         draw(&mut compositor, &mut terminal, &mut state, &frame);
         assert!(has_text(
             compositor.snapshot.as_ref().unwrap(),
