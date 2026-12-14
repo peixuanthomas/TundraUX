@@ -37,6 +37,12 @@ After an interrupted update, the next startup continues recovery using the trans
 
 Both executables report update protocol 3. The v2.2.1 updater can install v2.3.0 in place. Linux releases use `TundraUX-v2.3.0-linux-x86_64.tar.gz` and its matching `.sha256` file. The helper installs `README-LINUX.txt` only after the new desktop starts successfully.
 
+### In-place upgrade from v2.3.0 to v3
+
+Install v2.3.0 first if you still run v2.2.1. When v3 is available, select it on the same Update page. On Windows and Linux Beta, the updater reads the target workspace version before compiling. It builds only `shell` for v3. Linux Release uses the matching `-linux-x86_64-portable.tar.gz` archive and checksum.
+
+The updater checks the v3 version, protocol 5 and selected commit before switching files. A private copy of the installed v2.3.0 CLI saves a protocol 5 transaction that the v3 Shell can also read after an interruption. The helper keeps the old CLI until v3 signals readiness. A failed startup restores v2 and its Vim. After success, use `tundra-shell doctor` in place of `tundra-cli doctor`. The updater does not accept later major versions.
+
 Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 
 ## Cancellation and cleanup

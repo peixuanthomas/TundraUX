@@ -66,7 +66,7 @@ fn windows_update_keeps_original_process_alive_through_replacement_and_rollback(
                 work_dir: prepared.clone(),
                 target_sha: app::update::current_build_identity().commit_sha.unwrap(),
                 shell_exe: prepared.join("tundra-shell.exe"),
-                cli_exe: prepared.join("tundra-cli.exe"),
+                cli_exe: Some(prepared.join("tundra-cli.exe")),
             },
             &install,
         )

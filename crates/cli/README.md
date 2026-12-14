@@ -2,6 +2,8 @@
 
 `cli` provides `tundra-cli`: configuration, diagnostics, logs, Linux operations commands, Shell interface control, managed-process recovery, and an interactive command line. It also hosts update and authorization helper entry points; these internal entry points are not part of the public scripting interface.
 
+When updating to v3, v2.3.0 runs a private copy of its own CLI as the update helper. It retires the installed CLI after the new Shell confirms startup. Use `tundra-shell doctor` and `tundra-shell ui` on v3.
+
 ## User and file selection
 
 Use `tundra-cli --user demo --config ./demo.toml config get` to inspect a named user's selected file. Both flags are optional. Repeated `--set field=value` arguments apply to this run only. `config options` lists all public TOML fields. For example, `config set editor.vim_mode_enabled true` enables Vim for new editor sessions. The built-in command line inherits the Shell's user, file and locked settings.

@@ -36,7 +36,26 @@ pub fn require_portable_directory(directory: &Path) -> Result<(), ServiceError> 
     Ok(())
 }
 
+/// Recovery after a successful v3 launch can only require the remaining single executable.
+pub fn require_single_file_directory(directory: &Path) -> Result<(), ServiceError> {
+    let user =
+        super::identity::LinuxUserContext::current().map_err(|_| ServiceError::PermissionDenied)?;
+    validate_portable_files(
+        directory,
+        user.process.uid,
+        &[PORTABLE_MARKER, "tundra-shell"],
+    )
+}
+
 fn validate_portable_directory(directory: &Path, uid: u32) -> Result<(), ServiceError> {
+    validate_portable_files(
+        directory,
+        uid,
+        &[PORTABLE_MARKER, "tundra-shell", "tundra-cli"],
+    )
+}
+
+fn validate_portable_files(directory: &Path, uid: u32, files: &[&str]) -> Result<(), ServiceError> {
     if !directory.is_absolute() {
         return Err(ServiceError::Unsupported);
     }
@@ -48,7 +67,7 @@ fn validate_portable_directory(directory: &Path, uid: u32) -> Result<(), Service
         return Err(ServiceError::PermissionDenied);
     }
     require_access(directory, libc::W_OK | libc::X_OK)?;
-    for name in [PORTABLE_MARKER, "tundra-shell", "tundra-cli"] {
+    for name in files {
         let meta = std::fs::symlink_metadata(directory.join(name))
             .map_err(|_| ServiceError::Unsupported)?;
         if !meta.is_file() || meta.uid() != uid || meta.permissions().mode() & 0o200 == 0 {

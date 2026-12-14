@@ -8,7 +8,7 @@
 | --- | --- |
 | [`platform`](src/platform.rs), [`mock`](src/mock.rs) | Common interface for current username, paths, files, volumes, trash, desktop integration and other capabilities. The mock supports tests without native writes. |
 | [`linux/`](src/linux/), [`macos/`](src/macos/), [`windows/`](src/windows/) | Implement the trait for each OS. Linux also provides NSS identity, AccountsService, polkit and authorization sessions, D-Bus, power, and XDG integration. |
-| [`paths`](src/paths.rs), [`installation`](src/installation.rs) | Resolve configuration, data, state, cache, logs and temporary paths; classify the installed program for diagnostics and updates. |
+| [`paths`](src/paths.rs), [`installation`](src/installation.rs) | Resolve configuration, data, state, cache, logs and temporary paths; classify the installed program for diagnostics and updates. A v3 recovery journal can validate the Linux marker and Shell after the old CLI has been retired. Normal v2 checks still require both programs. |
 | [`document`](src/document.rs), [`file_operations`](src/file_operations.rs) | Check and read regular files, fingerprint and save documents, identify objects, and rename without replacing an existing destination. |
 | [`process`](src/process.rs), [`managed_process`](src/managed_process.rs), [`command_session`](src/command_session.rs) | Describe and run programs, own cancellation/reaping, and maintain the REPL's working directory, environment and executable lookup. |
 | [`pty_exec`](src/pty_exec.rs), [`terminal`](src/terminal.rs) | Gate Unix PTY launches on guardian registration; describe terminal capabilities, colors, and fullscreen sequences. |

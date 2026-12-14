@@ -19,6 +19,8 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 pub const UPDATE_PROTOCOL_VERSION: u32 = 3;
+const V3_PROTOCOL: u32 = 5;
+
 pub const GITHUB_OWNER: &str = "peixuanthomas";
 pub const GITHUB_REPO: &str = "TundraUX";
 pub const UPDATE_READY_FILE_ENV: &str = "TUNDRAUX_UPDATE_READY_FILE";
@@ -51,6 +53,16 @@ const HELPER_FILE: &str = if cfg!(windows) {
 } else {
     "update-helper"
 };
+
+fn target_protocol(version: &Version) -> Result<u32, UpdateError> {
+    match version.major {
+        2 => Ok(UPDATE_PROTOCOL_VERSION),
+        3 => Ok(V3_PROTOCOL),
+        _ => Err(UpdateError::new(
+            "Unsupported major version for an in-place update",
+        )),
+    }
+}
 
 pub fn supports_updates(kind: PlatformKind) -> bool {
     matches!(kind, PlatformKind::Windows | PlatformKind::Linux)
@@ -197,7 +209,8 @@ pub struct PreparedUpdate {
     pub work_dir: PathBuf,
     pub target_sha: String,
     pub shell_exe: PathBuf,
-    pub cli_exe: PathBuf,
+    /// Only v2 targets have a separate CLI.
+    pub cli_exe: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -663,7 +676,12 @@ fn prepare_in(
 
 trait PreparationOperations {
     fn run(&self, spec: &ProcessSpec, name: &str) -> Result<ProcessExit, UpdateError>;
-    fn probe(&self, executable: &Path, expected_sha: &str) -> Result<(), UpdateError>;
+    fn probe(
+        &self,
+        executable: &Path,
+        expected_sha: &str,
+        protocol: u32,
+    ) -> Result<(), UpdateError>;
     fn tool(&self, name: &str) -> ProcessSpec {
         ProcessSpec::new(name)
     }
@@ -689,8 +707,13 @@ impl PreparationOperations for PlatformPreparationOperations<'_> {
         run_checked(self.platform, spec.clone(), name, self.cancel)
     }
 
-    fn probe(&self, executable: &Path, expected_sha: &str) -> Result<(), UpdateError> {
-        validate_update_probe(executable, expected_sha, self.cancel)
+    fn probe(
+        &self,
+        executable: &Path,
+        expected_sha: &str,
+        protocol: u32,
+    ) -> Result<(), UpdateError> {
+        validate_update_probe(executable, expected_sha, protocol, self.cancel)
     }
 
     fn tool(&self, name: &str) -> ProcessSpec {
@@ -828,7 +851,7 @@ fn prepare_extracted_with_operations(
         UpdatePhase::CheckingToolchain,
         "Checking Rust toolchain",
     );
-    let required = required_rust_version(&source_root.join("Cargo.toml"))?;
+    let (required, protocol) = workspace_requirements(&source_root.join("Cargo.toml"))?;
     let rustc_spec = operations.tool("rustc").arg("-Vv");
     let cargo_spec = operations.tool("cargo");
     notify_output(
@@ -857,17 +880,12 @@ fn prepare_extracted_with_operations(
         "Compiling release executables",
     );
     let target = work_dir.join("target");
-    let build = cargo_spec
-        .args([
-            "build",
-            "--release",
-            "--locked",
-            "-p",
-            "shell",
-            "-p",
-            "cli",
-            "--target-dir",
-        ])
+    let mut build = cargo_spec.args(["build", "--release", "--locked", "-p", "shell"]);
+    if protocol == UPDATE_PROTOCOL_VERSION {
+        build = build.args(["-p", "cli"]);
+    }
+    let build = build
+        .arg("--target-dir")
         .arg(target.to_string_lossy())
         .current_dir(&source_root)
         .env("TUNDRAUX_BUILD_COMMIT", &check.head_sha)
@@ -915,7 +933,15 @@ fn prepare_extracted_with_operations(
         },
     });
     notify(progress, UpdatePhase::Staging, "Validating compiled files");
-    validate_products_with_operations(work_dir, &target, &check.head_sha, operations)
+    #[cfg(target_os = "linux")]
+    if protocol == V3_PROTOCOL {
+        copy_file(
+            &source_root.join("docs/packaging/linux").join(LINUX_GUIDE),
+            &target.join("release").join(LINUX_GUIDE),
+            cancel,
+        )?;
+    }
+    validate_products_with_operations(work_dir, &target, &check.head_sha, protocol, operations)
 }
 
 fn download_source(
@@ -1034,20 +1060,28 @@ fn checked_exit(exit: ProcessExit, name: &str) -> Result<ProcessExit, UpdateErro
     }
 }
 
-fn required_rust_version(manifest: &Path) -> Result<Option<Version>, UpdateError> {
+fn workspace_requirements(manifest: &Path) -> Result<(Option<Version>, u32), UpdateError> {
     let text = fs::read_to_string(manifest)
         .map_err(|e| UpdateError::new(format!("could not read workspace Cargo.toml: {e}")))?;
     let value: toml::Value = toml::from_str(&text)
         .map_err(|e| UpdateError::new(format!("invalid workspace Cargo.toml: {e}")))?;
-    value
+    let package = value
         .get("workspace")
         .and_then(|v| v.get("package"))
-        .and_then(|v| v.get("rust-version"))
+        .ok_or_else(|| UpdateError::new("Missing workspace package"))?;
+    let version = package
+        .get("version")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| UpdateError::new("Missing workspace version"))?;
+    let version = Version::parse(version).map_err(|e| UpdateError::new(e.to_string()))?;
+    let rust = package
+        .get("rust-version")
         .and_then(|v| v.as_str())
         .map(|v| {
             parse_version(v).map_err(|e| UpdateError::new(format!("invalid rust-version {v}: {e}")))
         })
-        .transpose()
+        .transpose()?;
+    Ok((rust, target_protocol(&version)?))
 }
 
 fn parse_rustc_version(output: &str) -> Result<Version, UpdateError> {
@@ -1147,11 +1181,14 @@ fn validate_products_with_operations(
     work_dir: &Path,
     target: &Path,
     sha: &str,
+    protocol: u32,
     operations: &dyn PreparationOperations,
 ) -> Result<PreparedUpdate, UpdateError> {
-    let prepared = validate_product_paths(work_dir, target, sha)?;
-    operations.probe(&prepared.cli_exe, sha)?;
-    operations.probe(&prepared.shell_exe, sha)?;
+    let prepared = validate_product_paths(work_dir, target, sha, protocol)?;
+    if let Some(cli) = &prepared.cli_exe {
+        operations.probe(cli, sha, protocol)?;
+    }
+    operations.probe(&prepared.shell_exe, sha, protocol)?;
     Ok(prepared)
 }
 
@@ -1159,20 +1196,16 @@ fn validate_product_paths(
     work_dir: &Path,
     target: &Path,
     sha: &str,
+    protocol: u32,
 ) -> Result<PreparedUpdate, UpdateError> {
     let shell_exe = target.join("release").join(SHELL_FILE);
-    let cli_exe = target.join("release").join(CLI_FILE);
-    for (label, path) in [
-        ("shell executable", &shell_exe),
-        ("CLI executable", &cli_exe),
-    ] {
-        if !path.is_file() {
-            return Err(UpdateError::new(format!(
-                "compiled {label} is missing: {}",
-                path.display()
-            )));
-        }
+    let cli = target.join("release").join(CLI_FILE);
+    if !shell_exe.is_file() || cli.is_file() != (protocol == UPDATE_PROTOCOL_VERSION) {
+        return Err(UpdateError::new(
+            "compiled programs do not match the target version",
+        ));
     }
+    let cli_exe = (protocol == UPDATE_PROTOCOL_VERSION).then_some(cli);
     vim::validate_bundle(&target.join("release/vim"))?;
     Ok(PreparedUpdate {
         work_dir: work_dir.to_owned(),
@@ -1216,24 +1249,46 @@ pub fn stage_update_for_apply_cancellable(
     }
 
     #[cfg(any(windows, target_os = "linux"))]
-    stage_transaction(install_dir, &prepared.target_sha, cancel, |new_dir| {
-        for executable in [&prepared.shell_exe, &prepared.cli_exe] {
-            platform::validate_no_follow_path(executable, true).map_err(|error| {
-                UpdateError::new(format!("unsafe compiled program path: {error}"))
-            })?;
-        }
-        let prepared_vim = vim::prepared_directory(prepared)?;
-        vim::validate_bundle(&prepared_vim)?;
-        copy_file(&prepared.shell_exe, &new_dir.join(SHELL_FILE), cancel)?;
-        copy_file(&prepared.cli_exe, &new_dir.join(CLI_FILE), cancel)?;
-        vim::copy_directory(&prepared_vim, &new_dir.join("vim"), cancel)
-    })
+    let protocol = if prepared.cli_exe.is_some() {
+        UPDATE_PROTOCOL_VERSION
+    } else {
+        V3_PROTOCOL
+    };
+    #[cfg(any(windows, target_os = "linux"))]
+    stage_transaction(
+        install_dir,
+        &prepared.target_sha,
+        protocol,
+        cancel,
+        |new_dir| {
+            for executable in std::iter::once(&prepared.shell_exe).chain(&prepared.cli_exe) {
+                platform::validate_no_follow_path(executable, true).map_err(|error| {
+                    UpdateError::new(format!("unsafe compiled program path: {error}"))
+                })?;
+            }
+            let prepared_vim = vim::prepared_directory(prepared)?;
+            vim::validate_bundle(&prepared_vim)?;
+            copy_file(&prepared.shell_exe, &new_dir.join(SHELL_FILE), cancel)?;
+            if let Some(cli) = &prepared.cli_exe {
+                copy_file(cli, &new_dir.join(CLI_FILE), cancel)?;
+            } else {
+                #[cfg(target_os = "linux")]
+                copy_file(
+                    &prepared.shell_exe.with_file_name(LINUX_GUIDE),
+                    &new_dir.join(LINUX_GUIDE),
+                    cancel,
+                )?;
+            }
+            vim::copy_directory(&prepared_vim, &new_dir.join("vim"), cancel)
+        },
+    )
 }
 
 #[cfg(any(windows, target_os = "linux"))]
 fn stage_transaction(
     install_dir: &Path,
     target_sha: &str,
+    protocol: u32,
     cancel: &UpdateCancellation,
     stage_files: impl FnOnce(&Path) -> Result<(), UpdateError>,
 ) -> Result<StagedUpdate, UpdateError> {
@@ -1268,6 +1323,14 @@ fn stage_transaction(
     platform::validate_no_follow_path(&update_root, false).map_err(|error| {
         UpdateError::new(format!("unsafe installation update directory: {error}"))
     })?;
+    if protocol == V3_PROTOCOL {
+        // A freshly restarted v2 may still have its completed protocol 3 journal.
+        scan_update_recovery(&install_dir, std::process::id(), &|_, _, _| {
+            Err(UpdateError::new(
+                "A previous update needs recovery before installing v3",
+            ))
+        })?;
+    }
     cancel.check()?;
     let transaction_dir = platform::create_temp_dir(&update_root, "transaction")?;
     let mut owned = WorkDirectory::new(transaction_dir.clone());
@@ -1278,17 +1341,32 @@ fn stage_transaction(
         fs::create_dir_all(&backup_dir)?;
         stage_files(&new_dir)?;
         vim::validate_bundle(&new_dir.join("vim"))?;
-        let cli = new_dir.join(CLI_FILE);
-        validate_update_probe(&cli, target_sha, cancel)?;
-        // Linux can run the same inode after replacement. Windows needs a separate image.
-        #[cfg(target_os = "linux")]
-        fs::hard_link(&cli, transaction_dir.join(HELPER_FILE))?;
-        #[cfg(windows)]
-        copy_file(&cli, &transaction_dir.join(HELPER_FILE), cancel)?;
+        let helper = transaction_dir.join(HELPER_FILE);
+        if protocol == V3_PROTOCOL {
+            // v3 has no CLI. Keep this version's helper until startup or rollback finishes.
+            validate_update_probe(&new_dir.join(SHELL_FILE), target_sha, V3_PROTOCOL, cancel)?;
+            platform::validate_no_follow_path(&installed_cli, true)
+                .map_err(|error| UpdateError::new(error.to_string()))?;
+            copy_file(&installed_cli, &helper, cancel)?;
+            let current = current_build_identity();
+            validate_update_probe(
+                &helper,
+                current.commit_sha.as_deref().unwrap_or("unknown"),
+                UPDATE_PROTOCOL_VERSION,
+                cancel,
+            )?;
+        } else {
+            let cli = new_dir.join(CLI_FILE);
+            validate_update_probe(&cli, target_sha, UPDATE_PROTOCOL_VERSION, cancel)?;
+            #[cfg(target_os = "linux")]
+            fs::hard_link(&cli, &helper)?;
+            #[cfg(windows)]
+            copy_file(&cli, &helper, cancel)?;
+        }
 
         let manifest_path = transaction_dir.join("transaction.json");
         let manifest = TransactionManifest {
-            protocol: UPDATE_PROTOCOL_VERSION,
+            protocol,
             target_sha: target_sha.to_owned(),
             install_dir,
             transaction_dir,
@@ -1660,7 +1738,8 @@ fn apply_prepared_files_with_operations(
     manifest: &mut TransactionManifest,
     operations: &dyn TransactionOperations,
 ) -> Result<(), UpdateError> {
-    if manifest.protocol != UPDATE_PROTOCOL_VERSION || manifest.vim.is_none() {
+    if !matches!(manifest.protocol, UPDATE_PROTOCOL_VERSION | V3_PROTOCOL) || manifest.vim.is_none()
+    {
         return Err(UpdateError::new(
             "new update transactions require the bundled Vim payload",
         ));
@@ -1671,11 +1750,15 @@ fn apply_prepared_files_with_operations(
     }
     vim::validate_bundle(&paths.new_vim)?;
 
-    operations
-        .replace(&paths.installed_cli, &paths.new_cli, &paths.backup_cli)
-        .map_err(|error| UpdateError::new(format!("could not replace TundraUX CLI: {error}")))?;
-    manifest.cli_replaced = true;
-    write_manifest(manifest_path, manifest)?;
+    if manifest.protocol == UPDATE_PROTOCOL_VERSION {
+        operations
+            .replace(&paths.installed_cli, &paths.new_cli, &paths.backup_cli)
+            .map_err(|error| {
+                UpdateError::new(format!("could not replace TundraUX CLI: {error}"))
+            })?;
+        manifest.cli_replaced = true;
+        write_manifest(manifest_path, manifest)?;
+    }
 
     operations
         .replace(
@@ -1714,12 +1797,24 @@ fn launch_and_verify_new_shell_with_operations(
                 "installed Linux guide is not a regular file",
             ));
         }
-        // Older updaters stage only executables and Vim. Their helper carries the target guide.
-        platform::atomic_write_document(
-            &manifest.transaction_dir.join(LINUX_GUIDE),
-            include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt"),
-        )
-        .map_err(|error| UpdateError::new(error.to_string()))?;
+        let staged = manifest.transaction_dir.join(LINUX_GUIDE);
+        if manifest.protocol == V3_PROTOCOL {
+            fs::rename(
+                manifest.transaction_dir.join("new").join(LINUX_GUIDE),
+                staged,
+            )?;
+        } else {
+            // Older updaters stage only executables and Vim. Their helper carries the target guide.
+            platform::atomic_write_document(
+                &staged,
+                include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt"),
+            )
+            .map_err(|error| UpdateError::new(error.to_string()))?;
+        }
+    }
+    if manifest.protocol == V3_PROTOCOL {
+        // Keep the old CLI available until the single-file Shell reports a successful startup.
+        fs::rename(&paths.installed_cli, &paths.backup_cli)?;
     }
     manifest.state = TransactionState::Committed;
     write_manifest(manifest_path, manifest)
@@ -1823,6 +1918,10 @@ fn rollback_files_with_operations(
         }
     }
 
+    // A crash between retiring the CLI and committing v3 must still restore both v2 files.
+    if manifest.protocol == V3_PROTOCOL && paths.backup_cli.is_file() {
+        fs::rename(&paths.backup_cli, &paths.installed_cli)?;
+    }
     if paths.backup_shell.is_file() {
         let source = rollback_source(&paths.backup_shell)?;
         operations
@@ -1961,6 +2060,7 @@ fn launch_helper_mode(
 fn validate_update_probe(
     executable: &Path,
     expected_sha: &str,
+    expected_protocol: u32,
     cancel: &UpdateCancellation,
 ) -> Result<(), UpdateError> {
     let output = run_checked(
@@ -1970,9 +2070,18 @@ fn validate_update_probe(
         cancel,
     )?;
     let stdout = output.stdout.utf8_lossy();
-    let protocol = format!("protocol={UPDATE_PROTOCOL_VERSION}");
+    let protocol = format!("protocol={expected_protocol}");
     let commit = format!("commit={expected_sha}");
-    if !stdout.lines().any(|line| line == protocol) || !stdout.lines().any(|line| line == commit) {
+    let version = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("version="));
+    if !stdout.lines().any(|line| line == protocol)
+        || !stdout.lines().any(|line| line == commit)
+        || (expected_protocol == V3_PROTOCOL
+            && !version
+                .and_then(|v| Version::parse(v).ok())
+                .is_some_and(|v| v.major == 3))
+    {
         return Err(UpdateError::new(format!(
             "compiled program reported the wrong update protocol or commit: {}",
             tail(&stdout, 1000)
@@ -1988,8 +2097,12 @@ fn load_manifest(path: &Path) -> Result<TransactionManifest, UpdateError> {
         .map_err(|error| UpdateError::new(format!("invalid update transaction: {error}")))?;
     validate_manifest_location(path, &manifest)?;
     #[cfg(target_os = "linux")]
-    platform::linux::installation::require_portable_directory(&manifest.install_dir)
-        .map_err(|error| UpdateError::new(error.to_string()))?;
+    if manifest.protocol == V3_PROTOCOL && !manifest.install_dir.join(CLI_FILE).try_exists()? {
+        platform::linux::installation::require_single_file_directory(&manifest.install_dir)
+    } else {
+        platform::linux::installation::require_portable_directory(&manifest.install_dir)
+    }
+    .map_err(|error| UpdateError::new(error.to_string()))?;
     Ok(manifest)
 }
 
@@ -1997,7 +2110,7 @@ fn validate_manifest_location(
     path: &Path,
     manifest: &TransactionManifest,
 ) -> Result<(), UpdateError> {
-    if manifest.protocol != UPDATE_PROTOCOL_VERSION {
+    if !matches!(manifest.protocol, UPDATE_PROTOCOL_VERSION | V3_PROTOCOL) {
         return Err(UpdateError::new(format!(
             "unsupported update protocol {}. Install TundraUX in a new directory",
             manifest.protocol

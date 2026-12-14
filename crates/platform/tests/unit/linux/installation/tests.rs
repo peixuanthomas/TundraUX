@@ -20,6 +20,8 @@ fn writable_directory_without_marker_is_not_a_portable_installation() {
     .unwrap();
     assert!(validate_portable_directory(&root, uid).is_ok());
     std::fs::remove_file(root.join("tundra-cli")).unwrap();
+    assert!(validate_portable_directory(&root, uid).is_err());
+    assert!(require_single_file_directory(&root).is_ok());
     symlink("tundra-shell", root.join("tundra-cli")).unwrap();
     assert!(validate_portable_directory(&root, uid).is_err());
     std::fs::remove_dir_all(temp_root).unwrap();

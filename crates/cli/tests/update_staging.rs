@@ -46,7 +46,7 @@ fn update_staging_requires_complete_vim_and_uses_the_validated_new_helper() {
             work_dir: prepared_dir.clone(),
             target_sha: sha.into(),
             shell_exe,
-            cli_exe,
+            cli_exe: Some(cli_exe),
         };
         assert!(app::update::stage_update_for_apply(&prepared, &install).is_err());
         vim::write_bundle(&install.join("vim"), b"old Vim");

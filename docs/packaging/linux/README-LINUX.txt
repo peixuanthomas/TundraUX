@@ -9,6 +9,10 @@ tundra-installation.json together. Open a terminal in that directory and run:
   ./tundra-shell
   ./tundra-cli doctor
 
+When v3 is available, use Settings > Update in v2.3.0 to upgrade in place.
+After the first successful v3 startup, use ./tundra-shell doctor. The separate
+tundra-cli is removed automatically.
+
 The optional ./install-tux.sh links ~/.local/bin/tux to the extracted Shell
 executable without replacing an existing command. Keep the directory in place
 and add ~/.local/bin to PATH if the installer reports it is missing. You can

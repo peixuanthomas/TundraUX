@@ -150,7 +150,7 @@ fn unchanged_vim_reuses_the_complete_existing_runtime() {
 
 #[test]
 fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exists() {
-    struct Recording(std::cell::RefCell<Vec<(String, ProcessSpec)>>);
+    struct Recording(std::cell::RefCell<Vec<(String, ProcessSpec)>>, bool);
     impl PreparationOperations for Recording {
         fn run(&self, spec: &ProcessSpec, name: &str) -> Result<ProcessExit, UpdateError> {
             self.0.borrow_mut().push((name.to_owned(), spec.clone()));
@@ -160,12 +160,21 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
                 stderr: ProcessStream::from_bytes(Vec::new()),
             })
         }
-        fn probe(&self, _executable: &Path, _sha: &str) -> Result<(), UpdateError> {
+        fn probe(&self, _executable: &Path, _sha: &str, protocol: u32) -> Result<(), UpdateError> {
+            assert_eq!(
+                protocol,
+                if self.1 {
+                    V3_PROTOCOL
+                } else {
+                    UPDATE_PROTOCOL_VERSION
+                }
+            );
             Ok(())
         }
     }
     for case in [
         "unchanged",
+        "single",
         "version",
         "commit",
         "source_sha256",
@@ -178,9 +187,19 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
         let root = update_test_root(&format!("vim-source-{case}"));
         let source = root.join("source");
         fs::create_dir_all(source.join("packaging")).unwrap();
+        let single = case == "single";
+        let version = if single { "3.0.0" } else { "2.3.0" };
+        if single {
+            fs::create_dir_all(source.join("docs/packaging/linux")).unwrap();
+            fs::write(
+                source.join("docs/packaging/linux/README-LINUX.txt"),
+                "v3 guide",
+            )
+            .unwrap();
+        }
         fs::write(
             source.join("Cargo.toml"),
-            "[workspace.package]\nrust-version = \"1.95\"\n",
+            format!("[workspace.package]\nversion = \"{version}\"\nrust-version = \"1.95\"\n"),
         )
         .unwrap();
         let installed = root.join("installed/vim");
@@ -212,13 +231,14 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
         fs::write(source.join("packaging/vim.json"), &pin).unwrap();
         let release = root.join("target/release");
         fs::create_dir_all(&release).unwrap();
-        let should_build = case != "unchanged";
+        let should_build = case != "unchanged" && !single;
         if should_build {
             write_bundle(&release.join("vim"), b"rebuilt Vim");
             fs::write(release.join("vim/UPSTREAM.json"), &pin).unwrap();
         }
-        for name in [SHELL_FILE, CLI_FILE] {
-            fs::write(release.join(name), b"program").unwrap();
+        fs::write(release.join(SHELL_FILE), b"program").unwrap();
+        if !single {
+            fs::write(release.join(CLI_FILE), b"program").unwrap();
         }
         let check = UpdateCheckResult {
             release: None,
@@ -228,7 +248,7 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
             relation: UpdateRelation::Behind { remote_ahead: 1 },
             commits: Vec::new(),
         };
-        let operations = Recording(Default::default());
+        let operations = Recording(Default::default(), single);
         let mut progress = Vec::new();
         prepare_extracted_with_operations(
             &check,
@@ -245,6 +265,9 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
             .iter()
             .position(|(name, _)| name == "cargo build")
             .unwrap();
+        let args = calls[build].1.args_slice();
+        assert!(args.iter().any(|s| s == "shell"));
+        assert_eq!(args.iter().any(|s| s == "cli"), !single);
         let vim = calls.iter().position(|(name, _)| name == "Vim build");
         assert_eq!(vim.is_some(), should_build, "Vim build for {case}");
         if let Some(vim) = vim {

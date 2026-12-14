@@ -10,8 +10,8 @@ Main test locations:
 
 | File | Coverage |
 | --- | --- |
-| `crates/app/tests/unit/update_release.rs` | Stable release selection, checksums, corrupt contents, and portable archive extraction |
-| `crates/app/tests/unit/update.rs` | Preparation, replacement, interrupted-update recovery, and rollback state |
+| `crates/app/tests/unit/update_release.rs` | Dual-file v2 and single-file v3 release selection, checksums, probe mismatches and portable archive extraction |
+| `crates/app/tests/unit/update.rs` | Preparation, replacement, v3 CLI retirement, interrupted-update recovery and rollback state |
 | `crates/app/tests/unit/update_cancellation.rs` | Cancellation, cleanup, and races |
 | `crates/app/tests/unit/update_build_log.rs` | Complete stdout/stderr, long lines, live persistence, failure/cancellation, and log retention after cleanup |
 | `crates/app/tests/unit/update_vim.rs` | Reusing unchanged Vim without a build, rebuilding changed or incomplete engines, runtime copying, permissions, cancellation, and rollback |

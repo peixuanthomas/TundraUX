@@ -95,14 +95,14 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
     if !parsed.pre.is_empty() || !parsed.build.is_empty() {
         return Err(UpdateError::new("Invalid stable release version"));
     }
-    if parsed.major != env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() {
-        return Err(UpdateError::new(
-            "A different major version requires a fresh installation",
-        ));
-    }
+    let suffix = if target_protocol(&parsed)? == V3_PROTOCOL {
+        "-portable"
+    } else {
+        ""
+    };
     let names = [
-        format!("TundraUX-{}-linux-x86_64.tar.gz", release.tag_name),
-        format!("tundraux-{version}-linux-x86_64.tar.gz"),
+        format!("TundraUX-{}-linux-x86_64{suffix}.tar.gz", release.tag_name),
+        format!("tundraux-{version}-linux-x86_64{suffix}.tar.gz"),
     ];
     let archives: Vec<_> = release
         .assets
@@ -157,6 +157,15 @@ fn validate_asset_url(value: &str) -> Result<(), UpdateError> {
     Ok(())
 }
 
+fn release_protocol(check: &UpdateCheckResult) -> Result<u32, UpdateError> {
+    let release = check
+        .release
+        .as_ref()
+        .ok_or_else(|| UpdateError::new("Missing release target"))?;
+    let version = Version::parse(&release.version).map_err(|e| UpdateError::new(e.to_string()))?;
+    target_protocol(&version)
+}
+
 pub(super) fn prepare(
     platform: &dyn Platform,
     check: &UpdateCheckResult,
@@ -172,15 +181,16 @@ pub(super) fn prepare(
     let mut owned = WorkDirectory::new(work.clone());
     let result = (|| {
         let archive = download_verified(check, &work, progress, cancel)?;
-        extract_executables(archive, &work, cancel)?;
+        let protocol = release_protocol(check)?;
+        extract_executables(archive, &work, protocol, cancel)?;
         let prepared = PreparedUpdate {
             work_dir: work.clone(),
             target_sha: check.head_sha.clone(),
             shell_exe: work.join(SHELL_FILE),
-            cli_exe: work.join(CLI_FILE),
+            cli_exe: (protocol == UPDATE_PROTOCOL_VERSION).then(|| work.join(CLI_FILE)),
         };
-        for path in [&prepared.shell_exe, &prepared.cli_exe] {
-            validate_update_probe(path, &check.head_sha, cancel)?;
+        for path in std::iter::once(&prepared.shell_exe).chain(&prepared.cli_exe) {
+            validate_update_probe(path, &check.head_sha, protocol, cancel)?;
         }
         Ok(prepared)
     })();
@@ -200,18 +210,27 @@ pub(super) fn stage(
     let cache = paths.cache_path();
     fs::create_dir_all(cache)?;
     let archive = download_verified(check, cache, progress, cancel)?;
-    stage_verified_archive(archive, install_dir, &check.head_sha, cancel)
+    stage_verified_archive(
+        archive,
+        install_dir,
+        &check.head_sha,
+        release_protocol(check)?,
+        cancel,
+    )
 }
 
 fn stage_verified_archive(
     archive: impl Read,
     install_dir: &Path,
     target_sha: &str,
+    protocol: u32,
     cancel: &UpdateCancellation,
 ) -> Result<StagedUpdate, UpdateError> {
-    stage_transaction(install_dir, target_sha, cancel, |new_dir| {
-        extract_executables(archive, new_dir, cancel)?;
-        validate_update_probe(&new_dir.join(SHELL_FILE), target_sha, cancel)?;
+    stage_transaction(install_dir, target_sha, protocol, cancel, |new_dir| {
+        extract_executables(archive, new_dir, protocol, cancel)?;
+        if protocol == UPDATE_PROTOCOL_VERSION {
+            validate_update_probe(&new_dir.join(SHELL_FILE), target_sha, protocol, cancel)?;
+        }
         // Persist the complete payload before the recovery journal can advertise it.
         rustix::fs::syncfs(File::open(new_dir)?).map_err(io::Error::from)?;
         Ok(())
@@ -326,6 +345,7 @@ pub(super) fn download_archive(
 fn extract_executables(
     input: impl Read,
     destination: &Path,
+    protocol: u32,
     cancel: &UpdateCancellation,
 ) -> Result<(), UpdateError> {
     cancel.check()?;
@@ -354,15 +374,16 @@ fn extract_executables(
         let components: Vec<_> = path.components().collect();
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         let executable = [SHELL_FILE, CLI_FILE].contains(&name);
+        let guide = protocol == V3_PROTOCOL && name == LINUX_GUIDE;
         let vim = components
             .get(1)
             .is_some_and(|part| part.as_os_str() == "vim");
-        if !executable && !vim {
+        if !executable && !vim && !guide {
             copy_stream(&mut entry, &mut io::sink(), cancel)?;
             continue;
         }
         let kind = entry.header().entry_type();
-        if executable && (components.len() != 2 || !kind.is_file())
+        if (executable || guide) && (components.len() != 2 || !kind.is_file())
             || vim && !(kind.is_file() || kind.is_dir())
             || kind.is_dir() && entry.size() != 0
         {
@@ -410,8 +431,13 @@ fn extract_executables(
         };
         fs::set_permissions(output, fs::Permissions::from_mode(mode))?;
     }
-    if !found.contains(Path::new(SHELL_FILE)) || !found.contains(Path::new(CLI_FILE)) {
-        return Err(UpdateError::new("Release is missing Shell or CLI"));
+    if !found.contains(Path::new(SHELL_FILE))
+        || found.contains(Path::new(CLI_FILE)) != (protocol == UPDATE_PROTOCOL_VERSION)
+        || (protocol == V3_PROTOCOL && !found.contains(Path::new(LINUX_GUIDE)))
+    {
+        return Err(UpdateError::new(
+            "Release files do not match the target version",
+        ));
     }
     super::vim::validate_bundle(&destination.join("vim"))
 }

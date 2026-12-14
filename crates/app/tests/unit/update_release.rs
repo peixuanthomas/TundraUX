@@ -36,15 +36,21 @@ fn release_selects_published_linux_archive_and_checksum() {
             .checksum_url
             .ends_with("TundraUX-v2.3.0-linux-x86_64.sha256")
     );
-    value.tag_name = "v3.0.0".into();
-    assert!(
-        select_payload(&value)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("fresh installation")
-    );
-    value.tag_name = "v2.3.0".into();
+    let mut single = release();
+    single.tag_name = "v3.0.0".into();
+    assert!(select_payload(&single).is_err());
+    for asset in &mut single.assets {
+        asset.name = asset
+            .name
+            .replace("v2.3.0-linux-x86_64", "v3.0.0-linux-x86_64-portable");
+        asset.browser_download_url = format!(
+            "https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/v3.0.0/{}",
+            asset.name
+        );
+    }
+    assert_eq!(select_payload(&single).unwrap().version, "3.0.0");
+    single.tag_name = "v4.0.0".into();
+    assert!(select_payload(&single).is_err());
     value.prerelease = true;
     assert!(select_payload(&value).is_err());
     value.prerelease = false;
@@ -181,6 +187,7 @@ fn extracts_binaries_and_complete_vim_runtime_without_replacing_assets() {
     extract_executables(
         &archive(&portable_payload())[..],
         &root,
+        UPDATE_PROTOCOL_VERSION,
         &UpdateCancellation::default(),
     )
     .unwrap();
@@ -227,14 +234,30 @@ fn verified_release_is_staged_once_and_only_published_after_both_probes_pass() {
         files[0].2 = probe.as_bytes();
         files[1].2 = probe.as_bytes();
         files[invalid].2 = b"#!/bin/sh\nexit 1\n";
-        assert!(stage_verified_archive(&archive(&files)[..], install, "fixture", &cancel).is_err());
+        assert!(
+            stage_verified_archive(
+                &archive(&files)[..],
+                install,
+                "fixture",
+                UPDATE_PROTOCOL_VERSION,
+                &cancel
+            )
+            .is_err()
+        );
         assert_eq!(
             install.join(".tundra-update").read_dir().unwrap().count(),
             0
         );
     }
     files[1].2 = probe.as_bytes();
-    let staged = stage_verified_archive(&archive(&files)[..], install, "fixture", &cancel).unwrap();
+    let staged = stage_verified_archive(
+        &archive(&files)[..],
+        install,
+        "fixture",
+        UPDATE_PROTOCOL_VERSION,
+        &cancel,
+    )
+    .unwrap();
     let manifest = load_manifest(&staged.manifest_path).unwrap();
     assert_eq!(manifest.state, TransactionState::Prepared);
     let new = manifest.transaction_dir.join("new");
@@ -307,10 +330,65 @@ fn rejects_incomplete_duplicated_linked_or_mixed_root_release_payloads() {
         let root = super::super::tests::update_test_root("release-archive");
         fs::create_dir_all(&root).unwrap();
         assert!(
-            extract_executables(&archive(&files)[..], &root, &UpdateCancellation::default())
-                .is_err()
+            extract_executables(
+                &archive(&files)[..],
+                &root,
+                UPDATE_PROTOCOL_VERSION,
+                &UpdateCancellation::default()
+            )
+            .is_err()
         );
         assert!(!root.join("assets").exists());
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[test]
+fn v3_archive_requires_a_matching_single_shell_and_preserves_the_current_helper() {
+    let install = tempfile::tempdir().unwrap();
+    let root = install.path();
+    fs::write(root.join(SHELL_FILE), b"old shell").unwrap();
+    let sha = current_build_identity()
+        .commit_sha
+        .unwrap_or("unknown".into());
+    let helper = format!("#!/bin/sh\necho protocol=3\necho version=2.3.0\necho commit={sha}\n");
+    fs::write(root.join(CLI_FILE), &helper).unwrap();
+    fs::set_permissions(root.join(CLI_FILE), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        root.join("tundra-installation.json"),
+        include_bytes!("../../../../packaging/linux/tundra-installation.json"),
+    )
+    .unwrap();
+    let cancel = UpdateCancellation::default();
+    let mut files = portable_payload();
+    files.push(("portable/README-LINUX.txt", tar::EntryType::Regular, b"v3"));
+    let probe = b"#!/bin/sh\necho protocol=5\necho version=3.0.0\necho commit=target\n";
+    files[0].2 = probe;
+    assert!(
+        stage_verified_archive(&archive(&files)[..], root, "target", V3_PROTOCOL, &cancel).is_err()
+    );
+    files.remove(1);
+    for invalid in [
+        &b"#!/bin/sh\necho protocol=3\necho version=3.0.0\necho commit=target\n"[..],
+        b"#!/bin/sh\necho protocol=5\necho version=2.3.0\necho commit=target\n",
+        b"#!/bin/sh\necho protocol=5\necho version=3.0.0\necho commit=other\n",
+    ] {
+        files[0].2 = invalid;
+        assert!(
+            stage_verified_archive(&archive(&files)[..], root, "target", V3_PROTOCOL, &cancel)
+                .is_err()
+        );
+    }
+    files[0].2 = probe;
+    let staged =
+        stage_verified_archive(&archive(&files)[..], root, "target", V3_PROTOCOL, &cancel).unwrap();
+    let manifest = load_manifest(&staged.manifest_path).unwrap();
+    assert_eq!(manifest.protocol, V3_PROTOCOL);
+    assert!(!manifest.transaction_dir.join("new").join(CLI_FILE).exists());
+    assert_eq!(
+        fs::read_to_string(manifest.transaction_dir.join(HELPER_FILE)).unwrap(),
+        helper
+    );
+    discard_staged_update(&staged.manifest_path).unwrap();
+    assert_eq!(fs::read_to_string(root.join(CLI_FILE)).unwrap(), helper);
 }

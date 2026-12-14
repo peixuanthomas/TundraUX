@@ -65,10 +65,14 @@ fn update_rust_version_is_read_and_compared() {
     let root = std::env::temp_dir().join(format!("tundra-update-manifest-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("Cargo.toml");
-    fs::write(&path, "[workspace.package]\nrust-version = \"1.82\"\n").unwrap();
+    fs::write(
+        &path,
+        "[workspace.package]\nversion = \"2.3.0\"\nrust-version = \"1.82\"\n",
+    )
+    .unwrap();
     assert_eq!(
-        required_rust_version(&path).unwrap(),
-        Some(Version::new(1, 82, 0))
+        workspace_requirements(&path).unwrap(),
+        (Some(Version::new(1, 82, 0)), UPDATE_PROTOCOL_VERSION)
     );
     assert_eq!(
         parse_rustc_version("rustc 1.85.1\nrelease: 1.85.1\n").unwrap(),
@@ -101,11 +105,19 @@ fn update_product_validation_requires_both_programs_without_assets() {
     fs::create_dir_all(root.join("target/release")).unwrap();
     let root = fs::canonicalize(root).unwrap();
     fs::write(root.join("target/release").join(SHELL_FILE), b"shell").unwrap();
-    assert!(validate_product_paths(&root, &root.join("target"), "abc").is_err());
+    assert!(
+        validate_product_paths(&root, &root.join("target"), "abc", UPDATE_PROTOCOL_VERSION)
+            .is_err()
+    );
     fs::write(root.join("target/release").join(CLI_FILE), b"cli").unwrap();
-    assert!(validate_product_paths(&root, &root.join("target"), "abc").is_err());
+    assert!(
+        validate_product_paths(&root, &root.join("target"), "abc", UPDATE_PROTOCOL_VERSION)
+            .is_err()
+    );
     vim_bundle::write_bundle(&root.join("target/release/vim"), b"new Vim");
-    assert!(validate_product_paths(&root, &root.join("target"), "abc").is_ok());
+    assert!(
+        validate_product_paths(&root, &root.join("target"), "abc", UPDATE_PROTOCOL_VERSION).is_ok()
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -168,7 +180,12 @@ impl PreparationOperations for FakePreparationOperations {
         })
     }
 
-    fn probe(&self, executable: &Path, _expected_sha: &str) -> Result<(), UpdateError> {
+    fn probe(
+        &self,
+        executable: &Path,
+        _expected_sha: &str,
+        _protocol: u32,
+    ) -> Result<(), UpdateError> {
         let cli = executable.file_name().is_some_and(|name| name == CLI_FILE);
         if (cli && matches!(self.failure, PreparationFailure::CliProbe))
             || (!cli && matches!(self.failure, PreparationFailure::ShellProbe))
@@ -209,7 +226,7 @@ fn update_preparation_failures_never_touch_installation() {
         fs::create_dir_all(&install).unwrap();
         fs::write(
             source.join("Cargo.toml"),
-            "[workspace.package]\nrust-version = \"1.80\"\n",
+            "[workspace.package]\nversion = \"2.3.0\"\nrust-version = \"1.80\"\n",
         )
         .unwrap();
         fs::write(install.join("sentinel"), b"unchanged").unwrap();
@@ -798,11 +815,74 @@ fn linux_recovery_publishes_a_pending_guide_only_for_a_committed_update() {
     }
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn v3_retires_the_cli_only_after_startup_and_preserves_both_files_on_failure() {
+    for failure in [
+        TransactionFailure::None,
+        TransactionFailure::NewLaunch,
+        TransactionFailure::ReadyTimeout,
+    ] {
+        let (root, path, mut manifest) = transaction_fixture("migrate-v3");
+        manifest.protocol = V3_PROTOCOL;
+        let paths = transaction_paths(&manifest);
+        fs::remove_file(&paths.new_cli).unwrap();
+        #[cfg(target_os = "linux")]
+        fs::write(
+            manifest.transaction_dir.join("new").join(LINUX_GUIDE),
+            "v3 guide",
+        )
+        .unwrap();
+        let ops = FakeTransactionOperations {
+            failure,
+            injected: Cell::new(false),
+        };
+        run_update_transaction(&path, &mut manifest, false, &ops).unwrap();
+        let saved = load_manifest(&path).unwrap();
+        if failure == TransactionFailure::None {
+            assert_eq!(saved.state, TransactionState::Committed);
+            assert!(!paths.installed_cli.exists());
+            assert_eq!(fs::read(&paths.installed_shell).unwrap(), b"new shell");
+            assert!(!paths.backup_cli.exists());
+            #[cfg(target_os = "linux")]
+            assert_eq!(
+                fs::read(saved.install_dir.join(LINUX_GUIDE)).unwrap(),
+                b"v3 guide"
+            );
+        } else {
+            assert_eq!(saved.state, TransactionState::RolledBack);
+            assert_old_install_preserved(&saved);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn interrupted_v3_commit_restores_the_retired_cli_before_restarting_v2() {
+    let (root, path, mut manifest) = transaction_fixture("interrupted-v3");
+    manifest.protocol = V3_PROTOCOL;
+    let paths = transaction_paths(&manifest);
+    fs::remove_file(&paths.new_cli).unwrap();
+    apply_prepared_files(&path, &mut manifest).unwrap();
+    assert_eq!(fs::read(&paths.installed_cli).unwrap(), b"old cli");
+    fs::rename(&paths.installed_cli, &paths.backup_cli).unwrap();
+    let mut saved = load_manifest(&path).unwrap();
+    let ops = FakeTransactionOperations {
+        failure: TransactionFailure::None,
+        injected: Cell::new(false),
+    };
+    run_update_transaction(&path, &mut saved, true, &ops).unwrap();
+    assert_eq!(saved.state, TransactionState::RolledBack);
+    assert_old_install_preserved(&saved);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn update_rejects_incompatible_transactions_without_changing_the_installation() {
     let (root, path, manifest) = transaction_fixture("old-protocol");
     let mut old = serde_json::to_value(&manifest).unwrap();
-    for protocol in [5, 4, 1, 2] {
+    for protocol in [6, 4, 1, 2] {
         old["protocol"] = protocol.into();
         if protocol == 2 {
             old.as_object_mut().unwrap().remove("vim");
@@ -829,7 +909,7 @@ fn unrecognized_installation_cannot_stage_or_recover_portable_replacement() {
         work_dir: root.clone(),
         target_sha: "abc".into(),
         shell_exe: root.join("new-shell"),
-        cli_exe: root.join("new-cli"),
+        cli_exe: Some(root.join("new-cli")),
     };
     assert!(stage_update_for_apply(&prepared, &root).is_err());
     assert!(

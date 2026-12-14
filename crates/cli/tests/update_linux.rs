@@ -68,7 +68,7 @@ fn linux_update_helper_replaces_or_restores_and_waits_for_shell() {
                 work_dir: prepared_dir.clone(),
                 target_sha: identity.commit_sha.unwrap_or_else(|| "unknown".into()),
                 shell_exe: prepared_dir.join("tundra-shell"),
-                cli_exe: prepared_dir.join("tundra-cli"),
+                cli_exe: Some(prepared_dir.join("tundra-cli")),
             },
             &install,
         )
