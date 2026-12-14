@@ -503,7 +503,9 @@ impl ShellSession {
             match result {
                 Ok((session, config, profile)) => {
                     state.replace_storage_config(config);
+                    state.notify_status(i18n::msg!("account-setup-complete"));
                     state.open_home_for_session(session, profile);
+                    state.pages.home.first_run_guide = true;
                 }
                 Err(error) => state.report_personalization_save_error(error),
             }

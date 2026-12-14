@@ -362,6 +362,8 @@ impl ScreenCompositor {
         let modal = top_overlay.is_some_and(|overlay| {
             overlay.category == super::overlays::ShellOverlayCategory::ShellModal
         });
+        let guide = top_overlay.and_then(|overlay| overlay.component())
+            == Some(ShellComponent::FirstRunGuide);
         let page_overlay = top_overlay.is_some_and(|overlay| {
             overlay.category != super::overlays::ShellOverlayCategory::ShellModal
         });
@@ -541,7 +543,9 @@ impl ScreenCompositor {
                 && workspace
                     .as_ref()
                     .is_none_or(|windows| launcher_visible || !windows.owns_chrome_target(*point))
-                && if modal {
+                && if guide {
+                    state.hit_map.layer_at(*point) == Some(ShellHitLayer::ShellChrome)
+                } else if modal {
                     matches!(
                         state.hit_map.target_at(*point),
                         Some(ShellComponent::BackButton | ShellComponent::TopBar)
@@ -760,7 +764,12 @@ impl ScreenCompositor {
         if layout.has_chrome()
             && let Some(capture) = &mut capture
         {
-            capture.set_group("chrome", "toolbar", bounds, workspace_overlay || modal);
+            capture.set_group(
+                "chrome",
+                "toolbar",
+                bounds,
+                workspace_overlay || (modal && !guide),
+            );
         }
         let chrome_context = button_hover_context(context, workspace_chrome_point.or(chrome_point));
         ui::render_shell_chrome_with_status_focus(
@@ -808,29 +817,36 @@ impl ScreenCompositor {
         if capture_after_page_overlays {
             self.motion.capture_base(frame.buffer_mut(), state);
         }
-        if prepared.notification.is_some()
+        if guide
+            || prepared.notification.is_some()
             || prepared.help.is_some()
             || prepared.time_sync.is_some()
         {
-            ui::dim_modal_backdrop(frame.buffer_mut(), bounds, context);
-        }
-        if let Some(capture) = &mut capture
-            && (prepared.notification.is_some()
-                || prepared.help.is_some()
-                || prepared.time_sync.is_some())
-        {
-            capture.set_group(
-                "modal",
-                "dialog",
-                layout.modal_area(),
-                state.auto_admin_visible(),
-            );
+            let backdrop = if guide {
+                Rect {
+                    height: bounds.bottom() - layout.main.y,
+                    ..layout.main
+                }
+            } else {
+                bounds
+            };
+            ui::dim_modal_backdrop(frame.buffer_mut(), backdrop, context);
+            if let Some(capture) = &mut capture {
+                capture.set_group(
+                    "modal",
+                    "dialog",
+                    layout.modal_area(),
+                    state.auto_admin_visible(),
+                );
+            }
         }
         let modal_point = button_point.filter(|_| modal && chrome_point.is_none());
         let auto_admin = state.auto_admin_view();
         let modal_context =
             button_hover_context(context, modal_point.filter(|_| auto_admin.is_none()));
-        if let Some(notification) = &prepared.notification {
+        if guide {
+            ui::render_first_run_guide(frame, &layout, &modal_context);
+        } else if let Some(notification) = &prepared.notification {
             let refreshed = refreshed_header
                 .then(|| state.to_notification_view_model())
                 .flatten();

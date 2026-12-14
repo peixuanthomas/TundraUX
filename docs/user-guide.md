@@ -20,7 +20,9 @@ This guide takes you from first launch to everyday tasks. On pages with contextu
 
 Click a completed step on the left to revisit it. Your choices stay in place. The mouse wheel scrolls through a list, and clicking a row selects it.
 
-The image icon option is available when the terminal confirms graphics support at startup. Otherwise setup selects ASCII and explains why the image option is disabled. This fallback preserves the icon preference in a file supplied with `--config`. Options supplied with `--set` appear locked for the current run. Finishing setup takes you straight to Home with either motion setting.
+The image icon option is available when the terminal confirms graphics support at startup. Otherwise setup selects ASCII and explains why the image option is disabled. This fallback preserves the icon preference in a file supplied with `--config`. Options supplied with `--set` appear locked for the current run.
+
+When setup finishes, Home opens with a one-time guide. Click the title to open the power menu, the status area to view notifications or the time to open Clock. Each action also closes the guide. To go straight to Home, click **Close** or press **Esc**.
 
 Launch as your normal OS user; TundraUX uses that account for file access and saved preferences. Linux system operations that need more permission ask for authorization separately. To build from source instead of using an archive, follow [Building and running](README-TECHNICAL.md#building-and-running).
 

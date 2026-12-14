@@ -318,7 +318,7 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
 }
 
 #[test]
-fn finishing_setup_shows_interactive_home_without_scheduling_a_transition() {
+fn finishing_setup_shows_the_guide_immediately_and_returns_focus_to_home_on_close() {
     use ratatui::{Terminal, backend::TestBackend};
     use storage::MotionPreference::{Full, Reduced};
 
@@ -385,11 +385,15 @@ fn finishing_setup_shows_interactive_home_without_scheduling_a_transition() {
 
         assert!(!draw(&mut compositor, &mut state));
         assert_eq!(compositor.next_redraw_in(), None);
+        assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+        state.apply_input(InputEvent::key(InputKey::Enter));
+        assert_eq!(state.focused_component(), ShellComponent::Home);
+        draw(&mut compositor, &mut state);
         let target = state
             .button_regions
             .iter()
             .find(|region| region.id.as_str() == "home.entry.1" && !region.disabled)
-            .expect("the first Home frame contains its clickable shortcut")
+            .expect("Home shortcuts are clickable as soon as the guide closes")
             .area;
         let point = (target.x + target.width / 2, target.y + target.height / 2);
         assert_eq!(state.selected_home_entry_index(), 0);

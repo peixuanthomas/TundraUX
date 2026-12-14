@@ -76,6 +76,10 @@ impl ShellSession {
                     layout.back_button.map(|area| ("shell.back", area))
                 }
                 Some(ShellComponent::TopBar) => Some(("shell.power", layout.title)),
+                Some(ShellComponent::FirstRunGuide) => {
+                    return Some(ui::first_run_guide_close(layout.main));
+                }
+                None if self.focused_component() == ShellComponent::FirstRunGuide => return None,
                 _ => None,
             };
             if let Some((id, area)) = chrome_button {

@@ -3,6 +3,7 @@ account-accent-must-differ = Accent color must be different from the theme color
 account-setup-incomplete = Setup incomplete
 account-personalization-save-failed = Could not save personalization
 account-first-sign-in-setup = Choose your preferences to finish setup
+account-setup-complete = Setup complete
 account-debug-mode-denied = Debug mode denied
 account-profile-load-failed = Could not load your UX profile: { $error }
 account-ascii-fallback-save-failed = Could not save the ASCII icon fallback: { $error }

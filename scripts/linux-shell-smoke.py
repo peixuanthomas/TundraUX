@@ -1276,8 +1276,10 @@ def main() -> int:
                     raise SystemExit("a bare PTY offered image icons without a graphics response")
                 home_offset = len(output)
             os.write(master, b"\x1b[21~")
-        wait_for_snapshot(master, output, child, cli, env, "setup did not finish at Home",
-                          lambda current: current["page"] == "Home")
+        frame = wait_for_snapshot(master, output, child, cli, env, "setup did not finish at Home",
+                                  lambda current: current["page"] == "Home")
+        x, y = ready_control_position(master, output, child, cli, env, frame, "modal/first-run-guide.close")
+        os.write(master, f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode())
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
             raise SystemExit("Home did not settle after setup")
         check_synchronized_repaints(output[home_offset:], "first-run setup to Home")

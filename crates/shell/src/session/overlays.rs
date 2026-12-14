@@ -150,6 +150,16 @@ impl ShellSession {
             overlays.push(page);
         }
         let dialog = ShellOverlayDescriptor::dialog;
+        if self.content_screen() == ShellScreen::Home && self.pages.home.first_run_guide {
+            overlays.push(ShellOverlayDescriptor {
+                immediate: true,
+                ..dialog(
+                    "first-run-guide".into(),
+                    ShellOverlayCategory::ShellModal,
+                    ShellComponent::FirstRunGuide,
+                )
+            });
+        }
         if self.help_open {
             overlays.push(dialog(
                 "page-help".into(),

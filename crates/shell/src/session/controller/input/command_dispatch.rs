@@ -212,6 +212,21 @@ impl ShellSession {
     ) -> ShellAction {
         let _language = i18n::enter_snapshot(self.language.clone());
         self.synchronize_overlay_focus();
+        if self.focused_component() == ShellComponent::FirstRunGuide
+            && matches!(
+                routed.command,
+                ShellCommand::RequestExit
+                    | ShellCommand::OpenClock
+                    | ShellCommand::Activate {
+                        target: ShellComponent::StatusBar,
+                        ..
+                    }
+            )
+        {
+            // Restore Home focus before the chosen top bar action takes it.
+            self.pages.home.first_run_guide = false;
+            self.finish_modal_focus_transition();
+        }
         self.pending_notification_commands.clear();
         let follow_up_input = routed.input.clone();
         let follow_up_target = routed.target;
@@ -687,6 +702,10 @@ impl ShellSession {
             }
             ShellCommand::OpenExplorer => {
                 self.open_explorer(platform);
+                ShellAction::Redraw
+            }
+            ShellCommand::CloseFirstRunGuide => {
+                self.pages.home.first_run_guide = false;
                 ShellAction::Redraw
             }
             ShellCommand::OpenPageHelp => self.open_page_help(),

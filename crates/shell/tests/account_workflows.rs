@@ -54,6 +54,9 @@ fn system_user_starts_with_new_preferences_and_returns_directly_to_home() {
         assert_ne!(manager.load_config().unwrap().timezone, timezone);
         state.apply_input_with_platform(function_key(9), &platform);
         assert_eq!(state.active_screen(), ShellScreen::Home);
+        assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+        state.apply_input(InputEvent::key(InputKey::Escape));
+        assert_eq!(state.focused_component(), ShellComponent::Home);
         assert_eq!(state.auth_session().unwrap().username, username);
         assert!(manager.load_profile(username).unwrap().is_some());
         assert_eq!(manager.load_config().unwrap().timezone, timezone);
@@ -73,6 +76,7 @@ fn system_user_starts_with_new_preferences_and_returns_directly_to_home() {
         let startup = prepare_shell_startup(&platform).unwrap();
         let reopened = ShellSession::new_with_startup(default_config(), (108, 20), startup);
         assert_eq!(reopened.active_screen(), ShellScreen::Home);
+        assert_eq!(reopened.focused_component(), ShellComponent::Home);
         assert_eq!(reopened.auth_session().unwrap().username, username);
         assert_eq!(
             fs::read(&old_accounts).unwrap(),
@@ -239,6 +243,15 @@ fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_ste
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, finish));
 
     assert_eq!(state.active_screen(), ShellScreen::Home);
+    assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+    let close = component_center(&state, ShellComponent::FirstRunGuide);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, close));
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, (0, 0)));
+    assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, close));
+    assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, close));
+    assert_eq!(state.focused_component(), ShellComponent::Home);
     let profile = manager.load_profile("operator").unwrap().unwrap();
     assert_eq!(profile.appearance.border_shape, BorderShape::Square);
     assert_eq!(
@@ -257,6 +270,7 @@ fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_ste
     let startup = prepare_shell_startup(&platform).unwrap();
     let reopened = ShellSession::new_with_startup(default_config(), (120, 40), startup);
     assert_eq!(reopened.active_screen(), ShellScreen::Home);
+    assert_eq!(reopened.focused_component(), ShellComponent::Home);
     assert_eq!(
         reopened.app_state().active_appearance(),
         Some(&profile.appearance)
@@ -272,6 +286,7 @@ fn clock_keyboard_flow_creates_manages_and_persists_entries() {
     let manager = startup.storage_manager.clone().expect("storage manager");
     let mut state = ShellSession::new_with_startup(default_config(), (120, 40), startup);
     state.apply_input(function_key(9));
+    state.apply_input(InputEvent::key(InputKey::Enter));
 
     open_clock(&mut state);
     let new_button = component_center(&state, ShellComponent::ClockNewButton);

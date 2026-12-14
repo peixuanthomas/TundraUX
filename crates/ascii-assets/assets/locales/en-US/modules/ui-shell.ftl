@@ -1,6 +1,10 @@
 # UI shell messages.
 
 ui-shell-title = TundraUX
+ui-shell-guide-title = Top bar guide
+ui-shell-guide-power = Click for the power menu
+ui-shell-guide-notifications = Click to view notifications
+ui-shell-guide-clock = Click to open the clock
 ui-shell-minimum-terminal-size = TundraUX needs at least { $width }x{ $height } terminal cells.
 ui-shell-help-button = F1 Help
 ui-shell-back-cancel = Esc Cancel
