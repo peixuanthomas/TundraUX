@@ -1455,7 +1455,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::BrowserInput(event) => {
-                self.handle_browser_input(event);
+                self.handle_browser_input_at(event, received_at);
                 ShellAction::Redraw
             }
             ShellCommand::OpenClock => {

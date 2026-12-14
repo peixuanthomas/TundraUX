@@ -7,6 +7,7 @@ impl BrowserPageState {
         &mut self,
         area: Rect,
         mouse: MouseInput,
+        double_press: bool,
         clipboard: &dyn TextClipboard,
     ) -> Option<FileAction> {
         use Control::*;
@@ -37,19 +38,24 @@ impl BrowserPageState {
             };
             match mouse.kind {
                 Moved => send(Pointer::Move),
-                Down(PointerButton::Left) => {
-                    v.pressed = Some(Canvas);
+                Down(PointerButton::Left)
+                | Click(PointerButton::Left)
+                | DoubleClick(PointerButton::Left) => {
                     v.focus = Canvas;
-                    send(Pointer::Press);
+                    if double_press || matches!(mouse.kind, DoubleClick(_)) {
+                        send(Pointer::DoublePress);
+                    } else {
+                        send(Pointer::Press);
+                    }
+                    if matches!(mouse.kind, Down(_)) {
+                        v.pressed = Some(Canvas);
+                    } else {
+                        send(Pointer::Release);
+                    }
                 }
                 Drag(PointerButton::Left) if v.pressed == Some(Canvas) => send(Pointer::Drag),
                 Up(PointerButton::Left) if v.pressed.take() == Some(Canvas) => {
                     send(Pointer::Release)
-                }
-                Click(PointerButton::Left) | DoubleClick(PointerButton::Left) => {
-                    v.focus = Canvas;
-                    send(Pointer::Press);
-                    send(Pointer::Release);
                 }
                 MouseEventKind::Scroll(direction) => {
                     let (dx, dy) = match direction {

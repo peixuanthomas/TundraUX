@@ -34,7 +34,8 @@ pub(super) struct View {
     caret: Option<usize>,
     last_frame: Option<Frame>,
     previous_frames: VecDeque<PreviousFrame>,
-    held: Option<u64>,
+    held: Option<(u64, u8)>,
+    pending_move: Option<(f64, f64)>,
     acknowledgements: Vec<u64>,
     start_attempts: u8,
     capture_due: Instant,
@@ -58,6 +59,7 @@ impl Default for View {
             last_frame: None,
             previous_frames: VecDeque::new(),
             held: None,
+            pending_move: None,
             acknowledgements: Vec::new(),
             start_attempts: 0,
             capture_due: Instant::now(),
@@ -86,19 +88,21 @@ impl View {
         self.start_attempts = self.start_attempts.min(1);
         self.capture_due = Instant::now();
         self.held = None;
+        self.pending_move = None;
         self.await_paint();
     }
 
     pub(super) fn await_paint(&mut self) {
-        // Chromium can send an empty surface before a new document paints and then go quiet.
+        // A load, fullscreen transition or hover can change the page without a new stream image.
         self.snapshot_due = Some(Instant::now() + Duration::from_millis(250));
     }
 
     fn replace_frame(&mut self, frame: Frame) {
         if let Some(old) = self.last_frame.replace(frame) {
             // A screenshot and a screencast can use different resolutions for the same viewport.
-            self.previous_frames
-                .retain(|f| Some(f.id) == self.held || f.replaced.elapsed() <= POINTER_GRACE);
+            self.previous_frames.retain(|f| {
+                self.held.is_some_and(|(id, _)| id == f.id) || f.replaced.elapsed() <= POINTER_GRACE
+            });
             self.previous_frames.push_back(PreviousFrame {
                 id: old.id,
                 size: (old.width, old.height),
@@ -115,7 +119,9 @@ impl View {
             self.previous_frames
                 .iter()
                 .find(|f| {
-                    f.id == id && (self.held == Some(id) || f.replaced.elapsed() <= POINTER_GRACE)
+                    f.id == id
+                        && (self.held.is_some_and(|(held, _)| held == id)
+                            || f.replaced.elapsed() <= POINTER_GRACE)
                 })?
                 .size
         };
@@ -175,9 +181,12 @@ impl Session<'_> {
     }
 
     pub(super) fn cancel_pointer(&mut self) -> io::Result<()> {
-        if self.view.held.take().is_some() && self.tab(self.active).is_some() {
+        self.view.pending_move = None;
+        if let Some((_, count)) = self.view.held.take()
+            && self.tab(self.active).is_some()
+        {
             self.send(self.active, "Input.dispatchMouseEvent",
-                json!({"type":"mouseReleased","x":-1,"y":-1,"button":"left","buttons":0,"clickCount":1}))?;
+                json!({"type":"mouseReleased","x":-1,"y":-1,"button":"left","buttons":0,"clickCount":count}))?;
         }
         Ok(())
     }
@@ -284,6 +293,14 @@ impl Session<'_> {
 
     pub(super) fn view_reply(&mut self, reply: Reply, data: &Value) -> io::Result<()> {
         match reply {
+            Reply::PointerMoved => {
+                if let Some((x, y)) = self.view.pending_move.take() {
+                    self.move_pointer(x, y)?;
+                } else {
+                    self.view.await_paint();
+                }
+                return Ok(());
+            }
             Reply::StartScreencast => {
                 if data.is_object() {
                     self.view.start_attempts = 0;
@@ -496,24 +513,47 @@ impl Session<'_> {
         true
     }
 
+    fn move_pointer(&mut self, x: f64, y: f64) -> io::Result<()> {
+        self.request(
+            self.active,
+            "Input.dispatchMouseEvent",
+            json!({"type":"mouseMoved","x":x,"y":y}),
+            Reply::PointerMoved,
+        )
+    }
+
     pub(super) fn pointer(&mut self, id: u64, x: u32, y: u32, action: Pointer) -> io::Result<()> {
         let Some((x, y)) = self.view.pointer_position(id, x, y) else {
             return Ok(());
         };
-        let held = self.view.held;
+        self.view.pending_move = None;
         let data = match action {
-            Pointer::Press => {
-                self.view.held = Some(id);
-                json!({"type":"mousePressed","x":x,"y":y,"button":"left","buttons":1,"clickCount":1})
+            Pointer::Press | Pointer::DoublePress => {
+                let count = if action == Pointer::DoublePress { 2 } else { 1 };
+                self.view.held = Some((id, count));
+                json!({"type":"mousePressed","x":x,"y":y,"button":"left","buttons":1,"clickCount":count})
             }
-            Pointer::Drag if held.is_some() => {
+            Pointer::Drag if self.view.held.is_some() => {
                 json!({"type":"mouseMoved","x":x,"y":y,"button":"left","buttons":1})
             }
-            Pointer::Release if held.is_some() => {
-                self.view.held = None;
-                json!({"type":"mouseReleased","x":x,"y":y,"button":"left","buttons":0,"clickCount":1})
+            Pointer::Release => {
+                let Some((_, count)) = self.view.held.take() else {
+                    return Ok(());
+                };
+                json!({"type":"mouseReleased","x":x,"y":y,"button":"left","buttons":0,"clickCount":count})
             }
-            Pointer::Move => json!({"type":"mouseMoved","x":x,"y":y}),
+            Pointer::Move => {
+                // Chromium can merge an entire burst into one event with zero movement.
+                if self
+                    .pending
+                    .values()
+                    .any(|p| p.tab == self.active && matches!(p.reply, Reply::PointerMoved))
+                {
+                    self.view.pending_move = Some((x, y));
+                    return Ok(());
+                }
+                return self.move_pointer(x, y);
+            }
             Pointer::Wheel { dx, dy } => {
                 json!({"type":"mouseWheel","x":x,"y":y,"deltaX":dx,"deltaY":dy})
             }
@@ -558,7 +598,7 @@ mod tests {
         assert_eq!(view.pointer_position(2, 750, 150), None);
         view.previous_frames[0].replaced -= POINTER_GRACE + Duration::from_millis(1);
         assert_eq!(view.pointer_position(1, 750, 150), None);
-        view.held = Some(1);
+        view.held = Some((1, 1));
         view.replace_frame(frame(3, 640, 384));
         assert_eq!(view.pointer_position(1, 750, 150), Some((600.0, 120.0)));
         view.reset_frame();

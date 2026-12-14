@@ -558,6 +558,7 @@ impl Default for ClockCreateState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ClickItem {
     File(PathBuf),
+    BrowserCanvas { tab: u64, document: u64 },
     Named(String),
     Widget(ui::SystemStatusWidgetKind),
     Cell(CellPosition),

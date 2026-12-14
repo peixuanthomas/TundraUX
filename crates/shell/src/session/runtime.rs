@@ -1501,7 +1501,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                                 || (command_line_hosts.visible_host(&state).is_running()
                                     && command_line_captures_input(&state, &input))
                         }));
-                terminal_events.extend(terminal_input.read_batch(first, native_input)?);
+                let browser = workspace.as_ref().is_some_and(Workspace::browser_focused)
+                    || state.active_screen() == ShellScreen::Browser;
+                terminal_events.extend(terminal_input.read_batch(first, native_input, browser)?);
             }
             let mut user_operated = false;
             for event in &terminal_events {

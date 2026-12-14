@@ -98,10 +98,15 @@ impl fmt::Debug for Command {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pointer {
     Press,
+    /// Second press of a double click. A regular release still follows.
+    DoublePress,
     Drag,
     Release,
     Move,
-    Wheel { dx: i32, dy: i32 },
+    Wheel {
+        dx: i32,
+        dy: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

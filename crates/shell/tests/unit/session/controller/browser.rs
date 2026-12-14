@@ -481,6 +481,58 @@ fn graphics_page_receives_playback_keys_and_composed_text() {
 }
 
 #[test]
+fn graphics_double_click_tracks_the_page_and_release_not_the_video_frame() {
+    let (mut s, point) = graphics_browser();
+    let now = Instant::now();
+    let click = |s: &mut ShellSession, point, ms| {
+        let at = now + Duration::from_millis(ms);
+        s.apply_input_at(InputEvent::mouse_down(PointerButton::Left, point), at);
+        s.apply_input_at(InputEvent::mouse_up(PointerButton::Left, point), at);
+    };
+    click(&mut s, point, 0);
+    s.pages.browser.view.frame.as_mut().unwrap().id += 1;
+    let nearby = (point.0 + 1, point.1);
+    s.apply_input_at(
+        InputEvent::mouse_moved(nearby),
+        now + Duration::from_millis(50),
+    );
+    click(&mut s, nearby, 100);
+    click(&mut s, point, 200);
+    Arc::make_mut(&mut s.pages.browser.view.page).document += 1;
+    click(&mut s, point, 300);
+    click(&mut s, point, 801);
+    let actions: Vec<_> = s
+        .pages
+        .browser
+        .commands
+        .iter()
+        .map(|command| {
+            let Command::Pointer { action, .. } = command else {
+                panic!("{command:?}")
+            };
+            *action
+        })
+        .collect();
+    use Pointer::*;
+    assert_eq!(
+        actions,
+        [
+            Press,
+            Release,
+            Move,
+            DoublePress,
+            Release,
+            Press,
+            Release,
+            Press,
+            Release,
+            Press,
+            Release
+        ]
+    );
+}
+
+#[test]
 fn graphics_drags_keep_their_release_across_keyboard_input() {
     let (mut s, pt) = graphics_browser();
     s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, pt));

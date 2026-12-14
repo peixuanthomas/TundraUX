@@ -9,6 +9,18 @@ impl TimedClick {
 impl ShellSession {
     fn click_item_at(&self, target: Option<ShellComponent>, point: CellPosition) -> ClickItem {
         match target {
+            Some(ShellComponent::Browser) => {
+                let v = &self.pages.browser.view;
+                if v.frame.is_some()
+                    && ui::browser::layout(self.touch_main(), v).hit(point)
+                        == Some(ui::browser::Control::Canvas)
+                {
+                    return ClickItem::BrowserCanvas {
+                        tab: v.page.tab,
+                        document: v.page.document,
+                    };
+                }
+            }
             Some(ShellComponent::Explorer) => {
                 if let Some(ui::ExplorerHitTarget::Entry(index)) =
                     self.explorer_hit_target_at(point)

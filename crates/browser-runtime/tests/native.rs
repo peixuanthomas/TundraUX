@@ -43,12 +43,17 @@ const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion
 <button style="position:fixed;left:0;top:0;width:200px;height:80px" onclick="document.title='Clicked '+(++count)">Click</button>
 <script>let count=0;onkeydown=()=>document.title='Count '+count;
 let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
-const FULLSCREEN: &str = r#"<!doctype html><title>Player</title><body>Player<script>
-onclick = () => document.documentElement.requestFullscreen();
+const FULLSCREEN: &str = r#"<!doctype html><title>Player</title>
+<style>html:fullscreen { background: blue }</style><body>Player<script>
+const clicks = [];
+onclick = e => clicks.push(e.detail);
+ondblclick = e => {
+    if (e.detail === 2 && clicks.join() === '1,2') document.documentElement.requestFullscreen();
+};
 document.onfullscreenchange = () => document.title = document.fullscreenElement ? 'Full' : 'Exited';
 onmousemove = e => {
-    if (document.fullscreenElement && e.clientX === 215 && e.clientY === 140)
-        document.title = 'Controls';
+    if (document.fullscreenElement && e.clientX === 215 && e.clientY === 140 && e.movementX === 15)
+        document.documentElement.style.background = 'lime';
 };
 onkeydown = e => document.title = e.key + ' ' + e.code + ' ' + e.keyCode;
 </script>"#;
@@ -870,7 +875,7 @@ fn access_errors_keep_the_status_and_any_page_for_manual_verification() {
 
 #[test]
 #[ignore = "requires a real Chromium executable and local loopback"]
-fn fullscreen_player_receives_mouse_motion_and_escape() {
+fn fullscreen_player_receives_double_click_mouse_motion_and_escape() {
     with_browser(|browser, url, _| {
         let send = |c| browser.send(c).unwrap();
         send(Command::Navigate(format!("{url}fullscreen")));
@@ -884,7 +889,12 @@ fn fullscreen_player_receives_mouse_motion_and_escape() {
         let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
             unreachable!()
         };
-        for action in [Pointer::Press, Pointer::Release] {
+        for action in [
+            Pointer::Press,
+            Pointer::Release,
+            Pointer::DoublePress,
+            Pointer::Release,
+        ] {
             send(Command::Pointer {
                 frame: frame.id,
                 x: 50,
@@ -892,14 +902,24 @@ fn fullscreen_player_receives_mouse_motion_and_escape() {
                 action,
             });
         }
-        page(browser, |p| p.title == "Full");
-        send(Command::Pointer {
-            frame: frame.id,
-            x: 215,
-            y: 140,
-            action: Pointer::Move,
-        });
-        page(browser, |p| p.title == "Controls");
+        let Event::Frame(full) = wait(
+            browser,
+            |e| matches!(e, Event::Frame(f) if f.rgba[0] < 40 && f.rgba[2] > 210),
+        ) else {
+            unreachable!()
+        };
+        for x in [200, 215] {
+            send(Command::Pointer {
+                frame: full.id,
+                x,
+                y: 140,
+                action: Pointer::Move,
+            });
+        }
+        wait(
+            browser,
+            |e| matches!(e, Event::Frame(f) if f.rgba[0] < 40 && f.rgba[1] > 210),
+        );
         send(Command::Key {
             key: "Escape".into(),
             modifiers: 0,

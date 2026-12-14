@@ -54,6 +54,7 @@ enum Reply {
     Edited(Option<(String, u8)>),
     Escape,
     InputDispatched,
+    PointerMoved,
     FieldCopy,
     Copy,
     Find,
@@ -177,6 +178,7 @@ impl<'a> Session<'a> {
         cancel: &ThreadCancellation,
     ) -> io::Result<bool> {
         let start = Instant::now();
+        let mut deferred = None;
         while !cancel.is_cancelled() {
             self.pipe.flush()?;
             for _ in 0..64 {
@@ -235,8 +237,24 @@ impl<'a> Session<'a> {
             } else {
                 32
             };
+            let mut released = false;
             for _ in 0..32 {
-                match commands.recv_timeout(Duration::from_millis(wait)) {
+                let next = deferred
+                    .take()
+                    .map(Ok)
+                    .unwrap_or_else(|| commands.recv_timeout(Duration::from_millis(wait)));
+                match next {
+                    // Keep the second click in this batch. DOM commands must wait for the release.
+                    Ok(next)
+                        if released
+                            && !matches!(
+                                next.1,
+                                Command::Pointer { .. } | Command::CancelPointer
+                            ) =>
+                    {
+                        deferred = Some(next);
+                        break;
+                    }
                     Ok((_, Command::ClearSiteData)) => return Ok(true),
                     // A navigation or tab change must never redirect queued keystrokes to a new page.
                     Ok((
@@ -247,8 +265,15 @@ impl<'a> Session<'a> {
                         | Command::Find { .. },
                     )) if !self.tab(self.active).is_some_and(|t| t.generation == doc) => {}
                     Ok((_, command)) => {
-                        let more = matches!(command, Command::Pointer { action, .. } if action != crate::Pointer::Release)
-                            || matches!(command, Command::CancelPointer);
+                        let more =
+                            matches!(command, Command::Pointer { .. } | Command::CancelPointer);
+                        released |= matches!(
+                            command,
+                            Command::Pointer {
+                                action: crate::Pointer::Release,
+                                ..
+                            }
+                        );
                         self.command(command)?;
                         if !more {
                             break;
@@ -632,6 +657,9 @@ impl<'a> Session<'a> {
             Reply::InputDispatched => {
                 if tab == self.active {
                     self.view.invalidate();
+                    if self.view.graphics {
+                        self.view.await_paint();
+                    }
                 }
             }
             Reply::FieldCopy => match data["result"]["value"].as_str() {

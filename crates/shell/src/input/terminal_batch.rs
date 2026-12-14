@@ -134,6 +134,7 @@ impl TerminalEvents {
         &mut self,
         first: event::Event,
         child: bool,
+        keep_motion_start: bool,
     ) -> io::Result<Vec<event::Event>> {
         let source = std::cell::RefCell::new(self);
         if child {
@@ -145,6 +146,7 @@ impl TerminalEvents {
         } else {
             collect_ready_terminal_event_batch(
                 first,
+                keep_motion_start,
                 || source.borrow_mut().ready(),
                 || source.borrow_mut().read(),
             )
@@ -181,14 +183,14 @@ fn collect_ready_child_terminal_event_batch(
 
 fn collect_ready_terminal_event_batch(
     first: event::Event,
+    keep_motion_start: bool,
     mut poll_ready: impl FnMut() -> io::Result<bool>,
     mut read_ready: impl FnMut() -> io::Result<event::Event>,
 ) -> io::Result<Vec<event::Event>> {
     // Coalesce hover and resize backlogs, but retain drag paths for pointer cancellation.
     // Dispatch keys and paste immediately so motion floods cannot delay typing.
-    let mut events = Vec::new();
     let first_requires_dispatch = terminal_event_requires_immediate_dispatch(&first);
-    push_coalesced_terminal_event(&mut events, first);
+    let mut events = vec![first];
     if first_requires_dispatch {
         return Ok(events);
     }
@@ -197,7 +199,7 @@ fn collect_ready_terminal_event_batch(
     while raw_event_count < MAX_READY_TERMINAL_EVENTS_PER_FRAME && poll_ready()? {
         let next = read_ready()?;
         let requires_dispatch = terminal_event_requires_immediate_dispatch(&next);
-        push_coalesced_terminal_event(&mut events, next);
+        push_coalesced_terminal_event(&mut events, next, keep_motion_start);
         raw_event_count += 1;
         if requires_dispatch {
             break;
@@ -210,10 +212,21 @@ fn terminal_event_requires_immediate_dispatch(event: &event::Event) -> bool {
     matches!(event, event::Event::Key(_) | event::Event::Paste(_))
 }
 
-fn push_coalesced_terminal_event(events: &mut Vec<event::Event>, next: event::Event) {
-    if events
-        .last()
-        .is_some_and(|previous| terminal_event_can_replace(previous, &next))
+fn push_coalesced_terminal_event(
+    events: &mut Vec<event::Event>,
+    next: event::Event,
+    keep_motion_start: bool,
+) {
+    // Web players need two distinct positions to detect motion after the pointer has been idle.
+    let limit = if keep_motion_start && matches!(next, event::Event::Mouse(_)) {
+        2
+    } else {
+        1
+    };
+    if events.len() >= limit
+        && events[events.len() - limit..]
+            .iter()
+            .all(|previous| terminal_event_can_replace(previous, &next))
     {
         *events
             .last_mut()

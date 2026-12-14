@@ -42,8 +42,10 @@ On Linux the engine inherits upper-case proxy settings if the lower-case equival
 Graphics input delivers key codes for space, letters, digits, Insert and function
 keys, and sends composed text separately. After an unmodified Escape reaches the
 page, the worker exits any remaining document fullscreen view in the same tab.
-Pointer sequences are processed in order between
-frame decodes. Top-level HTTP 403 and 429 responses keep their status and any
+Queued clicks run together between frame decodes. A second press and its
+release both carry a click count of two. While Chromium handles one mouse
+move, the worker keeps the latest position so the page can measure motion.
+Top-level HTTP 403 and 429 responses keep their status and any
 page the site supplied, including manual verification controls.
 
 Text mode reads Chromium's accessibility tree without a depth cutoff and requests DOM details for
@@ -58,7 +60,9 @@ per second at up to 1920 × 1200 pixels. The JPEG decoder outputs RGBA directly.
 The worker polls promptly during a burst or a partial message and backs off
 when the page is still.
 The host and runtime use the same capped viewport dimensions so a proportional
-resize above that limit keeps the last image of a static page. If no image arrives within 250 ms of setup or page load, the worker requests one screenshot.
+resize above that limit keeps the last image of a static page. If no image
+arrives within 250 ms of setup, a page load, or completed input, the worker
+requests one screenshot.
 If Chromium rejects the stream while attaching a new page, the worker retries
 after the initial screenshot, up to three times. A successful stream needs
 no further retries or periodic screenshots.
@@ -98,7 +102,9 @@ Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
 tab navigation and graphics. A local player fixture checks the initial
 document, the page script and a segment request in the current tab, a new
-tab and a tab opened by a link. These tests use temporary profiles and a local
+tab and a tab opened by a link. A fullscreen fixture changes color after a
+double click and again after a mouse movement, then checks Escape and other
+keys. These tests use temporary profiles and a local
 loopback listener. The fixture handles concurrent connections and reads complete
 request headers even when Chromium opens a connection early. One test
 deliberately stops its own child process.

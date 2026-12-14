@@ -16,6 +16,10 @@ enum FileAction {
 
 impl ShellSession {
     pub(in crate::session) fn handle_browser_input(&mut self, event: InputEvent) {
+        self.handle_browser_input_at(event, Instant::now());
+    }
+
+    pub(in crate::session) fn handle_browser_input_at(&mut self, event: InputEvent, at: Instant) {
         if matches!(event, InputEvent::FocusLost | InputEvent::Resize { .. }) {
             self.pages.browser.cancel_press();
             return;
@@ -26,11 +30,24 @@ impl ShellSession {
         else {
             return;
         };
+        let double_press = if let InputEvent::Mouse(mouse) = &event
+            && mouse.kind == ui::MouseEventKind::Down(PointerButton::Left)
+            && self.pages.browser.view.frame.is_some()
+        {
+            self.register_click(
+                Some(ShellComponent::Browser),
+                mouse.coordinates(),
+                PointerButton::Left,
+                at,
+            ) == ClickKind::Double
+        } else {
+            false
+        };
         let clipboard = self.text_clipboard();
         let page = &mut *self.pages.browser;
         let action = match event {
             InputEvent::Key(key) if key.phase.is_press_like() => page.key(main, key, &clipboard),
-            InputEvent::Mouse(mouse) => page.mouse(main, mouse, &clipboard),
+            InputEvent::Mouse(mouse) => page.mouse(main, mouse, double_press, &clipboard),
             InputEvent::Paste(text) => {
                 page.paste(main, text, false);
                 None

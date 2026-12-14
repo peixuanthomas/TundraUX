@@ -364,6 +364,12 @@ impl Workspace {
         self.generation.0 += 1;
     }
 
+    pub(super) fn browser_focused(&self) -> bool {
+        self.input_focus
+            .and_then(|id| self.windows.get(&id))
+            .is_some_and(|window| matches!(window.launch, WindowLaunch::Browser { .. }))
+    }
+
     pub(super) fn has_native_input(&self) -> bool {
         self.input_focus
             .and_then(|id| self.windows.get(&id))

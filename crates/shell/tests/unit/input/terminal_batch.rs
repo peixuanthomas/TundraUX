@@ -26,6 +26,7 @@ fn collect_one_test_batch(source: &Rc<RefCell<VecDeque<Event>>>) -> Vec<Event> {
     let read_source = Rc::clone(source);
     collect_ready_terminal_event_batch(
         first,
+        false,
         move || Ok(!poll_source.borrow().is_empty()),
         move || {
             read_source
@@ -35,6 +36,23 @@ fn collect_one_test_batch(source: &Rc<RefCell<VecDeque<Event>>>) -> Vec<Event> {
         },
     )
     .expect("collect terminal event batch")
+}
+
+#[test]
+fn browser_motion_keeps_both_ends_of_a_burst_before_a_press() {
+    let moved = |x| mouse_event(MouseEventKind::Moved, x, 5, KeyModifiers::NONE);
+    let down = mouse_event(
+        MouseEventKind::Down(MouseButton::Left),
+        80,
+        5,
+        KeyModifiers::NONE,
+    );
+    let mut batch = vec![moved(1)];
+    for x in 2..=80 {
+        push_coalesced_terminal_event(&mut batch, moved(x), true);
+    }
+    push_coalesced_terminal_event(&mut batch, down.clone(), true);
+    assert_eq!(batch, [moved(1), moved(80), down]);
 }
 
 #[test]
@@ -256,6 +274,7 @@ fn a_ready_key_is_dispatched_without_polling_for_more_events() {
     let polls = Cell::new(0_usize);
     let batch = collect_ready_terminal_event_batch(
         Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
+        false,
         || {
             polls.set(polls.get() + 1);
             Ok(true)
@@ -279,6 +298,7 @@ fn ready_event_drain_is_bounded_when_the_source_never_goes_idle() {
     let reads = Cell::new(0_usize);
     let batch = collect_ready_terminal_event_batch(
         mouse_event(MouseEventKind::Moved, 0, 0, KeyModifiers::NONE),
+        false,
         || Ok(true),
         || {
             let next = reads.get() + 1;
