@@ -418,13 +418,11 @@ impl ShellSession {
         self.set_system_status_tab(ui::SystemStatusTab::Health);
         self.pages.common.focused_component = ShellComponent::SystemStatus;
         self.clear_diagnostics_scrollbar_drag();
-        self.pages.diagnostics.diagnostics_feedback = None;
+        self.pages.diagnostics.repair_progress = None;
         if self.diagnostics_task_runtime.is_some() {
             self.request_diagnostics_scan();
         } else if self.app.diagnostics_snapshot().is_none() {
-            self.pages.diagnostics.diagnostics_feedback = Some(i18n::LocalizedText::from(
-                i18n::msg!("shell-diagnostics-runtime-is-unavailable"),
-            ));
+            self.notify_page_error(i18n::msg!("shell-diagnostics-runtime-is-unavailable"));
         }
         self.refresh_hit_map();
     }
@@ -455,9 +453,7 @@ impl ShellSession {
         if self.pages.diagnostics.diagnostics_scanning {
             self.pages.diagnostics.diagnostics_scanning = true;
             self.pages.diagnostics.diagnostics_rescan_pending = true;
-            self.pages.diagnostics.diagnostics_feedback = Some(i18n::LocalizedText::from(
-                i18n::msg!("shell-diagnostics-task-in-progress"),
-            ));
+            self.notify_status(i18n::msg!("shell-diagnostics-task-in-progress"));
             return;
         }
         let result = self
@@ -472,13 +468,10 @@ impl ShellSession {
             Ok(task) => {
                 self.register_diagnostics_task(task, TaskClass::Query);
                 self.pages.diagnostics.diagnostics_scanning = true;
-                self.pages.diagnostics.diagnostics_feedback = Some(i18n::LocalizedText::from(
-                    i18n::msg!("shell-scanning-system-health"),
-                ));
+                self.notify_status(i18n::msg!("shell-scanning-system-health"));
             }
             Err(error) => {
                 self.pages.diagnostics.diagnostics_scanning = false;
-                self.pages.diagnostics.diagnostics_feedback = Some(error.message.clone());
                 self.notify_alert_with_tone(error.message, ui::NotificationTone::Critical);
             }
         }
@@ -654,8 +647,7 @@ impl ShellSession {
                 match result {
                     Ok(snapshot) => {
                         self.install_diagnostics_snapshot(snapshot);
-                        self.pages.diagnostics.diagnostics_feedback =
-                            Some(i18n::LocalizedText::from(i18n::msg!("shell-scan-complete")));
+                        self.notify_status(i18n::msg!("shell-scan-complete"));
                     }
                     Err(error) => {
                         let message = if self.diagnostics_can_view_details() {
@@ -668,7 +660,6 @@ impl ShellSession {
                                 "shell-diagnostics-scan-failed-ask-an-administrator-to-review-the-details"
                             ))
                         };
-                        self.pages.diagnostics.diagnostics_feedback = Some(message.clone());
                         self.notify_alert_with_tone(message, ui::NotificationTone::Critical);
                     }
                 }
@@ -684,7 +675,7 @@ impl ShellSession {
                 total,
                 label,
             } => {
-                self.pages.diagnostics.diagnostics_feedback =
+                self.pages.diagnostics.repair_progress =
                     Some(i18n::LocalizedText::from(i18n::msg!(
                         "shell-repairing-arg1-arg2-label",
                         arg1 = completed.saturating_add(1),
@@ -709,24 +700,20 @@ impl ShellSession {
                     .iter()
                     .filter(|result| result.backup_path.is_some())
                     .count();
-                self.pages.diagnostics.diagnostics_feedback =
-                    Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-repair-complete-succeeded-succeeded-failed-failedarg1",
-                        succeeded = succeeded,
-                        failed = failed,
-                        arg1 = if backups == 0 {
-                            i18n::LocalizedText::from("")
-                        } else {
-                            i18n::LocalizedText::from(i18n::msg!(
-                                "shell-backups-backup-s-created",
-                                backups = backups
-                            ))
-                        }
-                    )));
-                if cancelled && failed == 0 {
-                    self.pages.diagnostics.diagnostics_feedback =
-                        Some(i18n::msg!("shell-cancelled").into());
-                }
+                self.pages.diagnostics.repair_progress = None;
+                self.notify_status(i18n::msg!(
+                    "shell-repair-complete-succeeded-succeeded-failed-failedarg1",
+                    succeeded = succeeded,
+                    failed = failed,
+                    arg1 = if backups == 0 {
+                        i18n::LocalizedText::from("")
+                    } else {
+                        i18n::LocalizedText::from(i18n::msg!(
+                            "shell-backups-backup-s-created",
+                            backups = backups
+                        ))
+                    }
+                ));
                 if let Some(snapshot) = snapshot {
                     self.install_diagnostics_snapshot(snapshot);
                 }
@@ -770,13 +757,13 @@ impl ShellSession {
             app::diagnostics::DiagnosticsTaskEvent::Cancelled => {
                 self.pages.diagnostics.diagnostics_scanning = false;
                 self.pages.diagnostics.diagnostics_rescan_pending = false;
-                self.pages.diagnostics.diagnostics_feedback =
-                    Some(i18n::msg!("shell-cancelled").into());
+                self.pages.diagnostics.repair_progress = None;
+                self.notify_status(i18n::msg!("shell-cancelled"));
             }
             app::diagnostics::DiagnosticsTaskEvent::Failed(error) => {
                 self.pages.diagnostics.diagnostics_scanning = false;
                 self.pages.diagnostics.diagnostics_rescan_pending = false;
-                self.pages.diagnostics.diagnostics_feedback = Some(error.clone().into());
+                self.pages.diagnostics.repair_progress = None;
                 self.notify_alert_with_tone(error, ui::NotificationTone::Critical);
             }
         }
@@ -1187,7 +1174,7 @@ impl ShellSession {
                 ));
                 self.register_diagnostics_task(task, TaskClass::Operation);
                 self.pages.diagnostics.diagnostics_scanning = true;
-                self.pages.diagnostics.diagnostics_feedback = Some(i18n::LocalizedText::from(
+                self.pages.diagnostics.repair_progress = Some(i18n::LocalizedText::from(
                     i18n::msg!("shell-starting-arg1-repair-action-s", arg1 = actions.len()),
                 ));
             }

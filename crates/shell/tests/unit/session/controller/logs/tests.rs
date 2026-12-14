@@ -122,7 +122,7 @@ fn pending_snapshot(state: &mut ShellSession, text: &str) -> LogsJob {
 fn successful_log_refreshes_keep_the_content_geometry_stable_without_idle_feedback() {
     let mut state = state(UserRole::User);
     state.open_logs();
-    state.pages.logs.logs_state.feedback = None;
+    state.notify_status(i18n::msg!("shell-logs"));
     let area = Rect::new(0, 0, 120, 40);
     for background in [false, true, true] {
         state.pages.logs.logs_state.background_refresh = background;
@@ -133,7 +133,32 @@ fn successful_log_refreshes_keep_the_content_geometry_stable_without_idle_feedba
         let after = ui::logs_layout(area, &model);
         assert_eq!(before.content.list_panel, after.content.list_panel);
         assert_eq!(before.content.detail_panel, after.content.detail_panel);
-        assert!(model.feedback.is_none());
+        assert!(state.to_shell_chrome_view_model().status.error.is_none());
+    }
+}
+
+#[test]
+fn repeated_background_log_errors_are_reported_once_until_recovery() {
+    use runtime_log::LogSourceState;
+    let mut state = state(UserRole::User);
+    state.enter_new_page(ShellScreen::Logs);
+    state.pages.logs.logs_state.background_refresh = true;
+    for (source, count) in [
+        (LogSourceState::Unavailable, 1),
+        (LogSourceState::Unavailable, 1),
+        (LogSourceState::Ready, 1),
+        (LogSourceState::Unavailable, 2),
+    ] {
+        let job = pending_snapshot(&mut state, "refresh");
+        if let Some(LogsJobResult::Snapshot(snapshot)) = job.0.result.lock().unwrap().as_mut() {
+            snapshot.result.state = source;
+        }
+        state.poll_logs_tasks();
+        assert_eq!(state.notification_history.panel(false).cards.len(), count);
+        assert_eq!(
+            state.to_shell_chrome_view_model().status.error.is_some(),
+            source != LogSourceState::Ready
+        );
     }
 }
 
@@ -158,7 +183,8 @@ fn log_refresh_feedback_keeps_notices_and_non_ready_source_states() {
             snapshot.result.notices = vec![notice.into()];
         }
         state.poll_logs_tasks();
-        let feedback = state.to_logs_view_model().feedback.unwrap();
+        let header = state.to_shell_chrome_view_model().status;
+        let feedback = header.error.unwrap_or(header.status);
         let notice_label = log_notice_label(notice);
         if source_state == LogSourceState::Ready {
             assert_eq!(feedback, notice_label);
@@ -639,16 +665,16 @@ fn disabled_log_controls_cannot_be_activated_by_shortcuts() {
 fn f5_refresh_and_clear_filters_match_their_log_buttons() {
     let mut state = state(UserRole::User);
     state.open_logs();
-    state.pages.logs.logs_state.feedback = None;
+    state.notify_status(i18n::msg!("shell-logs"));
     state.handle_logs_key(&KeyInput::from_label("F5"));
-    let feedback = state.pages.logs.logs_state.feedback.clone();
+    let feedback = state.to_shell_chrome_view_model().status.error;
     assert!(
         feedback.is_some(),
         "the fixture has no storage, so a real refresh reports that prerequisite"
     );
-    state.pages.logs.logs_state.feedback = None;
+    state.notify_status(i18n::msg!("shell-logs"));
     press_log_control(&mut state, ui::LogsHitTarget::Refresh);
-    assert_eq!(state.pages.logs.logs_state.feedback, feedback);
+    assert_eq!(state.to_shell_chrome_view_model().status.error, feedback);
     state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
     press_log_control(&mut state, ui::LogsHitTarget::ClearFilters);
     assert_eq!(state.pages.logs.logs_state.query.min_level, None);

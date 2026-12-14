@@ -155,7 +155,6 @@ pub(super) struct SystemStatusPageState {
     pub(super) system_status_size_picker: Option<SystemStatusSizePickerState>,
     pub(super) system_status_discard_dialog: bool,
     pub(super) system_status_discard_confirm_selected: bool,
-    pub(super) system_status_dashboard_feedback: Option<i18n::LocalizedText>,
     pub(super) system_status_widget_drag: Option<SystemStatusWidgetDragState>,
     pub(super) system_status_process_sort: ui::SystemStatusProcessSort,
     pub(super) system_status_selected_row: usize,
@@ -177,7 +176,6 @@ impl Default for SystemStatusPageState {
             system_status_size_picker: None,
             system_status_discard_dialog: false,
             system_status_discard_confirm_selected: true,
-            system_status_dashboard_feedback: None,
             system_status_widget_drag: None,
             system_status_process_sort: ui::SystemStatusProcessSort::default(),
             system_status_selected_row: 0,
@@ -433,7 +431,7 @@ pub(super) struct DiagnosticsPageState {
     pub(super) diagnostics_repair_log_context: Option<runtime_log::LogContext>,
     pub(super) diagnostics_repair_scroll_offset: usize,
     pub(super) diagnostics_repair_confirm_selected: bool,
-    pub(super) diagnostics_feedback: Option<i18n::LocalizedText>,
+    pub(super) repair_progress: Option<i18n::LocalizedText>,
     pub(super) diagnostics_detail_scroll: usize,
     pub(super) diagnostics_detail_drag: Option<u16>,
 }
@@ -453,7 +451,7 @@ impl Default for DiagnosticsPageState {
             diagnostics_repair_log_context: None,
             diagnostics_repair_scroll_offset: 0,
             diagnostics_repair_confirm_selected: true,
-            diagnostics_feedback: None,
+            repair_progress: None,
             diagnostics_detail_scroll: 0,
             diagnostics_detail_drag: None,
         }

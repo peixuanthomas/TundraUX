@@ -314,7 +314,7 @@ fn health_model() -> DiagnosticsViewModel {
         can_repair: false,
         restart_required: false,
         repair_dialog: None,
-        feedback: None,
+        repair_progress: None,
         scanned_at: Some("2026-07-13 14:33".to_string()),
     }
 }

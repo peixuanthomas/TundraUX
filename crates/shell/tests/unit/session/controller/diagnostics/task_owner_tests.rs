@@ -84,10 +84,11 @@ fn closing_query_cancels_it_and_discards_late_result_after_reopen() {
     assert!(cancelled.load(Ordering::Acquire));
     state.enter_new_page(ShellScreen::Diagnostics);
     let second = state.active_page_id();
+    let before = state.status();
     deliver_scan(&mut state, 201, "closed page result");
     assert_eq!(state.active_page_id(), second);
     assert!(state.app.diagnostics_snapshot().is_none());
-    assert!(state.pages.diagnostics.diagnostics_feedback.is_none());
+    assert_eq!(state.status(), before);
     assert!(!state.tasks.has_work());
 }
 

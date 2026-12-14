@@ -1,9 +1,7 @@
 use ratatui::layout::Rect;
 
 use super::{LogsCategory, LogsViewModel};
-use crate::components::{
-    ComponentTone, PageAction, PageActionBar, PageActionStatus, TabItem, Tabs,
-};
+use crate::components::{PageAction, PageActionBar, TabItem, Tabs};
 use crate::screens::diagnostics::diagnostic_list_layout;
 use crate::screens::shell::{centered_rect, inset_rect, line_in_rect, rect_contains};
 use crate::{DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsTab};
@@ -453,17 +451,7 @@ pub(super) fn logs_action_bar(model: &LogsViewModel) -> PageActionBar {
             }
         })
         .collect();
-    let status = model
-        .feedback
-        .iter()
-        .map(|text| PageActionStatus {
-            text: text.clone(),
-            tone: ComponentTone::Muted,
-        })
-        .collect();
-    let mut bar = PageActionBar::new("logs")
-        .with_actions(actions)
-        .with_status(status);
+    let mut bar = PageActionBar::new("logs").with_actions(actions);
     bar.selected = model.expert_focus.and_then(|index| {
         logs_expert_controls()
             .get(index)

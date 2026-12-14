@@ -458,11 +458,7 @@ fn system_status_clean_save_is_inert_for_shortcut_mouse_and_direct_call() {
         .clone();
     let active = state.app.active_system_status_dashboard().cloned();
     let focus = state.pages.system_status.system_status_dashboard_focus;
-    let feedback = state
-        .pages
-        .system_status
-        .system_status_dashboard_feedback
-        .clone();
+    let feedback = state.status();
     assert_eq!(
         state
             .route_key_input(&KeyInput::with_modifiers(
@@ -495,10 +491,7 @@ fn system_status_clean_save_is_inert_for_shortcut_mouse_and_direct_call() {
         state.pages.system_status.system_status_dashboard_focus,
         focus
     );
-    assert_eq!(
-        state.pages.system_status.system_status_dashboard_feedback,
-        feedback
-    );
+    assert_eq!(state.status(), feedback);
 }
 
 #[test]
@@ -1202,12 +1195,9 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
     assert_eq!(state.app.active_system_status_dashboard(), None);
     assert!(
         state
-            .pages
-            .system_status
-            .system_status_dashboard_feedback
-            .as_ref()
-            .map(i18n::LocalizedText::render_current)
-            .unwrap_or_default()
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
             .contains("Storage unavailable")
     );
 }

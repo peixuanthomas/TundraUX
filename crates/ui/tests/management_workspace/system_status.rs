@@ -445,7 +445,6 @@ fn model() -> SystemStatusViewModel {
         selected_row: 0,
         scroll_offset: 0,
         refreshing: false,
-        feedback: None,
     }
 }
 fn diagnostics() -> DiagnosticsViewModel {
@@ -468,7 +467,7 @@ fn diagnostics() -> DiagnosticsViewModel {
         can_repair: true,
         restart_required: false,
         repair_dialog: None,
-        feedback: None,
+        repair_progress: None,
         scanned_at: Some("now".into()),
     }
 }

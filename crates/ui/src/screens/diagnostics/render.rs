@@ -678,7 +678,7 @@ pub(super) fn diagnostics_action_bar(model: &DiagnosticsViewModel) -> PageAction
         .with_actions(actions)
         .with_status(
             model
-                .feedback
+                .repair_progress
                 .as_ref()
                 .map(|text| PageActionStatus {
                     text: text.clone(),

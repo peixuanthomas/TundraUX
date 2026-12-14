@@ -1,7 +1,7 @@
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use app::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
-use runtime_log::{LogLevel, LogQuery, LogSource};
+use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14,7 +14,7 @@ pub(in crate::session) struct LogsUiState {
     pub(super) explicit_scroll: bool,
     detail_scroll: usize,
     detail_scrollbar_grab: Option<u16>,
-    feedback: Option<i18n::LocalizedText>,
+    last_notice: Option<String>,
     job: Option<LogsJob>,
     pub(super) revision: u64,
     time_filter: u8,
@@ -98,8 +98,8 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);
+        self.notify_status(i18n::msg!("shell-logs"));
         self.request_logs_job(None);
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-logs")));
         self.refresh_hit_map();
     }
 
@@ -150,8 +150,8 @@ impl ShellSession {
         self.pages.logs.logs_state.snapshot = LogsSnapshot::default();
         self.pages.logs.logs_state.paused = false;
         self.pages.logs.logs_state.new_events = 0;
+        self.notify_status(i18n::msg!("shell-logs"));
         self.request_logs_job(None);
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-logs")));
         self.refresh_hit_map();
     }
 
@@ -177,15 +177,11 @@ impl ShellSession {
             return;
         };
         let Some(storage) = self.storage_manager.clone() else {
-            self.pages.logs.logs_state.feedback = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-log-storage-unavailable"
-            )));
+            self.notify_page_error(i18n::msg!("shell-log-storage-unavailable"));
             return;
         };
         let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
-            self.pages.logs.logs_state.feedback = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-logs-worker-unavailable"
-            )));
+            self.notify_page_error(i18n::msg!("shell-logs-worker-unavailable"));
             return;
         };
         if let Some(previous) = self.pages.logs.logs_state.job.take() {
@@ -265,14 +261,11 @@ impl ShellSession {
                 let job = LogsJob(shared);
                 self.register_logs_job(&job);
                 self.pages.logs.logs_state.job = Some(job);
-                self.pages.logs.logs_state.feedback = None;
             }
-            Err(error) => {
-                self.pages.logs.logs_state.feedback = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-cannot-start-logs-query-error",
-                    error = error.to_string()
-                )))
-            }
+            Err(error) => self.notify_page_error(i18n::msg!(
+                "shell-cannot-start-logs-query-error",
+                error = error.to_string()
+            )),
         }
     }
 
@@ -360,9 +353,9 @@ impl ShellSession {
                 if let Some(job) = self.pages.logs.logs_state.job.take() {
                     self.tasks.complete(TaskDomain::Logs, job.0.id);
                 }
-                self.pages.logs.logs_state.feedback = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_page_error(i18n::msg!(
                     "shell-logs-worker-stopped-before-completing-the-request"
-                )));
+                ));
             }
             return self.poll_live_logs() || stopped;
         };
@@ -466,8 +459,38 @@ impl ShellSession {
                             .join("; "),
                     );
                 }
-                self.pages.logs.logs_state.feedback =
-                    (!feedback.is_empty()).then(|| feedback.join(" — ").into());
+                let mut notice = feedback.join(" — ");
+                if let Some(health) =
+                    ProcessWatchdog::global().map(|process| process.runtime_log_health())
+                    && (health.dropped_events > 0 || health.write_failures > 0)
+                {
+                    notice = i18n::tr!(
+                        "shell-arg1-writer-arg2-dropped-arg3-failuresarg4",
+                        arg1 = notice,
+                        arg2 = health.dropped_events,
+                        arg3 = health.write_failures,
+                        arg4 = health
+                            .last_error
+                            .map(|error| format!(" ({error})"))
+                            .unwrap_or_default()
+                    );
+                }
+                let failed = matches!(
+                    result.state,
+                    LogSourceState::PermissionDenied
+                        | LogSourceState::Unavailable
+                        | LogSourceState::Unsupported
+                );
+                let previous = &mut self.pages.logs.logs_state.last_notice;
+                let notice = (!notice.is_empty()).then_some(notice);
+                if !background || *previous != notice {
+                    *previous = notice.clone();
+                    match notice {
+                        Some(message) if failed => self.notify_page_error(message),
+                        Some(message) => self.notify_status(message),
+                        None => self.notify_status(i18n::msg!("shell-logs")),
+                    }
+                }
             }
             LogsJobResult::Document(Ok(path)) => {
                 if visible {
@@ -478,9 +501,10 @@ impl ShellSession {
             }
             LogsJobResult::Document(Err(error)) => {
                 self.pages.logs.logs_state.refreshing_editor = false;
-                self.pages.logs.logs_state.feedback = Some(error.clone().into());
                 if visible && self.active_screen() == ShellScreen::Editor {
                     self.report_editor_error(error);
+                } else {
+                    self.notify_page_error(error);
                 }
             }
         }
@@ -509,7 +533,7 @@ impl ShellSession {
             }
             match self.open_diagnostics_editor(EditorReloadPolicy::Log { path: path.clone() }) {
                 Ok(()) => self.set_logs_editor_snapshot(path, source),
-                Err(error) => self.pages.logs.logs_state.feedback = Some(error),
+                Err(error) => self.notify_page_error(error),
             }
         } else if self.active_screen() == ShellScreen::Editor
             && self.pages.logs.logs_state.refreshing_editor
@@ -1117,28 +1141,6 @@ impl ShellSession {
             scanning: state.job.is_some(),
             ..Default::default()
         };
-        let health = ProcessWatchdog::global().map(|process| process.runtime_log_health());
-        let feedback =
-            match health.filter(|health| health.dropped_events > 0 || health.write_failures > 0) {
-                Some(health) => Some(i18n::tr!(
-                    "shell-arg1-writer-arg2-dropped-arg3-failuresarg4",
-                    arg1 = state
-                        .feedback
-                        .as_ref()
-                        .map(i18n::LocalizedText::render_current)
-                        .unwrap_or_default(),
-                    arg2 = health.dropped_events,
-                    arg3 = health.write_failures,
-                    arg4 = health
-                        .last_error
-                        .map(|error| format!(" ({error})"))
-                        .unwrap_or_default()
-                )),
-                None => state
-                    .feedback
-                    .as_ref()
-                    .map(i18n::LocalizedText::render_current),
-            };
         ui::LogsViewModel {
             show_title: self.window_owner != WindowOwner::App(WindowApplication::Logs),
             category: state.category,
@@ -1262,7 +1264,6 @@ impl ShellSession {
                 }
             )
             .into(),
-            feedback,
         }
     }
 }

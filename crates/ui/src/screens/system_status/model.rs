@@ -250,7 +250,6 @@ pub struct SystemStatusDashboardViewModel {
     pub scroll_row: u16,
     pub editing: bool,
     pub dirty: bool,
-    pub feedback: Option<String>,
     pub picker: Option<SystemStatusPickerViewModel>,
     pub size_picker: Option<SystemStatusSizePickerViewModel>,
     pub picker_window_start: Option<usize>,
@@ -451,7 +450,6 @@ pub struct SystemStatusViewModel {
     pub selected_row: usize,
     pub scroll_offset: usize,
     pub refreshing: bool,
-    pub feedback: Option<String>,
 }
 impl SystemStatusViewModel {
     pub fn table_data(&self) -> (Vec<String>, Vec<Vec<String>>) {
