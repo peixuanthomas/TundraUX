@@ -2,6 +2,75 @@ use super::*;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
 #[test]
+fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("small.ico");
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([10, 120, 200, 255]))
+        .save(&path)
+        .unwrap();
+    let mut icons = LauncherIconRuntime::spawn(
+        std::sync::Arc::new(platform::mock::UnsupportedPlatform),
+        ui::EditorImagePicker::for_workspace(8, 16),
+        &default_editor_watchdog().unwrap(),
+    )
+    .unwrap();
+    let mut item =
+        ui::LauncherItemViewModel::new("test", "Tool", "", "", LauncherItemStatus::Ready);
+    item.custom_icon = Some("X".into());
+    item.ico_path = Some(path.clone());
+    let mut model = ui::LauncherViewModel::new(
+        vec![item],
+        None,
+        app::launcher::LauncherViewMode::LargeIcons,
+        true,
+    );
+    let main = Rect::new(0, 0, 108, 20);
+    let wait = |icons: &mut LauncherIconRuntime| {
+        let until = Instant::now() + Duration::from_secs(5);
+        while !icons.pending.is_empty() {
+            icons.poll_results();
+            assert!(Instant::now() < until);
+            std::thread::yield_now();
+        }
+    };
+    let size = |icons: &LauncherIconRuntime| {
+        let cached = icons.external["test"].prepared.as_ref().unwrap();
+        let size = cached.image.render_size();
+        assert!(size.width <= cached.area.width && size.height <= cached.area.height);
+        (size.width, size.height)
+    };
+    icons.sync(&model, main);
+    wait(&mut icons);
+    icons.sync(&model, main);
+    assert_eq!(size(&icons), (8, 4));
+    model.view_mode = app::launcher::LauncherViewMode::Details;
+    icons.sync(&model, main);
+    assert_eq!(size(&icons), (2, 1));
+    let mut entry = ui::ShellEntry::new("Tool", "").with_icon_key("launcher.test");
+    entry.ico_path = Some(path);
+    let home = ui::HomeViewModel::user("User", "Now", vec![entry]);
+    icons.sync_home(&home, main);
+    assert_eq!(size(&icons), (8, 4));
+    let large = root.path().join("large.ico");
+    image::RgbaImage::from_pixel(256, 256, image::Rgba([200, 80, 25, 128]))
+        .save(&large)
+        .unwrap();
+    model.view_mode = app::launcher::LauncherViewMode::LargeIcons;
+    model.items[0].ico_path = Some(large);
+    icons.sync(&model, main);
+    assert!(icons.external["test"].prepared.is_none());
+    wait(&mut icons);
+    icons.sync(&model, main);
+    assert_eq!(size(&icons), (8, 4));
+    assert_eq!(icons.external["test"].pixels.as_ref().unwrap().width(), 256);
+    model.items[0].ico_path = Some(root.path().join("missing.ico"));
+    icons.sync(&model, main);
+    wait(&mut icons);
+    icons.sync(&model, main);
+    assert!(icons.external["test"].prepared.is_none());
+}
+
+#[test]
 fn undersized_runtime_keeps_the_page_draft_dialog_and_countdown() {
     let platform = platform::mock::UnsupportedPlatform;
     let mut state = ShellSession::new_for_home_mode(

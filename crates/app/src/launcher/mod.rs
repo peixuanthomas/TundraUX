@@ -241,7 +241,43 @@ pub enum LauncherEntryEdit {
     Name(String),
     Command(String),
     Icon(String),
+    IcoPath(String),
     WaitForEnter(bool),
+}
+
+pub fn load_launcher_ico(path: &Path) -> Result<platform::PlatformIcon, LauncherError> {
+    let invalid_icon = || {
+        LauncherError::Localized(LocalizedError::new(
+            "LAUNCHER_INVALID_ICO",
+            msg!("app-launcher-ico-invalid"),
+        ))
+    };
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("ico"))
+    {
+        return Err(invalid_icon());
+    }
+    let file = platform::read_document_bytes_limited(path, 8 * 1024 * 1024).map_err(|error| {
+        LauncherError::Io {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        }
+    })?;
+    let mut reader = image::ImageReader::new(io::Cursor::new(file.bytes))
+        .with_guessed_format()
+        .map_err(|_| invalid_icon())?;
+    if reader.format() != Some(image::ImageFormat::Ico) {
+        return Err(invalid_icon());
+    }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(256);
+    limits.max_image_height = Some(256);
+    reader.limits(limits);
+    let pixels = reader.decode().map_err(|_| invalid_icon())?.into_rgba8();
+    platform::PlatformIcon::new(pixels.width(), pixels.height(), pixels.into_raw())
+        .map_err(|_| invalid_icon())
 }
 
 pub fn validate_launcher_icon(icon: &str) -> bool {
@@ -435,6 +471,16 @@ impl LauncherController {
                 } else {
                     entry.icon = Some(icon);
                 }
+            }
+            LauncherEntryEdit::IcoPath(value) => {
+                let path = value.trim();
+                entry.ico_path = if path.is_empty() {
+                    None
+                } else {
+                    self.authorize(session, PermissionAction::ReadFile)?;
+                    load_launcher_ico(Path::new(path))?;
+                    Some(path.to_owned())
+                };
             }
             LauncherEntryEdit::WaitForEnter(wait) => {
                 if let Some(custom) = &mut entry.custom {
@@ -765,6 +811,7 @@ pub fn prepare_launcher_entry(
         custom: None,
         name: None,
         icon: None,
+        ico_path: None,
     }))
 }
 

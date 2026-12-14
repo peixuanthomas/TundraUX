@@ -149,6 +149,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 - Tall standalone pictures fit the canvas width and scroll vertically. Both native graphics and character blocks draw the visible part of the prepared strips.
 - Launcher opens with its search field focused. The field uses `TextInput` and shares its region between rendering and hit testing. The entry menu offers Open, New session for managed apps, Move, and Add to Home. User-added entries also expose Delete and editing actions. Right-click the blank area for launcher-wide actions.
 - **Draw text icon** opens a borderless 5 × 2 field. The cursor highlights a cell without moving the drawing. Home and Launcher center the same two rows above the name.
+- In image mode, **Set ICO icon** accepts a file path. The icon scales up or down to fit the tile or single details row, preserving its proportions using the terminal's cell dimensions.
 - Tab and Shift+Tab move directly between the Settings categories and their controls. Arrows switch categories when that region is focused and operate content otherwise; ordinary numeric options open the shared input dialog.
 - Command Line uses searchable pickers for its own shell and the third-party app shell. The latter starts on **Follow Command Line**.
 - Classic colors use black surfaces, white text and window borders, green selection and focus, and red close and destructive actions. Disabled controls are gray. The active window has a green title. Terminals limited to classic colors use this palette automatically.

@@ -128,6 +128,7 @@ fn managed_refresh_publishes_presence_results() {
         custom: None,
         name: None,
         icon: None,
+        ico_path: None,
     };
     let watchdog = default_editor_watchdog().expect("test watchdog");
     let runtime = ShellLauncherTaskRuntime::new_managed(std::sync::Arc::new(platform), watchdog);

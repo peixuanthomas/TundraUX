@@ -937,6 +937,7 @@ pub struct LauncherEntryRecord {
     pub custom: Option<LauncherCustomCommand>,
     pub name: Option<String>,
     pub icon: Option<String>,
+    pub ico_path: Option<String>,
     pub id: String,
     /// A canonical, absolute path recorded by the admin approval workflow.
     pub path: String,

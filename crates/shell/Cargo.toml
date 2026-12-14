@@ -90,6 +90,7 @@ zbus = { version = "5.18", features = ["blocking-api"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp"] }
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["ico"] }
 portable-pty = "0.9"
 tempfile = "3.27"
 auto-admin = { path = "../auto-admin", features = ["test-support"] }

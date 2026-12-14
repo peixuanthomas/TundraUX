@@ -127,11 +127,11 @@ fn render_user_main(
         let content_width = usize::from(tile.width);
         let icon_area = home_entry_icon_area(tile);
         let style = label_style.remove_modifier(Modifier::UNDERLINED);
-        let rendered_graphic = entry.custom_icon.is_none()
+        let rendered_graphic = (entry.ico_path.is_some() || entry.custom_icon.is_none())
             && !icon_area.is_empty()
             && icons
                 .is_some_and(|icons| icons.render_icon(entry.icon_identity(), frame, icon_area));
-        if let Some(icon) = &entry.custom_icon {
+        if !rendered_graphic && let Some(icon) = &entry.custom_icon {
             crate::screens::launcher::render_custom_icon(frame, icon_area, icon, style);
         } else if !rendered_graphic
             && let Some(icon) = home.home_icon_for_label(entry.icon_identity())

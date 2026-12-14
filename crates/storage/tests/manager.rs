@@ -545,6 +545,7 @@ fn toml_and_json_documents_round_trip() {
                 custom: None,
                 name: None,
                 icon: None,
+                ico_path: Some("C:/Icons/editor.ico".to_owned()),
             }],
             ..LauncherConfig::default()
         },

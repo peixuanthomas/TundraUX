@@ -64,7 +64,7 @@ Browser preferences are created only on the first save. By default the view foll
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.
 - Default page/dialog/menu phases are `[40, 80, 40]`, `[45, 90, 45]`, and `[30, 60, 30]` milliseconds. Existing explicit values and animation speed remain effective; reduced motion bypasses transitions.
 - `appearance.color_scheme` stores the selected built-in scheme ID. Profiles without it keep their saved border and accent colors until a scheme is selected. Tundra defaults to a `#29434E` border and a `#63D3E5` accent.
-- Launcher's `order` stores a unified ID order, `custom` stores names, icons, commands, and exit options, and `terminal` stores argument arrays and working directories.
+- Launcher's `order` stores a unified ID order, `custom` stores names, text icons, commands, and exit options, and `terminal` stores argument arrays and working directories. An entry's optional `ico_path` is the absolute path to an image icon, shared by Home and Launcher.
 
 `StorageManager::reset_settings` restores the default configuration and the signed-in user's appearance, dashboard, Home order, and Launcher view. It preserves custom Launcher entries, pinned Home shortcuts, other profiles, alarms, recovery drafts, and history.
 

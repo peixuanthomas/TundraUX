@@ -261,6 +261,8 @@ Standalone previews draw the latest queued hover position. Presses, drags, relea
 
 Right-click a user-added Launcher entry and choose **Draw text icon** to edit a 5 × 2 area. Clear both rows to restore the default. Home uses the same drawing as Launcher.
 
+In image mode, choose **Set ICO icon** in the same menu. Paste the full path to an `.ico` file, or clear the path to remove it. Keep the file in place. Home and Launcher share the decoded icon, sized for the current tile or details row. If the file cannot be loaded, the tile uses the saved text drawing or default icon.
+
 Launcher confirmations use the current shared layout to capture button presses and releases before a redraw. Their search field and list remain covered. Explorer popup wheels move the popup selection, and right clicks retain the active popup without changing the covered file list.
 
 See [UI requirements](../../docs/UI-requirements.md) for shared buttons, forms, animations, and layouts. See [Editor and script workspace](../../docs/source-editor.md) for editor operations and [List selection](../../docs/list-selection.md) for page multi-selection.

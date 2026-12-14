@@ -363,6 +363,74 @@ fn context_exit_switch_persists_for_custom_and_embedded_programs_and_is_hidden_f
 }
 
 #[test]
+fn launcher_ico_is_optional_in_image_mode_and_keeps_the_text_icon() {
+    let mut fixture = Fixture::new();
+    fixture.make_custom();
+    let path = fixture.root.join("图标 one.ico");
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([90, 180, 240, 255]))
+        .save(&path)
+        .unwrap();
+    let action = ui::LauncherEntryAction::IcoPath;
+    fixture.state.set_terminal_image_support(false);
+    assert!(!fixture.open_context_menu().actions().any(|a| a == action));
+    fixture.input(InputEvent::key(InputKey::Escape));
+    fixture.choose_context_action(ui::LauncherEntryAction::Icon, true);
+    fixture.input(InputEvent::Paste("中文x\n12345".into()));
+    fixture.input(InputEvent::from_key_label("F10"));
+    fixture.choose_context_action(ui::LauncherEntryAction::AddToHome, false);
+    fixture.state.set_terminal_image_support(true);
+    fixture.state.default_icon_display_mode = storage::IconDisplayMode::Image;
+    assert!(fixture.state.graphical_icons_enabled());
+    fixture.choose_context_action(action, false);
+    fixture.input(InputEvent::Paste("missing.ico".into()));
+    fixture.input(InputEvent::from_key_label("F10"));
+    assert!(
+        fixture
+            .state
+            .pages
+            .launcher
+            .entry_editor
+            .as_ref()
+            .unwrap()
+            .error
+            .is_some()
+    );
+    let select_all = InputEvent::key_with_modifiers(InputKey::Char('a'), InputModifiers::CTRL);
+    fixture.input(select_all.clone());
+    fixture.input(InputEvent::Paste(format!("\"{}\"", path.display())));
+    fixture.input(InputEvent::from_key_label("Enter"));
+    assert!(fixture.state.pages.launcher.entry_editor.is_none());
+    let model = fixture.state.to_launcher_view_model();
+    let tool = model.items.last().unwrap();
+    assert_eq!(tool.ico_path.as_ref(), Some(&path));
+    assert_eq!(tool.custom_icon.as_deref(), Some("中文x\n12345"));
+    let home = fixture.state.user_home_entries();
+    let shortcut = home
+        .iter()
+        .find(|item| item.icon_identity() == "launcher.tui")
+        .unwrap();
+    assert_eq!(shortcut.ico_path, tool.ico_path);
+    assert_eq!(shortcut.custom_icon, tool.custom_icon);
+    fixture.choose_context_action(action, true);
+    fixture.input(select_all);
+    fixture.input(InputEvent::from_key_label("Backspace"));
+    fixture.input(InputEvent::from_key_label("F10"));
+    let saved = fixture
+        .state
+        .storage_manager
+        .as_ref()
+        .unwrap()
+        .load_config()
+        .unwrap();
+    let record = &saved.launcher.entries[0];
+    assert!(record.ico_path.is_none());
+    assert_eq!(
+        app::launcher::launcher_text_icon(record),
+        Some("中文x\n12345")
+    );
+}
+
+#[test]
 fn context_menu_edits_and_deletes_user_entries_in_both_views() {
     for (mode, hover) in [
         (app::launcher::LauncherViewMode::LargeIcons, true),

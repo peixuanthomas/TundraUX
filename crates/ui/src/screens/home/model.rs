@@ -14,6 +14,7 @@ pub struct ShellEntry {
     /// Stable ASCII asset key; presentation labels may change with the locale.
     pub icon_key: Option<String>,
     pub custom_icon: Option<String>,
+    pub ico_path: Option<PathBuf>,
     pub label: String,
     pub description: String,
 }
@@ -23,6 +24,7 @@ impl ShellEntry {
         Self {
             icon_key: None,
             custom_icon: None,
+            ico_path: None,
             label: label.into(),
             description: description.into(),
         }

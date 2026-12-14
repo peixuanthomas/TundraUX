@@ -50,6 +50,7 @@ impl ShellSession {
                     .with_icon_key(key);
                     entry.custom_icon =
                         app::launcher::launcher_text_icon(record).map(str::to_owned);
+                    entry.ico_path = record.ico_path.as_ref().map(PathBuf::from);
                     entries.push(entry);
                 }
             }

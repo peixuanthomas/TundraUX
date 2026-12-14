@@ -10,6 +10,7 @@ pub enum LauncherEntryAction {
     Name,
     Command,
     Icon,
+    IcoPath,
     WaitForEnter,
     Remove,
 }
@@ -24,6 +25,7 @@ impl LauncherEntryAction {
             Self::Name => i18n::tr!("ui-launcher-change-name"),
             Self::Command => i18n::tr!("ui-launcher-change-command"),
             Self::Icon => i18n::tr!("ui-launcher-change-icon"),
+            Self::IcoPath => i18n::tr!("ui-launcher-ico"),
             Self::WaitForEnter => i18n::tr!("ui-launcher-keep-screen"),
             Self::Remove => i18n::tr!("shell-delete"),
         }
@@ -33,6 +35,7 @@ impl LauncherEntryAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherContextMenu {
     pub editable: bool,
+    pub image_icons: bool,
     pub new_session: bool,
     pub move_item: Option<bool>,
     pub add_to_home: Option<bool>,
@@ -53,6 +56,7 @@ impl LauncherContextMenu {
             .chain(self.move_item.map(|_| Move))
             .chain(self.editable.then_some(Remove))
             .chain([Name, Command, Icon].into_iter().filter(|_| self.editable))
+            .chain((self.editable && self.image_icons).then_some(IcoPath))
             .chain((self.editable && self.wait_for_enter.is_some()).then_some(WaitForEnter))
             .chain(self.add_to_home.map(|_| AddToHome))
     }
@@ -121,6 +125,7 @@ impl LauncherEntryEditor {
             message: self.error.clone().unwrap_or_else(|| match self.action {
                 LauncherEntryAction::Command => i18n::tr!("ui-launcher-command-help"),
                 LauncherEntryAction::Icon => i18n::tr!("ui-launcher-icon-help"),
+                LauncherEntryAction::IcoPath => i18n::tr!("ui-launcher-ico-help"),
                 _ => String::new(),
             }),
             fields: self
@@ -129,7 +134,11 @@ impl LauncherEntryEditor {
                 .enumerate()
                 .map(|(index, input)| crate::ManagementFormField {
                     id: format!("launcher.edit.{index}"),
-                    label: self.action.label(),
+                    label: if self.action == LauncherEntryAction::IcoPath {
+                        i18n::tr!("ui-launcher-ico-path")
+                    } else {
+                        self.action.label()
+                    },
                     value: input.value().to_owned(),
                     input: Some(input.clone()),
                     ..Default::default()

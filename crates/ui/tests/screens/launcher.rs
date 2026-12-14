@@ -139,6 +139,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
         {
             let menu = ui::LauncherContextMenu {
                 editable: true,
+                image_icons: true,
                 new_session: wait_for_enter.is_some(),
                 move_item: Some(true),
                 add_to_home: Some(true),
@@ -166,7 +167,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
                 .draw(|frame| ui::render_launcher_overlay(frame, main, &model, &context))
                 .unwrap();
             assert_eq!(area.intersection(main), area);
-            assert_eq!(rows.len(), 7 + 2 * usize::from(wait_for_enter.is_some()));
+            assert_eq!(rows.len(), 8 + 2 * usize::from(wait_for_enter.is_some()));
             for (action, row) in menu.actions().zip(rows) {
                 if row.is_empty() {
                     continue;
@@ -203,6 +204,7 @@ fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
     for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {
         let menu = ui::LauncherContextMenu {
             editable: true,
+            image_icons: false,
             new_session: false,
             move_item: None,
             add_to_home: None,
