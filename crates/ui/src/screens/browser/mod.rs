@@ -137,6 +137,7 @@ impl EngineView {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserView {
     pub engine: EngineView,
+    pub offer_install: bool,
     pub data: Arc<BrowserData>,
     pub image_support: bool,
     pub graphical_icons: bool,
@@ -177,6 +178,7 @@ impl Default for BrowserView {
     fn default() -> Self {
         Self {
             engine: EngineView::default(),
+            offer_install: false,
             data: Arc::default(),
             image_support: false,
             graphical_icons: false,

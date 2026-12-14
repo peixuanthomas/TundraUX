@@ -324,10 +324,20 @@ fn selection_includes_whole_graphemes_and_uses_wrapped_row_offsets() {
 }
 
 #[test]
-fn startup_and_more_link_to_settings_and_keep_daily_actions_in_browser() {
+fn startup_offers_direct_install_and_keeps_settings_available() {
     matrix(|area, ctx| {
         let mut view = BrowserView::default();
         view.engine.directory = "内核/Brave".into();
+        view.offer_install = true;
+        view.focus = Control::Install;
+        let first = render(area, &view, ctx);
+        assert!(node(&first, "install").focused);
+        assert!(
+            node(&first, "install")
+                .text
+                .contains(&i18n::tr!("web-install"))
+        );
+        assert!(!node(&first, "settings").focused);
         view.engine.available = Some(Release {
             version: "1.2.3".into(),
             size: 20 << 20,
@@ -337,12 +347,14 @@ fn startup_and_more_link_to_settings_and_keep_daily_actions_in_browser() {
         for part in ["内核/Brave", "1.2.3", "20.0 MiB", &i18n::tr!("web-source")] {
             assert!(text.contains(part));
         }
-        assert!(node(&snap, "settings").focused);
-        assert!(layout(area, &view).rect(Control::Install).is_none());
+        assert_eq!(node(&snap, "install").rect, node(&first, "install").rect);
+        assert_eq!(node(&snap, "settings").rect, node(&first, "settings").rect);
         assert_eq!(
             view.engine.actions()[0],
             (Control::Install, i18n::tr!("web-install"))
         );
+        view.offer_install = false;
+        view.focus = Control::Settings;
         view.engine.progress = Some(Progress {
             phase: Phase::Downloading,
             downloaded: 2 << 20,
@@ -350,6 +362,15 @@ fn startup_and_more_link_to_settings_and_keep_daily_actions_in_browser() {
         });
         let snap = render(area, &view, ctx);
         assert!(snap.lines.join("\n").contains("2.0 MiB / 20.0 MiB"));
+        let title = i18n::tr!("web-engine");
+        let row = first
+            .lines
+            .iter()
+            .position(|line| line.contains(&title))
+            .unwrap();
+        assert_eq!(snap.lines[row], first.lines[row]);
+        assert!(layout(area, &view).rect(Control::Install).is_none());
+        assert_eq!(node(&snap, "settings").rect, node(&first, "settings").rect);
         assert_eq!(
             view.engine.actions(),
             vec![(Control::CancelJob, i18n::tr!("web-cancel"))]

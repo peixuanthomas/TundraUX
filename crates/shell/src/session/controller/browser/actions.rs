@@ -100,6 +100,9 @@ impl BrowserPageState {
             }
             Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
+            Install if v.panel == Panel::Engine && v.offer_install && self.job.is_none() => {
+                self.job = Some(Install);
+            }
             SystemBrowser => {
                 let url = web_url(&v.page.url)?;
                 v.panel_to(Panel::Web, More);

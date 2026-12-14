@@ -177,6 +177,7 @@ impl BrowserHost {
         }
         let images = state.render_capabilities().image_protocol;
         let graphical_icons = state.graphical_icons_enabled();
+        let can_install = !state.is_strict_guest();
         let cell = state.terminal_image_cell_size;
         let timezone = state
             .app
@@ -186,7 +187,7 @@ impl BrowserHost {
             .parse::<chrono_tz::Tz>()
             .unwrap_or(chrono_tz::UTC)
             .name();
-        let page = &mut state.pages.browser;
+        let page = &mut *state.pages.browser;
         if self
             .region
             .as_ref()
@@ -216,6 +217,9 @@ impl BrowserHost {
             }
             changed = true;
         }
+        if page.job == Some(Control::Install) {
+            self.settings_error = None;
+        }
         if page.job.is_none()
             && self.management.as_ref().is_none_or(|op| !op.startup())
             && let Some(action) = page.settings_actions.pop_front()
@@ -242,7 +246,30 @@ impl BrowserHost {
         changed |= self.manage(page, watchdog, language);
         changed |= self.poll_browser(page, watchdog, &clipboard, main, visible);
         changed |= self.save_data(page, watchdog);
-        let view = &page.view;
+        let view = &mut page.view;
+        let offer_install = can_install
+            && view.panel == Panel::Engine
+            && !view.engine.directory.as_os_str().is_empty()
+            && view.engine.installed.is_none()
+            && !view.engine.damaged
+            && !view.engine.running
+            && self.management.as_ref().is_none_or(|op| {
+                op.requested == Control::Check && !op.worker.cancel.is_cancelled()
+            });
+        if view.offer_install != offer_install {
+            view.offer_install = offer_install;
+            if view.panel == Panel::Engine {
+                view.panel_to(
+                    Panel::Engine,
+                    if offer_install {
+                        Control::Install
+                    } else {
+                        Control::Settings
+                    },
+                );
+            }
+            changed = true;
+        }
         let error = self.settings_error.as_deref().or_else(|| {
             page.feedback
                 .error

@@ -43,8 +43,13 @@ pub fn render_browser(
         let heading = Paragraph::new(title).style(theme.title_style());
         if matches!(v.panel, Panel::Menu | Panel::Engine) {
             let first = l.controls[0].1;
-            let gap = if v.panel == Panel::Menu { 2 } else { 9 };
-            let top = first.y.saturating_sub(gap).max(area.y);
+            let top = if v.panel == Panel::Menu {
+                first.y.saturating_sub(2)
+            } else {
+                // Keep the engine details in place when the install button disappears.
+                l.rect(Control::Settings).unwrap().y.saturating_sub(9)
+            }
+            .max(area.y);
             frame.render_widget(heading.centered(), Rect::new(first.x, top, first.width, 1));
             if v.panel == Panel::Engine {
                 panel(
@@ -185,8 +190,9 @@ pub fn render_browser(
                     button = button.with_emphasis(ButtonEmphasis::Danger);
                 } else if matches!(
                     c,
-                    Control::Apply | Control::Go | Control::Open | Control::Settings
-                ) {
+                    Control::Apply | Control::Go | Control::Open | Control::Install
+                ) || (c == Control::Settings && !v.offer_install)
+                {
                     button = button.with_emphasis(ButtonEmphasis::Primary);
                 }
                 button.render_borderless_frame(frame, rect, &theme);

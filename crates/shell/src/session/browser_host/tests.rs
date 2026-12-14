@@ -666,6 +666,85 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
 }
 
 #[test]
+fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
+    for (request, cancel) in [(false, false), (true, true), (true, false)] {
+        exercise(|watchdog, path, profile| {
+            let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+            state.open_browser(None);
+            let engine = &mut state.pages.browser.view.engine;
+            engine.directory = path.join("browser-engine");
+            engine.busy = true;
+            engine.progress = Some(Default::default());
+            let (complete, wait) = mpsc::channel();
+            let mut host = BrowserHost::default();
+            host.profile = Some(profile);
+            host.checked = Some(Instant::now());
+            host.management = Some(management::Operation {
+                requested: Control::Check,
+                automatic: true,
+                progress: mpsc::channel().1,
+                worker: Worker::start(watchdog, "check", move |_| {
+                    wait.recv_timeout(Duration::from_secs(10)).unwrap();
+                    // An invalid version fails before the installer can open a network connection.
+                    let release = engine::Release {
+                        version: "invalid".into(),
+                        size: 1,
+                    };
+                    Ok((
+                        management::Outcome::Checked(release),
+                        engine::Recovery::default(),
+                    ))
+                })
+                .unwrap(),
+            });
+            let token = host.management.as_ref().unwrap().worker.cancel.clone();
+            let poll = |host: &mut BrowserHost, state: &mut ShellSession| {
+                host.poll(state, &platform::mock::UnsupportedPlatform, watchdog, true);
+            };
+            poll(&mut host, &mut state);
+            assert!(state.pages.browser.view.offer_install);
+            assert_eq!(state.pages.browser.view.focus, Control::Install);
+            assert!(!host.has_running_operations(&state.pages.browser));
+            if request {
+                state.handle_browser_input(InputEvent::key(InputKey::Enter));
+                poll(&mut host, &mut state);
+                assert!(host.has_running_operations(&state.pages.browser));
+                assert!(!state.pages.browser.view.offer_install);
+                assert!(!token.is_cancelled());
+            }
+            if cancel {
+                state
+                    .pages
+                    .browser
+                    .settings_actions
+                    .push_back(Control::CancelJob);
+                poll(&mut host, &mut state);
+                assert!(token.is_cancelled());
+            }
+            complete.send(()).unwrap();
+            settle(|| {
+                poll(&mut host, &mut state);
+                host.management.is_none()
+            });
+            let page = &state.pages.browser;
+            assert_eq!(page.feedback.error.is_some(), request && !cancel);
+            assert!(!host.has_running_operations(page));
+            assert!(page.view.offer_install);
+            assert_eq!(page.view.focus, Control::Install);
+            assert!(!page.view.engine.busy);
+            if request && !cancel {
+                state.handle_browser_input(InputEvent::key(InputKey::Enter));
+                poll(&mut host, &mut state);
+                assert!(host.has_running_operations(&state.pages.browser));
+                assert!(state.pages.browser.feedback.error.is_none());
+                assert!(host.settings_error.is_none());
+            }
+            host.stop();
+        });
+    }
+}
+
+#[test]
 fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
     exercise(|watchdog, path, profile| {
         let mut host = BrowserHost::default();

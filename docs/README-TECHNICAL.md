@@ -26,7 +26,7 @@ Use an interactive terminal of at least **108 columns × 20 rows**. The bars and
 | Feature | What you need |
 | --- | --- |
 | Graphics | The Linux screenshots use Kitty with image icons enabled. A terminal that supports Kitty graphics, Sixel or iTerm2 images can display graphics directly. See [first-run setup](user-guide.md#install-and-start) for icon selection and fallback. |
-| Browser | Open Browser in Launcher, choose **Browser settings → Download and install**, and let TundraUX verify and start the Chromium engine. See [browser setup and views](user-guide.md#visit-a-site). |
+| Browser | Open Browser in Launcher, choose **Download and install**, and let TundraUX verify and start the Chromium engine. See [browser setup and views](user-guide.md#visit-a-site). |
 | Music | Choose an available audio output. See [playback and queue controls](user-guide.md#play-a-local-queue). |
 | Local video | Windows x64, Linux x86_64 and macOS Apple Silicon builds include [FFmpeg and FFprobe](../third_party/ffmpeg/README.md). The first video open needs about 16 MB of writable cache space. See [video playback](source-editor.md#video-playback). |
 | Vim mode | For a debug build, run `python3 scripts/build-vim.py --output target/debug/vim`. On Windows, use `python` and the MSVC toolchain. Cargo builds the standard editor without this step. See the [Vim build guide](packaging/vim.md). |

@@ -705,6 +705,39 @@ fn transfers_require_the_original_picker_and_never_launch_on_completion() {
 }
 
 #[test]
+fn browser_installs_from_startup_with_enter_or_a_completed_click() {
+    for keyboard in [true, false] {
+        let mut s = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+        s.open_browser(None);
+        s.window_owner = WindowOwner::App(WindowApplication::Browser);
+        let bounds = area(&s);
+        let view = &mut s.pages.browser.view;
+        view.offer_install = true;
+        view.focus = Control::Install;
+        let button = layout(bounds, view).rect(Control::Install).unwrap();
+        let point = (button.x, button.y);
+        s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, point));
+        s.handle_browser_input(InputEvent::mouse_up(
+            PointerButton::Left,
+            (button.x - 1, button.y),
+        ));
+        assert!(s.pages.browser.job.is_none());
+        if keyboard {
+            key(&mut s, InputKey::Tab);
+            assert_eq!(s.pages.browser.view.focus, Control::Settings);
+            key(&mut s, InputKey::BackTab);
+            assert_eq!(s.pages.browser.view.focus, Control::Install);
+            key(&mut s, InputKey::Enter);
+        } else {
+            click(&mut s, Control::Install);
+        }
+        assert_eq!(s.pages.browser.job, Some(Control::Install));
+        assert!(s.window_launches.is_empty());
+        assert_eq!(s.pages.browser.view.panel, Panel::Engine);
+    }
+}
+
+#[test]
 fn browser_settings_open_the_system_page_from_more_and_from_startup() {
     for installed in [true, false] {
         let mut s = browser();

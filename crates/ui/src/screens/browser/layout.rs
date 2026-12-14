@@ -237,6 +237,15 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 let width = area.width.min(32);
                 let y = area.y + (area.height / 2 + 3).min(area.height.saturating_sub(2));
                 let button = Rect::new(area.x + (area.width - width) / 2, y, width, 1);
+                if v.offer_install && y > area.y {
+                    let step = if area.height >= 14 { 2 } else { 1 };
+                    let install = Rect {
+                        y: y - step,
+                        ..button
+                    };
+                    l.controls
+                        .push((Install, install, i18n::tr!("web-install")));
+                }
                 l.controls
                     .push((Settings, button, i18n::tr!("web-settings")));
                 return l;

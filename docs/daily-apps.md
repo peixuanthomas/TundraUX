@@ -24,7 +24,7 @@
 
 ## 浏览网页
 
-首次使用需要下载 [Brave 官方稳定版](https://github.com/brave/brave-browser/releases/latest)提供的 Chromium 内核。UX 会显示版本、大小和安装目录。点击**浏览器设置**，选择**下载并安装**后，UX 使用[官方发布公钥](https://brave.com/signing-keys/)核对校验文件签名，再校验压缩包的 SHA-256。解压和启动检查都通过后才会切换版本。目标平台为 macOS Apple Silicon、Linux x86_64 和 Windows x86_64。
+首次使用需要下载 [Brave 官方稳定版](https://github.com/brave/brave-browser/releases/latest)提供的 Chromium 内核。UX 会显示版本、大小和安装目录。在浏览器页点击**下载并安装**或按 **Enter**。如果版本检查尚未结束，检查完成后会接着下载。UX 使用[官方发布公钥](https://brave.com/signing-keys/)核对校验文件签名，再校验压缩包的 SHA-256。解压和启动检查都通过后才会切换版本。目标平台为 macOS Apple Silicon、Linux x86_64 和 Windows x86_64。
 
 内核通过私有管道接收 UX 的指令，启动时不会打开网络调试端口。浏览器使用独立资料目录并保留 Chromium 沙箱。
 
