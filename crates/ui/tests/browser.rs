@@ -3,7 +3,7 @@ use app::{
     update::browser::{Phase, Progress, Release},
 };
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Item, Kind, Page, Tab, Upload};
-use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Modifier};
 use std::{path::Path, sync::Arc};
 use ui::{
     ColorCapability, EditorGraphicsProtocol, MouseButton, MouseInput, RenderCapabilities,
@@ -101,6 +101,11 @@ fn render(area: Rect, view: &BrowserView, context: &RenderContext) -> Snapshot {
         assert_eq!((n.rect.width, n.rect.height), (rect.width, rect.height));
         assert!(n.enabled && n.actionable, "{control:?}");
         assert_eq!(n.focused, view.focus == *control, "{control:?}");
+        if *control == Control::Address && n.focused && view.address.value().is_empty() {
+            let cursor = &terminal.backend().buffer()[(rect.x, rect.y)];
+            assert_eq!(cursor.symbol(), "_");
+            assert!(cursor.modifier.contains(Modifier::SLOW_BLINK));
+        }
         assert!(
             n.text.contains(label),
             "{control:?} {label:?} clipped to {:?}",
@@ -253,6 +258,7 @@ fn tab_pairs_and_new_tab_shortcuts_share_their_pointer_and_capture_bounds() {
         });
         v.lines = Arc::default();
         v.focus = Control::Address;
+        v.address.set_value("");
         v.editing = None;
         v.image_support = true;
         Arc::make_mut(&mut v.data).graphics = Some(true);

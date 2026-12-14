@@ -198,7 +198,8 @@ impl Default for BrowserView {
             focus: Control::Settings,
             hover: None,
             pressed: None,
-            address: input("web.address", i18n::tr!("web-address")),
+            address: input("web.address", i18n::tr!("web-address"))
+                .with_placeholder_when_focused(false),
             field: input("web.field", String::new()),
             url: input("web.url", i18n::tr!("web-url")),
             zoom: 100,
