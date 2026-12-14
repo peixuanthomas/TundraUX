@@ -143,7 +143,7 @@ impl BrowserHost {
             page.commands.push_back(Command::CancelDownload(id.clone()));
         }
         if let Some(error) = failed_delivery {
-            failed(v, error);
+            failed(&mut page.feedback, error);
         }
         changed
     }

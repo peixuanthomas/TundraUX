@@ -1,5 +1,5 @@
 use crate::session::*;
-use audio_runtime::{Command, Snapshot, Status};
+use audio_runtime::{AudioError, Command, Snapshot, Status};
 use ui::music::{MusicControl as Control, MusicView, music_capacity, music_layout};
 use ui::{MediaKey, MouseEventKind};
 
@@ -29,7 +29,31 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } => main,
             _ => Rect::default(),
         };
+        if snapshot.error != self.pages.music.view.snapshot.error {
+            if let Some(error) = snapshot.error {
+                self.notify_page_alert_with_key(
+                    "music.playback",
+                    error_message(error),
+                    ui::NotificationTone::Error,
+                );
+            } else {
+                self.resolve_page_alert("music.playback");
+            }
+        }
         apply_snapshot(&mut self.pages.music.view, area, snapshot);
+    }
+}
+
+fn error_message(error: AudioError) -> i18n::LocalizedMessage {
+    match error {
+        AudioError::ReadFile => i18n::msg!("music-error-read"),
+        AudioError::ReadFolder => i18n::msg!("music-error-folder"),
+        AudioError::EmptyFolder => i18n::msg!("music-error-empty"),
+        AudioError::Decode => i18n::msg!("music-error-decode"),
+        AudioError::Seek => i18n::msg!("music-error-seek"),
+        AudioError::NoDevice => i18n::msg!("music-error-no-device"),
+        AudioError::DeviceLost => i18n::msg!("music-error-lost"),
+        AudioError::Worker => i18n::msg!("music-error-worker"),
     }
 }
 

@@ -23,6 +23,26 @@ fn item(id: u64, kind: Kind, label: &str) -> Item {
     }
 }
 
+#[test]
+fn browser_reports_each_failure_once_even_when_more_events_follow() {
+    let mut session = browser();
+    session
+        .pages
+        .browser
+        .feedback
+        .notice("navigation failed".into(), true);
+    session
+        .pages
+        .browser
+        .feedback
+        .notice("copied".into(), false);
+    session.publish_browser_notices();
+    session.publish_browser_notices();
+    assert_eq!(session.notification_history.panel(false).cards.len(), 1);
+    assert!(session.to_shell_chrome_view_model().status.error.is_none());
+    assert_eq!(session.status(), "copied");
+}
+
 fn browser() -> ShellSession {
     let mut s = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
     s.open_browser(None);
@@ -321,7 +341,7 @@ fn graphics_browser() -> (ShellSession, (u16, u16)) {
     let mut s = browser();
     click(&mut s, Control::Mode);
     assert!(!s.pages.browser.view.graphics());
-    assert!(s.pages.browser.view.error);
+    assert!(s.pages.browser.feedback.error.is_some());
     s.pages.browser.view.image_support = true;
     click(&mut s, Control::Mode);
     let bounds = area(&s);
@@ -366,7 +386,7 @@ fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
         }
         shortcut(&mut s, 'v');
         s.handle_browser_input(InputEvent::paste("terminal"));
-        assert!(s.pages.browser.view.error);
+        assert!(s.pages.browser.feedback.error.is_some());
         for _ in 0..layout(area(&s), &s.pages.browser.view).controls.len() {
             if s.pages.browser.view.focus == Control::Paste {
                 break;
@@ -389,7 +409,7 @@ fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
         s.pages.browser.view.frame = None;
         Arc::make_mut(&mut s.pages.browser.view.page).focused = None;
         key(&mut s, InputKey::Enter);
-        assert!(s.pages.browser.view.error);
+        assert!(s.pages.browser.feedback.error.is_some());
         assert_eq!(s.pages.browser.commands.len(), 1);
     }
 }
@@ -733,7 +753,7 @@ fn pasting_after_a_field_loses_focus_cannot_expose_text_in_the_address_bar() {
     session.handle_browser_input(InputEvent::paste("hidden-value"));
     assert!(session.pages.browser.view.address.value().is_empty());
     assert!(session.pages.browser.commands.is_empty());
-    assert!(session.pages.browser.view.error);
+    assert!(session.pages.browser.feedback.error.is_some());
 }
 
 #[test]

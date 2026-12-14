@@ -150,8 +150,6 @@ pub struct BrowserView {
     pub transfers: Vec<Transfer>,
     pub dialog: Option<Dialog>,
     pub upload: Option<Upload>,
-    pub status: String,
-    pub error: bool,
     pub panel: Panel,
     pub focus: Control,
     pub hover: Option<Control>,
@@ -192,8 +190,6 @@ impl Default for BrowserView {
             transfers: vec![],
             dialog: None,
             upload: None,
-            status: String::new(),
-            error: false,
             panel: Panel::Engine,
             focus: Control::Settings,
             hover: None,
@@ -220,10 +216,6 @@ impl BrowserView {
         self.hover = None;
         self.selected = 0;
         self.list_scroll = 0;
-    }
-    pub fn notice(&mut self, text: String, error: bool) {
-        self.status = text;
-        self.error = error;
     }
     pub fn graphics(&self) -> bool {
         self.image_support && self.data.graphics.unwrap_or(self.graphical_icons)

@@ -149,7 +149,8 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
         let page = &mut state.pages.browser;
         page.view.panel_to(Panel::Web, Control::Address);
         page.view.engine.directory = path.join("browser-engine");
-        page.view.notice("private navigation error".into(), true);
+        page.feedback
+            .notice("private navigation error".into(), true);
         Arc::make_mut(&mut page.view.data)
             .bookmarks
             .push(app::browser::Bookmark {
@@ -386,8 +387,14 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
         108,
     );
     host.event(&mut page, Event::Closed, &clip, 108);
-    assert!(page.view.error);
-    assert!(page.view.status.contains("CHROMIUM_BrokenPipe"));
+    assert!(page.feedback.error.is_some());
+    assert!(
+        page.feedback
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("CHROMIUM_BrokenPipe")
+    );
     assert_eq!(page.view.panel, Panel::Engine);
     let controls = settings_controls(&page);
     assert!(controls.contains(&Control::Restart));
@@ -586,7 +593,7 @@ fn confirmed_deletion_clears_a_corrupt_record_and_the_private_site_data() {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
-        assert!(page.view.error);
+        assert!(page.feedback.error.is_some());
         assert_eq!(fs::read(&record).unwrap(), b"broken");
         assert!(directory.join("chromium/Cookies").exists());
 
@@ -595,7 +602,7 @@ fn confirmed_deletion_clears_a_corrupt_record_and_the_private_site_data() {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
-        assert!(!page.view.error, "{}", page.view.status);
+        assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
         host.stop();
         assert!(!record.exists() && !directory.exists());
         assert_eq!(
@@ -628,7 +635,7 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
                 host.manage(&mut page, watchdog, i18n::current_snapshot());
                 host.management.is_none()
             });
-            assert!(!page.view.error, "{}", page.view.status);
+            assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
             assert!(host.browser.is_none());
             assert_eq!(page.view.data.graphics, Some(true));
             assert_eq!(
@@ -648,7 +655,7 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
-        assert!(!page.view.error, "{}", page.view.status);
+        assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
         assert!(host.browser.is_none());
         assert_eq!(*page.view.data, BrowserData::default());
         assert_eq!(
@@ -671,12 +678,12 @@ fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
         host.download(&mut page.view, download("1", DownloadState::InProgress));
         page.job = Some(Control::Install);
         assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
-        assert!(page.view.error && page.view.engine.running);
+        assert!(page.feedback.error.is_some() && page.view.engine.running);
         assert!(host.management.is_none());
         page.job = Some(Control::Rollback);
         assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
         assert!(host.management.is_none());
-        assert!(page.view.error);
+        assert!(page.feedback.error.is_some());
         assert!(page.view.engine.running);
         assert_eq!(page.view.address.value(), "https://example.com/");
         assert_eq!(page.view.transfers[0].info.state, DownloadState::InProgress);
@@ -740,7 +747,7 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
         assert!(page.view.engine.damaged);
         assert_eq!(page.view.engine.recovery, engine::Recovery::default());
         assert_eq!(page.view.engine.primary_control(), Control::Check);
-        assert!(page.view.error);
+        assert!(page.feedback.error.is_some());
         assert_eq!(fs::read(&pointer).unwrap(), b"bad");
         let controls = settings_controls(&page);
         assert!(controls.contains(&Control::Uninstall));
@@ -800,7 +807,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.poll_browser(&mut page, watchdog, &clip, main, true);
             host.save_data(&mut page, watchdog);
-            assert!(!page.view.error, "{}", page.view.status);
+            assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
             page.view
                 .lines
                 .iter()
@@ -811,7 +818,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         Arc::make_mut(&mut page.view.data).graphics = Some(true);
         settle(|| {
             host.poll_browser(&mut page, watchdog, &clip, main, true);
-            assert!(!page.view.error, "{}", page.view.status);
+            assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
             assert!(matches!(
                 host.viewport,
                 Some(Command::Viewport {

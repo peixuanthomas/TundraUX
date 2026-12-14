@@ -90,7 +90,7 @@ Explorer's asynchronous Rename and Undo completions merge refreshed listings int
 
 Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.
 
-Explorer, Launcher and the management tools send operation results to the notification center after synchronous and background work. Form validation stays beside its input.
+Browser, Music, Explorer, Launcher and the management tools send operation results to the notification center after synchronous and background work. Form validation stays beside its input.
 
 Explorer uses the file count to locate rows and the scrollbar. It formats names, sizes and dates only for the rows visible at the current window size. The context menu and Properties read the focused file directly when it is the only selection, and Properties uses the selection count for multiple files. Quick locations are checked when the sidebar is loaded or refreshed and again when opened.
 

@@ -55,8 +55,22 @@ impl Default for HomePageState {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct BrowserFeedback {
+    pub(super) error: Option<String>,
+    pub(super) pending: Vec<(String, bool)>,
+}
+
+impl BrowserFeedback {
+    pub(super) fn notice(&mut self, text: String, error: bool) {
+        self.error = error.then(|| text.clone());
+        self.pending.push((text, error));
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct BrowserPageState {
     pub(super) view: ui::browser::BrowserView,
+    pub(super) feedback: BrowserFeedback,
     pub(super) commands: VecDeque<browser_runtime::Command>,
     pub(super) job: Option<ui::browser::Control>,
     pub(super) settings_actions: VecDeque<ui::browser::Control>,

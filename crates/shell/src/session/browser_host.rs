@@ -81,8 +81,8 @@ impl<T: Send + 'static> Worker<T> {
     }
 }
 
-fn failed(view: &mut BrowserView, error: impl ToString) {
-    view.notice(i18n::tr!("web-failed", error = error.to_string()), true);
+fn failed(feedback: &mut page_state::BrowserFeedback, error: impl ToString) {
+    feedback.notice(i18n::tr!("web-failed", error = error.to_string()), true);
 }
 
 fn browser_error(error: String) -> String {
@@ -153,11 +153,12 @@ impl BrowserHost {
             let (Some(storage), Some(auth)) =
                 (state.storage_manager.clone(), state.app.auth_session())
             else {
-                let v = &mut state.pages.browser.view;
-                if v.error {
+                let feedback = &mut state.pages.browser.feedback;
+                if feedback.error.is_some() {
                     return false;
                 }
-                v.notice(i18n::tr!("web-failed-data"), true);
+                feedback.notice(i18n::tr!("web-failed-data"), true);
+                state.publish_browser_notices();
                 return true;
             };
             self.profile = Some(Profile {
@@ -170,7 +171,7 @@ impl BrowserHost {
                     page.view.engine.directory = directory;
                     page.job = Some(Control::Engine);
                 }
-                Err(error) => failed(&mut page.view, error),
+                Err(error) => failed(&mut page.feedback, error),
             }
             changed = true;
         }
@@ -243,7 +244,10 @@ impl BrowserHost {
         changed |= self.save_data(page, watchdog);
         let view = &page.view;
         let error = self.settings_error.as_deref().or_else(|| {
-            (view.panel == Panel::Engine && view.error).then_some(view.status.as_str())
+            page.feedback
+                .error
+                .as_deref()
+                .filter(|_| view.panel == Panel::Engine)
         });
         if self.published.as_ref().is_none_or(|last| {
             last.engine != view.engine
@@ -260,6 +264,7 @@ impl BrowserHost {
                 .window_launches
                 .push_back(WindowRequest::BrowserStatus(status));
         }
+        state.publish_browser_notices();
         changed
     }
 
@@ -352,10 +357,10 @@ impl BrowserHost {
             Event::Upload(upload) => self.prompts.push_back(Prompt::Upload(upload)),
             Event::Download(download) => self.download(v, download),
             Event::Copied(text) => match clipboard.write(text) {
-                Ok(()) => v.notice(i18n::tr!("web-copied"), false),
-                Err(_) => v.notice(i18n::tr!("web-clipboard-error"), true),
+                Ok(()) => page.feedback.notice(i18n::tr!("web-copied"), false),
+                Err(_) => page.feedback.notice(i18n::tr!("web-clipboard-error"), true),
             },
-            Event::Found(found) => v.notice(
+            Event::Found(found) => page.feedback.notice(
                 if found {
                     String::new()
                 } else {
@@ -366,20 +371,20 @@ impl BrowserHost {
             Event::SiteDataCleared => {
                 self.reset_page(page);
                 page.view.panel_to(Panel::Web, Control::Address);
-                page.view.notice(String::new(), false);
+                page.feedback.notice(String::new(), false);
             }
             Event::Error(error) if error == "STALE_INPUT" => {
                 v.editing = None;
-                v.notice(i18n::tr!("web-stale-input"), true);
+                page.feedback.notice(i18n::tr!("web-stale-input"), true);
             }
-            Event::Error(error) => v.notice(browser_error(error), true),
+            Event::Error(error) => page.feedback.notice(browser_error(error), true),
             Event::Closed => {
                 self.browser.take();
                 self.reset_page(page);
                 page.view.engine.running = false;
                 page.view.panel_to(Panel::Engine, Control::Settings);
-                if !page.view.error {
-                    page.view.notice(i18n::tr!("web-closed"), true);
+                if page.feedback.error.is_none() {
+                    page.feedback.notice(i18n::tr!("web-closed"), true);
                 }
             }
         }

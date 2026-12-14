@@ -672,8 +672,10 @@ impl AppHostSession {
             }
         }
         if failed {
-            self.state.pages.music.view.snapshot.error = Some(audio_runtime::AudioError::Worker);
-            self.state.pages.music.view.snapshot.status = audio_runtime::Status::Stopped;
+            let mut snapshot = self.state.pages.music.view.snapshot.clone();
+            snapshot.error = Some(audio_runtime::AudioError::Worker);
+            snapshot.status = audio_runtime::Status::Stopped;
+            self.state.update_music(snapshot);
             self.output.push_back(AppToShell::MusicPlayback(None));
             return true;
         }
