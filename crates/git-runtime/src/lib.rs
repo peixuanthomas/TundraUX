@@ -67,6 +67,13 @@ impl GitProgram {
         }
         let bundle = builder.tempdir()?;
         tar::Archive::new(GzDecoder::new(BUNDLE)).unpack(bundle.path())?;
+        #[cfg(windows)]
+        {
+            // Match Git for Windows checkouts without enabling credential or LFS helpers.
+            let etc = bundle.path().join("etc");
+            std::fs::create_dir(&etc)?;
+            std::fs::write(etc.join("gitconfig"), b"[core]\n\tautocrlf = true\n")?;
+        }
         let bin = if cfg!(windows) { "ucrt64/bin" } else { "bin" };
         Ok(Self {
             executable: bundle.path().join(bin).join(NAME),
@@ -113,6 +120,18 @@ mod tests {
             .unwrap();
         assert!(version.status.success());
         assert!(version.stdout.starts_with(b"git version "));
+        #[cfg(windows)]
+        assert_eq!(
+            git.command()
+                .args(["config", "--system", "--get", "core.autocrlf"])
+                .env("PATH", "")
+                .env_remove("GIT_CONFIG_SYSTEM")
+                .env_remove("GIT_CONFIG_NOSYSTEM")
+                .output()
+                .unwrap()
+                .stdout,
+            b"true\n"
+        );
         let installed = GitProgram::find_in(dir.as_os_str()).unwrap();
         assert_eq!(installed.executable(), git.executable());
         assert!(installed.bundled_exec_path().is_none());
