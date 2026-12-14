@@ -154,7 +154,7 @@ bash scripts/package-linux.sh
 
 The [packaging script](../scripts/package-linux.sh) writes two archives and `SHA256SUMS` to `dist/` by default. Set `TUNDRAUX_DIST_DIR` to change the output directory or `TUNDRAUX_VERSION` to override the version in the archive names.
 
-For new installations, extract the archive ending in `-linux-x86_64-portable.tar.gz`. It holds `tundra-shell`, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. Install v3 in a new directory and keep your v2 user data. See [application self-updates](../crates/app/docs/update.md) for replacement and rollback.
+For new installations, extract the archive ending in `-linux-x86_64-portable.tar.gz`. It holds `tundra-shell`, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. Portable v2.3.0 installations can update to v3 in place. See [application self-updates](../crates/app/docs/update.md) for replacement and rollback.
 
 ## Third-party components
 
