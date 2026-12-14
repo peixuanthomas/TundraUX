@@ -60,6 +60,7 @@ fn settings_action_repeat_is_ignored_and_shift_tab_goes_to_previous_control() {
     );
     press(&mut state, &platform, "Esc");
     assert_eq!(state.active_screen(), ShellScreen::Settings);
+    assert_eq!(state.status(), "Ready");
 }
 
 #[test]
@@ -1309,13 +1310,7 @@ fn admin_settings_immediately_persist_global_changes_and_confirm_picker_selectio
     press(&mut state, &platform, "Right");
     press(&mut state, &platform, "Enter");
     assert!(manager.load_config().unwrap().explorer.show_hidden);
-    assert!(
-        state
-            .to_settings_view_model()
-            .unwrap()
-            .status
-            .contains("Saved")
-    );
+    assert!(state.status().contains("Saved"));
     select_field(&mut state, &platform, SettingsField::SortField);
     for expected in [
         storage::ExplorerSortField::Type,
@@ -1697,7 +1692,7 @@ fn appearance_changes_apply_only_to_the_current_system_user() {
 
     open_settings_from_home(&mut state, &platform);
     let appearance = state.to_settings_view_model().unwrap();
-    assert!(appearance.locked_message.is_none());
+    assert!(!state.status().contains("Locked"));
     assert!(
         appearance
             .cards
@@ -2129,7 +2124,7 @@ fn unsupported_terminal_locks_default_theme_to_ascii_and_disables_image_option()
     press(&mut state, &platform, "Enter");
     let model = state.to_settings_view_model().unwrap();
     assert!(model.picker.is_some());
-    assert!(model.status.contains("unavailable"));
+    assert!(state.status().contains("unavailable"));
     assert!(!state.graphical_icons_enabled());
 }
 

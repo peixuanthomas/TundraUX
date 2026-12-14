@@ -199,6 +199,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         .unwrap();
         let model = host.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[0].items[0].value, "Bing");
+        assert_eq!(host.state.status(), i18n::tr!("web-search-help"));
         let engine = &model.cards[1];
         assert!(engine.title.contains("1.2.3"));
         assert_eq!(engine.items.len(), 4);
@@ -214,6 +215,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
             .unwrap();
         let snapshot = capture.finish(terminal.backend().buffer());
         let text = snapshot.lines.join("\n");
+        assert!(!text.contains(&i18n::tr!("web-search-help")));
         for label in [
             "Bing",
             "1.2.3",

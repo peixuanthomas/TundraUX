@@ -59,6 +59,53 @@ pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn notify_settings_selection(&mut self) {
+        let _language = i18n::enter_snapshot(self.language.clone());
+        let Some(model) = self.to_settings_view_model() else {
+            return;
+        };
+        let category = model.selected_category;
+        let item = model
+            .cards
+            .iter()
+            .flat_map(|card| &card.items)
+            .find(|item| item.field == model.selected_field);
+        if let Some(reason) = item.and_then(|item| item.unavailable_reason.as_ref()) {
+            self.notify_status(reason.clone());
+        } else if category == ui::SettingsCategory::Applications
+            && model.selected_application == ui::SettingsApplication::Browser
+            && let Some(browser) = self.pages.settings.browser.as_ref()
+        {
+            if let Some(item) = item
+                && browser.error.is_none()
+                && !browser.engine.busy
+                && !browser.engine.damaged
+                && item.field != ui::SettingsField::Browser(ui::browser::Control::Check)
+            {
+                self.notify_status(item.description.clone());
+            } else {
+                self.notify_status(browser.status());
+            }
+        } else if !self.can_change_global_settings()
+            && category != ui::SettingsCategory::Appearance
+            && !category.is_system_device()
+        {
+            self.notify_status(i18n::msg!("settings-locked"));
+        } else if category == ui::SettingsCategory::Update {
+            self.notify_status(self.settings_update_state.status.clone());
+        } else if category == ui::SettingsCategory::Applications {
+            self.notify_status(i18n::msg!(
+                "settings-category-status",
+                category = model.selected_application.label()
+            ));
+        } else {
+            self.notify_status(i18n::msg!(
+                "settings-category-status",
+                category = category.label()
+            ));
+        }
+    }
+
     pub fn to_settings_view_model(&self) -> Option<ui::SettingsViewModel> {
         let _language = i18n::enter_snapshot(self.language.clone());
         let state = self.pages.settings.settings_state.as_ref()?;
@@ -176,22 +223,6 @@ impl ShellSession {
                 validating: editor.validating,
             }
         });
-        let help = browser.and_then(|settings| {
-            if settings.engine.busy || settings.engine.damaged || settings.error.is_some() {
-                return None;
-            }
-            cards
-                .iter()
-                .flat_map(|card| &card.items)
-                .find(|item| {
-                    item.field == state.selected_field
-                        && !matches!(
-                            item.field,
-                            ui::SettingsField::Browser(ui::browser::Control::Check)
-                        )
-                })
-                .map(|item| item.description.clone())
-        });
         Some(ui::SettingsViewModel {
             focus: state.focus,
             form_selected: state.form_selected,
@@ -200,29 +231,6 @@ impl ShellSession {
             selected_category: state.category,
             selected_field: state.selected_field,
             cards,
-            status: if let Some(browser) = browser {
-                help.unwrap_or_else(|| browser.status())
-            } else if let Some(reason) = unavailable_reason.as_ref() {
-                reason.clone()
-            } else if state.category == ui::SettingsCategory::Update {
-                if update
-                    .as_ref()
-                    .is_some_and(|update| update.panel == ui::SettingsUpdatePanel::Idle)
-                    && self.settings_update_state.check_result.is_some()
-                    && self.settings_update_state.error.is_none()
-                {
-                    String::new()
-                } else {
-                    self.settings_update_state.status.render_current()
-                }
-            } else {
-                state.status.render_current()
-            },
-            locked_message: (browser.is_none()
-                && !global_enabled
-                && state.category != ui::SettingsCategory::Appearance
-                && !state.category.is_system_device())
-            .then_some(i18n::tr!("settings-locked")),
             scroll_offset: state.scroll_offset,
             animation_editor: state
                 .animation_editor
@@ -333,7 +341,7 @@ pub(super) fn update_settings_view(
             Some(Err(reason)) => {
                 i18n::tr!("settings-git-tree-unavailable", reason = reason.clone())
             }
-            _ => update.status.render_current(),
+            _ => String::new(),
         };
         Panel::Source {
             rows: tree

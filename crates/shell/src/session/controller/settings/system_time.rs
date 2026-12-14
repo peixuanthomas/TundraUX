@@ -231,7 +231,7 @@ impl ShellSession {
                     }
                     state.system_time.job = Some(job);
                     state.system_time.error = None;
-                    state.status = i18n::msg!("management-working").into();
+                    self.notify_status(i18n::msg!("management-working"));
                 }
             }
             Err(error) => {
@@ -386,22 +386,23 @@ impl ShellSession {
             Ok(snapshot) => {
                 state.system_time.snapshot = Some(snapshot);
                 state.system_time.error = None;
-                state.status = i18n::msg!("settings-ready").into();
                 if job.0.operation {
                     state.picker = None;
                     state.time_sync_server_editor = None;
                     state.system_time.server_field = None;
-                    state.status = i18n::msg!("system-settings-completed").into();
+                    self.notify_status(i18n::msg!("system-settings-completed"));
+                } else if state.category == ui::SettingsCategory::RegionTime {
+                    self.notify_settings_selection();
                 }
             }
             Err(error) => {
                 let message = i18n::LocalizedText::Raw(error.to_string());
                 state.system_time.error = Some(message.clone());
-                state.status = message.clone();
                 if let Some(editor) = state.time_sync_server_editor.as_mut() {
                     editor.validating = false;
-                    editor.error = Some(message);
+                    editor.error = Some(message.clone());
                 }
+                self.notify_page_error(message);
             }
         }
         self.refresh_hit_map();

@@ -177,6 +177,7 @@ impl ShellSession {
         let Some(settings) = self.pages.settings.browser.as_ref() else {
             return;
         };
+        let error = settings.error.clone();
         let fallback = settings.engine.primary_control();
         let actions = settings.engine.actions();
         if let Some(s) = self.pages.settings.settings_state.as_mut()
@@ -192,6 +193,11 @@ impl ShellSession {
             } else {
                 fallback
             });
+        }
+        if let Some(error) = error {
+            self.notify_page_error(error);
+        } else {
+            self.notify_settings_selection();
         }
         self.clamp_settings_scroll();
     }

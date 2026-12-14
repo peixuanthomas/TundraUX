@@ -151,7 +151,6 @@ impl ShellSession {
             number_editor: None,
             category: ui::SettingsCategory::Appearance,
             selected_field: ui::SettingsField::Theme,
-            status: i18n::msg!("settings-ready").into(),
             scroll_offset: 0,
             picker: None,
             color_editor: None,
@@ -490,6 +489,7 @@ impl ShellSession {
                     state.focus = ui::SettingsFocus::Content;
                     state.selected_field = field;
                 }
+                self.notify_settings_selection();
                 self.activate_selected_setting(platform);
             }
             Some(ui::SettingsHitTarget::PickerOption(index)) => {
@@ -577,12 +577,8 @@ impl ShellSession {
             state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
-            state.status = i18n::msg!("settings-ready").into();
         }
-        self.notify_status(i18n::msg!(
-            "settings-category-status",
-            category = format!("{category:?}")
-        ));
+        self.notify_settings_selection();
         if category == ui::SettingsCategory::Update {
             if entering_update
                 && !self.settings_update_state.busy
@@ -647,6 +643,7 @@ impl ShellSession {
             .min(layout.max_scroll_offset);
         }
         self.clamp_settings_scroll();
+        self.notify_settings_selection();
         if field == ui::SettingsField::UpdateGitTree {
             self.reveal_selected_update_commit();
         }
@@ -969,7 +966,6 @@ impl ShellSession {
                         settings.picker = None;
                         settings.number_editor = None;
                     }
-                    settings.status = settings_saved_field(field).into();
                 }
                 state.notify_status(settings_saved_field(field));
             }
@@ -988,9 +984,6 @@ impl ShellSession {
             return false;
         }
         self.replace_storage_config(config);
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.status = settings_saved_field(field).into();
-        }
         self.notify_status(settings_saved_field(field));
         true
     }
@@ -1072,7 +1065,6 @@ impl ShellSession {
                                     settings.number_editor = None;
                                     settings.animation_editor = None;
                                 }
-                                settings.status = message.clone();
                             }
                             state.notify_status(message);
                         }
@@ -1102,9 +1094,6 @@ impl ShellSession {
             .map_err(|error| error.to_string());
         match saved {
             Ok(()) => {
-                if let Some(state) = self.pages.settings.settings_state.as_mut() {
-                    state.status = message.clone();
-                }
                 self.notify_status(message);
                 true
             }
@@ -1289,13 +1278,6 @@ impl ShellSession {
                     } else {
                         format!("{category:?}")
                     };
-                    if let Some(settings) = state.pages.settings.settings_state.as_mut() {
-                        settings.status = i18n::msg!(
-                            "settings-restored-category",
-                            category = category_name.clone()
-                        )
-                        .into();
-                    }
                     state.notify_status(i18n::msg!(
                         "settings-restored-category",
                         category = category_name
@@ -1337,13 +1319,6 @@ impl ShellSession {
         } else {
             format!("{category:?}")
         };
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.status = i18n::msg!(
-                "settings-restored-category",
-                category = category_name.clone()
-            )
-            .into();
-        }
         self.notify_status(i18n::msg!(
             "settings-restored-category",
             category = category_name
@@ -1354,11 +1329,7 @@ impl ShellSession {
         &mut self,
         message: impl Into<i18n::LocalizedText>,
     ) {
-        let message = message.into();
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.status = i18n::msg!("settings-error", reason = message.clone()).into();
-        }
-        self.notify_status(i18n::msg!("settings-status-error", reason = message));
+        self.notify_page_error(i18n::msg!("settings-status-error", reason = message.into()));
     }
 }
 

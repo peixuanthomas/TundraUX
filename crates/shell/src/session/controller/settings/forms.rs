@@ -35,7 +35,7 @@ impl ShellSession {
             state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
-            state.status = i18n::msg!("settings-choose-value").into();
+            self.notify_status(i18n::msg!("settings-choose-value"));
         }
     }
 
@@ -150,7 +150,7 @@ impl ShellSession {
                         self.open_settings_picker(ui::SettingsPickerKind::Theme);
                     } else if let Some(state) = self.pages.settings.settings_state.as_mut() {
                         state.picker = None;
-                        state.status = i18n::msg!("settings-ready").into();
+                        self.notify_status(i18n::msg!("settings-ready"));
                     }
                     return;
                 }
@@ -290,9 +290,7 @@ impl ShellSession {
             return;
         };
         if !option.enabled {
-            if let Some(state) = self.pages.settings.settings_state.as_mut() {
-                state.status = i18n::msg!("settings-images-unavailable").into();
-            }
+            self.notify_status(i18n::msg!("settings-images-unavailable"));
             return;
         }
         match picker.kind {
@@ -529,7 +527,6 @@ impl ShellSession {
                         if same {
                             settings.picker = None;
                         }
-                        settings.status = i18n::msg!("settings-saved-region").into();
                     }
                     state.notify_status(i18n::msg!("settings-saved-region"));
                 }
@@ -569,7 +566,6 @@ impl ShellSession {
         }
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.picker = None;
-            state.status = i18n::msg!("settings-saved-region").into();
         }
         self.notify_status(i18n::msg!("settings-saved-region"));
         self.refresh_hit_map();
@@ -600,7 +596,7 @@ impl ShellSession {
             state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
-            state.status = i18n::msg!("settings-enter-weather").into();
+            self.notify_status(i18n::msg!("settings-enter-weather"));
         }
     }
 
@@ -626,7 +622,7 @@ impl ShellSession {
             state.weather_location_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
-            state.status = i18n::msg!("settings-enter-suffixes").into();
+            self.notify_status(i18n::msg!("settings-enter-suffixes"));
         }
     }
 
@@ -665,7 +661,7 @@ impl ShellSession {
             state.color_editor = None;
             state.weather_location_editor = None;
             state.file_extensions_editor = None;
-            state.status = i18n::msg!("settings-enter-time-server").into();
+            self.notify_status(i18n::msg!("settings-enter-time-server"));
         }
     }
 
@@ -769,7 +765,6 @@ impl ShellSession {
                     if same {
                         settings.file_extensions_editor = None;
                     }
-                    settings.status = i18n::msg!("settings-saved-suffixes").into();
                 }
                 state.notify_status(i18n::msg!("settings-saved-suffixes"));
             }
@@ -790,7 +785,6 @@ impl ShellSession {
         self.replace_storage_config(config);
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.file_extensions_editor = None;
-            state.status = i18n::msg!("settings-saved-suffixes").into();
         }
         self.notify_status(i18n::msg!("settings-saved-suffixes"));
     }
@@ -875,7 +869,6 @@ impl ShellSession {
                     if same {
                         settings.weather_location_editor = None;
                     }
-                    settings.status = i18n::msg!("settings-saved-weather").into();
                 }
                 state.notify_status(i18n::msg!("settings-saved-weather"));
             }
@@ -896,7 +889,6 @@ impl ShellSession {
         self.replace_storage_config(config);
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.weather_location_editor = None;
-            state.status = i18n::msg!("settings-saved-weather").into();
         }
         self.notify_status(i18n::msg!("settings-saved-weather"));
     }

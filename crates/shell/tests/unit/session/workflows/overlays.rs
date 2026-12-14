@@ -742,7 +742,6 @@ fn settings_editor_identities_distinguish_variants_without_mutable_content() {
         number_editor: None,
         category: ui::SettingsCategory::Appearance,
         selected_field: ui::SettingsField::Theme,
-        status: String::new().into(),
         scroll_offset: 0,
         picker: None,
         color_editor: None,

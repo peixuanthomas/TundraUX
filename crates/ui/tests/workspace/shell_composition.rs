@@ -284,8 +284,6 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
                 SettingsControlKind::Palette,
             )],
         )],
-        status: "Ready".into(),
-        locked_message: None,
         scroll_offset: 0,
         animation_editor: None,
         number_editor: None,

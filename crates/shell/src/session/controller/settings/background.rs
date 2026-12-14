@@ -95,7 +95,7 @@ impl ShellSession {
                 self.settings_update_state.confirmed_sha = None;
                 self.settings_update_state.busy = true;
                 self.settings_update_state.phase = Some(app::update::UpdatePhase::Cancelling);
-                self.settings_update_state.status = i18n::msg!("settings-update-cancelling").into();
+                self.notify_update_status(i18n::msg!("settings-update-cancelling"));
             }
             Ok(false) => {}
             Err(error) => {
@@ -160,15 +160,20 @@ impl ShellSession {
         }
     }
 
+    fn notify_update_status(&mut self, message: i18n::LocalizedMessage) {
+        self.settings_update_state.status = message.into();
+        self.notify_status(self.settings_update_state.status.clone());
+    }
+
     pub(in crate::session) fn begin_update_check(&mut self) {
         self.settings_update_state.confirmed_sha = None;
         if !self.settings_task_runtime.update_supported() {
-            self.settings_update_state.status = i18n::msg!("settings-update-unsupported").into();
+            self.notify_update_status(i18n::msg!("settings-update-unsupported"));
             self.settings_update_state.phase = None;
             return;
         }
         if self.settings_update_state.busy || self.settings_task_runtime.update_busy() {
-            self.settings_update_state.status = i18n::msg!("settings-update-running").into();
+            self.notify_update_status(i18n::msg!("settings-update-running"));
             return;
         }
         self.settings_update_state.error = None;
@@ -184,8 +189,7 @@ impl ShellSession {
                 self.register_settings_update(TaskClass::Query);
                 self.settings_update_state.busy = true;
                 self.settings_update_state.phase = Some(app::update::UpdatePhase::Checking);
-                self.settings_update_state.status = i18n::msg!("settings-checking-github").into();
-                self.notify_status(i18n::msg!("settings-checking-updates"));
+                self.notify_update_status(i18n::msg!("settings-checking-github"));
             }
             Err(error) => self.set_update_error(error),
         }
@@ -210,7 +214,7 @@ impl ShellSession {
         };
         let identity = app::update::current_build_identity();
         if !self.settings_update_state.build_available(&identity) {
-            self.settings_update_state.status = i18n::msg!("settings-update-current-build").into();
+            self.notify_update_status(i18n::msg!("settings-update-current-build"));
             return;
         }
         self.settings_update_state.confirmed_sha = Some(sha.to_owned());
@@ -220,7 +224,7 @@ impl ShellSession {
     pub(in crate::session) fn cancel_update_confirmation(&mut self) {
         self.settings_update_state.confirmed_sha = None;
         self.settings_update_state.confirm_selected = true;
-        self.settings_update_state.status = i18n::msg!("settings-update-cancelled").into();
+        self.notify_update_status(i18n::msg!("settings-update-cancelled"));
     }
 
     pub(in crate::session) fn begin_confirmed_update(&mut self) {
@@ -261,9 +265,7 @@ impl ShellSession {
                 self.settings_update_state.activity =
                     Some(ui::components::UpdateActivityViewModel::default());
                 self.settings_update_state.phase = Some(app::update::UpdatePhase::Downloading);
-                self.settings_update_state.status =
-                    i18n::msg!("settings-update-downloading").into();
-                self.notify_status(i18n::msg!("settings-update-started"));
+                self.notify_update_status(i18n::msg!("settings-update-downloading"));
             }
             Err(error) => self.set_update_error(error),
         }
@@ -285,10 +287,10 @@ impl ShellSession {
         self.settings_update_state.phase = Some(app::update::UpdatePhase::Failed);
         self.settings_update_state.status =
             i18n::msg!("settings-update-failed", reason = message.clone()).into();
-        self.settings_update_state.error = Some(message.clone());
+        self.settings_update_state.error = Some(message);
         self.settings_update_state
             .append_output(&format!("ERROR: {diagnostic}"));
-        self.notify_status(i18n::msg!("settings-update-failed", reason = message));
+        self.notify_page_error(self.settings_update_state.status.clone());
     }
 
     fn register_settings_update(&mut self, class: TaskClass) {
@@ -340,13 +342,25 @@ impl ShellSession {
             }
             match event {
                 SettingsUpdateTaskEvent::Progress(progress) => {
+                    let changed_phase =
+                        self.settings_update_state.phase.as_ref() != Some(&progress.phase);
                     self.settings_update_state.apply_progress(progress);
+                    if changed_phase
+                        && self
+                            .pages
+                            .settings
+                            .settings_state
+                            .as_ref()
+                            .is_some_and(|state| state.category == ui::SettingsCategory::Update)
+                    {
+                        self.notify_status(self.settings_update_state.status.clone());
+                    }
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Ok(result)) => {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase = None;
                     self.settings_update_state.error = None;
-                    self.settings_update_state.status = checked_update_label(&result).into();
+                    self.notify_update_status(checked_update_label(&result));
                     self.settings_update_state.git_selected =
                         result.git_rows().iter().position(|row| {
                             row.commit
@@ -367,7 +381,7 @@ impl ShellSession {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase =
                         Some(app::update::UpdatePhase::WaitingForRestart);
-                    self.settings_update_state.status = i18n::msg!("progress-phase-restart").into();
+                    self.notify_update_status(i18n::msg!("progress-phase-restart"));
                     self.update_apply_manifest = Some(manifest_path);
                 }
                 SettingsUpdateTaskEvent::Cancelled => {
@@ -375,9 +389,7 @@ impl ShellSession {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase = Some(app::update::UpdatePhase::Cancelled);
                     self.settings_update_state.error = None;
-                    self.settings_update_state.status =
-                        i18n::msg!("settings-update-cancelled").into();
-                    self.notify_status(i18n::msg!("settings-update-cancelled"));
+                    self.notify_update_status(i18n::msg!("settings-update-cancelled"));
                 }
             }
         }
@@ -387,7 +399,7 @@ impl ShellSession {
             && !self.update_restart_requested
         {
             changed = true;
-            self.settings_update_state.status = i18n::msg!("settings-update-restarting").into();
+            self.notify_update_status(i18n::msg!("settings-update-restarting"));
             self.update_restart_requested = true;
         }
         changed
@@ -423,11 +435,11 @@ impl ShellSession {
                     }
                 };
                 if let Some(state) = self.pages.settings.settings_state.as_mut() {
-                    state.status = i18n::msg!("settings-sync-test-failed").into();
                     if let Some(editor) = state.time_sync_server_editor.as_mut() {
                         editor.error = Some(i18n::msg!("settings-sync-review-error").into());
                     }
                 }
+                self.notify_status(i18n::msg!("settings-sync-test-failed"));
                 self.show_time_sync_failure_dialog(message);
             }
         }
@@ -470,7 +482,6 @@ impl ShellSession {
                         settings.time_sync_server_editor = None;
                         settings.time_sync_validation_request_id = None;
                     }
-                    settings.status = i18n::msg!("settings-saved-time-sync").into();
                 }
                 state.notify_status(i18n::msg!("settings-saved-time-sync"));
             }
@@ -493,7 +504,6 @@ impl ShellSession {
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
-            state.status = i18n::msg!("settings-saved-time-sync").into();
         }
         self.notify_status(i18n::msg!("settings-saved-time-sync"));
     }
@@ -561,7 +571,6 @@ impl ShellSession {
                 );
                 if let Some(state) = self.pages.settings.settings_state.as_mut() {
                     state.time_sync_validation_request_id = Some(request_id);
-                    state.status = i18n::msg!("settings-testing-time").into();
                     if let Some(editor) = state.time_sync_server_editor.as_mut() {
                         editor.validating = true;
                         editor.error = None;

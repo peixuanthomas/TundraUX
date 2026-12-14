@@ -169,7 +169,6 @@ pub(super) struct SettingsState {
     pub(super) number_editor: Option<SettingsNumberEditorState>,
     pub(super) category: ui::SettingsCategory,
     pub(super) selected_field: ui::SettingsField,
-    pub(super) status: i18n::LocalizedText,
     pub(super) scroll_offset: u16,
     pub(super) picker: Option<SettingsPickerState>,
     pub(super) color_editor: Option<SettingsColorEditorState>,

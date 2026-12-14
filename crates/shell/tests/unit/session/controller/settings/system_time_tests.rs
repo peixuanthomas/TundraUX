@@ -63,7 +63,6 @@ fn settings_state(time: SystemTimeSettings) -> SettingsState {
         number_editor: None,
         category: ui::SettingsCategory::RegionTime,
         selected_field: ui::SettingsField::TimeSyncSource,
-        status: String::new().into(),
         scroll_offset: 0,
         picker: None,
         color_editor: None,

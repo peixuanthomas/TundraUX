@@ -78,9 +78,7 @@ impl ShellSession {
         let Some(reason) = self.system_settings_unavailable_reason(category) else {
             return false;
         };
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.status = reason.into();
-        }
+        self.notify_status(reason);
         true
     }
 }

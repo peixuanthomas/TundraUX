@@ -353,7 +353,40 @@ fn settings_scrollbar_only_appears_when_content_overflows() {
 }
 
 #[test]
-fn system_and_update_settings_keep_errors_in_the_footer() {
+fn settings_save_feedback_appears_only_in_the_header() {
+    let mut chrome = chrome();
+    chrome.status.status = "Saved".into();
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_settings(
+                    frame,
+                    frame.area(),
+                    &chrome,
+                    &sample_model(),
+                    &TundraTheme::default_dark(),
+                );
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let text: String = buffer
+            .area
+            .positions()
+            .map(|p| buffer[p].symbol())
+            .collect();
+        assert_eq!(text.matches("Saved").count(), 1, "{width}×{height}");
+        assert!(
+            text.chars()
+                .take(width as usize)
+                .collect::<String>()
+                .contains("Saved")
+        );
+    }
+}
+
+#[test]
+fn system_and_update_settings_use_the_full_content_height() {
     let context = ui::RenderContext::default();
     for category in [SettingsCategory::System, SettingsCategory::Update] {
         let mut model = SettingsViewModel {
@@ -369,11 +402,11 @@ fn system_and_update_settings_keep_errors_in_the_footer() {
                     SettingsControlKind::ReadOnly,
                 )],
             )],
-            status: "Backend error: permission denied while reading configuration".into(),
             ..sample_model()
         };
         for (width, height, needs_scroll) in [
-            (60, 5, true),
+            (60, 3, true),
+            (60, 5, false),
             (60, 7, false),
             (60, 15, false),
             (108, 18, false),
@@ -401,10 +434,7 @@ fn system_and_update_settings_keep_errors_in_the_footer() {
                 };
                 details.push_str(&text(layout.detail));
                 let output = text(layout.workspace.content);
-                assert!(
-                    output.contains("Backend error: permission denied"),
-                    "{output}"
-                );
+                assert_eq!(layout.detail.bottom(), layout.workspace.content.bottom());
                 assert!(
                     !output.contains("Critical must be below warning"),
                     "{output}"
@@ -718,8 +748,6 @@ fn sample_model() -> SettingsViewModel {
                 )],
             ),
         ],
-        status: "Saved".to_string(),
-        locked_message: None,
         scroll_offset: 0,
         animation_editor: None,
         number_editor: None,
@@ -963,7 +991,6 @@ fn update_activity_shows_both_meters_and_latest_output_with_page_scrolling() {
     let mut model = sample_model();
     model.selected_category = SettingsCategory::Update;
     model.cards.clear();
-    model.status = "Compiling release executables".into();
     model.update = Some(SettingsUpdateViewModel {
         panel: SettingsUpdatePanel::Source {
             rows: Default::default(),
