@@ -17,6 +17,8 @@ Both locales label the minimal style preview as Tea.
 | [`asset_validation`](src/asset_validation.rs), [`asset_error`](src/asset_error.rs) | Check required files and supported formats and describe path, read, and validation failures. |
 | [`asset_restore`](src/asset_restore.rs), [`embedded_defaults`](src/embedded_defaults.rs) | Repair default files or provide in-memory fallbacks using the same embedded bytes. |
 
+The distributed licenses include [Git and its source locations](assets/licenses/git.txt) for the private updater tools.
+
 ## Asset formats
 
 The default manifest contains 24 items: 20 text assets, 3 TOML art sets, and 1 clock font.

@@ -5,6 +5,7 @@ fn update_git_reads_history_without_a_checkout_or_api() {
     let root = super::super::tests::update_test_root("git-history");
     fs::create_dir_all(&root).unwrap();
     let git = Git {
+        program: git_runtime::GitProgram::discover().unwrap(),
         work: root.clone(),
         cancel: UpdateCancellation::default(),
         deadline: Instant::now() + Duration::from_secs(60),
@@ -127,6 +128,7 @@ fn update_git_reads_history_without_a_checkout_or_api() {
 #[test]
 fn update_git_expired_deadline_does_not_launch_a_command() {
     let git = Git {
+        program: git_runtime::GitProgram::discover().unwrap(),
         work: PathBuf::new(),
         cancel: UpdateCancellation::default(),
         deadline: Instant::now(),
@@ -146,6 +148,7 @@ fn update_git_fallback_cancels_its_shell_and_descendants() {
     let cancel = UpdateCancellation::default();
     let worker_cancel = cancel.clone();
     let git = Git {
+        program: git_runtime::GitProgram::discover().unwrap(),
         work: root.clone(),
         deadline: Instant::now() + Duration::from_secs(60),
         cancel,
@@ -155,7 +158,12 @@ fn update_git_fallback_cancels_its_shell_and_descendants() {
         worker_cancel.cancel();
     });
     let started = Instant::now();
-    let result = git.run(&["-c", "alias.wait-update=!sleep 30", "wait-update"]);
+    // The private Git ships a shell but does not need a separate sleep executable.
+    let result = git.run(&[
+        "-c",
+        "alias.wait-update=!(while :; do :; done) & wait",
+        "wait-update",
+    ]);
     request.join().unwrap();
     assert!(result.unwrap_err().is_cancelled());
     assert!(started.elapsed() < Duration::from_secs(3));

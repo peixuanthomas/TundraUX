@@ -185,6 +185,7 @@ dependencies = [
  "comrak",
  "flate2",
  "fs2",
+ "git-runtime",
  "hayro",
  "i18n",
  "identity",
@@ -2554,6 +2555,15 @@ checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
 dependencies = [
  "color_quant",
  "weezl",
+]
+
+[[package]]
+name = "git-runtime"
+version = "2.3.0"
+dependencies = [
+ "flate2",
+ "tar",
+ "tempfile",
 ]
 
 [[package]]
