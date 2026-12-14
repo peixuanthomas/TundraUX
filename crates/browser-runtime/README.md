@@ -8,6 +8,13 @@ The executable comes from the engine installer. The startup probe uses a fresh
 temporary profile, checks the protocol version and runs a script on a blank
 page to verify that the sandboxed renderer also starts.
 
+The first window uses the probe to read the installed engine's user agent.
+The process reuses that result for the same engine path. For interactive
+browsing, Chromium keeps its platform and version but uses the desktop
+`Chrome/` token in place of `HeadlessChrome/` and reports
+`navigator.webdriver` as false. These settings apply at launch so the first
+request from a new tab and later YouTube video segments agree.
+
 The worker exchanges NUL-delimited Chrome DevTools Protocol messages over two
 private pipes. Unix passes descriptors 3 and 4. Windows passes the inherited pipe
 handles. The worker opens no debugging socket. `Browser::shutdown` waits for
@@ -87,7 +94,9 @@ An empty list cancels the request.
 `cargo test --locked -p browser-runtime` runs the engine-independent tests.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
-tab navigation and graphics. These tests use temporary profiles and a local
+tab navigation and graphics. A local player fixture checks the initial
+document, the page script and a segment request in the current tab, a new
+tab and a tab opened by a link. These tests use temporary profiles and a local
 loopback listener. The fixture handles concurrent connections and reads complete
 request headers even when Chromium opens a connection early. One test
 deliberately stops its own child process.

@@ -131,7 +131,7 @@ fn run(
         directory.create(&user_data)?;
         platform::validate_no_follow_path(&user_data, true).map_err(io::Error::other)?;
         let temporary = private_dir(downloads)?;
-        let pipe = pipe::Pipe::open(executable, &user_data, false, || cancel.is_cancelled())?;
+        let pipe = pipe::Pipe::open(executable, &user_data, || cancel.is_cancelled())?;
         let mut session = session::Session::new(pipe, temporary.path(), events, &mut serial)?;
         if !session.run(commands, cancel)? {
             return Ok(());

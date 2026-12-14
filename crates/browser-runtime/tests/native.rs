@@ -82,6 +82,15 @@ const DIALOG_OWNER: &str = r#"<!doctype html><h1>Owner</h1>
 const DIALOG_SENDER: &str = r#"<!doctype html><button onclick="localStorage.setItem('ask','1')">Ask</button>
 <input aria-label="Foreground">
 <script>onstorage = e => { if(e.key==='started') document.title='Started'; }</script>"#;
+const PLAYER: &str = r#"<!doctype html><a href="/player" target="_blank">Loading</a><script>
+const agent = navigator.userAgent;
+const controlled = navigator.webdriver;
+fetch('/segment').then(r => r.text()).then(header => {
+    document.querySelector('a').textContent = 'Player ' + (controlled ? 'automated' :
+        agent.includes('HeadlessChrome/') ? 'headless' :
+        agent !== header ? 'inconsistent' : 'ready');
+});
+</script>"#;
 
 fn serve(listener: TcpListener, stop: &AtomicBool) {
     listener.set_nonblocking(true).unwrap();
@@ -106,8 +115,19 @@ fn respond(mut stream: TcpStream) {
     let Some(Ok(request)) = lines.next() else {
         return;
     };
-    if !lines.map_while(Result::ok).any(|line| line.is_empty()) {
-        return;
+    let mut agent = String::new();
+    loop {
+        let Some(Ok(line)) = lines.next() else {
+            return;
+        };
+        if line.is_empty() {
+            break;
+        }
+        if let Some((key, value)) = line.split_once(':')
+            && key.eq_ignore_ascii_case("user-agent")
+        {
+            agent = value.trim().to_owned();
+        }
     }
     let path = request.split_ascii_whitespace().nth(1);
     let status = match path {
@@ -127,6 +147,11 @@ fn respond(mut stream: TcpStream) {
         Some("/child") => ("Content-Type: text/html", CHILD),
         Some("/owner") => ("Content-Type: text/html", DIALOG_OWNER),
         Some("/sender") => ("Content-Type: text/html", DIALOG_SENDER),
+        Some("/player") if agent.contains("HeadlessChrome/") => {
+            ("Content-Type: text/html", "<p>Player headless document</p>")
+        }
+        Some("/player") => ("Content-Type: text/html", PLAYER),
+        Some("/segment") => ("Content-Type: text/plain", agent.as_str()),
         Some("/static") => (
             "Content-Type: text/html",
             "<title>Host Test</title><h1>Hello</h1><input value=sample><script>onkeydown=()=>history.pushState({},'', '#state')</script>",
@@ -254,6 +279,24 @@ fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
         );
     });
     runtime.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn player_and_segment_requests_see_the_same_interactive_browser() {
+    with_browser(|browser, url, _| {
+        let player = format!("{url}player");
+        let open = |command, previous| {
+            browser.send(command).unwrap();
+            let current = page(browser, |p| p.tab != previous && has(p, "Player "));
+            assert!(has(&current, "Player ready"), "{:?}", current.items);
+            current
+        };
+        let first = open(Command::Navigate(player.clone()), 0);
+        let second = open(Command::NewTab(player), first.tab);
+        let link = second.items.iter().find(|i| i.kind == Kind::Link).unwrap();
+        open(Command::Activate(link.id), second.tab);
+    });
 }
 
 #[test]

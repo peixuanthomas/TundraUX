@@ -2,13 +2,17 @@ use platform::{ManagedChild, ManagedCommand};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::io::{self, PipeReader, PipeWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const MAX_MESSAGE: usize = 12 * 1024 * 1024;
 const MAX_PENDING: usize = 2 * 1024 * 1024;
 const STARTUP_LIMIT: Duration = Duration::from_secs(15);
+
+// Each engine install gets its own directory. Reuse its probe across browser windows.
+static PROBED_AGENT: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
 
 /// Chromium uses a pair of private pipes with NUL-delimited UTF-8 JSON.
 pub(crate) struct Pipe {
@@ -29,17 +33,45 @@ pub fn probe(executable: &Path) -> io::Result<()> {
 }
 
 pub fn probe_with_cancellation(executable: &Path, cancelled: impl Fn() -> bool) -> io::Result<()> {
+    probe_user_agent(executable, cancelled).map(drop)
+}
+
+fn probe_user_agent(executable: &Path, cancelled: impl Fn() -> bool) -> io::Result<String> {
     let profile = crate::private_dir(&std::env::temp_dir())?;
-    Pipe::open(executable, profile.path(), true, cancelled).map(drop)
+    let (_, version) = Pipe::launch(executable, profile.path(), None, cancelled)?;
+    let agent = version["userAgent"]
+        .as_str()
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let agent = agent.replacen("HeadlessChrome/", "Chrome/", 1);
+    *PROBED_AGENT.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((executable.to_owned(), agent.clone()));
+    Ok(agent)
 }
 
 impl Pipe {
     pub(crate) fn open(
         executable: &Path,
         profile: &Path,
-        probe: bool,
         cancelled: impl Fn() -> bool,
     ) -> io::Result<Self> {
+        // New tabs can request a video page before we have attached to them.
+        let cached = PROBED_AGENT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let agent = match cached {
+            Some((path, agent)) if path == executable => agent,
+            _ => probe_user_agent(executable, &cancelled)?,
+        };
+        Self::launch(executable, profile, Some(&agent), cancelled).map(|(pipe, _)| pipe)
+    }
+
+    fn launch(
+        executable: &Path,
+        profile: &Path,
+        user_agent: Option<&str>,
+        cancelled: impl Fn() -> bool,
+    ) -> io::Result<(Self, Value)> {
         if cancelled() {
             return Err(io::ErrorKind::Interrupted.into());
         }
@@ -59,7 +91,11 @@ impl Pipe {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        if probe {
+        if let Some(agent) = user_agent {
+            // Headless renders into the terminal, but the user controls the browser.
+            cmd.arg("--disable-blink-features=AutomationControlled")
+                .arg(format!("--user-agent={agent}"));
+        } else {
             cmd.arg("--disable-background-networking");
         }
         #[cfg(target_os = "linux")]
@@ -72,7 +108,7 @@ impl Pipe {
             }
         }
         #[cfg(windows)]
-        static SPAWN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        static SPAWN: Mutex<()> = Mutex::new(());
         #[cfg(windows)]
         let launch = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
         configure(&mut cmd, &browser_in, &browser_out, &input, &output)?;
@@ -113,10 +149,11 @@ impl Pipe {
             }
             .into())
         };
-        if !call("", "Browser.getVersion", json!({}))?["protocolVersion"].is_string() {
+        let version = call("", "Browser.getVersion", json!({}))?;
+        if !version["protocolVersion"].is_string() {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        if probe {
+        if user_agent.is_none() {
             // The browser process can reply even if the sandbox prevents a renderer starting.
             let target = call("", "Target.createTarget", json!({"url":"about:blank"}))?;
             let tab = call(
@@ -140,7 +177,7 @@ impl Pipe {
                 return Err(io::ErrorKind::InvalidData.into());
             }
         }
-        Ok(pipe)
+        Ok((pipe, version))
     }
 
     pub(crate) fn send(&mut self, session: &str, method: &str, params: Value) -> io::Result<u64> {
@@ -337,7 +374,11 @@ mod tests {
     fn graceful_close_and_engine_failure_release_the_private_profile() {
         let executable = std::env::var_os("TUNDRA_TEST_CHROMIUM").unwrap();
         let profile = tempfile::tempdir().unwrap();
-        let open = || Pipe::open(Path::new(&executable), profile.path(), true, || false).unwrap();
+        let open = || {
+            Pipe::launch(Path::new(&executable), profile.path(), None, || false)
+                .unwrap()
+                .0
+        };
         for crash in [false, true] {
             let mut pipe = open();
             assert!(!profile.path().join("DevToolsActivePort").exists());
