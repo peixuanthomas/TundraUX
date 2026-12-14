@@ -1,6 +1,10 @@
 # UI shell messages.
 
 ui-shell-title = TundraUX
+ui-shell-guide-title = 顶栏使用提示
+ui-shell-guide-power = 点击标题打开电源菜单
+ui-shell-guide-notifications = 点击通知区域查看详情
+ui-shell-guide-clock = 点击时间打开时钟
 
 ui-shell-minimum-terminal-size = TundraUX 至少需要 { $width }x{ $height } 个终端单元格。
 ui-shell-help-button = F1 帮助

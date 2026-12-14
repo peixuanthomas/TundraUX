@@ -165,7 +165,8 @@ Use one three-column form with direct input and Tab navigation. Each phase accep
 - First-time setup fills the terminal with its own three-step layout and borderless actions. The progress rail, controls, pointer targets, and automation use the same content area, including when the screen keyboard opens. Standard window controls, header, and taskbar appear on Home.
 - Setup groups language and time, theme and frame, and icons and motion. A completed step in the left rail can be reopened directly. Keep the choices made on all three steps when moving between them.
 - The icon preview uses the same artwork and terminal graphics protocol as Home. A negative or missing graphics reply at startup selects ASCII and disables the image button with the matching explanation.
-- F10 on the final step saves the preferences and opens the interactive Home immediately with either motion setting. F9 opens Home with the default appearance.
+- F10 on the final step saves the preferences and opens Home immediately with either motion setting. F9 opens Home with the default appearance.
+- After either save succeeds, show one guide over dimmed Home. Keep the header bright and point arrows at the title, status area and clock. Clicking any of these controls dismisses the guide and opens the corresponding feature in one click. Close, Esc, Enter or Space dismiss the guide and restore Home focus. Existing profiles open Home directly.
 - Home shows the current system username, and Users is available on Linux.
 
 ## Lists and sorting

@@ -62,6 +62,8 @@ Pages render only the content in `ShellFrameLayout.main` and their own overlays.
 
 The first-run setup fills the terminal with a single page. The bottom row holds the screen-keyboard button at the right edge. Expanding the keyboard leaves the wizard and its actions above the keys.
 
+The [first-run guide](src/screens/shell/guide.rs) dims Home while keeping the top bar bright. Its arrows follow the title, status area and visible clock in `ShellFrameLayout`. The Close button shares its position with pointer input and automation.
+
 The title at the left opens the power menu, which includes Tasks. Its list of actions is centered in the dialog. The status text can be left-aligned, centered, or right-aligned. Help, clock and Back follow it. When **Show Back button** is on, the right edge shows Esc and its current action. A dimmed Esc marks a tool with no return step.
 
 Each app window has a complete frame with **Minimize**, **Split**, and **Close** controls. In full color, all three controls brighten their background on hover and brighten it further when pressed. Close keeps a readable red label. The Split menu offers left/right, top/bottom, and full screen, with unavailable actions disabled. Full screen retains only the chosen pane and minimizes the others. Window controls, rendering, automation, and hit testing share the same geometry.

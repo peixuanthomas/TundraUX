@@ -41,6 +41,7 @@ pub enum ShellCommand {
     SetupPreviousStep,
     SetupPrimaryAction,
     SetupUseDefaults,
+    CloseFirstRunGuide,
     SetupLanguageDelta(isize),
     SetupTimezoneDelta(isize),
     SetupThemeDelta(isize),

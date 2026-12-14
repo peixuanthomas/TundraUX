@@ -1503,6 +1503,126 @@ fn first_run_setup_uses_full_terminal_then_restores_desktop_chrome() {
 }
 
 #[test]
+fn first_run_guide_opens_each_top_bar_action_on_release() {
+    for (id, screen) in [
+        ("chrome/shell.power", ShellScreen::ExitConfirm),
+        ("chrome/shell.status", ShellScreen::Home),
+        ("chrome/shell.status.time", ShellScreen::Clock),
+    ] {
+        let mut state = session();
+        state.pages.home.first_run_guide = true;
+        let mut compositor = ScreenCompositor {
+            capture_enabled: true,
+            ..Default::default()
+        };
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let frame = home_frame(&state, 0, true);
+        draw(&mut compositor, &mut terminal, &mut state, &frame);
+        let snapshot = compositor.snapshot.as_ref().unwrap();
+        let node = snapshot.nodes.iter().find(|node| node.id == id).unwrap();
+        assert!(node.actionable, "{id}");
+        let point = (node.rect.x + node.rect.width / 2, node.rect.y);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        assert!(state.pages.home.first_run_guide, "{id}");
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert!(!state.pages.home.first_run_guide, "{id}");
+        assert_eq!(state.active_screen(), screen);
+        assert_eq!(state.status_details_visible(), id == "chrome/shell.status");
+        if screen == ShellScreen::Clock {
+            state.close_clock();
+        } else {
+            state.apply_input(InputEvent::key(InputKey::Escape));
+        }
+        assert_eq!(state.active_screen(), ShellScreen::Home);
+        assert_eq!(state.focused_component(), ShellComponent::Home);
+    }
+}
+
+#[test]
+fn first_run_guide_follows_the_header_and_dims_only_home() {
+    use ratatui::style::Modifier;
+    use ui::ColorCapability::{Ansi, TrueColor};
+
+    for language in ["zh-CN", "en-US"] {
+        let mut state = session();
+        state.language = Arc::new(
+            i18n::LanguageSnapshot::load(ascii_assets::CANONICAL_ASSETS_DIR, language, 1)
+                .unwrap()
+                .snapshot,
+        );
+        let _language = i18n::enter_snapshot(state.language.clone());
+        let mut compositor = ScreenCompositor {
+            capture_enabled: true,
+            ..Default::default()
+        };
+        let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+        for color in [TrueColor, Ansi] {
+            for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+                terminal.backend_mut().resize(width, height);
+                state.pages.home.first_run_guide = true;
+                let mut frame = home_frame(&state, 0, true);
+                frame.context = ui::RenderContext::from_theme(
+                    &ui::TundraTheme::default_dark(),
+                    frame.context.motion,
+                    ui::RenderCapabilities {
+                        color,
+                        ..Default::default()
+                    },
+                );
+                draw(&mut compositor, &mut terminal, &mut state, &frame);
+                let layout = state.frame_layout.unwrap();
+                let buffer = terminal.backend().buffer();
+                let snapshot = compositor.snapshot.as_ref().unwrap();
+                let node = |id: &str| snapshot.nodes.iter().find(|node| node.id == id).unwrap();
+                let lines = snapshot.lines.join("\n");
+                for (target, label) in [
+                    (layout.title, i18n::tr!("ui-shell-guide-power")),
+                    (
+                        layout.status_message.unwrap(),
+                        i18n::tr!("ui-shell-guide-notifications"),
+                    ),
+                    (
+                        layout.time_button.unwrap(),
+                        i18n::tr!("ui-shell-guide-clock"),
+                    ),
+                ] {
+                    assert!(lines.contains(&label), "{label}");
+                    let x = target.x + target.width / 2;
+                    assert_eq!(buffer[(x, target.bottom())].symbol(), "↑");
+                }
+                let close = node("modal/first-run-guide.close");
+                assert!(close.actionable && close.focused);
+                assert_eq!(close.name, i18n::tr!("shell-close"));
+                assert!(
+                    !snapshot
+                        .nodes
+                        .iter()
+                        .any(|node| node.id.starts_with("page/") && node.actionable)
+                );
+                let entry = node("page/home.entry.1");
+                let point = (entry.rect.x, entry.rect.y);
+                state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+                state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+                assert_eq!(state.focused_component(), ShellComponent::FirstRunGuide);
+                assert_eq!(state.selected_home_entry_index(), 0);
+                let dimmed = buffer[(0, height - 2)].clone();
+                let header = buffer[(0, 0)].clone();
+                state.apply_input(InputEvent::key(InputKey::Escape));
+                draw(&mut compositor, &mut terminal, &mut state, &frame);
+                let restored = terminal.backend().buffer();
+                assert_eq!(restored[(0, 0)], header);
+                if color == Ansi {
+                    assert!(dimmed.modifier.contains(Modifier::DIM));
+                    assert!(!restored[(0, height - 2)].modifier.contains(Modifier::DIM));
+                } else {
+                    assert_ne!(restored[(0, height - 2)].bg, dimmed.bg);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn show_back_button_controls_the_visible_escape_key_at_the_settings_root() {
     let mut state = animation_settings_session();
     let settings = state.pages.settings.settings_state.as_mut().unwrap();

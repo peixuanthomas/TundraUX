@@ -788,6 +788,7 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::BackButton => i18n::msg!("shell-component-back-button"),
         ShellComponent::HelpButton => i18n::msg!("shell-component-help-button"),
         ShellComponent::HelpDialog => i18n::msg!("shell-component-help-dialog"),
+        ShellComponent::FirstRunGuide => i18n::msg!("ui-shell-guide-title"),
         ShellComponent::Home => i18n::msg!("shell-component-home"),
         ShellComponent::ClockButton => i18n::msg!("shell-component-clock-button"),
         ShellComponent::Music => i18n::msg!("music-title"),

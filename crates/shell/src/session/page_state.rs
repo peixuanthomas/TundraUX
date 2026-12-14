@@ -30,6 +30,7 @@ impl Default for CommonPageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct HomePageState {
+    pub(super) first_run_guide: bool,
     pub(super) editing: bool,
     pub(super) order: Vec<String>,
     pub(super) order_user_id: Option<String>,
@@ -42,6 +43,7 @@ pub(super) struct HomePageState {
 impl Default for HomePageState {
     fn default() -> Self {
         Self {
+            first_run_guide: false,
             editing: false,
             order: Vec::new(),
             order_user_id: None,

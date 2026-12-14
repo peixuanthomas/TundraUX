@@ -364,6 +364,22 @@ pub(in crate::session) fn build_shell_hit_map(
     }
 
     let active_component = overlay_descriptor.and_then(ShellOverlayDescriptor::component);
+    if active_component == Some(ShellComponent::FirstRunGuide) {
+        regions.retain(|region| {
+            matches!(
+                region.component,
+                ShellComponent::TopBar
+                    | ShellComponent::BackButton
+                    | ShellComponent::StatusBar
+                    | ShellComponent::ClockButton
+            )
+        });
+        regions.push(ShellHitRegion::new(
+            ShellComponent::FirstRunGuide,
+            ui::first_run_guide_close(frame_layout.main).area,
+            ShellHitLayer::ShellModal,
+        ));
+    }
     regions.retain(|region| {
         !matches!(
             region.layer,

@@ -1,5 +1,7 @@
 mod content;
 pub use content::ScreenContent;
+mod guide;
+pub use guide::{first_run_guide_close, render_first_run_guide};
 mod layout;
 mod model;
 mod render;

@@ -157,6 +157,8 @@ Click the workspace title to open the power menu, which includes Tasks. Click th
 
 First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
 
+After either save succeeds, Home shows a one-time guide to the power menu, notifications and clock. Clicking a highlighted control dismisses the guide and opens that feature. Click **Close** or press Esc, Enter or Space to return focus to Home. Opening an existing profile skips the guide.
+
 The on-screen keyboard opens from the bottom right of first-time setup. The wizard and its actions stay above the keys so touch input can use the same navigation keys and shortcuts as a physical keyboard.
 
 ## Windows
