@@ -434,7 +434,6 @@ fn current_update_protocol_rejects_a_missing_vim_transaction() {
         install_dir: install,
         transaction_dir,
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: None,
     };

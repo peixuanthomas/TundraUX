@@ -263,7 +263,6 @@ fn update_manifest_must_stay_below_the_install_update_directory() {
         install_dir: install.clone(),
         transaction_dir: transaction_dir.clone(),
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -428,7 +427,6 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
         install_dir: install.clone(),
         transaction_dir,
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -547,7 +545,6 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
         install_dir: install,
         transaction_dir,
         state: TransactionState::Prepared,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: true,
@@ -646,7 +643,6 @@ fn recovery_scan_fixture(name: &str, state: TransactionState) -> (PathBuf, PathB
         install_dir: canonical_install,
         transaction_dir,
         state,
-        cli_replaced: false,
         shell_replaced: false,
         vim: Some(VimTransaction {
             had_previous: false,
@@ -715,20 +711,14 @@ fn update_transaction_succeeds_without_an_assets_directory() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(target_os = "linux")]
 #[test]
-fn dual_file_migration_retires_the_cli_only_after_readiness() {
+fn linux_update_installs_the_target_guide_only_on_commit() {
     for fail_start in [false, true] {
-        let (root, path, mut manifest) = transaction_fixture("dual-file");
-        manifest.protocol = DUAL_FILE_PROTOCOL_VERSION;
-        let installed = manifest.install_dir.join(LEGACY_CLI_FILE);
-        fs::write(&installed, b"original CLI").unwrap();
-        fs::write(
-            manifest.transaction_dir.join("new").join(LEGACY_CLI_FILE),
-            b"helper",
-        )
-        .unwrap();
-        write_manifest(&path, &manifest).unwrap();
+        let (root, path, mut manifest) = transaction_fixture("linux-guide");
+        let guide = manifest.install_dir.join("README-LINUX.txt");
+        let old = b"old guide\n";
+        fs::write(&guide, old).unwrap();
         let operations = FakeTransactionOperations {
             failure: if fail_start {
                 TransactionFailure::NewLaunch
@@ -740,57 +730,15 @@ fn dual_file_migration_retires_the_cli_only_after_readiness() {
         run_update_transaction(&path, &mut manifest, false, &operations).unwrap();
         if fail_start {
             assert_eq!(manifest.state, TransactionState::RolledBack);
-            assert_eq!(fs::read(&installed).unwrap(), b"original CLI");
-            assert_old_install_preserved(&manifest);
+            assert_eq!(fs::read(guide).unwrap(), old);
         } else {
             assert_eq!(manifest.state, TransactionState::Committed);
-            assert!(!installed.exists());
-            assert!(
-                !manifest
-                    .transaction_dir
-                    .join("new")
-                    .join(LEGACY_CLI_FILE)
-                    .exists()
+            assert_eq!(
+                fs::read(guide).unwrap(),
+                include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt")
             );
         }
         fs::remove_dir_all(root).unwrap();
-    }
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn linux_update_installs_the_target_guide_only_on_commit() {
-    for protocol in [DUAL_FILE_PROTOCOL_VERSION, UPDATE_PROTOCOL_VERSION] {
-        for fail_start in [false, true] {
-            let (root, path, mut manifest) = transaction_fixture("linux-guide");
-            manifest.protocol = protocol;
-            if protocol == DUAL_FILE_PROTOCOL_VERSION {
-                fs::write(manifest.install_dir.join(LEGACY_CLI_FILE), b"old CLI").unwrap();
-            }
-            let guide = manifest.install_dir.join("README-LINUX.txt");
-            let old = b"./tundra-cli doctor\n";
-            fs::write(&guide, old).unwrap();
-            let operations = FakeTransactionOperations {
-                failure: if fail_start {
-                    TransactionFailure::NewLaunch
-                } else {
-                    TransactionFailure::None
-                },
-                injected: Cell::new(false),
-            };
-            run_update_transaction(&path, &mut manifest, false, &operations).unwrap();
-            if fail_start {
-                assert_eq!(manifest.state, TransactionState::RolledBack);
-                assert_eq!(fs::read(guide).unwrap(), old);
-            } else {
-                assert_eq!(manifest.state, TransactionState::Committed);
-                assert_eq!(
-                    fs::read(guide).unwrap(),
-                    include_bytes!("../../../../docs/packaging/linux/README-LINUX.txt")
-                );
-            }
-            fs::remove_dir_all(root).unwrap();
-        }
     }
 }
 
@@ -818,35 +766,11 @@ fn linux_recovery_publishes_a_pending_guide_only_for_a_committed_update() {
     }
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-#[test]
-fn interrupted_dual_file_migration_restores_cli_after_unjournaled_rename() {
-    let (root, path, mut manifest) = transaction_fixture("interrupted-dual-file");
-    manifest.protocol = DUAL_FILE_PROTOCOL_VERSION;
-    let installed = manifest.install_dir.join(LEGACY_CLI_FILE);
-    fs::write(&installed, b"original CLI").unwrap();
-    apply_prepared_files(&path, &mut manifest).unwrap();
-    fs::rename(
-        &installed,
-        manifest
-            .transaction_dir
-            .join("backup")
-            .join(LEGACY_CLI_FILE),
-    )
-    .unwrap();
-    let mut interrupted = load_manifest(&path).unwrap();
-    rollback_files(&path, &mut interrupted).unwrap();
-    assert_eq!(fs::read(&installed).unwrap(), b"original CLI");
-    assert_old_install_preserved(&interrupted);
-    fs::remove_dir_all(root).unwrap();
-}
-
 #[test]
 fn update_rejects_old_transactions_without_changing_the_installation() {
     let (root, path, manifest) = transaction_fixture("old-protocol");
     let mut old = serde_json::to_value(&manifest).unwrap();
-    old["vim"] = serde_json::Value::Null;
-    for protocol in [1, 2] {
+    for protocol in [4, 3, 1, 2] {
         old["protocol"] = protocol.into();
         if protocol == 2 {
             old.as_object_mut().unwrap().remove("vim");

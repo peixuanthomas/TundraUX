@@ -43,7 +43,6 @@ required-features = ["native-tests"]
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
 video-runtime = { path = "../video-runtime" }
-update-compat = { package = "cli", path = "../update-compat" }
 rustyline = "17.0"
 shlex = "2.0"
 toml = "0.9"
@@ -77,7 +76,7 @@ ui = { path = "../ui" }
 watchdog = { path = "../watchdog", features = ["tokio"] }
 weathr = { path = "../weathr" }
 system-services = { path = "../system-services", features = ["runtime"] }
-time = { version = "2.0.0", path = "../time" }
+time = { path = "../time" }
 unicode-segmentation = "1.12"
 
 [target.'cfg(unix)'.dependencies]

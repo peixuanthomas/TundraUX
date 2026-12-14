@@ -264,7 +264,7 @@ fn start_watchdog(
             paths.logs_path().join("crashes"),
             fallback.join("crashes"),
             paths.data_path(),
-            "tundra-cli",
+            "tundra-shell",
             env!("CARGO_PKG_VERSION"),
         ),
         Err(error) => {
@@ -273,7 +273,7 @@ fn start_watchdog(
                 fallback.join("crashes"),
                 fallback.join("fallback"),
                 fallback.join("state"),
-                "tundra-cli",
+                "tundra-shell",
                 env!("CARGO_PKG_VERSION"),
             )
         }

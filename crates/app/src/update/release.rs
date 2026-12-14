@@ -95,6 +95,11 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
     if !parsed.pre.is_empty() || !parsed.build.is_empty() {
         return Err(UpdateError::new("Invalid stable release version"));
     }
+    if parsed.major != env!("CARGO_PKG_VERSION_MAJOR").parse::<u64>().unwrap() {
+        return Err(UpdateError::new(
+            "A different major version requires a fresh installation",
+        ));
+    }
     let names = [
         format!("TundraUX-{}-linux-x86_64-portable.tar.gz", release.tag_name),
         format!("tundraux-{version}-linux-x86_64-portable.tar.gz"),

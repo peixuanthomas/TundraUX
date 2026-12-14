@@ -41,10 +41,10 @@ fn run_repl(test: &str, input: &str, embedded: bool) -> Output {
 }
 
 #[test]
-fn embedded_repl_screen_keyboard_points_to_external_cli_and_keeps_reading() {
+fn embedded_repl_screen_keyboard_points_to_external_terminal_and_keeps_reading() {
     run_child_if_requested();
     let output = run_repl(
-        "embedded_repl_screen_keyboard_points_to_external_cli_and_keeps_reading",
+        "embedded_repl_screen_keyboard_points_to_external_terminal_and_keeps_reading",
         "/debug screen-keyboard\n/help\nexit\n",
         true,
     );

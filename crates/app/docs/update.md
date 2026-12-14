@@ -33,13 +33,11 @@ The update helper retains the old Shell and old `vim/`, then removes the backups
 
 After an interrupted update, the next startup continues recovery using the transaction record in the installation directory. The Vim directory must contain the executable, complete runtime, license, and `UPSTREAM.json`.
 
-### Updating from the two-executable release
+### Installing v3 after v2
 
-Use the existing Settings → Update action. On Linux, the protocol 3 release updater downloads the archive using its original name and verifies its checksum. This migration archive contains Shell, Vim, and a helper named `tundra-cli`. New installations and protocol 4 updates use the `-linux-x86_64-portable.tar.gz` archive, which ships only Shell and Vim alongside the resources. On Windows and in Linux Beta mode, the old updater builds `-p shell -p cli`. This explicit package selection supplies the same migration helper. Ordinary workspace builds produce only the Shell executable.
+Close v2 and extract v3 into a new directory. Keep the existing configuration and user data directories. Start v3 with the same system account, profile and custom configuration path if applicable. If your configuration is inside the old installation, keep it or copy it before removing that directory.
 
-The old updater checks both binaries against the selected commit and protocol 3, then saves the helper alongside its transaction journal. The helper installs Shell and Vim and waits for the desktop's readiness signal. The installed CLI stays in place until that signal arrives. The helper then moves it into the transaction backup, commits, and cleans up. A failed or interrupted migration restores the previous installation, including its CLI. Recovery uses the helper saved by the originating transaction. Subsequent updates use protocol 4.
-
-On Linux, the helper carries the target build's `README-LINUX.txt` and installs it once the update commits. After migration, run commands from the portable directory with `./tundra-shell`, for example `./tundra-shell doctor`. Update any personal scripts that invoke `tundra-cli` to use `tundra-shell` with the same arguments.
+The v3 Shell advertises only update protocol 5. The v2 updater cannot install it in place. The v3 updater rejects v2 binaries and transaction records. On Linux, the portable archive ends in `-linux-x86_64-portable.tar.gz` and the helper installs the new `README-LINUX.txt` after a successful update.
 
 Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 

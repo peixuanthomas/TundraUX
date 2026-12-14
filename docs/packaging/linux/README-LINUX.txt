@@ -98,10 +98,8 @@ Settings -> Update provides two modes:
     make, and ncurses development headers.
 
 Both modes stage Shell and the complete Vim directory together and preserve
-personal data and themes. Installations that still have tundra-cli use the same
-Settings action to upgrade in one step. Their updater selects a migration
-archive or builds its helper from source. It keeps the previous Shell, CLI and
-Vim available for rollback until the new Shell starts successfully.
+personal data and themes. Moving from v2 to v3 requires a fresh installation
+in a new directory. Keep your existing user data and configuration directories.
 
 Diagnostics and development
 ---------------------------

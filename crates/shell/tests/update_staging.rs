@@ -72,10 +72,12 @@ fn update_staging_requires_complete_vim_and_uses_the_validated_new_helper() {
             .unwrap();
         assert!(output.status.success());
         let output = String::from_utf8(output.stdout).unwrap();
-        assert!(
+        assert_eq!(
             output
                 .lines()
-                .any(|line| line == format!("protocol={}", app::update::UPDATE_PROTOCOL_VERSION))
+                .filter(|line| line.starts_with("protocol="))
+                .collect::<Vec<_>>(),
+            ["protocol=5"]
         );
         assert!(output.lines().any(|line| line == format!("commit={sha}")));
         assert_eq!(
