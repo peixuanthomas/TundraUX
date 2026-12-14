@@ -27,6 +27,8 @@ A request to reveal a hidden download includes that entry in one Explorer listin
 | [`update/browser/`](src/update/browser/) | Checks Brave stable releases, verifies signed package checksums, stages an optional per-user Chromium engine and checks the new engine and any rollback target with a temporary profile before switching versions. Both discovery and installation reject a downgrade. Browser and Settings use the same installation path, version and download progress. Recovery checks distinguish a broken version record from a missing executable without launching the engine. See [browser engine installation](docs/update.md#browser-engine). |
 | [`build.rs`](build.rs), [`build_support`](build_support.rs) | Compile the active checkout's `third_party/lsh/definitions` and supply version, commit, and dirty-state metadata for update checks. |
 
+Both source updates and builds use [git-runtime](../git-runtime/README.md). They prefer Git on PATH and unpack a private copy when it is missing. The embedded command line keeps the user’s own tools.
+
 Build identity follows the Git checkout and its index, including linked worktrees and packed refs. A nonempty `TUNDRAUX_BUILD_COMMIT` is the sole input for the release identity. Source archives default to `unknown`.
 
 Callers modify state through `AppCommand` and read a consistent view through `AppSnapshot`. `clock_snapshot()` samples only time when no page snapshot is needed; `storage_config_revision()` lets hosts observe effective configuration changes without copying the configuration. `AppAction` only expresses requests to redraw, exit, reboot, or power off; Shell performs terminal restoration and process operations.

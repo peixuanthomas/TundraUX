@@ -8,6 +8,7 @@ members = [
     "crates/ascii-assets",
     "crates/audio-runtime",
     "crates/video-runtime",
+    "crates/git-runtime",
     "crates/identity",
     "crates/platform",
     "crates/shell",

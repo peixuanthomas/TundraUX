@@ -15,6 +15,8 @@ Switching modes clears old check results and checks again. The current mode is r
 
 Windows uses the same source update page, with the remote default branch as the initial selection. macOS currently has no application self-update entry.
 
+Source updates look for Git on PATH first. If it is missing, TundraUX temporarily unpacks [its own copy](../../git-runtime/README.md) for this check. It leaves the command line and system configuration unchanged.
+
 The Git tree uses [Git's commit graph](https://git-scm.com/docs/git-log#Documentation/git-log.txt---graph) in the style of [Tig's log view](https://jonas.github.io/tig/doc/tig.1.html). Git reads all branch histories without checking out any files. If Git cannot load the history, the GitHub API can still offer the latest build on the default branch.
 
 Source updates compare the target `packaging/vim.json` with `UPSTREAM.json` in the Vim directory beside the running program, then the application data directory. Matching compares the complete parsed configuration, including the upstream commit, checksum, required features, and Windows iconv dependency. A valid match copies the executable, runtime, licenses, and metadata into the prepared update without launching Python or compiling Vim. Missing or incomplete engines are rebuilt. Copying preserves executable permissions and responds to cancellation; installation and rollback use the same complete Vim payload as before.

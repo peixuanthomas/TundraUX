@@ -42,6 +42,7 @@ fn check_in(
     cancel: &UpdateCancellation,
 ) -> Result<UpdateCheckResult, UpdateError> {
     let git = Git {
+        program: git_runtime::GitProgram::discover()?,
         work: work.to_owned(),
         deadline: Instant::now() + Duration::from_secs(60),
         cancel: cancel.clone(),
@@ -179,6 +180,7 @@ fn parse_commits(output: &str) -> Result<Vec<UpdateCommit>, UpdateError> {
 }
 
 struct Git {
+    program: git_runtime::GitProgram,
     work: PathBuf,
     deadline: Instant,
     cancel: UpdateCancellation,
@@ -196,7 +198,14 @@ impl Git {
             return Err(UpdateError::new("Git update check timed out"));
         }
         self.cancel.check()?;
-        let spec = ProcessSpec::new("git")
+        let mut spec = ProcessSpec::new(self.program.executable());
+        if let Some(dir) = self.program.bundled_exec_path() {
+            spec = spec
+                .env("GIT_EXEC_PATH", dir.to_string_lossy())
+                .env("GIT_TEMPLATE_DIR", "")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+        }
+        let spec = spec
             .args([
                 "-c",
                 "credential.helper=",

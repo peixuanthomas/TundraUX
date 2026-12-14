@@ -1,5 +1,5 @@
+use git_runtime::GitProgram;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[derive(Default)]
 pub(crate) struct BuildIdentity {
@@ -19,17 +19,22 @@ pub(crate) fn build_identity(workspace: &Path, explicit: Option<String>) -> Buil
         return BuildIdentity::default();
     }
 
-    let mut inputs = git_metadata_inputs(workspace);
-    inputs.extend(tracked_files(workspace));
+    let Ok(program) = GitProgram::discover() else {
+        return BuildIdentity::default();
+    };
+    let git = &program;
+    let mut inputs = git_metadata_inputs(git, workspace);
+    inputs.extend(tracked_files(git, workspace));
     BuildIdentity {
-        commit: git_output(workspace, &["rev-parse", "HEAD"]),
-        dirty: tracked_dirty(workspace),
+        commit: git_output(git, workspace, &["rev-parse", "HEAD"]),
+        dirty: tracked_dirty(git, workspace),
         inputs,
     }
 }
 
-fn git_metadata_inputs(workspace: &Path) -> Vec<PathBuf> {
+fn git_metadata_inputs(git: &GitProgram, workspace: &Path) -> Vec<PathBuf> {
     let Some(paths) = git_output(
+        git,
         workspace,
         &[
             "rev-parse",
@@ -59,7 +64,7 @@ fn git_metadata_inputs(workspace: &Path) -> Vec<PathBuf> {
     inputs.extend(existing_input(&index));
     if let Ok(contents) = std::fs::read_to_string(&head)
         && let Some(reference) = contents.trim().strip_prefix("ref: ")
-        && let Some(path) = git_output(workspace, &["rev-parse", "--git-path", reference])
+        && let Some(path) = git_output(git, workspace, &["rev-parse", "--git-path", reference])
     {
         let loose_ref = workspace.join(path);
         if !loose_ref.is_file() && packed_refs.is_file() {
@@ -77,8 +82,9 @@ fn existing_input(path: &Path) -> Option<PathBuf> {
         .map(Path::to_owned)
 }
 
-fn tracked_files(workspace: &Path) -> Vec<PathBuf> {
-    let Ok(output) = Command::new("git")
+fn tracked_files(git: &GitProgram, workspace: &Path) -> Vec<PathBuf> {
+    let Ok(output) = git
+        .command()
         .args(["ls-files", "-z"])
         .current_dir(workspace)
         .output()
@@ -97,8 +103,8 @@ fn tracked_files(workspace: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn tracked_dirty(workspace: &Path) -> bool {
-    Command::new("git")
+fn tracked_dirty(git: &GitProgram, workspace: &Path) -> bool {
+    git.command()
         .args([
             "--no-optional-locks",
             "status",
@@ -111,8 +117,9 @@ fn tracked_dirty(workspace: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn git_output(workspace: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
+fn git_output(git: &GitProgram, workspace: &Path, args: &[&str]) -> Option<String> {
+    let output = git
+        .command()
         .args(args)
         .current_dir(workspace)
         .output()

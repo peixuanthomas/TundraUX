@@ -10,6 +10,7 @@ build = "build.rs"
 path = "src/lib.rs"
 
 [dependencies]
+git-runtime = { path = "../git-runtime" }
 audio-runtime = { path = "../audio-runtime" }
 i18n = { path = "../i18n" }
 runtime-log = { path = "../runtime-log" }
@@ -67,4 +68,5 @@ browser-runtime = { path = "../browser-runtime" }
 watchdog = { path = "../watchdog", features = ["test-support"] }
 
 [build-dependencies]
+git-runtime = { path = "../git-runtime" }
 lsh = { path = "../../third_party/lsh", default-features = false, features = ["compiler"] }

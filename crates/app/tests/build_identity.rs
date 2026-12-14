@@ -3,7 +3,6 @@ mod build_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 struct TempRepository(PathBuf);
 
@@ -14,7 +13,9 @@ impl Drop for TempRepository {
 }
 
 fn git(repository: &Path, args: &[&str]) {
-    let status = Command::new("git")
+    let program = git_runtime::GitProgram::discover().unwrap();
+    let status = program
+        .command()
         .args(args)
         .current_dir(repository)
         .status()
