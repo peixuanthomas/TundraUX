@@ -1,3 +1,4 @@
+use crate::Region;
 use platform::{ManagedChild, ManagedCommand};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -52,6 +53,7 @@ impl Pipe {
     pub(crate) fn open(
         executable: &Path,
         profile: &Path,
+        region: &Region,
         cancelled: impl Fn() -> bool,
     ) -> io::Result<Self> {
         // New tabs can request a video page before we have attached to them.
@@ -63,13 +65,13 @@ impl Pipe {
             Some((path, agent)) if path == executable => agent,
             _ => probe_user_agent(executable, &cancelled)?,
         };
-        Self::launch(executable, profile, Some(&agent), cancelled).map(|(pipe, _)| pipe)
+        Self::launch(executable, profile, Some((&agent, region)), cancelled).map(|(pipe, _)| pipe)
     }
 
     fn launch(
         executable: &Path,
         profile: &Path,
-        user_agent: Option<&str>,
+        interactive: Option<(&str, &Region)>,
         cancelled: impl Fn() -> bool,
     ) -> io::Result<(Self, Value)> {
         if cancelled() {
@@ -91,9 +93,12 @@ impl Pipe {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        if let Some(agent) = user_agent {
+        if let Some((agent, region)) = interactive {
             // Headless renders into the terminal, but the user controls the browser.
             cmd.arg("--disable-blink-features=AutomationControlled")
+                .arg(format!("--lang={}", region.language))
+                .arg(format!("--accept-lang={}", region.language))
+                .env("TZ", &region.timezone)
                 .arg(format!("--user-agent={agent}"));
         } else {
             cmd.arg("--disable-background-networking");
@@ -153,7 +158,7 @@ impl Pipe {
         if !version["protocolVersion"].is_string() {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        if user_agent.is_none() {
+        if interactive.is_none() {
             // The browser process can reply even if the sandbox prevents a renderer starting.
             let target = call("", "Target.createTarget", json!({"url":"about:blank"}))?;
             let tab = call(

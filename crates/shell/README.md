@@ -14,6 +14,8 @@ Music checks button presses on release, preserves selection during reordering an
 
 [BrowserHost](src/session/browser_host.rs) starts one managed Chromium process on demand, using a private profile for the current UX account. Closing a background tab preserves the active page. Use the wheel over the tab strip to reveal more tabs. On new tabs, arrows navigate bookmarks and Enter opens the selected site. Address bar searches default to Google and respect saved provider choices. Engine settings expose only valid keyboard actions. Invalid install or rollback requests preserve the session and downloads. Explicit data deletion can clear a corrupt account record. Closing a window during an engine installation or an approved download requires confirmation. Automatic version checks never block closing. The [native integration test](src/session/browser_host/tests.rs) serves a local page and checks profile isolation and capture suspension.
 
+Browser uses the TundraUX display language for web requests and regional formats. It uses the configured TundraUX time zone, with UTC as the default if the setting is empty or invalid. Changes apply to all tabs. Refresh an open page to request it in the new language. Sites may use their own language settings.
+
 An open Browser window suspends the Shell's idle weather screen, even when minimized. Closing the last Browser window starts a fresh timeout using the existing setting.
 
 When a window starts, Shell waits for its welcome message and sends initialization and the latest viewport before queued requests such as browser status.

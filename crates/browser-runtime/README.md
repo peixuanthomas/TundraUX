@@ -15,6 +15,12 @@ browsing, Chromium keeps its platform and version but uses the desktop
 `navigator.webdriver` as false. These settings apply at launch so the first
 request from a new tab and later YouTube video segments agree.
 
+Chromium starts with the TundraUX display language and time zone.
+`Command::SetRegion` updates `Accept-Language`, the languages reported by
+`navigator`, the default `Intl` locale and the time zone in every tab without
+reloading open pages. New tabs receive these settings before navigation,
+including tabs opened by links.
+
 The worker exchanges NUL-delimited Chrome DevTools Protocol messages over two
 private pipes. Unix passes descriptors 3 and 4. Windows passes the inherited pipe
 handles. The worker opens no debugging socket. `Browser::shutdown` waits for
@@ -100,7 +106,9 @@ An empty list cancels the request.
 `cargo test --locked -p browser-runtime` runs the engine-independent tests.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
-tab navigation and graphics. A local player fixture checks the initial
+tab navigation and graphics. A local page checks the document request,
+page scripts and subsequent requests across language and time zone changes, new tabs
+and a site data reset. A local player fixture checks the initial
 document, the page script and a segment request in the current tab, a new
 tab and a tab opened by a link. A fullscreen fixture changes color after a
 double click and again after a mouse movement, then checks Escape and other

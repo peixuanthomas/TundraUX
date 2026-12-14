@@ -28,13 +28,25 @@ impl Session<'_> {
     pub(super) fn command(&mut self, command: Command) -> io::Result<()> {
         let tab = self.active;
         match command {
+            Command::SetRegion(region) => {
+                *self.region = region;
+                for tab in &self.tabs {
+                    self.region.apply(&mut self.pipe, &tab.session)?;
+                }
+            }
             Command::Navigate(ref url) | Command::NewTab(ref url) => {
                 let Some(url) = page::destination(url) else {
                     self.events.push(Event::Error("UNSUPPORTED_URL".into()));
                     return Ok(());
                 };
                 if matches!(command, Command::NewTab(_)) {
-                    self.send(0, "Target.createTarget", json!({"url":url}))?;
+                    // Creating a target with its URL can start the request before we set its language.
+                    self.request(
+                        0,
+                        "Target.createTarget",
+                        json!({"url":"about:blank"}),
+                        Reply::NewTab(url),
+                    )?;
                 } else {
                     self.request(tab, "Page.navigate", json!({"url":url}), Reply::Navigate)?;
                 }

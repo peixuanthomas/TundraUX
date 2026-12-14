@@ -288,7 +288,13 @@ impl BrowserHost {
         };
         let path = self.profile.as_ref().unwrap().path();
         let downloads = path.join("downloads");
-        match Browser::start(watchdog, installed.executable, path, downloads) {
+        match Browser::start(
+            watchdog,
+            installed.executable,
+            path,
+            downloads,
+            self.region.clone().unwrap(),
+        ) {
             Ok(browser) => {
                 self.browser = Some(browser);
                 v.engine.running = true;

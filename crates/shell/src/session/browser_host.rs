@@ -3,7 +3,7 @@ use super::page_state::BrowserPageState;
 use super::*;
 use app::browser::BrowserData;
 use app::update::{UpdateCancellation, browser as engine};
-use browser_runtime::{Browser, Command, DownloadState, Event};
+use browser_runtime::{Browser, Command, DownloadState, Event, Region};
 use ui::browser::{BrowserView, Control, Panel};
 
 mod downloads;
@@ -14,6 +14,7 @@ mod tests;
 #[derive(Default)]
 pub(super) struct BrowserHost {
     browser: Option<Browser>,
+    region: Option<Region>,
     published: Option<BrowserSettings>,
     settings_error: Option<String>,
     profile: Option<Profile>,
@@ -176,7 +177,26 @@ impl BrowserHost {
         let images = state.render_capabilities().image_protocol;
         let graphical_icons = state.graphical_icons_enabled();
         let cell = state.terminal_image_cell_size;
+        let timezone = state
+            .app
+            .storage_config()
+            .timezone
+            .trim()
+            .parse::<chrono_tz::Tz>()
+            .unwrap_or(chrono_tz::UTC)
+            .name();
         let page = &mut state.pages.browser;
+        if self
+            .region
+            .as_ref()
+            .is_none_or(|region| region.language != language.code() || region.timezone != timezone)
+        {
+            let region = Region::new(language.code(), timezone);
+            if page.view.engine.running {
+                page.commands.push_back(Command::SetRegion(region.clone()));
+            }
+            self.region = Some(region);
+        }
         if page.view.image_support != images
             || page.view.graphical_icons != graphical_icons
             || page.view.cell != cell

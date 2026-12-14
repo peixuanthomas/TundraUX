@@ -1,7 +1,7 @@
 use crate::downloads::Downloads;
 use crate::page::{clean, destination, text};
 use crate::pipe::Pipe;
-use crate::{Command, Dialog, Event, Events, Page, Tab};
+use crate::{Command, Dialog, Event, Events, Page, Region, Tab};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io;
@@ -34,11 +34,7 @@ struct PendingDialog {
 
 enum Reply {
     DownloadPolicy,
-    Attach {
-        target: String,
-        title: String,
-        url: String,
-    },
+    NewTab(String),
     FrameTree,
     World,
     Navigate,
@@ -86,6 +82,7 @@ pub(crate) struct Session<'a> {
     pipe: Pipe,
     events: &'a Events,
     serial: &'a mut u64,
+    region: &'a mut Region,
     tabs: Vec<TabState>,
     active: u64,
     pending: HashMap<u64, Pending>,
@@ -99,17 +96,45 @@ fn tab_url(value: &Value) -> String {
         .unwrap_or_default()
 }
 
+impl Region {
+    fn apply(&self, pipe: &mut Pipe, session: &str) -> io::Result<()> {
+        let languages = match self.language.split_once('-') {
+            Some((base, _)) => format!("{},{base}", self.language),
+            None => self.language.clone(),
+        };
+        // An empty userAgent keeps the desktop user agent supplied at launch.
+        pipe.send(
+            session,
+            "Emulation.setUserAgentOverride",
+            json!({"userAgent":"","acceptLanguage":languages}),
+        )?;
+        pipe.send(
+            session,
+            "Emulation.setLocaleOverride",
+            json!({"locale":self.language}),
+        )?;
+        pipe.send(
+            session,
+            "Emulation.setTimezoneOverride",
+            json!({"timezoneId":self.timezone}),
+        )?;
+        Ok(())
+    }
+}
+
 impl<'a> Session<'a> {
     pub(crate) fn new(
         pipe: Pipe,
         downloads: &'a Path,
         events: &'a Events,
         serial: &'a mut u64,
+        region: &'a mut Region,
     ) -> io::Result<Self> {
         let mut session = Self {
             pipe,
             events,
             serial,
+            region,
             tabs: Vec::new(),
             active: 0,
             pending: HashMap::new(),
@@ -338,6 +363,10 @@ impl<'a> Session<'a> {
         let Some(tab) = self.tabs.iter().find(|t| t.info.id == self.active) else {
             return;
         };
+        // A temporary blank document would move keyboard focus back to the address bar.
+        if tab.info.url == "about:blank" && (tab.frame.is_empty() || tab.loading.is_some()) {
+            return;
+        }
         self.view.page.tab = self.active;
         self.view.page.document = tab.generation;
         self.view.page.title.clone_from(&tab.info.title);
@@ -371,21 +400,34 @@ impl<'a> Session<'a> {
         }
     }
 
-    fn attach(
-        &mut self,
-        target: String,
-        title: String,
-        url: String,
-        session: &str,
-    ) -> io::Result<()> {
+    fn attach(&mut self, info: &Value, session: &str) -> io::Result<()> {
         if session.is_empty() {
             self.events.push(Event::Error("ATTACH_FAILED".into()));
             return Ok(());
         }
+        self.region.apply(&mut self.pipe, session)?;
+        self.pipe
+            .send(session, "Runtime.runIfWaitingForDebugger", json!({}))?;
+        if info["subtype"] == "prerender" {
+            return Ok(());
+        }
+        if self.tabs.len() >= 24 {
+            self.send(
+                0,
+                "Target.closeTarget",
+                json!({"targetId":info["targetId"]}),
+            )?;
+            self.events.push(Event::Error("TAB_LIMIT".into()));
+            return Ok(());
+        }
         let id = self.next();
         self.tabs.push(TabState {
-            info: Tab { id, title, url },
-            target,
+            info: Tab {
+                id,
+                title: clean(text(&info["title"]), 1024),
+                url: tab_url(&info["url"]),
+            },
+            target: text(&info["targetId"]).into(),
             session: session.into(),
             generation: id,
             frame: String::new(),
@@ -453,29 +495,7 @@ impl<'a> Session<'a> {
     fn target(&mut self, method: &str, data: &Value) -> io::Result<()> {
         let info = &data["targetInfo"];
         match method {
-            "Target.targetCreated" if info["type"] == "page" && info["subtype"] != "prerender" => {
-                let target = text(&info["targetId"]);
-                let attaching = self
-                    .pending
-                    .values()
-                    .filter(|v| matches!(v.reply, Reply::Attach { .. }))
-                    .count();
-                if self.tabs.len() + attaching >= 24 {
-                    self.send(0, "Target.closeTarget", json!({"targetId":target}))?;
-                    self.events.push(Event::Error("TAB_LIMIT".into()));
-                } else {
-                    self.request(
-                        0,
-                        "Target.attachToTarget",
-                        json!({"targetId":target,"flatten":true}),
-                        Reply::Attach {
-                            target: target.into(),
-                            title: clean(text(&info["title"]), 1024),
-                            url: tab_url(&info["url"]),
-                        },
-                    )?;
-                }
-            }
+            "Target.attachedToTarget" => self.attach(info, text(&data["sessionId"]))?,
             "Target.targetInfoChanged" => {
                 if let Some(tab) = self.tabs.iter_mut().find(|t| t.target == info["targetId"]) {
                     tab.info.title = clean(text(&info["title"]), 1024);
@@ -596,9 +616,22 @@ impl<'a> Session<'a> {
                     return Err(io::ErrorKind::PermissionDenied.into());
                 }
                 self.send(0, "Target.setDiscoverTargets", json!({"discover":true}))?;
+                // Apply the language before pages opened by links can run their first script.
+                self.send(
+                    0,
+                    "Target.setAutoAttach",
+                    json!({"autoAttach":true,"flatten":true,"waitForDebuggerOnStart":true,
+                        "filter":[{"type":"page"}]}),
+                )?;
             }
-            Reply::Attach { target, title, url } => {
-                self.attach(target, title, url, text(&data["sessionId"]))?
+            Reply::NewTab(url) => {
+                if url != "about:blank"
+                    && let Some(tab) = self.tabs.iter_mut().find(|t| t.target == data["targetId"])
+                {
+                    tab.loading = Some(Instant::now());
+                    let id = tab.info.id;
+                    self.request(id, "Page.navigate", json!({"url":url}), Reply::Navigate)?;
+                }
             }
             Reply::FrameTree => self.new_document(tab, &data["frameTree"]["frame"])?,
             Reply::World => {

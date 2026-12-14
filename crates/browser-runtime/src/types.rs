@@ -14,9 +14,27 @@ pub fn viewport_size(width: u32, height: u32) -> (u32, u32) {
     (scale_axis(width), scale_axis(height))
 }
 
+/// The active TundraUX language tag and IANA time zone, independent of the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub language: String,
+    pub timezone: String,
+}
+
+impl Region {
+    pub fn new(language: &str, timezone: &str) -> Self {
+        Self {
+            language: language.into(),
+            timezone: timezone.into(),
+        }
+    }
+}
+
 /// Commands use opaque tab and element IDs supplied by this browser instance.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {
+    /// Apply to existing and future tabs without reloading open pages.
+    SetRegion(Region),
     Navigate(String),
     Back,
     Forward,

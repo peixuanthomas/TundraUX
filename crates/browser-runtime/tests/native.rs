@@ -1,4 +1,4 @@
-use browser_runtime::{Browser, Command, DownloadState, Event, Kind, Page, Pointer};
+use browser_runtime::{Browser, Command, DownloadState, Event, Kind, Page, Pointer, Region};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -130,6 +130,7 @@ fn respond(mut stream: TcpStream) {
         return;
     };
     let mut agent = String::new();
+    let mut language = String::new();
     loop {
         let Some(Ok(line)) = lines.next() else {
             return;
@@ -137,10 +138,12 @@ fn respond(mut stream: TcpStream) {
         if line.is_empty() {
             break;
         }
-        if let Some((key, value)) = line.split_once(':')
-            && key.eq_ignore_ascii_case("user-agent")
-        {
-            agent = value.trim().to_owned();
+        if let Some((key, value)) = line.split_once(':') {
+            if key.eq_ignore_ascii_case("user-agent") {
+                agent = value.trim().to_owned();
+            } else if key.eq_ignore_ascii_case("accept-language") {
+                language = value.trim().split(',').next().unwrap().to_owned();
+            }
         }
     }
     let path = request.split_ascii_whitespace().nth(1);
@@ -149,7 +152,22 @@ fn respond(mut stream: TcpStream) {
         Some("/denied" | "/empty-denied") => "403 Forbidden",
         _ => "200 OK",
     };
+    let language_page;
     let (headers, body) = match path {
+        Some("/language") => {
+            language_page = format!(
+                r#"<!doctype html><a href="/language" target="_blank">Loading</a><script>
+const {{locale, timeZone}} = Intl.DateTimeFormat().resolvedOptions();
+const languages = [navigator.language, navigator.languages[0], locale, Intl.NumberFormat().resolvedOptions().locale];
+const offset = new Date('2026-01-01T00:00:00Z').getTimezoneOffset();
+fetch('/language-header').then(r => r.text()).then(header =>
+    document.querySelector('a').textContent =
+        ['Language', '{language}', ...languages, header, timeZone, offset].join(' '));
+</script>"#
+            );
+            ("Content-Type: text/html", language_page.as_str())
+        }
+        Some("/language-header") => ("Content-Type: text/plain", language.as_str()),
         Some("/limit") => ("Content-Type: text/html", "<h1>Check the request</h1>"),
         Some("/denied") => ("Content-Type: text/html", "<h1>Access denied</h1>"),
         Some("/") => ("Content-Type: text/html", MAIN),
@@ -284,6 +302,7 @@ fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
             executable(),
             root.join("profile"),
             root.join("downloads"),
+            Region::new("en-US", "UTC"),
         )
         .unwrap();
         run(&browser, &url, &root);
@@ -294,6 +313,52 @@ fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
         );
     });
     runtime.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn page_requests_and_scripts_follow_the_display_language_and_timezone() {
+    with_browser(|browser, url, _| {
+        let url = format!("{url}language");
+        let change = |language, timezone| {
+            browser
+                .send(Command::SetRegion(Region::new(language, timezone)))
+                .unwrap();
+        };
+        let check = |command, previous, language: &str, timezone: &str, offset: i32| {
+            let new_tab = matches!(command, Command::NewTab(_));
+            browser.send(command).unwrap();
+            let current = page(browser, |p| {
+                if new_tab {
+                    assert_ne!(p.url, "about:blank");
+                }
+                p.document != previous && has(p, "Language ")
+            });
+            let link = current.items.iter().find(|i| i.kind == Kind::Link).unwrap();
+            assert_eq!(
+                link.text,
+                format!("Language {} {timezone} {offset}", [language; 6].join(" "))
+            );
+            (current.document, link.id)
+        };
+        let (first, _) = check(Command::Navigate(url.clone()), 0, "en-US", "UTC", 0);
+        change("zh-CN", "UTC");
+        let (reloaded, _) = check(Command::Reload, first, "zh-CN", "UTC", 0);
+        change("zh-CN", "Asia/Tokyo");
+        let (updated, _) = check(Command::Reload, reloaded, "zh-CN", "Asia/Tokyo", -540);
+        let (second, link) = check(
+            Command::NewTab(url.clone()),
+            updated,
+            "zh-CN",
+            "Asia/Tokyo",
+            -540,
+        );
+        change("fr-FR", "Asia/Tokyo");
+        check(Command::Activate(link), second, "fr-FR", "Asia/Tokyo", -540);
+        browser.send(Command::ClearSiteData).unwrap();
+        wait(browser, |e| matches!(e, Event::SiteDataCleared));
+        check(Command::Navigate(url), 0, "fr-FR", "Asia/Tokyo", -540);
+    });
 }
 
 #[test]

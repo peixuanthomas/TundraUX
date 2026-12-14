@@ -72,6 +72,43 @@ fn item(id: u64, text: &str) -> Item {
 }
 
 #[test]
+fn browser_follows_saved_region_changes_without_reloading_the_page() {
+    exercise(|watchdog, _, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+        let auth = seed_system_profile(&profile.storage, "reader", Default::default());
+        state.storage_manager = Some(profile.storage);
+        state
+            .app
+            .dispatch_at(app::AppCommand::SetAuthSession(Some(auth)), Instant::now());
+        state.open_browser(None);
+        let mut poll = |state: &mut ShellSession| {
+            host.poll(state, &platform::mock::UnsupportedPlatform, watchdog, false);
+        };
+        poll(&mut state);
+        state.pages.browser.view.engine.running = true;
+
+        state.save_region_picker_value(Some("zh-Hans".into()), None);
+        poll(&mut state);
+        state.save_region_picker_value(Some("zh-CN".into()), None);
+        poll(&mut state);
+        state.save_region_picker_value(None, Some("Asia/Tokyo".into()));
+        poll(&mut state);
+        state.save_region_picker_value(Some("en-US".into()), Some("invalid".into()));
+        poll(&mut state);
+        assert_eq!(
+            state.pages.browser.commands,
+            [
+                Command::SetRegion(Region::new("zh-CN", "UTC")),
+                Command::SetRegion(Region::new("zh-CN", "Asia/Tokyo")),
+                Command::SetRegion(Region::new("en-US", "UTC")),
+            ]
+        );
+    });
+}
+
+#[test]
 fn browser_follows_the_effective_icons_until_the_user_selects_a_mode() {
     exercise(|watchdog, _, profile| {
         let mut host = BrowserHost::default();
@@ -732,6 +769,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         listener.set_nonblocking(true).unwrap();
         let mut host = BrowserHost::default();
         host.profile = Some(profile.clone());
+        host.region = Some(Region::new("en-US", "UTC"));
         host.checked = Some(Instant::now());
         let mut page = BrowserPageState::default();
         page.view.engine.directory = directory;
