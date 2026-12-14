@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct ScreenSaverState {
     pub(super) last_activity: Instant,
     pub(super) active: bool,
+    browser_open: bool,
     wake_key: Option<InputKey>,
     wake_pointer: Option<PointerButton>,
 }
@@ -14,6 +15,7 @@ impl Default for ScreenSaverState {
         Self {
             last_activity: Instant::now(),
             active: false,
+            browser_open: false,
             wake_key: None,
             wake_pointer: None,
         }
@@ -21,13 +23,20 @@ impl Default for ScreenSaverState {
 }
 
 impl ShellSession {
+    pub(super) fn set_browser_open(&mut self, open: bool, now: Instant) {
+        if self.screen_saver.browser_open && !open {
+            self.screen_saver.last_activity = now;
+        }
+        self.screen_saver.browser_open = open;
+    }
+
     pub fn screen_saver_active(&self) -> bool {
         self.screen_saver.active
     }
 
     pub(super) fn screen_saver_poll_timeout(&self, now: Instant, fallback: Duration) -> Duration {
         let seconds = self.app.storage_config().screen_timeout_seconds;
-        if self.screen_saver.active || seconds == 0 {
+        if self.screen_saver.active || self.screen_saver.browser_open || seconds == 0 {
             return fallback;
         }
         fallback.min(
@@ -39,6 +48,9 @@ impl ShellSession {
     pub(super) fn advance_screen_saver_at(&mut self, now: Instant) -> bool {
         if matches!(self.window_owner, WindowOwner::App(_)) {
             return false;
+        }
+        if self.window_owner == WindowOwner::Local {
+            self.set_browser_open(self.active_screen() == ShellScreen::Browser, now);
         }
         if !self.screen_saver.active && self.screen_saver_poll_timeout(now, Duration::MAX).is_zero()
         {

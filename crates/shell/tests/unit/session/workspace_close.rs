@@ -207,6 +207,44 @@ pub(super) fn shell_state() -> ShellSession {
 }
 
 #[test]
+fn browser_window_suspends_idle_weather_until_it_closes() {
+    let mut state = shell_state();
+    state.window_owner = window_launch::WindowOwner::Shell;
+    let mut config = state.app.storage_config().clone();
+    config.screen_timeout_seconds = 30;
+    let now = Instant::now();
+    state.app.dispatch_at(
+        app::AppCommand::SetStorageConfig {
+            config,
+            synchronized_utc: None,
+        },
+        now,
+    );
+    let mut workspace = Workspace::new(None, false);
+    let id = SessionId(1);
+    let mut browser = window(Size::new(106, 16));
+    browser.launch = WindowLaunch::Browser { url: None };
+    workspace.windows.insert(id, browser);
+    workspace
+        .windows
+        .insert(SessionId(2), window(Size::new(106, 16)));
+    workspace.launch_pending(&mut state).unwrap();
+    let later = now + Duration::from_secs(600);
+    assert_eq!(
+        state.screen_saver_poll_timeout(later, Duration::MAX),
+        Duration::MAX
+    );
+    assert!(!state.advance_screen_saver_at(later));
+
+    workspace.remove(id);
+    workspace.launch_pending(&mut state).unwrap();
+    let closed = state.screen_saver.last_activity;
+    assert!(closed >= now);
+    assert!(!state.advance_screen_saver_at(closed + Duration::from_secs(29)));
+    assert!(state.advance_screen_saver_at(closed + Duration::from_secs(30)));
+}
+
+#[test]
 fn settings_reset_waits_for_windows_and_honors_a_cancelled_close() {
     use workspace_protocol::ResetTarget;
 

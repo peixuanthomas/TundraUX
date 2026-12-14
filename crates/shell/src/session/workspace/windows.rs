@@ -301,6 +301,12 @@ impl Workspace {
             self.cancel_chooser();
         }
         state.windows_active = self.active();
+        state.set_browser_open(
+            self.windows
+                .values()
+                .any(|w| matches!(w.launch, WindowLaunch::Browser { .. })),
+            Instant::now(),
+        );
         Ok(redraw)
     }
 
