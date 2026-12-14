@@ -1042,8 +1042,12 @@ impl AppHostSession {
         frame.keyboard_available = !self.state.input_keyboard_open()
             && self.state.screen_keyboard.visibility == 0
             && self.state.keyboard_launcher_area().is_some();
-        frame.status = self.state.displayed_status.clone().unwrap_or_default();
         frame.status_report = self.state.app.notification_center().active_report_id();
+        frame.status = if frame.status_report.is_some() {
+            self.state.status()
+        } else {
+            self.state.displayed_status.clone().unwrap_or_default()
+        };
         if !frame.modal {
             let native_area = if self.state.active_screen() == ShellScreen::CommandLine {
                 self.state.command_line_input_area()

@@ -176,6 +176,24 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
 }
 
 #[test]
+fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        host.state.notify_toast("Changed search engine");
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert_eq!(frame.status, "Changed search engine");
+        assert!(frame.status_report.is_none());
+        let content: String = frame
+            .cells
+            .iter()
+            .map(|cell| cell.symbol.as_str())
+            .collect();
+        assert!(!content.contains(&frame.status));
+    });
+}
+
+#[test]
 fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
     use ui::browser::Control;
     with_browser_host(|host| {
@@ -199,7 +217,9 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         .unwrap();
         let model = host.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[0].items[0].value, "Bing");
-        assert_eq!(host.state.status(), i18n::tr!("web-search-help"));
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert_eq!(frame.status, i18n::tr!("web-search-help"));
+        assert!(frame.status_report.is_none());
         let engine = &model.cards[1];
         assert!(engine.title.contains("1.2.3"));
         assert_eq!(engine.items.len(), 4);
@@ -447,7 +467,12 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
         let now = Instant::now();
         host.poll(now).unwrap();
         if let Some(frame) = host.frame(now).unwrap() {
-            assert!(frame.status.contains(&reason));
+            assert_eq!(
+                frame.status_report,
+                host.state.app.notification_center().active_report_id()
+            );
+            assert!(frame.status_report.is_some());
+            assert!(!frame.status.contains(&reason));
             break;
         }
         assert!(now < deadline, "AppHost did not emit the error frame");

@@ -45,7 +45,7 @@ Window frames also carry styled Markdown headings as text and geometry. The rece
 
 ## Window initialization and input receipts
 
-The current private protocol version is **11**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames identify the report displayed in their status. Shell can dismiss specific report IDs in the originating window.
+The current private protocol version is **11**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 
