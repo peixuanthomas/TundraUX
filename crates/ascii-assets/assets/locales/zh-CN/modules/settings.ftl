@@ -7,6 +7,9 @@ settings-title = 设置
 settings-command-line-system-commands = 系统命令
 settings-command-line-shell = 命令解释器
 settings-command-line-shell-help = 选择已安装的 Shell，下次打开命令行时生效。
+settings-launcher-shell = 第三方程序命令解释器
+settings-launcher-shell-follow = 跟随命令行
+settings-launcher-shell-help = 启动器运行自定义命令时使用的解释器。默认跟随上方的选择，下次启动程序时生效。
 settings-command-line-shell-default = 默认
 settings-command-line-shell-cmd = 命令提示符 (CMD)
 settings-command-line-shell-powershell = Windows PowerShell
@@ -335,6 +338,7 @@ settings-field-name =
         [TopBarTime] { settings-top-bar-show-time }
         [TopBarEsc] { settings-top-bar-show-esc }
         [CommandLineShell] { settings-command-line-shell }
+        [LauncherShell] { settings-launcher-shell }
         [RestoreDefaults] { settings-defaults }
         [InstalledVersion] { settings-installed-version }
         [RemoteVersion] { settings-github-version }

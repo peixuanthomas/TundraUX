@@ -6423,6 +6423,7 @@ dependencies = [
  "getrandom 0.4.3",
  "i18n",
  "identity",
+ "image",
  "libc",
  "platform",
  "ratatui",

@@ -346,16 +346,22 @@ pub(super) enum CachedTimeSyncResult {
     Failure,
 }
 
-#[derive(Debug)]
-pub(super) struct LauncherIconRequest {
-    pub(super) id: String,
-    pub(super) path: std::path::PathBuf,
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LauncherIconSource {
+    Native(PathBuf),
+    Ico(PathBuf),
 }
 
 #[derive(Debug)]
-pub(super) struct LauncherIconResult {
-    pub(super) id: String,
-    pub(super) icon: Result<Option<PlatformIcon>, String>,
+struct LauncherIconRequest {
+    id: String,
+    source: LauncherIconSource,
+}
+
+struct ExternalIcon {
+    source: LauncherIconSource,
+    pixels: Option<PlatformIcon>,
+    prepared: Option<CachedLauncherIcon>,
 }
 
 pub(super) struct CachedLauncherIcon {
@@ -384,11 +390,11 @@ impl CachedLauncherIcon {
 
 pub(super) struct LauncherIconRuntime {
     pub(super) picker: ui::EditorImagePicker,
-    pub(super) requests: mpsc::Sender<LauncherIconRequest>,
-    pub(super) results: mpsc::Receiver<LauncherIconResult>,
+    requests: mpsc::Sender<LauncherIconRequest>,
+    results: mpsc::Receiver<(LauncherIconRequest, Option<PlatformIcon>)>,
     pub(super) pending: HashSet<String>,
     pub(super) unavailable: HashSet<String>,
-    pub(super) source_icons: HashMap<String, PlatformIcon>,
+    external: HashMap<String, ExternalIcon>,
     pub(super) prepared: HashMap<String, CachedLauncherIcon>,
     pub(super) home_unavailable: HashSet<String>,
     pub(super) home_prepared: HashMap<String, CachedLauncherIcon>,
@@ -402,8 +408,7 @@ impl LauncherIconRuntime {
         watchdog: &AppWatchdog,
     ) -> Result<Self, String> {
         let (request_sender, request_receiver) = mpsc::channel::<LauncherIconRequest>();
-        let (result_sender, result_receiver) =
-            platform::task_events::channel::<LauncherIconResult>();
+        let (result_sender, result_receiver) = platform::task_events::channel();
         let group = watchdog
             .child_component(ComponentId::from_static("launcher-icons"))
             .task_group("native-icons");
@@ -418,16 +423,15 @@ impl LauncherIconRuntime {
                 },
                 move || {
                     while let Ok(request) = request_receiver.recv() {
-                        let icon = platform
-                            .file_icon(&request.path, 128)
-                            .map_err(|error| error.to_string());
-                        if result_sender
-                            .send(LauncherIconResult {
-                                id: request.id,
-                                icon,
-                            })
-                            .is_err()
-                        {
+                        let icon = match &request.source {
+                            LauncherIconSource::Native(path) => {
+                                platform.file_icon(path, 128).ok().flatten()
+                            }
+                            LauncherIconSource::Ico(path) => {
+                                app::launcher::load_launcher_ico(path).ok()
+                            }
+                        };
+                        if result_sender.send((request, icon)).is_err() {
                             break;
                         }
                     }
@@ -440,7 +444,7 @@ impl LauncherIconRuntime {
             results: result_receiver,
             pending: HashSet::new(),
             unavailable: HashSet::new(),
-            source_icons: HashMap::new(),
+            external: HashMap::new(),
             prepared: HashMap::new(),
             home_unavailable: HashSet::new(),
             home_prepared: HashMap::new(),
@@ -450,19 +454,65 @@ impl LauncherIconRuntime {
 
     pub(super) fn poll_results(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(result) = self.results.try_recv() {
+        while let Ok((request, pixels)) = self.results.try_recv() {
+            // The entry can switch files while its previous icon is still loading.
+            let Some(icon) = self
+                .external
+                .get_mut(&request.id)
+                .filter(|icon| icon.source == request.source)
+            else {
+                continue;
+            };
             changed = true;
-            self.pending.remove(&result.id);
-            match result.icon {
-                Ok(Some(icon)) => {
-                    self.source_icons.insert(result.id, icon);
-                }
-                Ok(None) | Err(_) => {
-                    self.unavailable.insert(result.id);
-                }
-            }
+            self.pending.remove(&request.id);
+            icon.pixels = pixels;
         }
         changed
+    }
+
+    fn sync_external(&mut self, id: &str, source: LauncherIconSource, area: Rect) {
+        if let Some(icon) = self
+            .external
+            .get_mut(id)
+            .filter(|icon| icon.source == source)
+        {
+            if icon
+                .prepared
+                .as_ref()
+                .is_none_or(|cached| cached.area != area)
+                && let Some(pixels) = &icon.pixels
+            {
+                icon.prepared = self
+                    .picker
+                    .prepare_launcher_icon(
+                        pixels.width(),
+                        pixels.height(),
+                        pixels.rgba().to_vec(),
+                        area,
+                    )
+                    .ok()
+                    .map(|image| CachedLauncherIcon { area, image });
+            }
+            return;
+        }
+        self.external.insert(
+            id.into(),
+            ExternalIcon {
+                source: source.clone(),
+                pixels: None,
+                prepared: None,
+            },
+        );
+        if self
+            .requests
+            .send(LauncherIconRequest {
+                id: id.into(),
+                source,
+            })
+            .is_ok()
+        {
+            self.pending.insert(id.into());
+        }
     }
 
     pub(super) fn sync(&mut self, model: &ui::LauncherViewModel, main: Rect) {
@@ -474,11 +524,8 @@ impl LauncherIconRuntime {
             .collect::<HashSet<_>>();
         self.pending.retain(|id| ids.contains(id.as_str()));
         self.unavailable.retain(|id| ids.contains(id.as_str()));
-        self.source_icons.retain(|id, _| ids.contains(id.as_str()));
+        self.external.retain(|id, _| ids.contains(id.as_str()));
         self.prepared.retain(|id, _| ids.contains(id.as_str()));
-        if model.view_mode != app::launcher::LauncherViewMode::LargeIcons {
-            return;
-        }
 
         let layout = ui::launcher_layout(main, model);
         for item_layout in &layout.items {
@@ -490,6 +537,17 @@ impl LauncherIconRuntime {
             let Some(item) = model.items.get(item_layout.index) else {
                 continue;
             };
+            if let Some(path) = &item.ico_path {
+                self.sync_external(
+                    &item.id,
+                    LauncherIconSource::Ico(path.clone()),
+                    item_layout.icon_area,
+                );
+                continue;
+            }
+            if model.view_mode == app::launcher::LauncherViewMode::Details {
+                continue;
+            }
             let needs_prepare = self
                 .prepared
                 .get(&item.id)
@@ -522,40 +580,16 @@ impl LauncherIconRuntime {
                 }
                 continue;
             }
-            if needs_prepare
-                && let Some(icon) = self.source_icons.get(&item.id)
-                && let Ok(image) = self.picker.prepare_rgba(
-                    icon.width(),
-                    icon.height(),
-                    icon.rgba().to_vec(),
-                    item_layout.icon_area,
-                )
-            {
-                self.prepared.insert(
-                    item.id.clone(),
-                    CachedLauncherIcon {
-                        area: item_layout.icon_area,
-                        image,
-                    },
-                );
-            }
-            if !self.source_icons.contains_key(&item.id)
-                && !self.pending.contains(&item.id)
-                && !self.unavailable.contains(&item.id)
-                && self
-                    .requests
-                    .send(LauncherIconRequest {
-                        id: item.id.clone(),
-                        path: std::path::PathBuf::from(&item.path),
-                    })
-                    .is_ok()
-            {
-                self.pending.insert(item.id.clone());
-            }
+            self.sync_external(
+                &item.id,
+                LauncherIconSource::Native(item.path.clone().into()),
+                item_layout.icon_area,
+            );
         }
     }
 
     pub(super) fn sync_home(&mut self, model: &ui::HomeViewModel, main: Rect) {
+        self.poll_results();
         let labels = model
             .entries()
             .iter()
@@ -573,6 +607,20 @@ impl LauncherIconRuntime {
             let icon_area = ui::home_entry_icon_area(item.area);
             if icon_area.width == 0 || icon_area.height == 0 {
                 continue;
+            }
+            if let Some(id) = entry.icon_identity().strip_prefix("launcher.") {
+                if let Some(path) = &entry.ico_path {
+                    self.sync_external(id, LauncherIconSource::Ico(path.clone()), icon_area);
+                    continue;
+                }
+                if self
+                    .external
+                    .get(id)
+                    .is_some_and(|icon| matches!(icon.source, LauncherIconSource::Ico(_)))
+                {
+                    self.external.remove(id);
+                    self.pending.remove(id);
+                }
             }
             let needs_prepare = self
                 .home_prepared
@@ -602,7 +650,11 @@ impl LauncherIconRuntime {
 
 impl ui::LauncherIconRenderer for LauncherIconRuntime {
     fn render_icon(&self, item_id: &str, frame: &mut ratatui::Frame<'_>, area: Rect) -> bool {
-        let Some(icon) = self.prepared.get(item_id) else {
+        let Some(icon) = self
+            .prepared
+            .get(item_id)
+            .or_else(|| self.external.get(item_id)?.prepared.as_ref())
+        else {
             return false;
         };
         // A resize can land between preparation and Terminal::draw. A fixed-size
@@ -614,6 +666,15 @@ impl ui::LauncherIconRenderer for LauncherIconRuntime {
 
 impl ui::HomeIconRenderer for LauncherIconRuntime {
     fn render_icon(&self, entry_label: &str, frame: &mut ratatui::Frame<'_>, area: Rect) -> bool {
+        if let Some(id) = entry_label.strip_prefix("launcher.")
+            && let Some(icon) = self.external.get(id)
+            && matches!(icon.source, LauncherIconSource::Ico(_))
+        {
+            return icon
+                .prepared
+                .as_ref()
+                .is_some_and(|icon| icon.render(frame, area));
+        }
         let Some(icon) = self.home_prepared.get(entry_label) else {
             return false;
         };

@@ -750,6 +750,9 @@ impl ShellSession {
             ui::SettingsField::CommandLineShell => {
                 self.open_settings_picker(ui::SettingsPickerKind::CommandLineShell)
             }
+            ui::SettingsField::LauncherShell => {
+                self.open_settings_picker(ui::SettingsPickerKind::LauncherShell)
+            }
             ui::SettingsField::RefreshSystemTime => self.refresh_system_time_settings(),
             ui::SettingsField::AnimationAdvanced => {
                 self.open_settings_animation();

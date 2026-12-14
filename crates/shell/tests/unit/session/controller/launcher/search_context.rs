@@ -250,6 +250,8 @@ fn launcher_context_move_selects_the_clicked_icon_in_organize_mode() {
 #[test]
 fn launcher_builtin_context_opens_the_clicked_item_and_blank_context_adds_directly() {
     let mut fixture = Fixture::new();
+    fixture.state.set_terminal_image_support(true);
+    fixture.state.default_icon_display_mode = storage::IconDisplayMode::Image;
     let index = fixture
         .state
         .to_launcher_view_model()
@@ -281,14 +283,22 @@ fn launcher_builtin_context_opens_the_clicked_item_and_blank_context_adds_direct
     assert_eq!(fixture.state.active_screen(), ShellScreen::Editor);
 
     let mut fixture = Fixture::new();
+    fixture.state.set_terminal_image_support(true);
+    fixture.state.default_icon_display_mode = storage::IconDisplayMode::Image;
     let layout = fixture.draw();
-    let point = (layout.content.right() - 2, layout.content.bottom() - 1);
+    let first = layout.items[0].area;
+    let point = (first.x, first.bottom());
     assert_eq!(
         layout.hit_test(point.0, point.1),
         Some(ui::LauncherHitTarget::EmptyContent)
     );
     fixture.input(InputEvent::mouse_down(PointerButton::Right, point));
     let menu = fixture.state.to_launcher_view_model().context_menu.unwrap();
+    assert!(
+        !menu
+            .actions()
+            .any(|action| action == ui::LauncherEntryAction::IcoPath)
+    );
     assert!(
         !menu
             .actions()

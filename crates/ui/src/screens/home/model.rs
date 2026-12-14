@@ -13,6 +13,8 @@ pub enum HomeDisplayMode {
 pub struct ShellEntry {
     /// Stable ASCII asset key; presentation labels may change with the locale.
     pub icon_key: Option<String>,
+    pub custom_icon: Option<String>,
+    pub ico_path: Option<PathBuf>,
     pub label: String,
     pub description: String,
 }
@@ -21,6 +23,8 @@ impl ShellEntry {
     pub fn new(label: impl Into<String>, description: impl Into<String>) -> Self {
         Self {
             icon_key: None,
+            custom_icon: None,
+            ico_path: None,
             label: label.into(),
             description: description.into(),
         }

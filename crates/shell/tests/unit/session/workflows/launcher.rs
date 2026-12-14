@@ -201,6 +201,7 @@ fn launcher_arrow_keys_follow_grid_rows_and_columns() {
                                     custom: None,
                                     name: None,
                                     icon: None,
+                                    ico_path: None,
                                     executable_kind: None,
                                     added_by_user_id: "admin".into(),
                                     added_at_epoch_ms: 0,

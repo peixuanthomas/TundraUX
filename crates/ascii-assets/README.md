@@ -51,7 +51,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | File | Interface text |
 | --- | --- |
 | `ui-editor.ftl` | Editor controls, including the Markdown reading and editing actions. |
-| `ui-launcher.ftl` | Launcher search hints, empty results, and instructions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
+| `ui-launcher.ftl` | Launcher search hints, empty results, instructions for drawing text icons, ICO file prompts and errors, and actions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | CLI command list, data reset help and confirmation |
 | `ui-home.ftl` | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
@@ -68,7 +68,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-command-line.ftl`, `terminal-launcher.ftl` | Retry and return shortcuts after a terminal failure. The workspace header shows the cause. |
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |
-| `settings.ftl` | Top bar contents and alignment, Command Line shell choices, animation phase fields, validation, reset, save, and cancel actions |
+| `settings.ftl` | Top bar contents and alignment, Command Line and third-party app shell choices, animation phase fields, validation, reset, save, and cancel actions |
 | `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |
 | `settings.ftl`, `ui-settings.ftl` | Language selection, disk space alerts, file extension examples, time server hints, and update settings |
 | `settings.ftl` | File Explorer's startup card and last-folder checkbox |

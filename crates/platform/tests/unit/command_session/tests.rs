@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn terminal_commands_run_with_the_selected_interpreter() {
+    use crate::ManagedCommand;
+
+    use SystemCommandShell::*;
+    for &shell in SystemCommandShell::choices() {
+        let command = match shell {
+            WindowsPowerShell | Pwsh => "Write-Output 'selected'",
+            Bash => "[[ -n $BASH_VERSION ]] && printf selected",
+            Zsh => "[[ -n $ZSH_VERSION ]] && printf selected",
+            Fish => "test -n \"$version\"; and printf selected",
+            _ => "echo selected",
+        };
+        let (program, args) = match shell.terminal_command(command) {
+            Err(e) if matches!(shell, Pwsh | Zsh | Fish) && e.kind() == io::ErrorKind::NotFound => {
+                continue;
+            }
+            result => result.unwrap(),
+        };
+        assert!(program.is_absolute());
+        let output = Command::new(program).args(args).output_managed().unwrap();
+        assert!(output.status.success(), "{shell:?}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "selected");
+    }
+}
+
+#[test]
 fn executable_names_follow_session_path_directory_and_platform_file_rules() {
     let root = tempfile::tempdir().unwrap();
     let mut session = SystemCommandSession::new().unwrap();

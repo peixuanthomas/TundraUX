@@ -43,13 +43,15 @@ impl ShellSession {
             for record in &self.app.storage_config().launcher.entries {
                 let key = Self::home_shortcut_key(&record.id);
                 if shortcuts.contains(&key) {
-                    entries.push(
-                        ui::ShellEntry::new(
-                            app::launcher::launcher_entry_name(record),
-                            &record.path,
-                        )
-                        .with_icon_key(key),
-                    );
+                    let mut entry = ui::ShellEntry::new(
+                        app::launcher::launcher_entry_name(record),
+                        &record.path,
+                    )
+                    .with_icon_key(key);
+                    entry.custom_icon =
+                        app::launcher::launcher_text_icon(record).map(str::to_owned);
+                    entry.ico_path = record.ico_path.as_ref().map(PathBuf::from);
+                    entries.push(entry);
                 }
             }
         }

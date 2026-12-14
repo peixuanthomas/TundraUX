@@ -101,6 +101,28 @@ fn launcher_exit_switch_is_saved_and_applied_only_to_embedded_launches() {
 }
 
 #[test]
+fn launcher_ico_reads_the_largest_full_color_frame_with_alpha() {
+    use image::codecs::ico::{IcoEncoder, IcoFrame};
+    let fixture = Fixture::new("ico");
+    let frames = [16, 256, 32].map(|size| {
+        IcoFrame::as_png(
+            &[75, 120, 200, 128].repeat((size * size) as usize),
+            size,
+            size,
+            image::ExtendedColorType::Rgba8,
+        )
+        .unwrap()
+    });
+    let mut bytes = Vec::new();
+    IcoEncoder::new(&mut bytes).encode_images(&frames).unwrap();
+    let path = fixture.file("中文 icon.ICO", &bytes);
+    let icon = app::launcher::load_launcher_ico(&path).unwrap();
+    assert_eq!((icon.width(), icon.height()), (256, 256));
+    assert_eq!(&icon.rgba()[..4], &[75, 120, 200, 128]);
+    assert!(app::launcher::load_launcher_ico(&fixture.file("wrong.png", &bytes)).is_err());
+}
+
+#[test]
 fn launcher_edits_persist_metadata_and_replace_the_command_without_changing_identity() {
     let fixture = Fixture::new("edit-entry");
     let executable = fixture.file("original.exe", b"program");
@@ -201,6 +223,7 @@ fn invalid_or_unauthorized_launcher_edits_leave_the_saved_entry_unchanged() {
     );
     let id = state.items[0].record.id.clone();
     let before = storage.load_config().unwrap().launcher;
+    let corrupt = fixture.file("broken.ico", b"not an icon");
     for edit in [
         LauncherEntryEdit::Name(" ".into()),
         LauncherEntryEdit::Command(String::new()),
@@ -209,6 +232,15 @@ fn invalid_or_unauthorized_launcher_edits_leave_the_saved_entry_unchanged() {
         LauncherEntryEdit::Icon("a\nb\nc".into()),
         LauncherEntryEdit::Icon("a\u{1b}[31m".into()),
         LauncherEntryEdit::Icon("a\tb".into()),
+        LauncherEntryEdit::IcoPath("relative.ico".into()),
+        LauncherEntryEdit::IcoPath(corrupt.to_string_lossy().into_owned()),
+        LauncherEntryEdit::IcoPath(
+            fixture
+                .documents
+                .join("missing.ico")
+                .to_string_lossy()
+                .into_owned(),
+        ),
     ] {
         controller.apply(
             &mut state,
@@ -228,6 +260,7 @@ fn invalid_or_unauthorized_launcher_edits_leave_the_saved_entry_unchanged() {
             LauncherEntryEdit::Name("denied".into()),
             LauncherEntryEdit::Command("denied".into()),
             LauncherEntryEdit::Icon("x".into()),
+            LauncherEntryEdit::IcoPath(String::new()),
         ] {
             controller.apply(
                 &mut state,
@@ -1162,6 +1195,13 @@ fn custom_command_persists_and_uses_terminal_with_command_permission() {
         LauncherItemStatus::Ready
     );
     let id = loaded.items[0].record.id.clone();
+    let mut config = storage.load_config().unwrap();
+    config.command_line.shell = if cfg!(windows) {
+        platform::SystemCommandShell::WindowsPowerShell
+    } else {
+        platform::SystemCommandShell::Bash
+    };
+    storage.save_config(&config).unwrap();
     let effect = controller.apply(
         &mut loaded,
         LauncherCommand::RequestLaunch(id.clone()),
@@ -1178,13 +1218,35 @@ fn custom_command_persists_and_uses_terminal_with_command_permission() {
     else {
         panic!("terminal required: {effect:?}");
     };
+    assert!(path.ends_with(config.command_line.shell.program().unwrap()));
     assert_eq!(
-        path,
-        PathBuf::from(if cfg!(windows) { "cmd.exe" } else { "/bin/sh" })
+        args[args.len() - 2],
+        if cfg!(windows) { "-Command" } else { "-c" }
     );
     assert_eq!(args.last(), Some(&custom.command));
     assert_eq!(directory, None);
     assert_eq!(wait_for_enter, Some(true));
+    config.command_line.launcher_shell = if cfg!(windows) {
+        platform::SystemCommandShell::Cmd
+    } else {
+        platform::SystemCommandShell::Sh
+    };
+    storage.save_config(&config).unwrap();
+    let LauncherEffect::OpenTerminalRequested { path, args, .. } = controller.apply(
+        &mut loaded,
+        LauncherCommand::RequestLaunch(id.clone()),
+        Some(&admin()),
+        &fixture.platform,
+        &storage,
+    ) else {
+        panic!("terminal required");
+    };
+    assert!(path.ends_with(config.command_line.launcher_shell.program().unwrap()));
+    assert_eq!(
+        args[args.len() - 2],
+        if cfg!(windows) { "/C" } else { "-c" }
+    );
+    assert_eq!(args.last(), Some(&custom.command));
     assert_eq!(
         controller.apply(
             &mut loaded,

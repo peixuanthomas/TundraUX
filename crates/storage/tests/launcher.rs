@@ -47,6 +47,7 @@ executable_kind = "native_binary"
     assert_eq!(entry.terminal, None);
     assert_eq!(entry.name, None);
     assert_eq!(entry.icon, None);
+    assert_eq!(entry.ico_path, None);
 }
 
 #[test]

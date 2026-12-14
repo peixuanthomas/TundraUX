@@ -338,6 +338,7 @@ fn launcher_scrollbars_reach_tail_in_both_views_without_launch_or_reorder() {
                                 custom: None,
                                 name: None,
                                 icon: None,
+                                ico_path: None,
                             },
                             status: LauncherItemStatus::Ready,
                         })

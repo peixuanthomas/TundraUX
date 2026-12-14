@@ -544,9 +544,19 @@ impl ShellSession {
             }
             return;
         }
+        let editing = matches!(command, LauncherCommand::EditEntry { .. });
         let (_, effect) =
             self.app
                 .dispatch_launcher_at(command, platform, &storage, Instant::now());
+        if editing
+            && self
+                .app
+                .launcher_state()
+                .is_some_and(|state| state.error.is_none())
+            && let Ok(config) = storage.load_config()
+        {
+            self.replace_storage_config(config);
+        }
         self.finish_launcher_effect(effect, launcher_id, new_session, platform);
     }
 
@@ -1207,13 +1217,9 @@ impl ShellSession {
                         if let Some(custom) = &item.record.custom {
                             model.path = custom.command.clone();
                         }
-                        model.custom_icon = item
-                            .record
-                            .icon
-                            .as_ref()
-                            .or_else(|| item.record.custom.as_ref().map(|custom| &custom.icon))
-                            .filter(|icon| !icon.is_empty())
-                            .cloned();
+                        model.custom_icon =
+                            app::launcher::launcher_text_icon(&item.record).map(str::to_owned);
+                        model.ico_path = item.record.ico_path.as_ref().map(PathBuf::from);
                         model.selected = external_index.saturating_add(built_in_count)
                             == self.pages.launcher.launcher_selected_index;
                         model.capabilities.configurable = matches!(
