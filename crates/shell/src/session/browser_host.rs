@@ -258,6 +258,7 @@ impl BrowserHost {
                 provider: view.data.search_engine,
                 engine: view.engine.clone(),
                 error: error.map(str::to_owned),
+                error_reported: error.is_some(),
             };
             self.published = Some(status.clone());
             state

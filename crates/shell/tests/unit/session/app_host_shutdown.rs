@@ -194,6 +194,36 @@ fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
 }
 
 #[test]
+fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        for reported in [true, false] {
+            let status = BrowserSettings {
+                error: Some("Cannot save preferences".into()),
+                error_reported: reported,
+                ..Default::default()
+            };
+            host.receive(ShellToApp::BrowserStatus(Some(
+                serde_json::to_value(status).unwrap(),
+            )))
+            .unwrap();
+            assert!(
+                host.state
+                    .to_shell_chrome_view_model()
+                    .status
+                    .full_message()
+                    .contains("Cannot save preferences")
+            );
+            assert_eq!(
+                host.state.app.take_notification_reports().len(),
+                usize::from(!reported)
+            );
+        }
+    });
+}
+
+#[test]
 fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
     use ui::browser::Control;
     with_browser_host(|host| {

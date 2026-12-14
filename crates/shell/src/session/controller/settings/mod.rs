@@ -160,7 +160,7 @@ impl ShellSession {
             time_sync_validation_request_id: None,
         });
         self.pages.common.error_message = None;
-        self.notify_status(i18n::msg!("settings-title"));
+        self.notify_settings_selection();
         self.refresh_hit_map();
     }
 
@@ -472,6 +472,7 @@ impl ShellSession {
                     state.focus = ui::SettingsFocus::Content;
                     state.selected_field = field;
                 }
+                self.notify_settings_selection();
             }
             Some(ui::SettingsHitTarget::UpdateConfirm) => self.begin_confirmed_update(),
             Some(ui::SettingsHitTarget::UpdateCancel) => self.cancel_update_confirmation(),

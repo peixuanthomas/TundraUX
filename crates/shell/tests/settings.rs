@@ -28,6 +28,13 @@ fn settings_action_repeat_is_ignored_and_shift_tab_goes_to_previous_control() {
     initialize_profiles(&platform);
     let mut state = start_as_system_user(&platform, "AdminUser");
     open_settings_from_home(&mut state, &platform);
+    assert_eq!(
+        state.status(),
+        i18n::tr!(
+            "settings-category-status",
+            category = SettingsCategory::Appearance.label()
+        )
+    );
     press(&mut state, &platform, "F8");
     assert_eq!(state.active_screen(), ShellScreen::Settings);
     for phase in [InputPhase::Repeat, InputPhase::Release] {
