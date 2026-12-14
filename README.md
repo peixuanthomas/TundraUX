@@ -1,5 +1,7 @@
 # TundraUX
 
+> Most of TundraUX was built using **vibe coding**.
+
 English | [简体中文](docs/README.zh-CN.md) · [Download and run](#run) · [User guide](docs/user-guide.md) · [Documentation](docs/README.md)
 
 TundraUX brings your files, apps and system tools into one terminal. Split the screen into up to four windows and use the keyboard or mouse to switch between them.
