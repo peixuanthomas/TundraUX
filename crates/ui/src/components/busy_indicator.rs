@@ -40,7 +40,7 @@ impl BusyIndicator {
     }
 
     pub fn symbol(self) -> &'static str {
-        const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+        const FRAMES: [&str; 8] = ["⠁", "⠈", "⠐", "⠠", "⢀", "⡀", "⠄", "⠂"];
         if self.reduced_motion {
             return "⋯";
         }
@@ -72,16 +72,9 @@ impl BusyIndicator {
             return Line::styled(text, base);
         }
 
-        // The sweep timing follows OpenCode's shimmer-text and tab-pulse renderers.
-        let time = (indicator.elapsed.as_millis() % 1_200) as f32 / 1_200.0;
-        let coast = if time < 0.2 {
-            time * time / 0.32
-        } else if time > 0.8 {
-            1.0 - (1.0 - time) * (1.0 - time) / 0.32
-        } else {
-            (time - 0.1) / 0.8
-        };
-        let front = -4.0 + coast * (text.width() as f32 + 22.0);
+        let phase = (indicator.elapsed.as_millis() % 1_200) as f32 / 1_200.0;
+        let radius = 5.0;
+        let center = phase * (text.width() as f32 + 2.0 * radius) - radius;
         let start = crate::theme::color_rgb(context.theme.muted)
             .map(|(r, g, b)| Color::Rgb(r, g, b))
             .unwrap_or(context.theme.muted);
@@ -94,18 +87,13 @@ impl BusyIndicator {
         Line::from(
             text.styled_graphemes(base)
                 .map(|glyph| {
-                    let distance = front - column;
-                    let strength = if distance < 0.0 {
-                        1.0 + distance / 4.0
-                    } else {
-                        1.0 - distance / 18.0
-                    }
-                    .clamp(0.0, 1.0);
-                    let eased = strength.powi(3) * (strength * (strength * 6.0 - 15.0) + 10.0);
-                    column += glyph.symbol.width() as f32;
+                    let width = glyph.symbol.width() as f32;
+                    let offset = (column + width / 2.0 - center).abs() / radius;
+                    let brightness = 0.5 + 0.5 * (offset.min(1.0) * std::f32::consts::PI).cos();
+                    column += width;
                     Span::styled(
                         glyph.symbol.to_owned(),
-                        base.fg(Color::lerp(&start, &highlight, eased)),
+                        base.fg(Color::lerp(&start, &highlight, brightness)),
                     )
                 })
                 .collect::<Vec<_>>(),

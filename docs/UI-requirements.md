@@ -4,7 +4,7 @@ This is the shared design and acceptance contract for the whole interface: start
 
 ## Visual language and density
 
-The default Tundra appearance uses deep blue surfaces and a cyan accent. Full color also offers Night, with black backgrounds, light gray text and a pale yellow accent, and 20 reference schemes. Between adjacent buttons, each fill covers half of the separator. Layout and control hierarchy follow the OpenCode terminal interface. Theme overrides and explicit saved appearance choices stay supported.
+The default Tundra appearance uses deep blue surfaces and a cyan accent. Full color also offers Night, with black backgrounds, light gray text and a pale yellow accent, and 20 reference schemes. Between adjacent buttons, each fill covers half of the separator. Theme overrides and explicit saved appearance choices stay supported.
 
 | Token | Default | Use |
 | --- | --- | --- |
@@ -34,17 +34,6 @@ Use this style for every application PNG in the default theme, including the gen
 - Export a 256 × 256 px RGBA PNG. Center a flat, borderless `#17303B` rounded square measuring 224 × 224 px, with a 48 px corner radius and 16 px of transparent padding on each side.
 - Center one simple symbol on the square. Draw it in `#E6F1F4` with `#63D3E5` for its accent detail. Use 16 px strokes with rounded ends and joins. Keep the artwork flat and use solid colors.
 - Check the symbol at 16 px for the Launcher details list and at 32 px or larger for the grids. Check the transparent corners on dark and light backgrounds.
-
-### OpenCode source reference
-
-The implementation reference is `anomalyco/opencode` at commit `5b131f5995a9f7fad458c59a7a5e39686237beb8`, inspected on 2026-11-13. Use its terminal components, not its desktop/web CSS:
-
-- [Dialog, header, layout, buttons, and footer](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/ui/dialog.tsx): a single modal surface, padded title and body, distinct footer actions, and an obscured background.
-- [Selection dialog](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/ui/dialog-select.tsx): full-row interaction, grouped options, muted supporting text, and separate active/current markers.
-- [Session sidebar](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/routes/session/sidebar.tsx): a distinct surface with shared padding and spacing between groups.
-- [Spinner](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/component/spinner.tsx), [shimmer text](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/component/shimmer-text.tsx), and [animation scheduling](https://github.com/anomalyco/opencode/blob/5b131f5995a9f7fad458c59a7a5e39686237beb8/packages/tui/src/ui/animation.ts): elapsed-time feedback, motion-disabled fallbacks, and scheduling only while motion stays active.
-
-OpenCode's dialog mounts directly; it does not supply TundraUX's page/dialog entrance transitions. The configurable phases below remain TundraUX behavior. When adapting these visual patterns, keep TundraUX's release-inside-target activation, safety confirmations, localization, terminal compatibility, and application workflows.
 
 ## Text and action entry points
 
@@ -100,7 +89,7 @@ Use restrained transitions to explain state changes without delaying work. Layou
 | On-screen keyboard | 160ms | Clipped expansion or collapse from the bottom |
 | Progress graphic | 200ms | Interpolation toward the real value, without overshoot |
 | Busy indicator | 80ms per step | One terminal character |
-| Loading label | 1200ms per sweep | Muted text with OpenCode's moving highlight |
+| Loading label | 1200ms per sweep | Muted text with a moving highlight |
 
 - Page, dialog, and menu bodies are readable on the first frame. Do not show an empty moving outline or wait for the transition to reveal text. Opening and closing keep the intended final layout and blend only the presentation.
 - A new AppHost starts with its window frame and canvas. Show the localized Starting indicator only if it still lacks usable content after 100ms, and replace it as soon as the real frame arrives. Reduced motion keeps the indicator static. Record whether the indicator was actually output; hiding it does not prove startup completed.

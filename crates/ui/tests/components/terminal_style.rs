@@ -314,7 +314,7 @@ fn busy_indicator_uses_one_cell_eighty_millisecond_frames_and_static_reduced_mot
         first
     );
     assert_eq!(
-        BusyIndicator::new(Duration::from_millis(800)).symbol(),
+        BusyIndicator::new(Duration::from_millis(640)).symbol(),
         first
     );
     for elapsed in [0, 80, 700] {
@@ -331,7 +331,7 @@ fn busy_indicator_uses_one_cell_eighty_millisecond_frames_and_static_reduced_mot
         &mut buffer,
         &RenderContext::default(),
     );
-    assert_eq!(text(&buffer, area), "⠙eep\nnext");
+    assert_eq!(text(&buffer, area), "⠈eep\nnext");
 }
 
 #[test]

@@ -176,7 +176,7 @@ Shared animations include:
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with shared geometry during reversal.
 - Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
 - `RainbowText`: continuous rainbow text colored by terminal character width.
-- `BusyIndicator`: OpenCode's ten-frame Braille spinner and 1200ms loading-text sweep, using its coast and smootherstep curves. Wide and combining characters are colored by grapheme and terminal column.
+- `BusyIndicator`: An eight-frame rotating dot and a 1200ms text sweep with a cosine brightness profile. Wide and combining characters are colored by grapheme and terminal column.
 
 `ui::animate` exports `Tween`, `Spring`, `Clock`, and macros from animate 0.8, with support for Ratatui types such as `Rect`, `Color`, and `Style`:
 
@@ -187,8 +187,6 @@ use ui::animate::{self, Clock};
 Callers retain animation state and advance the clock with the same `MotionFrame` for each frame. Keyboard and pointer actions share transitions and take effect immediately. New navigation, reversal, or resize interrupts active motion; reduced motion goes directly to the target. Idle UI has no animation timer, and slow output skips missed frames instead of catching up.
 
 Defaults are 160ms for pages, 180ms for dialogs and details, and 120ms for menus. The keyboard expands over 160ms. Progress graphics interpolate for 200ms without overshoot while numeric values update immediately. Busy indicators occupy one character with an 80ms step; visible truecolor loading labels refresh at 20Hz for the sweep. ANSI keeps the spinner without RGB interpolation. Animation speed applies to both, and reduced motion uses a static ellipsis with no animation timer.
-
-OpenCode's dialogs mount directly; the configurable page/dialog/menu transitions above remain TundraUX behavior. The inspected upstream revision, source links, and MIT attribution are documented in [UI requirements](../../docs/UI-requirements.md#opencode-source-reference) and [OpenCode reference](../../third_party/opencode/README.md).
 
 Advanced animation settings reuse `FormDialog` for nine numeric fields in three columns, Tab navigation, range checks, and small-window scrolling. Reset changes the draft; Save validates and commits all values together, while Cancel leaves configuration unchanged. Reset, Save, and Cancel remain visible.
 
