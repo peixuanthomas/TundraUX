@@ -60,6 +60,7 @@ impl LauncherItemCapabilities {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherItemViewModel {
     pub custom_icon: Option<String>,
+    pub ico_path: Option<std::path::PathBuf>,
     pub id: String,
     pub name: String,
     pub path: String,
@@ -85,6 +86,7 @@ impl LauncherItemViewModel {
             type_label: type_label.into(),
             status,
             custom_icon: None,
+            ico_path: None,
             source: LauncherItemSource::External,
             capabilities: LauncherItemCapabilities::EXTERNAL,
             selected: false,
@@ -100,6 +102,7 @@ impl LauncherItemViewModel {
             type_label: descriptor.localized_type_label().render_current(),
             status: LauncherItemStatus::Ready,
             custom_icon: None,
+            ico_path: None,
             source: LauncherItemSource::BuiltIn,
             capabilities: LauncherItemCapabilities::BUILT_IN,
             selected: false,
@@ -364,7 +367,7 @@ impl LauncherViewModel {
         if item.is_builtin() {
             self.ascii_assets.app_icon_image_path(&item.id)
         } else {
-            None
+            item.ico_path.clone()
         }
     }
 
@@ -934,7 +937,9 @@ pub fn render_launcher_content(
             render_launcher_details(frame, &layout, model, context);
             if let Some(icons) = icons {
                 for item_layout in &layout.items {
-                    if let Some(item) = model.items.get(item_layout.index) {
+                    if let Some(item) = model.items.get(item_layout.index)
+                        && item.ico_path.is_some()
+                    {
                         icons.render_icon(&item.id, frame, item_layout.icon_area);
                     }
                 }
@@ -1015,13 +1020,13 @@ fn render_launcher_grid(
         surface.render_surface_frame(frame, item_layout.area, theme);
         let label_style = surface.surface_style(item_layout.area, theme);
         let style = label_style.remove_modifier(Modifier::UNDERLINED);
-        let rendered_native = item.custom_icon.is_none()
+        let rendered_native = (item.ico_path.is_some() || item.custom_icon.is_none())
             && !surface.state.disabled
             && item_layout.icon_area.width > 0
             && item_layout.icon_area.height > 0
             && icons.is_some_and(|icons| icons.render_icon(&item.id, frame, item_layout.icon_area));
         if !rendered_native {
-            render_default_ascii_icon(frame, item_layout.icon_area, model, item, context, style);
+            render_default_ascii_icon(frame, item_layout.icon_area, model, item, style);
         }
         let area = item_layout.area;
         let name_y = item_layout.icon_area.bottom();
@@ -1055,11 +1060,10 @@ fn render_default_ascii_icon(
     area: Rect,
     model: &LauncherViewModel,
     item: &LauncherItemViewModel,
-    context: &RenderContext,
     style: Style,
 ) {
     if let Some(icon) = item.custom_icon.as_ref().filter(|icon| !icon.is_empty()) {
-        edit::render_custom_icon(frame, area, icon, context, style);
+        edit::render_custom_icon(frame, area, icon, style);
         return;
     }
     let Some(icon) = model.item_icon(item) else {
@@ -1274,15 +1278,6 @@ fn fit_text(value: &str, width: u16) -> String {
     let mut fitted = truncate_to_terminal_width(value, content_width);
     fitted.push('…');
     fitted
-}
-
-fn inset(area: Rect, amount: u16) -> Rect {
-    Rect::new(
-        area.x.saturating_add(amount),
-        area.y.saturating_add(amount),
-        area.width.saturating_sub(amount.saturating_mul(2)),
-        area.height.saturating_sub(amount.saturating_mul(2)),
-    )
 }
 
 fn contains(area: Rect, x: u16, y: u16) -> bool {

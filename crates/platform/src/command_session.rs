@@ -53,6 +53,20 @@ impl SystemCommandShell {
         }
     }
 
+    /// Resolve a one-shot command for an embedded terminal using Command Line's lookup.
+    pub fn terminal_command(self, command: &str) -> io::Result<(PathBuf, Vec<String>)> {
+        let mut session = SystemCommandSession::with_shell(self)?;
+        let args: &[&str] = match session.interpreter {
+            Self::WindowsPowerShell | Self::Pwsh => &["-NoLogo", "-NoProfile", "-Command", command],
+            Self::Default | Self::Cmd if cfg!(windows) => &["/D", "/C", command],
+            _ => &["-c", command],
+        };
+        Ok((
+            session.shell_program()?.to_owned(),
+            args.iter().map(|arg| (*arg).to_owned()).collect(),
+        ))
+    }
+
     pub fn program(self) -> Option<&'static str> {
         match self {
             Self::Default => None,

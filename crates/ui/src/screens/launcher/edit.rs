@@ -10,6 +10,7 @@ pub enum LauncherEntryAction {
     Name,
     Command,
     Icon,
+    IcoPath,
     WaitForEnter,
     Remove,
 }
@@ -24,6 +25,7 @@ impl LauncherEntryAction {
             Self::Name => i18n::tr!("ui-launcher-change-name"),
             Self::Command => i18n::tr!("ui-launcher-change-command"),
             Self::Icon => i18n::tr!("ui-launcher-change-icon"),
+            Self::IcoPath => i18n::tr!("ui-launcher-ico"),
             Self::WaitForEnter => i18n::tr!("ui-launcher-keep-screen"),
             Self::Remove => i18n::tr!("shell-delete"),
         }
@@ -33,6 +35,7 @@ impl LauncherEntryAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherContextMenu {
     pub editable: bool,
+    pub image_icons: bool,
     pub new_session: bool,
     pub move_item: Option<bool>,
     pub add_to_home: Option<bool>,
@@ -53,6 +56,7 @@ impl LauncherContextMenu {
             .chain(self.move_item.map(|_| Move))
             .chain(self.editable.then_some(Remove))
             .chain([Name, Command, Icon].into_iter().filter(|_| self.editable))
+            .chain((self.editable && self.image_icons).then_some(IcoPath))
             .chain((self.editable && self.wait_for_enter.is_some()).then_some(WaitForEnter))
             .chain(self.add_to_home.map(|_| AddToHome))
     }
@@ -121,6 +125,7 @@ impl LauncherEntryEditor {
             message: self.error.clone().unwrap_or_else(|| match self.action {
                 LauncherEntryAction::Command => i18n::tr!("ui-launcher-command-help"),
                 LauncherEntryAction::Icon => i18n::tr!("ui-launcher-icon-help"),
+                LauncherEntryAction::IcoPath => i18n::tr!("ui-launcher-ico-help"),
                 _ => String::new(),
             }),
             fields: self
@@ -129,7 +134,11 @@ impl LauncherEntryEditor {
                 .enumerate()
                 .map(|(index, input)| crate::ManagementFormField {
                     id: format!("launcher.edit.{index}"),
-                    label: self.action.label(),
+                    label: if self.action == LauncherEntryAction::IcoPath {
+                        i18n::tr!("ui-launcher-ico-path")
+                    } else {
+                        self.action.label()
+                    },
                     value: input.value().to_owned(),
                     input: Some(input.clone()),
                     ..Default::default()
@@ -217,24 +226,23 @@ pub fn launcher_entry_editor_layout(
             cancel: layout.cancel,
         };
     }
-    let area = crate::screens::shell::centered_rect(main, 58.min(main.width), 15.min(main.height));
+    let area = crate::screens::shell::centered_rect(main, 58.min(main.width), 12.min(main.height));
     let chrome = launcher_icon_editor_chrome(area);
-    let width = (app::launcher::LAUNCHER_ICON_WIDTH as u16 + 2).min(chrome.body.width);
-    let canvas_height = (app::launcher::LAUNCHER_ICON_HEIGHT as u16 + 2).min(chrome.body.height);
+    let width = (app::launcher::LAUNCHER_ICON_WIDTH as u16).min(chrome.body.width);
+    let canvas_height = (app::launcher::LAUNCHER_ICON_HEIGHT as u16).min(chrome.body.height);
     let canvas = Rect::new(
         chrome.body.x + chrome.body.width.saturating_sub(width) / 2,
         chrome.body.bottom().saturating_sub(canvas_height),
         width,
         canvas_height,
     );
-    let inner = inset(canvas, 1);
     let inputs = (0..app::launcher::LAUNCHER_ICON_HEIGHT)
         .map(|row| {
             Rect::new(
-                inner.x,
-                inner.y.saturating_add(row as u16),
-                inner.width,
-                u16::from(row < usize::from(inner.height)),
+                canvas.x,
+                canvas.y.saturating_add(row as u16),
+                canvas.width,
+                u16::from(row < usize::from(canvas.height)),
             )
         })
         .collect();
@@ -310,15 +318,28 @@ pub(super) fn render_entry_overlay(
                 canvas.y.saturating_sub(chrome.body.y),
             ),
         );
-        Surface::new()
-            .bordered(true)
-            .focused(editor.selected < editor.inputs.len())
-            .render_frame(frame, canvas, context);
         let theme = DialogLayout::body_theme(context);
+        let background = if context.theme.raised == context.theme.surface {
+            context.theme.muted
+        } else {
+            context.theme.raised
+        };
         for (index, (input, area)) in editor.inputs.iter().zip(&layout.inputs).enumerate() {
-            let mut input = input.clone();
+            // The cursor must not push a fifth cell or a wide glyph out of the drawing.
+            let mut input = input
+                .clone()
+                .with_background(background)
+                .with_cursor_symbol("");
             input.set_focused(editor.selected == index);
             input.render_borderless_frame(frame, *area, &theme);
+            if editor.selected == index && !area.is_empty() {
+                let end = crate::components::byte_index_for_char(input.value(), input.cursor());
+                let column = terminal_width(&input.value()[..end]) as u16;
+                if column < area.width {
+                    frame.buffer_mut()[(area.x + column, area.y)]
+                        .set_style(Style::default().add_modifier(Modifier::REVERSED));
+                }
+            }
         }
         let mut save = Button::new(
             "launcher.edit.save",
@@ -354,24 +375,12 @@ pub(super) fn render_entry_overlay(
     false
 }
 
-pub(super) fn render_custom_icon(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    icon: &str,
-    context: &RenderContext,
-    style: Style,
-) {
-    let width = (app::launcher::LAUNCHER_ICON_WIDTH as u16 + 2).min(area.width);
-    let canvas = Rect::new(
-        area.x + area.width.saturating_sub(width) / 2,
-        area.y,
-        width,
-        (app::launcher::LAUNCHER_ICON_HEIGHT as u16 + 2).min(area.height),
+pub(crate) fn render_custom_icon(frame: &mut Frame<'_>, area: Rect, icon: &str, style: Style) {
+    let inner = crate::screens::shell::centered_rect(
+        area,
+        (app::launcher::LAUNCHER_ICON_WIDTH as u16).min(area.width),
+        (app::launcher::LAUNCHER_ICON_HEIGHT as u16).min(area.height),
     );
-    Surface::new()
-        .bordered(true)
-        .render_frame(frame, canvas, context);
-    let inner = inset(canvas, 1);
     for (row, line) in icon.split('\n').take(usize::from(inner.height)).enumerate() {
         frame.render_widget(
             Paragraph::new(truncate_to_terminal_width(line, usize::from(inner.width))).style(style),

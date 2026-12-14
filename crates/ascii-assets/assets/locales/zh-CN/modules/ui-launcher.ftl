@@ -44,10 +44,14 @@ ui-launcher-page-help = 翻页，也可用鼠标滚轮
 ui-launcher-organizing-count = 正在整理 { $count } 个启动项
 ui-launcher-change-name = 更改名称
 ui-launcher-change-command = 更改启动命令
-ui-launcher-change-icon = 更改图标
+ui-launcher-change-icon = 绘制文字图标
+ui-launcher-ico = 设置 ICO 图标
+ui-launcher-ico-path = 图标文件路径
+ui-launcher-ico-help = 输入或粘贴 .ico 文件的完整路径。图片模式优先显示此图标，清空路径即可取消。
+app-launcher-ico-invalid = 请选择有效的 .ico 文件并填写完整路径。图像的宽和高不能超过 256 像素。
 ui-launcher-keep-screen = 退出后保留界面
 ui-launcher-command-help = 命令在内置终端运行。编辑外部程序的启动命令后，该启动项会转为自定义命令。
-ui-launcher-icon-help = 图标最多两行，每行 5 格。宽字符占 2 格。留空使用默认图标。
+ui-launcher-icon-help = 在下方输入两行图案，每行最多 5 格。用 ↑ ↓ 换行，留空恢复默认图标。
 app-launcher-icon-bounds = 图标最多两行，每行最多 5 格；不能包含控制字符。
 app-launcher-entry-saved = 启动项已保存。
 

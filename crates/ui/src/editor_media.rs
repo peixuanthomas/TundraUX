@@ -215,6 +215,29 @@ impl EditorImagePicker {
         image: DynamicImage,
         area: Rect,
     ) -> Result<PreparedEditorImage, EditorMediaError> {
+        self.prepare_with_resize(image, area, Resize::Fit(None))
+    }
+
+    pub fn prepare_launcher_icon(
+        &self,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        area: Rect,
+    ) -> Result<PreparedEditorImage, EditorMediaError> {
+        self.prepare_with_resize(
+            rgba_image(width, height, rgba)?,
+            area,
+            Resize::Scale(Some(image::imageops::FilterType::Triangle)),
+        )
+    }
+
+    fn prepare_with_resize(
+        &self,
+        image: DynamicImage,
+        area: Rect,
+        resize: Resize,
+    ) -> Result<PreparedEditorImage, EditorMediaError> {
         let pixels = u64::from(image.width()).saturating_mul(u64::from(image.height()));
         if pixels > EDITOR_IMAGE_MAX_PIXELS {
             return Err(EditorMediaError::TooLarge {
@@ -222,7 +245,6 @@ impl EditorImagePicker {
                 height: image.height(),
             });
         }
-        let resize = Resize::Fit(None);
         let size = resize.size_for(&image, self.font_size, area.as_size());
         let image = resize.resize(&image, self.font_size, size, None);
         let Some(kind) = self.protocol else {

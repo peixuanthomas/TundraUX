@@ -211,7 +211,7 @@ Ctrl+Q requests a normal close for the focused window, including Command Line. V
 
 Selection dialogs share a top search field, case-insensitive filtering, stable option identities, and an empty-result state. This includes window/app selection, all Settings pickers, dashboard component and size pickers, and form choices. Right-click and More action menus retain their compact layout.
 
-**Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`.
+**Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`. **Third-party app shell** defaults to **Follow Command Line**. Choose a separate interpreter here to run custom Launcher commands independently on Windows, Linux, or macOS. Existing windows keep their interpreter.
 
 **Settings → Reset** offers two actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-shell reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
 
@@ -258,6 +258,10 @@ Shell and AppHost install the shared platform event notifier. Background task re
 When the pointer moves within the focused pane, Shell presents the AppHost frame that processed the movement as soon as it arrives. Moving between window controls still updates Shell immediately.
 
 Standalone previews draw the latest queued hover position. Presses, drags, releases, wheel events, keys and resizes are processed in order.
+
+Right-click a user-added Launcher entry and choose **Draw text icon** to edit a 5 × 2 area. Clear both rows to restore the default. Home uses the same drawing as Launcher.
+
+In image mode, choose **Set ICO icon** in the same menu. Paste the full path to an `.ico` file, or clear the path to remove it. Keep the file in place. Home and Launcher share the decoded icon, sized for the current tile or details row. If the file cannot be loaded, the tile uses the saved text drawing or default icon.
 
 Launcher confirmations use the current shared layout to capture button presses and releases before a redraw. Their search field and list remain covered. Explorer popup wheels move the popup selection, and right clicks retain the active popup without changing the covered file list.
 
