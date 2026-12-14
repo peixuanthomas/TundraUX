@@ -101,8 +101,8 @@ fn select_payload(release: &Release) -> Result<ReleaseUpdate, UpdateError> {
         ));
     }
     let names = [
-        format!("TundraUX-{}-linux-x86_64-portable.tar.gz", release.tag_name),
-        format!("tundraux-{version}-linux-x86_64-portable.tar.gz"),
+        format!("TundraUX-{}-linux-x86_64.tar.gz", release.tag_name),
+        format!("tundraux-{version}-linux-x86_64.tar.gz"),
     ];
     let archives: Vec<_> = release
         .assets
@@ -177,8 +177,11 @@ pub(super) fn prepare(
             work_dir: work.clone(),
             target_sha: check.head_sha.clone(),
             shell_exe: work.join(SHELL_FILE),
+            cli_exe: work.join(CLI_FILE),
         };
-        validate_update_probe(&prepared.shell_exe, &check.head_sha, cancel)?;
+        for path in [&prepared.shell_exe, &prepared.cli_exe] {
+            validate_update_probe(path, &check.head_sha, cancel)?;
+        }
         Ok(prepared)
     })();
     owned.finish(result)
@@ -208,6 +211,7 @@ fn stage_verified_archive(
 ) -> Result<StagedUpdate, UpdateError> {
     stage_transaction(install_dir, target_sha, cancel, |new_dir| {
         extract_executables(archive, new_dir, cancel)?;
+        validate_update_probe(&new_dir.join(SHELL_FILE), target_sha, cancel)?;
         // Persist the complete payload before the recovery journal can advertise it.
         rustix::fs::syncfs(File::open(new_dir)?).map_err(io::Error::from)?;
         Ok(())
@@ -349,7 +353,7 @@ fn extract_executables(
         }
         let components: Vec<_> = path.components().collect();
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        let executable = name == SHELL_FILE;
+        let executable = [SHELL_FILE, CLI_FILE].contains(&name);
         let vim = components
             .get(1)
             .is_some_and(|part| part.as_os_str() == "vim");
@@ -406,8 +410,8 @@ fn extract_executables(
         };
         fs::set_permissions(output, fs::Permissions::from_mode(mode))?;
     }
-    if !found.contains(Path::new(SHELL_FILE)) {
-        return Err(UpdateError::new("Release is missing Shell"));
+    if !found.contains(Path::new(SHELL_FILE)) || !found.contains(Path::new(CLI_FILE)) {
+        return Err(UpdateError::new("Release is missing Shell or CLI"));
     }
     super::vim::validate_bundle(&destination.join("vim"))
 }

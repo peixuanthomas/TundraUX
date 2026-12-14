@@ -21,7 +21,7 @@ def main():
     if sys.platform != "linux":
         raise SystemExit("This Shell control test requires Linux.")
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
-    cli = binary
+    cli = binary.with_name("tundra-cli")
     with tempfile.TemporaryDirectory(prefix="tundra-ui-control-") as temporary:
         root = Path(temporary)
         env = os.environ.copy()
@@ -30,7 +30,7 @@ def main():
             folder = root / key.lower()
             folder.mkdir(mode=0o700)
             env[key] = str(folder)
-        denied = subprocess.run([str(binary), "ui", "key", "Enter"], env=env, capture_output=True)
+        denied = subprocess.run([str(cli), "ui", "key", "Enter"], env=env, capture_output=True)
         assert denied.returncode == 1 and json.loads(denied.stdout)["error"]["code"] == "no_session"
         configured = subprocess.run([str(cli), "config", "set", "automation.enabled", "true"],
             env=env, capture_output=True, text=True, timeout=15)
@@ -131,7 +131,7 @@ def main():
                 for contents in [saved.replace(enabled, "[automation]\nenabled = false"), saved.replace(enabled, ""), "invalid = ["]:
                     config_path.write_text(contents)
                     options = ["--set", "automation.enabled=true"] if "enabled = false" in contents else []
-                    denied = subprocess.run([str(binary), *options,
+                    denied = subprocess.run([str(cli), *options,
                         "ui", "key", "Enter"], env=env, capture_output=True, timeout=10)
                     assert denied.returncode == 1, (denied.stdout, denied.stderr)
                     assert json.loads(denied.stdout)["error"]["code"] == "automation_disabled"
@@ -243,7 +243,7 @@ def main():
             for options in [[], ["--snapshot", old]]:
                 refused = ui("key", "e", *options, okay=False)
                 assert refused["error"]["code"] == "stale_snapshot", refused
-                assert "tundra-shell ui snapshot" in refused["error"]["message"]
+                assert "tundra-cli ui snapshot" in refused["error"]["message"]
             current = ui("wait", "--id", "page/settings.category.system")["snapshot"]
             assert current["page"] == "Settings"
             ui("move", "--x", 0, "--y", 0)

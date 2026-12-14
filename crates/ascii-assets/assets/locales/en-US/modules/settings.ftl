@@ -461,16 +461,16 @@ settings-number-help = Left/Right: move cursor · Type digits · −/+: adjust �
 
 ui-control-settings-title = Shell UI commands
 ui-control-settings-enable = Allow Shell UI commands
-ui-control-settings-help = Allow tundra-shell ui to inspect and operate this session. Off by default.
+ui-control-settings-help = Allow tundra-cli ui to inspect and operate this session. Off by default.
 ui-control-invalid-boolean = Expected true or false.
 ui-control-config-saved = Saved Shell UI commands setting. Restart a running Shell to load CLI configuration changes.
 ui-control-unavailable = Shell control is unavailable: { $reason }
 ui-control-not-ready = The Shell interface is not ready.
-ui-control-stale = The interface changed. Run tundra-shell ui snapshot again before acting.
+ui-control-stale = The interface changed. Run tundra-cli ui snapshot again before acting.
 ui-control-target = The target does not exist or cannot receive this input.
 ui-control-protocol = Unsupported control protocol version.
 ui-control-timeout = Timed out waiting for the Shell or target.
-ui-control-help = Usage: tundra-shell ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run> [options]
+ui-control-help = Usage: tundra-cli ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run> [options]
     Common: --session ID, --snapshot NUMBER, --timeout MS (default 5000)
     click/move/scroll: --id ID or --x COL --y ROW; click: --button left|right|middle, --double
     drag: --from-id ID or --from-x COL --from-y ROW; --to-id ID or --to-x COL --to-y ROW; --duration MS
@@ -492,12 +492,12 @@ ui-control-disabled = Shell UI commands are disabled. Enable them in Settings > 
 ui-control-no-session = No controllable Shell is running. Enable Shell UI commands and start Shell.
 ui-control-many-sessions = Multiple Shell sessions are running. Select one with --session.
 ui-control-session-missing = The selected Shell session is unavailable.
-ui-control-invalid-arguments = Invalid UI command arguments. See tundra-shell ui --help.
+ui-control-invalid-arguments = Invalid UI command arguments. See tundra-cli ui --help.
 ui-control-input-failed = Could not read text from standard input.
 ui-control-busy = Another external input is in progress. Try again after it completes.
-ui-control-python-missing = Python 3.7 or newer is required for tundra-shell ui run. Install it and add it to PATH.
+ui-control-python-missing = Python 3.7 or newer is required for tundra-cli ui run. Install it and add it to PATH.
 ui-control-python-start-failed = Could not start the Python script: { $reason }
-ui-control-script-unavailable = The Python script could not invoke tundra-shell.
+ui-control-script-unavailable = The Python script could not invoke tundra-cli.
 
 settings-screen-timeout = Screen timeout
 settings-screen-timeout-never = Never

@@ -174,7 +174,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "ascii-assets",
  "audio-runtime",
@@ -214,7 +214,7 @@ dependencies = [
  "system-services",
  "tar",
  "tempfile",
- "time 3.0.0",
+ "time 2.3.0",
  "tokio",
  "toml",
  "tundra-office-reader",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "ascii-assets"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "serde",
  "thiserror 2.0.18",
@@ -479,7 +479,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "audio-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "fastrand",
  "lofty",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "auto-admin"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "i18n",
  "libc",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "browser-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "base64-simd",
  "libc",
@@ -1061,6 +1061,35 @@ checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
  "crypto-common 0.2.2",
  "inout 0.2.6",
+]
+
+[[package]]
+name = "cli"
+version = "2.3.0"
+dependencies = [
+ "app",
+ "ascii-assets",
+ "chrono",
+ "i18n",
+ "libc",
+ "platform",
+ "portable-pty",
+ "ratatui",
+ "runtime-log",
+ "rustyline",
+ "serde_json",
+ "shell",
+ "shell-control",
+ "shlex",
+ "storage",
+ "terminal-runtime",
+ "toml",
+ "ui",
+ "vt100",
+ "watchdog",
+ "workspace-protocol",
+ "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -3040,7 +3069,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "ascii-assets",
  "fluent-bundle",
@@ -3183,7 +3212,7 @@ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
 name = "identity"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "i18n",
  "platform",
@@ -4799,7 +4828,7 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 
 [[package]]
 name = "platform"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "async-io",
  "chrono",
@@ -5857,7 +5886,7 @@ dependencies = [
 
 [[package]]
 name = "runtime-log"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "fs2",
@@ -6095,7 +6124,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "script-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "app",
  "base64",
@@ -6370,7 +6399,7 @@ dependencies = [
 
 [[package]]
 name = "shell"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "app",
  "ascii-assets",
@@ -6386,24 +6415,20 @@ dependencies = [
  "identity",
  "libc",
  "platform",
- "portable-pty",
  "ratatui",
  "runtime-log",
- "rustyline",
  "script-runtime",
  "serde",
  "serde_json",
  "shell-control",
  "shell-words",
- "shlex",
  "storage",
  "system-services",
  "tachyonfx",
  "tempfile",
  "terminal-runtime",
- "time 3.0.0",
+ "time 2.3.0",
  "tokio",
- "toml",
  "ui",
  "unicode-segmentation",
  "video-runtime",
@@ -6413,13 +6438,12 @@ dependencies = [
  "weathr",
  "windows-sys 0.61.2",
  "workspace-protocol",
- "zbus",
  "zeroize",
 ]
 
 [[package]]
 name = "shell-control"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -6650,7 +6674,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "i18n",
  "libc",
@@ -6981,7 +7005,7 @@ dependencies = [
 
 [[package]]
 name = "system-services"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -6994,7 +7018,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.18",
- "time 3.0.0",
+ "time 2.3.0",
  "tokio",
  "watchdog",
 ]
@@ -7263,7 +7287,7 @@ dependencies = [
 
 [[package]]
 name = "terminal-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "base64",
  "crossterm",
@@ -7421,7 +7445,7 @@ dependencies = [
 
 [[package]]
 name = "time"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -7770,7 +7794,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "animate",
  "app",
@@ -8050,7 +8074,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "video-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "audio-runtime",
  "bytemuck",
@@ -8064,7 +8088,7 @@ dependencies = [
 
 [[package]]
 name = "vim-runtime"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "getrandom 0.3.4",
  "ratatui",
@@ -8222,7 +8246,7 @@ dependencies = [
 
 [[package]]
 name = "watchdog"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -8237,7 +8261,7 @@ dependencies = [
 
 [[package]]
 name = "weathr"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "chrono",
  "crossterm",
@@ -8786,7 +8810,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace-protocol"
-version = "3.0.0"
+version = "2.3.0"
 dependencies = [
  "base64",
  "base64-simd",

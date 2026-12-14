@@ -6,6 +6,7 @@ members = [
     "crates/app",
     "crates/auto-admin",
     "crates/ascii-assets",
+    "crates/cli",
     "crates/audio-runtime",
     "crates/video-runtime",
     "crates/identity",
@@ -33,7 +34,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "3.0.0"
+version = "2.3.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-only"

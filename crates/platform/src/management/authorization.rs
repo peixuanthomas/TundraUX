@@ -110,7 +110,14 @@ impl PrivilegeSession {
     fn start(&self, password: Option<&str>) -> Result<Authorized, ManagementError> {
         let failure = |error: std::io::Error| ManagementError::Failed(error.to_string());
         let actor = unsafe { libc::getuid() };
-        let executable = std::env::current_exe().map_err(failure)?;
+        let executable = std::env::current_exe()
+            .map_err(failure)?
+            .with_file_name("tundra-cli");
+        if !executable.is_file() {
+            return Err(ManagementError::Unavailable(
+                "tundra-cli must be beside tundra-shell".into(),
+            ));
+        }
         let mut launch = if actor == 0 {
             Command::new(&executable)
         } else {

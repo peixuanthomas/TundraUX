@@ -143,6 +143,7 @@ def run(args, root, account, user, server):
         folder.mkdir(mode=0o700)
         env[key] = str(folder)
     shell = [str(args.binary.resolve()), "--user", user]
+    commands = [str(args.binary.resolve().with_name("tundra-cli")), "--user", user]
     downloads = root / "Downloads"
     downloads.mkdir()
     (downloads / DOCUMENT).write_text("Existing file")
@@ -153,7 +154,7 @@ def run(args, root, account, user, server):
             audio.writeframes(bytes(44100 * 4))
 
     def cli(*command):
-        return subprocess.run([*shell, *map(str, command)], env=env, cwd=root, timeout=30,
+        return subprocess.run([*commands, *map(str, command)], env=env, cwd=root, timeout=30,
                               capture_output=True, text=True)
 
     for field, value in (("automation.enabled", "true"), ("language", args.language), ("icon-mode", "ascii")):

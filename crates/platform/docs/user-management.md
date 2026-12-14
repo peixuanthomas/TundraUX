@@ -27,7 +27,7 @@ Each change writes a protected operation record, which can be viewed and restore
 The page and CLI share operations and input checks from `platform::management::users`:
 
 ```sh
-tundra-shell users --help
+tundra-cli users --help
 ```
 
 Queries support JSON; passwords are passed through hidden input or a specified input descriptor.

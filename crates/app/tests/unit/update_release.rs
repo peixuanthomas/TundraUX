@@ -1,16 +1,15 @@
 use super::*;
 
 fn release() -> Release {
-    let base = format!("https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/v3.0.1/");
+    let base = format!("https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/releases/download/v2.3.0/");
     Release {
-        tag_name: "v3.0.1".into(),
+        tag_name: "v2.3.0".into(),
         draft: false,
         prerelease: false,
         body: None,
         assets: [
-            "tundraux-3.0.1-linux-x86_64-portable.tar.gz",
-            "tundraux-3.0.1-linux-x86_64.tar.gz",
-            "SHA256SUMS",
+            "TundraUX-v2.3.0-linux-x86_64.tar.gz",
+            "TundraUX-v2.3.0-linux-x86_64.sha256",
         ]
         .into_iter()
         .map(|name| Asset {
@@ -26,9 +25,18 @@ fn release() -> Release {
 fn release_selects_published_linux_archive_and_checksum() {
     let mut value = release();
     let selected = select_payload(&value).unwrap();
-    assert_eq!(selected.version, "3.0.1");
-    assert!(selected.archive_url.ends_with("-portable.tar.gz"));
-    value.tag_name = "v2.2.1".into();
+    assert_eq!(selected.version, "2.3.0");
+    assert!(
+        selected
+            .archive_url
+            .ends_with("TundraUX-v2.3.0-linux-x86_64.tar.gz")
+    );
+    assert!(
+        selected
+            .checksum_url
+            .ends_with("TundraUX-v2.3.0-linux-x86_64.sha256")
+    );
+    value.tag_name = "v3.0.0".into();
     assert!(
         select_payload(&value)
             .err()
@@ -36,7 +44,7 @@ fn release_selects_published_linux_archive_and_checksum() {
             .to_string()
             .contains("fresh installation")
     );
-    value.tag_name = "v3.0.1".into();
+    value.tag_name = "v2.3.0".into();
     value.prerelease = true;
     assert!(select_payload(&value).is_err());
     value.prerelease = false;
@@ -50,21 +58,21 @@ fn release_selects_published_linux_archive_and_checksum() {
 #[test]
 fn release_version_and_commit_both_matter() {
     let identity = BuildIdentity {
-        package_version: "3.0.1".into(),
+        package_version: "2.0.1".into(),
         commit_sha: Some("a".repeat(40)),
         dirty: false,
     };
-    let local = Version::new(3, 0, 1);
+    let local = Version::new(2, 0, 1);
     assert_eq!(
         release_relation(&identity, &local, &local, &"a".repeat(40)),
         UpdateRelation::Identical
     );
     assert_eq!(
-        release_relation(&identity, &local, &Version::new(3, 0, 2), &"b".repeat(40)),
+        release_relation(&identity, &local, &Version::new(2, 0, 2), &"b".repeat(40)),
         UpdateRelation::Behind { remote_ahead: 1 }
     );
     assert_eq!(
-        release_relation(&identity, &local, &Version::new(3, 0, 0), &"b".repeat(40)),
+        release_relation(&identity, &local, &Version::new(2, 0, 0), &"b".repeat(40)),
         UpdateRelation::Ahead { local_ahead: 1 }
     );
     assert_eq!(
@@ -134,6 +142,7 @@ fn portable_payload() -> Vec<(&'static str, tar::EntryType, &'static [u8])> {
     let regular = tar::EntryType::Regular;
     vec![
         ("portable/tundra-shell", regular, b"fixture"),
+        ("portable/tundra-cli", regular, b"fixture"),
         ("portable/vim/vim", regular, b"vim executable"),
         ("portable/vim/LICENSE", regular, b"Vim License"),
         (
@@ -183,6 +192,7 @@ fn extracts_binaries_and_complete_vim_runtime_without_replacing_assets() {
     );
     for (path, mode) in [
         (SHELL_FILE, 0o755),
+        (CLI_FILE, 0o755),
         ("vim/vim", 0o755),
         ("vim/runtime/doc/help.txt", 0o644),
         ("vim/runtime/syntax", 0o755),
@@ -197,12 +207,13 @@ fn extracts_binaries_and_complete_vim_runtime_without_replacing_assets() {
 }
 
 #[test]
-fn verified_release_is_staged_once_and_only_published_after_the_shell_probe_passes() {
+fn verified_release_is_staged_once_and_only_published_after_both_probes_pass() {
     use std::os::unix::fs::MetadataExt;
 
     let install = tempfile::tempdir().unwrap();
     let install = install.path();
     fs::write(install.join(SHELL_FILE), b"old shell").unwrap();
+    fs::write(install.join(CLI_FILE), b"old cli").unwrap();
     fs::write(
         install.join("tundra-installation.json"),
         include_bytes!("../../../../packaging/linux/tundra-installation.json"),
@@ -212,13 +223,17 @@ fn verified_release_is_staged_once_and_only_published_after_the_shell_probe_pass
         format!("#!/bin/sh\necho protocol={UPDATE_PROTOCOL_VERSION}\necho commit=fixture\n");
     let cancel = UpdateCancellation::default();
     let mut files = portable_payload();
-    files[0].2 = b"#!/bin/sh\nexit 1\n";
-    assert!(stage_verified_archive(&archive(&files)[..], install, "fixture", &cancel).is_err());
-    assert_eq!(
-        install.join(".tundra-update").read_dir().unwrap().count(),
-        0
-    );
-    files[0].2 = probe.as_bytes();
+    for invalid in [0, 1] {
+        files[0].2 = probe.as_bytes();
+        files[1].2 = probe.as_bytes();
+        files[invalid].2 = b"#!/bin/sh\nexit 1\n";
+        assert!(stage_verified_archive(&archive(&files)[..], install, "fixture", &cancel).is_err());
+        assert_eq!(
+            install.join(".tundra-update").read_dir().unwrap().count(),
+            0
+        );
+    }
+    files[1].2 = probe.as_bytes();
     let staged = stage_verified_archive(&archive(&files)[..], install, "fixture", &cancel).unwrap();
     let manifest = load_manifest(&staged.manifest_path).unwrap();
     assert_eq!(manifest.state, TransactionState::Prepared);
@@ -228,7 +243,7 @@ fn verified_release_is_staged_once_and_only_published_after_the_shell_probe_pass
         b"syntax keyword"
     );
     assert_eq!(
-        fs::metadata(new.join(SHELL_FILE)).unwrap().ino(),
+        fs::metadata(new.join(CLI_FILE)).unwrap().ino(),
         fs::metadata(manifest.transaction_dir.join(HELPER_FILE))
             .unwrap()
             .ino()
@@ -250,13 +265,15 @@ fn rejects_incomplete_duplicated_linked_or_mixed_root_release_payloads() {
         b"",
     ));
     let mut linked_vim = valid.clone();
-    linked_vim[1].1 = tar::EntryType::Symlink;
+    linked_vim[2].1 = tar::EntryType::Symlink;
     let mut hard_linked_runtime = valid.clone();
-    hard_linked_runtime[4].1 = tar::EntryType::Link;
+    hard_linked_runtime[5].1 = tar::EntryType::Link;
     let mut wrong_vim_root = valid.clone();
-    wrong_vim_root[1].0 = "other/vim/vim";
+    wrong_vim_root[2].0 = "other/vim/vim";
+    let mut wrong_cli_root = valid.clone();
+    wrong_cli_root[1].0 = "other/tundra-cli";
     let mut invalid_manifest = valid.clone();
-    invalid_manifest[7].2 = b"{}";
+    invalid_manifest[8].2 = b"{}";
     let mut duplicate_shell = valid.clone();
     duplicate_shell.push(("portable/tundra-shell", regular, b"duplicate"));
     let mut linked_shell = valid.clone();
@@ -284,6 +301,7 @@ fn rejects_incomplete_duplicated_linked_or_mixed_root_release_payloads() {
         linked_vim,
         hard_linked_runtime,
         wrong_vim_root,
+        wrong_cli_root,
         invalid_manifest,
     ] {
         let root = super::super::tests::update_test_root("release-archive");

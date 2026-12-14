@@ -217,7 +217,9 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
             write_bundle(&release.join("vim"), b"rebuilt Vim");
             fs::write(release.join("vim/UPSTREAM.json"), &pin).unwrap();
         }
-        fs::write(release.join(SHELL_FILE), b"program").unwrap();
+        for name in [SHELL_FILE, CLI_FILE] {
+            fs::write(release.join(name), b"program").unwrap();
+        }
         let check = UpdateCheckResult {
             release: None,
             git_tree: None,
@@ -434,6 +436,7 @@ fn current_update_protocol_rejects_a_missing_vim_transaction() {
         install_dir: install,
         transaction_dir,
         state: TransactionState::Prepared,
+        cli_replaced: false,
         shell_replaced: false,
         vim: None,
     };

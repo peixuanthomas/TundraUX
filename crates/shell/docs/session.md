@@ -166,10 +166,10 @@ The on-screen keyboard opens from the bottom right, beside the window bar. It co
 - When the window lacks space, keep the form and action buttons visible and prompt the user to enlarge it.
 - Keyboard text comes from language packs; layout, rendering, and clicks share the positions in the current animation frame.
 
-Use `tundra-shell debug screen-keyboard` for the standalone demo; see [Debug previews](previews.md#on-screen-keyboard).
+Use `tundra-cli debug screen-keyboard` for the standalone demo; see [Debug previews](previews.md#on-screen-keyboard).
 
 ## External input
 
 When `automation.enabled` is enabled, `session/automation.rs` handles local connections on the Shell thread. Clicks, drags, scrolling, keys, and text are first converted to Crossterm events and then enter the normal input flow, without directly executing page commands.
 
-The compositor collects controls and text from the actual layout and final frame, publishing a snapshot after successful rendering. Real user actions invalidate old snapshots, and timed-out input is not replayed. See [Shell UI commands](../../shell/docs/ui-control.md) for the protocol and commands.
+The compositor collects controls and text from the actual layout and final frame, publishing a snapshot after successful rendering. Real user actions invalidate old snapshots, and timed-out input is not replayed. See [Shell UI commands](../../cli/docs/ui-control.md) for the protocol and commands.

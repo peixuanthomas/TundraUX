@@ -1,14 +1,14 @@
 # Application self-updates
 
-Open **Settings → Update** to check the current build and available updates. On Linux, in-app updates require a writable portable directory with the Shell executable and `tundra-installation.json`. System package installations use their own update mechanism.
+Open **Settings → Update** to check the current build and available updates. On Linux, in-app updates require a writable portable directory with both executables and `tundra-installation.json`. System package installations use their own update mechanism.
 
-The workflow is implemented in [`app::update`](../src/update/). Shell saves settings and exits for replacement; a staged copy of the new Shell runs the update helper.
+The workflow is implemented in [`app::update`](../src/update/). Shell saves settings and exits for replacement; the companion CLI runs the update helper.
 
 ## Update modes
 
 On Linux, **Settings → Update → Update mode** is saved as `linux_update_mode` in `config.toml`, with `release` as the default.
 
-- **Release:** reads the latest stable GitHub Release, downloads the Linux x86_64 portable archive, verifies SHA-256, and extracts Shell and the complete Vim. Rust and Python are not required.
+- **Release:** reads the latest stable GitHub Release, downloads the Linux x86_64 portable archive, verifies SHA-256, and extracts Shell, CLI, and the complete Vim. Rust and Python are not required.
 - **Beta:** shows the latest `master` build and a Git tree with commits and merge lines from every published branch. Select any visible commit, including an older one or one on an unmerged branch. Confirm to download that exact commit and build it with local Rust.
 
 Switching modes clears old check results and checks again. The current mode is retained during a download or build. Downloads and source builds use the user's cache directory. Linux Release updates extract the verified archive once, directly into a private transaction directory on the installation filesystem. The updater checks the programs and Vim and flushes the payload before saving the recovery record.
@@ -25,19 +25,15 @@ An up-to-date Release shows the update mode and current build. When a release is
 
 Each source update writes Cargo and Vim stdout and stderr to a separate `update-*.log` in the application log directory, before the UI applies its 200-line tail and line-length limits. Build progress output and long diagnostic lines are retained. The file includes the target commit, build stages, and exit results, and remains after failure or cancellation even when temporary build files are removed.
 
-Build failures include the log path. Open **Logs → Open folder** to find the file and view it in the editor. On Linux the directory is `$XDG_STATE_HOME/TundraUX/logs`, or `~/.local/state/TundraUX/logs` when `XDG_STATE_HOME` is unset. These separate text logs can be removed with the existing `tundra-shell debug clear-logs legacy --yes` command; runtime JSONL rotation does not manage them.
+Build failures include the log path. Open **Logs → Open folder** to find the file and view it in the editor. On Linux the directory is `$XDG_STATE_HOME/TundraUX/logs`, or `~/.local/state/TundraUX/logs` when `XDG_STATE_HOME` is unset. These separate text logs can be removed with the existing `tundra-cli debug clear-logs legacy --yes` command; runtime JSONL rotation does not manage them.
 
 ## Replacement and rollback
 
-The update helper retains the old Shell and old `vim/`, then removes the backups after the new Shell reports successful startup. Replacement failure, startup failure, or timeout restores Shell and Vim. If the old installation had no Vim, rollback removes the directory added by this update.
+The update helper retains the old programs and old `vim/`, then removes the backups after the new Shell reports successful startup. Replacement failure, startup failure, or timeout restores both the programs and Vim. If the old installation had no Vim, rollback removes the directory added by this update.
 
 After an interrupted update, the next startup continues recovery using the transaction record in the installation directory. The Vim directory must contain the executable, complete runtime, license, and `UPSTREAM.json`.
 
-### Installing v3 after v2
-
-Close v2 and extract v3 into a new directory. Keep the existing configuration and user data directories. Start v3 with the same system account, profile and custom configuration path if applicable. If your configuration is inside the old installation, keep it or copy it before removing that directory.
-
-The v3 Shell advertises only update protocol 5. The v2 updater cannot install it in place. The v3 updater rejects v2 binaries and transaction records. On Linux, the portable archive ends in `-linux-x86_64-portable.tar.gz` and the helper installs the new `README-LINUX.txt` after a successful update.
+Both executables report update protocol 3. The v2.2.1 updater can install v2.3.0 in place. Linux releases use `TundraUX-v2.3.0-linux-x86_64.tar.gz` and its matching `.sha256` file. The helper installs `README-LINUX.txt` only after the new desktop starts successfully.
 
 Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 

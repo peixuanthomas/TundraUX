@@ -25,7 +25,7 @@ Choose the native crate that changed. Local sockets or named pipes, PTYs and chi
 cargo fmt --check
 cargo check --workspace --locked
 cargo test --workspace --locked
-cargo build --locked -p shell -p weathr
+cargo build --locked -p shell -p cli -p weathr
 python3 scripts/check-localization.py
 bash scripts/check-weathr-dependency-boundary.sh
 ```
@@ -89,7 +89,7 @@ Use an engine installed by UX. The engine directory has a `versions.json` pointe
 The [macOS end-to-end test](../scripts/tests/daily-apps.py) creates a random `--user` account and enables automation only there. It copies the verified engine, generates silent audio and serves a disposable local page. Normal browser update checks may consult Brave release metadata. The script checks bookmarks and history, then leaves a live form in one tab and opens a long article in another. It drags across four Chinese characters, copies them into a web note, scrolls by mouse and keyboard, and finds a phrase below the viewport. Back in the first tab it checks a Chinese search, a filename collision, a read-only DOCX preview, upload cancellation and confirmation, password masking, background music and playback of a downloaded WAV in the original player. It verifies terminal restoration on exit. It removes the test account, profile, logs and files after the run.
 
 ```sh
-cargo build --locked --release -p shell --bin tundra-shell
+cargo build --locked --release -p shell -p cli
 TUNDRA_TEST_BROWSER_ENGINE="/absolute/path/to/browser-engine"
 python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 108x20 --language zh-CN --protocol text --ansi --measure
 python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 120x36 --language zh-CN --protocol kitty --measure
@@ -105,11 +105,11 @@ See the [macOS measurements](daily-apps.md#macos-验证记录). Before system in
 
 ## Unix command line and watchdog
 
-Build Shell, then run the real-terminal checks on macOS or Linux.
+Build Shell and CLI from the same checkout, then run the real-terminal checks on macOS or Linux.
 
 ```sh
-cargo build --locked -p shell
-python3 scripts/tests/command-line-input.py target/debug/tundra-shell
+cargo build --locked -p shell -p cli
+python3 scripts/tests/command-line-input.py target/debug/tundra-cli
 python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
 ```
 
@@ -120,7 +120,7 @@ On macOS, both scripts give their child processes a temporary home with a readab
 Build Shell, CLI, and Vim before running real-terminal checks:
 
 ```sh
-cargo build --locked -p shell
+cargo build --locked -p shell -p cli
 python3 scripts/build-vim.py --output target/debug/vim
 python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
 TUNDRA_PTY_CHECK_CRASH=1 python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
@@ -135,7 +135,7 @@ The Python UI script test drives Shell, compares the mouse bytes a child termina
 
 These scripts use isolated XDG directories and real PTYs to check initial setup, file workflows, mouse and keyboard input, Command Line, external UI control, crash reports, and terminal restoration. `TUNDRA_PTY_MOUSE_EVENT_COUNT` adjusts the number of events in the mouse-event flood test.
 
-Readiness and global-button targeting use automation snapshots and control IDs. Page assertions use business content and painted screens, so decorative frames or bar coordinates can change without altering the workflow contract.
+Readiness and global-button targeting use automation snapshots and control IDs. Page assertions use business content and painted screens, so decorative frames or bar coordinates can change without altering the workflow contract. Shell and its companion CLI must come from the same build.
 
 Home application entries and the OS settings entry use current controls and page identity. The unsupported-systemd check verifies the actual PID 1 process and D-Bus requirement through F4, rejects authorization as a remedy, and returns through Settings to Home. Status details must open on release and close back onto the same page.
 
@@ -158,7 +158,7 @@ scripts/tests/isolated-systemd.sh /absolute/path/to/platform-test-binary ORIGINA
 Run root-startup checks only in disposable Linux test environments:
 
 ```sh
-sudo python3 scripts/tests/linux-root-startup.py target/debug/tundra-shell
+sudo python3 scripts/tests/linux-root-startup.py target/debug/tundra-shell target/debug/tundra-cli
 sudo python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
 ```
 
@@ -166,7 +166,7 @@ Package queries use fixed fixtures and read-only smoke tests. Do not run destruc
 
 ## Compact UI and motion acceptance
 
-Run the semantic matrix on Linux after building Shell.
+Run the semantic matrix on Linux after building Shell and CLI.
 
 ```sh
 python3 scripts/tests/ui-refresh-smoke.py target/debug/tundra-shell
@@ -179,7 +179,7 @@ Also complete the keyboard-only, mouse-only, and touchscreen workflows in [UI re
 For performance measurements, use a Release build at 120 × 36:
 
 ```sh
-cargo build --release --locked -p shell
+cargo build --release --locked -p shell -p cli
 python3 scripts/tests/ui-refresh-smoke.py target/release/tundra-shell --samples 50 --output /tmp/tundra-ui-timings.json
 ```
 
@@ -222,7 +222,7 @@ The [2026-11-17 Linux acceptance report](performance-linux-2026-11-17.md) record
 Ordinary workspace tests skip ignored cases that need a complete Vim. After building the engine, run them explicitly:
 
 ```sh
-cargo build --locked -p shell
+cargo build --locked -p shell -p cli
 python3 scripts/build-vim.py --output target/debug/vim
 TUNDRA_TEST_VIM="$PWD/target/debug/vim/vim" cargo test --locked -p vim-runtime --features native-tests --test real_vim -- --ignored --nocapture
 ```

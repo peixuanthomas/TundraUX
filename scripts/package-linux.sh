@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Produce only the portable x86_64 tarball from a locked release build.
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
@@ -34,7 +35,7 @@ stage_root="$out_dir/.stage"
 rm -rf "$stage_root"
 mkdir -p "$stage_root/$portable_name"
 
-cargo build --release --locked -p shell
+cargo build --release --locked -p shell -p cli
 
 vim_dir="${TUNDRAUX_VIM_DIR:-$release_dir/vim}"
 if [[ ! -x "$vim_dir/vim" ]]; then
@@ -44,6 +45,7 @@ fi
 python3 scripts/build-vim.py --output "$vim_dir" --verify-only
 
 install -Dm755 "$release_dir/tundra-shell" "$stage_root/$portable_name/tundra-shell"
+install -Dm755 "$release_dir/tundra-cli" "$stage_root/$portable_name/tundra-cli"
 install -Dm755 packaging/linux/install-tux.sh "$stage_root/$portable_name/install-tux.sh"
 cp -a "$vim_dir" "$stage_root/$portable_name/vim"
 cp -a crates/ascii-assets/assets "$stage_root/$portable_name/assets"
@@ -53,12 +55,12 @@ done
 install -Dm644 LICENSE "$stage_root/$portable_name/LICENSE"
 install -Dm644 crates/weathr/LICENSE.weathr "$stage_root/$portable_name/LICENSE.weathr"
 install -Dm644 docs/packaging/linux/README-LINUX.txt "$stage_root/$portable_name/README-LINUX.txt"
-# The updater requires this marker beside the portable shell.
+# The updater requires this marker beside both portable binaries.
 install -Dm644 packaging/linux/tundra-installation.json "$stage_root/$portable_name/tundra-installation.json"
 
-tar -C "$stage_root" -czf "$out_dir/$portable_name-portable.tar.gz" "$portable_name"
+tar -C "$stage_root" -czf "$out_dir/$portable_name.tar.gz" "$portable_name"
 
-artifacts=("$portable_name-portable.tar.gz")
+artifacts=("$portable_name.tar.gz")
 (
   cd "$out_dir"
   sha256sum "${artifacts[@]}" > SHA256SUMS
