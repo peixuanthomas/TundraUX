@@ -39,7 +39,7 @@ cp -a assets %{buildroot}%{_datadir}/%{name}/assets
 install -Dm644 %{SOURCE1} %{buildroot}%{_datadir}/applications/tundraux.desktop
 
 %files
-%license LICENSE LICENSE.weathr LICENSE.opencode
+%license LICENSE LICENSE.weathr
 %doc README-LINUX.txt
 %{_bindir}/tundra-shell
 %{_bindir}/tux

@@ -166,7 +166,6 @@ For new installations, extract the archive ending in `-linux-x86_64-portable.tar
 | [WezTerm terminal core](../third_party/wezterm-term/TUNDRA_PATCH.md) | In-memory child-terminal emulation and embedded I/O changes |
 | [LSH](../third_party/lsh/TUNDRA-NOTICE.md) | Syntax highlighting for source files |
 | [bashdb](../third_party/bashdb/TUNDRA-PATCHES.md) | Bundled Linux Bash debugger and local bridge fixes |
-| [OpenCode reference](../third_party/opencode/README.md) | Loading animation curves adapted under MIT |
 | [Bundled Vim](packaging/vim.md) | Pinned upstream engine built outside Cargo and shipped with its runtime and license |
 
 The workspace `[patch.crates-io]` entries list the patched Cargo dependencies. Project code uses [GPL-3.0-only](../LICENSE); Weathr uses [GPL-3.0-or-later](../crates/weathr/LICENSE.weathr). Check the component notices and licenses before changing bundled code or assets.

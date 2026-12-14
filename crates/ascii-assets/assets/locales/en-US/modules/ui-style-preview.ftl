@@ -1,7 +1,7 @@
 # UI style-preview messages.
 
 ui-style-preview-glacier-native-widgets = Glacier / native widgets
-ui-style-preview-tea-minimal-flow = Tea / OpenCode style
+ui-style-preview-tea-minimal-flow = Tea style
 ui-style-preview-spring-animated-cards = Spring / animated cards
 ui-style-preview-bordered-panels-stepped-progress-tachyonfx-sweep = Bordered panels, stepped progress, tachyonfx sweep.
 ui-style-preview-borderless-list-and-form-message-driven-cubic-progress = Neutral surfaces, compact lists, clear focus, and single-cell task status.

@@ -85,7 +85,6 @@ jobs:
           }
           Copy-Item LICENSE package/
           Copy-Item crates/weathr/LICENSE.weathr package/
-          Copy-Item third_party/opencode/LICENSE package/LICENSE.opencode
           Compress-Archive -Path package/* -DestinationPath TundraUX-v2.2.1-windows-x64.zip
           $hash = (Get-FileHash TundraUX-v2.2.1-windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  TundraUX-v2.2.1-windows-x64.zip" |
@@ -146,13 +145,12 @@ jobs:
           done
           cp LICENSE package/
           cp crates/weathr/LICENSE.weathr package/
-          cp third_party/opencode/LICENSE package/LICENSE.opencode
           for binary in package/tundra-shell package/vim/vim; do
             test "$(lipo -archs "$binary")" = arm64
           done
           python3 scripts/build-vim.py --verify-only --output package/vim
           tar -C package -czf TundraUX-v2.2.1-macos-arm64.tar.gz \
-            tundra-shell assets vim LICENSE LICENSE.weathr LICENSE.opencode
+            tundra-shell assets vim LICENSE LICENSE.weathr
           shasum -a 256 TundraUX-v2.2.1-macos-arm64.tar.gz \
             > TundraUX-v2.2.1-macos-arm64.sha256
 

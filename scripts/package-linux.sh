@@ -54,7 +54,6 @@ for locale in en-US zh-CN; do
 done
 install -Dm644 LICENSE "$stage_root/$portable_name/LICENSE"
 install -Dm644 crates/weathr/LICENSE.weathr "$stage_root/$portable_name/LICENSE.weathr"
-install -Dm644 third_party/opencode/LICENSE "$stage_root/$portable_name/LICENSE.opencode"
 install -Dm644 docs/packaging/linux/README-LINUX.txt "$stage_root/$portable_name/README-LINUX.txt"
 # The updater requires this marker beside the portable shell.
 install -Dm644 packaging/linux/tundra-installation.json "$stage_root/$portable_name/tundra-installation.json"
@@ -65,7 +64,7 @@ tar -C "$stage_root" -czf "$out_dir/$portable_name-portable.tar.gz" "$portable_n
 install -Dm755 "$release_dir/tundra-cli" "$stage_root/$portable_name/tundra-cli"
 tar -C "$stage_root" -czf "$out_dir/$portable_name.tar.gz" \
   "$portable_name/tundra-shell" "$portable_name/tundra-cli" "$portable_name/vim" \
-  "$portable_name/LICENSE" "$portable_name/LICENSE.weathr" "$portable_name/LICENSE.opencode"
+  "$portable_name/LICENSE" "$portable_name/LICENSE.weathr"
 
 artifacts=("$portable_name-portable.tar.gz" "$portable_name.tar.gz")
 (

@@ -1,7 +1,7 @@
 # UI style-preview messages.
 
 ui-style-preview-glacier-native-widgets = Glacier / 原生控件
-ui-style-preview-tea-minimal-flow = Tea / OpenCode 风格
+ui-style-preview-tea-minimal-flow = Tea 风格
 ui-style-preview-spring-animated-cards = Spring / 动画卡片
 ui-style-preview-bordered-panels-stepped-progress-tachyonfx-sweep = 带边框面板、分步进度和 tachyonfx 扫掠效果。
 ui-style-preview-borderless-list-and-form-message-driven-cubic-progress = 中性底色、紧凑列表、清晰焦点与单字符任务状态。
