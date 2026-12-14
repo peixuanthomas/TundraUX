@@ -211,7 +211,7 @@ Ctrl+Q requests a normal close for the focused window, including Command Line. V
 
 Selection dialogs share a top search field, case-insensitive filtering, stable option identities, and an empty-result state. This includes window/app selection, all Settings pickers, dashboard component and size pickers, and form choices. Right-click and More action menus retain their compact layout.
 
-**Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`.
+**Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`. **Third-party app shell** defaults to **Follow Command Line**. Choose a separate interpreter here to run custom Launcher commands independently on Windows, Linux, or macOS. Existing windows keep their interpreter.
 
 **Settings → Reset** offers two actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-shell reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
 

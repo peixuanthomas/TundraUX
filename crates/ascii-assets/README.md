@@ -64,7 +64,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-command-line.ftl`, `terminal-launcher.ftl` | Retry and return shortcuts after a terminal failure. The workspace header shows the cause. |
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |
-| `settings.ftl` | Top bar contents and alignment, Command Line shell choices, animation phase fields, validation, reset, save, and cancel actions |
+| `settings.ftl` | Top bar contents and alignment, Command Line and third-party app shell choices, animation phase fields, validation, reset, save, and cancel actions |
 | `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |
 | `settings.ftl`, `ui-settings.ftl` | Language selection, disk space alerts, file extension examples, time server hints, and update settings |
 | `settings.ftl` | File Explorer's startup card and last-folder checkbox |

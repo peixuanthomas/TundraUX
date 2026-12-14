@@ -103,7 +103,7 @@ pub fn options(key: &str) -> String {
         "appearance.motion_preference" => "full | reduced",
         "appearance.animation_speed_percent" => "50 | 75 | 100 | 125 | 150 | 175 | 200",
         "appearance.accent_color" | "appearance.border_color" => "color name | #RRGGBB",
-        "command_line.shell" => {
+        "command_line.shell" | "command_line.launcher_shell" => {
             if cfg!(windows) {
                 "default | cmd | powershell | pwsh"
             } else {
@@ -185,9 +185,12 @@ pub fn set(config: &mut StorageConfig, name: &str, input: Option<&str>) -> Resul
     {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }
-    if key == "command_line.shell"
-        && !platform::SystemCommandShell::choices().contains(&changed.command_line.shell)
-    {
+    let shell = match key {
+        "command_line.shell" => Some(changed.command_line.shell),
+        "command_line.launcher_shell" => Some(changed.command_line.launcher_shell),
+        _ => None,
+    };
+    if shell.is_some_and(|shell| !platform::SystemCommandShell::choices().contains(&shell)) {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }
     if key == "appearance.animation_speed_percent"

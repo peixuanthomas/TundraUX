@@ -647,17 +647,13 @@ impl LauncherController {
             .ok_or_else(|| LauncherError::MissingEntry(id.to_string()))?;
         if let Some(custom) = &entry.custom {
             self.authorize(session, PermissionAction::ExecuteCommandLine)?;
-            let (path, args) = if cfg!(windows) {
-                (
-                    PathBuf::from("cmd.exe"),
-                    vec!["/C".into(), custom.command.clone()],
-                )
-            } else {
-                (
-                    PathBuf::from("/bin/sh"),
-                    vec!["-c".into(), custom.command.clone()],
-                )
+            let shell = match config.command_line.launcher_shell.for_current_platform() {
+                platform::SystemCommandShell::Default => config.command_line.shell,
+                shell => shell,
             };
+            let (path, args) = shell
+                .terminal_command(&custom.command)
+                .map_err(|error| LauncherError::Platform(error.to_string()))?;
             return Ok(LauncherEffect::OpenTerminalRequested {
                 path,
                 args,

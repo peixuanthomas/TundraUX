@@ -1162,6 +1162,13 @@ fn custom_command_persists_and_uses_terminal_with_command_permission() {
         LauncherItemStatus::Ready
     );
     let id = loaded.items[0].record.id.clone();
+    let mut config = storage.load_config().unwrap();
+    config.command_line.shell = if cfg!(windows) {
+        platform::SystemCommandShell::WindowsPowerShell
+    } else {
+        platform::SystemCommandShell::Bash
+    };
+    storage.save_config(&config).unwrap();
     let effect = controller.apply(
         &mut loaded,
         LauncherCommand::RequestLaunch(id.clone()),
@@ -1178,13 +1185,35 @@ fn custom_command_persists_and_uses_terminal_with_command_permission() {
     else {
         panic!("terminal required: {effect:?}");
     };
+    assert!(path.ends_with(config.command_line.shell.program().unwrap()));
     assert_eq!(
-        path,
-        PathBuf::from(if cfg!(windows) { "cmd.exe" } else { "/bin/sh" })
+        args[args.len() - 2],
+        if cfg!(windows) { "-Command" } else { "-c" }
     );
     assert_eq!(args.last(), Some(&custom.command));
     assert_eq!(directory, None);
     assert_eq!(wait_for_enter, Some(true));
+    config.command_line.launcher_shell = if cfg!(windows) {
+        platform::SystemCommandShell::Cmd
+    } else {
+        platform::SystemCommandShell::Sh
+    };
+    storage.save_config(&config).unwrap();
+    let LauncherEffect::OpenTerminalRequested { path, args, .. } = controller.apply(
+        &mut loaded,
+        LauncherCommand::RequestLaunch(id.clone()),
+        Some(&admin()),
+        &fixture.platform,
+        &storage,
+    ) else {
+        panic!("terminal required");
+    };
+    assert!(path.ends_with(config.command_line.launcher_shell.program().unwrap()));
+    assert_eq!(
+        args[args.len() - 2],
+        if cfg!(windows) { "/C" } else { "-c" }
+    );
+    assert_eq!(args.last(), Some(&custom.command));
     assert_eq!(
         controller.apply(
             &mut loaded,

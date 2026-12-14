@@ -149,7 +149,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 - Tall standalone pictures fit the canvas width and scroll vertically. Both native graphics and character blocks draw the visible part of the prepared strips.
 - Launcher opens with its search field focused. The field uses `TextInput` and shares its region between rendering and hit testing. The entry menu offers Open, New session for managed apps, Move, and Add to Home. User-added entries also expose Delete and editing actions. Right-click the blank area for launcher-wide actions.
 - Tab and Shift+Tab move directly between the Settings categories and their controls. Arrows switch categories when that region is focused and operate content otherwise; ordinary numeric options open the shared input dialog.
-- Command Line appears in the application settings list and uses the shared searchable picker for its shell setting.
+- Command Line uses searchable pickers for its own shell and the third-party app shell. The latter starts on **Follow Command Line**.
 - Classic colors use black surfaces, white text and window borders, green selection and focus, and red close and destructive actions. Disabled controls are gray. The active window has a green title. Terminals limited to classic colors use this palette automatically.
 - The Reset category has separate buttons for restoring preferences and clearing all user data. Each button describes its scope and opens a confirmation with Cancel selected.
 - The Release update page adds a large action, download meter, and update notes when an update is available. Source updates use a scrollable Git tree with full-row commit targets and a live output panel that moves below the graph in narrow windows.

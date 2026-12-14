@@ -7,6 +7,9 @@ settings-title = Settings
 settings-command-line-system-commands = System commands
 settings-command-line-shell = Shell
 settings-command-line-shell-help = Choose an installed shell for new Command Line sessions.
+settings-launcher-shell = Third-party app shell
+settings-launcher-shell-follow = Follow Command Line
+settings-launcher-shell-help = Choose the shell for new custom Launcher commands. By default, they use the shell selected above.
 settings-command-line-shell-default = Default
 settings-command-line-shell-cmd = Command Prompt (CMD)
 settings-command-line-shell-powershell = Windows PowerShell
@@ -335,6 +338,7 @@ settings-field-name =
         [TopBarTime] { settings-top-bar-show-time }
         [TopBarEsc] { settings-top-bar-show-esc }
         [CommandLineShell] { settings-command-line-shell }
+        [LauncherShell] { settings-launcher-shell }
         [RestoreDefaults] { settings-defaults }
         [InstalledVersion] { settings-installed-version }
         [RemoteVersion] { settings-github-version }

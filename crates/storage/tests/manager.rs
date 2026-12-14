@@ -456,6 +456,10 @@ fn command_line_shell_defaults_for_existing_configurations() {
             config.command_line.shell,
             platform::SystemCommandShell::Default
         );
+        assert_eq!(
+            config.command_line.launcher_shell,
+            platform::SystemCommandShell::Default
+        );
     }
 }
 
@@ -528,6 +532,7 @@ fn toml_and_json_documents_round_trip() {
         },
         command_line: storage::CommandLineConfig {
             shell: platform::SystemCommandShell::Pwsh,
+            launcher_shell: platform::SystemCommandShell::Cmd,
         },
         launcher: LauncherConfig {
             entries: vec![LauncherEntryRecord {

@@ -74,6 +74,12 @@ impl ShellSession {
                 .iter()
                 .position(|shell| *shell == config.command_line.shell.for_current_platform())
                 .unwrap(),
+            ui::SettingsPickerKind::LauncherShell => SystemCommandShell::choices()
+                .iter()
+                .position(|shell| {
+                    *shell == config.command_line.launcher_shell.for_current_platform()
+                })
+                .unwrap(),
             ui::SettingsPickerKind::SystemTimeServers => 0,
             ui::SettingsPickerKind::ColorScheme => self
                 .app
@@ -323,6 +329,7 @@ impl ShellSession {
             ui::SettingsPickerKind::AutoAdmin
             | ui::SettingsPickerKind::ScreenTimeout
             | ui::SettingsPickerKind::TopBarStatusAlignment
+            | ui::SettingsPickerKind::LauncherShell
             | ui::SettingsPickerKind::CommandLineShell => {
                 let storage = self.storage_manager.clone().unwrap();
                 let mut config = match storage.load_config() {
@@ -352,6 +359,10 @@ impl ShellSession {
                     ui::SettingsPickerKind::CommandLineShell => {
                         config.command_line.shell = SystemCommandShell::choices()[index];
                         ui::SettingsField::CommandLineShell
+                    }
+                    ui::SettingsPickerKind::LauncherShell => {
+                        config.command_line.launcher_shell = SystemCommandShell::choices()[index];
+                        ui::SettingsField::LauncherShell
                     }
                     _ => unreachable!(),
                 };

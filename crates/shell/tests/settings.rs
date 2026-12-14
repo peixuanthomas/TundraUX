@@ -1128,12 +1128,25 @@ fn command_line_shell_picker_filters_saves_and_restores_defaults() {
         picker.selected_index,
         SystemCommandShell::choices().len() - 1
     );
-    for key in ["Esc", "Down", "Enter", "r"] {
+    for key in ["Esc", "Down", "Enter"] {
+        press(&mut state, &platform, key);
+    }
+    let picker = state.to_settings_view_model().unwrap().picker.unwrap();
+    assert_eq!(picker.kind, SettingsPickerKind::LauncherShell);
+    assert_eq!(picker.selected_index, 0);
+    assert_eq!(picker.options.len(), SystemCommandShell::choices().len());
+    for key in ["Down", "Enter"] {
+        press(&mut state, &platform, key);
+    }
+    let config = manager.load_config().unwrap().command_line;
+    assert_eq!(config.shell, selected);
+    assert_eq!(config.launcher_shell, SystemCommandShell::choices()[1]);
+    for key in ["Down", "Enter", "r"] {
         press(&mut state, &platform, key);
     }
     assert_eq!(
-        manager.load_config().unwrap().command_line.shell,
-        SystemCommandShell::Default
+        manager.load_config().unwrap().command_line,
+        storage::CommandLineConfig::default()
     );
 }
 

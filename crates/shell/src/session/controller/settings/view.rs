@@ -7,6 +7,7 @@ pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
         ColorScheme => "appearance.color_scheme",
         Theme => "appearance.icon_display_mode",
         CommandLineShell => "command_line.shell",
+        LauncherShell => "command_line.launcher_shell",
         AutoAdmin => "auto_admin",
         AutomationEnabled => "automation.enabled",
         ScreenTimeout => "screen_timeout_seconds",
@@ -1068,6 +1069,16 @@ pub(in crate::session) fn settings_cards(
                             Kind::Picker,
                         )
                         .enabled(global_enabled),
+                        Item::new(
+                            Field::LauncherShell,
+                            i18n::tr!("settings-launcher-shell"),
+                            launcher_shell_label(
+                                config.command_line.launcher_shell.for_current_platform(),
+                            ),
+                            i18n::tr!("settings-launcher-shell-help"),
+                            Kind::Picker,
+                        )
+                        .enabled(global_enabled),
                     ],
                 ),
                 Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
@@ -1200,15 +1211,21 @@ pub(in crate::session) fn settings_picker_options(
                 )
             })
             .collect(),
-        ui::SettingsPickerKind::CommandLineShell => SystemCommandShell::choices()
-            .iter()
-            .map(|&shell| {
-                ui::SettingsPickerOptionViewModel::new(
-                    command_line_shell_label(shell),
-                    shell.program().unwrap_or_default(),
-                )
-            })
-            .collect(),
+        ui::SettingsPickerKind::CommandLineShell | ui::SettingsPickerKind::LauncherShell => {
+            SystemCommandShell::choices()
+                .iter()
+                .map(|&shell| {
+                    ui::SettingsPickerOptionViewModel::new(
+                        if picker.kind == ui::SettingsPickerKind::LauncherShell {
+                            launcher_shell_label(shell)
+                        } else {
+                            command_line_shell_label(shell)
+                        },
+                        shell.program().unwrap_or_default(),
+                    )
+                })
+                .collect()
+        }
         ui::SettingsPickerKind::SystemTimeServers => picker
             .options
             .iter()
@@ -1304,6 +1321,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
         }
         ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
+        ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-edit-servers"),
         ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),
         ui::SettingsPickerKind::Theme => i18n::tr!("settings-choose-theme"),
@@ -1324,6 +1342,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
         }
         ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
+        ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-servers"),
         ui::SettingsPickerKind::ColorScheme => i18n::tr!("settings-color-scheme"),
         ui::SettingsPickerKind::Theme => i18n::tr!("settings-theme"),
@@ -1364,6 +1383,13 @@ pub(in crate::session) fn time_sync_source_label(source: storage::TimeSyncSource
     match source {
         storage::TimeSyncSource::NetworkServer => i18n::tr!("settings-network-server"),
         storage::TimeSyncSource::OperatingSystem => i18n::tr!("settings-operating-system"),
+    }
+}
+
+fn launcher_shell_label(shell: SystemCommandShell) -> String {
+    match shell {
+        SystemCommandShell::Default => i18n::tr!("settings-launcher-shell-follow"),
+        _ => command_line_shell_label(shell),
     }
 }
 
