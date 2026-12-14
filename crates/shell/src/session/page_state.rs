@@ -55,8 +55,22 @@ impl Default for HomePageState {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct BrowserFeedback {
+    pub(super) error: Option<String>,
+    pub(super) pending: Vec<(String, bool)>,
+}
+
+impl BrowserFeedback {
+    pub(super) fn notice(&mut self, text: String, error: bool) {
+        self.error = error.then(|| text.clone());
+        self.pending.push((text, error));
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct BrowserPageState {
     pub(super) view: ui::browser::BrowserView,
+    pub(super) feedback: BrowserFeedback,
     pub(super) commands: VecDeque<browser_runtime::Command>,
     pub(super) job: Option<ui::browser::Control>,
     pub(super) settings_actions: VecDeque<ui::browser::Control>,
@@ -155,7 +169,6 @@ pub(super) struct SystemStatusPageState {
     pub(super) system_status_size_picker: Option<SystemStatusSizePickerState>,
     pub(super) system_status_discard_dialog: bool,
     pub(super) system_status_discard_confirm_selected: bool,
-    pub(super) system_status_dashboard_feedback: Option<i18n::LocalizedText>,
     pub(super) system_status_widget_drag: Option<SystemStatusWidgetDragState>,
     pub(super) system_status_process_sort: ui::SystemStatusProcessSort,
     pub(super) system_status_selected_row: usize,
@@ -177,7 +190,6 @@ impl Default for SystemStatusPageState {
             system_status_size_picker: None,
             system_status_discard_dialog: false,
             system_status_discard_confirm_selected: true,
-            system_status_dashboard_feedback: None,
             system_status_widget_drag: None,
             system_status_process_sort: ui::SystemStatusProcessSort::default(),
             system_status_selected_row: 0,
@@ -346,7 +358,6 @@ pub(super) struct EditorPageState {
     pub(super) editor_close_after_save: bool,
     pub(super) editor_open_after_save: bool,
     pub(super) editor_discard_for_open: bool,
-    pub(super) editor_message: Option<i18n::LocalizedText>,
     pub(super) editor_recovery_dirty_since: Option<Instant>,
     pub(super) editor_last_recovery_write: Option<Instant>,
     pub(super) editor_recovery_retry_after: Option<Instant>,
@@ -401,7 +412,6 @@ impl Default for EditorPageState {
             editor_close_after_save: false,
             editor_open_after_save: false,
             editor_discard_for_open: false,
-            editor_message: None,
             editor_recovery_dirty_since: None,
             editor_last_recovery_write: None,
             editor_recovery_retry_after: None,
@@ -433,7 +443,7 @@ pub(super) struct DiagnosticsPageState {
     pub(super) diagnostics_repair_log_context: Option<runtime_log::LogContext>,
     pub(super) diagnostics_repair_scroll_offset: usize,
     pub(super) diagnostics_repair_confirm_selected: bool,
-    pub(super) diagnostics_feedback: Option<i18n::LocalizedText>,
+    pub(super) repair_progress: Option<i18n::LocalizedText>,
     pub(super) diagnostics_detail_scroll: usize,
     pub(super) diagnostics_detail_drag: Option<u16>,
 }
@@ -453,7 +463,7 @@ impl Default for DiagnosticsPageState {
             diagnostics_repair_log_context: None,
             diagnostics_repair_scroll_offset: 0,
             diagnostics_repair_confirm_selected: true,
-            diagnostics_feedback: None,
+            repair_progress: None,
             diagnostics_detail_scroll: 0,
             diagnostics_detail_drag: None,
         }

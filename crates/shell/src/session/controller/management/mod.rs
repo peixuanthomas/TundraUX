@@ -753,8 +753,7 @@ impl ShellSession {
             return;
         }
         let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
-            self.pages.management.management_state.status =
-                i18n::tr!("management-worker-unavailable");
+            self.notify_page_error(i18n::msg!("management-worker-unavailable"));
             return;
         };
         if let Some(command) = authorized {
@@ -800,8 +799,7 @@ impl ShellSession {
                 self.pages.management.management_state.status = i18n::tr!("management-loading");
             }
             Err(e) => {
-                self.pages.management.management_state.status =
-                    i18n::tr!("management-worker-unavailable");
+                self.notify_page_error(i18n::msg!("management-worker-unavailable"));
                 self.pages.management.management_state.output = e.to_string();
             }
         }
@@ -958,6 +956,22 @@ impl ShellSession {
         changed
     }
 
+    fn update_management_notices(&mut self, snapshot: &ManagementSnapshot) {
+        let state = &self.pages.management.management_state;
+        if state.snapshot.notices == snapshot.notices && state.problem.is_none() {
+            return;
+        }
+        if snapshot.notices.is_empty() {
+            self.resolve_page_alert("management.query");
+        } else {
+            self.notify_page_alert_with_key(
+                "management.query",
+                snapshot.notices.join("; "),
+                ui::NotificationTone::Warning,
+            );
+        }
+    }
+
     fn poll_management_page(&mut self, visible: bool) -> bool {
         let mut changed = self.poll_scheduled_preview();
         if let Some(job) = self.pages.management.management_state.query_job.clone()
@@ -1039,8 +1053,7 @@ impl ShellSession {
                 Ok(draft) => self.pages.management.management_state.pending_draft = Some(draft),
                 Err(error) => {
                     let p = problem::OperationProblem::from_error(&error);
-                    self.pages.management.management_state.status =
-                        i18n::tr!(p.summary_key.clone());
+                    self.notify_page_error(i18n::msg!(p.summary_key.clone()));
                     self.pages.management.management_state.output = p.detail.clone();
                     self.pages.management.management_state.problem = Some(p);
                 }
@@ -1131,26 +1144,19 @@ impl ShellSession {
                         .and_then(|id| snapshot.rows.iter().position(|r| r.id == id))
                         .unwrap_or(self.pages.management.management_state.selected)
                         .min(snapshot.rows.len().saturating_sub(1));
-                    self.pages.management.management_state.status = self
-                        .pages
-                        .management
-                        .management_state
-                        .outcome
-                        .clone()
-                        .unwrap_or_else(|| {
-                            if snapshot.notices.is_empty() {
-                                format!("{} · {}", snapshot.backend, snapshot.rows.len())
-                            } else {
-                                snapshot.notices.join("; ")
-                            }
-                        });
+                    self.update_management_notices(&snapshot);
                     self.pages.management.management_state.snapshot = snapshot;
                     self.pages.management.management_state.problem = None;
                 }
                 Err(e) => {
                     let problem = problem::OperationProblem::from_error(&e);
-                    self.pages.management.management_state.status =
-                        i18n::tr!(problem.summary_key.clone());
+                    if self.pages.management.management_state.problem.as_ref() != Some(&problem) {
+                        self.notify_page_alert_with_key(
+                            "management.query",
+                            i18n::msg!(problem.summary_key.clone()),
+                            ui::NotificationTone::Error,
+                        );
+                    }
                     self.pages.management.management_state.output = problem.detail.clone();
                     self.pages.management.management_state.problem = Some(problem);
                 }
@@ -1180,6 +1186,7 @@ impl ShellSession {
             .unwrap_or_default();
         changed |= !events.is_empty();
         let mut completed = false;
+        let mut failed = false;
         for event in events {
             if matches!(event, OperationEvent::Completed { .. }) {
                 let state = &mut self.pages.management.management_state;
@@ -1200,6 +1207,7 @@ impl ShellSession {
                 &event,
                 OperationEvent::Failed { .. } | OperationEvent::Disconnected { .. }
             ) {
+                failed = true;
                 self.pages.management.management_state.installing.clear();
                 self.pages
                     .management
@@ -1230,8 +1238,6 @@ impl ShellSession {
                     {
                         continue;
                     }
-                    self.pages.management.management_state.status =
-                        i18n::tr!(problem.summary_key.clone());
                     self.pages
                         .management
                         .management_state
@@ -1312,6 +1318,7 @@ impl ShellSession {
                         .and_then(|id| snapshot.rows.iter().position(|row| row.id == id))
                         .unwrap_or(self.pages.management.management_state.selected)
                         .min(snapshot.rows.len().saturating_sub(1));
+                    self.update_management_notices(&snapshot);
                     self.pages.management.management_state.snapshot = snapshot;
                     self.pages.management.management_state.received_snapshot = true;
                 }
@@ -1436,15 +1443,13 @@ impl ShellSession {
                     });
                 }
                 OperationEvent::Completed { message } | OperationEvent::Failed { message } => {
-                    self.pages.management.management_state.status = self
-                        .pages
-                        .management
-                        .management_state
-                        .problem
-                        .as_ref()
-                        .map_or_else(|| message.clone(), |p| i18n::tr!(p.summary_key.clone()));
-                    self.pages.management.management_state.outcome =
-                        Some(self.pages.management.management_state.status.clone());
+                    let state = &mut self.pages.management.management_state;
+                    state.outcome = Some(
+                        state
+                            .problem
+                            .as_ref()
+                            .map_or(message, |p| i18n::tr!(p.summary_key.clone())),
+                    );
                     self.pages.management.management_state.form = None;
                     self.reset_management_form_view();
                     completed = true;
@@ -1456,7 +1461,6 @@ impl ShellSession {
                         .management_state
                         .output
                         .push_str(&message);
-                    self.pages.management.management_state.status = status.clone();
                     self.pages.management.management_state.outcome = Some(status);
                     self.pages.management.management_state.form = None;
                     self.reset_management_form_view();
@@ -1485,16 +1489,7 @@ impl ShellSession {
                                 .get("output_view")
                                 .is_some_and(|value| value == "true")
                         });
-            if let Some(kind) = self.pages.management.management_state.kind {
-                self.resolve_notification_alert(&self.management_alert_key());
-                if !visible {
-                    self.notify_toast(format!(
-                        "{}: {}",
-                        management_title(kind),
-                        self.pages.management.management_state.status
-                    ));
-                }
-            }
+            self.resolve_notification_alert(&self.management_alert_key());
             let config_operation = self
                 .pages
                 .management
@@ -1507,28 +1502,18 @@ impl ShellSession {
             if config_operation {
                 self.finish_config_operation();
                 if self.pages.editor.editor_config.pending_action.is_none() {
-                    self.pages.management.management_state.outcome = None;
-                    self.pages.management.management_state.status = if self
-                        .pages
-                        .management
-                        .management_state
-                        .snapshot
-                        .notices
-                        .is_empty()
-                    {
-                        format!(
-                            "{} · {}",
-                            self.pages.management.management_state.snapshot.backend,
-                            self.pages.management.management_state.snapshot.rows.len()
-                        )
-                    } else {
-                        self.pages
-                            .management
-                            .management_state
-                            .snapshot
-                            .notices
-                            .join("; ")
-                    };
+                    let outcome = self.pages.management.management_state.outcome.take();
+                    if failed && let Some(message) = outcome {
+                        self.notify_page_error(message);
+                    }
+                }
+            } else if let Some(message) = self.pages.management.management_state.outcome.clone() {
+                if failed {
+                    self.notify_page_error(message);
+                } else if !visible && let Some(kind) = self.pages.management.management_state.kind {
+                    self.notify_toast(format!("{}: {message}", management_title(kind)));
+                } else {
+                    self.notify_status(message);
                 }
             }
             if !config_operation
@@ -1751,6 +1736,19 @@ impl ShellSession {
         let s = &self.pages.management.management_state;
         let actions = self.management_actions();
         let title = s.kind.map(management_title).unwrap_or_default();
+        let mut status = Vec::new();
+        if let Some(selection) = &s.selection {
+            status.push(i18n::tr!("selection-count", count = selection.len()));
+        }
+        if s.operation_job.is_some() || s.query_job.is_some() || s.draft_job.is_some() {
+            status.push(s.status.clone());
+        } else if !s.snapshot.backend.is_empty() {
+            status.push(format!(
+                "{} · {}",
+                s.snapshot.backend,
+                s.snapshot.rows.len()
+            ));
+        }
         let mut heading = Vec::new();
         if let Some(kind) = s.kind {
             if self.window_owner != WindowOwner::App(WindowApplication::Management(kind)) {
@@ -1917,9 +1915,7 @@ impl ShellSession {
             filter: s.filter_input.clone(),
             filter_edit: s.filter_edit.clone(),
             filtering: s.filtering,
-            status: if let Some(selection) = &s.selection {
-                format!("{} · {}", i18n::tr!("selection-count", count = selection.len()), s.status)
-            } else { s.status.clone() },
+            status: status.join(" · "),
             loading: s.query_job.is_some() || s.draft_job.is_some(),
             running: s.operation_job.is_some(),
             output: s.output.clone(),

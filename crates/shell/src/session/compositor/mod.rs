@@ -260,7 +260,9 @@ impl ScreenCompositor {
         let context = page.content().render_context(&context);
         self.synchronize_appearance(state, &context);
         let chrome = state.to_shell_chrome_view_model();
-        self.synchronize_toast(&chrome, state.interaction_motion_frame(context.motion));
+        if !state.window_owner.is_app() {
+            self.synchronize_toast(&chrome, state.interaction_motion_frame(context.motion));
+        }
         let progress_running = match &mut page {
             ScreenViewModel::Settings(model) => {
                 self.progress.update(Some(model), None, context.motion)
@@ -396,20 +398,23 @@ impl ScreenCompositor {
             .app
             .notification_center()
             .active_report_id()
-            .and_then(|id| state.notification_history.find_report(None, id));
+            .and_then(|id| state.notification_history.find_report(None, id))
+            .map(|(id, _)| id);
         if !launcher_visible
             && let Some((window, frame)) = workspace
                 .as_ref()
                 .and_then(|windows| windows.focused_status())
         {
-            let remote_report = frame
-                .status_report
-                .and_then(|id| state.notification_history.find_report(Some(window), id));
-            if frame.status_report.is_none() || remote_report.is_some() {
-                chrome.status.status.clone_from(&frame.status);
-                if chrome.status.error.is_none() && chrome.status.toast.is_none() {
-                    displayed_report = remote_report;
-                }
+            chrome.status.status.clone_from(&frame.status);
+            if chrome.status.error.is_none()
+                && chrome.status.toast.is_none()
+                && let Some((id, report)) = frame
+                    .status_report
+                    .and_then(|id| state.notification_history.find_report(Some(window), id))
+            {
+                chrome.status.error = Some(state.language.render_text(&report.message));
+                chrome.status.alert_tone = report.tone;
+                displayed_report = Some(id);
             }
         }
         chrome.terminal_size = (bounds.width, bounds.height);
@@ -489,7 +494,7 @@ impl ScreenCompositor {
             .filter(|toast| {
                 overlays.is_empty() && !workspace_overlay && toast.is_visible(frame_context.motion)
             })
-            .filter(|_| prepared.notification.is_none() && prepared.chrome.status.error.is_none())
+            .filter(|_| prepared.notification.is_none() && chrome.status.error.is_none())
             .filter(|_| matches!(layout.shell, ui::ShellLayout::Full { bottom, .. } if !bottom.is_empty()))
             .map(|toast| toast.layout(layout.main))
             .filter(|area| !area.is_empty());
@@ -784,7 +789,7 @@ impl ScreenCompositor {
         }
         let mut displayed_status = chrome.status.clone();
         if prepared.notification.is_none()
-            && prepared.chrome.status.error.is_none()
+            && chrome.status.error.is_none()
             && let Some(toast) = self.toast.as_ref()
         {
             if toast.is_visible(context.motion) {

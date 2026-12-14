@@ -293,8 +293,7 @@ impl ShellSession {
             return;
         }
         self.stop_editor_markdown_reading();
-        self.pages.editor.editor_message =
-            Some(i18n::msg!("shell-markdown-reading-unavailable").into());
+        self.notify_page_error(i18n::msg!("shell-markdown-reading-unavailable"));
     }
 
     pub(super) fn poll_editor_markdown_reading(&mut self) -> bool {

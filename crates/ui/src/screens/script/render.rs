@@ -271,9 +271,6 @@ pub fn render_script_contextual_with_terminal_images(
     if let Some(code) = model.state.exit_code {
         status.push_str(&format!("  {}", i18n::tr!("script-exit-code", code = code)));
     }
-    if let Some(error) = &model.state.error {
-        status.push_str(&format!("  {}", error.render_current()));
-    }
     status = crate::terminal_safe_text(&status).into_owned();
     frame.render_widget(
         Paragraph::new(Line::from(status)).style(

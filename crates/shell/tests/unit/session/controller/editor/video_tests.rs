@@ -8,7 +8,11 @@ fn poll_until(state: &mut ShellSession, done: impl Fn(&EditorVideoViewModel) -> 
         state.poll_editor_background_tasks(&PLATFORM);
         state.poll_editor_video(true);
         if let Some(video) = &state.pages.editor.editor_video {
-            assert!(video.view.error.is_none(), "{:?}", video.view);
+            assert!(
+                !video.view.failed,
+                "{:?}",
+                state.to_shell_chrome_view_model().status.error
+            );
             if done(&video.view) {
                 return;
             }

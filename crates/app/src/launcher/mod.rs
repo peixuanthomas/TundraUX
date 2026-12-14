@@ -291,6 +291,7 @@ impl LauncherController {
         storage: &StorageManager,
     ) -> LauncherEffect {
         state.error = None;
+        state.message = None;
         let result = match command {
             LauncherCommand::Refresh => self.refresh(state, platform),
             LauncherCommand::AddCustom(custom) => self.add_custom(state, custom, session, storage),

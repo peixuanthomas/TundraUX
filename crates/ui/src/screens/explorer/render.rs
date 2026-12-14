@@ -538,12 +538,6 @@ pub(super) fn explorer_action_bar(model: &ExplorerViewModel) -> PageActionBar {
             tone: ComponentTone::Accent,
         });
     }
-    if let Some(error) = &model.error {
-        status.push(PageActionStatus {
-            text: i18n::tr!("ui-explorer-error", error = error),
-            tone: ComponentTone::Danger,
-        });
-    }
     let count = model.effective_selected_count();
     if model.selection_mode || count > 1 {
         status.push(PageActionStatus {

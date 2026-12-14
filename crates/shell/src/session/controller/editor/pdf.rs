@@ -72,6 +72,7 @@ pub(in crate::session) struct EditorPdfPreview {
     targets: Vec<usize>,
     cache: VecDeque<(PdfViewport, usize, PageRender)>,
     task: PdfRenderTask,
+    reported_failure: Option<usize>,
 }
 
 impl EditorPdfPreview {
@@ -89,6 +90,7 @@ impl EditorPdfPreview {
             targets: Vec::new(),
             cache: VecDeque::new(),
             task: Default::default(),
+            reported_failure: None,
         }
     }
 
@@ -116,9 +118,7 @@ impl EditorPdfPreview {
                 .or(previous.map(|(_, image)| image))
                 .cloned(),
             image_zoom: previous.map(|(zoom, _)| zoom),
-            error: result
-                .and_then(|result| result.as_ref().err())
-                .map(LocalizedText::render_current),
+            failed: result.is_some_and(Result::is_err),
         }
     }
 
@@ -512,11 +512,27 @@ impl ShellSession {
         let (viewport, next_zoom) = self.editor_pdf_viewports();
         let session_ui = &mut self.ui;
         let preview = session_ui.pages.editor.editor_pdf.as_mut().unwrap();
-        preview.poll(
+        let changed = preview.poll(
             viewport,
             next_zoom,
             session_ui.editor_task_runtime.shared.task_group.as_ref(),
-        )
+        );
+        // A failed prefetch only affects the user when they turn to that page.
+        let failure = preview
+            .cached(preview.page)
+            .and_then(|result| result.as_ref().err());
+        let failed_page = failure.map(|_| preview.page);
+        if preview.reported_failure == failed_page {
+            return changed;
+        }
+        let failure = failure.cloned();
+        preview.reported_failure = failed_page;
+        if let Some(error) = failure {
+            self.notify_page_alert_with_key("editor.preview", error, ui::NotificationTone::Error);
+        } else {
+            self.resolve_page_alert("editor.preview");
+        }
+        true
     }
 
     pub(super) fn handle_editor_pdf_key(&mut self, key: &KeyInput, platform: &dyn Platform) {

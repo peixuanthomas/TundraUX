@@ -408,8 +408,6 @@ pub struct SettingsViewModel {
     pub selected_category: SettingsCategory,
     pub selected_field: SettingsField,
     pub cards: Vec<SettingsCardViewModel>,
-    pub status: String,
-    pub locked_message: Option<String>,
     pub scroll_offset: u16,
     pub animation_editor: Option<SettingsAnimationEditorViewModel>,
     pub number_editor: Option<SettingsNumberEditorViewModel>,
@@ -505,13 +503,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
     let inner = inset(area, u16::from(area.width >= 96) * 2, 0);
     let mut workspace = SidebarWorkspaceLayout::scrollable(inner, &labels, active);
     let category_area = workspace.navigation_area;
-    let raw_detail_area = workspace.content;
-    let mut detail_area = Rect::new(
-        raw_detail_area.x,
-        raw_detail_area.y,
-        raw_detail_area.width,
-        raw_detail_area.height.saturating_sub(1),
-    );
+    let mut detail_area = workspace.content;
     let applications = (model.selected_category == SettingsCategory::Applications)
         .then(|| SettingsApplicationsLayout::new(detail_area));
     if let Some(applications) = &applications {
@@ -938,7 +930,6 @@ pub fn render_settings_content(
         )
         .render_frame(frame, scrollbar, context);
     }
-    render_settings_footer(frame, settings_raw_detail_area(layout), model, context);
 }
 
 pub fn render_settings_overlay(
@@ -1238,44 +1229,6 @@ fn update_confirmation_chrome(dialog: Rect) -> DialogLayout {
     DialogLayout::with_min_body(dialog, 1, Some("×"), 3)
 }
 
-fn render_settings_footer(
-    frame: &mut Frame<'_>,
-    detail: Rect,
-    model: &SettingsViewModel,
-    context: &RenderContext,
-) {
-    if detail.height == 0 {
-        return;
-    }
-    let selected = model
-        .cards
-        .iter()
-        .flat_map(|card| &card.items)
-        .find(|item| item.field == model.selected_field);
-    let lock = model.locked_message.as_deref().unwrap_or("");
-    let status = selected
-        .and_then(|item| item.unavailable_reason.as_deref())
-        .unwrap_or(&model.status);
-    let text = [status, lock]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("  |  ");
-    let area = Rect::new(detail.x, detail.bottom().saturating_sub(1), detail.width, 1);
-    if !text.is_empty() {
-        crate::components::PageActionBar::new("settings")
-            .with_status(vec![crate::components::PageActionStatus {
-                text,
-                tone: if selected.is_some_and(|item| item.unavailable_reason.is_some()) {
-                    crate::components::ComponentTone::Warning
-                } else {
-                    crate::components::ComponentTone::Muted
-                },
-            }])
-            .render(frame, area, context);
-    }
-}
-
 fn render_picker(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1381,10 +1334,6 @@ pub fn settings_text_input_area(dialog: Rect) -> Rect {
         1,
     )
     .intersection(dialog)
-}
-
-fn settings_raw_detail_area(layout: &SettingsLayout) -> Rect {
-    layout.workspace.content
 }
 
 fn render_settings_control(

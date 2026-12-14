@@ -631,7 +631,7 @@ pub fn system_status_hit_test(
 pub(super) fn system_status_action_bar(
     model: &SystemStatusViewModel,
 ) -> crate::components::PageActionBar {
-    use crate::components::{ComponentTone, PageAction, PageActionBar, PageActionStatus};
+    use crate::components::{PageAction, PageActionBar};
     let state = model.dashboard.actions;
     let refresh = PageAction::new(
         "refresh",
@@ -687,17 +687,7 @@ pub(super) fn system_status_action_bar(
         _ => None,
     }
     .map(Into::into);
-    let status = model
-        .dashboard
-        .feedback
-        .iter()
-        .map(|text| PageActionStatus {
-            text: text.clone(),
-            tone: ComponentTone::Muted,
-        })
-        .collect();
     PageActionBar::new("system-status")
         .with_actions(actions)
         .with_selected(selected)
-        .with_status(status)
 }

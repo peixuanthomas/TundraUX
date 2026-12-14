@@ -1142,13 +1142,8 @@ impl ShellSession {
                     incident_id = incident_id,
                     recovery = format!("{:?}", recovery)
                 ));
-                let _ = self.update_explorer_state(|state| {
-                    state.operation = None;
-                    state.message = Some(detail.clone());
-                    state.error = Some(detail.clone());
-                });
-                self.pages.common.error_message = Some(detail);
                 self.apply_explorer_command(ExplorerCommand::Refresh, platform);
+                self.report_explorer_task_error(detail);
             }
             ExplorerTaskEvent::Finished { id, summary } => {
                 let context = self

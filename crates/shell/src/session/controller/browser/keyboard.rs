@@ -250,7 +250,7 @@ impl BrowserPageState {
         input.set_focused(true);
         input.handle_event_borderless(event, rect);
         v.focus = control;
-        v.notice(String::new(), false);
+        self.feedback.notice(String::new(), false);
         if v.panel == Panel::Find && control == Control::Field {
             v.selection = None;
         }
@@ -271,7 +271,7 @@ impl BrowserPageState {
     ) {
         match clipboard.read() {
             Ok(text) if !text.is_empty() => self.paste(area, text, from_button),
-            _ => self.view.notice(i18n::tr!("web-empty-clip"), true),
+            _ => self.feedback.notice(i18n::tr!("web-empty-clip"), true),
         }
     }
 
@@ -300,7 +300,7 @@ impl BrowserPageState {
                     return;
                 }
             }
-            v.notice(i18n::tr!("web-paste-target"), true);
+            self.feedback.notice(i18n::tr!("web-paste-target"), true);
         }
     }
 
@@ -372,9 +372,9 @@ impl BrowserPageState {
         }
         if let Some(row) = v.find_text(&text, backwards) {
             scroll_to(v, row, layout(area, v).body.height);
-            v.notice(String::new(), false);
+            self.feedback.notice(String::new(), false);
         } else {
-            v.notice(i18n::tr!("web-not-found"), true);
+            self.feedback.notice(i18n::tr!("web-not-found"), true);
         }
     }
 }

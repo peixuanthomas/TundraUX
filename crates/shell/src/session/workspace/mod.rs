@@ -456,7 +456,7 @@ impl Workspace {
         }
         let id = self.selection.focused()?;
         let frame = self.windows.get(&id)?.frame.as_deref()?;
-        (!frame.status.is_empty()).then_some((id, frame))
+        (!frame.status.is_empty() || frame.status_report.is_some()).then_some((id, frame))
     }
 
     pub(super) fn keyboard_available(&self) -> bool {

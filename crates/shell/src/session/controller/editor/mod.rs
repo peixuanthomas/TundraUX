@@ -94,15 +94,17 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn reject_editor_settings_change(&mut self) {
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+        self.notify_status(i18n::msg!(
             "shell-editor-settings-are-read-only-administrator-permission-is-required"
-        )));
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-editor-settings-are-read-only"
-        )));
+        ));
     }
 
     pub(in crate::session) fn advance_editor_document_generation(&mut self) {
+        for key in ["editor.preview", "script.failure"] {
+            if self.page_alert_message_for_key(key).is_some() {
+                self.resolve_page_alert(key);
+            }
+        }
         self.pages.editor.editor_replace_preview = None;
         self.pages.editor.editor_preview_request = None;
         self.pages.editor.editor_preview_task.cancel();
@@ -167,13 +169,10 @@ impl ShellSession {
         self.pages.editor.editor_close_after_save = false;
         self.pages.editor.editor_open_after_save = false;
         self.pages.editor.editor_discard_for_open = false;
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-            "shell-new-text-document"
-        )));
+        self.notify_status(i18n::msg!("shell-new-text-document"));
         self.restore_editor_recovery_if_present();
         self.rebuild_editor_rich_render_cache();
         self.pages.common.active_popup = None;
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-editor")));
         self.refresh_hit_map();
     }
 
@@ -410,15 +409,15 @@ impl ShellSession {
             if state.mode != app::editor::EditorMode::Rich
                 || state.document.kind != app::editor::DocumentKind::Markdown
             {
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_status(i18n::msg!(
                     "shell-markdown-formatting-is-available-in-rich-mode"
-                )));
+                ));
                 return;
             }
             if editor_format_requires_selection(format) && !state.has_selection() {
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_status(i18n::msg!(
                     "shell-select-text-before-applying-inline-formatting"
-                )));
+                ));
                 return;
             }
         }
@@ -588,7 +587,7 @@ impl ShellSession {
     ) {
         match effect {
             app::editor::EditorEffect::Message(message) => {
-                self.pages.editor.editor_message = Some(message.into());
+                self.notify_status(message);
             }
             app::editor::EditorEffect::WriteClipboard { text, cut } => {
                 match self.text_clipboard().write(text) {
@@ -599,12 +598,11 @@ impl ShellSession {
                                 platform,
                             );
                         }
-                        self.pages.editor.editor_message =
-                            Some(i18n::LocalizedText::from(i18n::msg!(if cut {
-                                "shell-cut"
-                            } else {
-                                "shell-copied"
-                            })))
+                        self.notify_status(i18n::msg!(if cut {
+                            "shell-cut"
+                        } else {
+                            "shell-copied"
+                        }))
                     }
                     Err(error) => self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                         "shell-could-not-copy-error",
@@ -616,10 +614,7 @@ impl ShellSession {
                 Ok(text) if !text.is_empty() => {
                     self.apply_editor_command(app::editor::EditorCommand::Paste(text), platform)
                 }
-                Ok(_) => {
-                    self.pages.editor.editor_message =
-                        Some(i18n::msg!("shell-clipboard-is-empty").into())
-                }
+                Ok(_) => self.notify_status(i18n::msg!("shell-clipboard-is-empty")),
                 Err(error) => self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                     "shell-could-not-paste-error",
                     error = error.to_string()
@@ -712,7 +707,6 @@ impl ShellSession {
         message: impl Into<i18n::LocalizedText>,
     ) {
         let message = message.into();
-        self.pages.editor.editor_message = Some(message.clone());
         self.pages.common.error_message = Some(message.clone());
         self.notify_page_alert_with_key(EDITOR_ALERT_KEY, message, ui::NotificationTone::Error);
     }

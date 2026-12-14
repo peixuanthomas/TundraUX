@@ -11,7 +11,7 @@ impl BrowserPageState {
     ) -> Option<FileAction> {
         use Control::*;
         let v = &mut self.view;
-        v.notice(String::new(), false);
+        self.feedback.notice(String::new(), false);
         match c {
             CloseTab(id) if id != v.page.tab => {
                 self.commands.push_back(Command::CloseTab(id));
@@ -45,13 +45,13 @@ impl BrowserPageState {
                 if let Some(url) = address(v.address.value(), v.data.search_engine) {
                     self.navigate(url);
                 } else {
-                    v.notice(i18n::tr!("web-invalid"), true);
+                    self.feedback.notice(i18n::tr!("web-invalid"), true);
                     v.focus = Address;
                 }
             }
             Mode => {
                 if !v.image_support {
-                    v.notice(i18n::tr!("web-no-image"), true);
+                    self.feedback.notice(i18n::tr!("web-no-image"), true);
                 } else {
                     let graphics = !v.graphics();
                     Arc::make_mut(&mut v.data).graphics = Some(graphics);
@@ -83,9 +83,9 @@ impl BrowserPageState {
                         return None;
                     }
                     if clipboard.write(text).is_ok() {
-                        v.notice(i18n::tr!("web-copied"), false);
+                        self.feedback.notice(i18n::tr!("web-copied"), false);
                     } else {
-                        v.notice(i18n::tr!("web-clipboard-error"), true);
+                        self.feedback.notice(i18n::tr!("web-clipboard-error"), true);
                     }
                 } else if !v.graphics()
                     && let Some(id) = v.editing.or(v.page.focused)
@@ -231,7 +231,7 @@ impl BrowserPageState {
     fn navigate(&mut self, url: String) {
         let v = &mut self.view;
         let Some(url) = web_url(&url) else {
-            v.notice(i18n::tr!("web-invalid"), true);
+            self.feedback.notice(i18n::tr!("web-invalid"), true);
             return;
         };
         v.address.set_value(url.clone());
@@ -276,7 +276,7 @@ impl BrowserPageState {
             Panel::Bookmark(index) => {
                 let Some(url) = web_url(v.url.value()) else {
                     v.focus = Control::Url;
-                    v.notice(i18n::tr!("web-invalid"), true);
+                    self.feedback.notice(i18n::tr!("web-invalid"), true);
                     return None;
                 };
                 let title = v.field.value().trim();

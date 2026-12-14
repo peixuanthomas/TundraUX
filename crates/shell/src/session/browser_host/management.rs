@@ -100,13 +100,13 @@ impl BrowserHost {
         page.job = None;
         if action == Control::Install && page.view.engine.install_candidate().is_none() {
             page.view.focus = Control::Settings;
-            page.view
+            page.feedback
                 .notice(i18n::tr!("browser-engine-unavailable"), true);
             return true;
         }
         if action == Control::Rollback && !page.view.engine.recovery.can_rollback {
             page.view.focus = Control::Settings;
-            page.view
+            page.feedback
                 .notice(i18n::tr!("browser-engine-no-backup"), true);
             return true;
         }
@@ -199,7 +199,7 @@ impl BrowserHost {
         match worker {
             Ok(worker) => {
                 if !automatic {
-                    v.notice(String::new(), false);
+                    page.feedback.notice(String::new(), false);
                 }
                 v.engine.busy = true;
                 if matches!(action, Control::Install | Control::Check) {
@@ -212,7 +212,7 @@ impl BrowserHost {
                     progress,
                 });
             }
-            Err(error) => failed(v, error),
+            Err(error) => failed(&mut page.feedback, error),
         }
         true
     }
@@ -230,14 +230,14 @@ impl BrowserHost {
         let (outcome, recovery) = match result {
             Err(_) if op.worker.cancel.is_cancelled() => {
                 if v.panel == Panel::Engine {
-                    v.notice(i18n::tr!("web-cancelled"), false);
+                    page.feedback.notice(i18n::tr!("web-cancelled"), false);
                 }
                 return;
             }
             Err(error) => {
-                if !op.automatic || v.panel == Panel::Engine && !v.error {
-                    failed(v, error);
-                    self.settings_error = Some(v.status.clone());
+                if !op.automatic || v.panel == Panel::Engine && page.feedback.error.is_none() {
+                    failed(&mut page.feedback, error);
+                    self.settings_error = page.feedback.error.clone();
                 }
                 return;
             }
@@ -254,14 +254,14 @@ impl BrowserHost {
                     v.transfers = downloads::saved_transfers(&data);
                     v.data = Arc::new(data);
                 } else {
-                    v.notice(i18n::tr!("web-failed-data"), true);
+                    page.feedback.notice(i18n::tr!("web-failed-data"), true);
                 }
                 match installed {
                     Ok(installed) => installed,
                     Err(error) => {
                         v.engine.damaged = true;
                         v.engine.installed = None;
-                        failed(v, error);
+                        failed(&mut page.feedback, error);
                         return;
                     }
                 }
@@ -271,11 +271,11 @@ impl BrowserHost {
                 let update = current.is_some_and(|version| *version != release.version);
                 v.engine.available = Some(release);
                 if v.panel == Panel::Engine {
-                    if !v.error && current.is_some() && !update {
-                        v.notice(i18n::tr!("web-latest"), false);
+                    if page.feedback.error.is_none() && current.is_some() && !update {
+                        page.feedback.notice(i18n::tr!("web-latest"), false);
                     }
-                } else if update && v.web() && !v.error {
-                    v.notice(i18n::tr!("web-update-ready"), false);
+                } else if update && v.web() && page.feedback.error.is_none() {
+                    page.feedback.notice(i18n::tr!("web-update-ready"), false);
                 }
                 return;
             }
@@ -300,7 +300,7 @@ impl BrowserHost {
                 v.engine.running = true;
                 v.panel_to(Panel::Web, Control::Address);
             }
-            Err(error) => failed(v, error),
+            Err(error) => failed(&mut page.feedback, error),
         }
     }
 
@@ -313,8 +313,9 @@ impl BrowserHost {
         if let Some(result) = self.save.as_ref().and_then(Worker::poll) {
             self.save = None;
             if result.is_err() {
-                page.view.notice(i18n::tr!("web-save-failed-data"), true);
-                self.settings_error = Some(page.view.status.clone());
+                page.feedback
+                    .notice(i18n::tr!("web-save-failed-data"), true);
+                self.settings_error = page.feedback.error.clone();
                 changed = true;
             }
         }
@@ -334,8 +335,8 @@ impl BrowserHost {
             }) {
                 Ok(worker) => self.save = Some(worker),
                 Err(error) => {
-                    failed(&mut page.view, error);
-                    self.settings_error = Some(page.view.status.clone());
+                    failed(&mut page.feedback, error);
+                    self.settings_error = page.feedback.error.clone();
                     changed = true;
                 }
             }

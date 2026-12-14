@@ -113,15 +113,11 @@ impl EditorVideoPreview {
             .map_err(|_| Error::Decode)
     }
 
-    fn poll(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> bool {
-        if self.view.error.is_some() {
-            return false;
+    fn poll(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> Result<bool, Error> {
+        if self.view.failed {
+            return Ok(false);
         }
-        if let Err(error) = self.ensure_started(bounds, group) {
-            self.view.error = Some(message(error));
-            self.view.playing = false;
-            return true;
-        }
+        self.ensure_started(bounds, group)?;
         let done = self.task.worker.take();
         let image = self.task.latest.lock().unwrap().take();
         let changed = image.is_some() || done.is_some();
@@ -137,18 +133,18 @@ impl EditorVideoPreview {
         }
         if let Some(result) = done {
             match result {
-                Err(error) => self.view.error = Some(message(error)),
+                Err(error) => return Err(error),
                 Ok(()) if self.view.playing => self.view.position = self.view.duration,
                 Ok(()) => {}
             }
             self.view.playing = false;
         }
-        changed
+        Ok(changed)
     }
 
     fn seek(&mut self, position: Duration) {
         self.cancel();
-        self.view.error = None;
+        self.view.failed = false;
         self.view.position = position.min(self.view.duration);
         if self.view.position == self.view.duration {
             self.view.playing = false;
@@ -182,7 +178,7 @@ impl EditorVideoPreview {
                     self.seek(Duration::ZERO);
                 }
                 self.cancel();
-                self.view.error = None;
+                self.view.failed = false;
                 self.view.playing = !self.view.playing;
             }
             Back => self.skip(-5),
@@ -361,10 +357,29 @@ impl ShellSession {
         let Some(group) = session.editor_task_runtime.shared.task_group.as_ref() else {
             return false;
         };
-        video.poll(
+        match video.poll(
             [u32::from(canvas.width) * w, u32::from(canvas.height) * h],
             group,
-        )
+        ) {
+            Ok(changed) => {
+                if !video.view.failed && self.page_alert_message_for_key("editor.preview").is_some()
+                {
+                    self.resolve_page_alert("editor.preview");
+                    return true;
+                }
+                changed
+            }
+            Err(error) => {
+                video.view.failed = true;
+                video.view.playing = false;
+                self.notify_page_alert_with_key(
+                    "editor.preview",
+                    message(error),
+                    ui::NotificationTone::Error,
+                );
+                true
+            }
+        }
     }
 
     pub(super) fn handle_editor_video_key(&mut self, key: &KeyInput, platform: &dyn Platform) {

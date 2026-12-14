@@ -50,7 +50,7 @@ enum CommandLineHostState {
     Starting(PendingStart),
     Running(PtyProcess),
     Exited { code: i32 },
-    Failed { message: String },
+    Failed { pending_error: Option<String> },
 }
 
 /// Owns one page instance's PTY, including while another page covers it. The ordinary
@@ -141,11 +141,11 @@ impl CommandLineHost {
             );
         }
         self.state = CommandLineHostState::Failed {
-            message: i18n::tr!(
+            pending_error: Some(i18n::tr!(
                 "shell-terminal-start-failed",
                 program = program,
                 reason = error.to_string()
-            ),
+            )),
         };
     }
 
@@ -394,9 +394,7 @@ impl CommandLineHost {
             CommandLineHostState::Exited { code } => {
                 ui::CommandLineProcessState::Exited { code: *code }
             }
-            CommandLineHostState::Failed { message } => ui::CommandLineProcessState::Failed {
-                message: message.clone(),
-            },
+            CommandLineHostState::Failed { .. } => ui::CommandLineProcessState::Failed,
         };
         ui::CommandLineViewModel {
             title: self.launch.as_ref().map(ExternalTerminalLaunch::title),
@@ -587,19 +585,20 @@ impl CommandLineHost {
     fn fail_running(&mut self, message: String) {
         self.child_mouse_buttons.clear();
         self.clipboard.reset_pointer();
-        let previous = std::mem::replace(&mut self.state, CommandLineHostState::Failed { message });
+        if let Some(history) = &self.history {
+            history.finish(platform::task_history::TaskStatus::Failed, message.clone());
+        }
+        let previous = std::mem::replace(
+            &mut self.state,
+            CommandLineHostState::Failed {
+                pending_error: Some(message),
+            },
+        );
         if let CommandLineHostState::Running(pty) = previous {
             if let Ok(output) = pty.into_output() {
                 self.install_snapshot(output.ui_snapshot(), self.snapshot_revision);
                 self.output = Some(output);
             }
-        }
-        if let Some(history) = &self.history {
-            let message = match &self.state {
-                CommandLineHostState::Failed { message } => message.clone(),
-                _ => unreachable!(),
-            };
-            history.finish(platform::task_history::TaskStatus::Failed, message);
         }
     }
 
@@ -877,6 +876,18 @@ impl CommandLineHosts {
             changed |= host.poll_start();
             let was_running = host.is_running();
             let event = host.poll();
+            if let CommandLineHostState::Failed { pending_error } = &mut host.state
+                && let Some(error) = pending_error.take()
+            {
+                state.with_page_context(*id, |state| {
+                    state.notify_page_alert_with_key(
+                        "terminal.failure",
+                        error,
+                        ui::NotificationTone::Error,
+                    )
+                });
+                changed = true;
+            }
             changed |= was_running != host.is_running();
             match event {
                 CommandLineHostEvent::None => {}
@@ -988,7 +999,11 @@ impl CommandLineHosts {
                 return CommandLineHostEvent::None;
             }
         }
-        host.handle_input(input, terminal_area)
+        let event = host.handle_input(input, terminal_area);
+        if matches!(host.state, CommandLineHostState::Inactive) {
+            state.resolve_page_alert("terminal.failure");
+        }
+        event
     }
 }
 

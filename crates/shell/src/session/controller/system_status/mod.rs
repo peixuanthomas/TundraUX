@@ -48,7 +48,6 @@ impl ShellSession {
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
-        self.pages.system_status.system_status_dashboard_feedback = None;
         self.pages.system_status.system_status_widget_drag = None;
         self.ensure_system_status_widget_selection();
         self.restore_system_status_widget_focus();
@@ -58,14 +57,12 @@ impl ShellSession {
         self.pages.diagnostics.diagnostics_tab = ui::DiagnosticsTab::Health;
         self.pages.diagnostics.diagnostics_list_window_start = 0;
         self.pages.diagnostics.diagnostics_list_window_is_explicit = false;
-        self.pages.diagnostics.diagnostics_feedback = None;
+        self.pages.diagnostics.repair_progress = None;
         self.diagnostics_restart_required = self.diagnostics_restart_is_required();
         if self.diagnostics_task_runtime.is_some() {
             self.request_diagnostics_scan();
         } else if self.app.diagnostics_snapshot().is_none() {
-            self.pages.diagnostics.diagnostics_feedback = Some(i18n::LocalizedText::from(
-                i18n::msg!("shell-diagnostics-runtime-is-unavailable"),
-            ));
+            self.notify_page_error(i18n::msg!("shell-diagnostics-runtime-is-unavailable"));
         }
     }
 
@@ -297,7 +294,6 @@ impl ShellSession {
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
-        self.pages.system_status.system_status_dashboard_feedback = None;
         self.pages.system_status.system_status_widget_drag = None;
         self.system_status_history = SystemStatusMetricHistory::default();
         self.clear_system_status_scrollbar_drag();
@@ -334,7 +330,7 @@ impl ShellSession {
         kind: storage::SystemStatusWidgetKind,
     ) {
         if !self.system_status_widget_detail_allowed(kind) {
-            self.pages.system_status.system_status_dashboard_feedback = Some(
+            self.notify_status(
                 if matches!(
                     kind,
                     storage::SystemStatusWidgetKind::Storage
@@ -408,9 +404,7 @@ impl ShellSession {
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
-        self.pages.system_status.system_status_dashboard_feedback = Some(
-            i18n::LocalizedText::from(i18n::msg!("shell-editing-dashboard")),
-        );
+        self.notify_status(i18n::msg!("shell-editing-dashboard"));
         self.ensure_system_status_widget_selection();
         self.restore_system_status_widget_focus();
     }
@@ -443,9 +437,7 @@ impl ShellSession {
             .system_status
             .system_status_discard_confirm_selected = true;
         self.pages.system_status.system_status_widget_drag = None;
-        self.pages.system_status.system_status_dashboard_feedback = Some(
-            i18n::LocalizedText::from(i18n::msg!("shell-dashboard-changes-cancelled")),
-        );
+        self.notify_status(i18n::msg!("shell-dashboard-changes-cancelled"));
         self.ensure_system_status_widget_selection();
         self.restore_system_status_widget_focus();
         self.clamp_system_status_dashboard_scroll();
@@ -471,15 +463,11 @@ impl ShellSession {
             return;
         }
         let Some(storage) = self.storage_manager.clone() else {
-            self.pages.system_status.system_status_dashboard_feedback = Some(
-                i18n::LocalizedText::from(i18n::msg!("shell-storage-unavailable")),
-            );
+            self.notify_page_error(i18n::msg!("shell-storage-unavailable"));
             return;
         };
         let Some(actor) = self.app.auth_session().cloned() else {
-            self.pages.system_status.system_status_dashboard_feedback = Some(
-                i18n::LocalizedText::from(i18n::msg!("shell-login-required")),
-            );
+            self.notify_page_error(i18n::msg!("shell-login-required"));
             return;
         };
         if crate::session_services::SessionServicesClient::current().is_some() {
@@ -527,7 +515,7 @@ impl ShellSession {
                     {
                         state.finish_system_status_dashboard_save(result);
                     } else if let Err(error) = result {
-                        state.notify_status(error);
+                        state.notify_page_error(error);
                     }
                 })
             })();
@@ -564,19 +552,16 @@ impl ShellSession {
                     .system_status
                     .system_status_discard_confirm_selected = true;
                 self.pages.system_status.system_status_widget_drag = None;
-                self.pages.system_status.system_status_dashboard_feedback = Some(
-                    i18n::LocalizedText::from(i18n::msg!("shell-saved-dashboard")),
-                );
+                self.notify_status(i18n::msg!("shell-saved-dashboard"));
                 self.ensure_system_status_widget_selection();
                 self.restore_system_status_widget_focus();
                 self.clamp_system_status_dashboard_scroll();
             }
             Err(error) => {
-                self.pages.system_status.system_status_dashboard_feedback =
-                    Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-could-not-save-dashboard-arg1",
-                        arg1 = error
-                    )));
+                self.notify_page_error(i18n::msg!(
+                    "shell-could-not-save-dashboard-arg1",
+                    arg1 = error
+                ));
             }
         }
     }
@@ -761,11 +746,10 @@ impl ShellSession {
             self.pages.system_status.system_status_selected_widget = Some(kind);
             self.pages.system_status.system_status_dashboard_focus =
                 ui::SystemStatusDashboardFocus::Widget(ui_widget_kind(kind));
-            self.pages.system_status.system_status_dashboard_feedback =
-                Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-added-arg1",
-                    arg1 = system_status_widget_message(kind)
-                )));
+            self.notify_status(i18n::msg!(
+                "shell-added-arg1",
+                arg1 = system_status_widget_message(kind)
+            ));
             self.scroll_system_status_focused_widget_into_view(ui_widget_kind(kind));
         }
         self.pages.system_status.system_status_add_picker = None;
@@ -783,11 +767,10 @@ impl ShellSession {
             .as_mut()
             .is_some_and(|dashboard| dashboard.remove_widget(kind))
         {
-            self.pages.system_status.system_status_dashboard_feedback =
-                Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-removed-arg1",
-                    arg1 = system_status_widget_message(kind)
-                )));
+            self.notify_status(i18n::msg!(
+                "shell-removed-arg1",
+                arg1 = system_status_widget_message(kind)
+            ));
             self.pages.system_status.system_status_selected_widget = None;
             self.ensure_system_status_widget_selection();
             self.pages.system_status.system_status_dashboard_focus = self

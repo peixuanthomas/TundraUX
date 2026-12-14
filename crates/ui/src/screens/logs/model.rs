@@ -34,7 +34,6 @@ pub struct LogsViewModel {
     pub loading: bool,
     pub filter_summary: String,
     pub level_filter: String,
-    pub feedback: Option<String>,
     pub following: bool,
     pub new_events: usize,
     pub expert_open: bool,

@@ -55,7 +55,7 @@ impl ShellSession {
         self.pages.editor.editor_table_resize = None;
         self.pages.editor.editor_fingerprint = fingerprint;
         self.pages.editor.editor_recovery_dirty_since = Some(Instant::now());
-        self.pages.editor.editor_message = Some(if let Some(warning) = warning {
+        self.notify_status(if let Some(warning) = warning {
             warning
         } else if unbound {
             i18n::LocalizedText::from(i18n::msg!(
@@ -64,9 +64,6 @@ impl ShellSession {
         } else {
             i18n::LocalizedText::from(i18n::msg!("shell-recovered-an-unsaved-document"))
         });
-        self.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-            "shell-recovered-an-unsaved-editor-document"
-        )));
     }
 
     pub(in crate::session) fn persist_editor_recovery_if_due(&mut self, now: Instant) -> bool {

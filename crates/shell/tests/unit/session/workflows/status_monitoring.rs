@@ -187,16 +187,12 @@ fn system_status_pending_refresh_is_inert_for_keyboard_mouse_and_direct_call() {
         .pages
         .system_status
         .system_status_refresh_requested_revision = Some(41);
-    state.pages.system_status.system_status_dashboard_feedback = Some("keep feedback".into());
+    state.notify_status("keep feedback");
     let marker = state
         .pages
         .system_status
         .system_status_refresh_requested_revision;
-    let feedback = state
-        .pages
-        .system_status
-        .system_status_dashboard_feedback
-        .clone();
+    let feedback = state.status();
     let model = state.to_system_status_view_model().unwrap();
     assert!(model.dashboard.actions.refresh_disabled);
     assert_eq!(
@@ -224,10 +220,7 @@ fn system_status_pending_refresh_is_inert_for_keyboard_mouse_and_direct_call() {
             .system_status_refresh_requested_revision,
         marker
     );
-    assert_eq!(
-        state.pages.system_status.system_status_dashboard_feedback,
-        feedback
-    );
+    assert_eq!(state.status(), feedback);
 }
 
 #[test]

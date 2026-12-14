@@ -1,6 +1,9 @@
 mod input;
 use crate::session::*;
 use i18n::LocalizedText;
+
+const PAGE_FEEDBACK: &str = "page.feedback";
+
 impl ShellSession {
     pub(in crate::session) fn shell_modal_area(&self) -> Rect {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
@@ -82,7 +85,15 @@ impl ShellSession {
         self.language.render_text(self.status_text())
     }
 
+    pub(in crate::session) fn notify_page_error(&mut self, message: impl Into<LocalizedText>) {
+        self.notify_page_alert_with_key(PAGE_FEEDBACK, message, ui::NotificationTone::Error);
+    }
+
     pub fn notify_status(&mut self, message: impl Into<LocalizedText>) {
+        // New feedback replaces a transient failure, leaving its report and unrelated alerts intact.
+        if self.page_alert_message_for_key(PAGE_FEEDBACK).is_some() {
+            self.resolve_page_alert(PAGE_FEEDBACK);
+        }
         self.dispatch_notification(
             app::NotificationCommand::SetStatus(message.into()),
             Instant::now(),

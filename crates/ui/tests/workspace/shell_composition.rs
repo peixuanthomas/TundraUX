@@ -284,8 +284,6 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
                 SettingsControlKind::Palette,
             )],
         )],
-        status: "Ready".into(),
-        locked_message: None,
         scroll_offset: 0,
         animation_editor: None,
         number_editor: None,
@@ -318,7 +316,6 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         selected_row: 0,
         scroll_offset: 0,
         refreshing: false,
-        feedback: None,
     };
     let mut clock = ClockViewModel::new("09:30");
     for content in [

@@ -11,8 +11,7 @@ impl ShellSession {
             state.application = application;
             state.selected_field = ui::SettingsField::ApplicationList;
             state.scroll_offset = 0;
-            state.status =
-                i18n::msg!("settings-category-status", category = application.label()).into();
+            self.notify_settings_selection();
         }
     }
 

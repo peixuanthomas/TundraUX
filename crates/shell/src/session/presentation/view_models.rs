@@ -227,7 +227,6 @@ impl ShellSession {
                 .system_status
                 .system_status_refresh_requested_revision
                 .is_some(),
-            feedback: None,
         };
         self.sort_system_status_view_model(&mut model);
         Some(model)
@@ -358,12 +357,6 @@ impl ShellSession {
                 .system_status_dashboard_draft
                 .is_some(),
             dirty,
-            feedback: self
-                .pages
-                .system_status
-                .system_status_dashboard_feedback
-                .as_ref()
-                .map(i18n::LocalizedText::render_current),
             picker,
             size_picker: self
                 .pages
@@ -1087,8 +1080,10 @@ impl ShellSession {
                     ui::SystemStatusWidgetState::Ready
                 } else if diagnostics.scanning {
                     ui::SystemStatusWidgetState::Loading
-                } else if let Some(message) = diagnostics.feedback.clone() {
-                    ui::SystemStatusWidgetState::Unavailable { message }
+                } else if self.diagnostics_task_runtime.is_none() {
+                    ui::SystemStatusWidgetState::Unavailable {
+                        message: i18n::tr!("shell-diagnostics-runtime-is-unavailable"),
+                    }
                 } else {
                     ui::SystemStatusWidgetState::Ready
                 };
@@ -1344,10 +1339,10 @@ impl ShellSession {
             can_repair,
             restart_required: self.diagnostics_restart_is_required(),
             repair_dialog,
-            feedback: self
+            repair_progress: self
                 .pages
                 .diagnostics
-                .diagnostics_feedback
+                .repair_progress
                 .as_ref()
                 .map(i18n::LocalizedText::render_current),
             scanned_at,
@@ -1922,15 +1917,8 @@ impl ShellSession {
                 )
             })
         } else {
-            state
-                .message
-                .as_ref()
-                .map(i18n::LocalizedText::render_current)
+            None
         };
-        model.error = state
-            .error
-            .as_ref()
-            .map(i18n::LocalizedText::render_current);
         model.search = if self.pages.explorer.explorer_input_mode == ExplorerInputMode::Search {
             Some(ui::ExplorerSearchViewModel::new(
                 self.pages.explorer.explorer_input.clone(),

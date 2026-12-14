@@ -467,9 +467,9 @@ impl ShellSession {
                 .or_else(|| {
                     self.pages
                         .editor
-                        .editor_message
+                        .editor_inline_replace_request
                         .as_ref()
-                        .map(i18n::LocalizedText::render_current)
+                        .map(|_| i18n::tr!("editor-search-working"))
                 })
         };
         if !reading

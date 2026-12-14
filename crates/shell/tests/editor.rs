@@ -1067,10 +1067,8 @@ fn ctrl_c_copies_selection_in_editor_instead_of_shutting_down() {
     assert_eq!(action, ShellAction::Redraw);
     assert_eq!(state.active_screen(), ShellScreen::Editor);
     assert!(!state.shutdown_requested());
-    assert_eq!(
-        state.to_editor_view_model().status_message.as_deref(),
-        Some("Copied")
-    );
+    assert_eq!(state.status(), "Copied");
+    assert!(state.to_editor_view_model().status_message.is_none());
     state.apply_input_with_platform(InputEvent::from_key_label("Delete"), &platform);
     state.apply_input_with_platform(ctrl('v'), &platform);
     assert_eq!(state.to_editor_view_model().source_lines, ["copy me"]);
@@ -1241,11 +1239,7 @@ fn failed_picker_replacement_keeps_the_original_document_and_recovery() {
         "unsaved original"
     );
     assert!(state.to_editor_view_model().dirty);
-    let status = state
-        .to_editor_view_model()
-        .status_message
-        .expect("failed replacement must finish the original editor's loading status");
-    assert!(!status.starts_with("Loading"));
+    assert!(state.to_editor_view_model().status_message.is_none());
     assert!(state.to_editor_view_model().dirty);
     assert!(
         app::editor_recovery::claim_next_editor_recovery(&paths, &user_key)
@@ -1327,12 +1321,8 @@ fn explorer_opens_markdown_and_ctrl_s_saves_the_edited_document() {
         Some(path.to_string_lossy().as_ref())
     );
     assert!(!editor.dirty);
-    assert!(
-        editor
-            .status_message
-            .as_deref()
-            .is_some_and(|message| message.starts_with("Saved "))
-    );
+    assert!(editor.status_message.is_none());
+    assert!(state.status().starts_with("Saved "));
     assert!(editor.line_markers.is_empty());
 }
 
@@ -2038,11 +2028,13 @@ fn save_refuses_to_overwrite_a_file_changed_outside_the_editor() {
     );
     let editor = state.to_editor_view_model();
     assert!(editor.dirty);
+    assert!(editor.status_message.is_none());
     assert!(
-        editor
-            .status_message
-            .as_deref()
-            .is_some_and(|message| message.contains("changed outside"))
+        state
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
+            .contains("changed outside")
     );
 }
 
@@ -2196,11 +2188,13 @@ fn save_as_does_not_clobber_an_existing_document() {
     );
     let editor = state.to_editor_view_model();
     assert!(editor.dirty);
+    assert!(editor.status_message.is_none());
     assert!(
-        editor
-            .status_message
-            .as_deref()
-            .is_some_and(|message| message.contains("changed outside"))
+        state
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
+            .contains("changed outside")
     );
 }
 
@@ -2229,9 +2223,17 @@ fn failed_save_keeps_the_document_dirty() {
         editor.line_markers[0].change,
         app::editor::line_changes::LineChange::Modified
     );
-    assert!(editor.status_message.as_deref().is_some_and(|message| {
-        message.starts_with("Could not save") || message.contains("changed outside")
-    }));
+    assert!(editor.status_message.is_none());
+    let message = state.to_shell_chrome_view_model().status.error.unwrap();
+    assert!(message.starts_with("Could not save") || message.contains("changed outside"));
+    state.clear_notification_alert();
+    assert!(
+        !state
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
+            .starts_with("Saving ")
+    );
 }
 
 #[test]
@@ -2284,12 +2286,8 @@ fn unsaved_document_is_recovered_dirty_after_a_new_login_session() {
     let editor = restored.to_editor_view_model();
     assert_eq!(editor.source_lines.join("\n"), "需要恢复的内容");
     assert!(editor.dirty);
-    assert!(
-        editor
-            .status_message
-            .as_deref()
-            .is_some_and(|message| message.contains("Recovered"))
-    );
+    assert!(editor.status_message.is_none());
+    assert!(restored.status().contains("Recovered"));
 }
 
 #[test]

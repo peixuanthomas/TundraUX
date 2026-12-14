@@ -201,10 +201,10 @@ impl ShellSession {
             let mut config = match storage.load_config() {
                 Ok(config) => config,
                 Err(error) => {
-                    self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                    self.notify_page_error(i18n::msg!(
                         "shell-could-not-save-editor-settings-error",
                         error = error.to_string()
-                    )));
+                    ));
                     return;
                 }
             };
@@ -216,8 +216,7 @@ impl ShellSession {
             if self.defer_workspace_config(config.clone(), move |state, result| match result {
                 Ok(config) => {
                     state.replace_storage_config(config);
-                    state.pages.editor.editor_message =
-                        Some(i18n::msg!("shell-editor-settings-saved").into());
+                    state.notify_status(i18n::msg!("shell-editor-settings-saved"));
                     if (
                         state.pages.common.workspace_draft,
                         state.pages.editor.editor_settings_dialog.clone(),
@@ -227,35 +226,26 @@ impl ShellSession {
                         state.pages.editor.editor_settings_dialog = None;
                     }
                 }
-                Err(error) => {
-                    state.pages.editor.editor_message = Some(
-                        i18n::msg!(
-                            "shell-could-not-save-editor-settings-error",
-                            error = error.to_string()
-                        )
-                        .into(),
-                    )
-                }
+                Err(error) => state.notify_page_error(i18n::msg!(
+                    "shell-could-not-save-editor-settings-error",
+                    error = error.to_string()
+                )),
             }) {
                 return;
             }
             if let Err(error) = storage.save_config(&config) {
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_page_error(i18n::msg!(
                     "shell-could-not-save-editor-settings-error",
                     error = error.to_string()
-                )));
+                ));
                 return;
             }
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-editor-settings-saved"
-            )));
+            self.notify_status(i18n::msg!("shell-editor-settings-saved"));
             config
         } else {
             let mut config = self.app.storage_config().clone();
             config.editor = editor;
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-editor-settings-applied-for-this-session"
-            )));
+            self.notify_status(i18n::msg!("shell-editor-settings-applied-for-this-session"));
             config
         };
         self.replace_storage_config(config);

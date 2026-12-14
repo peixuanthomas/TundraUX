@@ -840,8 +840,8 @@ fn diagnostics_log_reload_replaces_only_after_a_successful_read() {
     assert!(
         state
             .pages
-            .editor
-            .editor_message
+            .common
+            .error_message
             .as_ref()
             .unwrap()
             .render_current()
@@ -1055,7 +1055,7 @@ fn incident_prefers_text_report_and_falls_back_to_json_in_read_only_editor() {
     assert!(
         state.app.editor_state().is_some(),
         "JSON incident should load: {:?}",
-        state.pages.editor.editor_message
+        state.pages.common.error_message
     );
     assert_eq!(
         state.app.editor_state().unwrap().source_buffer().as_deref(),

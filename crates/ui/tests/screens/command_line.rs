@@ -329,12 +329,7 @@ fn stopped_and_failed_cli_states_offer_restart_and_the_return_button() {
             CommandLineProcessState::Exited { code: 75 },
             "Command Line exited (75)",
         ),
-        (
-            CommandLineProcessState::Failed {
-                message: "Unable to start CLI".into(),
-            },
-            "Unable to start CLI",
-        ),
+        (CommandLineProcessState::Failed, "Enter restart"),
     ] {
         let mut model = CommandLineViewModel::new(CommandLineTerminalSnapshot::blank(108, 18));
         model.process_state = state;

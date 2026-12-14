@@ -274,8 +274,10 @@ pub struct WindowFrame {
     pub animation_running: bool,
     #[serde(default)]
     pub keyboard_available: bool,
+    /// Ordinary header content, also used after the active report is dismissed.
     #[serde(default)]
     pub status: String,
+    /// Window-local ID of the report whose message and tone Shell should display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_report: Option<u64>,
     /// A restored frame contains one cell per viewport position in row-major order.

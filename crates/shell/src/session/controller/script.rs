@@ -279,6 +279,7 @@ impl ShellSession {
         {
             return;
         }
+        self.resolve_page_alert("script.failure");
         let script = &mut self.pages.editor.script;
         script.state.begin(debug);
         script.source_view = None;
@@ -379,7 +380,7 @@ impl ShellSession {
     pub(in crate::session) fn fail_script(&mut self, error: i18n::LocalizedText) {
         let script = &mut self.pages.editor.script;
         script.state.status = ScriptStatus::Failed;
-        script.state.error = Some(error);
+        script.state.error = Some(error.clone());
         script.pending_launch = None;
         if !script.process_running {
             script.vim_suspended = false;
@@ -388,6 +389,7 @@ impl ShellSession {
                 Instant::now(),
             );
         }
+        self.notify_page_alert_with_key("script.failure", error, ui::NotificationTone::Error);
     }
 
     fn queue_script_command(&mut self, command: RuntimeCommand) {
@@ -590,14 +592,13 @@ impl ShellSession {
                 source.viewport.top_line = line.saturating_sub(3);
                 self.pages.editor.script.source_view = Some(source);
             } else if let Err(reason) = source {
-                self.pages.editor.script.state.error = Some(
-                    i18n::msg!(
-                        "script-source-unavailable",
-                        path = path.display().to_string(),
-                        reason = reason
-                    )
-                    .into(),
+                let error = i18n::msg!(
+                    "script-source-unavailable",
+                    path = path.display().to_string(),
+                    reason = reason
                 );
+                self.pages.editor.script.state.error = Some(error.clone().into());
+                self.notify_page_error(error);
             }
         }
     }

@@ -3,7 +3,7 @@ use crate::components::{
     Button, ButtonEmphasis, ComponentState, Scrollbar, Surface, fill_button_gaps,
     truncate_to_terminal_width,
 };
-use audio_runtime::{AudioError, Snapshot, Status};
+use audio_runtime::{Snapshot, Status};
 use ratatui::{
     Frame,
     layout::{HorizontalAlignment, Rect},
@@ -243,24 +243,15 @@ pub fn render_music(frame: &mut Frame<'_>, area: Rect, model: &MusicView, contex
     );
     text(line(right, start + 5), title, theme.title_style());
     text(line(right, start + 6), by, theme.muted_style());
-    if let Some(error) = state.error {
-        let row = line(area, area.height.saturating_sub(2));
-        text(
-            row,
-            error_message(error),
-            theme.body_style().fg(context.theme.danger),
-        );
-    } else {
-        let device = state
-            .device
-            .and_then(|index| state.devices.get(index).cloned())
-            .unwrap_or_else(|| i18n::tr!("music-default-device"));
-        text(
-            line(right, area.height.saturating_sub(2)),
-            format!("{} · {device}", i18n::tr!("music-devices")),
-            theme.muted_style(),
-        );
-    }
+    let device = state
+        .device
+        .and_then(|index| state.devices.get(index).cloned())
+        .unwrap_or_else(|| i18n::tr!("music-default-device"));
+    text(
+        line(right, area.height.saturating_sub(2)),
+        format!("{} · {device}", i18n::tr!("music-devices")),
+        theme.muted_style(),
+    );
 
     let controls = music_layout(area, model);
     for &(control, rect) in &controls {
@@ -420,17 +411,4 @@ fn action_label(control: MusicControl, model: &MusicView) -> (String, String) {
         Seek | Volume | Scroll => unreachable!(),
     };
     (format!("music.{id}"), label)
-}
-
-fn error_message(error: AudioError) -> String {
-    match error {
-        AudioError::ReadFile => i18n::tr!("music-error-read"),
-        AudioError::ReadFolder => i18n::tr!("music-error-folder"),
-        AudioError::EmptyFolder => i18n::tr!("music-error-empty"),
-        AudioError::Decode => i18n::tr!("music-error-decode"),
-        AudioError::Seek => i18n::tr!("music-error-seek"),
-        AudioError::NoDevice => i18n::tr!("music-error-no-device"),
-        AudioError::DeviceLost => i18n::tr!("music-error-lost"),
-        AudioError::Worker => i18n::tr!("music-error-worker"),
-    }
 }

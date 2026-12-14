@@ -213,8 +213,6 @@ pub struct LauncherViewModel {
     pub view_mode: LauncherViewMode,
     pub viewport_offset: usize,
     pub toolbar: Vec<LauncherToolbarButtonViewModel>,
-    pub message: Option<String>,
-    pub error: Option<String>,
     pub confirmation: Option<LauncherConfirmationViewModel>,
     pub run_settings: Option<crate::ManagementForm>,
     pub context_menu: Option<LauncherContextMenu>,
@@ -302,8 +300,6 @@ impl LauncherViewModel {
             organizing: false,
             sort: None,
             toolbar,
-            message: None,
-            error: None,
             confirmation: None,
             run_settings: None,
             context_menu: None,
@@ -694,21 +690,14 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
             });
         }
     }
-    let (text, tone) = if let Some(error) = &model.error {
-        (error.clone(), ComponentTone::Danger)
-    } else if let Some(message) = &model.message {
-        (message.clone(), ComponentTone::Default)
-    } else {
-        (
-            if model.organizing {
-                i18n::tr!("ui-launcher-organizing-count", count = model.items.len())
-            } else {
-                i18n::tr!("ui-launcher-item-count", count = model.items.len())
-            },
-            ComponentTone::Muted,
-        )
-    };
-    let mut status = vec![PageActionStatus { text, tone }];
+    let mut status = vec![PageActionStatus {
+        text: if model.organizing {
+            i18n::tr!("ui-launcher-organizing-count", count = model.items.len())
+        } else {
+            i18n::tr!("ui-launcher-item-count", count = model.items.len())
+        },
+        tone: ComponentTone::Muted,
+    }];
     if let Some(item) = model.selected_item().filter(|item| !item.is_builtin()) {
         status.push(PageActionStatus {
             text: item.path.clone(),

@@ -1229,6 +1229,44 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
         .unwrap();
     deliver(&mut workspace, &mut state, clock, &mut clock_host);
     deliver(&mut workspace, &mut state, editor, &mut editor_host);
+    state.set_navigation_path(vec![ShellScreen::Home]);
+    workspace.relayout(Rect::new(0, 0, 108, 20), Rect::new(0, 1, 108, 18), false);
+    let mut frame = WindowFrame::new(workspace.generation, Size::new(106, 16));
+    frame.status_report = Some(editor_report_id);
+    frame.status = "Editing".into();
+    workspace.windows.get_mut(&editor).unwrap().frame = Some(Arc::new(frame));
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(108, 20)).unwrap();
+    let mut compositor = crate::session::compositor::ScreenCompositor::default();
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let mut render = |state: &mut ShellSession, workspace: &mut Workspace| {
+        let prepared = compositor.prepare(
+            state,
+            &host,
+            Instant::now(),
+            Default::default(),
+            ui::RenderContext::default(),
+            None,
+        );
+        terminal
+            .draw(|frame| {
+                compositor.render(frame, state, &prepared, None, Some(workspace));
+            })
+            .unwrap();
+    };
+    render(&mut state, &mut workspace);
+    assert_eq!(
+        state.displayed_status,
+        Some(
+            editor_host
+                .to_shell_chrome_view_model()
+                .status
+                .full_message()
+        )
+    );
+    assert_eq!(
+        state.notification_history.displayed_report,
+        Some(state.notification_history.panel(false).cards[0].id)
+    );
     workspace.remove(clock);
     state.open_status_details();
     let cards = state.notification_history.panel(false).cards;
@@ -1243,6 +1281,10 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
         Some(&vec![editor_report_id])
     );
     assert_eq!(state.notification_history.panel(false).cards[0], cards[1]);
+    // The next AppHost frame may arrive after the desktop has dismissed this report.
+    render(&mut state, &mut workspace);
+    assert_eq!(state.displayed_status.as_deref(), Some("Editing"));
+    assert_eq!(state.notification_history.displayed_report, None);
     editor_host.notify_critical_modal("Critical", "New failure", vec![]);
     deliver(&mut workspace, &mut state, editor, &mut editor_host);
     assert!(!state.status_details_visible());

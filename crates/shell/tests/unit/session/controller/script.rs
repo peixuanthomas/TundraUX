@@ -7,6 +7,17 @@ fn unavailable_source_reports_an_error_without_replacing_the_document() {
     let before = state.app.editor_state().unwrap().source().into_owned();
     state.locate_script_source(std::path::Path::new("/"), 1);
     assert!(state.pages.editor.script.state.error.is_some());
+    assert_eq!(
+        state.to_shell_chrome_view_model().status.error,
+        state
+            .pages
+            .editor
+            .script
+            .state
+            .error
+            .as_ref()
+            .map(i18n::LocalizedText::render_current)
+    );
     assert!(state.pages.editor.script.source_view.is_none());
     assert_eq!(state.app.editor_state().unwrap().source(), before);
 }

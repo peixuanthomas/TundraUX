@@ -204,8 +204,7 @@ impl ShellSession {
                 return;
             };
             if generation != self.pages.editor.editor_document_generation || revision != before {
-                self.pages.editor.editor_message =
-                    Some(i18n::msg!("editor-search-stale-preview").into());
+                self.notify_status(i18n::msg!("editor-search-stale-preview"));
                 return;
             }
             self.app.dispatch_at(
@@ -225,7 +224,7 @@ impl ShellSession {
             }
             for effect in self.app.take_editor_effects() {
                 if let app::editor::EditorEffect::Message(message) = effect {
-                    self.pages.editor.editor_message = Some(message.into());
+                    self.notify_status(message);
                 }
             }
             self.reveal_source_caret();
@@ -300,10 +299,7 @@ impl ShellSession {
                 .and_then(|s| s.search.as_ref())
                 .is_some_and(|s| !s.pending && s.total_matches == 0)
             {
-                self.pages.editor.editor_message =
-                    Some(i18n::msg!("config-editor-not-found").into());
-            } else {
-                self.pages.editor.editor_message = None;
+                self.notify_status(i18n::msg!("config-editor-not-found"));
             }
             self.reveal_source_caret();
         }
@@ -473,8 +469,7 @@ impl ShellSession {
 
     pub(in crate::session) fn config_editor_action(&mut self, action: ui::EditorConfigAction) {
         if self.pages.editor.editor_config.pending_action.is_some() {
-            self.pages.editor.editor_message =
-                Some(i18n::msg!("management-operation-running").into());
+            self.notify_status(i18n::msg!("management-operation-running"));
             return;
         }
         self.pages.editor.editor_open_menu = None;
@@ -599,8 +594,7 @@ impl ShellSession {
                     let scope = self.pages.editor.editor_config.scope.clone();
                     self.open_service_logs(&unit, &scope);
                 } else {
-                    self.pages.editor.editor_message =
-                        Some(i18n::msg!("config-editor-no-service").into());
+                    self.notify_status(i18n::msg!("config-editor-no-service"));
                 }
             }
         }
@@ -933,7 +927,6 @@ impl ShellSession {
                 self.config_operation(&action, Default::default());
                 return;
             }
-            self.pages.editor.editor_message = Some(i18n::tr!(problem.summary_key.clone()).into());
             if self.pages.editor.editor_vim_write_pending {
                 self.pages.editor.editor_vim_save_result = Some(Err(format!(
                     "{}\n{}",
@@ -988,21 +981,21 @@ impl ShellSession {
             return;
         }
         let Some(document) = self.pages.editor.editor_config.received.take() else {
+            let message = self
+                .pages
+                .management
+                .management_state
+                .outcome
+                .clone()
+                .unwrap_or_default();
             if self.pages.editor.editor_vim_write_pending {
-                self.pages.editor.editor_vim_save_result =
-                    Some(Err(self.pages.management.management_state.status.clone()));
+                self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            self.pages.editor.editor_message =
-                Some(self.pages.management.management_state.status.clone().into());
             if self.pages.editor.editor_config.document.is_none() {
                 self.pages.editor.editor_config.path = None;
             }
             if action == "reload" {
-                self.config_form(
-                    "result",
-                    self.pages.management.management_state.status.clone(),
-                    vec![],
-                );
+                self.config_form("result", message, vec![]);
             }
             return;
         };
@@ -1070,7 +1063,7 @@ impl ShellSession {
                     }
                 }
                 self.replace_config_text(&document, text);
-                self.pages.editor.editor_message = Some(i18n::msg!("config-editor-loaded").into());
+                self.notify_status(i18n::msg!("config-editor-loaded"));
                 if action == "read" && self.pages.editor.editor_config.compare_path.is_some() {
                     self.config_operation("compare", Default::default());
                 }
@@ -1172,7 +1165,7 @@ impl ShellSession {
                     .editor_config
                     .properties
                     .retain(|k, _| k == "validator");
-                self.pages.editor.editor_message = Some(i18n::msg!("config-editor-saved").into());
+                self.notify_status(i18n::msg!("config-editor-saved"));
                 self.config_form("result", report, vec![]);
             }
             _ => {}

@@ -128,7 +128,7 @@ pub struct DiagnosticsViewModel {
     pub can_repair: bool,
     pub restart_required: bool,
     pub repair_dialog: Option<DiagnosticsRepairDialogViewModel>,
-    pub feedback: Option<String>,
+    pub repair_progress: Option<String>,
     pub scanned_at: Option<String>,
 }
 

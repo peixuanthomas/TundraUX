@@ -263,6 +263,7 @@ impl ShellSession {
                         )));
                     }
                 });
+                self.notify_launcher_result();
             }
             _ => {}
         }

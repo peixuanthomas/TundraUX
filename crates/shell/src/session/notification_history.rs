@@ -73,12 +73,16 @@ impl NotificationHistory {
         });
     }
 
-    pub(super) fn find_report(&self, window: Option<SessionId>, report: u64) -> Option<u64> {
+    pub(super) fn find_report(
+        &self,
+        window: Option<SessionId>,
+        report: u64,
+    ) -> Option<(u64, &app::NotificationReport)> {
         self.entries
             .iter()
             .rev()
             .find(|entry| entry.window == window && entry.report.id == report)
-            .map(|entry| entry.id)
+            .map(|entry| (entry.id, &entry.report))
     }
 
     pub(super) fn open_panel(&mut self) {

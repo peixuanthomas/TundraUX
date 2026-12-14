@@ -6,4 +6,4 @@ ui-command-line-minimum-size = Command Line needs at least { $min_command_line_t
 
 ui-command-line-exited = Command Line exited ({ $code }) · Enter restart · use the top-right button to return
 
-ui-command-line-failed = { $message } · Enter restart · use the top-right button to return
+ui-command-line-failed = Enter restart · use the top-right button to return

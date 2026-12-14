@@ -13,6 +13,8 @@ pub(super) struct BrowserSettings {
     pub(super) provider: SearchEngine,
     pub(super) engine: EngineView,
     pub(super) error: Option<String>,
+    #[serde(default)]
+    pub(super) error_reported: bool,
 }
 
 impl BrowserSettings {
@@ -177,6 +179,8 @@ impl ShellSession {
         let Some(settings) = self.pages.settings.browser.as_ref() else {
             return;
         };
+        // Live Browser failures already have a report. Settings owns offline changes.
+        let error = settings.error.clone().filter(|_| !settings.error_reported);
         let fallback = settings.engine.primary_control();
         let actions = settings.engine.actions();
         if let Some(s) = self.pages.settings.settings_state.as_mut()
@@ -192,6 +196,11 @@ impl ShellSession {
             } else {
                 fallback
             });
+        }
+        if let Some(error) = error {
+            self.notify_page_error(error);
+        } else {
+            self.notify_settings_selection();
         }
         self.clamp_settings_scroll();
     }

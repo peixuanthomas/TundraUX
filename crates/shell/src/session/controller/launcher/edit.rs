@@ -10,29 +10,11 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         self.apply_launcher_command_with_session(command, platform, true);
-        if crate::session_services::SessionServicesClient::current().is_some() {
-            return;
-        }
-        if let Some(error) = self
-            .app
-            .launcher_state()
-            .and_then(|state| state.error.clone())
-        {
-            self.notify_alert_with_tone(error, ui::NotificationTone::Error);
-        }
     }
 
     pub(in crate::session) fn remove_taskbar_launcher_entry(&mut self, entry_id: String) {
         let platform = platform::native_platform();
         self.apply_launcher_command(LauncherCommand::Remove(vec![entry_id]), platform.as_ref());
-        let Some(state) = self.app.launcher_state() else {
-            return;
-        };
-        if let Some(error) = state.error.clone() {
-            self.notify_alert_with_tone(error, ui::NotificationTone::Error);
-        } else if let Some(message) = state.message.clone() {
-            self.notify_toast(message);
-        }
     }
 
     pub(in crate::session) fn confirm_taskbar_launcher_removal(

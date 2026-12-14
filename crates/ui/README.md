@@ -6,6 +6,12 @@
 
 [Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. The first row pairs tab titles with individual close controls. New tabs show a centered grid of up to four bookmarks per row in both display modes. The initial view follows the effective icon mode. Original view requires terminal image support. The More menu offers the system browser on HTTP(S) pages. Text mode wraps words and grapheme clusters to terminal columns, keeps focus on the same control across resizes, preserves paragraph breaks when copying and masks passwords. Find uses the editor’s grapheme-aware literal search, skips password fields, and highlights matches across soft wraps. The centered More menu links to **Settings → Application settings → Browser**. Separate cards group search, engine and privacy actions. First launch and repair use the same settings entry. During checks, the engine card offers cancellation. Rollback appears only with a distinct backup. Web selection lists filter option labels while preserving the original option indices. Original view draws the latest visible frame in the page area through the shared terminal image cache.
 
+Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
+
+Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
+
+The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
+
 An empty address bar shows the blinking text cursor as soon as it gains focus. Its search hint returns when focus moves away.
 
 ## Module structure
@@ -40,7 +46,7 @@ Settings and dashboard pickers use the same first visible row for drawing and hi
 
 The File Explorer application settings show **Reopen last folder** as a checkbox in the Startup card.
 
-Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
+Settings uses the full content height for controls. The workspace header displays selection hints, unavailable reasons and save results. Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
 
 First-run setup has a progress rail for language and time, theme and border, and icons and motion. Completed steps can be reopened from the rail. The wheel scrolls choice lists while preserving the selected value. The time, window, and icon samples reflect the current choices. Image previews use the same native icon rendering as Home. Controls use the same rectangles for drawing, pointer input, and automation, including while the on-screen keyboard is open.
 
@@ -116,7 +122,7 @@ Enter moves to the next field and submits from the last field; Space or a tap to
 - `ManagementWorkspace` organizes search, details, action bars, and expert areas that stay expanded when the selected object changes.
 - A successful package installation can show an Add to Launcher button beside Close in the AutoAdmin result. The dialog uses the same button areas for rendering and pointer input.
 - The management details scrollbar uses the wrapped line count for both the scroll range and offset clamping.
-- `PageActionBar` supports primary and danger colors, disabled states, and wrapping at the full button-text width in narrow windows, without fixed button-count or three-row limits. Log expert tools reuse the same layout without covering the list.
+- `PageActionBar` supports primary and danger colors, disabled states, and wrapping at the full button-text width in narrow windows, without fixed button-count or three-row limits. Log expert tools reuse the same layout without covering the list. Logs and System Status use the header for feedback. Diagnostics keeps repair progress alongside its actions.
 - Home and Launcher show a one-cell ASCII `#` beside draggable names in organize mode. The entire tile accepts the drag. Both pages share the insertion line and its geometry, including row gaps, empty tail slots, and scrollbar exclusion.
 - `ManagementViewModel::selected_rows` represents all selected rows; `selected` represents the current position.
 - Shared scrollbars draw a thin, muted track and a brighter thumb. The vertical thumb uses half a character cell's width, and the horizontal thumb uses a quarter of its height. `ScrollbarOrientation::hit_test` extends the pointer target by one cell on either side of a vertical bar or above and below a horizontal bar.
@@ -129,7 +135,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 
 ### Page controls
 
-- Home and Launcher tiles show the icon and application name. Keyboard focus underlines the name. Home centers its title, account, and grid within 112 columns and uses name-only tiles when the artwork would force scrolling. Launcher shows the selected custom entry's path and any status that needs attention.
+- Home and Launcher tiles show the icon and application name. Keyboard focus underlines the name. Home centers its title, account, and grid within 112 columns and uses name-only tiles when the artwork would force scrolling. Launcher keeps its item count and the selected custom entry's path in the action bar. Explorer keeps selection counts and task progress there. Both use the workspace header for operation feedback.
 - Explorer uses the shared form for archive format, output path, and masked password entry. Archive creation and extraction report progress through its file operation controls.
 - Explorer puts Back, Parent, and Forward beside the path and fits ten short actions on one row at 108×20, from Open on the left to More on the right. The Delete button retains its trash icon and red feedback through hover and press on truecolor and ANSI terminals. The search row includes a keyboard- and pointer-accessible Include subfolders toggle. Recursive results show paths relative to the search directory. The sidebar and file list each take one Tab stop. Save pickers add filename, Save and Cancel to the same focus order.
 - The ordinary editor keeps Save, Undo, and Find visible. Its footer shows the cursor position and filename on the buttons that act on them. Its context menu stays inside the window and preserves the selection. Rich Markdown keeps its selection-formatting menu.

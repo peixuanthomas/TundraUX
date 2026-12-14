@@ -2041,7 +2041,7 @@ fn management_shortcuts_cannot_bypass_disabled_actions_or_unrelated_modifiers() 
         session.handle_management_key(&KeyInput::new(key));
         assert!(session.pages.management.management_state.form.is_none());
         assert_eq!(
-            session.pages.management.management_state.status,
+            session.status(),
             i18n::tr!("management-problem-unavailable")
         );
         assert_eq!(
@@ -2249,7 +2249,14 @@ fn management_choice_enter_and_form_control_enter_preserve_input_and_required_ch
             .is_none()
     );
     assert_eq!(
-        session.pages.management.management_state.status,
+        session
+            .pages
+            .management
+            .management_state
+            .form
+            .as_ref()
+            .unwrap()
+            .message,
         i18n::tr!("management-required")
     );
 }
@@ -2697,9 +2704,10 @@ fn result_snapshot_and_outcome_survive_completion() {
         state.pages.management.management_state.snapshot.backend,
         "authorized-inspection"
     );
+    assert_eq!(state.status(), "Inspection complete");
     assert_eq!(
-        state.pages.management.management_state.status,
-        "Inspection complete"
+        state.to_management_view_model().status,
+        "authorized-inspection · 0"
     );
     assert!(state.pages.management.management_state.query_job.is_none());
 }
@@ -4009,7 +4017,14 @@ fn failed_authorized_refresh_does_not_repeat_authorization() {
     session.pages.management.management_state.operation_job = Some(job);
     session.poll_management();
     let state = &session.pages.management.management_state;
-    assert_eq!(state.status, "inspection denied");
+    assert_eq!(state.outcome.as_deref(), Some("inspection denied"));
+    assert!(
+        session
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
+            .contains("inspection denied")
+    );
     assert!(!state.refresh_requested && !state.refreshing_authorized);
     assert!(state.operation_job.is_none() && state.query_job.is_none());
 }
@@ -4321,7 +4336,13 @@ fn management_background_results_and_operation_completion_invalidate_without_inp
             .is_none()
     );
     assert_eq!(
-        session.pages.management.management_state.status,
+        session
+            .pages
+            .management
+            .management_state
+            .outcome
+            .as_deref()
+            .unwrap(),
         "background operation completed"
     );
     assert!(!session.tasks.has_running_operations());

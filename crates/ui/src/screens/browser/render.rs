@@ -205,9 +205,7 @@ pub fn render_browser(
             })
             .map(|(_, rect, _)| *rect),
     );
-    let message = if !v.status.is_empty() {
-        v.status.clone()
-    } else if v.web() && v.page.loading {
+    let message = if v.web() && v.page.loading {
         i18n::tr!("web-loading")
     } else if v.web() && v.editing.is_some() {
         i18n::tr!("web-field-hint")
@@ -231,11 +229,7 @@ pub fn render_browser(
             &message,
             l.status.width as usize,
         ))
-        .style(if v.error {
-            theme.error_style()
-        } else {
-            theme.muted_style()
-        }),
+        .style(theme.muted_style()),
         l.status,
     );
 }

@@ -15,6 +15,18 @@ enum FileAction {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn publish_browser_notices(&mut self) {
+        for (text, error) in std::mem::take(&mut self.pages.browser.feedback.pending) {
+            if error {
+                self.notify_page_error(text);
+            } else if text.is_empty() {
+                self.notify_status(i18n::msg!("browser-title"));
+            } else {
+                self.notify_status(text);
+            }
+        }
+    }
+
     pub(in crate::session) fn handle_browser_input(&mut self, event: InputEvent) {
         self.handle_browser_input_at(event, Instant::now());
     }
@@ -66,7 +78,7 @@ impl ShellSession {
                 if !allowed || platform::native_platform().open_uri(&url).is_err() {
                     self.pages
                         .browser
-                        .view
+                        .feedback
                         .notice(i18n::tr!("web-external-failed"), true);
                 }
             }
@@ -83,7 +95,7 @@ impl ShellSession {
                 } else {
                     self.pages
                         .browser
-                        .view
+                        .feedback
                         .notice(i18n::tr!("web-picker-failed"), true);
                 }
             }
@@ -100,12 +112,13 @@ impl ShellSession {
                 } else {
                     self.pages
                         .browser
-                        .view
+                        .feedback
                         .notice(i18n::tr!("web-file-missing"), true);
                 }
             }
             _ => {}
         }
+        self.publish_browser_notices();
     }
 
     pub(in crate::session) fn finish_browser_picker(
@@ -134,8 +147,10 @@ impl ShellSession {
         let page = &mut *self.pages.browser;
         page.answer_picker(panel, paths);
         if denied {
-            page.view.notice(i18n::tr!("picker-invalid-files"), true);
+            page.feedback
+                .notice(i18n::tr!("picker-invalid-files"), true);
         }
+        self.publish_browser_notices();
     }
 }
 

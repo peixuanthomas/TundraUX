@@ -51,7 +51,7 @@ impl EditorVideoAction {
             Back => i18n::tr!("ui-editor-video-back"),
             Forward => i18n::tr!("ui-editor-video-forward"),
             Toggle | Canvas => match video {
-                Some(v) if v.error.is_some() => i18n::tr!("ui-editor-video-retry"),
+                Some(v) if v.failed => i18n::tr!("ui-editor-video-retry"),
                 Some(v) if v.playing => i18n::tr!("music-pause"),
                 Some(v) if v.position < v.duration => i18n::tr!("music-play"),
                 _ => i18n::tr!("ui-editor-video-replay"),
@@ -72,7 +72,7 @@ pub struct EditorVideoViewModel {
     pub audio: bool,
     pub volume: u8,
     pub muted: bool,
-    pub error: Option<String>,
+    pub failed: bool,
     pub focus: EditorVideoAction,
     pub hover: Option<EditorVideoAction>,
     pub pressed: Option<EditorVideoAction>,
@@ -94,7 +94,7 @@ impl EditorVideoViewModel {
             speed_percent: 100,
             volume: 75,
             muted: false,
-            error: None,
+            failed: false,
             focus: Toggle,
             hover: None,
             pressed: None,
@@ -333,9 +333,7 @@ pub(super) fn render(
             .map(|(_, r)| *r),
     );
     let canvas = layout.canvas;
-    if let Some((id, image)) = &v.image
-        && v.error.is_none()
-    {
+    if let Some((id, image)) = &v.image {
         let area = picture_area(canvas, image.size, model.image_cell_size);
         let [width, height] = image.size;
         let fragment = TerminalImageFragment {
@@ -352,10 +350,10 @@ pub(super) fn render(
         images.render_media_frame(frame, area, &fragment, v.preview_id, context, picker);
     } else {
         images.clear();
-        let label = v
-            .error
-            .clone()
-            .unwrap_or_else(|| i18n::tr!("ui-editor-video-loading"));
+        if v.failed {
+            return true;
+        }
+        let label = i18n::tr!("ui-editor-video-loading");
         let mut line = canvas;
         line.y += canvas.height / 2;
         line.height -= canvas.height / 2;

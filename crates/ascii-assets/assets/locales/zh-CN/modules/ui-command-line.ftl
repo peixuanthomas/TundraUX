@@ -6,4 +6,4 @@ ui-command-line-minimum-size = 命令行至少需要 { $min_command_line_termina
 
 ui-command-line-exited = 命令行已退出（{ $code }）· Enter 重新启动 · 使用右上角按钮返回
 
-ui-command-line-failed = { $message } · Enter 重新启动 · 使用右上角按钮返回
+ui-command-line-failed = Enter 重新启动 · 使用右上角按钮返回

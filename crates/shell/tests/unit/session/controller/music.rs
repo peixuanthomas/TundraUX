@@ -2,6 +2,24 @@ use super::*;
 
 const AREA: Rect = Rect::new(1, 2, 106, 16);
 
+#[test]
+fn playback_failures_report_once_until_the_player_recovers() {
+    let mut session = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+    session.open_music(Vec::new());
+    let failed = Snapshot {
+        error: Some(AudioError::Worker),
+        ..Default::default()
+    };
+    session.update_music(failed.clone());
+    session.update_music(failed.clone());
+    assert_eq!(session.notification_history.panel(false).cards.len(), 1);
+    assert!(session.to_shell_chrome_view_model().status.error.is_some());
+    session.update_music(Snapshot::default());
+    assert!(session.to_shell_chrome_view_model().status.error.is_none());
+    session.update_music(failed);
+    assert_eq!(session.notification_history.panel(false).cards.len(), 2);
+}
+
 fn music() -> MusicView {
     MusicView {
         snapshot: Snapshot {

@@ -160,7 +160,7 @@ impl ShellSession {
                 state.file_extensions_editor = None;
                 state.time_sync_server_editor = None;
                 state.time_sync_validation_request_id = None;
-                state.status = i18n::msg!("settings-ready").into();
+                self.notify_status(i18n::msg!("settings-ready"));
             }
             _ => {}
         }

@@ -41,7 +41,6 @@ fn prepare_page(state: &mut ShellSession, screen: ShellScreen) {
             number_editor: None,
             category: ui::SettingsCategory::Appearance,
             selected_field: ui::SettingsField::Theme,
-            status: i18n::msg!("settings-ready").into(),
             scroll_offset: 0,
             picker: None,
             color_editor: None,

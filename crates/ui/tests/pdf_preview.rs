@@ -37,7 +37,7 @@ fn preview(
             )
             .unwrap(),
         )),
-        error: None,
+        failed: false,
     });
     model
 }
