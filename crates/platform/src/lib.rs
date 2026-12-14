@@ -37,6 +37,7 @@ pub mod windows;
 
 pub use command_session::{
     ExecutableSearchPath, SystemCommandResult, SystemCommandSession, SystemCommandShell,
+    is_executable_file,
 };
 pub use diagnostics::{
     CheckStatus, DoctorReport, EnvironmentCheck, PathCheck, WindowsBuildClass,

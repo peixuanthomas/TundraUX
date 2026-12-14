@@ -30,7 +30,7 @@ The default manifest contains 24 items: 20 text assets, 3 TOML art sets, and 1 c
 - Older themes can still supply their former icon files. The loader combines them in memory by app ID, using explicit Launcher entries when both files define the same app. Older default themes receive missing icons from the bundled theme.
 - All assets contribute to dimension calculations; updating assets may change the minimum terminal size.
 
-The distributed `licenses/` directory contains the notices for the Markdown diagram and formula renderers, including the embedded STIX Two Math font.
+The distributed `licenses/` directory contains the notices for the Markdown diagram and formula renderers, the embedded STIX Two Math font, and the [bundled FFmpeg tools](assets/licenses/ffmpeg.txt).
 
 Asset roots are resolved in this order:
 
@@ -58,7 +58,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `app-tasks.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
-| `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, video playback, FFmpeg requirements, progress, and errors |
+| `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, video playback, decoder startup, progress, and errors |
 | `ui-shell.ftl`, `ui-auth.ftl` | Global Tasks button, the terminal-size prompt, and the three-step setup wizard with time and appearance previews, terminal image messages, and the default-appearance shortcut |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |
 | `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |

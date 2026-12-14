@@ -65,6 +65,46 @@ fn request() -> Request {
 }
 
 #[test]
+#[cfg(any(
+    all(target_arch = "x86_64", any(windows, target_os = "linux")),
+    all(target_arch = "aarch64", target_os = "macos")
+))]
+fn bundled_tools_play_and_seek_without_path() {
+    // Isolate PATH from the other tests, which use the system encoder to make clips.
+    if std::env::var_os("PATH").is_some_and(|path| !path.is_empty()) {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "bundled_tools_play_and_seek_without_path"])
+            .env("PATH", "")
+            .status_managed()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap().join("短片 test.mp4");
+    std::fs::write(&path, include_bytes!("fixtures/clip.mp4")).unwrap();
+    let source = Source::open(&path, || false).unwrap();
+    assert_eq!(source.duration, Duration::from_secs(20));
+    assert!(source.audio);
+    let mut frames = Vec::new();
+    for seconds in [0, 5] {
+        let r = Request {
+            position: Duration::from_secs(seconds),
+            bounds: [32, 18],
+            ..request()
+        };
+        source
+            .play(r, &AtomicU8::new(0), &AtomicBool::new(false), |frame| {
+                frames.push(frame)
+            })
+            .unwrap();
+    }
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[0].rgba.len(), 32 * 18 * 4);
+    assert_ne!(frames[0].rgba, frames[1].rgba);
+}
+
+#[test]
 #[ignore = "requires FFmpeg with VP9, MPEG-2 and MPEG-4 encoders"]
 fn common_containers_seek_to_distinct_stills_and_release_the_input() {
     for ext in ["mp4", "webm", "mkv", "avi", "mov", "m2ts"] {
@@ -116,7 +156,6 @@ fn double_speed_uses_media_time_and_cancels_without_playing_to_the_end() {
 }
 
 #[test]
-#[ignore = "requires FFprobe"]
 fn a_renamed_playlist_is_never_treated_as_a_local_movie() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().canonicalize().unwrap().join("playlist.mp4");

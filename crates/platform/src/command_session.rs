@@ -93,7 +93,7 @@ pub struct ExecutableSearchPath {
     extensions: Option<OsString>,
 }
 
-fn is_executable_file(path: &Path) -> bool {
+pub fn is_executable_file(path: &Path) -> bool {
     let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };

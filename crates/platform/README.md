@@ -26,6 +26,8 @@ Document reads reject FIFOs, devices, symbolic links, and other non-regular file
 
 SessionServices provides the workspace text clipboard on every platform, including headless terminals.
 
+`is_executable_file` checks for a regular file and, on Unix, an execute bit. Command sessions and video playback share this check when looking for installed programs.
+
 `ManagedChild::read_stdout_timeout` streams binary output in bounded reads. A decoder can check cancellation while a pipe is idle and distinguish EOF from a timeout.
 
 Hosts can install one process-local `task_events` notifier. Result channels notify only after successful delivery; shared result slots and PTY readers notify after publishing and releasing their locks. Libraries retain ordinary channel behavior when no host notifier is installed.

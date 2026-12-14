@@ -35,7 +35,7 @@ Markdown, CSV, TSV, HTML, XML and SVG open as editable source. RTF and OpenDocum
 
 ## Video playback
 
-Open a local video with Enter or a double click in Explorer, or press **Ctrl+O** in Editor. Playback starts in a read-only window. Install FFmpeg with both `ffmpeg` and `ffprobe` on PATH. The installed codecs determine which files can play.
+Open a local video with Enter or a double click in Explorer, or press **Ctrl+O** in Editor. Playback starts in a read-only window. TundraUX uses an existing FFmpeg and FFprobe installation when available. Otherwise it unpacks the built-in pair into your cache on first use. This works offline. The built-in decoder supports common formats such as H.264, HEVC and VP9. Some formats, including AV1, require a system installation that supports them.
 
 Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. If you customized the editor suffix list, use **Open in Editor** or add the desired suffixes to it.
 

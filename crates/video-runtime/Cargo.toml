@@ -8,8 +8,9 @@ license.workspace = true
 [dependencies]
 audio-runtime = { path = "../audio-runtime" }
 bytemuck = "1.25"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz", "optimization"] }
 platform = { path = "../platform" }
 serde_json = "1"
-
-[dev-dependencies]
+sha2 = "0.10"
+tar = "0.4"
 tempfile = "3"

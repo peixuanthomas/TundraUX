@@ -16,6 +16,7 @@ todo.md
 !/third_party/interprocess/
 !/third_party/lsh/
 !/third_party/bashdb/
+!/third_party/ffmpeg/
 !/third_party/wezterm-term/
 !/third_party/opencode/
 !/third_party/office-reader/

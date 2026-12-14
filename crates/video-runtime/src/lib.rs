@@ -1,6 +1,7 @@
 //! Read-only, cancellable playback of local video files.
 mod audio;
 mod probe;
+mod tools;
 
 use platform::{ManagedChild, ManagedCommand};
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ pub enum Error {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     path: PathBuf,
+    ffmpeg: PathBuf,
     pub duration: Duration,
     pub size: [u32; 2],
     pub audio: bool,
@@ -89,7 +91,7 @@ impl Source {
     }
 
     fn decoder(&self, position: Duration) -> Command {
-        let mut decoder = Command::new("ffmpeg");
+        let mut decoder = Command::new(&self.ffmpeg);
         decoder
             .args(["-nostdin", "-threads", "2", "-filter_threads", "2"])
             .args(INPUT_OPTIONS)

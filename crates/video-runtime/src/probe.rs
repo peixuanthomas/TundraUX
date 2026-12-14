@@ -15,12 +15,16 @@ impl Source {
         }
         let path = std::path::absolute(path).map_err(|_| Error::Read)?;
         check_file(&path)?;
+        let directory = tools::directory()?;
+        if cancelled() {
+            return Err(Error::Cancelled);
+        }
         let entries = concat!(
             "stream=codec_type,width,height,display_aspect_ratio,avg_frame_rate,r_frame_rate,duration:",
             "stream_disposition=attached_pic:stream_side_data=rotation:format=duration,format_name"
         );
         let mut child = spawn(
-            Command::new("ffprobe")
+            Command::new(directory.join(tools::FFPROBE))
                 .args(INPUT_OPTIONS)
                 .args(["-show_entries", entries, "-of", "json", "-i"])
                 .arg(&path),
@@ -48,10 +52,10 @@ impl Source {
             return Err(Error::Unsupported);
         }
         let info = serde_json::from_slice(&bytes).map_err(|_| Error::Unsupported)?;
-        Self::from_probe(path, &info).ok_or(Error::Unsupported)
+        Self::from_probe(path, directory.join(tools::FFMPEG), &info).ok_or(Error::Unsupported)
     }
 
-    fn from_probe(path: PathBuf, info: &Value) -> Option<Self> {
+    fn from_probe(path: PathBuf, ffmpeg: PathBuf, info: &Value) -> Option<Self> {
         let streams = info["streams"].as_array()?;
         let video = streams
             .iter()
@@ -84,6 +88,7 @@ impl Source {
         }
         Some(Self {
             path,
+            ffmpeg,
             duration,
             size: [width, height],
             frame_rate: ratio(&video["avg_frame_rate"], '/')
@@ -122,7 +127,7 @@ mod tests {
                  "side_data_list":[{"rotation":-90}],"avg_frame_rate":"25/1"}
             ]
         });
-        let source = Source::from_probe(PathBuf::new(), &info).unwrap();
+        let source = Source::from_probe(PathBuf::new(), PathBuf::new(), &info).unwrap();
         assert_eq!(source.duration, Duration::from_millis(3250));
         assert!(source.audio);
         assert_eq!(source.size, [576, 1024]);
@@ -137,7 +142,7 @@ mod tests {
             "streams":[{"codec_type":"video","width":352,"height":288,
                         "avg_frame_rate":"0/0","r_frame_rate":"25/1"}]
         });
-        let source = Source::from_probe(PathBuf::new(), &info).unwrap();
+        let source = Source::from_probe(PathBuf::new(), PathBuf::new(), &info).unwrap();
         assert_eq!(source.frame_rate, [25, 1]);
     }
 
@@ -148,7 +153,7 @@ mod tests {
             json!({"streams":[{"codec_type":"video","width":4,"height":3}]}),
             json!({"streams":[]}),
         ] {
-            assert!(Source::from_probe(PathBuf::new(), &info).is_none());
+            assert!(Source::from_probe(PathBuf::new(), PathBuf::new(), &info).is_none());
         }
         assert_eq!(
             Source::open(Path::new("absent"), || true),

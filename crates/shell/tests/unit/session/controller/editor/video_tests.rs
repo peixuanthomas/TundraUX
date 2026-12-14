@@ -1,5 +1,4 @@
 use super::*;
-use platform::ManagedCommand;
 
 const PLATFORM: platform::mock::UnsupportedPlatform = platform::mock::UnsupportedPlatform;
 
@@ -24,34 +23,17 @@ fn key(state: &mut ShellSession, key: InputKey) {
 }
 
 #[test]
-#[ignore = "requires FFmpeg and FFprobe"]
 fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_frame() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().canonicalize().unwrap().join("短片 1.MP4");
-    let output = std::process::Command::new("ffmpeg")
-        .args([
-            "-v",
-            "error",
-            "-nostdin",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=s=160x90:r=10:d=20",
-            "-f",
-            "lavfi",
-            "-i",
-            "sine=frequency=300:duration=20",
-            "-c:a",
-            "aac",
-            "-threads",
-            "1",
-            "-c:v",
-            "mpeg4",
-        ])
-        .arg(&path)
-        .output_managed()
-        .unwrap();
-    assert!(output.status.success(), "{:?}", output.stderr);
+    std::fs::write(
+        &path,
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../video-runtime/tests/fixtures/clip.mp4"
+        )),
+    )
+    .unwrap();
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (108, 20),
