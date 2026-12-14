@@ -190,6 +190,7 @@ impl ShellSession {
             .load_config()
             .map(|c| c.launcher.order)
             .unwrap_or_default();
+        self.notify_status(i18n::msg!("shell-launcher"));
         self.load_launcher_view_preference();
         self.refresh_launcher(platform);
         self.pages.launcher.launcher_selected_index = self
@@ -199,7 +200,6 @@ impl ShellSession {
             .min(self.launcher_item_count().saturating_sub(1));
         self.pages.launcher.launcher_pending_confirmation = None;
         self.pages.launcher.launcher_drag = None;
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-launcher")));
         self.refresh_hit_map();
     }
 
@@ -322,13 +322,13 @@ impl ShellSession {
                     .to_string(),
                 );
                 if let Err(error) = storage.save_state(&state) {
-                    self.notify_status(i18n::LocalizedText::from(i18n::msg!(
+                    self.notify_page_error(i18n::LocalizedText::from(i18n::msg!(
                         "shell-could-not-save-launcher-view-error",
                         error = error.to_string()
                     )));
                 }
             }
-            Err(error) => self.notify_status(i18n::LocalizedText::from(i18n::msg!(
+            Err(error) => self.notify_page_error(i18n::LocalizedText::from(i18n::msg!(
                 "shell-could-not-load-launcher-view-error",
                 error = error.to_string()
             ))),
@@ -540,7 +540,7 @@ impl ShellSession {
                     state.sync_launcher_viewport();
                 },
             ) {
-                self.notify_status(error.to_string());
+                self.notify_page_error(error.to_string());
             }
             return;
         }
@@ -548,6 +548,25 @@ impl ShellSession {
             self.app
                 .dispatch_launcher_at(command, platform, &storage, Instant::now());
         self.finish_launcher_effect(effect, launcher_id, new_session, platform);
+    }
+
+    fn notify_launcher_result(&mut self) {
+        let Some(launcher) = self.app.launcher_state() else {
+            return;
+        };
+        if let Some(error) = launcher.error.clone() {
+            if self.pages.launcher.entry_editor.is_none()
+                && self.pages.launcher.launcher_run_settings.is_none()
+            {
+                self.notify_page_error(error);
+            }
+        } else if let Some(message) = launcher.message.clone() {
+            if self.active_screen() == ShellScreen::Launcher {
+                self.notify_status(message);
+            } else {
+                self.notify_toast(message);
+            }
+        }
     }
 
     fn finish_launcher_effect(
@@ -558,7 +577,7 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         match effect {
-            LauncherEffect::None => {}
+            LauncherEffect::None => self.notify_launcher_result(),
             LauncherEffect::OpenTerminalRequested {
                 path,
                 args,
@@ -611,19 +630,13 @@ impl ShellSession {
                     watchdog::capture_error(&mut completed, error);
                 }
                 record_shell_runtime_event(completed);
-                self.update_launcher_state(|state| match result {
-                    Ok(()) => {
-                        state.message = Some(i18n::LocalizedText::from(i18n::msg!(
-                            "shell-opened-arg1",
-                            arg1 = path.display().to_string()
-                        )));
-                        state.error = None;
-                    }
-                    Err(error) => {
-                        state.error = Some(error.to_string().into());
-                        state.message = None;
-                    }
-                })
+                match result {
+                    Ok(()) => self.notify_status(i18n::msg!(
+                        "shell-opened-arg1",
+                        arg1 = path.display().to_string()
+                    )),
+                    Err(error) => self.notify_page_error(error.to_string()),
+                }
             }
             LauncherEffect::ConfirmationRequired { id, path, .. }
                 if self.active_screen() != ShellScreen::Launcher =>
@@ -657,32 +670,26 @@ impl ShellSession {
                     self.pages.launcher.launcher_selected_index =
                         index.saturating_add(self.built_in_launcher_count());
                 }
-                self.update_launcher_state(|state| {
-                    let rejected = results.len().saturating_sub(added_ids.len());
-                    state.message = Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-added-arg1-item-s-arg2",
-                        arg1 = added_ids.len(),
-                        arg2 = if rejected > 0 {
-                            i18n::LocalizedText::from(i18n::msg!(
-                                "shell-rejected-skipped",
-                                rejected = rejected
-                            ))
-                        } else {
-                            i18n::LocalizedText::from("")
-                        }
-                    )));
-                });
+                let rejected = results.len().saturating_sub(added_ids.len());
+                self.notify_status(i18n::msg!(
+                    "shell-added-arg1-item-s-arg2",
+                    arg1 = added_ids.len(),
+                    arg2 = if rejected > 0 {
+                        i18n::LocalizedText::from(i18n::msg!(
+                            "shell-rejected-skipped",
+                            rejected = rejected
+                        ))
+                    } else {
+                        i18n::LocalizedText::from("")
+                    }
+                ));
             }
         }
     }
 
     pub(in crate::session) fn refresh_launcher(&mut self, platform: &dyn Platform) {
         if self.pages.launcher.launcher_refresh_request.is_some() {
-            self.update_launcher_state(|state| {
-                state.message = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-launcher-refresh-already-in-progress"
-                )))
-            });
+            self.notify_status(i18n::msg!("shell-launcher-refresh-already-in-progress"));
             return;
         }
         if let Some(runtime) = self.launcher_task_runtime.as_ref() {
@@ -707,11 +714,10 @@ impl ShellSession {
                         control,
                     );
                     self.pages.launcher.launcher_refresh_request = Some(request_id);
+                    self.notify_status(i18n::msg!("shell-checking-launcher-items"));
                     self.update_launcher_state(|state| {
                         state.error = None;
-                        state.message = Some(i18n::LocalizedText::from(i18n::msg!(
-                            "shell-checking-launcher-items"
-                        )));
+                        state.message = None;
                         for item in &mut state.items {
                             item.status = if item.record.custom.is_some() {
                                 LauncherItemStatus::Ready
@@ -723,7 +729,7 @@ impl ShellSession {
                         }
                     });
                 }
-                Err(error) => self.update_launcher_state(|state| state.error = Some(error)),
+                Err(error) => self.notify_page_error(error),
             }
             return;
         }
@@ -798,11 +804,9 @@ impl ShellSession {
 
     fn confirm_launcher_remove_entry(&mut self, id: &str) {
         if !self.can_manage_launcher() {
-            self.update_launcher_state(|state| {
-                state.error = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-only-administrators-can-manage-launcher-items"
-                )))
-            });
+            self.notify_page_error(i18n::msg!(
+                "shell-only-administrators-can-manage-launcher-items"
+            ));
             return;
         }
         let Some(item) = self
@@ -881,11 +885,9 @@ impl ShellSession {
             self.pages.launcher.launcher_selected_index =
                 index.saturating_add(self.built_in_launcher_count());
         } else {
-            self.update_launcher_state(|state| {
-                state.error = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-this-file-has-not-been-approved-in-launcher"
-                )))
-            });
+            self.notify_page_error(i18n::msg!(
+                "shell-this-file-has-not-been-approved-in-launcher"
+            ));
         }
     }
 
@@ -1282,16 +1284,6 @@ impl ShellSession {
             .launcher_drag
             .as_ref()
             .and_then(|drag| drag.target);
-        if let Some(state) = self.app.launcher_state() {
-            model.message = state
-                .message
-                .as_ref()
-                .map(i18n::LocalizedText::render_current);
-            model.error = state
-                .error
-                .as_ref()
-                .map(i18n::LocalizedText::render_current);
-        }
         model.confirmation = self
             .pages
             .launcher

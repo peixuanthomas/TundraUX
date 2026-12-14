@@ -49,6 +49,8 @@ Shell queues clipboard mutations directly to the shared service and reads its au
 
 Explorer creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
 
+Each Launcher command clears the previous result so the host only announces feedback from the current operation.
+
 Launcher lists the built-in applications available on the current platform, plus custom Shell commands and approved external programs. Home shows user-selected shortcuts into the same catalog. Built-in application IDs identify their shared theme icons. Custom entries support a name, a 5×2 terminal-cell text icon, arguments, a working directory, and retained output after exit. Custom commands use `/bin/sh -c` on Unix and `cmd.exe /C` on Windows.
 
 ### Editor and scripts

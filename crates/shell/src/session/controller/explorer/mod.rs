@@ -559,8 +559,11 @@ impl ShellSession {
         let _ = self.app.refresh_shared_explorer();
         if let Some(error) = error {
             self.report_explorer_task_error(error);
-        } else if let Some(message) = message {
-            self.notify_status(message);
+        } else {
+            self.resolve_explorer_alert();
+            if let Some(message) = message {
+                self.notify_status(message);
+            }
         }
     }
 
@@ -896,16 +899,10 @@ impl ShellSession {
                     if self.defer_workspace_config(config.clone(), |state, result| match result {
                         Ok(config) => state.replace_storage_config(config),
                         Err(error) => {
-                            let _ = state.update_explorer_state(|state| {
-                                state.error = Some(
-                                    i18n::msg!(
-                                        "shell-could-not-save-explorer-options-error",
-                                        error = error.to_string()
-                                    )
-                                    .into(),
-                                );
-                                state.message = None;
-                            });
+                            state.report_explorer_task_error(i18n::msg!(
+                                "shell-could-not-save-explorer-options-error",
+                                error = error.to_string()
+                            ));
                         }
                     }) {
                         return;

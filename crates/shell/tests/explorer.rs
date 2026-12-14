@@ -1204,7 +1204,7 @@ fn normal_directory_click_release_does_not_start_a_drag_move() {
     let explorer = state.to_explorer_view_model();
     assert!(folder.is_dir());
     assert!(explorer.operation.is_none());
-    assert!(explorer.error.is_none());
+    assert!(state.to_shell_chrome_view_model().status.error.is_none());
 }
 
 #[test]
@@ -1271,7 +1271,7 @@ fn explorer_scrollbar_thumb_drags_to_the_end_without_starting_a_file_drag() {
     let model = state.to_explorer_view_model();
     assert_eq!(ui::explorer_layout(main, &model).visible_start, 0);
     assert!(model.operation.is_none());
-    assert!(model.error.is_none());
+    assert!(state.to_shell_chrome_view_model().status.error.is_none());
 }
 
 #[test]
@@ -1643,12 +1643,18 @@ fn failed_system_trash_delete_reports_a_stable_operation_error() {
         let explorer = state.to_explorer_view_model();
         state.to_notification_view_model().is_none()
             && explorer.operation.is_none()
-            && explorer.error.as_deref().is_some_and(|error| {
-                error.contains("failed") || error.contains("error") || error.contains("missing")
-            })
+            && state
+                .to_shell_chrome_view_model()
+                .status
+                .error
+                .as_deref()
+                .is_some_and(|error| {
+                    error.contains("failed") || error.contains("error") || error.contains("missing")
+                })
     });
     let reported_error = state
-        .to_explorer_view_model()
+        .to_shell_chrome_view_model()
+        .status
         .error
         .expect("failed background delete should report an Explorer error");
     assert!(reported_error.contains("injected system Trash failure"));
@@ -1673,7 +1679,7 @@ fn failed_system_trash_delete_reports_a_stable_operation_error() {
     ] {
         state.apply_input_with_platform(input, &platform);
         assert_eq!(
-            state.to_explorer_view_model().error.as_deref(),
+            state.to_shell_chrome_view_model().status.error.as_deref(),
             Some(reported_error.as_str())
         );
         assert_eq!(state.take_notification_response(), None);
@@ -1709,7 +1715,14 @@ fn explorer_alert_survives_selection_and_resolves_on_success_or_close() {
             .is_some_and(|message| message.contains("clipboard is empty"))
     );
     assert_eq!(failed.status.alert_tone, NotificationTone::Error);
-    let error = state.to_explorer_view_model().error.unwrap();
+    let error = state
+        .app_state()
+        .explorer_state()
+        .unwrap()
+        .error
+        .as_ref()
+        .unwrap()
+        .render_current();
     assert!(error.contains("clipboard is empty"));
     assert!(failed.status.full_message().contains(&error));
     for input in [
@@ -1977,7 +1990,7 @@ fn explorer_address_edit_accepts_mixed_separators_and_replacement_paths() {
     state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
     let model = state.to_explorer_view_model();
     assert!(!model.address_editing);
-    assert!(model.error.is_none(), "{:?}", model.error);
+    assert!(state.to_shell_chrome_view_model().status.error.is_none());
     assert_eq!(PathBuf::from(model.current_path), target);
 
     state.apply_input_with_platform(ctrl_key('l'), &platform);
@@ -2204,8 +2217,8 @@ fn drive_explorer_tasks_until(
         "Explorer background task did not finish in time: operation={:?}, dialog={:?}, error={:?}, message={:?}",
         explorer.operation,
         state.to_notification_view_model(),
-        explorer.error,
-        explorer.message
+        state.to_shell_chrome_view_model().status.error,
+        state.status()
     );
 }
 

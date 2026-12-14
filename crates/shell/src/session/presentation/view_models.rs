@@ -1917,15 +1917,8 @@ impl ShellSession {
                 )
             })
         } else {
-            state
-                .message
-                .as_ref()
-                .map(i18n::LocalizedText::render_current)
+            None
         };
-        model.error = state
-            .error
-            .as_ref()
-            .map(i18n::LocalizedText::render_current);
         model.search = if self.pages.explorer.explorer_input_mode == ExplorerInputMode::Search {
             Some(ui::ExplorerSearchViewModel::new(
                 self.pages.explorer.explorer_input.clone(),

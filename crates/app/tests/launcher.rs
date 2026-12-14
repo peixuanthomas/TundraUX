@@ -617,6 +617,7 @@ fn removing_a_launcher_entry_preserves_remaining_statuses_and_order() {
         config.launcher.entries[1..]
     );
     assert!(fixture.documents.join("First.app").is_dir());
+    assert!(state.message.is_some());
     assert_eq!(
         controller.apply(
             &mut state,
@@ -629,6 +630,10 @@ fn removing_a_launcher_entry_preserves_remaining_statuses_and_order() {
             path: fixture.documents.join("Next.app"),
             kind: ExecutableKind::ApplicationBundle,
         }
+    );
+    assert!(
+        state.message.is_none(),
+        "launch must not replay removal feedback"
     );
 }
 
