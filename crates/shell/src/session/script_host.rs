@@ -350,11 +350,20 @@ impl ScriptHosts {
                             ),
                         ),
                     };
-                    script.apply(ScriptEvent {
+                    let failed = matches!(kind, Event::Failed(_));
+                    if script.apply(ScriptEvent {
                         session_id,
                         stop_id,
                         kind,
-                    });
+                    }) && failed
+                        && let Some(error) = script.error.clone()
+                    {
+                        state.notify_page_alert_with_key(
+                            "script.failure",
+                            error,
+                            ui::NotificationTone::Error,
+                        );
+                    }
                 });
                 if stopped && state.active_page_id() != page {
                     state.notify_modal(

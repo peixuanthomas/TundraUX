@@ -799,8 +799,8 @@ impl ShellSession {
                         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
                     }
                     Some(ui::EditorHitTarget::TableEdge { .. }) => {
-                        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(
-                            i18n::msg!("shell-switch-to-rich-mode-to-edit-table-structure"),
+                        self.notify_status(i18n::msg!(
+                            "shell-switch-to-rich-mode-to-edit-table-structure"
                         ));
                     }
                     Some(ui::EditorHitTarget::RichTableEdge { table_id, edge }) => {
@@ -812,8 +812,8 @@ impl ShellSession {
                         );
                     }
                     Some(ui::EditorHitTarget::TableResize { .. }) => {
-                        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(
-                            i18n::msg!("shell-switch-to-rich-mode-to-resize-table-columns"),
+                        self.notify_status(i18n::msg!(
+                            "shell-switch-to-rich-mode-to-resize-table-columns"
                         ));
                     }
                     Some(ui::EditorHitTarget::RichTableResize {
@@ -830,12 +830,11 @@ impl ShellSession {
                             start_x: coordinates.0,
                             start_width: width,
                         });
-                        self.pages.editor.editor_message =
-                            Some(i18n::LocalizedText::from(i18n::msg!(
-                                "shell-resizing-table-column-arg1-width-cells",
-                                arg1 = column_index + 1,
-                                width = width
-                            )));
+                        self.notify_status(i18n::msg!(
+                            "shell-resizing-table-column-arg1-width-cells",
+                            arg1 = column_index + 1,
+                            width = width
+                        ));
                     }
                     Some(ui::EditorHitTarget::Canvas(position)) => {
                         if let Some(search) = &mut self.pages.editor.editor_search_bar {
@@ -858,18 +857,15 @@ impl ShellSession {
                             },
                             _ if markdown_reading => return,
                             Some(_) => {
-                                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(
-                                    i18n::msg!(
+                                self.notify_status(i18n::msg!(
                                         "shell-this-rich-decoration-is-not-directly-editable-click-its-text"
-                                    ),
-                                ));
+                                    ));
                                 return;
                             }
                             None if rich_mode => {
-                                self.pages.editor.editor_message =
-                                    Some(i18n::LocalizedText::from(i18n::msg!(
-                                        "shell-this-rich-cell-has-no-editable-text-position"
-                                    )));
+                                self.notify_status(i18n::msg!(
+                                    "shell-this-rich-cell-has-no-editable-text-position"
+                                ));
                                 return;
                             }
                             None => self
@@ -980,14 +976,14 @@ impl ShellSession {
                         },
                         _ if markdown_reading => return,
                         Some(_) => {
-                            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(
-                                i18n::msg!("shell-rich-selection-can-only-start-on-editable-text"),
+                            self.notify_status(i18n::msg!(
+                                "shell-rich-selection-can-only-start-on-editable-text"
                             ));
                             return;
                         }
                         None if rich_mode => {
-                            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(
-                                i18n::msg!("shell-this-rich-cell-has-no-editable-text-position"),
+                            self.notify_status(i18n::msg!(
+                                "shell-this-rich-cell-has-no-editable-text-position"
                             ));
                             return;
                         }
@@ -1069,11 +1065,11 @@ impl ShellSession {
             columns.resize(resize.column_index + 1, 0);
         }
         columns[resize.column_index] = width;
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+        self.notify_status(i18n::msg!(
             "shell-table-column-arg1-width-width",
             arg1 = resize.column_index + 1,
             width = width
-        )));
+        ));
     }
 
     pub(in crate::session) fn edit_editor_table_edge(
@@ -1118,15 +1114,13 @@ impl ShellSession {
                 ui::EditorTableEdge::Left => i18n::LocalizedText::from(i18n::msg!("shell-left")),
                 ui::EditorTableEdge::Right => i18n::LocalizedText::from(i18n::msg!("shell-right")),
             };
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+            self.notify_status(i18n::msg!(
                 "shell-table-column-action-on-the-side",
                 action = action,
                 side = side
-            )));
+            ));
         } else if edit == app::editor::TableColumnEdit::Remove {
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-a-table-must-keep-at-least-one-column"
-            )));
+            self.notify_status(i18n::msg!("shell-a-table-must-keep-at-least-one-column"));
         }
         self.pages.editor.editor_open_menu = None;
         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
@@ -1193,9 +1187,7 @@ impl ShellSession {
                 | ui::EditorToolbarAction::Find
                 | ui::EditorToolbarAction::More
         ) {
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-this-document-is-read-only"
-            )));
+            self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
             return;
         }
         let command = match action {
@@ -1230,9 +1222,9 @@ impl ShellSession {
                 rows: 2,
             }),
             ui::EditorToolbarAction::Link => {
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_status(i18n::msg!(
                     "shell-inserted-a-link-placeholder-edit-its-url-in-source-mode"
-                )));
+                ));
                 EditorCommand::ApplyFormat(FormatCommand::Link {
                     url: "https://".to_string(),
                     title: None,
@@ -1245,9 +1237,9 @@ impl ShellSession {
                     .and_then(EditorState::selected_text)
                     .filter(|text| !text.is_empty())
                     .unwrap_or_else(|| "image".to_string());
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_status(i18n::msg!(
                     "shell-inserted-an-image-placeholder-edit-its-path-in-source-mode"
-                )));
+                ));
                 EditorCommand::ApplyFormat(FormatCommand::Image {
                     url: "path/to/image.png".to_string(),
                     alt,
@@ -1259,9 +1251,7 @@ impl ShellSession {
                 return;
             }
             ui::EditorToolbarAction::More => {
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-use-source-mode-for-this-operation"
-                )));
+                self.notify_status(i18n::msg!("shell-use-source-mode-for-this-operation"));
                 return;
             }
         };

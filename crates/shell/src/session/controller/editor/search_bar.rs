@@ -54,7 +54,6 @@ impl ShellSession {
                 .as_mut()
                 .unwrap()
                 .message = Some(error.to_string());
-            self.pages.editor.editor_message = Some(error.to_string().into());
             return;
         }
         self.pages
@@ -76,7 +75,6 @@ impl ShellSession {
             },
             platform.as_ref(),
         );
-        self.pages.editor.editor_message = None;
     }
 
     pub(in crate::session) fn activate_edit_search_control(&mut self, control: Control) {
@@ -358,7 +356,12 @@ impl ShellSession {
         let engine = match SearchEngine::new(search.query.value(), search.options) {
             Ok(engine) => engine,
             Err(error) => {
-                self.pages.editor.editor_message = Some(error.to_string().into());
+                self.pages
+                    .editor
+                    .editor_search_bar
+                    .as_mut()
+                    .unwrap()
+                    .message = Some(error.to_string());
                 return;
             }
         };
@@ -378,7 +381,6 @@ impl ShellSession {
             .editor
             .editor_preview_task
             .start(engine, source, replacement, target);
-        self.pages.editor.editor_message = Some(i18n::msg!("editor-search-working").into());
     }
 
     pub(in crate::session) fn cancel_inline_replacement(&mut self) {
@@ -423,10 +425,7 @@ impl ShellSession {
                 );
                 self.run_edit_search(false, false);
             }
-            Err(_) => {
-                self.pages.editor.editor_message =
-                    Some(i18n::msg!("editor-search-preview-limit").into())
-            }
+            Err(_) => self.notify_status(i18n::msg!("editor-search-preview-limit")),
         }
         true
     }

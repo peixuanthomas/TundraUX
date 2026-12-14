@@ -68,7 +68,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
         let retry_at = failed_at + EDITOR_RECOVERY_INTERVAL;
         assert!(state.pages.editor.editor_last_recovery_write.is_none());
         assert!(state.app.editor_state().unwrap().is_dirty());
-        assert!(state.pages.editor.editor_message.is_some());
+        assert!(state.pages.common.error_message.is_some());
         assert_eq!(
             state.background_timer_timeout(failed_at, EDITOR_RECOVERY_INTERVAL),
             EDITOR_RECOVERY_INTERVAL

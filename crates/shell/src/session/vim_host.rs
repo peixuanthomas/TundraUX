@@ -651,8 +651,7 @@ impl EditorVimHost {
                     return false;
                 }
                 if protected && (!request.whole_buffer || request.append) {
-                    session.pages.editor.editor_message =
-                        Some(i18n::msg!("shell-vim-config-whole-write").into());
+                    session.report_editor_error(i18n::msg!("shell-vim-config-whole-write"));
                     return false;
                 }
                 if protected
@@ -662,8 +661,7 @@ impl EditorVimHost {
                             .editor_state()
                             .is_none_or(|editor| editor.source().as_ref() != request.text))
                 {
-                    session.pages.editor.editor_message =
-                        Some(i18n::msg!("shell-vim-config-text-write").into());
+                    session.report_editor_error(i18n::msg!("shell-vim-config-text-write"));
                     return false;
                 }
                 let snapshot = app::editor::SaveSnapshot::external_bytes(
@@ -690,10 +688,7 @@ impl EditorVimHost {
                     session.pages.editor.editor_vim_write_pending = false;
                     session.pages.editor.editor_vim_expected = None;
                     session
-                        .pages
-                        .editor
-                        .editor_message
-                        .as_ref()
+                        .page_alert_message_for_key(EDITOR_ALERT_KEY)
                         .map(|s| s.render_current())
                 })
                 .flatten()

@@ -312,7 +312,6 @@ impl ShellSession {
             let status = i18n::LocalizedText::from(i18n::msg!(
                 "shell-wait-for-the-editor-save-to-finish-before-exiting"
             ));
-            self.pages.editor.editor_message = Some(status.clone());
             self.notify_status(status);
             if matches!(
                 routed.command,
@@ -935,9 +934,7 @@ impl ShellSession {
                     .editor_state()
                     .is_some_and(|state| !state.can_save())
                 {
-                    self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-this-document-is-read-only"
-                    )));
+                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
                     return ShellAction::Redraw;
                 }
                 if self.pages.editor.editor_save_state.is_some() {
@@ -980,9 +977,7 @@ impl ShellSession {
                     .editor_state()
                     .is_some_and(|state| !state.can_save())
                 {
-                    self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-this-document-is-read-only"
-                    )));
+                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
                     return ShellAction::Redraw;
                 }
                 self.pages.editor.editor_open_after_save = true;
@@ -997,9 +992,7 @@ impl ShellSession {
                     .editor_state()
                     .is_some_and(|state| !state.can_save())
                 {
-                    self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-this-document-is-read-only"
-                    )));
+                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
                     return ShellAction::Redraw;
                 }
                 self.pages.editor.editor_open_after_save = false;

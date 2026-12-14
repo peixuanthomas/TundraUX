@@ -420,14 +420,14 @@ fn failed_external_open_does_not_change_a_hidden_editors_message() {
     state.open_editor();
     insert(&mut state, "hidden draft");
     let first = state.active_page_id();
-    state.pages.editor.editor_message = Some("keep this message".into());
+    state.pages.common.error_message = Some("keep this message".into());
     state.enter_screen(ShellScreen::Explorer);
     let explorer = state.active_page_id();
     state.editor_task_runtime = ShellEditorTaskRuntime::unavailable();
     assert!(!state.open_editor_path(PathBuf::from("unavailable.txt")));
     assert_eq!(state.active_page_id(), explorer);
     assert_eq!(
-        state.pages.editor.get(first).unwrap().editor_message,
+        state.pages.common.get(first).unwrap().error_message,
         Some("keep this message".into())
     );
     assert!(state.pages.common.error_message.is_some());
@@ -553,11 +553,8 @@ fn hidden_load_failure_belongs_to_its_original_picker_not_the_covering_page() {
                         session.app.editor_state().unwrap().export_text(),
                         "original draft"
                     );
-                    let message = session
-                        .to_editor_view_model()
-                        .status_message
-                        .expect("the original editor must have a terminal load status");
-                    assert!(!message.starts_with("Loading"));
+                    assert!(session.to_editor_view_model().status_message.is_none());
+                    let message = session.to_shell_chrome_view_model().status.full_message();
                     assert!(message.contains("missing source"));
                     assert!(session.pages.editor.editor_load_state.is_none());
                 });
@@ -631,14 +628,8 @@ fn hidden_editor_save_events_only_update_their_owner_and_duplicates_are_ignored(
             Some(PathBuf::from("first.txt"))
         );
     });
-    let first_message = state
-        .pages
-        .editor
-        .get(first)
-        .unwrap()
-        .editor_message
-        .clone();
-    let second_message = state.pages.editor.editor_message.clone();
+    let first_message = state.pages.common.get(first).unwrap().error_message.clone();
+    let second_message = state.pages.common.error_message.clone();
     state
         .editor_task_runtime
         .shared
@@ -650,10 +641,10 @@ fn hidden_editor_save_events_only_update_their_owner_and_duplicates_are_ignored(
         .unwrap();
     state.poll_editor_background_tasks(&platform::mock::UnsupportedPlatform);
     assert_eq!(
-        state.pages.editor.get(first).unwrap().editor_message,
+        state.pages.common.get(first).unwrap().error_message,
         first_message
     );
-    assert_eq!(state.pages.editor.editor_message, second_message);
+    assert_eq!(state.pages.common.error_message, second_message);
 }
 
 #[test]

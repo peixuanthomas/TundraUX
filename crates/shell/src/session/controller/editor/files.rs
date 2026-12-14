@@ -118,10 +118,6 @@ impl ShellSession {
         self.pages.editor.editor_drag_anchor = None;
         self.pages.common.active_popup = None;
         self.pages.common.focused_component = ShellComponent::Editor;
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-            "shell-loading-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.notify_status(i18n::LocalizedText::from(i18n::msg!(
             "shell-loading-arg1",
             arg1 = path.display().to_string()
@@ -198,10 +194,6 @@ impl ShellSession {
                 old_cursor,
             },
         });
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-            "shell-reloading-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.refresh_hit_map();
     }
 
@@ -211,11 +203,7 @@ impl ShellSession {
         };
         self.editor_task_runtime.cancel(load.id);
         self.tasks.cancel(TaskDomain::Editor, load.id);
-        let owner = self.pages.editor.selected_id();
         self.restore_editor_load_navigation(&load.operation);
-        if self.pages.editor.selected_id() == owner {
-            self.pages.editor.editor_message = Some(i18n::msg!("shell-loading-cancelled").into());
-        }
         self.notify_status(i18n::LocalizedText::from(i18n::msg!(
             "shell-loading-cancelled"
         )));
@@ -407,11 +395,6 @@ impl ShellSession {
                                 error = error
                             ),
                         });
-                        // A picker replacement can leave the original Editor alive.
-                        // End its loading message even while the picker owns the alert.
-                        if let Some(editor) = owner.and_then(|id| self.pages.editor.get_mut(id)) {
-                            editor.editor_message = Some(message.clone());
-                        }
                         let target = if keep_editor {
                             owner
                         } else {
@@ -504,8 +487,7 @@ impl ShellSession {
                     "shell-saved-arg1",
                     arg1 = completion.path.display().to_string()
                 );
-                self.notify_status(message.clone());
-                self.notify_toast(message);
+                self.notify_status(message);
             }
             Err(error) => {
                 let error = match error {
@@ -589,9 +571,7 @@ impl ShellSession {
                     "shell-saved-arg1",
                     arg1 = path.display().to_string()
                 ));
-                self.pages.editor.editor_message = Some(message.clone());
-                self.notify_status(message.clone());
-                self.notify_toast(message);
+                self.notify_status(message);
                 let close_after_save =
                     std::mem::take(&mut self.pages.editor.editor_close_after_save);
                 let open_after_save = std::mem::take(&mut self.pages.editor.editor_open_after_save);
@@ -615,9 +595,9 @@ impl ShellSession {
                         self.pages.editor.editor_open_after_save = true;
                     }
                 } else if !clean && (close_after_save || open_after_save) {
-                    self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                    self.notify_status(i18n::msg!(
                         "shell-saved-an-earlier-revision-newer-edits-are-still-unsaved"
-                    )));
+                    ));
                 }
             }
             Err(EditorSaveTaskError::ExternalModification) => {
@@ -626,7 +606,6 @@ impl ShellSession {
                 let message = i18n::msg!(
                     "shell-the-file-changed-outside-the-editor-use-save-as-or-reload-it-before-saving"
                 );
-                self.notify_status(message.clone());
                 self.report_editor_error(message);
             }
             Err(EditorSaveTaskError::Write(error)) => {
@@ -637,7 +616,6 @@ impl ShellSession {
                     arg1 = path.display().to_string(),
                     error = error.to_string()
                 );
-                self.notify_status(message.clone());
                 self.report_editor_error(message);
             }
         }
@@ -725,7 +703,7 @@ impl ShellSession {
                     .app
                     .editor_state()
                     .is_some_and(EditorState::is_read_only);
-                self.pages.editor.editor_message = Some(if read_only {
+                self.notify_status(if read_only {
                     i18n::LocalizedText::from(i18n::msg!(
                         "shell-read-only-arg1",
                         arg1 = path.display().to_string()
@@ -779,10 +757,10 @@ impl ShellSession {
                 });
                 self.pages.editor.editor_quick_menu_anchor = None;
                 self.pages.editor.editor_drag_anchor = None;
-                self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
+                self.notify_status(i18n::msg!(
                     "shell-reloaded-arg1",
                     arg1 = path.display().to_string()
-                )));
+                ));
             }
         }
         if self.active_screen() == ShellScreen::Editor {
@@ -791,10 +769,6 @@ impl ShellSession {
         }
         self.pages.common.error_message = None;
         self.resolve_page_alert(EDITOR_ALERT_KEY);
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-editor-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.finish_editor_load_navigation(&navigation_operation);
         if let Some(projection) = office_graphics {
             self.prepare_editor_office_graphics(projection);
@@ -1161,10 +1135,6 @@ impl ShellSession {
             revision,
             stage: EditorTaskStage::Writing,
         });
-        self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-            "shell-saving-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.notify_status(i18n::LocalizedText::from(i18n::msg!(
             "shell-saving-arg1",
             arg1 = path.display().to_string()

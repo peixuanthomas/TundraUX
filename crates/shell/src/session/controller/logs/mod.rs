@@ -630,9 +630,7 @@ impl ShellSession {
         if self.pages.logs.logs_state.job.is_none() {
             self.pages.logs.logs_state.refreshing_editor = true;
             self.request_logs_job(Some(selection));
-            self.pages.editor.editor_message = Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-refreshing-log-query"
-            )));
+            self.notify_status(i18n::msg!("shell-refreshing-log-query"));
         }
         true
     }
