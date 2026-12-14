@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 use video_runtime::{Error, Request, Source};
 
-fn clip(extension: &str, audio: bool) -> (tempfile::TempDir, Source) {
+fn clip(extension: &str, audio: bool, size: &str) -> (tempfile::TempDir, Source) {
     let root = tempfile::tempdir().unwrap();
     let path = root
         .path()
@@ -19,7 +19,7 @@ fn clip(extension: &str, audio: bool) -> (tempfile::TempDir, Source) {
         "-f",
         "lavfi",
         "-i",
-        "testsrc2=s=160x90:r=24:d=2",
+        &format!("testsrc2=s={size}:r=24:d=2"),
     ]);
     if audio {
         cmd.args([
@@ -109,7 +109,7 @@ fn bundled_tools_play_and_seek_without_path() {
 fn common_containers_seek_to_distinct_stills_and_release_the_input() {
     for ext in ["mp4", "webm", "mkv", "avi", "mov", "m2ts"] {
         // Matroska includes the AAC encoder delay in the container duration.
-        let (root, source) = clip(ext, ext == "mkv");
+        let (root, source) = clip(ext, ext == "mkv", "160x90");
         let mut frames = Vec::new();
         let mut r = request();
         for pos in [Duration::ZERO, Duration::from_secs(1), source.duration] {
@@ -134,9 +134,36 @@ fn common_containers_seek_to_distinct_stills_and_release_the_input() {
 }
 
 #[test]
+#[ignore = "requires FFmpeg with MPEG-4 and AAC encoders"]
+fn full_size_playback_keeps_delivering_frames_from_start_and_after_seek() {
+    let (_root, source) = clip("mp4", true, "1920x1200");
+    for position in [Duration::ZERO, Duration::from_secs(1)] {
+        let r = Request {
+            position,
+            bounds: [1920, 1200],
+            playing: true,
+            ..request()
+        };
+        let mut positions = Vec::new();
+        source
+            .play(r, &AtomicU8::new(0), &AtomicBool::new(false), |frame| {
+                assert_eq!(frame.size, r.bounds);
+                positions.push(frame.position);
+            })
+            .unwrap();
+        assert_eq!(positions.first(), Some(&position));
+        assert!(positions.len() > 4, "{positions:?}");
+        assert!(
+            positions.last().unwrap() > &Duration::from_millis(1700),
+            "{positions:?}"
+        );
+    }
+}
+
+#[test]
 #[ignore = "requires FFmpeg"]
 fn double_speed_uses_media_time_and_cancels_without_playing_to_the_end() {
-    let (_root, source) = clip("mp4", true);
+    let (_root, source) = clip("mp4", true, "160x90");
     let mut r = request();
     r.playing = true;
     r.speed_percent = 200;

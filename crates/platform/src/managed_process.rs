@@ -352,10 +352,17 @@ impl ManagedChild {
                 {
                     break;
                 }
-                if started.elapsed() >= timeout {
+                let elapsed = started.elapsed();
+                if elapsed >= timeout {
                     return Ok(None);
                 }
-                std::thread::sleep(Duration::from_millis(1));
+                // A video frame spans many pipe writes. Sleeping for each brief gap
+                // can take longer than the frame itself.
+                if elapsed < Duration::from_micros(50) {
+                    std::thread::yield_now();
+                } else {
+                    std::thread::sleep((timeout - elapsed).min(Duration::from_millis(1)));
+                }
             }
         }
         pipe.read(buffer).map(Some)

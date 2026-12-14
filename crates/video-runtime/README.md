@@ -33,4 +33,5 @@ Run `cargo test --locked -p video-runtime` to check cache repair, metadata,
 playback and seeking with an empty PATH. The 20-second H.264/AAC fixture
 uses FFmpeg's `testsrc2` pattern and silent `anullsrc` audio. Add
 `-- --include-ignored` to generate more test files with a system FFmpeg
-that has VP9, MPEG-2, MPEG-4 and AAC encoders.
+that has VP9, MPEG-2, MPEG-4 and AAC encoders. These tests also check that
+1920×1200 frames keep arriving both from the start and after a seek.
