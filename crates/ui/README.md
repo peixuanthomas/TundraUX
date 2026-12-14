@@ -6,6 +6,8 @@
 
 [Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. The first row pairs tab titles with individual close controls. New tabs show a centered grid of up to four bookmarks per row in both display modes. The initial view follows the effective icon mode. Original view requires terminal image support. The More menu offers the system browser on HTTP(S) pages. Text mode wraps words and grapheme clusters to terminal columns, keeps focus on the same control across resizes, preserves paragraph breaks when copying and masks passwords. Find uses the editor’s grapheme-aware literal search, skips password fields, and highlights matches across soft wraps. The centered More menu links to **Settings → Application settings → Browser**. Separate cards group search, engine and privacy actions. First launch and repair use the same settings entry. During checks, the engine card offers cancellation. Rollback appears only with a distinct backup. Web selection lists filter option labels while preserving the original option indices. Original view draws the latest visible frame in the page area through the shared terminal image cache.
 
+Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
+
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. The script status line shows the execution state, location and exit code.
 
 The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.

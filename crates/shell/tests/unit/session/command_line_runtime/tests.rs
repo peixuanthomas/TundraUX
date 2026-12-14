@@ -184,7 +184,7 @@ fn failed_terminal_keeps_the_bottom_scrollbar_thumb_visible_and_draggable() {
     for state in [
         CommandLineHostState::Exited { code: 17 },
         CommandLineHostState::Failed {
-            message: "test failure".into(),
+            pending_error: Some("test failure".into()),
         },
     ] {
         host.state = state;
@@ -239,7 +239,7 @@ fn failed_and_exited_terminals_ignore_escape_and_old_emergency_shortcut() {
     let mut host = CommandLineHost::new(fixture.app.clone());
     for state in [
         CommandLineHostState::Failed {
-            message: "test failure".into(),
+            pending_error: Some("test failure".into()),
         },
         CommandLineHostState::Exited { code: 3 },
     ] {
@@ -790,9 +790,18 @@ fn nonrunning_terminal_returns_without_confirmation_and_stale_confirmation_is_ig
     let first_id = state.active_page_id();
     let mut failed = CommandLineHost::new(fixture.app.clone());
     failed.state = CommandLineHostState::Failed {
-        message: "could not start test child".into(),
+        pending_error: Some("could not start test child".into()),
     };
     hosts.hosts.insert(first_id, failed);
+    let platform: Arc<dyn Platform> = Arc::new(platform::mock::UnsupportedPlatform);
+    for _ in 0..2 {
+        hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
+    }
+    assert_eq!(
+        state.to_shell_chrome_view_model().status.error.as_deref(),
+        Some("could not start test child")
+    );
+    assert_eq!(state.notification_history.panel(false).cards.len(), 1);
     state.request_command_line_close();
     assert!(hosts.process_close_request(&mut state));
     assert_eq!(state.active_screen(), crate::ShellScreen::Home);

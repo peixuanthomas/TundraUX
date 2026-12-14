@@ -192,9 +192,7 @@ pub enum CommandLineProcessState {
     Exited {
         code: i32,
     },
-    Failed {
-        message: String,
-    },
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -516,15 +514,12 @@ fn command_line_process_message(
             ),
             theme.muted_style(),
         )),
-        CommandLineProcessState::Failed { message } => Some((
-            i18n::tr!(
-                if model.title.is_some() {
-                    "ui-terminal-application-failed"
-                } else {
-                    "ui-command-line-failed"
-                },
-                message = message
-            ),
+        CommandLineProcessState::Failed => Some((
+            i18n::tr!(if model.title.is_some() {
+                "ui-terminal-application-failed"
+            } else {
+                "ui-command-line-failed"
+            }),
             theme.error_style(),
         )),
     }

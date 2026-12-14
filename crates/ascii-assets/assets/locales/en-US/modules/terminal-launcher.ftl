@@ -23,4 +23,4 @@ shell-terminal-task-title = Terminal: { $program }
 shell-terminal-wait-for-enter = Process exited with code { $code }. Press Enter to return.
 ui-help-launcher-run-settings = Configure terminal launch, arguments and working directory
 ui-terminal-application-exited = Process exited with code { $code }. Enter: retry · F12: return
-ui-terminal-application-failed = Enter: retry · F12: return · { $message }
+ui-terminal-application-failed = Enter: retry · F12: return
