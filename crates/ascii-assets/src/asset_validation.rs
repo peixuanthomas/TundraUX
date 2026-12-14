@@ -203,7 +203,20 @@ pub(crate) fn validate_default_theme_file(
     if let Some(asset) = required_assets().iter().find(|asset| asset.key == file.key) {
         return validate_required_asset(resolver, crate::DEFAULT_THEME_ID, asset);
     }
-    let contents = resolver.read_asset(crate::DEFAULT_THEME_ID, file.key, file.relative_path)?;
+    let read = |source: &AssetResolver| {
+        source.read_asset(crate::DEFAULT_THEME_ID, file.key, file.relative_path)
+    };
+    let contents = match read(resolver) {
+        Err(AssetError::MissingAsset { .. })
+            if matches!(file.key, "app_icons/music.png" | "app_icons/browser.png") =>
+        {
+            // Only an older catalog that inherits this icon may omit the PNG.
+            let mut icons = resolver.clone();
+            load_app_icons(&mut icons, crate::DEFAULT_THEME_ID)?;
+            read(&icons)?
+        }
+        result => result?,
+    };
     // Canonical raster files have always used exact embedded-content validation.
     // Custom image paths referenced by a healthy catalog are loaded separately.
     if contents != file.contents {

@@ -201,46 +201,53 @@ pub(crate) fn load_app_icons(
     resolver: &mut AssetResolver,
     theme_id: &str,
 ) -> Result<AppIconCatalog, AssetError> {
-    let icons = match load_art_set(resolver, theme_id, "app_icons", "app_icons.toml") {
-        Ok(current) => current.items,
-        Err(missing @ AssetError::MissingAsset { .. }) => {
-            let home = match load_art_set(resolver, theme_id, "home_icons", "home_icons.toml") {
-                Err(AssetError::MissingAsset { .. }) => return Err(missing),
-                result => result?,
-            };
-            let launcher =
-                load_art_set(resolver, theme_id, "launcher_icons", "launcher_icons.toml")?;
-            let mut icons: BTreeMap<_, _> = home
-                .items
-                .into_values()
-                .map(|mut icon| {
-                    icon.key = app_icon_id(&icon.key).into_owned();
-                    (icon.key.clone(), icon)
-                })
-                .collect();
-            // Older themes can define an explicit application ID in the Launcher catalog.
-            icons.extend(launcher.items);
-            if theme_id == crate::DEFAULT_THEME_ID {
-                let catalog = embedded_default_theme_file("app_icons").expect("embedded app icons");
-                let mut embedded = resolver.clone();
-                embedded.use_embedded_default(catalog.relative_path, catalog.contents);
-                let defaults =
-                    load_art_set(&embedded, theme_id, catalog.key, catalog.relative_path)?;
-                for (key, icon) in defaults.items {
-                    if let Entry::Vacant(entry) = icons.entry(key) {
-                        if let Some(path) = icon.image_path() {
-                            let file =
-                                embedded_default_theme_file(path).expect("embedded app icon");
-                            resolver.use_embedded_default(file.relative_path, file.contents);
-                        }
-                        entry.insert(icon);
-                    }
-                }
+    let (mut icons, split_catalog) =
+        match load_art_set(resolver, theme_id, "app_icons", "app_icons.toml") {
+            Ok(current) => (current.items, false),
+            Err(missing @ AssetError::MissingAsset { .. }) => {
+                let home = match load_art_set(resolver, theme_id, "home_icons", "home_icons.toml") {
+                    Err(AssetError::MissingAsset { .. }) => return Err(missing),
+                    result => result?,
+                };
+                let launcher =
+                    load_art_set(resolver, theme_id, "launcher_icons", "launcher_icons.toml")?;
+                let mut icons: BTreeMap<_, _> = home
+                    .items
+                    .into_values()
+                    .map(|mut icon| {
+                        icon.key = app_icon_id(&icon.key).into_owned();
+                        (icon.key.clone(), icon)
+                    })
+                    .collect();
+                // Older themes can define an explicit application ID in the Launcher catalog.
+                icons.extend(launcher.items);
+                (icons, true)
             }
-            icons
+            Err(error) => return Err(error),
+        };
+
+    // v2.2 catalogs predate Music and Browser. Keep the user's other icon definitions.
+    let new_apps = ["builtin.music", "builtin.browser"];
+    if theme_id == DEFAULT_THEME_ID
+        && (split_catalog || new_apps.iter().any(|key| !icons.contains_key(*key)))
+    {
+        let catalog = embedded_default_theme_file("app_icons").expect("embedded app icons");
+        let mut embedded = resolver.clone();
+        embedded.use_embedded_default(catalog.relative_path, catalog.contents);
+        let defaults = load_art_set(&embedded, theme_id, catalog.key, catalog.relative_path)?;
+        for (key, icon) in defaults.items {
+            if !split_catalog && !new_apps.contains(&key.as_str()) {
+                continue;
+            }
+            if let Entry::Vacant(entry) = icons.entry(key) {
+                if let Some(path) = icon.image_path() {
+                    let file = embedded_default_theme_file(path).expect("embedded app icon");
+                    resolver.use_embedded_default(file.relative_path, file.contents);
+                }
+                entry.insert(icon);
+            }
         }
-        Err(error) => return Err(error),
-    };
+    }
 
     let core = [
         "default",
