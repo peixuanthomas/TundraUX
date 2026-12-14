@@ -2753,9 +2753,9 @@ fn action_capture_requires_matching_release() {
 }
 
 #[test]
-fn home_management_entries_follow_platform_support_and_guest_is_blocked() {
+fn launcher_management_entries_follow_platform_support_and_guest_is_blocked() {
     let mut state = state();
-    let entries = state.user_home_entries();
+    let launcher = state.to_launcher_view_model();
     for kind in [
         ManagementKind::Services,
         ManagementKind::Processes,
@@ -2764,9 +2764,10 @@ fn home_management_entries_follow_platform_support_and_guest_is_blocked() {
         ManagementKind::Disks,
     ] {
         assert_eq!(
-            entries
+            launcher
+                .items
                 .iter()
-                .any(|entry| entry.icon_identity() == kind.id()),
+                .any(|entry| entry.id.strip_prefix("builtin.") == Some(kind.id())),
             cfg!(target_os = "linux")
                 || (kind == ManagementKind::Packages && cfg!(any(target_os = "macos", windows)))
         );

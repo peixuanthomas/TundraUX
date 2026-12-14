@@ -687,6 +687,7 @@ fn f5_refresh_and_clear_filters_match_their_log_buttons() {
 fn logs_home_entry_and_direct_route_enforce_guest_gate() {
     for role in [UserRole::Admin, UserRole::User, UserRole::Guest] {
         let mut state = state(role);
+        state.set_home_shortcut("logs".into(), true);
         assert_eq!(
             state.user_home_entries().iter().any(|e| e.label == "Logs"),
             role != UserRole::Guest

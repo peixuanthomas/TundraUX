@@ -1137,9 +1137,7 @@ fn enter_on_launcher_without_an_authenticated_storage_session_stays_on_home() {
     let mut state =
         ShellSession::new_for_home_mode(build_default_config(), (120, 40), ShellHomeMode::User);
 
-    state.apply_input(InputEvent::from_key_label("End"));
-    state.apply_input(InputEvent::from_key_label("Left"));
-    state.apply_input(InputEvent::from_key_label("Left"));
+    state.apply_input(InputEvent::from_key_label("Right"));
     state.apply_input(InputEvent::from_key_label("Enter"));
 
     assert_eq!(

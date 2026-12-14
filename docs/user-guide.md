@@ -28,7 +28,7 @@ Launch as your normal OS user; TundraUX uses that account for file access and sa
 
 ## Navigate and arrange windows
 
-From Home, use the arrow keys and **Enter** or **Space**, or click a tile. Home shows the tools available on your platform; press **F2** to edit the tile order. Inside a page, **Tab** and **Shift+Tab** move between regions, and arrow keys usually move within the active region. Where a text field is focused, shortcut keystrokes are treated as text.
+Home starts with **Explorer**, **Launcher**, **Browser**, **Settings**, and **Packages**, in that order. Open **Launcher** for other apps. Click a tile or select it with the arrow keys and press **Enter** or **Space**. Press **F2** to rearrange the tiles. Inside a page, **Tab** and **Shift+Tab** move between regions, and arrow keys usually move within the active region. Where a text field is focused, shortcut keystrokes are treated as text.
 
 | What you want to do | How |
 | --- | --- |
@@ -66,7 +66,7 @@ Open a local video in Explorer for [read-only playback in Editor](source-editor.
 
 ## Listen to music and browse the web
 
-Open **Music** and **Browser** from Launcher. Use **Add to Home** on either entry to pin it. Existing Home layouts stay in place.
+Open **Browser** from Home and **Music** from Launcher. If either shortcut is missing from Home, use **Add to Home** in Launcher.
 
 ### Play a local queue
 
@@ -114,7 +114,7 @@ See the [CLI command reference](../crates/shell/docs/commands.md) and [external 
 
 ## Manage the system and view its status
 
-On Linux, start from [Home's system management pages](../crates/platform/docs/linux-management.md) for services, processes, packages, network, disks, users, firewall, SSH, backups, and scheduled tasks. **Packages** uses [Homebrew](../crates/platform/docs/homebrew.md) on macOS and [WinGet](../crates/platform/docs/windows-packages.md) on Windows. A visible entry can still depend on a native tool or service; check its details or run `tundra-shell doctor` if it is unavailable.
+On Linux, open the [system management tools](../crates/platform/docs/linux-management.md) in Launcher for services, processes, packages, network, disks, users, firewall, SSH, backups, and scheduled tasks. **Packages** uses [Homebrew](../crates/platform/docs/homebrew.md) on macOS and [WinGet](../crates/platform/docs/windows-packages.md) on Windows. A visible entry can still depend on a native tool or service; check its details or run `tundra-shell doctor` if it is unavailable.
 
 For a system change, review the targets and choose the action. AutoAdmin shows approval, interactive prompts, and progress for supported operations. System authorization can still be required after you approve the task. Open **Tasks** from Launcher to return to pending input or inspect task output. If the outcome is unknown after a disconnect, refresh the real system state before you retry. See [AutoAdmin](../crates/auto-admin/docs/workflow.md) and [task history](../crates/platform/docs/task-history.md).
 

@@ -256,7 +256,8 @@ def run(args, root, account, user, server):
         ui("key", name, *(["--modifiers", "ctrl"] if ctrl else []))
 
     def launch(app):
-        click("home.entry.4")
+        launcher = "启动器" if args.language == "zh-CN" else "Launcher"
+        click(next(n["id"] for n in page("Home")["nodes"] if n["name"] == launcher))
         click("builtin." + app, double=True)
         frame = page(app.capitalize())
         return next(n["id"].split(".")[-1] for n in frame["nodes"] if "workspace.title." in n["id"])

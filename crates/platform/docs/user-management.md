@@ -1,6 +1,6 @@
 # User management
 
-On Linux, open Users from Home. Linux enumerates root, service accounts, and regular accounts through NSS, and can look up directory accounts by exact name when enumeration is unsupported. Accounts and groups from remote directories are read-only.
+On Linux, open Users from Launcher. Linux enumerates root, service accounts, and regular accounts through NSS, and can look up directory accounts by exact name when enumeration is unsupported. Accounts and groups from remote directories are read-only.
 
 ## Queries
 

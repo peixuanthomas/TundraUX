@@ -326,6 +326,20 @@ def open_home_entry(master, output, child, cli, env, label, page):
     raise SystemExit(f"Home entry {label!r} did not open its page: {frame}\n" + output_diagnostic(output))
 
 
+def open_launcher_entry(master, output, child, cli, env, label, page):
+    wait_for_snapshot(master, output, child, cli, env, "Home is not ready",
+                      lambda frame: frame["page"] == "Home" and any(
+                          item["name"] == "Launcher" and item["actionable"]
+                          for item in frame["nodes"]))
+    os.write(master, b"\x1b[H\x1b[C\r")
+    wait_for_snapshot(master, output, child, cli, env, "Launcher search is not ready",
+                      lambda frame: any(item["id"] == "page/launcher.search" and item["focused"]
+                                        for item in frame["nodes"]))
+    os.write(master, label.encode() + b"\r")
+    return wait_for_snapshot(master, output, child, cli, env, f"Launcher did not open {label}",
+                             lambda frame: frame["page"] == page)
+
+
 def check_status_details(master, output, child, cli, env):
     frame = control_snapshot(master, output, child, cli, env)
     page = frame["page"]
@@ -428,7 +442,7 @@ def check_management_menu(master: int, slave: int, output: bytearray, child: sub
     if first_interface is None:
         raise SystemExit("management PTY requires a visible network interface")
     os.write(master, b"\x1b")
-    open_home_entry(master, output, child, cli, env, "Network", "Management")
+    open_launcher_entry(master, output, child, cli, env, "Network", "Management")
 
     def more_button(columns, rows, timeout=10.0):
         deadline = time.monotonic() + timeout
@@ -571,7 +585,7 @@ def check_package_and_log_views(master: int, slave: int, output: bytearray, chil
              "Package auxiliary view did not open", timeout=45.0)
         step(b"\x1b[18~", b"Installed packages", "Auxiliary view could not return to packages")
     step(b"\x17b", b"Explorer", "Packages did not return to Home")
-    open_home_entry(master, output, child, cli, env, "Logs", "Logs")
+    open_launcher_entry(master, output, child, cli, env, "Logs", "Logs")
     step(b"", b"UX log", "Logs did not open")
     step(b"f", b"Service scope", "Visible log filter shortcut did not open its form")
     step(b"\x1b", b"UX log", "Log filter cancellation did not restore its page")
@@ -1521,15 +1535,7 @@ def main() -> int:
 
         # Keyboard navigation still works immediately after discarded reports.
         status_offset = len(output)
-        frame = control_snapshot(master, output, child, cli, env)
-        last_entry = max(
-            (item for item in frame["nodes"] if item["id"].startswith("page/home.entry.")
-             and item["actionable"]),
-            key=lambda item: int(item["id"].rsplit(".", 1)[1]), default=None,
-        )
-        if frame["page"] != "Home" or last_entry is None or last_entry["name"] != "System Status":
-            raise SystemExit(f"Home End no longer targets System Status: {frame}")
-        os.write(master, b"\x1b[F\r")
+        open_launcher_entry(master, output, child, cli, env, "System Status", "SystemStatus")
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             frame = control_snapshot(master, output, child, cli, env)

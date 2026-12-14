@@ -65,11 +65,12 @@ fn draw_buttons(state: &mut ShellSession) {
 }
 
 #[test]
-fn core_home_tasks_are_visible_and_open_without_launcher_at_minimum_size() {
+fn default_home_shows_five_shortcuts_in_order_and_opens_browser() {
     for (language, size) in ["en-US", "zh-CN"].into_iter().flat_map(|language| {
         [
             (ui::MIN_SHELL_TERMINAL_WIDTH, ui::MIN_SHELL_TERMINAL_HEIGHT),
-            (140, 40),
+            (120, 36),
+            (180, 50),
         ]
         .map(|size| (language, size))
     }) {
@@ -83,6 +84,14 @@ fn core_home_tasks_are_visible_and_open_without_launcher_at_minimum_size() {
         let _language = i18n::enter_snapshot(state.language.clone());
         draw_buttons(&mut state);
         let model = state.to_home_view_model();
+        assert_eq!(
+            model
+                .entries()
+                .iter()
+                .map(|entry| entry.icon_identity())
+                .collect::<Vec<_>>(),
+            ["explorer", "launcher", "browser", "settings", "packages"]
+        );
         let main = main_area(&state);
         let layout = ui::home_layout(main, &model);
         assert_eq!(layout.items.len(), model.entries().len());
@@ -123,40 +132,10 @@ fn core_home_tasks_are_visible_and_open_without_launcher_at_minimum_size() {
             let icon = ui::home_entry_icon_area(item.area);
             assert!(icon.is_empty() || (icon.height == 4 && icon.bottom() < item.area.bottom()));
         }
-        let mut keys = vec!["packages", "tasks", "logs"];
-        if state.platform_kind == PlatformKind::Linux {
-            keys.push("users");
-        }
-        for key in keys {
-            let index = model
-                .entries()
-                .iter()
-                .position(|entry| entry.icon_identity() == key)
-                .unwrap();
-            let item = layout
-                .items
-                .iter()
-                .find(|item| item.index == index)
-                .unwrap();
-            assert_eq!(
-                state.home_entry_index_at((item.area.x, item.area.y)),
-                Some(index)
-            );
-        }
-        let index = model
-            .entries()
-            .iter()
-            .position(|entry| entry.icon_identity() == "tasks")
-            .unwrap();
-        state.select_home_entry(index);
+        state.apply_input(InputEvent::key(InputKey::Right));
+        state.apply_input(InputEvent::key(InputKey::Right));
         state.apply_input(InputEvent::key(InputKey::Enter));
-        assert_eq!(state.active_screen(), ShellScreen::Management);
-        assert!(
-            state
-                .to_management_view_model()
-                .title
-                .starts_with(&i18n::tr!("tasks-title"))
-        );
+        assert_eq!(state.active_screen(), ShellScreen::Browser);
     }
 }
 
@@ -166,11 +145,11 @@ fn launcher_includes_available_home_applications_and_omits_its_own_shortcut() {
     let home = state.user_home_entries();
     let launcher = state.to_launcher_view_model();
     assert_eq!(
-        home.iter().any(|entry| entry.icon_identity() == "users"),
+        launcher.items.iter().any(|item| item.id == "builtin.users"),
         state.platform_kind == PlatformKind::Linux,
     );
-    for key in ["packages", "tasks", "logs"] {
-        assert!(home.iter().any(|entry| entry.icon_identity() == key));
+    for id in ["builtin.tasks", "builtin.logs", "builtin.system-status"] {
+        assert!(launcher.items.iter().any(|item| item.id == id), "{id}");
     }
     for entry in home
         .iter()

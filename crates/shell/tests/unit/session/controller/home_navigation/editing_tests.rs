@@ -70,6 +70,7 @@ fn home_mouse_and_touch_edit_reorder_only_on_release_and_open_after_done() {
         .flat_map(|size| [false, true].map(|hover| (size, hover)))
     {
         let mut state = state(size);
+        state.set_home_shortcut("tasks".into(), true);
         let original = order(&state);
         draw_buttons(&mut state);
         let (start, end) = drag_points(&state);

@@ -232,6 +232,7 @@ fn system_status_role_gate_and_missing_service_reject_open() {
             ShellHomeMode::User,
         );
         set_test_auth_role(&mut state, role);
+        state.set_home_shortcut("system_status".into(), true);
         let labels = state
             .user_home_entries()
             .into_iter()
@@ -1092,6 +1093,7 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
     state.attach_system_session(session);
     state.set_navigation_path(vec![ShellScreen::Home]);
     state.pages.common.focused_component = ShellComponent::Home;
+    state.set_home_shortcut("system_status".into(), true);
     let index = state
         .user_home_entries()
         .iter()

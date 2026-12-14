@@ -6,21 +6,10 @@ mod touch_tests;
 
 const DEFAULT_HOME_APPLICATIONS: &[&str] = &[
     "builtin.explorer",
-    "builtin.packages",
-    "builtin.services",
-    "builtin.processes",
-    "builtin.network",
-    "builtin.disks",
-    "builtin.firewall",
-    "builtin.ssh",
-    "builtin.users",
-    "builtin.scheduled-tasks",
-    "builtin.tasks",
-    "builtin.logs",
-    "builtin.backups",
     "launcher",
+    "builtin.browser",
     "builtin.settings",
-    "builtin.system-status",
+    "builtin.packages",
 ];
 
 fn home_application_entry(application: app::BuiltInApplicationDescriptor) -> ui::ShellEntry {
@@ -37,7 +26,7 @@ impl ShellSession {
         if self.is_strict_guest() {
             return Vec::new();
         }
-        let mut entries = self.default_home_entries();
+        let mut entries = self.application_entries(DEFAULT_HOME_APPLICATIONS);
         if let Some(shortcuts) = &self.pages.home.shortcuts {
             entries.retain(|entry| {
                 entry.icon_identity() == "launcher"
@@ -92,11 +81,10 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn default_home_entries(&self) -> Vec<ui::ShellEntry> {
+    pub(in crate::session) fn application_entries(&self, ids: &[&str]) -> Vec<ui::ShellEntry> {
         let _language = i18n::enter_snapshot(self.language.clone());
         let applications = self.available_built_in_applications();
-        DEFAULT_HOME_APPLICATIONS
-            .iter()
+        ids.iter()
             .filter_map(|&id| {
                 if id == "launcher" {
                     Some(

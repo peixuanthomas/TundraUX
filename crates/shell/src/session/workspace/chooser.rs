@@ -1,6 +1,25 @@
 use super::*;
 use ui::components::{ComponentEvent, SelectionList, SelectionListItem};
 
+// Keep the split chooser's order and control IDs independent of Home shortcuts.
+const SPLIT_APPLICATIONS: &[&str] = &[
+    "builtin.explorer",
+    "builtin.packages",
+    "builtin.services",
+    "builtin.processes",
+    "builtin.network",
+    "builtin.disks",
+    "builtin.firewall",
+    "builtin.ssh",
+    "builtin.users",
+    "builtin.scheduled-tasks",
+    "builtin.tasks",
+    "builtin.logs",
+    "builtin.backups",
+    "builtin.settings",
+    "builtin.system-status",
+];
+
 #[derive(Clone)]
 enum Choice {
     Window(SessionId),
@@ -68,7 +87,7 @@ impl Workspace {
                     .is_some_and(|window| launch.can_reuse(&window.launch))
             })
         };
-        for entry in state.default_home_entries() {
+        for entry in state.application_entries(SPLIT_APPLICATIONS) {
             let Some(launch) = WindowLaunch::for_builtin(entry.icon_identity()) else {
                 continue;
             };
