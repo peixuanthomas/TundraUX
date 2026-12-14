@@ -90,7 +90,7 @@ Explorer's asynchronous Rename and Undo completions merge refreshed listings int
 
 Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.
 
-Built-in apps send operation results through the notification center. AppHost forwards status text in the window frame and warnings or errors as reports, including for hidden windows. Shell uses the focused window’s report ID to display the same message and severity in the header and panel. Form validation, selection counts and progress stay in the app.
+Built-in apps send operation results through the notification center. AppHost forwards status text in the window frame and warnings or errors as reports, including for hidden windows. Shell uses the focused window’s report ID to display the same message and severity in the header and panel. Form validation, selection counts and progress stay in the app. Video playback and PDF rendering failures use the same reports. A failed PDF prefetch is reported only when its page becomes visible.
 
 Explorer uses the file count to locate rows and the scrollbar. It formats names, sizes and dates only for the rows visible at the current window size. The context menu and Properties read the focused file directly when it is the only selection, and Properties uses the selection count for multiple files. Quick locations are checked when the sidebar is loaded or refreshed and again when opened.
 

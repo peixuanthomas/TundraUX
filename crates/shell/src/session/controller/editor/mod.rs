@@ -100,6 +100,11 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn advance_editor_document_generation(&mut self) {
+        for key in ["editor.preview", "script.failure"] {
+            if self.page_alert_message_for_key(key).is_some() {
+                self.resolve_page_alert(key);
+            }
+        }
         self.pages.editor.editor_replace_preview = None;
         self.pages.editor.editor_preview_request = None;
         self.pages.editor.editor_preview_task.cancel();

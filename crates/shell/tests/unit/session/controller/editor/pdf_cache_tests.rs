@@ -35,6 +35,36 @@ fn blank_document(count: usize) -> PdfPreviewDocument {
 }
 
 #[test]
+fn pdf_previews_report_only_the_visible_failure_and_do_not_repeat_it() {
+    let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+    state.open_editor();
+    state.pages.editor.editor_pdf = Some(EditorPdfPreview::new(blank_document(2)));
+    let viewport = state.editor_pdf_render_viewport().unwrap();
+    let preview = state.pages.editor.editor_pdf.as_mut().unwrap();
+    preview.viewport = Some(viewport);
+    preview.plan_targets();
+    let page = preview
+        .document
+        .render_page(0, viewport.cells, viewport.cell_size)
+        .unwrap();
+    preview.record(0, prepare_page(0, Ok(page)));
+    preview.record(1, Err(page_render_error(1)));
+    state.poll_editor_pdf_preview();
+    assert!(state.notification_history.panel(false).cards.is_empty());
+    state.pages.editor.editor_pdf.as_mut().unwrap().go_to(1);
+    state.poll_editor_pdf_preview();
+    state.poll_editor_pdf_preview();
+    assert_eq!(state.notification_history.panel(false).cards.len(), 1);
+    assert_eq!(
+        state.to_shell_chrome_view_model().status.error,
+        Some(page_render_error(1).render_current())
+    );
+    state.pages.editor.editor_pdf.as_mut().unwrap().go_to(0);
+    state.poll_editor_pdf_preview();
+    assert!(state.to_shell_chrome_view_model().status.error.is_none());
+}
+
+#[test]
 fn pdf_prefetch_publishes_first_page_while_the_next_page_is_still_running() {
     let document = blank_document(2);
     let viewport = PdfViewport {

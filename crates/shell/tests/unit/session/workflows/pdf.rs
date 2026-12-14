@@ -72,7 +72,11 @@ fn wait_for_pdf(
         if let Some(pdf) = state.to_editor_view_model().pdf {
             assert_eq!(pdf.page, page);
             assert_eq!(pdf.total, 2);
-            assert!(pdf.error.is_none(), "{:?}", pdf.error);
+            assert!(
+                !pdf.failed,
+                "{:?}",
+                state.to_shell_chrome_view_model().status.error
+            );
             if pdf.image_zoom.is_none()
                 && let Some((id, image)) = pdf.image
             {

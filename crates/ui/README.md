@@ -8,7 +8,7 @@
 
 Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
 
-Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. The script status line shows the execution state, location and exit code.
+Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
 
 The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
 

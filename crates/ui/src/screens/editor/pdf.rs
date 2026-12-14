@@ -78,7 +78,7 @@ pub struct EditorPdfViewModel {
     pub jump: Option<FormDialog>,
     pub image: Option<(u64, EditorPdfPageImage)>,
     pub image_zoom: Option<EditorPreviewZoom>,
-    pub error: Option<String>,
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -373,11 +373,8 @@ pub(super) fn render(
     }
 
     images.clear();
-    if !canvas.is_empty() {
-        let message = pdf
-            .error
-            .clone()
-            .unwrap_or_else(|| i18n::tr!("ui-editor-pdf-rendering"));
+    if !canvas.is_empty() && !pdf.failed {
+        let message = i18n::tr!("ui-editor-pdf-rendering");
         let area = Rect::new(canvas.x, canvas.y + canvas.height / 2, canvas.width, 1);
         frame.render_widget(
             Paragraph::new(message)
