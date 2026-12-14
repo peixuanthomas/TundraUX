@@ -1,6 +1,6 @@
 # TundraUX
 
-> Most of TundraUX was built using **vibe coding**.
+>Please be aware that most of this project are **vibe coded**.
 
 English | [简体中文](docs/README.zh-CN.md) · [Download and run](#run) · [User guide](docs/user-guide.md) · [Documentation](docs/README.md)
 
