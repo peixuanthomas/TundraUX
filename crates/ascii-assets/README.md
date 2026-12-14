@@ -47,7 +47,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | File | Interface text |
 | --- | --- |
 | `ui-editor.ftl` | Editor controls, including the Markdown reading and editing actions. |
-| `ui-launcher.ftl` | Launcher search hints, empty results, and instructions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
+| `ui-launcher.ftl` | Launcher search hints, empty results, and instructions for drawing text icons and adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | CLI command list, data reset help and confirmation |
 | `ui-home.ftl` | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |

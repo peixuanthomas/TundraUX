@@ -47,10 +47,10 @@ ui-launcher-page-help = Turn pages with the keys or mouse wheel
 ui-launcher-organizing-count = Organizing { $count } launchers
 ui-launcher-change-name = Change name
 ui-launcher-change-command = Change launch command
-ui-launcher-change-icon = Change icon
+ui-launcher-change-icon = Draw text icon
 ui-launcher-keep-screen = Keep screen after exit
 ui-launcher-command-help = Commands run in the built-in terminal. Editing an external app’s shortcut makes it a custom command.
-ui-launcher-icon-help = Use up to 2 rows of 5 cells each. Wide characters take 2 cells. Leave blank for the default icon.
+ui-launcher-icon-help = Type in the 5 × 2 area below. Use ↑ ↓ to switch rows. Clear both rows to restore the default.
 app-launcher-icon-bounds = Icons allow two rows of up to 5 cells each, with no control characters.
 app-launcher-entry-saved = Launcher entry saved.
 

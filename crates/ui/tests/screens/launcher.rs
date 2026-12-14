@@ -199,7 +199,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
 }
 
 #[test]
-fn launcher_entry_overlays_keep_wide_characters_inside_fixed_frames() {
+fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
     for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {
         let menu = ui::LauncherContextMenu {
             editable: true,
@@ -224,13 +224,13 @@ fn launcher_entry_overlays_keep_wide_characters_inside_fixed_frames() {
             id: "test".into(),
             action: ui::LauncherEntryAction::Icon,
             inputs,
-            selected: 0,
+            selected: 1,
             error: None,
         };
         let layout = ui::launcher_entry_editor_layout(main, &editor);
         assert_eq!(layout.area.intersection(main), layout.area);
-        assert_eq!(layout.canvas.unwrap().width, 7);
-        assert_eq!(layout.canvas.unwrap().height, 4);
+        assert_eq!(layout.canvas.unwrap().width, 5);
+        assert_eq!(layout.canvas.unwrap().height, 2);
         assert!(layout.inputs.iter().all(|row| row.width == 5
             && row.height == 1
             && row.intersection(layout.canvas.unwrap()) == *row));
@@ -256,7 +256,49 @@ fn launcher_entry_overlays_keep_wide_characters_inside_fixed_frames() {
         assert_eq!(buffer[(row.x, row.y)].symbol(), "中");
         assert_eq!(buffer[(row.x + 2, row.y)].symbol(), "文");
         assert_eq!(buffer[(row.x + 4, row.y)].symbol(), "x");
-        assert_ne!(buffer[(row.right(), row.y)].symbol(), "x");
+        assert_eq!(buffer[(row.x - 1, row.y)].symbol(), " ");
+        assert_eq!(buffer[(row.right(), row.y)].symbol(), " ");
+        assert_ne!(buffer[(row.x, row.y)].bg, buffer[(row.x - 1, row.y)].bg);
+    }
+}
+
+#[test]
+fn home_and_launcher_show_the_same_borderless_text_drawing() {
+    let drawing = "中文x\n  *";
+    let mut entry = ui::ShellEntry::new("Tool", "").with_icon_key("launcher.item-0");
+    entry.custom_icon = Some(drawing.into());
+    let home = ui::HomeViewModel::user("User", "Now", vec![entry]);
+    let mut tool = item(0, LauncherItemStatus::Ready);
+    tool.custom_icon = Some(drawing.into());
+    let model = LauncherViewModel::new(vec![tool], None, LauncherViewMode::LargeIcons, true);
+    let context = ui::RenderContext::default();
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let main = Rect::new(0, 0, width, height);
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        for on_home in [false, true] {
+            let area = if on_home {
+                ui::home_entry_icon_area(ui::home_layout(main, &home).items[0].area)
+            } else {
+                launcher_layout(main, &model).items[0].icon_area
+            };
+            terminal
+                .draw(|frame| {
+                    if on_home {
+                        ui::render_home_content(frame, main, &home, &context, None);
+                    } else {
+                        ui::render_launcher_content(frame, main, &model, &context, None);
+                    }
+                })
+                .unwrap();
+            let buffer = terminal.backend().buffer();
+            let x = area.x + (area.width - 5) / 2;
+            let y = area.y + (area.height - 2) / 2;
+            assert_eq!(buffer[(x, y)].symbol(), "中");
+            assert_eq!(buffer[(x + 4, y)].symbol(), "x");
+            assert_eq!(buffer[(x + 2, y + 1)].symbol(), "*");
+            assert_eq!(buffer[(x - 1, y)].symbol(), " ");
+            assert_eq!(buffer[(x, y - 1)].symbol(), " ");
+        }
     }
 }
 

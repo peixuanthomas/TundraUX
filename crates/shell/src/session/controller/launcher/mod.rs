@@ -1207,13 +1207,8 @@ impl ShellSession {
                         if let Some(custom) = &item.record.custom {
                             model.path = custom.command.clone();
                         }
-                        model.custom_icon = item
-                            .record
-                            .icon
-                            .as_ref()
-                            .or_else(|| item.record.custom.as_ref().map(|custom| &custom.icon))
-                            .filter(|icon| !icon.is_empty())
-                            .cloned();
+                        model.custom_icon =
+                            app::launcher::launcher_text_icon(&item.record).map(str::to_owned);
                         model.selected = external_index.saturating_add(built_in_count)
                             == self.pages.launcher.launcher_selected_index;
                         model.capabilities.configurable = matches!(

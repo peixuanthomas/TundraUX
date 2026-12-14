@@ -51,6 +51,8 @@ Explorer creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, a
 
 Each Launcher command clears the previous result so the host only announces feedback from the current operation.
 
+Home, Launcher and the text icon editor read the same drawing from a saved executable or custom command. The two rows allow five terminal cells each, including any spaces used to position characters.
+
 Launcher lists the built-in applications available on the current platform, plus custom Shell commands and approved external programs. Home shows user-selected shortcuts into the same catalog. Built-in application IDs identify their shared theme icons. Custom entries support a name, a 5×2 terminal-cell text icon, arguments, a working directory, and retained output after exit. Each new custom command uses the current Command Line interpreter unless the user selects a separate shell for Launcher. Approved executables still launch directly.
 
 ### Editor and scripts

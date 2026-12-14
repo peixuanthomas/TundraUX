@@ -288,11 +288,7 @@ impl ShellSession {
                 |custom| custom.command.clone(),
             )],
             LauncherEntryAction::Icon => {
-                let icon = record
-                    .icon
-                    .as_deref()
-                    .or_else(|| record.custom.as_ref().map(|custom| custom.icon.as_str()))
-                    .unwrap_or_default();
+                let icon = app::launcher::launcher_text_icon(record).unwrap_or_default();
                 let mut lines = icon.split('\n');
                 (0..app::launcher::LAUNCHER_ICON_HEIGHT)
                     .map(|_| {
@@ -324,8 +320,8 @@ impl ShellSession {
             .into_iter()
             .enumerate()
             .map(|(index, value)| {
-                let mut input =
-                    TextInput::new(format!("launcher.edit.{index}")).with_horizontal_scroll(true);
+                let mut input = TextInput::new(format!("launcher.edit.{index}"))
+                    .with_horizontal_scroll(action != LauncherEntryAction::Icon);
                 input.set_value(value);
                 input
             })

@@ -252,6 +252,14 @@ pub fn validate_launcher_icon(icon: &str) -> bool {
             .all(|line| !line.chars().any(char::is_control) && line.width() <= LAUNCHER_ICON_WIDTH)
 }
 
+pub fn launcher_text_icon(entry: &LauncherEntryRecord) -> Option<&str> {
+    entry
+        .icon
+        .as_deref()
+        .or_else(|| entry.custom.as_ref().map(|custom| custom.icon.as_str()))
+        .filter(|icon| !icon.is_empty())
+}
+
 pub fn launcher_entry_name(entry: &LauncherEntryRecord) -> &str {
     entry.name.as_deref().unwrap_or_else(|| {
         entry.custom.as_ref().map_or_else(

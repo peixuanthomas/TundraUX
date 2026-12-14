@@ -1021,7 +1021,7 @@ fn render_launcher_grid(
             && item_layout.icon_area.height > 0
             && icons.is_some_and(|icons| icons.render_icon(&item.id, frame, item_layout.icon_area));
         if !rendered_native {
-            render_default_ascii_icon(frame, item_layout.icon_area, model, item, context, style);
+            render_default_ascii_icon(frame, item_layout.icon_area, model, item, style);
         }
         let area = item_layout.area;
         let name_y = item_layout.icon_area.bottom();
@@ -1055,11 +1055,10 @@ fn render_default_ascii_icon(
     area: Rect,
     model: &LauncherViewModel,
     item: &LauncherItemViewModel,
-    context: &RenderContext,
     style: Style,
 ) {
     if let Some(icon) = item.custom_icon.as_ref().filter(|icon| !icon.is_empty()) {
-        edit::render_custom_icon(frame, area, icon, context, style);
+        edit::render_custom_icon(frame, area, icon, style);
         return;
     }
     let Some(icon) = model.item_icon(item) else {
@@ -1274,15 +1273,6 @@ fn fit_text(value: &str, width: u16) -> String {
     let mut fitted = truncate_to_terminal_width(value, content_width);
     fitted.push('…');
     fitted
-}
-
-fn inset(area: Rect, amount: u16) -> Rect {
-    Rect::new(
-        area.x.saturating_add(amount),
-        area.y.saturating_add(amount),
-        area.width.saturating_sub(amount.saturating_mul(2)),
-        area.height.saturating_sub(amount.saturating_mul(2)),
-    )
 }
 
 fn contains(area: Rect, x: u16, y: u16) -> bool {
