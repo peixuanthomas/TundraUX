@@ -516,8 +516,7 @@ impl ShellSession {
             return;
         }
         if let Some(reason) = &action.disabled_reason {
-            self.pages.management.management_state.status =
-                i18n::tr!("management-problem-unavailable");
+            self.notify_status(i18n::msg!("management-problem-unavailable"));
             self.pages.management.management_state.output = reason.clone();
             return;
         }
@@ -531,8 +530,7 @@ impl ShellSession {
             && action.id != "cancel_operation"
             && !management_view_action(&action)
         {
-            self.pages.management.management_state.status =
-                i18n::tr!("management-operation-running");
+            self.notify_status(i18n::msg!("management-operation-running"));
             return;
         }
         let mut message = row
@@ -617,8 +615,7 @@ impl ShellSession {
             {
                 let path = PathBuf::from(path);
                 if !path.exists() {
-                    self.pages.management.management_state.status =
-                        i18n::tr!("management-path-missing");
+                    self.notify_page_error(i18n::msg!("management-path-missing"));
                     return;
                 }
                 #[cfg(target_os = "linux")]
@@ -633,8 +630,7 @@ impl ShellSession {
                                 && inode.parse::<u64>().ok() == Some(m.ino())
                         });
                         if !valid {
-                            self.pages.management.management_state.status =
-                                i18n::tr!("management-path-missing");
+                            self.notify_page_error(i18n::msg!("management-path-missing"));
                             return;
                         }
                     }
@@ -675,8 +671,9 @@ impl ShellSession {
                     &mut self.pages.management.management_state.snapshot,
                     sort,
                 ) {
-                    self.pages.management.management_state.status =
-                        i18n::tr!(problem::OperationProblem::from_error(&error).summary_key);
+                    self.notify_page_error(i18n::msg!(
+                        problem::OperationProblem::from_error(&error).summary_key
+                    ));
                     self.pages.management.management_state.output = error.to_string();
                 }
             }
@@ -978,8 +975,7 @@ impl ShellSession {
     #[cfg(target_os = "linux")]
     pub(in crate::session) fn prepare_management_draft(&mut self, command: ManagementCommand) {
         let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
-            self.pages.management.management_state.status =
-                i18n::tr!("management-worker-unavailable");
+            self.notify_page_error(i18n::msg!("management-worker-unavailable"));
             return;
         };
         let (job, _) = self.management_job();
@@ -1021,8 +1017,7 @@ impl ShellSession {
                 self.pages.management.management_state.status = i18n::tr!("management-working");
             }
             Err(e) => {
-                self.pages.management.management_state.status =
-                    i18n::tr!("management-worker-unavailable");
+                self.notify_page_error(i18n::msg!("management-worker-unavailable"));
                 self.pages.management.management_state.output = e.to_string();
             }
         }
@@ -1209,8 +1204,7 @@ impl ShellSession {
             Err(error) => {
                 self.pages.management.management_state.refreshing_authorized = false;
                 self.pages.management.management_state.refresh_requested = false;
-                self.pages.management.management_state.status =
-                    i18n::tr!("management-worker-unavailable");
+                self.notify_page_error(i18n::msg!("management-worker-unavailable"));
                 self.pages.management.management_state.output = error.to_string();
             }
         }
@@ -1239,7 +1233,8 @@ impl ShellSession {
             .iter()
             .any(|f| f.required && f.value.trim().is_empty())
         {
-            self.pages.management.management_state.status = i18n::tr!("management-required");
+            form.message = i18n::tr!("management-required");
+            form.message_scroll = 0;
             self.pages.management.management_state.form = Some(form);
             return;
         }
@@ -1283,7 +1278,12 @@ impl ShellSession {
         if self.confirm_management_discard(false) {
             return;
         }
-        if self.pages.management.management_state.form.as_ref().is_some_and(|form|matches!(&form.purpose,FormPurpose::Answer(id) if id.starts_with("package-config-"))){self.pages.management.management_state.status=i18n::tr!("management-config-needs-answer");return;}
+        if self.pages.management.management_state.form.as_ref().is_some_and(
+            |form| matches!(&form.purpose, FormPurpose::Answer(id) if id.starts_with("package-config-")),
+        ) {
+            self.notify_status(i18n::msg!("management-config-needs-answer"));
+            return;
+        }
         if self
             .pages
             .management

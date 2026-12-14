@@ -988,21 +988,22 @@ impl ShellSession {
             return;
         }
         let Some(document) = self.pages.editor.editor_config.received.take() else {
+            let message = self
+                .pages
+                .management
+                .management_state
+                .outcome
+                .clone()
+                .unwrap_or_default();
             if self.pages.editor.editor_vim_write_pending {
-                self.pages.editor.editor_vim_save_result =
-                    Some(Err(self.pages.management.management_state.status.clone()));
+                self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            self.pages.editor.editor_message =
-                Some(self.pages.management.management_state.status.clone().into());
+            self.pages.editor.editor_message = Some(message.clone().into());
             if self.pages.editor.editor_config.document.is_none() {
                 self.pages.editor.editor_config.path = None;
             }
             if action == "reload" {
-                self.config_form(
-                    "result",
-                    self.pages.management.management_state.status.clone(),
-                    vec![],
-                );
+                self.config_form("result", message, vec![]);
             }
             return;
         };

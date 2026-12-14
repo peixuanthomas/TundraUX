@@ -431,7 +431,7 @@ impl ShellSession {
                             window.text,
                         );
                     }
-                    Err(error) => self.pages.management.management_state.status = error.to_string(),
+                    Err(error) => self.notify_page_error(error.to_string()),
                 }
                 true
             }
@@ -472,7 +472,7 @@ impl ShellSession {
                         });
                         let _ = store;
                     }
-                    Err(error) => self.pages.management.management_state.status = error.to_string(),
+                    Err(error) => self.notify_page_error(error.to_string()),
                 }
                 true
             }
@@ -489,7 +489,7 @@ impl ShellSession {
                     .and_then(|preview| self.local_task_store()?.cleanup(&preview));
                 match result {
                     Ok(()) => self.refresh_management(),
-                    Err(error) => self.pages.management.management_state.status = error.to_string(),
+                    Err(error) => self.notify_page_error(error.to_string()),
                 };
                 true
             }
