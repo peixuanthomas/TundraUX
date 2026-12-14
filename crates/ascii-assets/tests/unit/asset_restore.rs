@@ -330,6 +330,43 @@ fn automatic_recovery_validates_required_application_icons() {
 }
 
 #[test]
+fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
+    let root = TempDir::new("v22-app-icons");
+    restore_default_theme(root.path()).unwrap();
+    let theme = root.path().join("themes/default");
+    let path = theme.join("app_icons.toml");
+    let current = fs::read_to_string(&path).unwrap();
+    let (older, _) = current.split_once("[items.\"builtin.music\"]").unwrap();
+    let older = older.replace("label = \"Explorer\"", "label = \"My Explorer\"");
+    fs::write(&path, &older).unwrap();
+    for name in ["music", "browser"] {
+        fs::remove_file(theme.join(format!("app_icons/{name}.png"))).unwrap();
+    }
+
+    let (store, report) =
+        AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
+    assert!(report.repaired.is_empty() && report.fallback.is_empty());
+    assert!(check_default_theme(root.path()).is_ok());
+    assert_eq!(fs::read_to_string(&path).unwrap(), older);
+    assert_eq!(
+        store.app_icon("explorer").unwrap().label(),
+        Some("My Explorer")
+    );
+    for name in ["music", "browser"] {
+        let png = format!("app_icons/{name}.png");
+        assert!(!theme.join(&png).exists());
+        assert_eq!(
+            store.app_icon_image_bytes(&format!("builtin.{name}")),
+            Some(embedded_default_theme_file(&png).unwrap().contents)
+        );
+    }
+
+    fs::write(path, current).unwrap();
+    let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
+    assert_eq!(report.repaired.len(), 2);
+}
+
+#[test]
 fn legacy_icon_catalogs_share_application_ids_and_keep_overrides() {
     let root = TempDir::new("legacy-app-icons");
     restore_default_theme(root.path()).unwrap();
