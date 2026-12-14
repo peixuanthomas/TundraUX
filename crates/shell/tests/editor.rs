@@ -2226,6 +2226,14 @@ fn failed_save_keeps_the_document_dirty() {
     assert!(editor.status_message.is_none());
     let message = state.to_shell_chrome_view_model().status.error.unwrap();
     assert!(message.starts_with("Could not save") || message.contains("changed outside"));
+    state.clear_notification_alert();
+    assert!(
+        !state
+            .to_shell_chrome_view_model()
+            .status
+            .full_message()
+            .starts_with("Saving ")
+    );
 }
 
 #[test]

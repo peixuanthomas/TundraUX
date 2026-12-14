@@ -473,6 +473,7 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
             );
             assert!(frame.status_report.is_some());
             assert!(!frame.status.contains(&reason));
+            assert!(!frame.status.starts_with("Loading "));
             break;
         }
         assert!(now < deadline, "AppHost did not emit the error frame");

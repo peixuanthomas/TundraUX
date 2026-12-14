@@ -105,7 +105,7 @@ impl ShellSession {
         );
         self.pages.editor.editor_load_state = Some(EditorLoadState {
             id,
-            path: path.clone(),
+            path,
             stage: EditorTaskStage::Inspecting,
             completed_bytes: 0,
             total_bytes: None,
@@ -118,10 +118,6 @@ impl ShellSession {
         self.pages.editor.editor_drag_anchor = None;
         self.pages.common.active_popup = None;
         self.pages.common.focused_component = ShellComponent::Editor;
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-loading-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.refresh_hit_map();
         Ok(())
     }
@@ -181,7 +177,7 @@ impl ShellSession {
         );
         self.pages.editor.editor_load_state = Some(EditorLoadState {
             id,
-            path: path.clone(),
+            path,
             stage: EditorTaskStage::Inspecting,
             completed_bytes: 0,
             total_bytes: None,
@@ -1130,15 +1126,11 @@ impl ShellSession {
         );
         self.pages.editor.editor_save_state = Some(EditorSaveState {
             id,
-            path: path.clone(),
+            path,
             document_generation: self.pages.editor.editor_document_generation,
             revision,
             stage: EditorTaskStage::Writing,
         });
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-saving-arg1",
-            arg1 = path.display().to_string()
-        )));
         self.refresh_hit_map();
         if let Some(picker) = picker {
             self.return_from_editor_picker(picker);
