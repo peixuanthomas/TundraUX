@@ -43,6 +43,15 @@ const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion
 <button style="position:fixed;left:0;top:0;width:200px;height:80px" onclick="document.title='Clicked '+(++count)">Click</button>
 <script>let count=0;onkeydown=()=>document.title='Count '+count;
 let n=0;setInterval(()=>document.body.style.backgroundColor='hsl('+(++n*8)+' 50% 80%)',25)</script>"#;
+const FULLSCREEN: &str = r#"<!doctype html><title>Player</title><body>Player<script>
+onclick = () => document.documentElement.requestFullscreen();
+document.onfullscreenchange = () => document.title = document.fullscreenElement ? 'Full' : 'Exited';
+onmousemove = e => {
+    if (document.fullscreenElement && e.clientX === 215 && e.clientY === 140)
+        document.title = 'Controls';
+};
+onkeydown = e => document.title = e.key + ' ' + e.code + ' ' + e.keyCode;
+</script>"#;
 const DYNAMIC: &str = r#"<!doctype html><title>Loading</title><body><script>
 setTimeout(() => {
   let root=document.body;
@@ -151,6 +160,7 @@ fn respond(mut stream: TcpStream) {
             ("Content-Type: text/html", "<p>Player headless document</p>")
         }
         Some("/player") => ("Content-Type: text/html", PLAYER),
+        Some("/fullscreen") => ("Content-Type: text/html", FULLSCREEN),
         Some("/segment") => ("Content-Type: text/plain", agent.as_str()),
         Some("/static") => (
             "Content-Type: text/html",
@@ -855,6 +865,57 @@ fn access_errors_keep_the_status_and_any_page_for_manual_verification() {
             .send(Command::Navigate(format!("{url}static")))
             .unwrap();
         page(browser, |p| has(p, "Hello"));
+    });
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn fullscreen_player_receives_mouse_motion_and_escape() {
+    with_browser(|browser, url, _| {
+        let send = |c| browser.send(c).unwrap();
+        send(Command::Navigate(format!("{url}fullscreen")));
+        page(browser, |p| has(p, "Player"));
+        send(Command::Viewport {
+            width: 800,
+            height: 480,
+            graphics: true,
+            visible: true,
+        });
+        let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
+            unreachable!()
+        };
+        for action in [Pointer::Press, Pointer::Release] {
+            send(Command::Pointer {
+                frame: frame.id,
+                x: 50,
+                y: 25,
+                action,
+            });
+        }
+        page(browser, |p| p.title == "Full");
+        send(Command::Pointer {
+            frame: frame.id,
+            x: 215,
+            y: 140,
+            action: Pointer::Move,
+        });
+        page(browser, |p| p.title == "Controls");
+        send(Command::Key {
+            key: "Escape".into(),
+            modifiers: 0,
+        });
+        page(browser, |p| p.title == "Exited");
+        for (key, expected) in [
+            ("Escape", "Escape Escape 27"),
+            ("F8", "F8 F8 119"),
+            ("Insert", "Insert Insert 45"),
+        ] {
+            send(Command::Key {
+                key: key.into(),
+                modifiers: 0,
+            });
+            page(browser, |p| p.title == expected);
+        }
     });
 }
 

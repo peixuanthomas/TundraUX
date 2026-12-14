@@ -52,6 +52,7 @@ enum Reply {
     Object(input::Action),
     Activated,
     Edited(Option<(String, u8)>),
+    Escape,
     InputDispatched,
     FieldCopy,
     Copy,
@@ -218,6 +219,7 @@ impl<'a> Session<'a> {
                             | Reply::Activated
                             | Reply::Edited(_)
                             | Reply::FieldCopy
+                            | Reply::Escape
                             | Reply::InputDispatched
                     )
             }) && self.tab(self.active).is_some_and(|v| v.dialog.is_none())
@@ -617,6 +619,15 @@ impl<'a> Session<'a> {
                     self.key(&key, modifiers)?;
                 }
                 self.view.invalidate();
+            }
+            Reply::Escape => {
+                // DevTools sends the key to the renderer without Chromium's window-level Escape action.
+                if tab == self.active {
+                    self.evaluate(
+                        "if (document.fullscreenElement) document.exitFullscreen()",
+                        Reply::InputDispatched,
+                    )?;
+                }
             }
             Reply::InputDispatched => {
                 if tab == self.active {

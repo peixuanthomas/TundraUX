@@ -239,9 +239,14 @@ impl Session<'_> {
             "ArrowUp" => 38,
             "ArrowRight" => 39,
             "ArrowDown" => 40,
+            "Insert" => 45,
             "Delete" => 46,
             _ if key.len() == 1 => key.as_bytes()[0].to_ascii_uppercase(),
-            _ => 0,
+            _ => key
+                .strip_prefix('F')
+                .and_then(|number| number.parse::<u8>().ok())
+                .filter(|n| (1..=24).contains(n))
+                .map_or(0, |n| 111 + n),
         };
         let key = if key == "Space" { " " } else { key };
         let code = match key.as_bytes() {
@@ -271,13 +276,18 @@ impl Session<'_> {
             data["commands"] = json!(["SelectAll"]);
         }
         self.send(self.active, "Input.dispatchKeyEvent", data)?;
+        let reply = if key == "Escape" && modifiers == 0 {
+            Reply::Escape
+        } else {
+            Reply::InputDispatched
+        };
         self.request(
             self.active,
             "Input.dispatchKeyEvent",
             json!({
                 "type":"keyUp","key":key,"code":code,"windowsVirtualKeyCode":vk,"modifiers":modifiers
             }),
-            Reply::InputDispatched,
+            reply,
         )
     }
 }

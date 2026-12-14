@@ -39,8 +39,10 @@ input and pixels. Dialogs keep their initiating origin and tab. A background
 dialog waits until that tab becomes active.
 
 On Linux the engine inherits upper-case proxy settings if the lower-case equivalents are absent.
-Graphics input delivers physical key codes for space, letters and digits, and sends
-composed text separately. Pointer sequences are processed in order between
+Graphics input delivers key codes for space, letters, digits, Insert and function
+keys, and sends composed text separately. After an unmodified Escape reaches the
+page, the worker exits any remaining document fullscreen view in the same tab.
+Pointer sequences are processed in order between
 frame decodes. Top-level HTTP 403 and 429 responses keep their status and any
 page the site supplied, including manual verification controls.
 

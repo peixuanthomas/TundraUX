@@ -432,6 +432,33 @@ fn system_browser_only_opens_the_current_http_page_on_request() {
 }
 
 #[test]
+fn graphics_shortcuts_go_to_the_page_but_escape_dismisses_local_controls_first() {
+    let (mut s, _) = graphics_browser();
+    Arc::make_mut(&mut s.pages.browser.view.page).loading = true;
+    for key in [InputKey::Escape, InputKey::F(8), InputKey::Insert] {
+        s.apply_input(InputEvent::key(key));
+    }
+    assert_eq!(
+        s.pages.browser.commands,
+        ["Escape", "F8", "Insert"].map(|key| Command::Key {
+            key: key.into(),
+            modifiers: 0,
+        })
+    );
+    s.pages.browser.commands.clear();
+    for shortcut in ['l', 'f'] {
+        s.apply_input(InputEvent::key_with_modifiers(
+            InputKey::Char(shortcut),
+            InputModifiers::CTRL,
+        ));
+        s.apply_input(InputEvent::key(InputKey::Escape));
+        assert_eq!(s.pages.browser.view.panel, Panel::Web);
+        assert_eq!(s.pages.browser.view.focus, Control::Canvas);
+        assert!(s.pages.browser.commands.is_empty());
+    }
+}
+
+#[test]
 fn graphics_page_receives_playback_keys_and_composed_text() {
     let (mut s, _) = graphics_browser();
     key(&mut s, InputKey::Space);

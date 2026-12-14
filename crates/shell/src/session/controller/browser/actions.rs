@@ -369,11 +369,6 @@ impl BrowserPageState {
                         .set_value(web_url(&v.page.url).unwrap_or_default());
                 } else if v.editing.is_none() && v.page.loading {
                     self.commands.push_back(Command::Stop);
-                } else if v.graphics() {
-                    self.commands.push_back(Command::Key {
-                        key: "Escape".into(),
-                        modifiers: 0,
-                    });
                 }
                 v.editing = None;
                 v.selection = None;

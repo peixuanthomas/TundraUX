@@ -18,6 +18,12 @@ impl BrowserPageState {
         if key.key == K::Escape {
             if v.pressed == Some(Canvas) {
                 self.cancel_press();
+            } else if v.panel == Panel::Web
+                && v.focus == Canvas
+                && v.graphics()
+                && v.frame.is_some()
+            {
+                self.dom_key(key);
             } else if self.picker.is_none() {
                 self.dismiss();
             }
@@ -198,9 +204,12 @@ impl BrowserPageState {
             K::Char(c) if !c.is_control() => c.to_string(),
             K::Space => " ".into(),
             K::Enter => "Enter".into(),
+            K::Escape => "Escape".into(),
             K::Backspace => "Backspace".into(),
             K::Tab | K::BackTab => "Tab".into(),
+            K::Insert => "Insert".into(),
             K::Delete => "Delete".into(),
+            K::F(n @ 1..=24) => format!("F{n}"),
             K::Left => "ArrowLeft".into(),
             K::Right => "ArrowRight".into(),
             K::Up => "ArrowUp".into(),
