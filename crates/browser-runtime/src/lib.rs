@@ -133,6 +133,7 @@ fn run(
     loop {
         directory.create(&user_data)?;
         platform::validate_no_follow_path(&user_data, true).map_err(io::Error::other)?;
+        clear_engine_session(&user_data)?;
         let temporary = private_dir(downloads)?;
         let pipe = pipe::Pipe::open(executable, &user_data, region, || cancel.is_cancelled())?;
         let mut session =
@@ -144,6 +145,26 @@ fn run(
         clear_site_data(profile)?;
         events.push(Event::SiteDataCleared);
     }
+}
+
+fn clear_engine_session(user_data: &Path) -> io::Result<()> {
+    // Brave otherwise restores its own windows alongside our explicit startup page.
+    let sessions = user_data.join("Default/Sessions");
+    platform::validate_no_follow_path(&sessions, false).map_err(io::Error::other)?;
+    if !sessions.try_exists()? {
+        return Ok(());
+    }
+    for entry in fs::read_dir(sessions)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if let Some(id) = name.to_str().and_then(|s| s.strip_prefix("Session_"))
+            && id.parse::<u64>().is_ok()
+            && entry.file_type()?.is_file()
+        {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Clear the private site directory only after Chromium has stopped using the profile.
@@ -211,6 +232,33 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn startup_only_removes_private_window_records() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = root.path().canonicalize().unwrap();
+        clear_engine_session(&profile).unwrap();
+        let sessions = profile.join("Default/Sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let cookies = profile.join("Default/Cookies");
+        fs::write(&cookies, b"site").unwrap();
+        for name in ["Session_123", "Session_456", "Session_notes", "Tabs_123"] {
+            fs::write(sessions.join(name), b"data").unwrap();
+        }
+        clear_engine_session(&profile).unwrap();
+        assert!(!sessions.join("Session_123").exists());
+        assert!(!sessions.join("Session_456").exists());
+        assert!(sessions.join("Session_notes").exists());
+        assert!(sessions.join("Tabs_123").exists());
+        assert_eq!(fs::read(cookies).unwrap(), b"site");
+        #[cfg(unix)]
+        {
+            let other = profile.join("other");
+            fs::create_dir(&other).unwrap();
+            std::os::unix::fs::symlink(profile.join("Default"), other.join("Default")).unwrap();
+            assert!(clear_engine_session(&other).is_err());
+        }
+    }
 
     #[test]
     fn clearing_sites_preserves_downloads_and_refuses_unexpected_files() {

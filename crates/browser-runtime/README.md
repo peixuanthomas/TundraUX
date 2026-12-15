@@ -2,6 +2,9 @@
 
 `Browser::start` launches one managed, sandboxed headless Chromium process for a
 Browser window. All its tabs share a UX-owned profile in `<profile>/chromium`.
+Before launch, the runtime removes Brave's numbered `Default/Sessions/Session_*`
+window records so the engine starts with one blank tab. Cookies and other site
+data stay in the profile.
 Settings and the running browser both use `clear_site_data` after Chromium stops.
 It removes only the private Chromium directory, preserving downloads and bookmarks.
 The executable comes from the engine installer. The startup probe uses a fresh
@@ -104,6 +107,8 @@ An empty list cancels the request.
 ## Tests
 
 `cargo test --locked -p browser-runtime` runs the engine-independent tests.
+The startup test uses a temporary directory with sample window records and
+site files. It does not launch a browser or require access to the macOS Keychain.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
 tab navigation and graphics. A local page checks the document request,
