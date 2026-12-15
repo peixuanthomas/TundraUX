@@ -79,6 +79,8 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     let defaults = manager.load_browser_data(user).unwrap();
     assert_eq!(defaults, BrowserData::default());
     assert_eq!(defaults.search_engine, SearchEngine::Google);
+    assert!(!defaults.restore_tabs);
+    assert!(defaults.last_tabs.is_empty());
     assert_eq!(defaults.graphics, None);
     assert_eq!(files(), before);
     let history: Vec<_> = (0..503)
@@ -94,6 +96,11 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
         history,
         graphics: Some(true),
         search_engine: SearchEngine::Bing,
+        restore_tabs: true,
+        last_tabs: vec![
+            "https://example.org/1".into(),
+            "https://example.org/2".into(),
+        ],
     };
     for n in 0..103 {
         data.record_download(&base.join(format!("下载-{n}.txt")));
@@ -111,7 +118,9 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     data.history.clear();
     data.graphics = Some(false);
     data.search_engine = SearchEngine::DuckDuckGo;
+    data.restore_tabs = false;
     manager.save_browser_data(user, &data).unwrap();
+    data.last_tabs.clear();
     assert_eq!(manager.load_browser_data(user).unwrap(), data);
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
     cleanup(&base);
@@ -127,10 +136,10 @@ fn older_browser_records_follow_icons_unless_original_view_was_enabled() {
             "data": {"bookmarks":[], "history":[], "graphics":previous}
         });
         fs::write(&path, data.to_string()).unwrap();
-        assert_eq!(
-            manager.load_browser_data("reader").unwrap().graphics,
-            expected
-        );
+        let saved = manager.load_browser_data("reader").unwrap();
+        assert_eq!(saved.graphics, expected);
+        assert!(!saved.restore_tabs);
+        assert!(saved.last_tabs.is_empty());
     }
     cleanup(&base);
 }

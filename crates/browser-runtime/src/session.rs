@@ -411,7 +411,7 @@ impl<'a> Session<'a> {
         if info["subtype"] == "prerender" {
             return Ok(());
         }
-        if self.tabs.len() >= 24 {
+        if self.tabs.len() >= crate::MAX_TABS {
             self.send(
                 0,
                 "Target.closeTarget",

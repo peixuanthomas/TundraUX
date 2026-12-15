@@ -13,7 +13,7 @@ Shell checks its selected configuration on disk before accepting UI commands, in
 | [`document_io`](src/document_io.rs), [`atomic_write`](src/atomic_write.rs) | Parse and validate JSON/TOML; create private directories and save through the platform's atomic writing path. |
 | [`config_document`](src/config_document.rs), [`animation`](src/animation.rs) | Define settings, defaults, validation and normalization, including appearance and transition timings. |
 | [`profile_document`](src/profile_document.rs), [`system_status_dashboard`](src/system_status_dashboard.rs), [`clock_document`](src/clock_document.rs) | Store per-user appearance, dashboard widgets and placements, and alarms/timers. |
-| [`browser_document`](src/browser_document.rs) | Saves each user's bookmarks, browsing history, saved download paths, display mode and preferred search engine. |
+| [`browser_document`](src/browser_document.rs) | Saves each user's bookmarks, browsing history, saved download paths, display mode, preferred search engine and optional list of tabs to reopen. |
 | [`state_documents`](src/state_documents.rs), [`trash_document`](src/trash_document.rs) | Represent general state, recent files, recoverable sessions, and trash metadata. |
 | [`initialization`](src/initialization.rs), [`document_health`](src/document_health.rs), [`recovery`](src/recovery.rs), [`reset`](src/reset.rs), [`error`](src/error.rs) | Initialize storage and check document health; repair or reset saved files and report structured errors. |
 | [`session_store`](src/session_store.rs) | Allows a managed host to substitute the SessionServices configuration adapter for local configuration I/O. |
@@ -46,6 +46,8 @@ Documents are read up to a default limit of 1 GiB. Length, modification time, an
 Writing proceeds through a temporary file in the same directory, file synchronization, atomic replacement, and parent-directory synchronization. Linux uses `openat` and `O_NOFOLLOW` to prevent ancestor-directory redirection. Application directories use `0700`, and private documents use `0600`.
 
 Unsupported schemas are rejected without rewriting their contents. If a current document cannot be parsed, the original is renamed to `<filename>.corrupt.<timestamp>`, then a default document is created and Shell shows a notice.
+
+Browser tab restoration defaults to off, including for older records. When enabled, `last_tabs` stores web addresses in tab order for the current user. Turning it off clears the list.
 
 Browser preferences are created only on the first save. By default the view follows the icon setting and searches use Google. Saving history does not pin a display mode. A view selection is tracked separately because earlier versions wrote false on every history save. Those defaults now follow the icons. Previously enabled original view and new explicit choices are preserved. The provider selected in Browser settings is saved independently for each account. The browser rejects invalid files on both load and save, leaving the original bytes in place. Explicit personal data deletion checks both account paths for links and removes the private profile and record even if the JSON is damaged. It never deletes files from the saved path list. A conditional write checks that the file has not changed since validation. Each filename uses the SHA-256 digest of the account ID so names cannot introduce path components. `StorageManager::browser_profile` uses the same account key for a separate `browser-<user hash>/` directory holding Chromium's site data and temporary downloads.
 

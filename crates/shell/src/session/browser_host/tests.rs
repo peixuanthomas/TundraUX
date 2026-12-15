@@ -157,22 +157,30 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
                 title: "Example".into(),
                 url: "https://example.org/".into(),
             });
-        page.settings_actions
-            .push_back(Control::SetSearchEngine(app::browser::SearchEngine::Bing));
-        host.poll(
-            &mut state,
-            &platform::mock::UnsupportedPlatform,
-            watchdog,
-            false,
-        );
-        let Some(WindowRequest::BrowserStatus(status)) = state.window_launches.pop_front() else {
-            panic!()
+        let mut apply = |action| {
+            state.pages.browser.settings_actions.push_back(action);
+            host.poll(
+                &mut state,
+                &platform::mock::UnsupportedPlatform,
+                watchdog,
+                false,
+            );
+            let Some(WindowRequest::BrowserStatus(status)) = state.window_launches.pop_front()
+            else {
+                panic!()
+            };
+            status
         };
+        let status = apply(Control::SetSearchEngine(app::browser::SearchEngine::Bing));
         assert_eq!(status.provider, app::browser::SearchEngine::Bing);
         assert!(status.error.is_none());
+        assert!(!status.restore_tabs);
+        let status = apply(Control::RestoreTabs);
+        assert!(status.restore_tabs);
         host.stop();
         let saved = profile.storage.load_browser_data(&profile.user).unwrap();
         assert_eq!(saved.search_engine, status.provider);
+        assert!(saved.restore_tabs);
         assert_eq!(saved.bookmarks.len(), 1);
     });
 }
@@ -529,6 +537,92 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         assert_eq!(page.view.transfers[1].info.state, DownloadState::Cancelled);
         assert!(!host.poll_downloads(&mut page, watchdog));
     });
+}
+
+#[test]
+fn reopening_the_browser_only_restores_web_tabs_when_enabled() {
+    exercise(|_, _, profile| {
+        let mut host = BrowserHost::default();
+        host.profile = Some(profile.clone());
+        let mut page = BrowserPageState::default();
+        let first = "https://example.org/a";
+        let second = "http://example.org/b#section";
+        for url in [
+            first,
+            "about:blank",
+            "",
+            "file:///private",
+            "https://user:pass@example.org/",
+            second,
+            first,
+        ] {
+            page.view.tabs.push(browser_runtime::Tab {
+                id: page.view.tabs.len() as u64 + 1,
+                url: url.into(),
+                title: String::new(),
+            });
+        }
+        host.remember_tabs(&mut page.view);
+        assert!(host.pending_save.is_none());
+        BrowserSettings::change_preference(
+            Arc::make_mut(&mut page.view.data),
+            Control::RestoreTabs,
+        );
+        host.remember_tabs(&mut page.view);
+        host.stop();
+        let saved = profile.storage.load_browser_data(&profile.user).unwrap();
+        assert_eq!(saved.last_tabs, [first, second, first]);
+
+        let mut reopened = BrowserPageState::default();
+        reopened.view.data = Arc::new(saved);
+        reopened.restore_tabs();
+        reopened.open_pending_links();
+        assert_eq!(
+            reopened.commands,
+            [
+                Command::Navigate(first.into()),
+                Command::NewTab(second.into()),
+                Command::NewTab(first.into()),
+            ]
+        );
+
+        host.profile = Some(profile.clone());
+        page.view.tabs.retain(|tab| tab.url == "about:blank");
+        host.remember_tabs(&mut page.view);
+        host.stop();
+        let saved = profile.storage.load_browser_data(&profile.user).unwrap();
+        assert!(saved.restore_tabs && saved.last_tabs.is_empty());
+        let mut blank = BrowserPageState::default();
+        blank.view.data = Arc::new(saved);
+        blank.restore_tabs();
+        blank.open_pending_links();
+        assert!(blank.commands.is_empty());
+    });
+}
+
+#[test]
+fn restored_tabs_validate_saved_urls_and_leave_room_for_launch_links() {
+    let mut page = BrowserPageState::default();
+    let data = Arc::make_mut(&mut page.view.data);
+    data.last_tabs = vec![
+        "about:blank".into(),
+        "file:///private".into(),
+        "https://example.org/".into(),
+    ];
+    page.restore_tabs();
+    assert!(page.links.is_empty());
+    Arc::make_mut(&mut page.view.data).restore_tabs = true;
+    page.restore_tabs();
+    assert_eq!(page.links, ["https://example.org/"]);
+    page.links = VecDeque::from(["https://example.org/launch".into()]);
+    let data = Arc::make_mut(&mut page.view.data);
+    data.last_tabs = vec!["https://example.org/tab".into(); browser_runtime::MAX_TABS];
+    page.restore_tabs();
+    assert_eq!(page.links.len(), browser_runtime::MAX_TABS);
+    assert_eq!(page.links.back().unwrap(), "https://example.org/launch");
+    let data = Arc::make_mut(&mut page.view.data);
+    BrowserSettings::change_preference(data, Control::ResetPreferences);
+    assert!(!data.restore_tabs && data.last_tabs.is_empty());
 }
 
 #[test]

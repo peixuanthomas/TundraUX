@@ -38,6 +38,11 @@ pub struct BrowserData {
     pub graphics: Option<bool>,
     #[serde(default)]
     pub search_engine: SearchEngine,
+    #[serde(default)]
+    pub restore_tabs: bool,
+    /// Web addresses in tab order when the browser window closed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub last_tabs: Vec<String>,
 }
 
 impl BrowserData {
@@ -50,6 +55,9 @@ impl BrowserData {
     }
 
     fn limit_records(&mut self) {
+        if !self.restore_tabs {
+            self.last_tabs.clear();
+        }
         self.history.truncate(HISTORY_LIMIT);
         self.downloads.retain(|path| path.is_absolute());
         self.downloads.truncate(DOWNLOAD_LIMIT);

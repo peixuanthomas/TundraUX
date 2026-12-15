@@ -224,6 +224,35 @@ fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
 }
 
 #[test]
+fn browser_restore_toggle_sends_one_action_on_release() {
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        host.frame(Instant::now()).unwrap().unwrap();
+        let area = host
+            .state
+            .button_regions
+            .iter()
+            .find(|b| b.id.as_str() == "settings.field.browser(restoretabs)")
+            .unwrap()
+            .area;
+        let point = (area.x, area.y);
+        host.state
+            .apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        assert!(host.state.window_launches.is_empty());
+        host.state
+            .apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert!(matches!(
+            host.state.window_launches.pop_front(),
+            Some(WindowRequest::BrowserAction(
+                ui::browser::Control::RestoreTabs
+            ))
+        ));
+        assert!(host.state.window_launches.is_empty());
+    });
+}
+
+#[test]
 fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
     use ui::browser::Control;
     with_browser_host(|host| {
@@ -268,6 +297,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         assert!(!text.contains(&i18n::tr!("web-search-help")));
         for label in [
             "Bing",
+            &i18n::tr!("web-restore-tabs"),
             "1.2.3",
             &i18n::tr!("web-check"),
             &i18n::tr!("web-delete-data"),
@@ -285,6 +315,23 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
                 app::browser::SearchEngine::Google
             )))
         ));
+        host.state.apply_input(InputEvent::key(InputKey::Down));
+        host.state.apply_input(InputEvent::key(InputKey::Char(' ')));
+        assert!(matches!(
+            host.state.window_launches.pop_back(),
+            Some(WindowRequest::BrowserAction(Control::RestoreTabs))
+        ));
+        status.restore_tabs = true;
+        host.receive(ShellToApp::BrowserStatus(Some(
+            serde_json::to_value(&status).unwrap(),
+        )))
+        .unwrap();
+        let model = host.state.to_settings_view_model().unwrap();
+        assert_eq!(
+            model.selected_field,
+            ui::SettingsField::Browser(Control::RestoreTabs)
+        );
+        assert_eq!(model.cards[0].items[1].checked, Some(true));
         host.state.apply_input(InputEvent::key(InputKey::Down));
         status.engine.busy = true;
         status.engine.progress = Some(Default::default());

@@ -2,7 +2,7 @@
 
 `ascii-assets` loads, validates, and repairs themes, ASCII artwork, icons, fonts, and language resource files, and calculates the dimensions needed for rendering. [i18n](../i18n/README.md) handles language loading and translation.
 
-The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and system settings for search, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
+The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
 Both locales label the minimal style preview as Tea.
 

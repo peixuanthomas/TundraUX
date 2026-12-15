@@ -653,6 +653,9 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
         SettingsField::Browser(Control::SearchEngine)
     );
     assert_eq!(model.cards[0].items[0].value, "Google");
+    let restore = SettingsField::Browser(Control::RestoreTabs);
+    assert_eq!(model.cards[0].items[1].field, restore);
+    assert_eq!(model.cards[0].items[1].checked, Some(false));
     assert_eq!(model.cards.len(), 3);
     for size in [(108, 20), (120, 40)] {
         let ui::ShellLayout::Full { main, .. } =
@@ -661,6 +664,7 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
             panic!()
         };
         let layout = ui::settings_layout(main, &model);
+        assert!(layout.fields.iter().any(|item| item.field == restore));
         let applications = layout.applications.unwrap();
         assert!(!applications.options.last().unwrap().1.is_empty());
         assert!(
@@ -684,6 +688,17 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
     press(&mut state, &platform, "Down");
     press(&mut state, &platform, "Enter");
     data.search_engine = SearchEngine::Bing;
+    assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
+    select_field(&mut state, &platform, restore);
+    press(&mut state, &platform, "Enter");
+    data.restore_tabs = true;
+    assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
+    assert!(!manager.load_browser_data("AdminUser").unwrap().restore_tabs);
+    let model = state.to_settings_view_model().unwrap();
+    assert_eq!(model.selected_field, restore);
+    assert_eq!(model.cards[0].items[1].checked, Some(true));
+    press(&mut state, &platform, " ");
+    data.restore_tabs = false;
     assert_eq!(manager.load_browser_data("NormalUser").unwrap(), data);
     assert_eq!(
         manager

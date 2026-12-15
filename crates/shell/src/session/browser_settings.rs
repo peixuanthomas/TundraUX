@@ -1,5 +1,5 @@
 use super::*;
-use app::browser::SearchEngine;
+use app::browser::{BrowserData, SearchEngine};
 use serde::{Deserialize, Serialize};
 use ui::browser::{BrowserView, Control, EngineView};
 use ui::{
@@ -11,6 +11,8 @@ use ui::{
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct BrowserSettings {
     pub(super) provider: SearchEngine,
+    #[serde(default)]
+    pub(super) restore_tabs: bool,
     pub(super) engine: EngineView,
     pub(super) error: Option<String>,
     #[serde(default)]
@@ -24,7 +26,10 @@ impl BrowserSettings {
             return result;
         };
         match storage.load_browser_data(&actor.user_id) {
-            Ok(data) => result.provider = data.search_engine,
+            Ok(data) => {
+                result.provider = data.search_engine;
+                result.restore_tabs = data.restore_tabs;
+            }
             Err(_) => result.error = Some(i18n::tr!("web-failed-data")),
         }
         let path = app::update::browser::directory_in(&storage.layout().data_path);
@@ -66,6 +71,18 @@ impl BrowserSettings {
             i18n::tr!("web-search-help"),
             Kind::Picker,
         );
+        let restore = Item::new(
+            Field::Browser(Control::RestoreTabs),
+            i18n::tr!("web-restore-tabs"),
+            if self.restore_tabs {
+                i18n::tr!("settings-on")
+            } else {
+                i18n::tr!("settings-off")
+            },
+            i18n::tr!("web-restore-tabs-help"),
+            Kind::Toggle,
+        )
+        .checked(self.restore_tabs);
         let mut engine = Vec::new();
         for (action, label) in self.engine.actions() {
             let description = match action {
@@ -101,7 +118,7 @@ impl BrowserSettings {
             None => i18n::tr!("web-engine"),
         };
         vec![
-            Card::new(i18n::tr!("web-address-bar"), vec![search]),
+            Card::new(i18n::tr!("web-general"), vec![search, restore]),
             Card::new(title, engine),
             Card::new(
                 i18n::tr!("web-privacy"),
@@ -132,12 +149,27 @@ impl BrowserSettings {
         SearchEngine::DuckDuckGo,
     ];
 
-    pub(super) fn change_offline(state: &ShellSession, action: Control) -> Self {
+    pub(super) fn change_preference(data: &mut BrowserData, action: Control) {
+        match action {
+            Control::SetSearchEngine(provider) => data.search_engine = provider,
+            Control::RestoreTabs => data.restore_tabs = !data.restore_tabs,
+            Control::ResetPreferences => {
+                data.search_engine = SearchEngine::default();
+                data.restore_tabs = false;
+            }
+            _ => unreachable!(),
+        }
+        if !data.restore_tabs {
+            data.last_tabs.clear();
+        }
+    }
+
+    pub(super) fn change_offline(state: &ShellSession, action: Control) -> Option<Self> {
         let (Some(storage), Some(actor)) = (&state.storage_manager, state.auth_session()) else {
-            return Self {
+            return Some(Self {
                 error: Some(i18n::tr!("web-failed-data")),
                 ..Self::default()
-            };
+            });
         };
         let user = &actor.user_id;
         let success = match action {
@@ -145,20 +177,22 @@ impl BrowserSettings {
             Control::ClearSites => {
                 browser_runtime::clear_site_data(&storage.browser_profile(user)).is_ok()
             }
-            Control::SetSearchEngine(provider) => storage
-                .load_browser_data(user)
-                .and_then(|mut data| {
-                    data.search_engine = provider;
-                    storage.save_browser_data(user, &data)
-                })
-                .is_ok(),
-            _ => false,
+            Control::SetSearchEngine(_) | Control::RestoreTabs | Control::ResetPreferences => {
+                storage
+                    .load_browser_data(user)
+                    .and_then(|mut data| {
+                        Self::change_preference(&mut data, action);
+                        storage.save_browser_data(user, &data)
+                    })
+                    .is_ok()
+            }
+            _ => return None,
         };
         let mut settings = Self::load(state);
         if !success {
             settings.error = Some(i18n::tr!("web-save-failed-data"));
         }
-        settings
+        Some(settings)
     }
 }
 
@@ -187,7 +221,10 @@ impl ShellSession {
             && let Field::Browser(action) = s.selected_field
             && !matches!(
                 action,
-                Control::SearchEngine | Control::ClearSites | Control::DeleteData
+                Control::SearchEngine
+                    | Control::RestoreTabs
+                    | Control::ClearSites
+                    | Control::DeleteData
             )
             && !actions.iter().any(|(id, _)| *id == action)
         {
@@ -244,11 +281,7 @@ impl ShellSession {
         if self.window_owner.is_app() {
             self.window_launches
                 .push_back(WindowRequest::BrowserAction(action));
-        } else if matches!(
-            action,
-            Control::SetSearchEngine(_) | Control::ClearSites | Control::DeleteData
-        ) {
-            let status = BrowserSettings::change_offline(self, action);
+        } else if let Some(status) = BrowserSettings::change_offline(self, action) {
             self.receive_browser_status(Some(status));
         }
     }

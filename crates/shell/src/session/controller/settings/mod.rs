@@ -1197,7 +1197,7 @@ impl ShellSession {
         if category == ui::SettingsCategory::Applications
             && application == ui::SettingsApplication::Browser
         {
-            self.apply_browser_setting(ui::browser::Control::SetSearchEngine(Default::default()));
+            self.apply_browser_setting(ui::browser::Control::ResetPreferences);
             return;
         }
         if category == ui::SettingsCategory::Appearance {

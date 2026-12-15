@@ -1129,6 +1129,10 @@ impl AppHostSession {
         self.vim.stop(&mut self.state);
         self.scripts.stop_all();
         self.player = None;
+        if self.state.pages.browser.selected_id().is_some() {
+            self.browser
+                .remember_tabs(&mut self.state.pages.browser.view);
+        }
         self.browser.stop();
         if self.state.window_close == WindowClose::Confirmed {
             self.state

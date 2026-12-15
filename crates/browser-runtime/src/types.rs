@@ -2,6 +2,8 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+pub const MAX_TABS: usize = 24;
+
 /// Fit a viewport to the capture limit while keeping the terminal's aspect ratio.
 pub fn viewport_size(width: u32, height: u32) -> (u32, u32) {
     if width == 0 || height == 0 {
