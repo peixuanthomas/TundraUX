@@ -107,10 +107,11 @@ An empty list cancels the request.
 ## Tests
 
 `cargo test --locked -p browser-runtime` runs the engine-independent tests.
+The startup test uses a temporary directory with sample window records and
+site files. It does not launch a browser or require access to the macOS Keychain.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
-tab navigation and graphics. Reopening the same profile after a blank tab or
-a local web page checks for duplicate startup tabs. A local page checks the document request,
+tab navigation and graphics. A local page checks the document request,
 page scripts and subsequent requests across language and time zone changes, new tabs
 and a site data reset. A local player fixture checks the initial
 document, the page script and a segment request in the current tab, a new

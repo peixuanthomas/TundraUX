@@ -273,14 +273,6 @@ fn server_handles_preconnect_and_fragmented_headers() {
 }
 
 fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
-    with_profile(|start, url, root| {
-        let browser = start();
-        run(&browser, url, root);
-        browser.shutdown();
-    });
-}
-
-fn with_profile(run: impl FnOnce(&dyn Fn() -> Browser, &str, &std::path::Path)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let config = WatchdogConfig::new(
@@ -305,50 +297,22 @@ fn with_profile(run: impl FnOnce(&dyn Fn() -> Browser, &str, &std::path::Path)) 
     thread::scope(|scope| {
         scope.spawn(|| serve(listener, &done));
         let _stop = Stop(&done);
-        let start = || {
-            Browser::start(
-                &watchdog,
-                executable(),
-                root.join("profile"),
-                root.join("downloads"),
-                Region::new("en-US", "UTC"),
-            )
-            .unwrap()
-        };
-        run(&start, &url, &root);
+        let browser = Browser::start(
+            &watchdog,
+            executable(),
+            root.join("profile"),
+            root.join("downloads"),
+            Region::new("en-US", "UTC"),
+        )
+        .unwrap();
+        run(&browser, &url, &root);
+        browser.shutdown();
         assert_eq!(
             std::fs::read_dir(root.join("downloads")).unwrap().count(),
             0
         );
     });
     runtime.shutdown().unwrap();
-}
-
-#[test]
-#[ignore = "requires a real Chromium executable and local loopback"]
-fn reopening_a_profile_starts_with_one_new_tab() {
-    with_profile(|start, url, _| {
-        let browser = start();
-        page(&browser, |p| p.url == "about:blank");
-        browser.shutdown();
-
-        for path in ["", "next"] {
-            let browser = start();
-            page(&browser, |p| p.url == "about:blank");
-            let destination = format!("{url}{path}");
-            browser
-                .send(Command::Navigate(destination.clone()))
-                .unwrap();
-            let Event::Tabs { tabs, .. } = wait(
-                &browser,
-                |event| matches!(event, Event::Tabs { tabs, .. } if tabs.iter().any(|t| t.url == destination)),
-            ) else {
-                unreachable!()
-            };
-            assert_eq!(tabs.len(), 1, "{tabs:?}");
-            browser.shutdown();
-        }
-    });
 }
 
 #[test]
