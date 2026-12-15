@@ -114,6 +114,19 @@ impl BrowserPageState {
             || matches!(self.view.panel, Panel::Bookmark(_) | Panel::Select(_))
     }
 
+    fn restore_tabs(&mut self) {
+        if !self.view.data.restore_tabs {
+            return;
+        }
+        // Open links that launched Browser last, so they stay in the foreground.
+        let room = browser_runtime::MAX_TABS.saturating_sub(self.links.len());
+        for url in self.view.data.last_tabs.iter().take(room).rev() {
+            if let Some(url) = app::browser::web_url(url) {
+                self.links.push_front(url);
+            }
+        }
+    }
+
     fn open_pending_links(&mut self) {
         if self.links.is_empty() || self.prompt_open() {
             return;
@@ -227,8 +240,8 @@ impl BrowserHost {
             self.settings_error = None;
             let v = &mut page.view;
             match action {
-                Control::SetSearchEngine(provider) => {
-                    Arc::make_mut(&mut v.data).search_engine = provider;
+                Control::SetSearchEngine(_) | Control::RestoreTabs | Control::ResetPreferences => {
+                    BrowserSettings::change_preference(Arc::make_mut(&mut v.data), action);
                     page.dirty = true;
                 }
                 Control::ClearSites if v.engine.running => {
@@ -279,10 +292,12 @@ impl BrowserHost {
         if self.published.as_ref().is_none_or(|last| {
             last.engine != view.engine
                 || last.provider != view.data.search_engine
+                || last.restore_tabs != view.data.restore_tabs
                 || last.error.as_deref() != error
         }) {
             let status = BrowserSettings {
                 provider: view.data.search_engine,
+                restore_tabs: view.data.restore_tabs,
                 engine: view.engine.clone(),
                 error: error.map(str::to_owned),
                 error_reported: error.is_some(),
@@ -527,6 +542,21 @@ impl BrowserHost {
         v.selection = None;
         v.editing = None;
         v.zoom = 100;
+    }
+
+    pub(super) fn remember_tabs(&mut self, view: &mut BrowserView) {
+        if !view.data.restore_tabs || view.tabs.is_empty() {
+            return;
+        }
+        let urls: Vec<_> = view
+            .tabs
+            .iter()
+            .filter_map(|tab| app::browser::web_url(&tab.url))
+            .collect();
+        if view.data.last_tabs != urls {
+            Arc::make_mut(&mut view.data).last_tabs = urls;
+            self.pending_save = Some(view.data.clone());
+        }
     }
 
     pub(super) fn stop(&mut self) {

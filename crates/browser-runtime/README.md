@@ -4,7 +4,8 @@
 Browser window. All its tabs share a UX-owned profile in `<profile>/chromium`.
 Before launch, the runtime removes Brave's numbered `Default/Sessions/Session_*`
 window records so the engine starts with one blank tab. Cookies and other site
-data stay in the profile.
+data stay in the profile. Shell uses the same `MAX_TABS` limit of 24 as the
+engine when reopening saved pages alongside incoming links.
 Settings and the running browser both use `clear_site_data` after Chromium stops.
 It removes only the private Chromium directory, preserving downloads and bookmarks.
 The executable comes from the engine installer. The startup probe uses a fresh

@@ -62,6 +62,8 @@ pub enum Control {
     Engine,
     SearchEngine,
     SetSearchEngine(SearchEngine),
+    RestoreTabs,
+    ResetPreferences,
     Field,
     Url,
     Apply,

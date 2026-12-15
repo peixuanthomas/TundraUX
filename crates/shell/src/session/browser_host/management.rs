@@ -318,6 +318,9 @@ impl BrowserHost {
                 self.browser = Some(browser);
                 v.engine.running = true;
                 v.panel_to(Panel::Web, Control::Address);
+                if op.requested == Control::Engine {
+                    page.restore_tabs();
+                }
             }
             Err(error) => failed(&mut page.feedback, error),
         }

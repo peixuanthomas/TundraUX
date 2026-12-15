@@ -341,11 +341,7 @@ impl Workspace {
                     .queued
                     .push_back(ShellToApp::BrowserAction(serde_json::to_value(action)?));
             }
-        } else if matches!(
-            action,
-            Control::SetSearchEngine(_) | Control::ClearSites | Control::DeleteData
-        ) {
-            let status = BrowserSettings::change_offline(state, action);
+        } else if let Some(status) = BrowserSettings::change_offline(state, action) {
             self.send_browser_status(Some(serde_json::to_value(status)?));
         } else if matches!(
             action,

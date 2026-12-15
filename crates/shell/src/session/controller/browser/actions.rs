@@ -204,8 +204,9 @@ impl BrowserPageState {
                 }
             }
             ClearHistory => v.panel_to(Panel::ConfirmHistory, Cancel),
-            Engine | SearchEngine | SetSearchEngine(_) | ClearSites | Uninstall | DeleteData
-            | Check | Install | Restart | Rollback | CancelJob => {}
+            Engine | SearchEngine | SetSearchEngine(_) | RestoreTabs | ResetPreferences
+            | ClearSites | Uninstall | DeleteData | Check | Install | Restart | Rollback
+            | CancelJob => {}
             Close | Cancel => self.dismiss(),
             Apply | Field | Url => return self.confirm(area, clipboard),
             Row(row) if v.web() => self.follow(row, area),
