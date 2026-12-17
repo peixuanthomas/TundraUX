@@ -78,10 +78,15 @@ def main():
                         if "workspace.choose" in node["id"]
                         and node["id"].endswith(f"scrollbar.vertical/{part}"))
 
+        def home_ready(frame):
+            return frame["page"] == "Home" and any(
+                "home.entry." in node["id"] and node["actionable"] for node in frame["nodes"]
+            )
+
         def open_launcher(frame):
             launcher = next(node for node in frame["nodes"] if "home.entry." in node["id"] and node["name"] == "Launcher")
             tap(frame, launcher["id"])
-            frame = until(lambda frame: frame["page"] == "Launcher")
+            frame = until(lambda frame: frame["page"] == "Launcher" and any("launcher.item." in node["id"] for node in frame["nodes"]))
             assert not any(node["id"].startswith("workspace/") or "workspace.taskbar." in node["id"] for node in frame["nodes"])
             assert not any("workspace.title." in node["id"] for node in frame["nodes"])
             return frame
@@ -104,11 +109,14 @@ def main():
                 send(b"y")
             for _ in range(16):
                 current = snapshot()
-                if current["page"] == "Home" and not any(node["id"].startswith("modal/") for node in current["nodes"]):
+                if home_ready(current):
                     break
-                send(b"\x1b[20~" if current["page"] == "FirstRunSetup" else b"\r")
+                if current["page"] == "Home" and not any(node["id"].startswith("modal/") for node in current["nodes"]):
+                    smoke.read_available(master, output, 0.1)
+                    continue
+                send(b"\x1b[20~" if current["page"] == "FirstRunSetup" and not any(node["id"].startswith("modal/") for node in current["nodes"]) else b"\r")
                 smoke.read_available(master, output, 0.1)
-            current = until(lambda frame: frame["page"] == "Home")
+            current = until(home_ready)
             sessions = subprocess.run([str(cli), "ui", "sessions"], env=env, capture_output=True, text=True, timeout=15)
             assert sessions.returncode == 0, sessions.stderr
             shell_pid = next(session["pid"] for session in json.loads(sessions.stdout)["sessions"] if session["session"] == current["session"])
@@ -117,7 +125,7 @@ def main():
             current = until(lambda frame: any(node["name"] == "Add to Home" and node["actionable"] for node in frame["nodes"]))
             tap(current, next(node["id"] for node in current["nodes"] if node["name"] == "Add to Home"))
             send(b"\x1b")
-            current = until(lambda frame: frame["page"] == "Home")
+            current = until(home_ready)
             editor_shortcut = next(node for node in current["nodes"] if "home.entry." in node["id"] and node["name"] == "Editor")
             tap(current, editor_shortcut["id"], button=2)
             current = until(lambda frame: any(node["name"] == "Remove from Home" and node["actionable"] for node in frame["nodes"]))
@@ -129,9 +137,9 @@ def main():
             current = until(lambda frame: frame["page"] == "Logs" and len(titles(frame)) == 1)
             source = titles(current)[0]["id"].rsplit(".", 1)[1]
             send(b"\x17b")
-            current = open_launcher(until(lambda frame: frame["page"] == "Home"))
+            current = open_launcher(until(home_ready))
             send(b"\x1b")
-            current = until(lambda frame: frame["page"] == "Home")
+            current = until(home_ready)
             tap(current, f"workspace.taskbar.{source}")
             current = until(lambda frame: frame["page"] == "Logs" and len(titles(frame)) == 1)
             print("PASS: Launcher is a catalog; adding and removing a Home shortcut leaves the app and live windows available")

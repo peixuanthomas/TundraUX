@@ -371,6 +371,33 @@ class NativeVimCueTests(CaptureFixture):
 
 
 class NewAppSourceTests(CaptureFixture):
+    def test_wait_for_home_requires_live_controls_old_taskbar_removal_and_process_exit(self):
+        self.session.new_process_pids = {"7": [70]}
+        target = {"id": "page/home.entry.2", "name": "Launcher", "actionable": True}
+        frame = {"page": "Home", "nodes": [target]}
+        snapshots = [
+            {"page": "Launcher", "nodes": []},
+            dict(frame, nodes=[dict(target, actionable=False)]),
+            dict(frame, nodes=[target, {"id": "modal/first-run-guide.close"}]),
+            dict(frame, nodes=[target, {"id": "workspace.taskbar.7"}]),
+            frame, frame,
+        ]
+        self.session.snapshot = lambda: snapshots.pop(0)
+        with patch.object(Path, "exists", side_effect=[True, False]):
+            self.session.wait_for_home("7")
+        self.assertEqual(snapshots, [])
+
+    def test_launcher_measurement_returns_to_home_without_minimize_or_restore(self):
+        samples = []
+        with patch.object(performance, "Session") as constructor:
+            session = constructor.return_value
+            session.open_app.return_value = (self.snapshot("apps"), {"process_identity": {"session": "3"}})
+            performance.launches(None, self.session.output, 1, "full", samples.append, ["Launcher"])
+            session.send.assert_called_once_with(b"\x1b")
+            session.wait_for_home.assert_called_once_with("3")
+            session.tap.assert_not_called()
+        self.assertEqual([sample["mode"] for sample in samples], ["first_open_in_shell"])
+
     def test_activation_waits_for_different_page_closed_old_id_and_absent_old_pixels(self):
         target = {"id": "home.entry.launcher", "name": "Launcher", "role": "button",
                   "actionable": True, "rect": self.rect}
@@ -380,14 +407,13 @@ class NewAppSourceTests(CaptureFixture):
 
         self.session.business_templates = {("Launcher", None): (self.cells("ready"), [self.rect])}
         self.session.new_process_pids = {"1": [100]}
-        self.session.snapshot = lambda: home()
         checked = []
         preparations = 0
 
         def prepare(predicate, timeout=20):
             nonlocal preparations
             preparations += 1
-            if preparations == 1:
+            if preparations <= 2:
                 self.assertTrue(predicate(home()))
                 return home()
             for frame, text in ((home(old_window=True), "home"), (home(page="Launcher"), "home"),
@@ -409,14 +435,15 @@ class NewAppSourceTests(CaptureFixture):
             activations.append(identifier)
             return 0
         self.session.tap = activate
-        points = iter([{"processes": [{"pid": 1}]}, {"processes": [{"pid": 1}, {"pid": 2}]}])
+        points = iter([{"processes": [{"pid": 1}]},
+                       {"processes": [{"pid": 1}, {"pid": 2, "app_session": "2"}, {"pid": 3}]}])
 
         def resources():
             self.assertFalse(self.session.capture_active)
             return next(points)
         self.session.resources = resources
         verified = self.snapshot("ready")
-        verified["nodes"].append({"id": "workspace.title.2", "selected": True})
+        self.assertFalse(performance.titles(verified))
         self.reply(verified)
         _, timing = self.session.open_app("Launcher")
         self.assertEqual(activations, ["home.entry.launcher"])
@@ -424,6 +451,7 @@ class NewAppSourceTests(CaptureFixture):
         self.assertFalse(timing["activation_context"]["known_business_signature_visible_before_action"])
         self.assertEqual(timing["activation_context"]["previous_measured_window_ids_absent"], ["1"])
         self.assertEqual(timing["process_identity"]["new_process_pids"], [2])
+        self.assertEqual(timing["process_identity"]["session"], "2")
 
 
 class MouseFocusPreparationTests(unittest.TestCase):
@@ -449,7 +477,7 @@ class MouseFocusPreparationTests(unittest.TestCase):
                         self.frames.append({"cells": self.pending.pop(0)})
                     text = "Search: " + ("_" if self.focused else "")
                     frame = {"width": 16, "height": 1, "lines": [text], "nodes": [{
-                        "id": "page/launcher.search", "role": "textbox", "actionable": True,
+                        "id": "page/explorer.search.input", "role": "textbox", "actionable": True,
                         "focused": self.focused, "text": text, "rect": rect}]}
                     if predicate(frame):
                         return frame

@@ -43,7 +43,8 @@ LABELS = {"SystemStatus": "System Status", "CommandLine": "Command Line"}
 CSI = re.compile(r"\x1b\[([0-?]*)([ -/]*)([@-~])")
 CAPTURE_TIMEOUT_SECONDS = 20.0
 NATIVE_VIM_ENDPOINT = "changed-empty-vt-eob-scratch-v1"
-FOCUS_ENDPOINT = "launcher-search-field-focus-style-v1"
+SEARCH_FIELD = "page/explorer.search.input"
+FOCUS_ENDPOINT = "explorer-search-field-focus-style-v1"
 
 
 class Screen:
@@ -188,6 +189,12 @@ def titles(frame):
     return [item for item in frame["nodes"] if "workspace.title." in item["id"]]
 
 
+def home_ready(frame):
+    return (frame["page"] == "Home" and not titles(frame) and not Session.has_modal(frame)
+            and any("home.entry." in item["id"] and item["actionable"] and item["name"] == "Launcher"
+                    for item in frame["nodes"]))
+
+
 def focus_state(frame):
     return [(item["id"], item.get("focused", False), item.get("selected", False))
             for item in frame["nodes"] if item["id"].startswith("page/")
@@ -239,7 +246,7 @@ def frame_cue(cells, rects, styled=False):
 
 
 def search_state_observed(session, frame, focused):
-    field = node(frame, "page/launcher.search")
+    field = node(frame, SEARCH_FIELD)
     if not field["actionable"] or field["focused"] != focused or not session.frames:
         return False
     if field["text"].rsplit(":", 1)[-1].strip() not in ("", "_"):
@@ -248,17 +255,17 @@ def search_state_observed(session, frame, focused):
 
 
 def prepare_mouse_search(session):
-    current = session.until(lambda frame: any(item["id"] == "page/launcher.search" and item["actionable"]
+    current = session.until(lambda frame: any(item["id"] == SEARCH_FIELD and item["actionable"]
                                              for item in frame["nodes"]))
-    session.tap(current, "page/launcher.search")
-    session.until(lambda frame: node(frame, "page/launcher.search")["focused"])
+    session.tap(current, SEARCH_FIELD)
+    session.until(lambda frame: node(frame, SEARCH_FIELD)["focused"])
     session.send(b"\x01\x7f")
     session.until(lambda frame: search_state_observed(session, frame, True))
     # Empty keyboard input can change only the padding foreground. Observe a
     # complete unfocused frame, then a real mouse-focused frame before caching.
     session.send(b"\t")
     current = session.until(lambda frame: search_state_observed(session, frame, False))
-    session.tap(current, "page/launcher.search")
+    session.tap(current, SEARCH_FIELD)
     return session.until(lambda frame: search_state_observed(session, frame, True))
 
 
@@ -349,13 +356,7 @@ class Session:
                 else:
                     self.drain(.02)
             assert self.info is not None, "Shell control registration timed out"
-            for _ in range(20):
-                current = self.snapshot()
-                if current["page"] == "Home" and not self.has_modal(current):
-                    break
-                self.send(b"\x1b[21~" if current["page"] == "FirstRunSetup" else b"\r")
-                self.drain(.08)
-            self.until(lambda frame: frame["page"] == "Home" and not self.has_modal(frame))
+            self.enter_home()
             assert self.screen.saw_rgb, "Truecolor output is required for comparable focus measurements"
         except BaseException:
             self.close()
@@ -449,6 +450,26 @@ class Session:
     @staticmethod
     def has_modal(frame):
         return any(item["id"].startswith("modal/") for item in frame["nodes"])
+
+    def enter_home(self):
+        # A layer can report its page before its first interactive frame.
+        def action(frame):
+            return next((item["id"] for item in frame["nodes"] if item["actionable"]
+                         and item["id"].endswith((".action.continue", "first-run-guide.close",
+                                                   "setup.continue", "setup.finish"))), None)
+
+        current = self.until(lambda frame: home_ready(frame) or action(frame))
+        while not home_ready(current):
+            previous = {item["id"] for item in current["nodes"] if item["actionable"]}
+            self.tap(current, action(current))
+            current = self.until(lambda frame: home_ready(frame) or (action(frame)
+                and previous != {item["id"] for item in frame["nodes"] if item["actionable"]}))
+
+    def wait_for_home(self, identifier):
+        pids = self.new_process_pids.get(identifier, [])
+        self.until(lambda frame: home_ready(frame)
+                   and not any(item["id"].endswith(f"workspace.taskbar.{identifier}") for item in frame["nodes"])
+                   and all(not Path(f"/proc/{pid}").exists() for pid in pids))
 
     def tap(self, frame, suffix, button=0):
         target = node(frame, suffix)
@@ -574,28 +595,27 @@ class Session:
                                  "content_sha256": hashlib.sha256(json.dumps(expected, ensure_ascii=False).encode()).hexdigest()}}
 
     def open_app(self, app, timed=True, terminal_marker=None):
-        current = self.snapshot()
+        current = self.until(home_ready)
         label = LABELS.get(app, app)
         home = next((item for item in current["nodes"] if "home.entry." in item["id"]
                      and item["name"] == label), None)
         if app == "Clock":
             target = node(current, "chrome/shell.status.time")
         elif home is None:
-            if current["page"] == "Home":
-                launcher = next(item for item in current["nodes"] if "home.entry." in item["id"]
-                                and item["name"] == "Launcher")
-                self.tap(current, launcher["id"])
-                current = self.until(lambda frame: frame["page"] == "Launcher")
-            assert current["page"] == "Launcher", current["page"]
-            target = next(item for item in current["nodes"] if item["role"] == "button"
-                          and item["name"] == label)
+            launcher = next(item for item in current["nodes"] if "home.entry." in item["id"]
+                            and item["name"] == "Launcher")
+            self.tap(current, launcher["id"])
+            entry = f"launcher.item.builtin.{label.lower().replace(' ', '-')}"
+            current = self.until(lambda frame: frame["page"] == "Launcher"
+                                 and any(item["id"].endswith(entry) and item["actionable"] for item in frame["nodes"]))
+            target = node(current, entry)
         else:
             target = home
         target_id = target["id"]
         current = self.until(lambda frame: any(item["id"] == target_id and item["actionable"]
                                              for item in frame["nodes"]))
         def ready(frame):
-            return (frame["page"] == app and bool(titles(frame))
+            return (frame["page"] == app and bool(titles(frame)) == (app != "Launcher")
                     and any(item["id"].startswith("page/") and item["actionable"] and item["text"].strip()
                             for item in frame["nodes"])
                     and (terminal_marker is None or any(item["role"] == "terminal" and terminal_marker in item["text"]
@@ -627,14 +647,15 @@ class Session:
                  if terminal_marker is not None else business_rects(result))
         timing = self.captured_timing(capture, result, rects)
         self.business_templates[key] = (capture["frames"][-1]["cells"], rects)
-        after_pids = {item["pid"] for item in self.resources()["processes"]}
-        new_pids = sorted(after_pids - before_pids)
-        if not new_pids:
-            self.failed_attempt(capture, "New window has no newly observed process")
-            raise AssertionError("New window has no newly observed process")
-        timing["process_identity"] = {"new_process_pids": new_pids}
+        new_hosts = [item for item in self.resources()["processes"]
+                     if "app_session" in item and item["pid"] not in before_pids]
+        if len(new_hosts) != 1 or (app != "Launcher" and new_hosts[0]["app_session"] != smoke.selected_window(result)):
+            self.failed_attempt(capture, "Expected one new AppHost for the requested application")
+            raise AssertionError(f"Unexpected new AppHosts: {new_hosts}")
+        identifier = new_hosts[0]["app_session"]
+        new_pids = [new_hosts[0]["pid"]]
+        timing["process_identity"] = {"new_process_pids": new_pids, "session": identifier}
         timing["activation_context"] = activation_context
-        identifier = next(item["id"].rsplit(".", 1)[1] for item in titles(result) if item["selected"])
         self.new_process_pids[identifier] = new_pids
         return result, timing
 
@@ -663,6 +684,13 @@ class Session:
             if fields:
                 records.append({"pid": pid, "cpu_seconds": (int(fields[11]) + int(fields[12])) / ticks,
                                 "rss_bytes": int(fields[21]) * page_size})
+                if int(fields[1]) == self.child.pid:
+                    try:
+                        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+                    except (FileNotFoundError, ProcessLookupError):
+                        continue
+                    if args[1:2] == [b"__workspace-worker"] and args[3] not in (b"shell", b"services"):
+                        records[-1]["app_session"] = args[3].decode()
         return {"processes": records, "rss_bytes": sum(item["rss_bytes"] for item in records),
                 "cpu_seconds": sum(item["cpu_seconds"] for item in records)}
 
@@ -703,20 +731,23 @@ def launches(binary, output, samples, motion, write, applications=APPLICATIONS, 
         try:
             for index in range(samples):
                 current, timing = session.open_app(app)
-                title = next(item for item in titles(current) if item["selected"])
-                identifier = title["id"].rsplit(".", 1)[1]
+                identifier = timing["process_identity"]["session"]
                 assert identifier not in seen, "Reused window cannot count as a new AppHost"
                 seen.add(identifier)
                 write(dict(kind="launch", application=app, index=index, session=identifier,
                            mode="first_open_in_shell" if index == 0 else "repeat_new_process",
                            layout="single", size="120x36", **timing, resources=session.resources()))
+                if app == "Launcher":
+                    session.send(b"\x1b")
+                    session.wait_for_home(identifier)
+                    continue
                 restore_rects = business_rects(current)
                 restore_cue = frame_cue(session.frames[-1]["cells"], restore_rects)
                 expected_pids = set(session.new_process_pids[identifier])
                 session.tap(current, f"workspace.minimize.{identifier}")
-                current = session.until(lambda frame: not any(item["id"].endswith(f"workspace.title.{identifier}")
-                                                              for item in titles(frame))
-                                        and bool(session.frames) and not restore_cue(session.frames[-1]))
+                current = session.until(lambda frame: home_ready(frame) and any(
+                    item["id"].endswith(f"workspace.taskbar.{identifier}") and item["actionable"]
+                    for item in frame["nodes"]) and bool(session.frames) and not restore_cue(session.frames[-1]))
                 capture = session.capture_output(
                     lambda: session.tap(current, f"workspace.taskbar.{identifier}"),
                     restore_cue, f"restore-visible/{app}")
@@ -748,8 +779,7 @@ def launches(binary, output, samples, motion, write, applications=APPLICATIONS, 
                 write(dict(kind="launch", application=app, index=index, session=identifier,
                            mode="restore_existing_process", layout="single", size="120x36", **timing))
                 session.tap(current, f"workspace.close.{identifier}")
-                session.until(lambda frame: not any(item["id"].endswith(f"workspace.taskbar.{identifier}")
-                                                    for item in frame["nodes"]))
+                session.wait_for_home(identifier)
             print(f"PASS: {app}: {samples} independent AppHosts", flush=True)
         finally:
             session.close()
@@ -795,8 +825,7 @@ def children(binary, output, samples, motion, write, detailed_trace=False):
                     session.tap(current, f"workspace.close.{identifier}")
                 else:
                     session.send(b"exit\r")
-                session.until(lambda frame: not any(item["id"].endswith(f"workspace.taskbar.{identifier}")
-                                                    for item in frame["nodes"]))
+                session.wait_for_home(identifier)
             print(f"PASS: {app}: {samples} child-ready samples", flush=True)
         finally:
             session.close()
@@ -807,18 +836,18 @@ def interactions(binary, output, samples, motion, write, single_samples=None, de
         case_samples = single_samples if count == 1 and single_samples is not None else samples
         session = Session(binary, output, f"interact-{count}", width, height, motion, detailed_trace=detailed_trace)
         try:
-            current, _ = session.open_app("Launcher", timed=False)
+            current, _ = session.open_app("Explorer", timed=False)
             original = titles(current)[0]["id"].rsplit(".", 1)[1]
             if count > 1:
                 session.send(b"\x17v")
-                current = choose(session, "Launcher", "application.launcher")
+                current = choose(session, "Explorer", "application.explorer")
             if count == 4:
                 session.send(b"\x17s")
-                current = choose(session, "Launcher", "application.launcher")
+                current = choose(session, "Explorer", "application.explorer")
                 session.tap(current, f"workspace.title.{original}")
                 session.send(b"\x17s")
-                current = choose(session, "Launcher", "application.launcher")
-            current = session.until(lambda frame: len(titles(frame)) == count and frame["page"] == "Launcher")
+                current = choose(session, "Explorer", "application.explorer")
+            current = session.until(lambda frame: len(titles(frame)) == count and frame["page"] == "Explorer")
             selected_titles = {}
             if count > 1:
                 initially_selected = next(item["id"] for item in titles(current) if item["selected"])
@@ -831,25 +860,25 @@ def interactions(binary, output, samples, motion, write, single_samples=None, de
             for index in range(case_samples):
                 # Each sample is one physical input, then complete output, then verification.
                 current = prepare_mouse_search(session)
-                search_rect = node(current, "page/launcher.search")["rect"]
+                search_rect = node(current, SEARCH_FIELD)["rect"]
                 focused_cells = session.frames[-1]["cells"]
                 marker = chr(0x0400 + index % 200)
                 capture = session.capture_output(lambda: session.send(marker.encode()),
                     lambda candidate: marker in "\n".join(region(candidate["cells"], search_rect)),
                     f"{count}-window/input")
-                current = session.verify_capture(capture, lambda frame: marker in node(frame, "page/launcher.search")["text"])
+                current = session.verify_capture(capture, lambda frame: marker in node(frame, SEARCH_FIELD)["text"])
                 timing = session.captured_timing(capture, current, search_rect)
                 write(dict(kind="interaction", action="input", index=index, layout=f"{count}-window",
                            size=f"{width}x{height}", **timing))
                 session.send(b"\x01\x7f\t")
                 current = session.until(lambda frame: search_state_observed(session, frame, False))
-                rect = node(current, "page/launcher.search")["rect"]
+                rect = node(current, SEARCH_FIELD)["rect"]
                 before = region(session.frames[-1]["cells"], rect, True)
                 unfocused_cells = session.frames[-1]["cells"]
                 unfocused_state = focus_state(current)
-                capture = session.capture_output(lambda: session.tap(current, "page/launcher.search"),
+                capture = session.capture_output(lambda: session.tap(current, SEARCH_FIELD),
                     frame_cue(focused_cells, [rect], True), f"{count}-window/click")
-                current = session.verify_capture(capture, lambda frame: node(frame, "page/launcher.search")["focused"])
+                current = session.verify_capture(capture, lambda frame: node(frame, SEARCH_FIELD)["focused"])
                 timing = session.captured_timing(capture, current, rect, True, before)
                 write(dict(kind="interaction", action="click", index=index, layout=f"{count}-window",
                            size=f"{width}x{height}", **timing))
@@ -858,7 +887,7 @@ def interactions(binary, output, samples, motion, write, single_samples=None, de
                 capture = session.capture_output(lambda: session.send(b"\t"),
                     frame_cue(unfocused_cells, [rect], True), f"{count}-window/focus")
                 current = session.verify_capture(capture, lambda frame:
-                    not node(frame, "page/launcher.search")["focused"] and focus_state(frame) == unfocused_state)
+                    not node(frame, SEARCH_FIELD)["focused"] and focus_state(frame) == unfocused_state)
                 timing = session.captured_timing(capture, current, rect, True, before)
                 timing["verification"]["logical_focus_state"] = unfocused_state
                 write(dict(kind="interaction", action="focus", index=index, layout=f"{count}-window",
@@ -1049,7 +1078,7 @@ def main():
                      f"Build/trace acceptance_eligible: {result['acceptance_eligible']} (sample-size and budget checks remain separate).", "",
                      f"Observation condition: {result['observation_condition']}. Failed attempts retained: {len(result['failed_attempts'])}.", "",
                      "Restore measures business content becoming visible again. Current viewport/fence readiness and same-process checks occur after sealing; their duration is auxiliary.", "",
-                     "Vim uses the first changed empty buffer with complete EOB rows and the Scratch status line, ignoring intro variants. Keyboard focus uses only the search-field style and verifies the logical target afterward.", "",
+                     "Vim uses the first changed empty buffer with complete EOB rows and the Scratch status line, ignoring intro variants. Keyboard focus uses only the Explorer search-field style and verifies the logical target afterward.", "",
                      f"Measured budget groups: {len(result['acceptance'])}; "
                      f"enough samples: {sum(item['enough_samples'] for item in checks)}; "
                      f"within P95 budget: {sum(item['passed'] for item in checks)}.", "",

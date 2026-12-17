@@ -95,6 +95,11 @@ def run_case(binary, language, color, motion, sizes, samples):
                         if item["role"] == "button" and "home.entry." in item["id"]
                         and label in item["name"])
 
+        def home_ready(frame):
+            return frame["page"] == "Home" and any(
+                "home.entry." in node["id"] and node["actionable"] for node in frame["nodes"]
+            )
+
         def has_modal(frame):
             return any(item["id"].startswith("modal/") for item in frame["nodes"])
 
@@ -125,13 +130,22 @@ def run_case(binary, language, color, motion, sizes, samples):
             current = snapshot()
             saw_color_warning = False
             language_label = "简体中文" if language == "zh-CN" else "English"
-            for _ in range(12):
+            startup_deadline = time.monotonic() + 20
+            while time.monotonic() < startup_deadline:
                 saw_color_warning |= any(
                     title in line for title in ("Full color unavailable", "当前终端不支持全彩")
                     for line in current["lines"]
                 )
-                if current["page"] == "Home" and not has_modal(current):
+                if home_ready(current):
                     break
+                if any(item["id"] == "modal/first-run-guide.close" and item["actionable"]
+                       for item in current["nodes"]):
+                    tap(current, "modal/first-run-guide.close")
+                    break
+                if current["page"] == "Home" and not has_modal(current):
+                    smoke.read_available(master, output, 0.1)
+                    current = snapshot()
+                    continue
                 if current["page"] == "FirstRunSetup" and not has_modal(current):
                     choice = next((item for item in current["nodes"]
                                    if "/setup.language." in item["id"]
@@ -145,7 +159,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                     send(b"\r")
                 smoke.read_available(master, output, 0.1)
                 current = snapshot()
-            current = until(lambda frame: frame["page"] == "Home" and not has_modal(frame))
+            current = until(home_ready)
             assert saw_color_warning == (color == "ansi"), "unexpected startup color warning"
             settings_label, launcher_label = (("设置", "启动器") if language == "zh-CN"
                                                else ("Settings", "Launcher"))
@@ -193,7 +207,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                 assert node(current, color_id)["actionable"]
                 assert not node(current, scheme_id)["enabled"]
                 close_tool(current)
-                current = until(lambda frame: frame["page"] == "Home" and not frame["animation_running"])
+                current = until(lambda frame: home_ready(frame) and not frame["animation_running"])
                 assert smoke.wait_for_output_quiet(master, output, child)
                 offset = len(output)
                 current = resize(121, 36)
@@ -221,12 +235,15 @@ def run_case(binary, language, color, motion, sizes, samples):
             current = until(lambda frame: motion_value(frame) == expected_motion)
             assert node(current, "page/settings.field.animationspeed")["enabled"] == (motion == "full")
             close_tool(current)
-            current = until(lambda frame: frame["page"] == "Home")
+            current = until(home_ready)
             home_ids = {item["id"] for item in current["nodes"] if "home.entry." in item["id"]}
             for columns, rows in sizes:
                 until(lambda frame: not frame["animation_running"])
                 frame_offset = len(output)
-                current = resize(columns, rows)
+                resize(columns, rows)
+                current = until(lambda frame: home_ready(frame) and all(
+                    item["actionable"] for item in frame["nodes"] if "home.entry." in item["id"]
+                ))
                 smoke.read_available(master, output, 0.02)
                 rgb = re.search(rb"\x1b\[[0-9;]*(?:38|48);2;", bytes(output[frame_offset:]))
                 assert bool(rgb) == (color == "truecolor"), f"unexpected {color} color output"
@@ -253,7 +270,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                 send(b"\x1b")
                 current = until(lambda frame: frame["page"] == "Settings" and not has_modal(frame))
                 close_tool(current)
-                current = until(lambda frame: frame["page"] == "Home")
+                current = until(home_ready)
 
                 tap(current, home_entry(current, launcher_label))
                 current = until(lambda frame: frame["page"] == "Launcher")
@@ -299,7 +316,7 @@ def run_case(binary, language, color, motion, sizes, samples):
                 until(lambda frame: any(item["id"].endswith("launcher.item.builtin.settings")
                                         for item in frame["nodes"]))
                 send(b"\x1b")
-                current = until(lambda frame: frame["page"] == "Home")
+                current = until(home_ready)
                 print(f"PASS: {columns}x{rows} {language} {color} {motion}; PTY echo P95 {p95:.3f}ms", flush=True)
         finally:
             smoke.signal_process_group(child, signal.SIGTERM)
