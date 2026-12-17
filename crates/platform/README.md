@@ -86,6 +86,10 @@ On Unix a managed PTY starts in a separate terminal session. Its initial entry p
 
 On macOS, managed commands and package operations preserve the identities of surviving descendants before reaping their registered leaders. The worker's fallback uses those identities for cleanup if the guardian dies. On macOS versions without identity-checked signals, the worker keeps the leader unreaped until its original group has stopped.
 
+Package task history retains the SDK package window's origin in the local record and in the Linux authorization helper's archive. The origin identifies the window to reopen from the task center.
+
+Homebrew and Linux package backends disable Upgrade all in a truncated Updates list so the confirmation can cover the displayed targets.
+
 ## Documentation
 
 | Topic | Document |

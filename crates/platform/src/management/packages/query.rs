@@ -271,6 +271,15 @@ pub(super) fn query(
             action("upgrade_all", "Upgrade all packages", true),
         ]);
     }
+    if scope == "updates"
+        && count > MAX_ROWS
+        && let Some(action) = snapshot
+            .actions
+            .iter_mut()
+            .find(|action| matches!(action.id.as_str(), "upgrade_all" | "pacman_upgrade_all"))
+    {
+        action.disabled_reason = Some(i18n::tr!("management-package-upgrade-list-incomplete"));
+    }
     // Scope selectors are query actions, never privileged commands.
     for action in &mut snapshot.actions[..3] {
         action.confirm = false;

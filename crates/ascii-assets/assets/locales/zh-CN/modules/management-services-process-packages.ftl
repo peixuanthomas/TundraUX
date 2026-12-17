@@ -100,3 +100,4 @@ management-batch-completed = 已完成 { $count } 项操作。
 management-package-cache-status = 来自本地软件源缓存
 management-detail-package-status = 软件包状态
 management-process-cpu-scale = CPU 100% = 一个核心满负荷
+management-package-upgrade-list-incomplete = 更新列表未完整显示，请单独选择要升级的软件包。

@@ -100,3 +100,4 @@ management-batch-completed = Completed { $count } operations.
 management-package-cache-status = Local repository cache
 management-detail-package-status = Package status
 management-process-cpu-scale = CPU 100% = one full core
+management-package-upgrade-list-incomplete = The update list is incomplete. Select individual packages to upgrade.

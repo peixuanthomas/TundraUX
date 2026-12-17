@@ -236,6 +236,8 @@ impl Packages {
             Some(msg!("app-packages-operation-running").into())
         } else if self.ready_list.is_none() {
             Some(msg!("app-packages-list-required").into())
+        } else if operation == UpgradeAll && self.list.rows.is_empty() {
+            Some(msg!("app-packages-no-updates").into())
         } else if operation == UpgradeAll && (self.selection.mode || self.selection.batch.is_some())
         {
             Some(msg!("app-packages-finish-selection").into())

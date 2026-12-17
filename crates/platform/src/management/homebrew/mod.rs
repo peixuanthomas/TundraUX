@@ -181,7 +181,8 @@ fn query_with_program(
     if scope == "search" && request.filter.trim().is_empty() {
         notices.push(i18n::tr!("management-brew-search-prompt"));
     }
-    if packages.len() > 2_000 {
+    let truncated = packages.len() > 2_000;
+    if truncated {
         packages.truncate(2_000);
         notices.push(i18n::tr!("management-brew-truncated"));
     }
@@ -202,7 +203,14 @@ fn query_with_program(
             "upgrade_all",
         ]
         .into_iter()
-        .map(action)
+        .map(|id| {
+            let mut action = action(id);
+            if id == "upgrade_all" && scope == "updates" && truncated {
+                action.disabled_reason =
+                    Some(i18n::tr!("management-package-upgrade-list-incomplete"));
+            }
+            action
+        })
         .collect(),
         notices,
         backend: "brew".into(),
