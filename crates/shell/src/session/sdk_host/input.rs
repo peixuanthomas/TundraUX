@@ -12,7 +12,7 @@ impl SdkHost {
             self.bounds(),
             self.keyboard.open,
             self.keyboard.visibility,
-            self.services.visible(),
+            self.content.dialog_visible(),
             self.keyboard.section,
         )
     }
@@ -30,10 +30,10 @@ impl SdkHost {
 
     pub(super) fn accepts_keyboard(&self) -> bool {
         self.window.close_status == WindowClose::Idle
-            && if self.services.visible() {
-                self.services.accepts_keyboard()
-            } else {
-                self.view.accepts_text_input()
+            && match &self.content {
+                Content::List(list) if list.services.visible() => list.services.accepts_keyboard(),
+                Content::List(list) => list.view.accepts_text_input(),
+                Content::Player(_) => false,
             }
     }
 
@@ -49,7 +49,9 @@ impl SdkHost {
             self.keyboard.open = !self.keyboard.open;
             self.keyboard.modifiers = Default::default();
             self.keyboard.physical.clear();
-            self.services.resize(self.area());
+            if let Content::List(list) = &self.content {
+                list.services.resize(self.area());
+            }
             self.redraw = true;
         }
     }
@@ -57,16 +59,23 @@ impl SdkHost {
     pub(super) fn back_action(&self) -> Option<BackAction> {
         if self.close_dialog.is_some() || self.keyboard.open {
             Some(BackAction::Cancel)
-        } else if self.services.visible() {
-            self.services.back_action()
         } else {
-            self.view.can_go_back().then_some(BackAction::Cancel)
+            match &self.content {
+                Content::List(list) if list.services.visible() => list.services.back_action(),
+                Content::List(list) => list.view.can_go_back().then_some(BackAction::Cancel),
+                Content::Player(player) => player.view.can_go_back().then_some(BackAction::Cancel),
+            }
         }
     }
 
     pub(super) fn cancel_pointer(&mut self) {
-        self.view.cancel_pointer();
-        self.services.cancel_pointer();
+        match &mut self.content {
+            Content::List(list) => {
+                list.view.cancel_pointer();
+                list.services.cancel_pointer();
+            }
+            Content::Player(player) => player.view.cancel_pointer(),
+        }
         self.keyboard.pressed = None;
         if let Some(form) = &mut self.close_dialog {
             form.interaction.cancel_pointer();
@@ -82,7 +91,15 @@ impl SdkHost {
         } else {
             InputEvent::FocusLost
         };
-        self.view.handle_event(&self.app.page(), event, self.area());
+        let area = self.area();
+        match &mut self.content {
+            Content::List(list) => {
+                list.view.handle_event(&list.app.page(), event, area);
+            }
+            Content::Player(player) => {
+                player.view.handle_event(&player.app.page(), event, area);
+            }
+        }
     }
 
     pub(super) fn close_form() -> FormDialog {
@@ -110,9 +127,13 @@ impl SdkHost {
             return;
         }
         self.window.output.push_back(AppToShell::CloseDeferred);
-        match self.app.request_close() {
+        let close = match &mut self.content {
+            Content::List(list) => list.app.request_close(),
+            Content::Player(player) => player.app.request_close(),
+        };
+        match close {
             Close::Cancel => self.cancel_close(),
-            Close::Allow if !self.services.running() => self.stop(),
+            Close::Allow if !self.content.running() => self.stop(),
             _ => {
                 self.cancel_pointer();
                 self.window.close_status = WindowClose::Checking;
@@ -139,14 +160,23 @@ impl SdkHost {
         if self.window.close_status != WindowClose::Idle {
             return Ok(());
         }
+        let keyboard = self.keyboard.open.then(|| self.keyboard_layout());
+        let list = match &mut self.content {
+            Content::Player(player) => {
+                if let Some(event) = player.view.handle_event(&player.app.page(), input, area) {
+                    player.update(event, &mut self.window, &mut self.notifications)?;
+                }
+                return Ok(());
+            }
+            Content::List(list) => list,
+        };
         let mut event = input;
-        if self.keyboard.open {
+        if let Some(layout) = keyboard {
             if matches!(&event, InputEvent::Key(key) if key.key == InputKey::Escape && key.is_press_like())
             {
                 self.toggle_keyboard();
                 return Ok(());
             }
-            let layout = self.keyboard_layout();
             if let Some(panel) = self.keyboard.route(
                 &event,
                 now,
@@ -154,8 +184,8 @@ impl SdkHost {
                 None,
                 &SessionTextClipboard::authenticated(&self.auth),
             ) {
-                self.services.cancel_pointer();
-                self.view.cancel_pointer();
+                list.services.cancel_pointer();
+                list.view.cancel_pointer();
                 match panel {
                     PanelInput::Consumed => return Ok(()),
                     PanelInput::Toggle => {
@@ -166,38 +196,42 @@ impl SdkHost {
                         self.notifications.notify_status(message);
                         return Ok(());
                     }
-                    PanelInput::Event(key) if self.services.visible() => {
-                        self.services.handle_keyboard(&key);
+                    PanelInput::Event(key) if list.services.visible() => {
+                        list.services.handle_keyboard(&key);
                         return Ok(());
                     }
                     PanelInput::Event(key) => event = key,
                 }
             }
         }
-        if self.services.handle_event(&event, area, now) {
-            self.view.cancel_pointer();
-            if self.services.take_launcher_request() {
-                let action = self
+        if list.services.handle_event(&event, area, now) {
+            list.view.cancel_pointer();
+            if list.services.take_launcher_request() {
+                let action = list
                     .app
                     .page()
                     .actions
                     .into_iter()
                     .find(|action| action.completion_action && action.disabled.is_none());
                 if let Some(action) = action {
-                    self.update(Event::Command(action.id))?;
+                    list.update(
+                        Event::Command(action.id),
+                        &mut self.window,
+                        &mut self.notifications,
+                    )?;
                 }
             }
         } else {
             let opening_key = match &event {
-                InputEvent::Key(key) if !self.services.awaiting_approval() => Some(key.clone()),
+                InputEvent::Key(key) if !list.services.awaiting_approval() => Some(key.clone()),
                 _ => None,
             };
-            if let Some(action) = self.view.handle_event(&self.app.page(), event, area) {
-                self.update(action)?;
-                if self.services.awaiting_approval()
+            if let Some(action) = list.view.handle_event(&list.app.page(), event, area) {
+                list.update(action, &mut self.window, &mut self.notifications)?;
+                if list.services.awaiting_approval()
                     && let Some(key) = opening_key
                 {
-                    self.services.guard_opening_key(&key, now);
+                    list.services.guard_opening_key(&key, now);
                 }
             }
         }
@@ -229,7 +263,9 @@ impl SdkHost {
                     self.size = size;
                     self.terminal.backend_mut().resize(size.width, size.height);
                     self.cancel_pointer();
-                    self.services.resize(self.area());
+                    if let Content::List(list) = &self.content {
+                        list.services.resize(self.area());
+                    }
                 }
                 if self.focused != focused {
                     self.set_focus(focused);
@@ -249,7 +285,7 @@ impl SdkHost {
                 self.dispatch(InputEvent::key(InputKey::Escape), Instant::now())?;
             }
             ShellToApp::Help { layout }
-                if active && layout == self.layout && !self.services.visible() =>
+                if active && layout == self.layout && !self.content.dialog_visible() =>
             {
                 self.dispatch(InputEvent::key(InputKey::F(1)), Instant::now())?;
             }
@@ -264,7 +300,9 @@ impl SdkHost {
                 self.redraw = true;
             }
             ShellToApp::TaskAction { id, cancel } => {
-                self.redraw |= self.services.task_action(&id, cancel);
+                if let Content::List(list) = &mut self.content {
+                    self.redraw |= list.services.task_action(&id, cancel);
+                }
             }
             ShellToApp::DismissNotificationReports { ids } => {
                 for id in ids {
@@ -273,7 +311,14 @@ impl SdkHost {
                 self.redraw = true;
             }
             ShellToApp::RequestClose => self.request_close(),
-            _ => {}
+            message => {
+                if self.window.close_status == WindowClose::Idle
+                    && let Content::Player(player) = &mut self.content
+                {
+                    self.redraw |=
+                        player.receive(message, &mut self.window, &mut self.notifications)?;
+                }
+            }
         }
         Ok(())
     }

@@ -105,6 +105,43 @@ impl HostWindow {
             frozen: false,
         }
     }
+
+    pub(super) fn poll_player(
+        &mut self,
+        watchdog: &AppWatchdog,
+        player: &mut Option<audio_runtime::Player>,
+        commands: &mut VecDeque<audio_runtime::Command>,
+        previous: impl FnOnce() -> audio_runtime::Snapshot,
+    ) -> Option<audio_runtime::Snapshot> {
+        use audio_runtime::{AudioError, Player, Status};
+        while let Some(command) = commands.pop_front() {
+            if player.is_none() {
+                *player = Player::start(watchdog).ok();
+            }
+            if player.as_ref().is_none_or(|p| p.send(command).is_err()) {
+                *player = None;
+                let mut snapshot = previous();
+                snapshot.error = Some(AudioError::Worker);
+                snapshot.status = Status::Stopped;
+                self.output.push_back(AppToShell::MusicPlayback(None));
+                return Some(snapshot);
+            }
+        }
+        let snapshot = player.as_mut()?.poll()?;
+        // A minimized player still publishes its clock without drawing a window.
+        let playback = snapshot
+            .current
+            .filter(|_| snapshot.status != Status::Stopped)
+            .map(|track| MusicPlayback {
+                track,
+                title: snapshot.title.clone(),
+                paused: snapshot.status == Status::Paused,
+                position: snapshot.position,
+                duration: snapshot.duration.filter(|value| !value.is_zero()),
+            });
+        self.output.push_back(AppToShell::MusicPlayback(playback));
+        Some(snapshot)
+    }
 }
 
 pub(super) trait HostSession {
@@ -546,46 +583,13 @@ impl AppHostSession {
     }
 
     fn poll_music(&mut self) -> bool {
-        let mut failed = false;
-        while let Some(command) = self.state.pages.music.commands.pop_front() {
-            if self.player.is_none() {
-                self.player = audio_runtime::Player::start(&self.watchdog).ok();
-            }
-            if self
-                .player
-                .as_ref()
-                .is_none_or(|p| p.send(command).is_err())
-            {
-                self.player = None;
-                failed = true;
-                break;
-            }
-        }
-        if failed {
-            let mut snapshot = self.state.pages.music.view.player.snapshot.clone();
-            snapshot.error = Some(audio_runtime::AudioError::Worker);
-            snapshot.status = audio_runtime::Status::Stopped;
-            self.state.update_music(snapshot);
-            self.window
-                .output
-                .push_back(AppToShell::MusicPlayback(None));
-            return true;
-        }
-        if let Some(snapshot) = self.player.as_mut().and_then(audio_runtime::Player::poll) {
-            // A minimized player has no frames, but still owns the playback clock.
-            let playback = snapshot
-                .current
-                .filter(|_| snapshot.status != audio_runtime::Status::Stopped)
-                .map(|track| MusicPlayback {
-                    track,
-                    title: snapshot.title.clone(),
-                    paused: snapshot.status == audio_runtime::Status::Paused,
-                    position: snapshot.position,
-                    duration: snapshot.duration.filter(|value| !value.is_zero()),
-                });
-            self.window
-                .output
-                .push_back(AppToShell::MusicPlayback(playback));
+        let music = &mut *self.state.pages.music;
+        if let Some(snapshot) = self.window.poll_player(
+            &self.watchdog,
+            &mut self.player,
+            &mut music.commands,
+            || music.view.player.snapshot.clone(),
+        ) {
             self.state.update_music(snapshot);
             return true;
         }

@@ -6398,6 +6398,7 @@ name = "shell"
 version = "3.0.0"
 dependencies = [
  "app",
+ "app-music",
  "app-packages",
  "ascii-assets",
  "audio-runtime",

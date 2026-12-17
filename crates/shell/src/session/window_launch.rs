@@ -1,5 +1,5 @@
 use super::*;
-use crate::process_host::registry::SdkApp;
+use crate::process_host::registry::{Factory, SdkApp};
 use platform::management::{ManagementKind, ManagementQuery};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -7,6 +7,7 @@ use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowRequest {
+    ShowPlayer(workspace_protocol::SessionId),
     ControlMusic {
         window: workspace_protocol::SessionId,
         command: workspace_protocol::MusicCommand,
@@ -116,7 +117,29 @@ pub(super) enum WindowLaunch {
     SystemStatus,
 }
 
+impl PickMode {
+    pub(super) fn music(folder: bool) -> Self {
+        if folder {
+            PickMode::Folder
+        } else {
+            PickMode::Files {
+                multiple: true,
+                accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into(),
+            }
+        }
+    }
+}
+
 impl WindowLaunch {
+    pub(super) fn is_player(&self) -> bool {
+        matches!(self, Self::Music { .. })
+            || matches!(self, Self::Sdk(app) if matches!(app.registration().factory, Factory::Player(_)))
+    }
+
+    pub(super) fn single_instance(&self) -> bool {
+        self.is_player() || matches!(self, Self::Browser { .. })
+    }
+
     pub(super) fn command_line() -> Self {
         Self::CommandLine {
             directory: None,

@@ -1361,6 +1361,7 @@ fn split_singleton_launch_never_duplicates_a_visible_music_or_browser_window() {
     let state = shell_state();
     for launch in [
         WindowLaunch::Music { paths: Vec::new() },
+        WindowLaunch::for_builtin("music-next").unwrap(),
         WindowLaunch::Browser { url: None },
     ] {
         let mut workspace = Workspace::new(None, false);
@@ -1426,8 +1427,117 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
 }
 
 #[test]
+fn music_versions_keep_separate_windows_and_file_opens_prefer_an_existing_sdk_player() {
+    let mut workspace = Workspace::new(None, false);
+    let (old, new) = (SessionId(1), SessionId(2));
+    let legacy = WindowLaunch::for_builtin("music").unwrap();
+    let sdk = WindowLaunch::for_builtin("builtin.music-next").unwrap();
+    for (id, launch) in [(old, legacy.clone()), (new, sdk.clone())] {
+        let mut player = window(Size::new(106, 16));
+        player.launch = launch;
+        workspace.windows.insert(id, player);
+        workspace.selection.open(id);
+    }
+    assert_eq!(workspace.open(sdk, None).unwrap(), new);
+    assert_eq!(workspace.open(legacy, None).unwrap(), old);
+    let path = PathBuf::from("第二首.wav");
+    let file = WindowLaunch::Music {
+        paths: vec![path.clone()],
+    };
+    assert_eq!(workspace.open(file.clone(), None).unwrap(), new);
+    assert_eq!(
+        workspace.windows[&new].queued.back(),
+        Some(&ShellToApp::OpenMusic(vec![NativePath(path.clone())]))
+    );
+    assert!(workspace.windows[&old].queued.is_empty());
+    workspace.request_close(new);
+    assert_eq!(workspace.open(file, None).unwrap(), old);
+    assert_eq!(
+        workspace.windows[&new].queued.back(),
+        Some(&ShellToApp::RequestClose)
+    );
+    assert_eq!(
+        workspace.windows[&old].queued.back(),
+        Some(&ShellToApp::OpenMusic(vec![NativePath(path)]))
+    );
+}
+
+#[test]
+fn mini_player_follows_start_and_resume_but_ignores_other_windows_progress() {
+    use ui::NotificationPanelAction as Action;
+    use workspace_protocol::MusicPlayback;
+
+    let mut state = shell_state();
+    state.window_owner = window_launch::WindowOwner::Shell;
+    let mut workspace = Workspace::new(None, false);
+    let (old, new) = (SessionId(1), SessionId(2));
+    for (id, name) in [(old, "music"), (new, "music-next")] {
+        let mut player = window(Size::new(106, 16));
+        player.launch = WindowLaunch::for_builtin(name).unwrap();
+        workspace.windows.insert(id, player);
+        workspace.selection.open(id);
+    }
+    let playback = |paused, seconds| {
+        AppToShell::MusicPlayback(Some(MusicPlayback {
+            track: 0,
+            title: "月光.wav".into(),
+            paused,
+            position: Duration::from_secs(seconds),
+            duration: Some(Duration::from_secs(180)),
+        }))
+    };
+    workspace
+        .receive(old, playback(false, 0), &mut state)
+        .unwrap();
+    state.open_status_details();
+    state.notification_history.pressed = Some(Action::MusicSeek);
+    workspace
+        .receive(new, playback(false, 0), &mut state)
+        .unwrap();
+    assert_eq!(state.notification_history.pressed, None);
+    workspace
+        .receive(old, playback(false, 1), &mut state)
+        .unwrap();
+    assert_eq!(state.notification_history.music_window(), Some(new));
+    workspace
+        .receive(old, playback(true, 1), &mut state)
+        .unwrap();
+    workspace
+        .receive(old, playback(false, 1), &mut state)
+        .unwrap();
+    workspace
+        .receive(new, playback(false, 2), &mut state)
+        .unwrap();
+    assert_eq!(state.notification_history.music_window(), Some(old));
+    state.activate_panel_action(Action::OpenMusic);
+    workspace.launch_pending(&mut state).unwrap();
+    assert_eq!(workspace.selection.focused(), Some(old));
+    workspace.finish_window_exit(old, None, true, &mut state);
+    assert_eq!(state.notification_history.music_window(), Some(new));
+    assert_eq!(
+        state
+            .notification_history
+            .panel(false)
+            .music
+            .unwrap()
+            .position,
+        Duration::from_secs(2)
+    );
+    workspace
+        .receive(new, AppToShell::MusicPlayback(None), &mut state)
+        .unwrap();
+    assert_eq!(state.notification_history.music_window(), None);
+}
+
+#[test]
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires local socket access")]
 fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
+    for id in ["music", "music-next"] {
+        check_minimized_player(WindowLaunch::for_builtin(id).unwrap());
+    }
+}
+
+fn check_minimized_player(launch: WindowLaunch) {
     use ui::NotificationPanelAction as Action;
     use workspace_protocol::{MusicCommand, MusicPlayback};
 
@@ -1436,7 +1546,7 @@ fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
     let mut workspace = Workspace::new(None, false);
     let id = SessionId(23);
     let (mut music, _peer, _listener) = connected_window(Size::new(106, 16));
-    music.launch = WindowLaunch::Music { paths: vec![] };
+    music.launch = launch;
     workspace.windows.insert(id, music);
     workspace.selection.open(id);
     workspace.selection.minimize(id);

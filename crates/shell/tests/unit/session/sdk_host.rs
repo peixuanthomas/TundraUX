@@ -74,7 +74,7 @@ fn versioned(value: impl serde::Serialize) -> ServiceDomain {
     })
 }
 
-fn with_host(run: impl FnOnce(&mut SdkHost)) {
+fn with_host(registration: Registration, run: impl FnOnce(&mut SdkHost)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
@@ -114,8 +114,10 @@ fn with_host(run: impl FnOnce(&mut SdkHost)) {
         system: Err(ServiceError::Forbidden),
         system_requests: Err(ServiceError::Forbidden),
     });
+    let mut snapshot = i18n::LanguageSnapshot::embedded(1);
+    add_resources(&mut snapshot).unwrap();
     let language = serde_json::json!({
-        "snapshot": i18n::LanguageSnapshot::embedded(1).export(),
+        "snapshot": snapshot.export(),
         "catalog": i18n::LanguageCatalog::built_in(),
     });
     let init = WindowInit {
@@ -128,13 +130,6 @@ fn with_host(run: impl FnOnce(&mut SdkHost)) {
         image_cell_size: None,
         text_sizing: false,
         ansi_colors: true,
-    };
-    let mut registration = SdkApp::PackagesNext.registration();
-    registration.create = || {
-        Box::new(Probe {
-            seen: 0,
-            close: Close::Cancel,
-        })
     };
     let mut host = SdkHost::new(
         init,
@@ -161,12 +156,27 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 
 #[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
-    with_host(|host| {
+    let mut registration = SdkApp::PackagesNext.registration();
+    registration.factory = Factory::List(|| {
+        Box::new(Probe {
+            seen: 0,
+            close: Close::Cancel,
+        })
+    });
+    with_host(registration, |host| {
         let now = Instant::now();
         host.poll(now).unwrap();
         assert_eq!(host.frame(now).unwrap().unwrap().page, "probe");
         assert!(host.frame(now + Duration::from_secs(1)).unwrap().is_none());
-        host.update(Event::Command("disabled".into())).unwrap();
+        let Content::List(list) = &mut host.content else {
+            panic!()
+        };
+        list.update(
+            Event::Command("disabled".into()),
+            &mut host.window,
+            &mut host.notifications,
+        )
+        .unwrap();
         host.receive(ShellToApp::RequestClose).unwrap();
         assert_eq!(
             host.window.output.pop_back(),
@@ -187,9 +197,15 @@ fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
         assert!(host.frame(now).unwrap().is_none());
         host.receive(viewport(3, true)).unwrap();
         host.receive(key(2, 3, InputKey::F(5))).unwrap();
-        assert_eq!(host.app.page().revision, 0);
+        let Content::List(list) = &host.content else {
+            panic!()
+        };
+        assert_eq!(list.app.page().revision, 0);
         host.receive(key(3, 4, InputKey::F(5))).unwrap();
-        assert_eq!(host.app.page().revision, 1);
+        let Content::List(list) = &host.content else {
+            panic!()
+        };
+        assert_eq!(list.app.page().revision, 1);
         let frame = host.frame(now).unwrap().unwrap();
         assert_eq!(frame.processed_input_serial, 4);
         assert_eq!(frame.size, Size::new(118, 32));
@@ -200,6 +216,106 @@ fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
         host.receive(ShellToApp::RequestClose).unwrap();
         host.receive(key(3, 6, InputKey::Tab)).unwrap();
         host.receive(key(3, 7, InputKey::Enter)).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Confirmed);
+    });
+}
+
+#[test]
+fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host() {
+    use crate::session::window_launch::PickMode;
+    use workspace_protocol::NativePath;
+
+    with_host(SdkApp::MusicNext.registration(), |host| {
+        let now = Instant::now();
+        host.poll(now).unwrap();
+        let frame = host.frame(now).unwrap().unwrap();
+        assert_eq!(frame.page, "music-next");
+        assert_eq!(frame.status, "Music (New)");
+        let enabled = |id: &str| {
+            frame
+                .controls
+                .iter()
+                .find(|c| c.id.ends_with(id))
+                .unwrap()
+                .enabled
+        };
+        assert!(enabled("music.open"));
+        assert!(!enabled("music.toggle"));
+        assert!(host.frame(now).unwrap().is_none());
+
+        host.receive(key(1, 1, InputKey::F(1))).unwrap();
+        assert!(host.frame(now).unwrap().unwrap().modal);
+        host.receive(key(1, 2, InputKey::Escape)).unwrap();
+        assert!(!host.frame(now).unwrap().unwrap().modal);
+        host.receive(key(1, 3, InputKey::Char('o'))).unwrap();
+        let Some(AppToShell::OpenApp(request)) = host.window.output.pop_back() else {
+            panic!("missing picker request")
+        };
+        let WindowRequest::Open {
+            launch: WindowLaunch::ExplorerPicker { request, mode },
+            new_session: false,
+        } = serde_json::from_value(request).unwrap()
+        else {
+            panic!("expected file picker")
+        };
+        assert_eq!(mode, PickMode::music(false));
+        let viewport = |generation, visible| ShellToApp::Viewport {
+            layout: LayoutGeneration(generation),
+            size: Some(MIN_CONTENT_SIZE),
+            visible,
+            focused: visible,
+        };
+        host.receive(viewport(2, false)).unwrap();
+        host.receive(ShellToApp::FilePickerResult {
+            request,
+            paths: vec![],
+        })
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("冬日.wav");
+        host.receive(ShellToApp::OpenMusic(vec![NativePath(missing.clone())]))
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let now = Instant::now();
+            host.poll(now).unwrap();
+            assert!(host.frame(now).unwrap().is_none());
+            if host
+                .window
+                .output
+                .iter()
+                .any(|m| matches!(m, AppToShell::NotificationReport(_)))
+            {
+                break;
+            }
+            assert!(now < deadline, "no background audio error report");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let Content::Player(player) = &host.content else {
+            panic!()
+        };
+        let page = player.app.page();
+        assert!(page.player.picker.is_none());
+        assert_eq!(page.player.snapshot.queue.as_slice(), &[missing]);
+        assert_eq!(
+            page.player.snapshot.error,
+            Some(audio_runtime::AudioError::ReadFile)
+        );
+        assert!(
+            host.window
+                .output
+                .contains(&AppToShell::MusicPlayback(None))
+        );
+        host.receive(viewport(3, true)).unwrap();
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert!(frame.status_report.is_some());
+        assert!(
+            frame
+                .controls
+                .iter()
+                .any(|c| c.id.ends_with("music.track.0"))
+        );
+        host.receive(ShellToApp::RequestClose).unwrap();
         assert_eq!(host.window.close_status, WindowClose::Confirmed);
     });
 }

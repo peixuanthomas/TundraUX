@@ -8,14 +8,7 @@ impl ShellSession {
             return;
         }
         let request = PageInstanceId::new().get();
-        let mode = if folder {
-            PickMode::Folder
-        } else {
-            PickMode::Files {
-                multiple: true,
-                accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into(),
-            }
-        };
+        let mode = PickMode::music(folder);
         if self.route_window_launch(WindowLaunch::ExplorerPicker { request, mode }) {
             self.pages.music.picker = Some((request, folder));
         }

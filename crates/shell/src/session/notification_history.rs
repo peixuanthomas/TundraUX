@@ -15,7 +15,7 @@ struct Entry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct NotificationHistory {
     entries: Vec<Entry>,
-    music: Option<(SessionId, MusicPlayback)>,
+    music: Vec<(SessionId, MusicPlayback)>,
     sequence: u64,
     pub(super) pending_dismissals: BTreeMap<SessionId, Vec<u64>>,
     pub(super) focus: Option<Action>,
@@ -24,32 +24,51 @@ pub(super) struct NotificationHistory {
 
 impl NotificationHistory {
     pub(super) fn music_window(&self) -> Option<SessionId> {
-        self.music.as_ref().map(|(id, _)| *id)
+        self.music.last().map(|(id, _)| *id)
     }
 
     pub(super) fn update_music(&mut self, id: SessionId, playback: Option<MusicPlayback>) {
-        if playback.is_none() && self.music_window() != Some(id) {
-            return;
-        }
-        if let (Some((owner, old)), Some(new)) = (&self.music, &playback) {
-            if self.pressed.is_some_and(Action::is_music)
-                && (*owner != id || old.track != new.track || old.title != new.title)
-            {
-                self.pressed = None;
+        let previous = self.music_window();
+        let index = self.music.iter().position(|(owner, _)| *owner == id);
+        let mut track_changed = false;
+        match (index, playback) {
+            (None, None) => return,
+            (Some(i), None) => {
+                self.music.remove(i);
             }
-        } else {
-            // Showing or hiding the player moves the card buttons.
+            (None, Some(new)) => self.music.push((id, new)),
+            (Some(i), Some(new)) => {
+                let old = &self.music[i].1;
+                track_changed = previous == Some(id)
+                    && (old.track != new.track
+                        || old.title != new.title
+                        || old.duration != new.duration);
+                // A background progress tick must not take the controls away from another player.
+                if old.paused && !new.paused {
+                    self.music.remove(i);
+                    self.music.push((id, new));
+                } else {
+                    self.music[i].1 = new;
+                }
+            }
+        }
+        let current = self.music_window();
+        // Showing or hiding the player moves the card buttons.
+        if previous.is_some() != current.is_some()
+            || ((previous != current || track_changed)
+                && self.pressed.is_some_and(Action::is_music))
+        {
             self.pressed = None;
         }
-        if (playback.is_none() && self.focus.is_some_and(Action::is_music))
+        if (self.music.is_empty() && self.focus.is_some_and(Action::is_music))
             || (self.focus == Some(Action::MusicSeek)
-                && playback
-                    .as_ref()
-                    .is_none_or(|music| music.duration.is_none()))
+                && self
+                    .music
+                    .last()
+                    .is_none_or(|(_, music)| music.duration.is_none()))
         {
             self.focus = None;
         }
-        self.music = playback.map(|music| (id, music));
     }
 
     pub(super) fn add(
@@ -102,7 +121,7 @@ impl NotificationHistory {
         ui::NotificationPanelModel {
             cards,
             focus: self.focus,
-            music: self.music.as_ref().map(|(_, music)| music.clone()),
+            music: self.music.last().map(|(_, music)| music.clone()),
             pointer: None,
             seeking: self.pressed == Some(Action::MusicSeek),
         }
@@ -161,7 +180,7 @@ impl ShellSession {
     }
 
     pub(super) fn panel_seek_step(&self, forward: bool) -> Option<Duration> {
-        let (_, music) = self.notification_history.music.as_ref()?;
+        let (_, music) = self.notification_history.music.last()?;
         let duration = music.duration?;
         let step = Duration::from_secs(5);
         Some(if forward {
@@ -205,7 +224,7 @@ impl ShellSession {
                         ))
                 {
                     if pressed == Action::MusicSeek {
-                        if let Some((_, music)) = &self.notification_history.music
+                        if let Some((_, music)) = self.notification_history.music.last()
                             && let Some(duration) = music.duration
                             && let Some(position) = layout.seek_position(point, duration)
                         {
@@ -248,9 +267,10 @@ impl ShellSession {
             Action::MusicNext => return self.control_panel_music(MusicCommand::Next),
             Action::MusicSeek => {}
             Action::OpenMusic => {
-                if self.notification_history.music_window().is_some() {
+                if let Some(window) = self.notification_history.music_window() {
                     self.activate_notification_action(0);
-                    self.open_music(Vec::new());
+                    self.window_launches
+                        .push_back(WindowRequest::ShowPlayer(window));
                 }
             }
             Action::Open(id) => {

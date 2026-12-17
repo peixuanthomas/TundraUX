@@ -78,14 +78,12 @@ impl Workspace {
         let group = i18n::tr!("ui-workspace-start-application");
         let visible = self.selection.visible();
         let already_visible = |launch: &WindowLaunch| {
-            matches!(
-                launch,
-                WindowLaunch::Music { .. } | WindowLaunch::Browser { .. }
-            ) && visible.iter().any(|id| {
-                self.windows
-                    .get(id)
-                    .is_some_and(|window| launch.can_reuse(&window.launch))
-            })
+            launch.single_instance()
+                && visible.iter().any(|id| {
+                    self.windows
+                        .get(id)
+                        .is_some_and(|window| launch.can_reuse(&window.launch))
+                })
         };
         for entry in state.application_entries(SPLIT_APPLICATIONS) {
             let Some(launch) = WindowLaunch::for_builtin(entry.icon_identity()) else {

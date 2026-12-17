@@ -2,8 +2,10 @@
 use super::app_host::{HostSession, HostWindow, SERVICE_TICK, WINDOW_CLOSE_TASK_KEY, WindowClose};
 use super::screen_keyboard::InputKeyboard;
 use super::*;
-use crate::process_host::registry::Registration;
+use crate::process_host::registry::{Factory, Registration};
 use crate::session_services::{SessionProfile, SessionServicesClient};
+use list::ListHost;
+use player::PlayerHost;
 use ratatui::{Terminal, backend::TestBackend};
 use services::Services;
 use tundra_sdk::{App, Close, Effect, Event, Launch, Notification};
@@ -15,18 +17,39 @@ use workspace_protocol::{
 };
 
 mod input;
+mod list;
 mod packages;
+mod player;
 mod render;
 mod services;
 
+enum Content {
+    List(Box<ListHost>),
+    Player(Box<PlayerHost>),
+}
+
+impl Content {
+    fn stop(&mut self) {
+        match self {
+            Self::List(list) => list.services.stop(),
+            Self::Player(player) => player.stop(),
+        }
+    }
+
+    fn running(&self) -> bool {
+        matches!(self, Self::List(list) if list.services.running())
+    }
+
+    fn dialog_visible(&self) -> bool {
+        matches!(self, Self::List(list) if list.services.visible())
+    }
+}
+
 pub(super) struct SdkHost {
     window: HostWindow,
-    app: Box<dyn App>,
-    view: ListDetailController,
-    services: Services,
+    content: Content,
     notifications: app::NotificationCenter,
     close_dialog: Option<FormDialog>,
-    can_add_to_launcher: bool,
     auth: AuthSession,
     config_revision: u64,
     profile_revision: u64,
@@ -51,6 +74,25 @@ fn load_language(code: &str) -> io::Result<Arc<i18n::LanguageSnapshot>> {
     let root =
         ascii_assets::asset_root_for_recovery_from_env_or_current_exe().map_err(asset_io_error)?;
     Ok(PreparedLanguage::load(&root, code).snapshot)
+}
+
+fn notify(notifications: &mut app::NotificationCenter, notification: Notification) {
+    match notification {
+        Notification::Status(message) => notifications.notify_status(message),
+        Notification::Success(message) => {
+            notifications.resolve_alert(DEFAULT_ALERT_KEY);
+            notifications.notify_alert_with_key(
+                DEFAULT_ALERT_KEY,
+                message,
+                app::NotificationTone::Success,
+            );
+        }
+        Notification::Error(message) => notifications.notify_alert_with_key(
+            DEFAULT_ALERT_KEY,
+            message,
+            app::NotificationTone::Error,
+        ),
+    }
 }
 
 impl SdkHost {
@@ -108,25 +150,46 @@ impl SdkHost {
         timings.language_load_us = started.elapsed().as_micros() as u64;
         timings.resources_us = timings.language_load_us;
         let _language = i18n::enter_snapshot(language.clone());
-        let storage = StorageManager::from_layout(storage::StorageLayout::from_app_paths(
-            &platform.app_paths().map_err(io::Error::other)?,
-        ));
-        let services = Services::new(
-            &watchdog,
-            client.clone(),
-            Some(auth.clone()),
-            &storage,
-            language.clone(),
-            registration.key(),
-        );
+        let mut window = HostWindow::new(client, started);
+        let mut notifications = app::NotificationCenter::new(String::new());
+        let activate = Instant::now();
+        let launch = Launch {
+            can_add_to_launcher,
+        };
+        let content = match registration.factory {
+            Factory::List(create) => {
+                let storage = StorageManager::from_layout(storage::StorageLayout::from_app_paths(
+                    &platform.app_paths().map_err(io::Error::other)?,
+                ));
+                let mut list = Box::new(ListHost {
+                    app: create(),
+                    view: ListDetailController::new(),
+                    services: Services::new(
+                        &watchdog,
+                        window.services.clone(),
+                        Some(auth.clone()),
+                        &storage,
+                        language.clone(),
+                        registration.key(),
+                    ),
+                    can_add_to_launcher,
+                });
+                let effects = list.app.start(launch);
+                list.apply(effects, &mut window, &mut notifications)?;
+                Content::List(list)
+            }
+            Factory::Player(create) => {
+                let mut player = Box::new(PlayerHost::new(create(), watchdog));
+                let effects = player.app.start(launch);
+                player.apply(effects, &mut window, &mut notifications)?;
+                Content::Player(player)
+            }
+        };
         let size = init.size;
         let mut host = Self {
-            window: HostWindow::new(client, started),
-            app: (registration.create)(),
-            services,
-            view: ListDetailController::new(),
-            notifications: app::NotificationCenter::new(String::new()),
-            can_add_to_launcher,
+            window,
+            content,
+            notifications,
             close_dialog: None,
             auth,
             config_revision,
@@ -148,73 +211,9 @@ impl SdkHost {
             next_animation: None,
             frame_sequence: 0,
         };
-        let activate = Instant::now();
-        let effects = host.app.start(Launch {
-            can_add_to_launcher,
-        });
-        host.apply(effects)?;
         host.set_focus(init.focused);
         timings.launch_activate_us = activate.elapsed().as_micros() as u64;
         Ok(host)
-    }
-
-    fn update(&mut self, event: Event) -> io::Result<()> {
-        if let Event::Command(id) = &event {
-            let page = self.app.page();
-            if !page
-                .actions
-                .iter()
-                .chain(&page.categories)
-                .chain(&page.refresh)
-                .any(|command| command.id == *id && command.disabled.is_none())
-            {
-                return Ok(());
-            }
-        }
-        let effects = self.app.update(event);
-        self.apply(effects)
-    }
-
-    fn apply(&mut self, effects: Vec<Effect>) -> io::Result<()> {
-        for effect in effects {
-            match effect {
-                Effect::Request(id, request) => self.services.submit(id, request),
-                Effect::Cancel(id) => self.services.cancel(id),
-                Effect::AddLauncherCommand { name, command } => {
-                    if self.can_add_to_launcher {
-                        let request = WindowRequest::AddLauncherCommand { name, command };
-                        self.window
-                            .output
-                            .push_back(AppToShell::OpenApp(serde_json::to_value(request)?));
-                    }
-                }
-                Effect::Notify(notification) => match notification {
-                    Notification::Status(message) => self.notifications.notify_status(message),
-                    Notification::Success(message) => {
-                        self.notifications.resolve_alert(DEFAULT_ALERT_KEY);
-                        self.notifications.notify_alert_with_key(
-                            DEFAULT_ALERT_KEY,
-                            message,
-                            app::NotificationTone::Success,
-                        );
-                    }
-                    Notification::Error(message) => self.notifications.notify_alert_with_key(
-                        DEFAULT_ALERT_KEY,
-                        message,
-                        app::NotificationTone::Error,
-                    ),
-                },
-            }
-        }
-        let page = self.app.page();
-        self.view.sync(&page);
-        self.services.set_launcher_available(
-            page.actions
-                .iter()
-                .any(|action| action.completion_action && action.disabled.is_none()),
-        );
-        self.redraw = true;
-        Ok(())
     }
 
     fn sync_session(&mut self, now: Instant) -> io::Result<()> {
@@ -253,13 +252,29 @@ impl SdkHost {
             self.config_revision = revision;
             if self.language.code() != config.language {
                 self.language = load_language(&config.language)?;
-                self.services.set_language(self.language.clone());
                 let _language = i18n::enter_snapshot(self.language.clone());
                 self.cancel_pointer();
                 if self.close_dialog.is_some() {
                     self.close_dialog = Some(Self::close_form());
                 }
-                self.update(Event::LanguageChanged)?;
+                match &mut self.content {
+                    Content::List(list) => {
+                        list.services.set_language(self.language.clone());
+                        list.update(
+                            Event::LanguageChanged,
+                            &mut self.window,
+                            &mut self.notifications,
+                        )?;
+                    }
+                    Content::Player(player) => {
+                        player.update(
+                            tundra_sdk::media::Event::LanguageChanged,
+                            &mut self.window,
+                            &mut self.notifications,
+                        )?;
+                        player.view.refresh_help(&player.app.page());
+                    }
+                }
             }
         }
         Ok(())
@@ -267,8 +282,8 @@ impl SdkHost {
 
     fn stop(&mut self) {
         self.close_dialog = None;
-        self.services.stop();
-        self.window.close_status = if self.services.running() {
+        self.content.stop();
+        self.window.close_status = if self.content.running() {
             WindowClose::Checking
         } else {
             WindowClose::Confirmed
@@ -292,30 +307,37 @@ impl HostSession for SdkHost {
             self.sync_session(now)?;
         }
         let _language = i18n::enter_snapshot(self.language.clone());
-        for event in self.services.poll(now) {
-            if self.window.close_status == WindowClose::Idle || self.close_dialog.is_some() {
-                self.update(event)?;
+        let mut status = WindowStatus::default();
+        match &mut self.content {
+            Content::List(list) => {
+                for event in list.services.poll(now) {
+                    if self.window.close_status == WindowClose::Idle || self.close_dialog.is_some()
+                    {
+                        list.update(event, &mut self.window, &mut self.notifications)?;
+                        self.redraw = true;
+                    }
+                }
+                self.redraw |= list.services.take_redraw();
+                status.busy = list.services.busy();
+                status.running_operations = list.services.running();
+                status.awaiting_approval = list.services.awaiting_approval();
+                status.task_ids = list.services.task_ids();
+            }
+            Content::Player(player) => {
+                self.redraw |= player.poll(&mut self.window, &mut self.notifications)?;
             }
         }
         if self.window.close_status == WindowClose::Checking
-            && !self.services.running()
+            && !self.content.running()
             && self.close_dialog.is_none()
         {
             self.window.close_status = WindowClose::Confirmed;
         }
         self.sync_keyboard();
-        self.redraw |= self.services.take_redraw();
         self.redraw |= self
             .window
             .input_fences
             .confirm_ready(|token| self.window.services.input_effect_fence_complete(token));
-        let status = WindowStatus {
-            busy: self.services.busy(),
-            running_operations: self.services.running(),
-            awaiting_approval: self.services.awaiting_approval(),
-            task_ids: self.services.task_ids(),
-            ..WindowStatus::default()
-        };
         if self.last_status.as_ref() != Some(&status) {
             self.last_status = Some(status.clone());
             self.window.output.push_back(AppToShell::Status(status));
@@ -352,14 +374,16 @@ impl HostSession for SdkHost {
         {
             deadline = deadline.min(next);
         }
-        self.services
-            .next_deadline()
-            .map_or(deadline, |next| next.min(deadline))
-            .saturating_duration_since(now)
+        if let Content::List(list) = &self.content
+            && let Some(next) = list.services.next_deadline()
+        {
+            deadline = deadline.min(next);
+        }
+        deadline.saturating_duration_since(now)
     }
 
     fn shutdown(&mut self) -> io::Result<()> {
-        self.services.stop();
+        self.content.stop();
         Ok(())
     }
 }

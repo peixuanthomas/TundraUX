@@ -7,6 +7,12 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum SdkApp {
     PackagesNext,
+    MusicNext,
+}
+
+pub(crate) enum Factory {
+    List(fn() -> Box<dyn tundra_sdk::App>),
+    Player(fn() -> Box<dyn tundra_sdk::App<tundra_sdk::media::PlayerTemplate>>),
 }
 
 pub(crate) struct Registration {
@@ -14,7 +20,7 @@ pub(crate) struct Registration {
     pub resources: tundra_sdk::ApplicationResources,
     pub reuse: bool,
     pub launcher_commands: bool,
-    pub create: fn() -> Box<dyn tundra_sdk::App>,
+    pub factory: Factory,
 }
 
 impl Registration {
@@ -24,7 +30,7 @@ impl Registration {
 }
 
 impl SdkApp {
-    pub const ALL: &[Self] = &[Self::PackagesNext];
+    pub const ALL: &[Self] = &[Self::PackagesNext, Self::MusicNext];
 
     pub fn registration(self) -> Registration {
         match self {
@@ -44,7 +50,25 @@ impl SdkApp {
                 resources: app_packages::RESOURCES,
                 reuse: true,
                 launcher_commands: true,
-                create: app_packages::create,
+                factory: Factory::List(app_packages::create),
+            },
+            Self::MusicNext => Registration {
+                descriptor: BuiltInApplicationDescriptor {
+                    id: "builtin.music-next",
+                    name: "app-music-name",
+                    description: "app-music-description",
+                    type_label: "Built-in application",
+                    admin_only: false,
+                    platforms: &[
+                        PlatformKind::Linux,
+                        PlatformKind::Macos,
+                        PlatformKind::Windows,
+                    ],
+                },
+                resources: app_music::RESOURCES,
+                reuse: true,
+                launcher_commands: false,
+                factory: Factory::Player(app_music::create),
             },
         }
     }

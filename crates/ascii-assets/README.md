@@ -4,7 +4,7 @@
 
 The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
-Both locales label the minimal style preview as Tea. Packages (New) shares the existing themed Packages icon. The App owns its [catalog and package actions](../../apps/packages/locales).
+Both locales label the minimal style preview as Tea. Packages (New) and Music (New) share the themed icons of their original apps. Their catalog and action labels live in [Packages](../../apps/packages/locales) and [Music](../../apps/music/locales).
 
 ## Modules
 

@@ -261,6 +261,18 @@ impl Workspace {
                 break;
             }
             match request {
+                WindowRequest::ShowPlayer(id) => {
+                    if state.notification_history.music_window() == Some(id)
+                        && self
+                            .windows
+                            .get(&id)
+                            .is_some_and(|w| w.close == CloseProgress::Idle)
+                    {
+                        self.cancel_capture();
+                        self.chooser = None;
+                        self.selection.restore(id, &self.layout);
+                    }
+                }
                 WindowRequest::ControlMusic { window, command } => {
                     if state.notification_history.music_window() == Some(window) {
                         self.enqueue(window, ShellToApp::ControlMusic(command));
@@ -390,10 +402,8 @@ impl Workspace {
             }
             return Ok(());
         }
-        if !matches!(
-            launch,
-            WindowLaunch::Music { .. } | WindowLaunch::Browser { .. }
-        ) && !new_session
+        if !launch.single_instance()
+            && !new_session
             && self.restore_running_window(|running| launch.can_reuse(running))
         {
             return Ok(());
@@ -408,6 +418,10 @@ impl Workspace {
     ) -> bool {
         let matches = |id: SessionId| {
             self.windows.get(&id).is_some_and(|window| {
+                // A player accepts close immediately, so a later file open would be lost.
+                if window.close != CloseProgress::Idle && window.launch.is_player() {
+                    return false;
+                }
                 !matches!(
                     window.close,
                     CloseProgress::Cleaning(_) | CloseProgress::Waiting | CloseProgress::Exiting
@@ -460,20 +474,30 @@ impl Workspace {
             }
             return Ok(id);
         }
-        if let WindowLaunch::Music { paths } = &launch
-            && self.restore_running_window(|running| matches!(running, WindowLaunch::Music { .. }))
-            && let Some(id) = self.selection.focused()
-        {
-            if !paths.is_empty() {
-                self.windows
-                    .get_mut(&id)
-                    .unwrap()
-                    .queued
-                    .push_back(ShellToApp::OpenMusic(
-                        paths.iter().cloned().map(NativePath).collect(),
-                    ));
+        if launch.is_player() {
+            let paths = match &launch {
+                WindowLaunch::Music { paths } if !paths.is_empty() => Some(paths),
+                _ => None,
+            };
+            // File opens prefer an already running SDK player. Explicit launches keep their own queue.
+            let routed = paths.is_some()
+                && self.restore_running_window(|running| {
+                    matches!(running, WindowLaunch::Sdk(_)) && running.is_player()
+                });
+            if (routed || self.restore_running_window(|running| launch.can_reuse(running)))
+                && let Some(id) = self.selection.focused()
+            {
+                if let Some(paths) = paths {
+                    self.windows
+                        .get_mut(&id)
+                        .unwrap()
+                        .queued
+                        .push_back(ShellToApp::OpenMusic(
+                            paths.iter().cloned().map(NativePath).collect(),
+                        ));
+                }
+                return Ok(id);
             }
-            return Ok(id);
         }
         // The watchdog can receive an older window ID.
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
@@ -820,9 +844,7 @@ impl Workspace {
                 }
             }
             AppToShell::MusicPlayback(playback) => {
-                if !matches!(window.launch, WindowLaunch::Music { .. })
-                    || window.close != CloseProgress::Idle
-                {
+                if !window.launch.is_player() || window.close != CloseProgress::Idle {
                     return Ok(false);
                 }
                 state.notification_history.update_music(id, playback);

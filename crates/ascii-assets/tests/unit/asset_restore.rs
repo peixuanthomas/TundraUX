@@ -352,6 +352,11 @@ fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
         store.app_icon("explorer").unwrap().label(),
         Some("My Explorer")
     );
+    assert_eq!(store.app_icon("music-next"), store.app_icon("music"));
+    assert_eq!(
+        store.app_icon_image_bytes("builtin.music-next"),
+        store.app_icon_image_bytes("builtin.music")
+    );
     for name in ["music", "browser"] {
         let png = format!("app_icons/{name}.png");
         assert!(!theme.join(&png).exists());

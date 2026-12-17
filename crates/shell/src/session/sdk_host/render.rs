@@ -30,9 +30,18 @@ impl SdkHost {
                 .map(|(region, _)| region.clone()),
             &context.compatibility_theme(),
         );
-        buttons.keyboard_focus_visible =
-            self.view.keyboard_focus_visible() || self.close_dialog.is_some();
-        buttons.hover_position = self.view.pointer_position();
+        let (keyboard, pointer) = match &self.content {
+            Content::List(list) => (
+                list.view.keyboard_focus_visible(),
+                list.view.pointer_position(),
+            ),
+            Content::Player(player) => (
+                player.view.keyboard_focus_visible(),
+                player.view.pointer_position(),
+            ),
+        };
+        buttons.keyboard_focus_visible = keyboard || self.close_dialog.is_some();
+        buttons.hover_position = pointer;
         buttons.set_surface_hover_position(buttons.hover_position);
         context.buttons = Some(buttons);
         context
@@ -51,22 +60,47 @@ impl SdkHost {
         }
         let area = self.area();
         let keyboard = (self.keyboard.visibility != 0).then(|| self.keyboard_layout());
-        let page = self.app.page();
-        let capture = ui::automation::FrameCapture::begin(bounds, page.id);
+        let mut captured = None;
         let closing = self.close_dialog.is_some();
-        let dialog = self.services.visible();
-        if dialog {
-            self.services.resize(area);
-        }
+        let dialog = self.content.dialog_visible();
+        let mut interval = None;
+        let mut modal = closing || dialog;
         let rendered = self
             .terminal
             .draw(|frame| {
-                capture.set_group("page", "page", area, closing || dialog);
-                self.view.render(&page, frame, area, &context);
-                if dialog {
-                    capture.set_group("authorization", "dialog", area, closing);
-                    self.services.render(frame, area, &context);
-                }
+                let begin = |id| {
+                    let capture = ui::automation::FrameCapture::begin(bounds, id);
+                    capture.set_group("page", "page", area, closing || dialog);
+                    capture
+                };
+                let capture = match &mut self.content {
+                    Content::List(list) => {
+                        let page = list.app.page();
+                        let capture = begin(page.id);
+                        list.view.render(&page, frame, area, &context);
+                        if dialog {
+                            list.services.resize(area);
+                            capture.set_group("authorization", "dialog", area, closing);
+                            list.services.render(frame, area, &context);
+                        } else if !closing {
+                            interval = list.view.redraw_interval(
+                                &page,
+                                context.motion,
+                                context.capabilities.color,
+                            );
+                        }
+                        modal |= list.view.modal();
+                        capture
+                    }
+                    Content::Player(player) => {
+                        let page = player.app.page();
+                        let capture = begin(page.id);
+                        player.view.sync(page.player, area);
+                        player.view.render(&page, frame, area, &context);
+                        modal |= player.view.modal();
+                        capture
+                    }
+                };
                 if let Some(form) = &self.close_dialog {
                     capture.set_group("modal", "dialog", area, false);
                     ui::dim_modal_backdrop(frame.buffer_mut(), area, &context);
@@ -76,10 +110,10 @@ impl SdkHost {
                     capture.set_group("keyboard", "keyboard", bounds, false);
                     self.keyboard.render_panel(frame, layout, &context);
                 }
+                captured = Some((capture.take_masks(), capture.finish_controls()));
             })
             .map_err(io::Error::other)?;
-        let masks = capture.take_masks();
-        let controls = capture.finish_controls();
+        let (masks, controls) = captured.unwrap();
         let mut frame = ui::capture_workspace_frame(self.layout, rendered.buffer, bounds, None);
         ui::capture_workspace_controls(&mut frame, bounds, &controls.nodes, &masks);
         let backend = self.terminal.backend();
@@ -93,20 +127,15 @@ impl SdkHost {
                 });
         self.frame_sequence += 1;
         frame.sequence = self.frame_sequence;
-        let interval = if animating {
-            Some(ui::ANIMATION_FRAME_INTERVAL)
-        } else if dialog || closing {
-            None
-        } else {
-            self.view
-                .redraw_interval(&page, context.motion, context.capabilities.color)
-        };
+        if animating {
+            interval = Some(ui::ANIMATION_FRAME_INTERVAL);
+        }
         self.next_animation = interval.map(|delay| now + delay);
         frame.animation_running = animating;
         frame.page = controls.page;
         frame.processed_input_serial = self.window.input_fences.processed;
         frame.confirmed_input_fence = self.window.input_fences.confirmed;
-        frame.modal = self.view.modal() || closing || dialog;
+        frame.modal = modal;
         frame.back_action = self.back_action();
         frame.keyboard_available =
             keyboard.is_none() && !self.keyboard.open && self.accepts_keyboard();

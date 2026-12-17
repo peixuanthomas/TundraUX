@@ -41,6 +41,7 @@ required-features = ["native-tests"]
 
 [dependencies]
 tundra-sdk = { path = "../sdk" }
+app-music = { path = "../../apps/music" }
 app-packages = { path = "../../apps/packages" }
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
