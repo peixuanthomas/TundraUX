@@ -5,6 +5,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Widget},
 };
+use std::time::Duration;
 use unicode_width::UnicodeWidthStr;
 
 use crate::ThemeTokens;
@@ -119,4 +120,23 @@ pub(crate) fn render_media_slider(
         ProgressGauge::new(label, ratio, fill, track, &context.theme),
         rect,
     );
+}
+
+fn clock(time: Duration) -> String {
+    let seconds = time.as_secs();
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+}
+
+pub(crate) fn timeline(position: Duration, duration: Option<Duration>) -> (String, f64) {
+    let total = duration.map(clock).unwrap_or_else(|| "--:--".into());
+    let ratio = position.as_secs_f64() / duration.unwrap_or_default().as_secs_f64().max(0.001);
+    (format!("{} / {total}", clock(position)), ratio)
+}
+
+pub(crate) fn slider_ratio(track: Rect, column: u16) -> f64 {
+    f64::from(column.saturating_sub(track.x)) / f64::from(track.width.saturating_sub(1).max(1))
+}
+
+pub(crate) fn seek_position(track: Rect, column: u16, duration: Duration) -> Duration {
+    duration.mul_f64(slider_ratio(track, column))
 }

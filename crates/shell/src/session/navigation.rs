@@ -649,7 +649,7 @@ impl ShellSession {
                     _ => None,
                 }
             }
-            ShellScreen::Music if self.pages.music.view.devices_open => cancel((
+            ShellScreen::Music if self.pages.music.view.player.devices_open => cancel((
                 RoutedTarget::Component(ShellComponent::Music),
                 ShellCommand::MusicInput(InputEvent::Key(escape.clone())),
             )),

@@ -1,4 +1,8 @@
 use super::*;
+use audio_runtime::Status;
+use tundra_sdk::media::Player;
+use ui::music::music_layout;
+use ui::player::capacity as music_capacity;
 
 const AREA: Rect = Rect::new(1, 2, 106, 16);
 
@@ -22,12 +26,15 @@ fn playback_failures_report_once_until_the_player_recovers() {
 
 fn music() -> MusicView {
     MusicView {
-        snapshot: Snapshot {
-            queue: std::sync::Arc::new((0..15).map(|i| format!("{i}.mp3").into()).collect()),
-            current: Some(0),
-            status: Status::Playing,
-            duration: Some(Duration::from_secs(120)),
-            devices: vec!["USB".into()],
+        player: Player {
+            snapshot: Snapshot {
+                queue: std::sync::Arc::new((0..15).map(|i| format!("{i}.mp3").into()).collect()),
+                current: Some(0),
+                status: Status::Playing,
+                duration: Some(Duration::from_secs(120)),
+                devices: vec!["USB".into()],
+                ..Default::default()
+            },
             ..Default::default()
         },
         ..Default::default()
@@ -62,8 +69,8 @@ fn keyboard_opens_files_and_folders_and_navigates_a_long_queue() {
         key(InputKey::Char(' ')),
         Some(Action::Playback(Command::Toggle))
     );
-    assert_eq!(view.focus, Control::Track(14));
-    assert_eq!(view.offset, 15 - music_capacity(AREA));
+    assert_eq!(view.controls.focus, Control::Track(14));
+    assert_eq!(view.controls.offset, 15 - music_capacity(AREA));
     assert!(!target(&view, Control::Track(14)).is_empty());
 }
 
@@ -100,8 +107,8 @@ fn release_inside_and_drag_update_the_actual_slider_and_cancel_on_focus_loss() {
         ),
         None
     );
-    assert!(view.pressed.is_none());
-    assert!(view.preview_percent.is_none());
+    assert!(view.controls.pressed.is_none());
+    assert!(view.controls.preview_percent.is_none());
 }
 
 #[test]
@@ -120,7 +127,7 @@ fn output_selection_and_touch_cancellation_do_not_require_hover() {
         pointer(MouseInput::up(outputs.x, outputs.y, PointerButton::Left)),
         Some(Action::Playback(Command::RefreshDevices))
     );
-    assert!(view.devices_open);
+    assert!(view.player.devices_open);
     let device = target(&view, Control::Device(1));
     input(
         &mut view,
@@ -133,33 +140,33 @@ fn output_selection_and_touch_cancellation_do_not_require_hover() {
         InputEvent::Mouse(MouseInput::up(device.x, device.y, PointerButton::Left)),
     );
     assert_eq!(command, Some(Action::Playback(Command::SetDevice(Some(0)))));
-    assert!(!view.devices_open);
-    assert_eq!(view.focus, Control::Output);
+    assert!(!view.player.devices_open);
+    assert_eq!(view.controls.focus, Control::Output);
 }
 
 #[test]
 fn output_refresh_follows_the_active_device_and_cancels_a_stale_click() {
     let mut view = music();
-    view.snapshot.device = Some(0);
+    view.player.snapshot.device = Some(0);
     activate(&mut view, AREA, Control::Output);
     let row = target(&view, Control::Device(1));
     let down = MouseInput::down(row.x, row.y, PointerButton::Left);
     input(&mut view, AREA, InputEvent::Mouse(down));
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     state.devices = (0..14).map(|_| "USB".into()).collect();
     state.device = Some(13);
     apply_snapshot(&mut view, AREA, state);
-    assert!(view.pressed.is_none());
-    assert_eq!(view.focus, Control::Device(14));
+    assert!(view.controls.pressed.is_none());
+    assert_eq!(view.controls.focus, Control::Device(14));
     assert!(!target(&view, Control::Device(14)).is_empty());
 
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     state.device = Some(0);
     apply_snapshot(&mut view, AREA, state);
-    assert_eq!(view.focus, Control::Device(1));
-    assert_eq!(view.device_offset, 1);
+    assert_eq!(view.controls.focus, Control::Device(1));
+    assert_eq!(view.controls.device_offset, 1);
     input(&mut view, AREA, InputEvent::key(InputKey::Down));
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     state.position = Duration::from_secs(1);
     apply_snapshot(&mut view, AREA, state);
     assert_eq!(
@@ -174,33 +181,33 @@ fn queue_changes_cancel_stale_presses_and_progress_preserves_selection() {
     let row = target(&view, Control::Track(3));
     let down = MouseInput::down(row.x, row.y, PointerButton::Left);
     input(&mut view, AREA, InputEvent::Mouse(down));
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     std::sync::Arc::make_mut(&mut state.queue).remove(1);
     apply_snapshot(&mut view, AREA, state);
-    assert!(view.pressed.is_none());
+    assert!(view.controls.pressed.is_none());
     input(&mut view, AREA, InputEvent::key(InputKey::End));
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     state.position = Duration::from_secs(1);
     apply_snapshot(&mut view, AREA, state);
-    assert_eq!(view.selected, 13);
+    assert_eq!(view.player.selected, 13);
 }
 
 #[test]
 fn moving_tracks_keeps_the_selection_and_an_empty_queue_keeps_toolbar_focus() {
     let mut view = music();
-    view.selected = 1;
+    view.player.selected = 1;
     assert_eq!(
         activate(&mut view, AREA, Control::MoveUp),
         Some(Action::Playback(Command::Move { from: 1, to: 0 }))
     );
-    let mut state = view.snapshot.clone();
+    let mut state = view.player.snapshot.clone();
     std::sync::Arc::make_mut(&mut state.queue).swap(0, 1);
     state.current = Some(1);
     apply_snapshot(&mut view, AREA, state);
-    assert_eq!(view.selected, 0);
-    view.focus = Control::Mode;
+    assert_eq!(view.player.selected, 0);
+    view.controls.focus = Control::Mode;
     apply_snapshot(&mut view, AREA, Snapshot::default());
-    assert_eq!(view.focus, Control::Mode);
+    assert_eq!(view.controls.focus, Control::Mode);
 }
 
 #[test]

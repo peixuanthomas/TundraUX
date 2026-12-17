@@ -231,7 +231,7 @@ impl NotificationPanelLayout {
 
     pub fn seek_position(&self, point: (u16, u16), duration: Duration) -> Option<Duration> {
         let track = self.timeline.filter(|rect| rect.contains(point.into()))?;
-        Some(duration.mul_f64(f64::from(point.0 - track.x) / f64::from(track.width - 1)))
+        Some(crate::components::seek_position(track, point.0, duration))
     }
 
     pub fn move_focus(&self, current: Option<Action>, back: bool) -> (Action, usize) {
@@ -290,7 +290,7 @@ impl NotificationPanelLayout {
                 .filter(|_| panel.seeking)
                 .and_then(|point| self.seek_position(point, music.duration?));
             let (label, ratio) =
-                crate::music::timeline(preview.unwrap_or(music.position), music.duration);
+                crate::components::timeline(preview.unwrap_or(music.position), music.duration);
             let component = ComponentState::default()
                 .focused(panel.focus == Some(Action::MusicSeek))
                 .hovered(hover.is_some())

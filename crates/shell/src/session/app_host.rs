@@ -562,7 +562,7 @@ impl AppHostSession {
             }
         }
         if failed {
-            let mut snapshot = self.state.pages.music.view.snapshot.clone();
+            let mut snapshot = self.state.pages.music.view.player.snapshot.clone();
             snapshot.error = Some(audio_runtime::AudioError::Worker);
             snapshot.status = audio_runtime::Status::Stopped;
             self.state.update_music(snapshot);
@@ -762,7 +762,7 @@ impl HostSession for AppHostSession {
             }
             ShellToApp::ControlMusic(command)
                 if self.state.pages.music.selected_id().is_some()
-                    && self.state.pages.music.view.snapshot.status
+                    && self.state.pages.music.view.player.snapshot.status
                         != audio_runtime::Status::Stopped =>
             {
                 use audio_runtime::Command;

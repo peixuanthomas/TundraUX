@@ -1,6 +1,6 @@
-use audio_runtime::{Snapshot, Status};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use std::{path::Path, sync::Arc, time::Duration};
+use tundra_sdk::media::{Player, Snapshot, Status};
 use ui::{
     ColorCapability, RenderCapabilities, RenderContext, TundraTheme,
     automation::FrameCapture,
@@ -46,9 +46,12 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
                 let area = Rect::new(1, 2, width - 2, height - 4);
                 for devices_open in [false, true] {
                     let model = MusicView {
-                        snapshot: state.clone(),
-                        devices_open,
-                        selected: 1,
+                        player: Player {
+                            snapshot: state.clone(),
+                            devices_open,
+                            selected: 1,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     };
                     let controls = music_layout(area, &model);
@@ -94,7 +97,7 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
                             })
                             .unwrap_or_else(|| panic!("{control:?} {rect:?} {text}"));
                         assert_eq!(node.rect.width, rect.width);
-                        assert_eq!(node.enabled, model.enabled(*control));
+                        assert_eq!(node.enabled, model.player.enabled(*control));
                         assert_eq!(node.actionable, node.enabled);
                         if !matches!(control, MusicControl::Track(_) | MusicControl::Device(_)) {
                             assert!(
@@ -113,9 +116,9 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
 #[test]
 fn clear_can_cancel_the_first_folder_before_a_track_is_discovered() {
     let mut view = MusicView::default();
-    assert!(!view.enabled(MusicControl::Clear));
-    view.snapshot.scanning = true;
-    assert!(view.enabled(MusicControl::Clear));
-    assert!(!view.enabled(MusicControl::Toggle));
-    assert!(!view.enabled(MusicControl::Remove));
+    assert!(!view.player.enabled(MusicControl::Clear));
+    view.player.snapshot.scanning = true;
+    assert!(view.player.enabled(MusicControl::Clear));
+    assert!(!view.player.enabled(MusicControl::Toggle));
+    assert!(!view.player.enabled(MusicControl::Remove));
 }

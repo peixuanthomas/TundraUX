@@ -17,11 +17,11 @@ fn notice(state: &mut ShellSession) {
 fn modal_cancels_a_music_slider_without_applying_its_preview() {
     let mut state = state();
     state.enter_screen(ShellScreen::Music);
-    state.pages.music.view.pressed = Some(ui::music::MusicControl::Seek);
-    state.pages.music.view.preview_percent = Some(33);
+    state.pages.music.view.controls.pressed = Some(ui::music::MusicControl::Seek);
+    state.pages.music.view.controls.preview_percent = Some(33);
     notice(&mut state);
-    assert_eq!(state.pages.music.view.pressed, None);
-    assert_eq!(state.pages.music.view.preview_percent, None);
+    assert_eq!(state.pages.music.view.controls.pressed, None);
+    assert_eq!(state.pages.music.view.controls.preview_percent, None);
     assert!(state.pages.music.commands.is_empty());
 }
 
