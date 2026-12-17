@@ -16,7 +16,7 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Open programs or use the built-in Command Line | [Launcher and Command Line](user-guide.md#launch-programs-and-run-commands) · [CLI commands](../crates/shell/docs/commands.md) |
 | Check logs, trace a task, or recover a stuck window | [Logs](../crates/runtime-log/docs/logs.md) · [Task history](../crates/platform/docs/task-history.md) · [Watchdog commands](../crates/shell/docs/commands.md#watchdog) |
 | Configure the interface and language | [Appearance and input](user-guide.md#use-clock-weather-and-appearance-settings) · [Language packs and repair](../crates/i18n/docs/localization.md) |
-| Update TundraUX | [Update modes, requirements, and rollback](../crates/app/docs/update.md) |
+| Update TundraUX | [Update modes, requirements, and rollback](../crates/update-service/docs/update.md) |
 
 ## Manage a device
 
@@ -36,11 +36,11 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Topic | Guide |
 | --- | --- |
 | Build prerequisites, process roles, crate boundaries, and where to change code | [Technical guide](README-TECHNICAL.md) |
-| Startup, input, page lifecycle, and frame composition | [Shell sessions](../crates/shell/docs/session.md) · [Application state](../crates/app/docs/applications.md) |
+| Startup, input, page lifecycle, and frame composition | [Shell sessions](../crates/shell/docs/session.md) · [Application state](../crates/shell/docs/applications.md) |
 | UI rules and shared visual checks | [UI requirements](UI-requirements.md) · [Debug previews](../crates/shell/docs/previews.md) |
 | Data directories, startup identity, and desktop integration | [Platform integration](../crates/platform/docs/integration.md) |
 | Supervised tasks, incident reports, and recovery | [Watchdog runtime](../crates/watchdog/docs/runtime.md) |
-| Automated tests, real terminals, and platform acceptance | [Testing guide](testing.md) · [Linux update tests](../crates/app/docs/update-tests.md) |
+| Automated tests, real terminals, and platform acceptance | [Testing guide](testing.md) · [Linux update tests](../crates/update-service/docs/update-tests.md) |
 | Editor and system performance | [Large-file editor](editor-scalability.md) · [Platform performance](../crates/platform/docs/performance.md) |
 | Distribution | [Linux packaging](README-TECHNICAL.md#linux-packaging) · [Bundled Vim](packaging/vim.md) |
 
@@ -50,7 +50,8 @@ See the [complete crate responsibilities table](README-TECHNICAL.md#crate-respon
 
 | Area | Crates |
 | --- | --- |
-| Workspace and UI | [shell](../crates/shell/README.md), [app](../crates/app/README.md), [ui](../crates/ui/README.md), [cli](../crates/shell/docs/commands.md) |
+| Shared services | [Documents](../crates/document-engine/README.md), [files](../crates/file-service/README.md), [launches](../crates/launch-service/README.md), [diagnostics](../crates/diagnostic-service/README.md), [updates](../crates/update-service/README.md) |
+| Workspace and UI | [shell](../crates/shell/README.md), [session-core](../crates/session-core/README.md), [ui](../crates/ui/README.md), [cli](../crates/shell/docs/commands.md) |
 | Operating system and data | [platform](../crates/platform/README.md), [storage](../crates/storage/README.md), [identity](../crates/identity/README.md), [auto-admin](../crates/auto-admin/README.md) |
 | Terminal and editors | [terminal-runtime](../crates/terminal-runtime/README.md), [vim-runtime](../crates/vim-runtime/README.md), [script-runtime](../crates/script-runtime/README.md) |
 | Shared services and resources | [system-services](../crates/system-services/README.md), [time](../crates/time/README.md), [weathr](../crates/weathr/README.md), [ascii-assets](../crates/ascii-assets/README.md), [i18n](../crates/i18n/README.md) |

@@ -10,7 +10,7 @@ An application receives an event and returns the data for a [template](../crates
 - To change how text, images and controls are painted, update the renderer, the [AppHost bindings](../crates/shell/src/session/presentation/template.rs) and any native content adapters. The [workspace](../crates/shell/src/session/workspace/) receives frames. A different frame format would also require changes to transport and composition.
 - To change the rules for an operation, update the owning App and the service that checks the operation. The host verifies the source, target, revision and authority where applicable.
 
-The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. All 24 App manifests depend directly on `tundra-sdk` alone. Shell still contains the host implementation. Packages and Music use the small list and player host. Rich templates use window-local `ShellSession` state for interaction, native services and converting SDK data to UI models. Document, directory and launcher services still live in the shared [app crate](../crates/app/README.md). The executable includes the current terminal backend.
+The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. All 24 App manifests depend directly on `tundra-sdk` alone. Shell still contains the host implementation. Packages and Music use the small list and player host. Rich templates use window-local `ShellSession` state for interaction, native services and converting SDK data to UI models. The old combined package was removed. [Six smaller libraries](README-TECHNICAL.md) supply shared services and session storage. Alarm scheduling lives in [system-services](../crates/system-services/README.md). The SDK carries file and grid data, script requests and installation progress. UI reads these without importing the file, launch, diagnostic or update services. The executable includes the current terminal backend.
 
 The [App shortcuts](../crates/sdk/src/help.rs) are resolved by the active template. The file toolbar displays the actions supplied by Explorer. The grid uses the same definitions for Launcher buttons and F1. Document search, management sorting and input clearing have shared key bindings. Tests cover switching search matches, clearing a form without clearing the list filter, wrapping an alarm field at midnight and ignoring a double click while log refresh disables Open.
 
@@ -36,10 +36,12 @@ The Linux check used a disposable copy of the workspace and a 25th App called Pr
 bash scripts/check-sdk-dependency-boundary.sh
 python3 -B scripts/check-localization.py
 cargo test --locked -p 'app-*'
+cargo test --locked -p session-core -p document-engine -p file-service -p launch-service -p diagnostic-service -p update-service
+cargo test --locked -p shell --features native-tests --test launch_workspaces --test workspace_services --test template_backend --test explorer_service --test domain_localization -- --test-threads=1
 cargo test --locked --workspace --no-fail-fast
 ```
 
-The dependency check covers production, test, build and platform-specific dependencies. It rejects direct terminal events, drawing types and other applications in the SDK or App source. All 24 crates ran independently of Shell in one Cargo invocation, with 117 tests passing. The language check verified 4,691 literal call sites and 5,634 English and Chinese message pairs.
+The dependency check covers production, test, build and platform-specific dependencies. It rejects the retired package, services that import Shell, UI or concrete Apps, and unexpected service dependencies in UI. It rejects direct terminal events, drawing types and other applications in the SDK or App source. All 24 Apps passed their own tests with no Shell dependency. The language check verified 4,682 literal call sites and 5,648 English and Chinese message pairs.
 
 The [catalog text backend](../crates/shell/tests/template_backend.rs) exercises all 24 entries in eight tests. It displays choices in a column or a reversed row, then checks the selected record, command or request. It uses duplicate titles for browser tabs and identical times for alarms. Management lists receive a second snapshot in a different order. Run it through Cargo with `cargo test --locked -p shell --test template_backend`, or compile it in Bash with only the SDK and App libraries. The latter assumes Cargo's default target directory.
 
@@ -76,15 +78,31 @@ The [package renderer test](../apps/packages/tests/headless.rs) draws the same r
 ```sh
 python3 -B scripts/linux-shell-smoke.py target/release/tundra-shell
 python3 -B scripts/tests/app-hosts.py target/release/tundra-shell
+python3 -B scripts/tests/app-hosts.py target/release/tundra-shell --image-icons
 python3 -B scripts/tests/workspace-splits.py target/release/tundra-shell
 python3 -B scripts/tests/launcher-organize-smoke.py target/release/tundra-shell
 python3 -B scripts/tests/ui-refresh-smoke.py target/release/tundra-shell --samples 8
 python3 -B -m unittest discover -s scripts/tests -p test_workspace_performance.py
 ```
 
-The Linux terminal smoke test covered file permissions, native Vim, opening a command line in the chosen directory, search, status details, input priority and mouse release. The Launcher organizer check passed ten scenarios, including saved order, shortcut removal and built-in restrictions. The split check passed nine scenarios including a four-pane layout, minimum-size blocking, restoration and native Ctrl+W handling. The UI refresh check passed all 24 combinations of 108×20, 120×36 and 180×50, English and Chinese, true color and ANSI, full and reduced motion. This matrix exercises the workflows in the refresh script. The separate catalog pass uses 180×50 in English. The performance harness passed 29 tests.
+The earlier Linux terminal smoke test covered file permissions, native Vim, opening a command line in the chosen directory, search, status details, input priority and mouse release. The Launcher organizer check passed ten scenarios, including saved order, shortcut removal and built-in restrictions. The split check passed nine scenarios including a four-pane layout, minimum-size blocking, restoration and native Ctrl+W handling. The UI refresh check passed all 24 combinations of 108×20, 120×36 and 180×50, English and Chinese, true color and ANSI, full and reduced motion. This matrix exercises the workflows in the refresh script. The separate catalog pass uses 180×50 in English. The performance harness passed 29 tests.
 
 ## Workspace results
+
+The service split in `6557af5d` was tested with a locked workspace build. Separate runs checked the Apps alone, the six shared libraries together and the selected native targets above. These overlap the workspace tests.
+
+| Platform | Workspace passed | Failed | Ignored | Apps alone | Six libraries | Selected native targets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows | 2,964 | 0 | 65 | 154 | 322 | 51 |
+| Linux on WSL | 3,375 | 0 | 128 | 155 | 344 | 52 |
+
+The additional Linux test uses a Unix socket to check shared state and stale writes. The standalone Linux text backend linked only the Apps and SDK and passed eight checks. All 365 Rust files touched by this round passed the targeted format check. Linux repeated the 24-entry AppHost run, nine split scenarios, ten Launcher scenarios and all 24 size, language, color and motion combinations with a debug build.
+
+### Image icons
+
+The Linux test supplies a Kitty graphics response and uses a temporary profile. On `49c6d909`, selecting image icons left Home without image data. The AppHost now prepares pixels for the current view and Shell sends them to the terminal. The test checks Setup, Home, Launcher icons and Launcher details separately. The AppHost unit test also checks ASCII selection and unsupported graphics. This verifies transmitted data with simulated terminal capabilities. Physical terminal rendering was not inspected.
+
+### Earlier validation before the service split
 
 | Platform | Workspace tests passed | Failed | Ignored | Selected native host tests passed |
 | --- | ---: | ---: | ---: | ---: |

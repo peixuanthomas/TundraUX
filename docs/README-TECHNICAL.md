@@ -77,7 +77,12 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | Workspace | [shell](../crates/shell/README.md) | Binary entry, guardian integration, worker event loops, pages, input routing, and final terminal composition |
 | Workspace | [apps](../apps/) | Application rules, template data, localized commands and tests for each independent entry |
 | Workspace | [tundra-sdk](../crates/sdk/README.md) | Public lifecycle, templates, requests, service results and retained messages |
-| Workspace | [app](../crates/app/README.md) | Shared document, directory, launch, clock, diagnostic and update services |
+| Workspace | [session-core](../crates/session-core/README.md) | Per-instance storage and notifications |
+| Shared services | [document-engine](../crates/document-engine/README.md) | Text changes, revisions, saves, recovery and previews |
+| Shared services | [file-service](../crates/file-service/README.md) | File listings, transfers, archives, shared clipboard and undo |
+| Shared services | [launch-service](../crates/launch-service/README.md) | Installed targets, authorized launch records and icon validation |
+| Shared services | [diagnostic-service](../crates/diagnostic-service/README.md) | System and storage checks, repairs, filtered log and incident data |
+| Shared services | [update-service](../crates/update-service/README.md) | Download, verification, installation and rollback |
 | Workspace | [terminal-types](../crates/terminal-types/README.md) | Shared terminal input, snapshots and styles for the emulator, Vim, script output and UI |
 | Workspace | [ui](../crates/ui/README.md) | View models, components, layout, hit geometry, rendering, and frame capture |
 | OS and data | [platform](../crates/platform/README.md) | Native paths, files, processes, terminals, system capabilities, and typed management backends |
@@ -100,7 +105,7 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | Supervision and IPC | [workspace-protocol](../crates/workspace-protocol/README.md) | Private worker IPC, bounded framing, and the separately versioned watchdog CLI messages |
 | Supervision and IPC | [shell-control](../crates/shell-control/README.md) | Public local UI-control request, response, and snapshot types |
 
-Shell contains the command entry points and previews and coordinates `app` and `ui`. The `ui` crate uses app types. The `app` crate stays independent of Ratatui, Crossterm, and `ui`. The workspace `time` crate is separate from the external package with the same name. See each crate's manifest for its full dependency list.
+Each App depends on the SDK alone. Shell registers the App, delivers events and supplies services. The renderer reads page data and shared preview buffers. Services do not import UI, Shell or any concrete App. For example, Explorer supplies selection and sorting rules through the SDK while the file service reads the directory. The workspace `time` crate is separate from the external package with the same name. See each crate's manifest for its full dependency list.
 
 Shell enables the `system-services/runtime` feature to collect and distribute system and weather data. App and Weathr use the model-only interface. `workspace-protocol` and `shell-control` define wire types; `platform` owns the local transport and peer checks. `watchdog` has no dependency on `platform`.
 
@@ -114,7 +119,7 @@ Opt-in `tundra-shell ui` uses this same input path. It reads snapshots of actual
 
 ### Persistent and shared state
 
-The `storage` crate versions application documents and `platform` supplies native paths and file primitives. Managed windows get configuration and profile data through SessionServices, which checks revisions before committing writes and publishes the persisted result. Other processes can use local storage. Search text, a cursor, or an unsaved editor draft is window-local state owned by its page. SessionServices shares the text clipboard across AppHosts for the active login. Explorer windows also share a separate file clipboard and safe move and rename history. See [storage](../crates/storage/README.md) and [Explorer's shared operations](../crates/app/README.md).
+The `storage` crate versions application documents and `platform` supplies native paths and file primitives. Managed windows get configuration and profile data through SessionServices, which checks revisions before committing writes and publishes the persisted result. Other processes can use local storage. Search text, a cursor, or an unsaved editor draft is window-local state owned by its page. SessionServices shares the text clipboard across AppHosts for the active login. Explorer windows also share a separate file clipboard and safe move and rename history. See [storage](../crates/storage/README.md) and [Explorer's shared operations](../crates/file-service/README.md).
 
 Editor saves use a snapshot of one revision. Both the standard editor and Vim go through the application save path, so a successful older save cannot clear newer edits. Recovery drafts stay separate from saved files. Protected OS configuration follows its own validation, authorization, backup, and recovery path. See [editor internals](editor-scalability.md), [Vim runtime](../crates/vim-runtime/README.md), and [system configuration](../crates/platform/docs/system-config.md).
 
@@ -129,7 +134,7 @@ Task history, runtime logs, and incidents serve different needs. Task history st
 | Change | Start here | Verify |
 | --- | --- | --- |
 | New key binding, page transition, or dialog action | Shell's input/router and page controller; shared components in `ui` | Focus, modal priority, key and pointer paths, and ownership of late results |
-| Domain behavior such as an edit, alarm, or file workflow | `app` state and command; filesystem work in `platform` | Domain tests for the command and an app-host test for the user flow |
+| Domain behavior such as an edit, alarm, or file workflow | The owning App in `apps/` and its SDK requests. Shared I/O belongs in the matching service or `platform` | Domain tests for the command and an app-host test for the user flow |
 | Layout, view model, or new visible text | `ui`, Shell presentation, and paired Fluent resources under `ascii-assets/assets/locales/` | [UI requirements](UI-requirements.md), action geometry, narrow/wide characters, and [localization checks](../crates/i18n/docs/localization.md#validation) |
 | OS query, write, or privileged command | Native `platform` backend and `management` types; use AutoAdmin for task interaction | Target platform tests and isolated acceptance checks for system writes |
 | Configuration or shared-state field | `storage` document; SessionServices and protocol when the field crosses workers | Existing and invalid documents, stale revision handling, and persistence before publication |
@@ -163,7 +168,7 @@ bash scripts/package-linux.sh
 
 The [packaging script](../scripts/package-linux.sh) writes two archives and `SHA256SUMS` to `dist/` by default. Set `TUNDRAUX_DIST_DIR` to change the output directory or `TUNDRAUX_VERSION` to override the version in the archive names.
 
-For new installations, extract the archive ending in `-linux-x86_64-portable.tar.gz`. It holds `tundra-shell`, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. Portable v2.3.0 installations can update to v3 in place. See [application self-updates](../crates/app/docs/update.md) for replacement and rollback.
+For new installations, extract the archive ending in `-linux-x86_64-portable.tar.gz`. It holds `tundra-shell`, `assets/`, `vim/`, the installation marker, `install-tux.sh`, licenses, and the runtime guide. Portable v2.3.0 installations can update to v3 in place. See [application self-updates](../crates/update-service/docs/update.md) for replacement and rollback.
 
 ## Third-party components
 

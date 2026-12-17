@@ -138,18 +138,18 @@ Run settings can specify the interpreter, arguments, and working directory. When
 
 ## Implementation structure
 
-Code ownership and targeted tests are in the [app editor module map](../crates/app/README.md#editor-and-scripts), [Vim runtime](../crates/vim-runtime/README.md), and [script runtime](../crates/script-runtime/README.md).
+Code ownership and targeted tests are in the [document engine](../crates/document-engine/README.md#editor-and-previews), [Vim runtime](../crates/vim-runtime/README.md), and [script runtime](../crates/script-runtime/README.md).
 
-- `crates/app/src/editor/syntax.rs` feeds line-by-line text to LSH, keeps state across lines, and caches token types and byte ranges.
+- `crates/document-engine/src/syntax.rs` feeds line-by-line text to LSH, keeps state across lines, and caches token types and byte ranges.
 - `TundraTheme::syntax_style` in `crates/ui/src/theme/mod.rs` maps tokens to theme colors.
-- `crates/app/src/editor/search.rs` implements a standalone search engine; replacements are committed together through a Source transaction.
-- `crates/app/src/editor/soft_wrap.rs` builds mappings between logical and display lines, shared by the cursor, mouse, scrolling, and line numbers.
+- `crates/document-engine/src/search.rs` implements a standalone search engine; replacements are committed together through a Source transaction.
+- `crates/document-engine/src/soft_wrap.rs` builds mappings between logical and display lines, shared by the cursor, mouse, scrolling, and line numbers.
 - LSH uses the MIT-licensed component from [Microsoft Edit](https://github.com/microsoft/edit/tree/1be69c85a63bcd475a0b397196d0be3dbed60023/crates/lsh), with source in `third_party/lsh`.
 
 ## Validation
 
 ```sh
-cargo test --locked -p app -p ui -p shell --test editor --test editor_advanced
+cargo test --locked -p document-engine -p ui -p shell --test editor --test editor_advanced
 cargo test --locked -p shell --lib controller::management::config_editor::tests
 cargo build --locked -p shell
 python3 scripts/build-vim.py --output target/debug/vim

@@ -43,7 +43,10 @@ Set `CARGO_PROFILE_TEST_DEBUG=0` if test artifacts take too much disk space.
 ## Targeted tests
 
 ```sh
-cargo test --locked -p app
+cargo test --locked -p 'app-*' -p tundra-sdk
+cargo test --locked -p document-engine -p file-service -p launch-service
+cargo test --locked -p session-core -p update-service -p diagnostic-service
+cargo test --locked -p shell --test explorer_service --test domain_localization
 cargo test --locked -p ui
 cargo test --locked -p shell
 cargo test --locked -p storage
@@ -70,7 +73,7 @@ The default suite exercises the queue, shared picker, upload filters, archive in
 ```sh
 cargo test --locked -p app-music -p app-packages
 cargo test --locked -p audio-runtime -p browser-runtime
-cargo test --locked -p app --lib update::browser
+cargo test --locked -p update-service --lib browser::
 cargo test --locked -p ui --test music --test browser
 cargo test --locked -p shell --lib browser
 cargo test --locked -p shell --lib music
@@ -80,7 +83,7 @@ These additional checks are opt-in. Use an ordinary user account with an availab
 
 ```sh
 cargo test --locked -p audio-runtime -- --ignored --test-threads=1
-cargo test --locked -p app --lib live_stable_install_probe_and_uninstall -- --ignored
+cargo test --locked -p update-service --lib live_stable_install_probe_and_uninstall -- --ignored
 TUNDRA_TEST_CHROMIUM="/path/to/verified/executable" cargo test --locked -p browser-runtime -- --ignored --test-threads=1
 TUNDRA_TEST_BROWSER_ENGINE="/path/to/browser-engine" cargo test --locked -p shell --lib managed_engine_uses_private_profile_and_pauses_graphics_when_hidden -- --ignored
 ```
@@ -172,9 +175,12 @@ Run the semantic matrix on Linux after building Shell.
 ```sh
 python3 scripts/tests/ui-refresh-smoke.py target/debug/tundra-shell
 python3 scripts/tests/app-hosts.py target/debug/tundra-shell
+python3 scripts/tests/app-hosts.py target/debug/tundra-shell --image-icons
 ```
 
-The script checks 108 × 20, 120 × 36, and 180 × 50 in English and Chinese, with truecolor and ANSI terminal capabilities, and with full and reduced motion. It checks header control order, status visibility with the keyboard open, tap activation without hover, modal interception, resize during a dialog, wide and combining characters, and return navigation using current control rectangles. For a focused run, select `--language en-US --color truecolor --motion full`.
+The AppHost image check negotiates Kitty graphics and checks the terminal output separately for Setup, Home and both Launcher views.
+
+The refresh script checks 108 × 20, 120 × 36, and 180 × 50 in English and Chinese, with truecolor and ANSI terminal capabilities, and with full and reduced motion. It checks header control order, status visibility with the keyboard open, tap activation without hover, modal interception, resize during a dialog, wide and combining characters, and return navigation using current control rectangles. For a focused run, select `--language en-US --color truecolor --motion full`.
 
 Also complete the keyboard-only, mouse-only, and touchscreen workflows in [UI requirements](UI-requirements.md), including rapid page changes, reversal, continuous resize, details and keyboard expansion, sorting, multi-selection, and expert areas. Ordinary pages and groups use whitespace instead of full frames. At 108 × 20, the header and window bar leave 18 rows for the window, including its frame; app content has 16 rows. Check that text stays readable on the first transition frame and that Vim/child-terminal sizing and pointer targets follow the same geometry.
 
@@ -260,7 +266,7 @@ This script covers startup through Command Line and Launcher, input, paste, mous
 Linux script workspace:
 
 ```sh
-cargo test --locked -p app --test script
+cargo test --locked -p app-script-editor
 cargo test --locked -p script-runtime --features native-tests --test real_bash
 cargo test --locked -p ui --test script
 cargo test --locked -p shell --lib controller::script::tests
@@ -277,7 +283,7 @@ Run the Launcher workflow on Linux.
 
 ```sh
 cargo test --locked -p shell --lib controller::launcher::settings::tests
-cargo test --locked -p app --test launcher
+cargo test --locked -p launch-service --test launcher
 python3 scripts/tests/launcher-organize-smoke.py target/debug/tundra-shell
 ```
 

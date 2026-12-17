@@ -14,7 +14,7 @@ Highlighting, soft wrapping, search, and line-change markers run their expensive
 ## Reproducing benchmarks
 
 ```sh
-cargo build --release -p app --example editor_scalability
+cargo build --release -p document-engine --example editor_scalability
 python3 scripts/benchmark-editor.py > editor.csv 2> editor-rss.csv
 python3 scripts/benchmark-editor.py --sizes 1 10 --fixtures dense > dense.csv 2> dense-rss.csv
 ```
@@ -58,7 +58,7 @@ The 10 MiB dense scenario has 5,242,880 matches, of which the interactive cache 
 ## Regression checks
 
 ```sh
-cargo test --locked -p app
+cargo test --locked -p document-engine
 cargo test --locked -p shell --lib editor
 cargo test --locked -p shell --test editor
 cargo test --locked -p ui --test editor

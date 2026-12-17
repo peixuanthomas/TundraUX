@@ -65,7 +65,7 @@ UX 为每个用户单独保存浏览器资料，不读取已有 Chrome、Edge �
 - **隐私与数据 → 清除网站数据**会删除独立的 Chromium 配置目录。浏览器正在运行时会自动重启，网站需要重新登录。
 - **删除个人数据**需要单独确认，会清除书签、历史、下载记录、网站数据和浏览器偏好。已经保存的文件会保留。
 
-使用与技术细节可参阅[英文用户指南](user-guide.md#listen-to-music-and-browse-the-web)、[内核安装和恢复](../crates/app/docs/update.md#browser-engine)、[音频运行模块](../crates/audio-runtime/README.md)、[浏览器运行模块](../crates/browser-runtime/README.md)和[可重复测试](testing.md#music-and-browser)。
+使用与技术细节可参阅[英文用户指南](user-guide.md#listen-to-music-and-browse-the-web)、[内核安装和恢复](../crates/update-service/docs/update.md#browser-engine)、[音频运行模块](../crates/audio-runtime/README.md)、[浏览器运行模块](../crates/browser-runtime/README.md)和[可重复测试](testing.md#music-and-browser)。
 
 ## macOS 验证记录
 
