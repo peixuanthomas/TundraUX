@@ -403,7 +403,9 @@ fn render_explorer_table(
                     let selected = model
                         .entry_presentation(row.index)
                         .map(|entry| entry.selected)
-                        .unwrap_or_else(|| model.entry(row.index).is_some_and(|entry| entry.selected));
+                        .unwrap_or_else(|| {
+                            model.entry(row.index).is_some_and(|entry| entry.selected)
+                        });
                     selected.then_some(visible)
                 })
                 .collect(),

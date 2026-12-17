@@ -114,10 +114,8 @@ pub fn fill_button_gaps(buffer: &mut Buffer, areas: impl IntoIterator<Item = Rec
             let gap = right.x.saturating_sub(left.right());
             if left.y == right.y && left.height == right.height && (1..=2).contains(&gap) {
                 for y in left.y..left.bottom() {
-                    let (Some(a), Some(b)) = (
-                        buffer.cell((left.x, y)),
-                        buffer.cell((right.x, y)),
-                    ) else {
+                    let (Some(a), Some(b)) = (buffer.cell((left.x, y)), buffer.cell((right.x, y)))
+                    else {
                         continue;
                     };
                     let (a, b) = (a.bg, b.bg);

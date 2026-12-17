@@ -2,7 +2,6 @@ mod layout;
 mod model;
 mod render;
 
-pub(crate) use layout::{diagnostic_list_layout, diagnostics_detail_inner};
 pub use layout::{
     DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsLayout,
     DiagnosticsRepairDialogLayout, DiagnosticsRowLayout, DiagnosticsScrollbarLayout,
@@ -10,6 +9,7 @@ pub use layout::{
     diagnostics_hit_test, diagnostics_layout, diagnostics_repair_dialog_hit_test,
     diagnostics_repair_dialog_layout,
 };
+pub(crate) use layout::{diagnostic_list_layout, diagnostics_detail_inner};
 pub use model::{
     DebugDiagnosticsViewModel, DiagnosticsCheckViewModel, DiagnosticsIncidentViewModel,
     DiagnosticsLogViewModel, DiagnosticsRepairDialogViewModel, DiagnosticsRepairItemViewModel,

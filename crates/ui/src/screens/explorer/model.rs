@@ -768,7 +768,8 @@ impl ExplorerViewModel {
     }
 
     pub fn entry_presentation(&self, index: usize) -> Option<&ExplorerEntryPresentationViewModel> {
-        self.entry_presentations.get(index.checked_sub(self.entry_offset)?)
+        self.entry_presentations
+            .get(index.checked_sub(self.entry_offset)?)
     }
 
     pub fn effective_selected_count(&self) -> usize {
