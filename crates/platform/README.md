@@ -30,6 +30,8 @@ SessionServices provides the workspace text clipboard on every platform, includi
 
 `ManagedChild::read_stdout_timeout` streams binary output in bounded reads. A decoder can check cancellation while a pipe is idle and distinguish EOF from a timeout. On Windows, a timed read briefly yields to the writer before sleeping so that short gaps between chunks of a video frame do not each cost a millisecond.
 
+[`task_events::Latest`](src/task_events/latest.rs) keeps only the newest pending background job and cancels obsolete calculations. Callers supply the job and an optional watchdog task group.
+
 Hosts can install one process-local `task_events` notifier. Result channels notify only after successful delivery; shared result slots and PTY readers notify after publishing and releasing their locks. Libraries retain ordinary channel behavior when no host notifier is installed.
 
 Explorer moves, renames, and undo share `file_operations`: Linux uses `renameat2(RENAME_NOREPLACE)`, macOS uses `renamex_np(RENAME_EXCL)`, and Windows uses `MoveFileExW` without replacement. An existing destination preserves both files. File identities serialize over authenticated session IPC so the shared undo service can validate the same object and parent directories across app processes.

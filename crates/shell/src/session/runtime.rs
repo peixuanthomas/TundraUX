@@ -186,7 +186,7 @@ pub fn run_fullscreen_blocking_managed_with_outcome(
         .register_app(shell_watchdog_descriptor())
         .map_err(io::Error::other)?;
     let diagnostics_watchdog = process
-        .register_app(app::diagnostics::diagnostics_watchdog_descriptor())
+        .register_app(diagnostic_service::diagnostics_watchdog_descriptor())
         .map_err(io::Error::other)?;
     let workspace_services = WorkerConnection::current()
         .map(SessionServicesClient::connect)
@@ -261,7 +261,7 @@ pub fn run_fullscreen_blocking_managed_with_outcome(
         && let Some(storage) = startup.storage_manager.as_ref()
     {
         let explorer_watchdog = process
-            .register_app(app::explorer_tasks::explorer_watchdog_descriptor())
+            .register_app(file_service::tasks::explorer_watchdog_descriptor())
             .map_err(io::Error::other)?;
         Some(ShellExplorerTaskRuntime::new_managed(
             storage.clone(),
@@ -428,7 +428,7 @@ impl LauncherIconRuntime {
                                 platform.file_icon(path, 128).ok().flatten()
                             }
                             LauncherIconSource::Ico(path) => {
-                                app::launcher::load_launcher_ico(path).ok()
+                                launch_service::load_launcher_ico(path).ok()
                             }
                         };
                         if result_sender.send((request, icon)).is_err() {
@@ -760,9 +760,10 @@ impl UserThemeReloader {
                 return false;
             }
             *theme = ui::TundraTheme::default_dark();
-            state
-                .app
-                .dispatch_at(app::AppCommand::SetActiveAppearance(None), now);
+            state.app.dispatch_at(
+                crate::host_state::SessionCommand::SetActiveAppearance(None),
+                now,
+            );
             self.active_username = None;
             state.notification_dismiss_modal_by_key(THEME_RELOAD_NOTIFICATION_KEY);
             state.finish_modal_focus_transition();
@@ -787,9 +788,10 @@ impl UserThemeReloader {
         match result {
             Ok(appearance) => {
                 *theme = crate::startup::appearance_theme(&appearance);
-                state
-                    .app
-                    .dispatch_at(app::AppCommand::SetActiveAppearance(Some(appearance)), now);
+                state.app.dispatch_at(
+                    crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
+                    now,
+                );
                 state.notification_dismiss_modal_by_key(THEME_RELOAD_NOTIFICATION_KEY);
                 state.finish_modal_focus_transition();
             }
@@ -972,16 +974,18 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
         state.report_graphical_resource_recovery(&report);
     } else {
         state.app.dispatch_at(
-            app::AppCommand::Notification(app::NotificationCommand::DismissModalByKey(
-                "shell.resource-recovery".into(),
-            )),
+            crate::host_state::SessionCommand::Notification(
+                session_core::NotificationCommand::DismissModalByKey(
+                    "shell.resource-recovery".into(),
+                ),
+            ),
             Instant::now(),
         );
         state.repaired_resource_paths.clear();
         state.fallback_resource_paths.clear();
     }
     let mut system_status_snapshots = system_services.subscribe();
-    state.apply_system_status_snapshot(app::AppSystemStatusSnapshot::from(
+    state.apply_system_status_snapshot(crate::host_state::StatusSnapshot::from(
         &*system_status_snapshots.borrow_and_update(),
     ));
     state.set_terminal_text_sizing_support(terminal_graphics_probe.text_sizing_protocol());
@@ -1474,7 +1478,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     control.publish_when_ready(snapshot, ready);
                 }
                 if !update_ready_marked {
-                    app::update::mark_update_ready_from_env().map_err(io::Error::other)?;
+                    update_service::mark_update_ready_from_env().map_err(io::Error::other)?;
                     update_ready_marked = true;
                 }
                 let draw_completed_at = Instant::now();
@@ -1990,7 +1994,7 @@ pub(in crate::session) fn apply_current_system_status_snapshot(
     snapshots: &mut tokio::sync::watch::Receiver<system_services::SystemSnapshot>,
     state: &mut ShellSession,
 ) -> bool {
-    let snapshot = app::AppSystemStatusSnapshot::from(&*snapshots.borrow_and_update());
+    let snapshot = crate::host_state::StatusSnapshot::from(&*snapshots.borrow_and_update());
     state.apply_system_status_snapshot(snapshot)
 }
 
@@ -2066,7 +2070,7 @@ pub(super) fn session_has_background_work(state: &ShellSession) -> bool {
                 || state
                     .app
                     .editor_state_for_page(id)
-                    .is_some_and(app::editor::EditorState::has_background_work)
+                    .is_some_and(document_engine::EditorState::has_background_work)
         })
         || state
             .pages
@@ -2492,7 +2496,7 @@ pub(super) fn system_services_config_for_startup(
         };
         services.time_server_url = config.time_sync.server_url;
     }
-    services.timezone_location = app::setup_timezone_options()
+    services.timezone_location = tundra_sdk::wizard::setup_timezone_options()
         .into_iter()
         .find(|timezone| timezone.id == config.timezone)
         .map(|timezone| system_services::GeoLocation {

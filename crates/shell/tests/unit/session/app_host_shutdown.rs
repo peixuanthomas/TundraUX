@@ -26,7 +26,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
             .manager,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "host-shutdown".into(),
             user_id: "alice".into(),
@@ -214,7 +214,7 @@ fn app_host_draws_grid_images_only_when_supported_and_selected() {
                 ..Default::default()
             };
             host.state.app.dispatch_at(
-                app::AppCommand::SetActiveAppearance(Some(appearance)),
+                crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
                 Instant::now(),
             );
             host.redraw.request_input_redraw();
@@ -475,7 +475,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
             ui::SettingsField::Browser(BrowserField::SearchEngine)
         );
         let mut status = BrowserSettings::default();
-        status.provider = app::browser::SearchEngine::Bing;
+        status.provider = tundra_sdk::web::Provider::Bing;
         status.engine.installed = Some("1.2.3".into());
         status.engine.running = true;
         status.engine.can_rollback = true;
@@ -519,7 +519,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         assert!(matches!(
             host.state.window_launches.pop_back(),
             Some(WindowRequest::BrowserAction(Request::SetSearchEngine(
-                app::browser::SearchEngine::Google
+                tundra_sdk::web::Provider::Google
             )))
         ));
         host.state.apply_input(InputEvent::key(InputKey::Down));
@@ -824,7 +824,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
     let path = root.join("sample.PDF");
     std::fs::write(
         &path,
-        include_bytes!("../../../../app/tests/fixtures/pdf/preview.pdf"),
+        include_bytes!("../../../../document-engine/tests/fixtures/pdf/preview.pdf"),
     )
     .unwrap();
     let mut host = host(watchdog.clone(), &paths);
@@ -1011,7 +1011,7 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
             .unwrap();
         let mut host = host(watchdog, &paths);
         host.state.apply_editor_command(
-            app::editor::EditorCommand::InsertText("earlier draft".into()),
+            document_engine::EditorCommand::InsertText("earlier draft".into()),
             host.platform.as_ref(),
         );
         assert!(host.state.persist_all_editor_recovery_now(Instant::now()));
@@ -1025,7 +1025,7 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
             .path()
             .to_owned();
         host.state.apply_editor_command(
-            app::editor::EditorCommand::InsertText(" plus latest GUI edits".into()),
+            document_engine::EditorCommand::InsertText(" plus latest GUI edits".into()),
             host.platform.as_ref(),
         );
         if discard {

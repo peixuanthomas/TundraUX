@@ -1,5 +1,7 @@
 #![doc = include_str!("../README.md")]
 
+mod diagnostics;
+pub use diagnostics::{diagnostics_summary, repair_plan};
 mod help;
 pub use help::help;
 

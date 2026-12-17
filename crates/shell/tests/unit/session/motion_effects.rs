@@ -922,7 +922,11 @@ fn generic_and_explorer_menus_keep_text_and_accept_input_during_entry() {
     motion.test_frame(Duration::from_millis(120), &mut buffer, &state);
 
     state.set_navigation_path(vec![ShellScreen::Explorer]);
-    state.replace_explorer_state(Some(ExplorerState::new(".", false)));
+    state.replace_explorer_state(Some(ExplorerState::new(
+        ".",
+        false,
+        crate::explorer_rules(),
+    )));
     state.pages.explorer.explorer_overlay_mode = Some(ExplorerOverlayMode::Options);
     state.pages.common.active_popup = Some(ShellPopup {
         owner: Some(ShellComponent::Explorer),
@@ -1371,8 +1375,8 @@ fn page_overlay_covered_by_shell_modal(
         state.pages.clock.clock_create_state = Some(ClockCreateState::default());
     } else {
         state.app.dispatch_at(
-            app::AppCommand::SetEditorState(Some(EditorState::untitled(
-                app::editor::DocumentKind::PlainText,
+            crate::host_state::SessionCommand::SetEditorState(Some(EditorState::untitled(
+                document_engine::DocumentKind::PlainText,
             ))),
             Instant::now(),
         );

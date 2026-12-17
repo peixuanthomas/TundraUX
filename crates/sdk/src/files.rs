@@ -1,8 +1,19 @@
 //! File browser actions and native picker results.
+mod browser;
+pub use browser::*;
+
 use crate::{Command, Template, Text};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ExplorerQuickLocationKind {
+    #[default]
+    Directory,
+    Volume,
+    Trash,
+}
 
 pub struct FileTemplate;
 

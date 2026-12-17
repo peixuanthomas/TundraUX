@@ -1,5 +1,5 @@
 use crate::cli::CliError;
-use app::runtime_logs::{LogAccess, export_diagnostics, query_snapshot};
+use diagnostic_service::runtime_logs::{LogAccess, export_diagnostics, query_snapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::{io::Write, path::PathBuf, sync::atomic::AtomicBool};
 

@@ -1,6 +1,11 @@
 //! Editable choices and save results for a first-run preferences wizard.
 use crate::{RequestId, Template, Text};
 
+mod catalog;
+pub use catalog::{
+    SetupLanguageOption, SetupTimezoneOption, setup_language_options, setup_timezone_options,
+};
+
 pub struct WizardTemplate;
 
 impl Template for WizardTemplate {
@@ -66,16 +71,37 @@ pub struct Draft {
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Choices {
-    pub languages: usize,
-    pub timezones: usize,
-    pub themes: usize,
+    pub languages: Vec<String>,
+    pub themes: Vec<String>,
+    pub local_time: bool,
+    pub timezone_override: bool,
     pub full_color: bool,
     pub images: bool,
     pub locked: Vec<Field>,
 }
 
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Preferences {
+    pub language: String,
+    pub timezone: Option<String>,
+    pub theme: Option<String>,
+    pub classic: bool,
+    pub square: bool,
+    pub images: bool,
+    pub reduced_motion: bool,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Environment {
+    pub current: Preferences,
+    pub active_language: String,
+    pub default_images: bool,
+    pub external_config: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
+    Load(Environment),
     Initialize(Draft),
     Configure(Choices),
     Choose { field: Field, index: usize },
@@ -89,8 +115,7 @@ pub enum Effect {
     PreviewLanguage(usize),
     Save {
         request: RequestId,
-        draft: Draft,
-        defaults: bool,
+        preferences: Preferences,
     },
     Complete,
 }
@@ -106,6 +131,25 @@ pub struct Page<'a> {
     pub samples: [&'static str; 2],
     pub completed: Option<Step>,
     pub draft: Draft,
+    pub language: &'a str,
+    pub system_timezone: bool,
+    pub extra_timezone: Option<&'a str>,
     pub saving: bool,
     pub error: Option<&'a Text>,
+}
+
+impl Page<'_> {
+    pub fn timezones(&self) -> Vec<SetupTimezoneOption> {
+        let mut options = setup_timezone_options();
+        if let Some(id) = self.extra_timezone {
+            options.push(SetupTimezoneOption {
+                id: id.into(),
+                label: id.into(),
+                description: String::new(),
+                longitude: 0.0,
+                latitude: 0.0,
+            });
+        }
+        options
+    }
 }

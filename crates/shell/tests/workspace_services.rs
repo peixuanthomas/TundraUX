@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
-use app::explorer::{
+use file_service::{
     ExplorerClipboard, ExplorerClipboardMode, ExplorerSharedRequest, ExplorerSharedSnapshot,
 };
 use identity::{AuthSession, IdentitySource, UserRole};

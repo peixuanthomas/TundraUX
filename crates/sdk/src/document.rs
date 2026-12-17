@@ -4,8 +4,8 @@ pub mod commands;
 pub mod script;
 pub mod text;
 use script::{
-    ScriptAction, ScriptBreakpoint, ScriptEvent as RuntimeEvent, ScriptLocation, ScriptSettings,
-    ScriptState,
+    ScriptAction, ScriptBreakpoint, ScriptEvent as RuntimeEvent, ScriptField, ScriptHeader,
+    ScriptLaunchSpec, ScriptLocation, ScriptSources, ScriptState,
 };
 use std::path::PathBuf;
 use text::{EditorMode, EditorToolbarAction, FormatCommand, SourceLineChange};
@@ -66,7 +66,21 @@ pub struct Session {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    Save {
+        save_as: bool,
+        path: Option<PathBuf>,
+        display_name: String,
+    },
+    Close,
+    Cut,
+    Copy,
+    Paste,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
+    Request(Request),
     CheckNew {
         loading: bool,
     },
@@ -104,11 +118,10 @@ pub enum ScriptEvent {
     Run {
         debug: bool,
     },
-    Ready {
-        needs_save: bool,
+    Unsaved {
         active: bool,
     },
-    Configure(ScriptSettings),
+    Configure(Vec<(String, String)>),
     Action {
         action: ScriptAction,
         index: usize,
@@ -134,10 +147,12 @@ pub enum ScriptEvent {
         session_id: u64,
     },
     SourceError(Text),
-    Validate {
-        bash: bool,
+    Ready {
+        path: PathBuf,
+        header: ScriptHeader,
+        interpreter: Option<Vec<String>>,
+        arguments: Option<Vec<String>>,
         changed: bool,
-        debug: bool,
     },
 }
 
@@ -158,17 +173,30 @@ pub enum Effect {
     ApplyFormat(FormatCommand),
     Save,
     AwaitSave,
+    WriteFile(PathBuf),
+    PickSaveLocation(String),
+    ConfirmClose,
+    WriteClipboard {
+        cut: bool,
+    },
+    ReadClipboard,
     Open,
-    Close { discard: bool },
+    Close {
+        discard: bool,
+    },
     Cancel(Next, Text),
     Execute(ScriptAction),
     Locate(ScriptLocation),
     UpdateBreakpoints,
     Status(Text),
     Format,
-    Run { debug: bool },
     CancelRun,
-    Launch,
+    ScriptSettings(Vec<ScriptField>),
+    Launch {
+        spec: ScriptLaunchSpec,
+        debug: bool,
+        session_id: u64,
+    },
     Error(Text),
 }
 
@@ -177,11 +205,13 @@ pub struct Page<'a> {
     pub session: &'a Session,
     pub labels: &'static Labels,
     pub script: Option<ScriptTools<'a>>,
+    pub script_sources: ScriptSources,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptTools<'a> {
     pub state: &'a ScriptState,
+    pub actions: script::ScriptActions,
     pub initial_text: &'static str,
     pub extension: &'static str,
     pub pending: Option<Run>,
@@ -233,6 +263,27 @@ impl Session {
                 if content == Content::Log {
                     return vec![ScrollToEnd];
                 }
+            }
+            Event::Request(request) if !self.document.saving => {
+                let document = self.document;
+                return match request {
+                    Request::Save {
+                        save_as,
+                        path,
+                        display_name,
+                    } if !document.save_blocked => match path {
+                        Some(path) if !save_as => vec![WriteFile(path)],
+                        _ => vec![PickSaveLocation(display_name)],
+                    },
+                    Request::Close if document.dirty => vec![ConfirmClose],
+                    Request::Close => vec![Close { discard: false }],
+                    Request::Copy if document.selected => vec![WriteClipboard { cut: false }],
+                    Request::Cut if document.selected && !document.read_only => {
+                        vec![WriteClipboard { cut: true }]
+                    }
+                    Request::Paste if !document.read_only => vec![ReadClipboard],
+                    _ => Vec::new(),
+                };
             }
             Event::Toolbar { action, selection } => {
                 return self.document.activate(action, selection, labels);

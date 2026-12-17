@@ -1,4 +1,6 @@
-use tundra_sdk::management::{Action, Application, Effect, Event, ManagementTemplate, Page, State};
+use tundra_sdk::management::{
+    Action, Application, DetailsMode, Effect, Event, ManagementTemplate, Page, State,
+};
 use tundra_sdk::{App, Close, Launch, msg};
 
 pub fn configuration() -> Application {
@@ -11,12 +13,13 @@ struct Configuration {
 }
 
 const ACTIONS: &[Action] = &[
-    Action::new("source_add", "app-packages-add-source"),
-    Action::new("edit_package_source", "app-packages-edit-source"),
-    Action::new("source_enable", "app-packages-enable-source"),
-    Action::new("source_disable", "app-packages-disable-source"),
-    Action::new("source_remove", "app-packages-remove-source"),
-    Action::new("compare_package_config", "app-packages-compare-config"),
+    Action::new("source_add", "app-packages-add-source").configuration("sources", false),
+    Action::new("edit_package_source", "app-packages-edit-source").configuration("sources", true),
+    Action::new("source_enable", "app-packages-enable-source").configuration("sources", true),
+    Action::new("source_disable", "app-packages-disable-source").configuration("sources", true),
+    Action::new("source_remove", "app-packages-remove-source").configuration("sources", true),
+    Action::new("compare_package_config", "app-packages-compare-config")
+        .configuration("conflicts", true),
 ];
 
 impl App<ManagementTemplate> for Configuration {
@@ -45,6 +48,7 @@ impl App<ManagementTemplate> for Configuration {
     fn page(&self) -> Page<'_> {
         Page {
             actions: ACTIONS,
+            details_mode: DetailsMode::Inline,
             primary: &[
                 "source_add",
                 "edit_package_source",
@@ -78,5 +82,23 @@ mod tests {
             };
             assert_eq!(app.update(Event::Submit(action.id.into())), [expected]);
         }
+    }
+
+    #[test]
+    fn configuration_routes_reject_mismatched_or_unknown_targets() {
+        let app = configuration();
+        let page = app.page();
+        for action in ACTIONS {
+            let targeted = action.id != "source_add";
+            let scope = if action.id == "compare_package_config" {
+                "conflicts"
+            } else {
+                "sources"
+            };
+            assert_eq!(page.configuration_scope(action.id, targeted), Some(scope));
+            assert_eq!(page.configuration_scope(action.id, !targeted), None);
+        }
+        assert_eq!(page.configuration_scope("remove", true), None);
+        assert_eq!(page.details_mode, DetailsMode::Inline);
     }
 }

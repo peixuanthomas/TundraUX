@@ -241,7 +241,7 @@ fn vim_buttons_keep_pointer_presses_during_document_synchronization() {
 fn animation_settings_session() -> ShellSession {
     let mut state = session();
     state.app.dispatch_at(
-        app::AppCommand::SetActiveAppearance(Some(Default::default())),
+        crate::host_state::SessionCommand::SetActiveAppearance(Some(Default::default())),
         Instant::now(),
     );
     state.enter_screen(ShellScreen::Settings);
@@ -555,7 +555,7 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
             let mut state = session();
             state.terminal_size = (width, height);
             state.app.dispatch_at(
-                app::AppCommand::SetAuthSession(Some(AuthSession {
+                crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
                     source: identity::IdentitySource::SystemCurrentProcess,
                     session_id: "layout".into(),
                     user_id: "layout".into(),
@@ -567,7 +567,7 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
             );
             state.enter_screen(screen);
             state.app.dispatch_at(
-                app::AppCommand::SetActiveAppearance(Some(Default::default())),
+                crate::host_state::SessionCommand::SetActiveAppearance(Some(Default::default())),
                 Instant::now(),
             );
             if screen == ShellScreen::Settings {
@@ -1984,7 +1984,7 @@ fn button_click_allows_short_presses_but_rejects_holds_over_500_ms() {
                 let editor = model
                     .items
                     .iter()
-                    .position(|item| item.id == app::EDITOR_ID)
+                    .position(|item| item.id == launch_service::EDITOR_ID)
                     .unwrap();
                 let area = layout
                     .items
@@ -2096,7 +2096,7 @@ fn launcher_click_launches_only_after_matching_release_in_both_views() {
             let editor = model
                 .items
                 .iter()
-                .position(|item| item.id == app::EDITOR_ID)
+                .position(|item| item.id == launch_service::EDITOR_ID)
                 .unwrap();
             let area = layout
                 .items
@@ -2180,7 +2180,7 @@ fn home_entry_single_click_shows_complete_page_immediately_and_returns_without_m
         let mut state = session();
         state.storage_manager = Some(manager.clone());
         state.app.dispatch_at(
-            app::AppCommand::SetAuthSession(Some(AuthSession {
+            crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
                 source: identity::IdentitySource::SystemCurrentProcess,
                 session_id: "click-session".into(),
                 user_id: "click-user".into(),

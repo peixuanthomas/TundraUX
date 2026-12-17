@@ -1,6 +1,6 @@
 # script-runtime
 
-`script-runtime` provides the backend for running Linux scripts and debugging with bashdb. Normal execution uses the interpreter, arguments, and directory specified by the caller; breakpoint debugging requires Bash 5.2 or newer.
+`script-runtime` provides the backend for running Linux scripts and debugging with bashdb. The [Script Editor App](../../apps/script-editor/README.md) chooses the launch settings. The runtime receives them through the [SDK](../sdk/src/document/script.rs) and returns debugger events. Normal execution uses the interpreter, arguments, and directory specified by the caller; breakpoint debugging requires Bash 5.2 or newer.
 
 ## Modules
 

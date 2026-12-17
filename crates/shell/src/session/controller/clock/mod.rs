@@ -305,8 +305,12 @@ impl ShellSession {
                 snoozed: false,
             })
             .collect();
+        self.show_clock_reminders(new_clock().update(Event::Due(entries)))
+    }
+
+    fn show_clock_reminders(&mut self, effects: Vec<Effect>) -> Option<i18n::LocalizedText> {
         let mut ordinary = None;
-        for effect in new_clock().update(Event::Due(entries)) {
+        for effect in effects {
             match effect {
                 Effect::Remind {
                     id,
@@ -326,7 +330,7 @@ impl ShellSession {
                         actions.push(
                             ShellNotificationAction::new("snooze", label)
                                 .with_shortcut(InputKey::Char('s'))
-                                .with_follow_up(ShellCommand::ClockSnoozeFiveMinutes(id)),
+                                .with_follow_up(ShellCommand::ClockSnooze(id)),
                         );
                     }
                     actions.push(
@@ -627,14 +631,15 @@ impl ShellSession {
         let clock = self.clock_scheduler.as_mut().unwrap();
         let result = match mutation {
             Mutation::Create(kind, [hour, minute, second]) => {
-                let input = crate::clock_scheduler::ClockTimeInput {
-                    hour,
-                    minute,
-                    second,
-                };
+                let time =
+                    chrono::NaiveTime::from_hms_opt(hour.into(), minute.into(), second.into())
+                        .expect("the Clock app validated the submitted time");
                 match kind {
-                    Kind::Alarm => clock.add_daily_alarm(input, &snapshot),
-                    Kind::Countdown => clock.add_countdown(input, &snapshot, now),
+                    Kind::Alarm => clock.add_daily_alarm(time, &snapshot),
+                    Kind::Countdown => clock.add_countdown(
+                        Duration::from_secs(time.num_seconds_from_midnight().into()),
+                        now,
+                    ),
                 }
                 .map(Some)
             }
@@ -886,64 +891,34 @@ impl ShellSession {
         let Some(previous) = self.clock_scheduler.clone() else {
             return;
         };
-        let retry_event = previous
-            .entries(now)
-            .into_iter()
-            .find(|entry| {
-                entry.id == id && entry.kind == ScheduledClockEntryKind::DailyAlarm && entry.strong
-            })
-            .map(|entry| DueEvent {
-                id: entry.id,
-                kind: entry.kind,
-                strong: true,
-                display_time: entry.display_time,
-            });
-        let result = self
-            .clock_scheduler
-            .as_mut()
-            .ok_or(ClockSchedulerError::EntryNotFound)
-            .and_then(|scheduler| scheduler.snooze_five_minutes(id, &snapshot, now));
-        match result {
-            Ok(()) => {
-                self.commit_clock_mutation(previous, &snapshot, now, move |state, result| {
-                    if result.is_ok() {
-                        state.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                            "shell-alarm-snoozed-for-5-minutes"
-                        )));
-                        state.refresh_hit_map();
-                    } else if let Some(event) = retry_event {
-                        let _ = state.handle_clock_due_events(vec![event]);
-                        state.refresh_hit_map();
-                    }
-                });
-            }
-            Err(error) => self.notify_toast(clock_scheduler_error_message(&error)),
+        let mut app = new_clock();
+        app.update(Event::Snapshot {
+            entries: self.clock_entries(now),
+            writable: !self.is_strict_guest(),
+        });
+        let (duration, message) = match app.update(Event::Snooze(id)).pop() {
+            Some(Effect::Snooze { duration, message }) => (duration, message),
+            Some(Effect::Invalid(error)) => return self.notify_toast(error),
+            _ => return,
+        };
+        let scheduler = self.clock_scheduler.as_mut().unwrap();
+        if let Err(error) = scheduler.snooze(id, duration, now) {
+            return self.notify_toast(clock_scheduler_error_message(&error));
         }
+        self.commit_clock_mutation(previous, &snapshot, now, move |state, result| {
+            if result.is_ok() {
+                state.notify_toast(message);
+            } else {
+                let _ = state.show_clock_reminders(app.update(Event::SnoozeFailed(id)));
+            }
+            state.refresh_hit_map();
+        });
     }
 }
 
 fn clock_scheduler_error_message(error: &ClockSchedulerError) -> i18n::LocalizedText {
-    use crate::clock_scheduler::ClockInputError;
     match error {
-        ClockSchedulerError::InvalidInput(ClockInputError::InvalidFormat) => {
-            i18n::msg!("shell-clock-input-format").into()
-        }
-        ClockSchedulerError::InvalidInput(ClockInputError::HourOutOfRange) => {
-            i18n::msg!("app-clock-input-hour").into()
-        }
-        ClockSchedulerError::InvalidInput(ClockInputError::MinuteOutOfRange) => {
-            i18n::msg!("app-clock-input-minute").into()
-        }
-        ClockSchedulerError::InvalidInput(ClockInputError::SecondOutOfRange) => {
-            i18n::msg!("app-clock-input-second").into()
-        }
-        ClockSchedulerError::InvalidInput(ClockInputError::ZeroCountdown) => {
-            i18n::msg!("app-clock-input-zero").into()
-        }
         ClockSchedulerError::IdSpaceExhausted => i18n::msg!("shell-clock-input-exhausted").into(),
         ClockSchedulerError::EntryNotFound => i18n::msg!("shell-clock-input-missing").into(),
-        ClockSchedulerError::SnoozeRequiresStrongAlarm => {
-            i18n::msg!("shell-clock-input-snooze").into()
-        }
     }
 }

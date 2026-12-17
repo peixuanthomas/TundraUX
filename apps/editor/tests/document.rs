@@ -261,3 +261,107 @@ fn document_commands_keep_help_keys_and_live_permissions_in_sync() {
         .is_empty()
     );
 }
+
+#[test]
+fn save_close_and_clipboard_requests_use_current_document_access() {
+    use tundra_sdk::document::Request;
+    let mut app = create();
+    app.start(Launch::default());
+    let mut snapshot = Snapshot {
+        dirty: true,
+        selected: true,
+        ..Default::default()
+    };
+    app.update(Event::Changed(snapshot));
+    let save = |save_as, path| {
+        Event::Request(Request::Save {
+            save_as,
+            path,
+            display_name: "草稿.txt".into(),
+        })
+    };
+    let picker = Effect::PickSaveLocation("草稿.txt".into());
+    assert_eq!(app.update(save(false, None)), [picker.clone()]);
+    let path = std::path::PathBuf::from("草稿.txt");
+    snapshot.has_path = true;
+    app.update(Event::Changed(snapshot));
+    assert_eq!(app.update(save(true, Some(path.clone()))), [picker]);
+    assert_eq!(
+        app.update(save(false, Some(path.clone()))),
+        [Effect::WriteFile(path.clone())]
+    );
+    assert_eq!(
+        app.update(Event::Request(Request::Cut)),
+        [Effect::WriteClipboard { cut: true }]
+    );
+    assert_eq!(
+        app.update(Event::Request(Request::Paste)),
+        [Effect::ReadClipboard]
+    );
+    assert_eq!(
+        app.update(Event::Request(Request::Close)),
+        [Effect::ConfirmClose]
+    );
+    snapshot.read_only = true;
+    snapshot.reading = true;
+    app.update(Event::Changed(snapshot));
+    assert_eq!(
+        app.update(save(false, Some(path.clone()))),
+        [Effect::WriteFile(path.clone())]
+    );
+    snapshot.save_blocked = true;
+    snapshot.dirty = false;
+    app.update(Event::Changed(snapshot));
+    assert!(app.update(save(true, Some(path))).is_empty());
+    assert!(app.update(Event::Request(Request::Cut)).is_empty());
+    assert!(app.update(Event::Request(Request::Paste)).is_empty());
+    assert_eq!(
+        app.update(Event::Request(Request::Copy)),
+        [Effect::WriteClipboard { cut: false }]
+    );
+    assert_eq!(
+        app.update(Event::Request(Request::Close)),
+        [Effect::Close { discard: false }]
+    );
+}
+
+#[test]
+fn editor_offers_script_tools_for_declared_shell_commands_and_extensions() {
+    use tundra_sdk::document::script::ScriptHeader;
+    let app = create();
+    let sources = app.page().script_sources;
+    let parse = |line: &str| {
+        ScriptHeader::parse(line, |body| {
+            Some(body.split_whitespace().map(String::from).collect())
+        })
+    };
+    assert!(sources.accepts(
+        Some(std::path::Path::new("示例.sh")),
+        &ScriptHeader::Missing
+    ));
+    assert!(sources.accepts(None, &parse("#!/usr/bin/env -S bash -eu")));
+    assert!(!sources.accepts(None, &parse("#!/usr/bin/env -i bash")));
+    assert!(!sources.accepts(None, &parse("#!/usr/bin/env python3")));
+    assert!(!sources.accepts(None, &ScriptHeader::Invalid));
+}
+
+#[test]
+fn changed_file_recovery_keeps_the_original_warning_and_requires_save_as() {
+    let mut app = create();
+    app.start(Launch::default());
+    let effects = app.update(Event::Recovered {
+        unbound: true,
+        warning: Some("Draft version 2".into()),
+    });
+    let [Effect::Status(message)] = effects.as_slice() else {
+        panic!("missing recovery warning")
+    };
+    for (language, expected) in [("en-US", "Save As"), ("zh-CN", "另存为")] {
+        RESOURCES
+            .with_language(language, || {
+                let text = message.render_current();
+                assert!(text.contains(expected) && text.contains("Draft version 2"));
+            })
+            .unwrap();
+    }
+}

@@ -124,7 +124,7 @@ fn system_status_arrow_navigation_handles_staggered_cards_and_gaps() {
             narrow: storage::DashboardLayout::default(),
         };
         state.app.dispatch_at(
-            app::AppCommand::SetActiveSystemStatusDashboard(Some(config)),
+            crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(config)),
             Instant::now(),
         );
         state.pages.system_status.system_status_selected_widget = Some(Cpu);

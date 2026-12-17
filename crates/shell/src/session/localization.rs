@@ -97,11 +97,11 @@ impl ShellSession {
         self.language.clone()
     }
 
-    pub fn language_options(&self) -> Vec<app::SetupLanguageOption> {
+    pub fn language_options(&self) -> Vec<tundra_sdk::wizard::SetupLanguageOption> {
         self.language_catalog
             .options()
             .iter()
-            .map(|option| app::SetupLanguageOption {
+            .map(|option| tundra_sdk::wizard::SetupLanguageOption {
                 code: option.code.clone(),
                 label: option.native_name.clone(),
             })

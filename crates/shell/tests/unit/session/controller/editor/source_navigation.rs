@@ -1,5 +1,5 @@
 use super::*;
-use app::editor::{CursorMove, DocumentKind, EditorCommand, EditorDocument, EditorPosition};
+use document_engine::{CursorMove, DocumentKind, EditorCommand, EditorDocument, EditorPosition};
 
 #[test]
 fn source_page_navigation_matches_single_steps_after_manual_scroll() {
@@ -32,7 +32,7 @@ fn source_page_navigation_matches_single_steps_after_manual_scroll() {
             ));
             let offset = editor.source_offset(36, 132).unwrap();
             state.app.dispatch_at(
-                app::AppCommand::SetEditorState(Some(editor)),
+                crate::host_state::SessionCommand::SetEditorState(Some(editor)),
                 Instant::now(),
             );
             state.apply_editor_command(
@@ -46,10 +46,12 @@ fn source_page_navigation_matches_single_steps_after_manual_scroll() {
                 state.toggle_editor_wrap();
             }
             state.app.dispatch_at(
-                app::AppCommand::SetEditorViewport(app::editor::EditorViewport {
-                    top_line,
-                    left_column: 85,
-                }),
+                crate::host_state::SessionCommand::SetEditorViewport(
+                    document_engine::EditorViewport {
+                        top_line,
+                        left_column: 85,
+                    },
+                ),
                 Instant::now(),
             );
             let layout = state.editor_current_layout();

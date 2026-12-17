@@ -245,7 +245,7 @@ pub struct EditorLayout {
     pub menu_scrollbar: Option<Rect>,
     pub search_items: Vec<(EditorSearchControl, Rect)>,
     pub status_items: Vec<EditorMenuItemLayout>,
-    pub wrap_layout: Option<Arc<app::editor::soft_wrap::WrapLayout>>,
+    pub wrap_layout: Option<Arc<document_engine::soft_wrap::WrapLayout>>,
     pub mode: EditorMode,
     pub area: Rect,
     pub menu_bar: Rect,

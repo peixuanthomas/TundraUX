@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use app::script::{ScriptState, ScriptStatus, ScriptVariable};
 use ratatui::layout::Rect;
+use tundra_sdk::document::script::{ScriptActions, ScriptState, ScriptVariable};
 
 use crate::components::TextInput;
 use crate::{CommandLineTerminalSnapshot, EditorViewModel};
@@ -53,7 +53,7 @@ impl ScriptPane {
     }
 }
 
-pub use app::script::ScriptAction;
+pub use tundra_sdk::document::script::ScriptAction;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptVariableRow {
@@ -66,6 +66,7 @@ pub struct ScriptVariableRow {
 pub struct ScriptViewModel {
     pub editor: EditorViewModel,
     pub state: ScriptState,
+    pub actions: ScriptActions,
     pub output: Option<Arc<CommandLineTerminalSnapshot>>,
     pub output_clipboard: crate::TerminalClipboardView,
     pub expression: TextInput,
@@ -85,6 +86,7 @@ impl ScriptViewModel {
         Self {
             editor,
             state,
+            actions: ScriptActions::default(),
             output: None,
             output_clipboard: crate::TerminalClipboardView::default(),
             expression: TextInput::new("script.expression.input").with_horizontal_scroll(true),
@@ -132,7 +134,17 @@ impl ScriptViewModel {
     }
 
     pub fn action_enabled(&self, action: ScriptAction) -> bool {
-        self.state.action_enabled(action, self.expression.value())
+        self.actions.allows(action, self.expression.value())
+    }
+
+    pub fn actions_for(&self, pane: ScriptPane) -> &'static [ScriptAction] {
+        match pane {
+            ScriptPane::Output => self.actions.primary.actions,
+            ScriptPane::Expression => self.actions.expression.actions,
+            ScriptPane::Variables => self.actions.variables.actions,
+            ScriptPane::Breakpoints => self.actions.breakpoints.actions,
+            ScriptPane::Source | ScriptPane::Stack => &[],
+        }
     }
 
     pub fn decorated_editor(&self) -> EditorViewModel {
@@ -172,17 +184,17 @@ impl ScriptViewModel {
     }
 }
 
-pub fn script_editor_area(area: Rect) -> Rect {
-    script_editor_area_with_state(area, ScriptStatus::Idle, false, ScriptPane::Output, None)
+pub fn script_editor_area(area: Rect, actions: ScriptActions) -> Rect {
+    script_editor_area_with_state(area, actions, false, ScriptPane::Output, None)
 }
 
 pub fn script_editor_area_with_state(
     area: Rect,
-    status: ScriptStatus,
+    actions: ScriptActions,
     dirty: bool,
     detail: ScriptPane,
     detail_expansion: Option<u16>,
 ) -> Rect {
-    let action_height = primary_action_bar(status, dirty).height(area.width);
+    let action_height = primary_action_bar(actions, dirty).height(area.width);
     workspace_areas(area, action_height, detail, detail_expansion).0
 }

@@ -2,6 +2,8 @@
 
 `shell` provides `tundra-shell` and coordinates the workspace. The entry process is the guardian; it supervises Shell, SessionServices, and one AppHost per managed window. The Shell worker reads the host terminal and writes the final display. AppHosts run controllers and render their own content. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
+The [host state](src/host_state/) stores session data and the service handles for each window. It uses [session-core](../session-core/README.md) for instance storage and notifications. The [App and service guide](docs/applications.md) identifies where edits, file operations, launches and diagnostics are decided and performed.
+
 The [standalone template test](tests/template_backend.rs) uses only the Apps and SDK. It sends the same actions from two text layouts and checks the resulting selection, request or state. See the [commands and results](../../docs/app-host-validation.md#independent-checks).
 
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
@@ -382,6 +384,6 @@ Editor and Explorer tests seed temporary user profiles and exercise their workfl
 - [Sessions, navigation, and rendering](docs/session.md)
 - [Debug interface previews](docs/previews.md)
 - [UI requirements](../../docs/UI-requirements.md)
-- [Built-in applications](../app/docs/applications.md)
+- [Built-in applications](docs/applications.md)
 - [CLI and Command Line](../shell/docs/commands.md)
 - [terminal-runtime](../terminal-runtime/README.md) · [vim-runtime](../vim-runtime/README.md)

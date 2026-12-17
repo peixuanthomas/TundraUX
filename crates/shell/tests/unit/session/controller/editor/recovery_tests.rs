@@ -30,7 +30,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
                 .manager,
         );
         state.app.dispatch_at(
-            app::AppCommand::SetAuthSession(Some(AuthSession {
+            crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
                 source: identity::IdentitySource::SystemCurrentProcess,
                 session_id: "recovery-retry".into(),
                 user_id: "alice".into(),
@@ -41,18 +41,18 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
             Instant::now(),
         );
         state.apply_editor_command(
-            app::editor::EditorCommand::InsertText("dirty draft".into()),
+            document_engine::EditorCommand::InsertText("dirty draft".into()),
             &platform::mock::UnsupportedPlatform,
         );
         let failed_at =
             state.pages.editor.editor_recovery_dirty_since.unwrap() + EDITOR_RECOVERY_IDLE;
         let blocked = if acquire_fails {
-            let directory = app::editor_recovery::editor_recovery_directory(&paths, "alice");
+            let directory = document_engine::recovery::editor_recovery_directory(&paths, "alice");
             std::fs::create_dir_all(directory.parent().unwrap()).unwrap();
             std::fs::write(&directory, "blocks recovery directory creation").unwrap();
             directory
         } else {
-            let lease = app::editor_recovery::acquire_editor_recovery(
+            let lease = document_engine::recovery::acquire_editor_recovery(
                 &paths,
                 "alice",
                 &state.pages.editor.editor_recovery_id,
@@ -74,7 +74,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
             EDITOR_RECOVERY_INTERVAL
         );
         state.apply_editor_command(
-            app::editor::EditorCommand::InsertText(" plus edits".into()),
+            document_engine::EditorCommand::InsertText(" plus edits".into()),
             &platform::mock::UnsupportedPlatform,
         );
         assert_eq!(

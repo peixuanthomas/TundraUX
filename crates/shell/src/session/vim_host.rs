@@ -657,7 +657,7 @@ impl EditorVimHost {
                     session.report_editor_error(i18n::msg!("shell-vim-config-text-write"));
                     return false;
                 }
-                let snapshot = app::editor::SaveSnapshot::external_bytes(
+                let snapshot = document_engine::SaveSnapshot::external_bytes(
                     request.changed_tick.max(0) as u64,
                     bytes,
                 );
@@ -868,7 +868,7 @@ fn resolve_vim(platform: &dyn Platform) -> io::Result<(PathBuf, Option<PathBuf>)
     } else if bundled.join(&executable).is_file() {
         bundled.join(&executable)
     } else {
-        app::update::installed_vim_directory(platform)
+        update_service::installed_vim_directory(platform)
             .map_err(io::Error::other)?
             .join(&executable)
     };
@@ -904,21 +904,23 @@ fn input_for_page(state: &mut ShellSession, id: PageInstanceId) -> Option<Buffer
                 return None;
             }
             session.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::SetMode(
-                    app::editor::EditorMode::Source,
+                crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::SetMode(
+                    document_engine::EditorMode::Source,
                 )),
                 Instant::now(),
             );
             let editor = session.app.editor_state()?;
             let text = editor.export_text();
-            let mut metadata =
-                app::editor::TextMetadata::from_source(&text, editor.document.metadata.utf8_bom);
+            let mut metadata = document_engine::TextMetadata::from_source(
+                &text,
+                editor.document.metadata.utf8_bom,
+            );
             metadata.encoding = editor.document.metadata.encoding;
             if !text.contains(['\r', '\n']) {
                 metadata.preferred_line_ending = editor.document.metadata.preferred_line_ending;
             }
             if metadata.mixed_line_endings {
-                metadata.preferred_line_ending = app::editor::LineEnding::Lf;
+                metadata.preferred_line_ending = document_engine::LineEnding::Lf;
                 metadata.has_final_newline = text.ends_with('\n');
             }
             let (line, _) = editor
@@ -933,7 +935,7 @@ fn input_for_page(state: &mut ShellSession, id: PageInstanceId) -> Option<Buffer
                 text,
                 encoding: encoding_name(metadata.encoding).into(),
                 line_ending: ending_for(metadata.preferred_line_ending),
-                bom: metadata.utf8_bom || metadata.encoding != app::editor::TextEncoding::Utf8,
+                bom: metadata.utf8_bom || metadata.encoding != document_engine::TextEncoding::Utf8,
                 end_of_line: metadata.has_final_newline,
                 modified: editor.is_dirty(),
                 cursor: vim_runtime::VimCursor { line, column },
@@ -960,16 +962,16 @@ fn mirror_buffer(state: &mut ShellSession, buffer: &VimBuffer) {
             .as_deref()
             .and_then(|path| platform::document_fingerprint(path).ok());
     }
-    let mut metadata = app::editor::TextMetadata::from_source(&buffer.text, buffer.bom);
+    let mut metadata = document_engine::TextMetadata::from_source(&buffer.text, buffer.bom);
     metadata.encoding = match buffer.encoding.to_ascii_lowercase().as_str() {
-        "utf-16le" => app::editor::TextEncoding::Utf16Le,
-        "utf-16be" | "utf-16" => app::editor::TextEncoding::Utf16Be,
-        _ => app::editor::TextEncoding::Utf8,
+        "utf-16le" => document_engine::TextEncoding::Utf16Le,
+        "utf-16be" | "utf-16" => document_engine::TextEncoding::Utf16Be,
+        _ => document_engine::TextEncoding::Utf8,
     };
     metadata.preferred_line_ending = match buffer.line_ending {
-        LineEnding::Unix => app::editor::LineEnding::Lf,
-        LineEnding::Dos => app::editor::LineEnding::CrLf,
-        LineEnding::Mac => app::editor::LineEnding::Cr,
+        LineEnding::Unix => document_engine::LineEnding::Lf,
+        LineEnding::Dos => document_engine::LineEnding::CrLf,
+        LineEnding::Mac => document_engine::LineEnding::Cr,
     };
     metadata.has_final_newline = buffer.end_of_line;
     let recovery_changed = buffer.modified
@@ -989,7 +991,7 @@ fn mirror_buffer(state: &mut ShellSession, buffer: &VimBuffer) {
         .saturating_add(buffer.cursor.column)
         .min(buffer.text.len());
     editor.record_external_line_changes(buffer.line_changes.iter().map(|change| {
-        app::editor::SourceLineChange::from_vim(
+        document_engine::SourceLineChange::from_vim(
             change.start_line,
             change.end_line,
             change.added,
@@ -1004,7 +1006,7 @@ fn mirror_buffer(state: &mut ShellSession, buffer: &VimBuffer) {
         buffer.modified,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(editor)),
+        crate::host_state::SessionCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
     if recovery_changed {
@@ -1023,19 +1025,19 @@ fn gui_encoding(encoding: &str) -> bool {
     )
 }
 
-fn encoding_name(encoding: app::editor::TextEncoding) -> &'static str {
+fn encoding_name(encoding: document_engine::TextEncoding) -> &'static str {
     match encoding {
-        app::editor::TextEncoding::Utf8 => "utf-8",
-        app::editor::TextEncoding::Utf16Le => "utf-16le",
-        app::editor::TextEncoding::Utf16Be => "utf-16be",
+        document_engine::TextEncoding::Utf8 => "utf-8",
+        document_engine::TextEncoding::Utf16Le => "utf-16le",
+        document_engine::TextEncoding::Utf16Be => "utf-16be",
     }
 }
 
-fn ending_for(ending: app::editor::LineEnding) -> LineEnding {
+fn ending_for(ending: document_engine::LineEnding) -> LineEnding {
     match ending {
-        app::editor::LineEnding::Lf => LineEnding::Unix,
-        app::editor::LineEnding::CrLf => LineEnding::Dos,
-        app::editor::LineEnding::Cr => LineEnding::Mac,
+        document_engine::LineEnding::Lf => LineEnding::Unix,
+        document_engine::LineEnding::CrLf => LineEnding::Dos,
+        document_engine::LineEnding::Cr => LineEnding::Mac,
     }
 }
 

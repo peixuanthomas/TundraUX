@@ -1,7 +1,108 @@
 //! Script debug data exchanged between a document application and its host.
-use super::text::SourceLineChange;
 use crate::{Text as LocalizedText, help::Key, msg};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptLaunchSpec {
+    pub path: PathBuf,
+    pub interpreter: PathBuf,
+    pub interpreter_args: Vec<OsString>,
+    pub args: Vec<OsString>,
+    pub cwd: PathBuf,
+}
+
+impl ScriptLaunchSpec {
+    pub fn is_bash(&self) -> bool {
+        self.interpreter
+            .file_name()
+            .is_some_and(|name| name == "bash")
+    }
+}
+
+/// A document's interpreter directive. The host splits quoted words, without
+/// expanding variables or executing the command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScriptHeader {
+    Missing,
+    Invalid,
+    Program(Vec<String>),
+}
+
+impl ScriptHeader {
+    pub fn parse(line: &str, split: impl FnOnce(&str) -> Option<Vec<String>>) -> Self {
+        let Some(body) = line.strip_prefix("#!") else {
+            return Self::Missing;
+        };
+        let Some(mut words) = split(body.trim()) else {
+            return Self::Invalid;
+        };
+        if words.first().is_some_and(|word| {
+            Path::new(word)
+                .file_name()
+                .is_some_and(|name| name == "env")
+        }) {
+            words.remove(0);
+            if words.first().is_some_and(|word| word == "-S") {
+                words.remove(0);
+            }
+            if words
+                .first()
+                .is_some_and(|word| word.starts_with('-') || word.contains('='))
+            {
+                return Self::Invalid;
+            }
+        }
+        if words
+            .first()
+            .and_then(|word| Path::new(word).file_name())
+            .is_some()
+        {
+            Self::Program(words)
+        } else {
+            Self::Invalid
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ScriptSources {
+    Any,
+    Matching {
+        extensions: &'static [&'static str],
+        interpreters: &'static [&'static str],
+    },
+}
+
+impl ScriptSources {
+    pub fn accepts(self, path: Option<&Path>, header: &ScriptHeader) -> bool {
+        let Self::Matching {
+            extensions,
+            interpreters,
+        } = self
+        else {
+            return true;
+        };
+        let extension = path.and_then(Path::extension).and_then(|ext| ext.to_str());
+        if extension.is_some_and(|ext| extensions.contains(&ext)) {
+            return true;
+        }
+        let ScriptHeader::Program(words) = header else {
+            return false;
+        };
+        words
+            .first()
+            .and_then(|word| Path::new(word).file_name())
+            .is_some_and(|name| interpreters.iter().any(|shell| name == *shell))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScriptField {
+    pub id: &'static str,
+    pub label: LocalizedText,
+    pub value: String,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScriptSettings {
@@ -76,20 +177,6 @@ impl ScriptStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScriptCommand {
-    Run,
-    Debug,
-    Continue,
-    StepOver,
-    StepInto,
-    StepOut,
-    Stop,
-    Examine,
-    Evaluate,
-    Inspect,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptEventKind {
     Started,
@@ -125,112 +212,6 @@ pub struct ScriptState {
     pub exit_code: Option<u32>,
     pub error: Option<LocalizedText>,
     pub debugging: bool,
-}
-
-impl ScriptState {
-    pub fn begin(&mut self, debugging: bool) {
-        self.session_id = self.session_id.wrapping_add(1).max(1);
-        self.stop_id = 0;
-        self.debugging = debugging;
-        self.status = ScriptStatus::Starting;
-        self.location = None;
-        self.variables.clear();
-        self.stack.clear();
-        self.expression_log.clear();
-        self.exit_code = None;
-        self.error = None;
-        for breakpoint in &mut self.breakpoints {
-            breakpoint.verified = false;
-            breakpoint.rejected = false;
-        }
-    }
-
-    pub fn toggle_breakpoint(&mut self, path: &Path, line: usize) {
-        let line = line.max(1);
-        if let Some(index) = self
-            .breakpoints
-            .iter()
-            .position(|bp| bp.path == path && bp.line == line)
-        {
-            self.breakpoints.remove(index);
-        } else {
-            self.breakpoints.push(ScriptBreakpoint {
-                path: path.to_owned(),
-                line: line.max(1),
-                enabled: true,
-                verified: false,
-                rejected: false,
-            });
-            self.breakpoints
-                .sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
-        }
-    }
-
-    pub fn apply(&mut self, event: ScriptEvent) -> bool {
-        if event.session_id != self.session_id || event.stop_id < self.stop_id {
-            return false;
-        }
-        match event.kind {
-            ScriptEventKind::Started | ScriptEventKind::Continued => {
-                self.status = ScriptStatus::Running;
-                self.location = None;
-            }
-            ScriptEventKind::Stopped(location) => {
-                self.status = ScriptStatus::Paused;
-                self.stop_id = event.stop_id;
-                self.location = Some(location);
-            }
-            ScriptEventKind::Inspected { variables, stack }
-                if self.status == ScriptStatus::Paused && event.stop_id == self.stop_id =>
-            {
-                self.variables = variables;
-                self.stack = stack;
-            }
-            ScriptEventKind::Expression(value)
-                if self.status == ScriptStatus::Paused && event.stop_id == self.stop_id =>
-            {
-                self.expression_log.push(value)
-            }
-            ScriptEventKind::Finished(code) => {
-                self.status = ScriptStatus::Finished;
-                self.exit_code = Some(code);
-                self.location = None;
-            }
-            ScriptEventKind::Failed(error) => {
-                self.status = ScriptStatus::Failed;
-                self.error = Some(error);
-                self.location = None;
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    pub fn remap_breakpoints(&mut self, path: &Path, changes: &[SourceLineChange]) {
-        for change in changes {
-            self.breakpoints.retain_mut(|bp| {
-                if bp.path != path {
-                    return true;
-                }
-                let Some(line) = change.remap_line(bp.line) else {
-                    return false;
-                };
-                bp.line = line;
-                bp.verified = false;
-                bp.rejected = false;
-                true
-            });
-        }
-        self.breakpoints
-            .sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
-        self.breakpoints.dedup_by(|later, earlier| {
-            if later.path != earlier.path || later.line != earlier.line {
-                return false;
-            }
-            earlier.enabled |= later.enabled;
-            true
-        });
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,9 +253,9 @@ impl ScriptAction {
         number: u8,
         control: bool,
         shift: bool,
-        status: ScriptStatus,
+        primary: &[ScriptAction],
     ) -> Option<Self> {
-        let debug = if status == ScriptStatus::Paused {
+        let debug = if primary.contains(&Self::Continue) {
             Self::Continue
         } else {
             Self::Debug
@@ -329,43 +310,27 @@ impl ScriptAction {
     }
 }
 
-impl ScriptState {
-    pub fn action_enabled(&self, action: ScriptAction, expression: &str) -> bool {
-        let active = self.status.is_active();
-        let paused = self.status == ScriptStatus::Paused;
-        match action {
-            ScriptAction::Run | ScriptAction::Debug | ScriptAction::Settings => !active,
-            ScriptAction::Continue
-            | ScriptAction::Next
-            | ScriptAction::Step
-            | ScriptAction::Finish => paused,
-            ScriptAction::Examine | ScriptAction::Evaluate => {
-                paused && !expression.trim().is_empty()
-            }
-            ScriptAction::Stop => active && self.status != ScriptStatus::Stopping,
-            ScriptAction::InspectVariable => !self.variables.is_empty(),
-            ScriptAction::ToggleBreakpoint
-            | ScriptAction::DeleteBreakpoint
-            | ScriptAction::LocateBreakpoint => !self.breakpoints.is_empty(),
-        }
-    }
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScriptGroup {
+    pub actions: &'static [ScriptAction],
+    pub enabled: bool,
 }
-impl ScriptStatus {
-    pub fn primary_actions(self) -> &'static [ScriptAction] {
-        match self {
-            ScriptStatus::Idle | ScriptStatus::Finished | ScriptStatus::Failed => &[
-                ScriptAction::Run,
-                ScriptAction::Debug,
-                ScriptAction::Settings,
-            ],
-            ScriptStatus::Paused => &[
-                ScriptAction::Continue,
-                ScriptAction::Next,
-                ScriptAction::Step,
-                ScriptAction::Finish,
-                ScriptAction::Stop,
-            ],
-            _ => &[ScriptAction::Stop],
-        }
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScriptActions {
+    pub primary: ScriptGroup,
+    pub variables: ScriptGroup,
+    pub breakpoints: ScriptGroup,
+    pub expression: ScriptGroup,
+}
+
+impl ScriptActions {
+    pub fn allows(self, action: ScriptAction, expression: &str) -> bool {
+        [self.primary, self.variables, self.breakpoints]
+            .iter()
+            .any(|group| group.enabled && group.actions.contains(&action))
+            || (self.expression.enabled
+                && self.expression.actions.contains(&action)
+                && !expression.trim().is_empty())
     }
 }

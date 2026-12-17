@@ -4,7 +4,7 @@ fn session(size: (u16, u16)) -> ShellSession {
     let mut session =
         ShellSession::new_for_home_mode(ShellLaunchConfig::default(), size, ShellHomeMode::User);
     session.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "choice-scroll-test".into(),
             user_id: "alice".into(),

@@ -1,8 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use app::{
-    editor::{PreparedMarkdownReading, reading_media::ReadingMediaStyle},
-    rich_document::RichProjection,
+use document_engine::{
+    PreparedMarkdownReading, reading_media::ReadingMediaStyle, rich_document::RichProjection,
 };
 
 use super::preview_layout::EditorReadOnlyGeometry;
@@ -53,12 +52,15 @@ impl MeasuredReading {
 pub(in crate::session) struct EditorMarkdownReadingJob {
     request: Option<(ReadingKey, ReadingStage)>,
     cache: Option<ReadingCache>,
-    text_worker: app::background::Latest<Option<MeasuredReading>>,
-    media_worker: app::background::Latest<Option<MeasuredReading>>,
+    text_worker: platform::task_events::Latest<Option<MeasuredReading>>,
+    media_worker: platform::task_events::Latest<Option<MeasuredReading>>,
 }
 
 impl EditorMarkdownReadingJob {
-    fn worker(&self, stage: ReadingStage) -> &app::background::Latest<Option<MeasuredReading>> {
+    fn worker(
+        &self,
+        stage: ReadingStage,
+    ) -> &platform::task_events::Latest<Option<MeasuredReading>> {
         match stage {
             ReadingStage::Text => &self.text_worker,
             ReadingStage::Media => &self.media_worker,
@@ -316,8 +318,10 @@ impl ShellSession {
             // A Save As or capability change can invalidate prepared graphics while reading.
             self.stop_editor_markdown_reading();
             if self.start_editor_markdown_reading() {
-                self.app
-                    .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+                self.app.dispatch_at(
+                    crate::host_state::SessionCommand::SetEditorViewport(viewport),
+                    Instant::now(),
+                );
             }
             return true;
         }

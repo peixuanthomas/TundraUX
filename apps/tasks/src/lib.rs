@@ -3,7 +3,10 @@
 mod help;
 pub use help::help;
 
-use tundra_sdk::management::{Action, Application, Effect, Event, ManagementTemplate, Page, State};
+use tundra_sdk::management::{
+    Action, Application, Effect, Event, FilterForm, FilterInput, ManagementTemplate, Page,
+    QueryChange, State, TaskHistory,
+};
 use tundra_sdk::{App, ApplicationResources, Close, Launch, msg};
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
@@ -20,6 +23,8 @@ struct Tasks {
     state: State,
     output: Option<(u64, u64, u64)>,
 }
+
+const OUTPUT_LIMIT: usize = 64 * 1024;
 
 const ACTIONS: &[Action] = &[
     Action::new("task_output", "app-tasks-action-task-output").view(),
@@ -53,23 +58,44 @@ impl App<ManagementTemplate> for Tasks {
             Event::CloseOutput => self.output = None,
             _ => {}
         }
+        if let Event::ApplyFilter { values, .. } = event {
+            let status = values.get("status").map(String::as_str).unwrap_or("all");
+            if self
+                .page()
+                .option("task_filter", "status", status)
+                .is_none()
+            {
+                return vec![Effect::Unavailable];
+            }
+            return vec![Effect::UpdateQuery(QueryChange {
+                remove: &["before"],
+                set: [("status".into(), status.into())].into(),
+                ..Default::default()
+            })];
+        }
         if let Event::Submit(id) = &event {
             match id.as_str() {
                 "task_return" => return vec![Effect::ReturnToTask],
                 "task_cleanup" => return vec![Effect::PreviewTaskCleanup],
                 "task_cleanup_confirm" => return vec![Effect::CleanTask],
                 "task_cancel" => return vec![Effect::CancelTask],
-                "task_filter" => return vec![Effect::FilterTasks],
-                "task_next_page" => return vec![Effect::NextTasks],
-                "task_first_page" => return vec![Effect::FirstTasks],
+                "task_filter" => return vec![Effect::Unavailable],
+                "task_next_page" | "task_first_page" => {
+                    return vec![Effect::UpdateQuery(QueryChange {
+                        remove: &["before"],
+                        continuation: (id == "task_next_page").then_some("before"),
+                        ..Default::default()
+                    })];
+                }
                 "task_output" => return vec![Effect::ReadOutput(0)],
                 "task_output_next" => {
                     return vec![Effect::ReadOutput(self.output.map_or(0, |(_, end, _)| end))];
                 }
                 "task_output_previous" => {
                     return vec![Effect::ReadOutput(
-                        self.output
-                            .map_or(0, |(offset, _, _)| offset.saturating_sub(64 * 1024)),
+                        self.output.map_or(0, |(offset, _, _)| {
+                            offset.saturating_sub(OUTPUT_LIMIT as u64)
+                        }),
                     )];
                 }
                 _ => {}
@@ -90,6 +116,42 @@ impl App<ManagementTemplate> for Tasks {
         }
         Page {
             actions: ACTIONS,
+            target_label: Some(|id, cells| {
+                cells.first().cloned().unwrap_or_else(|| id.into()).into()
+            }),
+            task_history: Some(TaskHistory {
+                output_action: "task_output",
+                output_limit: OUTPUT_LIMIT,
+                output_range: "app-tasks-output-range",
+                cleanup_confirmation: "task_cleanup_confirm",
+                size_label: "app-tasks-history-size",
+                page_closed: "app-tasks-page-closed",
+                aliases: &[
+                    ("tasks", None),
+                    ("update", Some("settings")),
+                    ("script", Some("script-editor")),
+                ],
+            }),
+            filter_form: Some(FilterForm {
+                action: "task_filter",
+                fields: &[("status", "status", FilterInput::Choice("all"))],
+            }),
+            options: &[
+                ("task_filter", "status", "all", "app-tasks-state-all"),
+                ("task_filter", "status", "active", "app-tasks-state-active"),
+                (
+                    "task_filter",
+                    "status",
+                    "attention",
+                    "app-tasks-state-attention",
+                ),
+                (
+                    "task_filter",
+                    "status",
+                    "finished",
+                    "app-tasks-state-finished",
+                ),
+            ],
             fields: &[("status", "app-tasks-field-status")],
             primary: if self.output.is_some() {
                 &[
@@ -196,5 +258,41 @@ mod tests {
         app.update(Event::CloseOutput);
         assert!(!app.page().output_visible);
         assert_eq!(app.page().primary[0], "task_output");
+    }
+
+    #[test]
+    fn status_filters_use_stable_ids_and_reset_the_paging_token() {
+        let mut app = create();
+        let filter = |value: &str| Event::ApplyFilter {
+            action: "task_filter".into(),
+            values: [("status".into(), value.into())].into(),
+            invalid_date: false,
+        };
+        assert_eq!(app.update(filter("unknown")), [Effect::Unavailable]);
+        let result = app.update(filter("attention"));
+        let [Effect::UpdateQuery(change)] = result.as_slice() else {
+            panic!("missing filter")
+        };
+        assert_eq!(change.set["status"], "attention");
+        assert_eq!(change.remove, &["before"]);
+        assert_eq!(change.continuation, None);
+        for (id, token) in [
+            ("task_next_page", Some("before")),
+            ("task_first_page", None),
+        ] {
+            let result = app.update(Event::Submit(id.into()));
+            assert!(
+                matches!(result.as_slice(), [Effect::UpdateQuery(change)] if change.continuation == token)
+            );
+        }
+    }
+
+    #[test]
+    fn a_closed_task_routes_to_its_source_without_restarting_the_operation() {
+        let history = create().page().task_history.unwrap();
+        assert_eq!(history.source("tasks"), None);
+        assert_eq!(history.source("update"), Some("settings"));
+        assert_eq!(history.source("script"), Some("script-editor"));
+        assert_eq!(history.source("services"), Some("services"));
     }
 }

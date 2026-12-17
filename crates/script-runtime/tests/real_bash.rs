@@ -1,10 +1,10 @@
 #![cfg(target_os = "linux")]
-use app::script::{ScriptBreakpoint, ScriptLaunchSpec};
 use script_runtime::{RuntimeCommand as Command, RuntimeEvent as Event, ScriptSession};
 use std::{
     path::Path,
     time::{Duration, Instant},
 };
+use tundra_sdk::document::script::{ScriptBreakpoint, ScriptLaunchSpec};
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
 
 fn setup(root: &Path) -> (WatchdogRuntime, watchdog::AppWatchdog) {

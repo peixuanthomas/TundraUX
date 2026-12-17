@@ -101,17 +101,15 @@ pub(super) fn inset(area: Rect) -> Rect {
     )
 }
 
-pub(super) fn primary_actions(status: ScriptStatus) -> &'static [ScriptAction] {
-    status.primary_actions()
-}
-
-pub(super) fn primary_action_bar(status: ScriptStatus, dirty: bool) -> PageActionBar {
+pub(super) fn primary_action_bar(actions: ScriptActions, dirty: bool) -> PageActionBar {
     PageActionBar::new("script").with_actions(
-        primary_actions(status)
+        actions
+            .primary
+            .actions
             .iter()
             .map(|action| {
                 let button = PageAction::new(format!("action.{action:?}"), action.label(dirty))
-                    .disabled(status == ScriptStatus::Stopping);
+                    .disabled(!actions.primary.enabled);
                 match action {
                     ScriptAction::Run | ScriptAction::Debug | ScriptAction::Continue => {
                         button.primary()
@@ -204,7 +202,7 @@ pub(super) fn workspace_areas(
 }
 
 pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
-    let action_bar = primary_action_bar(model.state.status, model.editor.dirty).layout(area);
+    let action_bar = primary_action_bar(model.actions, model.editor.dirty).layout(area);
     let (editor_area, panes, status, tab_area) = workspace_areas(
         area,
         action_bar.area.height,
@@ -215,7 +213,7 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
     let editor_model = model.decorated_editor();
     let editor = crate::screens::editor::editor_layout_in(editor_area, area, &editor_model);
     let mut actions = Vec::new();
-    let primary = primary_actions(model.state.status);
+    let primary = model.actions.primary.actions;
     for action in &action_bar.actions {
         if !action.area.is_empty() {
             actions.push((primary[action.index], action.area));
@@ -268,18 +266,21 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
                     })
                     .map(|line| crate::terminal_safe_text(&line).into_owned())
                     .collect();
-                let buttons = [ScriptAction::Examine, ScriptAction::Evaluate];
+                let buttons = model.actions_for(*pane);
                 let lane = Rect::new(
                     inner.x,
                     inner.bottom().saturating_sub(1).max(inner.y),
                     inner.width,
                     u16::from(inner.height > 0),
                 );
-                let widths =
-                    buttons.map(|action| (terminal_width(&action.label(false)) + 2) as u16);
+                let widths = buttons
+                    .iter()
+                    .map(|action| (terminal_width(&action.label(false)) + 2) as u16)
+                    .collect::<Vec<_>>();
                 actions.extend(
                     buttons
-                        .into_iter()
+                        .iter()
+                        .copied()
                         .zip(right_aligned_actions(lane, &widths)),
                 );
                 expression_input = Rect::new(
@@ -297,26 +298,27 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
                     inner.width,
                     u16::from(inner.height > 0),
                 );
-                actions.push((ScriptAction::InspectVariable, lane));
+                if let Some(action) = model.actions_for(*pane).first() {
+                    actions.push((*action, lane));
+                }
                 inner.height = inner.height.saturating_sub(1);
             }
             ScriptPane::Breakpoints => {
-                let buttons = [
-                    ScriptAction::LocateBreakpoint,
-                    ScriptAction::ToggleBreakpoint,
-                    ScriptAction::DeleteBreakpoint,
-                ];
+                let buttons = model.actions_for(*pane);
                 let lane = Rect::new(
                     inner.x,
                     inner.bottom().saturating_sub(2).max(inner.y),
                     inner.width,
                     inner.height.min(2),
                 );
-                let widths =
-                    buttons.map(|action| (terminal_width(&action.label(false)) + 2) as u16);
+                let widths = buttons
+                    .iter()
+                    .map(|action| (terminal_width(&action.label(false)) + 2) as u16)
+                    .collect::<Vec<_>>();
                 actions.extend(
                     buttons
-                        .into_iter()
+                        .iter()
+                        .copied()
                         .zip(right_aligned_actions(lane, &widths))
                         .filter(|(_, area)| !area.is_empty()),
                 );

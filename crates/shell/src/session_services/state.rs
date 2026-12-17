@@ -1,5 +1,5 @@
 use super::{SessionProfile, SystemStatusRequests, clock::ServerClockState};
-use app::explorer::{ExplorerFileService, ExplorerSharedRequest};
+use file_service::{ExplorerFileService, ExplorerSharedRequest};
 use identity::{AuthSession, PermissionAction, PermissionService, UserRole};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};

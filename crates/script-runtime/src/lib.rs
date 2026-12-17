@@ -1,9 +1,9 @@
 //! Linux script execution and a private bashdb connection, sharing the existing PTY.
-use app::script::{
-    ScriptBreakpoint, ScriptLaunchSpec, ScriptLocation, ScriptStackFrame, ScriptVariable,
-};
 use std::io;
 use terminal_runtime::pty::PtyProcess;
+use tundra_sdk::document::script::{
+    ScriptBreakpoint, ScriptLaunchSpec, ScriptLocation, ScriptStackFrame, ScriptVariable,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuntimeCommand {

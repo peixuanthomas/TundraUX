@@ -132,11 +132,11 @@ impl ShellSession {
         let language_catalog = prepared_language.catalog;
         let language = prepared_language.snapshot;
         let _language = i18n::enter_snapshot(language.clone());
-        let mut app = app::AppState::with_storage_config(storage_config);
+        let mut app = crate::host_state::SessionState::with_storage_config(storage_config);
         if startup.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone")
         {
             app.dispatch_at(
-                app::AppCommand::SetClockTimezone {
+                crate::host_state::SessionCommand::SetClockTimezone {
                     timezone_id: None,
                     synchronized_utc: None,
                 },
@@ -145,9 +145,11 @@ impl ShellSession {
         }
         if startup.storage_report.has_recovery_warnings() {
             app.dispatch_at(
-                app::AppCommand::Notification(app::NotificationCommand::ShowToast(
-                    i18n::msg!("startup-storage-recovered").into(),
-                )),
+                crate::host_state::SessionCommand::Notification(
+                    session_core::NotificationCommand::ShowToast(
+                        i18n::msg!("startup-storage-recovered").into(),
+                    ),
+                ),
                 Instant::now(),
             );
         }
@@ -203,13 +205,6 @@ impl ShellSession {
 
             pending_personalization_session: None,
 
-            system_settings_backend: app::system_settings::UnavailableSystemSettingsBackend {
-                reason: if startup.platform_kind == PlatformKind::Linux {
-                    app::system_settings::UnavailableReason::NotIntegrated
-                } else {
-                    app::system_settings::UnavailableReason::UnsupportedPlatform
-                },
-            },
             tasks: ShellTasks::with_history(
                 startup
                     .storage_manager
@@ -298,14 +293,14 @@ impl ShellSession {
         };
         state.initialize_root_page();
         state.report_language_diagnostics(&prepared_language.diagnostics);
-        if let Some(target) = std::env::var_os(app::update::UPDATE_TARGET_SHA_ENV) {
+        if let Some(target) = std::env::var_os(update_service::UPDATE_TARGET_SHA_ENV) {
             let target = target.to_string_lossy();
             state.notify_toast(i18n::msg!(
                 "startup-updated",
                 revision = target.chars().take(7).collect::<String>()
             ));
         }
-        if let Some(reason) = std::env::var_os(app::update::UPDATE_ROLLBACK_ENV) {
+        if let Some(reason) = std::env::var_os(update_service::UPDATE_ROLLBACK_ENV) {
             state.notify_alert_with_tone(
                 i18n::msg!(
                     "startup-update-restored",
@@ -345,11 +340,13 @@ impl ShellSession {
                 .and_then(|storage| storage.load_profile(&session.username).ok().flatten());
             if let Some(profile) = profile {
                 self.app.dispatch_at(
-                    app::AppCommand::SetActiveAppearance(Some(profile.appearance)),
+                    crate::host_state::SessionCommand::SetActiveAppearance(Some(
+                        profile.appearance,
+                    )),
                     Instant::now(),
                 );
                 self.app.dispatch_at(
-                    app::AppCommand::SetActiveSystemStatusDashboard(Some(
+                    crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(
                         profile.system_status_dashboard,
                     )),
                     Instant::now(),
@@ -358,7 +355,7 @@ impl ShellSession {
         }
         self.reset_navigation(ShellScreen::Home);
         self.app.dispatch_at(
-            app::AppCommand::SetAuthSession(Some(session.clone())),
+            crate::host_state::SessionCommand::SetAuthSession(Some(session.clone())),
             Instant::now(),
         );
         if self.window_owner

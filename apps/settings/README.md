@@ -1,6 +1,8 @@
 # app-settings
 
-Settings uses the SDK [grouped settings template](../../crates/sdk/src/settings.rs). The host supplies current values, device availability, update information and the preference declarations of registered applications. Settings chooses the fields, labels, available actions and next values. The host handles focus, layout, system operations and storage.
+Settings uses the SDK [grouped settings template](../../crates/sdk/src/settings.rs). The host supplies current values, platform details, update information and the preference declarations of registered applications. Settings chooses the fields, labels, available actions and next values. The host handles focus, layout, system operations and storage.
+
+Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls are disabled. These categories stay hidden until the system provides device data. The App validates numeric input, keeps critical free-space limits at or below the low-space limits, and checks all nine animation times before the host saves a profile. A failed edit identifies the first field to correct and leaves the saved profile unchanged.
 
 Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 

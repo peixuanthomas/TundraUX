@@ -44,7 +44,7 @@ let app = process.register_app(AppDescriptor::new(
     AppCriticality::Optional,
 ))?;
 
-// Pass app, or an AppRuntimeContext containing it, to application code.
+// The host can pass this handle to a supervised service.
 runtime.shutdown()?;
 # Ok(())
 # }

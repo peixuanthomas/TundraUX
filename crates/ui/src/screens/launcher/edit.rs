@@ -228,15 +228,15 @@ pub fn launcher_entry_editor_layout(
     }
     let area = crate::screens::shell::centered_rect(main, 58.min(main.width), 12.min(main.height));
     let chrome = launcher_icon_editor_chrome(area);
-    let width = (app::launcher::LAUNCHER_ICON_WIDTH as u16).min(chrome.body.width);
-    let canvas_height = (app::launcher::LAUNCHER_ICON_HEIGHT as u16).min(chrome.body.height);
+    let width = (tundra_sdk::grid::LAUNCHER_ICON_WIDTH as u16).min(chrome.body.width);
+    let canvas_height = (tundra_sdk::grid::LAUNCHER_ICON_HEIGHT as u16).min(chrome.body.height);
     let canvas = Rect::new(
         chrome.body.x + chrome.body.width.saturating_sub(width) / 2,
         chrome.body.bottom().saturating_sub(canvas_height),
         width,
         canvas_height,
     );
-    let inputs = (0..app::launcher::LAUNCHER_ICON_HEIGHT)
+    let inputs = (0..tundra_sdk::grid::LAUNCHER_ICON_HEIGHT)
         .map(|row| {
             Rect::new(
                 canvas.x,
@@ -270,7 +270,7 @@ fn launcher_icon_editor_chrome(area: Rect) -> DialogLayout {
         area,
         1,
         None,
-        app::launcher::LAUNCHER_ICON_HEIGHT as u16 + 2,
+        tundra_sdk::grid::LAUNCHER_ICON_HEIGHT as u16 + 2,
     )
 }
 
@@ -361,8 +361,8 @@ pub(super) fn render_entry_overlay(
 pub(crate) fn render_custom_icon(frame: &mut Frame<'_>, area: Rect, icon: &str, style: Style) {
     let inner = crate::screens::shell::centered_rect(
         area,
-        (app::launcher::LAUNCHER_ICON_WIDTH as u16).min(area.width),
-        (app::launcher::LAUNCHER_ICON_HEIGHT as u16).min(area.height),
+        (tundra_sdk::grid::LAUNCHER_ICON_WIDTH as u16).min(area.width),
+        (tundra_sdk::grid::LAUNCHER_ICON_HEIGHT as u16).min(area.height),
     );
     for (row, line) in icon.split('\n').take(usize::from(inner.height)).enumerate() {
         frame.render_widget(

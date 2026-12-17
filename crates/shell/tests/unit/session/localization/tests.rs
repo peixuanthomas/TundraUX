@@ -64,7 +64,7 @@ fn fixture() -> Fixture {
         ui::RuntimeAsciiAssets::from_store(store),
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "language-test".into(),
             user_id: "language-admin".into(),
@@ -392,9 +392,9 @@ fn healthy_reload_does_not_reopen_acknowledged_startup_recovery() {
     f.state.repaired_resource_paths.push("old-repair".into());
     f.state.show_resource_recovery_report();
     f.state.app.dispatch_at(
-        app::AppCommand::Notification(app::NotificationCommand::DismissModalByKey(
-            "shell.resource-recovery".into(),
-        )),
+        crate::host_state::SessionCommand::Notification(
+            session_core::NotificationCommand::DismissModalByKey("shell.resource-recovery".into()),
+        ),
         Instant::now(),
     );
     f.state.save_region_picker_value(Some("en-US".into()), None);

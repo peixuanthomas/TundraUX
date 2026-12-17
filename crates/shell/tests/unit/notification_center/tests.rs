@@ -144,10 +144,12 @@ fn destructive_buttons_default_to_cancel_and_answer_only_the_original_request_on
     assert!(view.actions[1].selected && view.actions[1].cancel);
     assert_eq!(center.activate_selected_action(), Some(Reply::Keep));
     assert_eq!(
-        center.bindings.take_follow_up(&app::NotificationResponse {
-            notification_id: first,
-            action_id: "delete".into(),
-        }),
+        center
+            .bindings
+            .take_follow_up(&session_core::NotificationResponse {
+                notification_id: first,
+                action_id: "delete".into(),
+            }),
         None
     );
     assert_eq!(center.active_modal_id(), Some(second));

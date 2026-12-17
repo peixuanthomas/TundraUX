@@ -10,7 +10,9 @@ fn session() -> ShellSession {
 
 fn insert(state: &mut ShellSession, text: &str) {
     state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::InsertText(text.into())),
+        crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::InsertText(
+            text.into(),
+        )),
         Instant::now(),
     );
 }
@@ -20,13 +22,13 @@ fn large_read_only_document_prepares_latest_geometry_without_resetting_scroll() 
     let mut state = session();
     let platform = &platform::mock::UnsupportedPlatform;
     state.open_editor();
-    let editor = EditorState::from_read_only_document(app::editor::EditorDocument::from_text(
+    let editor = EditorState::from_read_only_document(document_engine::EditorDocument::from_text(
         Some("large.docx".into()),
-        app::editor::DocumentKind::Markdown,
+        document_engine::DocumentKind::Markdown,
         "文字 preview e\u{301}\n\n".repeat(2_000),
     ));
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(editor)),
+        crate::host_state::SessionCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
     state.rebuild_editor_rich_render_cache();
@@ -35,9 +37,10 @@ fn large_read_only_document_prepares_latest_geometry_without_resetting_scroll() 
 
     let mut viewport = state.app.editor_state().unwrap().viewport;
     viewport.top_line = 1_000;
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetEditorViewport(viewport),
+        Instant::now(),
+    );
     for (width, height) in [(120, 40), (108, 20), (180, 50)] {
         state.apply_input_with_platform(InputEvent::Resize { width, height }, platform);
         state.poll_editor_background_tasks(platform);
@@ -144,7 +147,7 @@ fn managed_save_picker_keeps_its_draft_in_the_editor_and_cancels_a_pending_close
         .editor
         .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
     let platform = &platform::mock::UnsupportedPlatform;
-    state.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
+    state.request_document_save(false, platform);
 
     let Some(WindowRequest::Open {
         launch:
@@ -185,15 +188,7 @@ fn cancelling_save_as_cancels_the_window_close_and_keeps_the_draft() {
         .editor
         .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
     state.request_page_close_after_editor_check(editor, false);
-    state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::RequestSave),
-        Instant::now(),
-    );
-    let app::editor::EditorEffect::SaveFilePicker { snapshot, .. } =
-        state.app.take_editor_effects().remove(0)
-    else {
-        panic!("an untitled document should request a save picker");
-    };
+    let snapshot = state.app.prepare_editor_save().unwrap();
     state.enter_new_page(ShellScreen::Explorer);
     state.pages.explorer.editor_picker_owner = Some(editor);
     state.pages.explorer.explorer_purpose = ExplorerPurpose::EditorSaveAs {
@@ -232,14 +227,7 @@ fn a_busy_save_picker_registers_the_save_to_its_original_editor() {
     state.open_editor();
     insert(&mut state, "original document");
     let original = state.active_page_id();
-    state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::RequestSave),
-        Instant::now(),
-    );
-    let snapshot = match state.app.take_editor_effects().remove(0) {
-        app::editor::EditorEffect::SaveFilePicker { snapshot, .. } => snapshot,
-        _ => panic!("an untitled document should request a save picker"),
-    };
+    let snapshot = state.app.prepare_editor_save().unwrap();
     state
         .pages
         .editor
@@ -455,11 +443,7 @@ fn failed_external_open_does_not_change_a_hidden_editors_message() {
 }
 
 fn pending_save(state: &mut ShellSession, id: u64, path: PathBuf) {
-    state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::RequestSave),
-        Instant::now(),
-    );
-    let _ = state.app.take_editor_effects();
+    state.app.prepare_editor_save().unwrap();
     state.pages.editor.editor_save_state = Some(EditorSaveState {
         id,
         path,
@@ -728,14 +712,17 @@ fn detached_save_completion_keeps_the_new_editor_and_preserves_failed_recovery()
             root.join("temp"),
         )
         .unwrap();
-        let lease =
-            app::editor_recovery::acquire_editor_recovery(&paths, "alice", &Default::default())
-                .unwrap();
-        app::editor_recovery::write_editor_recovery_v2(
+        let lease = document_engine::recovery::acquire_editor_recovery(
+            &paths,
+            "alice",
+            &Default::default(),
+        )
+        .unwrap();
+        document_engine::recovery::write_editor_recovery_v2(
             &lease,
-            &app::editor_recovery::EditorRecoveryRecordV2::source(
+            &document_engine::recovery::EditorRecoveryRecordV2::source(
                 "first draft",
-                app::editor_recovery::RecoveryDocumentKind::PlainText,
+                document_engine::recovery::RecoveryDocumentKind::PlainText,
             ),
         )
         .unwrap();
@@ -756,7 +743,7 @@ fn detached_save_completion_keeps_the_new_editor_and_preserves_failed_recovery()
         insert(&mut state, "second draft");
         let second = state.active_page_id();
         assert!(
-            app::editor_recovery::claim_next_editor_recovery(&paths, "alice")
+            document_engine::recovery::claim_next_editor_recovery(&paths, "alice")
                 .unwrap()
                 .is_none()
         );
@@ -791,7 +778,7 @@ fn detached_save_completion_keeps_the_new_editor_and_preserves_failed_recovery()
             std::fs::remove_dir(&recovery_path).unwrap();
             std::fs::write(&recovery_path, recovery_bytes).unwrap();
             assert!(
-                app::editor_recovery::claim_next_editor_recovery(&paths, "alice")
+                document_engine::recovery::claim_next_editor_recovery(&paths, "alice")
                     .unwrap()
                     .is_none(),
                 "cleanup retries must retain only the closed editor's recovery lease"
@@ -802,7 +789,7 @@ fn detached_save_completion_keeps_the_new_editor_and_preserves_failed_recovery()
         }
         assert_eq!(recovery_path.exists(), !success);
         assert_eq!(
-            app::editor_recovery::claim_next_editor_recovery(&paths, "alice")
+            document_engine::recovery::claim_next_editor_recovery(&paths, "alice")
                 .unwrap()
                 .is_some(),
             !success
@@ -820,7 +807,7 @@ fn opening_an_editor_allocates_only_its_document_and_resizing_keeps_its_actions(
     state.open_editor();
     let platform = &platform::mock::UnsupportedPlatform;
     state.apply_editor_command(
-        app::editor::EditorCommand::InsertText("sample".into()),
+        document_engine::EditorCommand::InsertText("sample".into()),
         platform,
     );
     let document = state.pages.editor.document.clone().unwrap();

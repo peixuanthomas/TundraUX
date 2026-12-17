@@ -1,11 +1,11 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use app::browser::BrowserData;
-use app::update::{UpdateCancellation, browser as engine};
 use browser_runtime::{Browser, Command, DownloadState, Event, Region};
+use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, Launch, web};
 use ui::browser::{BrowserView, Control, Panel};
+use update_service::{UpdateCancellation, browser as engine};
 use web::{Job, WebTemplate};
 
 mod downloads;

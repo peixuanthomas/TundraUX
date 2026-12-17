@@ -148,7 +148,7 @@ pub enum ShellCommand {
     ExplorerSelectAll,
     ExplorerInvertSelection,
     ExplorerClearSelection,
-    ExplorerNavigateSelection(InputKey, app::explorer::ExplorerSelectionMode),
+    ExplorerNavigateSelection(InputKey, file_service::ExplorerSelectionMode),
     ExplorerContextMenu,
     ExplorerContextItem(usize),
     ExplorerToggleFocused,
@@ -322,7 +322,7 @@ pub enum ShellCommand {
     ClockManageEntry(u64),
     ClockDeleteEntry(u64),
     ClockToggleStrong(u64),
-    ClockSnoozeFiveMinutes(u64),
+    ClockSnooze(u64),
     Hover(Option<ShellComponent>),
     Activate {
         target: ShellComponent,
@@ -407,7 +407,7 @@ pub struct ShortcutConflict {
     pub second: ShellCommand,
 }
 
-pub type ShellAction = app::AppAction;
+pub type ShellAction = crate::host_state::SessionAction;
 
 impl ShellCommand {
     pub(crate) fn is_overlay_cancel_or_close(&self) -> bool {

@@ -17,8 +17,8 @@ fn snapshot(auth: Option<&AuthSession>) -> ServiceSessionSnapshot {
         home: Err(workspace_protocol::ServiceError::Forbidden),
         clock_profile: Err(ServiceError::Forbidden),
         clock_time: domain(Option::<crate::session_services::clock::ClockAnchor>::None),
-        files: domain(app::explorer::ExplorerSharedSnapshot::default()),
-        system: domain(Option::<app::AppSystemStatusSnapshot>::None),
+        files: domain(file_service::ExplorerSharedSnapshot::default()),
+        system: domain(Option::<crate::host_state::StatusSnapshot>::None),
         system_requests: Err(ServiceError::Forbidden),
     }
 }
@@ -241,7 +241,7 @@ fn an_old_session_reply_is_retired_without_touching_the_next_session() {
         started_at_epoch_ms: 1,
     };
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(auth.clone())),
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth.clone())),
         Instant::now(),
     );
     let client = SessionServicesClient::for_test(snapshot(Some(&auth)));
@@ -478,9 +478,10 @@ fn locally_changed_login_rejects_an_automation_commit_despite_a_stale_config_rev
         role: UserRole::Guest,
         started_at_epoch_ms: 1,
     };
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetAuthSession(Some(auth)), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+        Instant::now(),
+    );
     state.record_automation_commit(workspace_protocol::AutomationCommit {
         enabled: false,
         revision: 8,
@@ -593,7 +594,7 @@ fn an_authorization_update_for_the_same_session_keeps_the_window_authenticated()
         started_at_epoch_ms: 1,
     };
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(auth.clone())),
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth.clone())),
         Instant::now(),
     );
     auth.role = UserRole::Admin;
@@ -614,7 +615,7 @@ fn a_snapshot_for_another_session_cannot_authenticate_the_current_window() {
         started_at_epoch_ms: 1,
     };
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(auth.clone())),
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth.clone())),
         Instant::now(),
     );
     auth.session_id = "new".into();

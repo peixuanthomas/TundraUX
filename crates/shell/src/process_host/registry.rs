@@ -1,9 +1,24 @@
 //! This is the one place where the executable links concrete App crates.
-use app::BuiltInApplicationDescriptor;
+pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
+pub(crate) use app_launcher::plan_launch;
+pub(crate) use app_logs::merge_live_events;
+pub(crate) use app_system_status::{diagnostics_summary, repair_plan};
+use launch_service::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use tundra_sdk::help::{Binding as CommandBinding, Key};
+
+pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
+    static RULES: app_explorer::Rules = app_explorer::rules(tundra_sdk::files::FileTypes {
+        audio: audio_runtime::is_audio_path,
+        pdf: document_engine::is_pdf_path,
+        log: document_engine::is_log_document_path,
+        read_only: document_engine::is_read_only_preview_path,
+        named_document: document_engine::has_named_file_association,
+    });
+    &RULES
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Factory {

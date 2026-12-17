@@ -8,7 +8,7 @@ fn state(size: (u16, u16)) -> ShellSession {
     let mut state =
         ShellSession::new_for_home_mode(ShellLaunchConfig::default(), size, ShellHomeMode::User);
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "touch-test".into(),
             user_id: "admin".into(),
@@ -322,9 +322,9 @@ fn launcher_scrollbars_reach_tail_in_both_views_without_launch_or_reorder() {
             let _language = i18n::enter_snapshot(state.language.clone());
             state.enter_screen(ShellScreen::Launcher);
             state.app.dispatch_at(
-                app::AppCommand::SetLauncherState(Some(LauncherState {
+                crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState {
                     items: (0..30)
-                        .map(|index| app::launcher::LauncherItem {
+                        .map(|index| launch_service::LauncherItem {
                             record: storage::LauncherEntryRecord {
                                 id: format!("app-{index}"),
                                 path: format!("/touch-test/app-{index}"),
@@ -386,7 +386,7 @@ fn launcher_open_button_waits_for_release_and_drag_cancels_activation() {
     state.pages.launcher.launcher_selected_index = state
         .available_built_in_applications()
         .iter()
-        .position(|app| app.id == app::EDITOR_ID)
+        .position(|app| app.id == launch_service::EDITOR_ID)
         .unwrap();
     state.refresh_hit_map();
     draw_buttons(&mut state);
@@ -474,9 +474,10 @@ fn tasks_in_power_menu_respects_existing_role_requirements() {
     let menu = power_menu_actions(&mut state);
     assert!(menu.actions.iter().any(|action| action.id == "tasks"));
     state.apply_input(InputEvent::key(InputKey::Escape));
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetAuthSession(None), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(None),
+        Instant::now(),
+    );
     let menu = power_menu_actions(&mut state);
     assert!(menu.actions.iter().all(|action| action.id != "tasks"));
 }

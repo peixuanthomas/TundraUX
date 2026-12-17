@@ -122,8 +122,8 @@ impl ShellSession {
 
     fn open_editor_search(&mut self, replace: bool) {
         self.app.dispatch_at(
-            app::AppCommand::Editor(app::editor::EditorCommand::SetMode(
-                app::editor::EditorMode::Source,
+            crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::SetMode(
+                document_engine::EditorMode::Source,
             )),
             Instant::now(),
         );
@@ -187,7 +187,7 @@ impl ShellSession {
     }
 
     fn submit_editor_search(&mut self, action: &str, fields: Vec<ManagementField>) {
-        use app::editor::{
+        use document_engine::{
             EditorCommand,
             search::{SearchEngine, SearchOptions},
         };
@@ -212,7 +212,7 @@ impl ShellSession {
                 return;
             }
             self.app.dispatch_at(
-                app::AppCommand::Editor(EditorCommand::ReplaceMatches {
+                crate::host_state::SessionCommand::Editor(EditorCommand::ReplaceMatches {
                     revision,
                     replacements,
                 }),
@@ -226,10 +226,8 @@ impl ShellSession {
                 self.pages.editor.editor_recovery_dirty_since = Some(Instant::now());
                 self.rebuild_editor_rich_render_cache();
             }
-            for effect in self.app.take_editor_effects() {
-                if let app::editor::EditorEffect::Message(message) = effect {
-                    self.notify_status(message);
-                }
+            for document_engine::EditorEffect::Message(message) in self.app.take_editor_effects() {
+                self.notify_status(message);
             }
             self.reveal_source_caret();
             return;
@@ -261,7 +259,7 @@ impl ShellSession {
             let source = state.source_rope_snapshot().unwrap();
             let revision = state.revision();
             let target = (value("scope") == i18n::tr!("editor-search-current")).then(|| {
-                app::editor::search::PreviewTarget {
+                document_engine::search::PreviewTarget {
                     selection: state.selected_range().map(std::ops::Range::from),
                     cursor: state.cursor.byte_offset,
                     backwards,
@@ -290,7 +288,7 @@ impl ShellSession {
         } else {
             self.pages.editor.editor_search_fields = fields;
             self.app.dispatch_at(
-                app::AppCommand::Editor(EditorCommand::Find {
+                crate::host_state::SessionCommand::Editor(EditorCommand::Find {
                     query,
                     options,
                     backwards,
@@ -356,8 +354,8 @@ impl ShellSession {
     fn finish_editor_preview(
         &mut self,
         result: Result<
-            Vec<app::editor::search::Replacement>,
-            app::editor::search::PreviewLimitExceeded,
+            Vec<document_engine::search::Replacement>,
+            document_engine::search::PreviewLimitExceeded,
         >,
         fields: Vec<ManagementField>,
     ) {
@@ -886,22 +884,28 @@ impl ShellSession {
     }
 
     fn replace_config_text(&mut self, document: &ConfigDocument, text: String) {
-        let model = app::editor::EditorDocument::from_text(
+        let model = document_engine::EditorDocument::from_text(
             Some(document.path.clone()),
-            app::editor::DocumentKind::PlainText,
+            document_engine::DocumentKind::PlainText,
             document.content.clone(),
         );
         self.app.dispatch_at(
-            app::AppCommand::SetEditorState(Some(EditorState::from_document(model))),
+            crate::host_state::SessionCommand::SetEditorState(Some(EditorState::from_document(
+                model,
+            ))),
             Instant::now(),
         );
         if text != document.content {
             self.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::SelectAll),
+                crate::host_state::SessionCommand::Editor(
+                    document_engine::EditorCommand::SelectAll,
+                ),
                 Instant::now(),
             );
             self.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::Paste(text)),
+                crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::Paste(
+                    text,
+                )),
                 Instant::now(),
             );
         }
@@ -1202,7 +1206,7 @@ mod tests {
         s.submit_management_form();
         assert_eq!(s.config_text(), "字段=12\n字段=34");
         s.app.dispatch_at(
-            app::AppCommand::Editor(app::editor::EditorCommand::Undo),
+            crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::Undo),
             Instant::now(),
         );
         assert_eq!(s.config_text(), "中=12\n中=34");
@@ -1284,7 +1288,9 @@ mod tests {
             ],
         );
         s.app.dispatch_at(
-            app::AppCommand::Editor(app::editor::EditorCommand::InsertText("X".into())),
+            crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::InsertText(
+                "X".into(),
+            )),
             Instant::now(),
         );
         s.submit_config_form("replace-apply", vec![]);

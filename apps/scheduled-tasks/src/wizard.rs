@@ -181,12 +181,30 @@ pub fn update(current: &mut Option<Wizard>, event: WizardEvent) {
     match event {
         WizardEvent::Begin {
             action,
+            native,
             mut values,
             choices,
             today,
         } => {
             let edit = action == "edit_task";
             if edit {
+                if let Some((source, row)) = native {
+                    values.insert("__source".into(), source);
+                    values
+                        .entry("name".into())
+                        .or_insert_with(|| row.cells.first().cloned().unwrap_or_default());
+                    values
+                        .entry("user".into())
+                        .or_insert_with(|| row.cells.get(2).cloned().unwrap_or_default());
+                    if let Some(zone) = row
+                        .details
+                        .iter()
+                        .flat_map(|(_, value)| value.lines())
+                        .find_map(|line| line.strip_prefix("CRON_TZ="))
+                    {
+                        values.insert("cron_tz".into(), zone.into());
+                    }
+                }
                 let cron = matches!(
                     values.get("__source").map(String::as_str),
                     Some("cron" | "crontab" | "cron-file")
@@ -212,6 +230,7 @@ pub fn update(current: &mut Option<Wizard>, event: WizardEvent) {
             }
             let mut wizard = Wizard {
                 action,
+                working: "app-scheduled-tasks-schedule-working",
                 values,
                 choices,
                 today,
@@ -302,7 +321,11 @@ fn describe(wizard: &mut Wizard) {
         }
         "file" => {
             fields.push(Field {
-                control: Control::File,
+                control: Control::File {
+                    directory: "working_directory",
+                    invalid: "app-scheduled-tasks-schedule-invalid-file-choice",
+                    unrepresentable: "app-scheduled-tasks-schedule-unrepresentable-name",
+                },
                 ..text(
                     "script_path",
                     "app-scheduled-tasks-schedule-script",

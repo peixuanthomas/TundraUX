@@ -38,7 +38,9 @@ const ACTIONS: &[Action] = &[
     Action::new("disable", "app-services-action-disable")
         .key('d')
         .batch(),
-    Action::new("set_view", "app-services-action-set-view").key('v'),
+    Action::new("set_view", "app-services-action-set-view")
+        .key('v')
+        .change_view(&["scope"]),
     Action::new("daemon_reload", "app-services-action-daemon-reload"),
     Action::new("create_service", "app-services-action-create-service"),
     Action::new(
@@ -55,8 +57,8 @@ impl App<ManagementTemplate> for Services {
     }
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
-        if self.page().unavailable(&event) {
-            return vec![Effect::Unavailable];
+        if let Some(effect) = self.page().view_request(&event) {
+            return vec![effect];
         }
         if let Event::Submit(id) = &event {
             match id.as_str() {
@@ -189,6 +191,16 @@ mod tests {
         assert_eq!(
             app.update(Event::Submit("restart".into())),
             [Effect::Unavailable]
+        );
+    }
+
+    #[test]
+    fn only_declared_fields_change_the_current_view() {
+        let mut app = create();
+        assert_eq!(app.page().view_options("set_view"), &["scope"]);
+        assert_eq!(
+            app.update(Event::Submit("set_view".into())),
+            [Effect::ChangeView(None)]
         );
     }
 }

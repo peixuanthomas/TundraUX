@@ -316,13 +316,13 @@ where
 }
 
 fn write_update_probe(output: &mut impl Write) -> i32 {
-    let identity = app::update::current_build_identity();
+    let identity = update_service::current_build_identity();
     let commit = identity.commit_sha.as_deref().unwrap_or("unknown");
     let dirty = if identity.dirty { "dirty" } else { "clean" };
     let _ = writeln!(
         output,
         "protocol={}\nversion={}\ncommit={}\nstate={}",
-        app::update::UPDATE_PROTOCOL_VERSION,
+        update_service::UPDATE_PROTOCOL_VERSION,
         identity.package_version,
         commit,
         dirty
@@ -336,7 +336,7 @@ fn run_update_helper(
     recover_only: bool,
     stderr: &mut impl Write,
 ) -> i32 {
-    match app::update::apply_update_transaction(manifest, parent_pid, recover_only) {
+    match update_service::apply_update_transaction(manifest, parent_pid, recover_only) {
         Ok(()) => 0,
         Err(error) => {
             let _ = platform::native_platform()

@@ -48,13 +48,7 @@ fn returning_from_setup_rechecks_the_app_when_a_save_finishes() {
 #[test]
 fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
     let mut document = EditorState::new();
-    let snapshot = match document
-        .apply(app::editor::EditorCommand::RequestSave)
-        .remove(0)
-    {
-        app::editor::EditorEffect::SaveFilePicker { snapshot, .. } => snapshot,
-        _ => panic!("an untitled document should request a save picker"),
-    };
+    let snapshot = document.prepare_save_snapshot().unwrap();
     for purpose in [
         ExplorerPurpose::DiagnosticsLogs,
         ExplorerPurpose::EditorOpen,
@@ -75,7 +69,11 @@ fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
         });
         state.enter_new_page(ShellScreen::Explorer);
         let picker = state.active_page_id();
-        state.replace_explorer_state(Some(ExplorerState::new(".", false)));
+        state.replace_explorer_state(Some(ExplorerState::new(
+            ".",
+            false,
+            crate::explorer_rules(),
+        )));
         state.pages.explorer.explorer_purpose = purpose;
         state.pages.explorer.editor_picker_owner = Some(owner);
         state.pages.explorer.explorer_input_mode = ExplorerInputMode::Address;
@@ -151,7 +149,9 @@ fn editor_close_rechecks_an_old_approval_before_discarding_dirty_text() {
         state.open_editor();
         let page = state.active_page_id();
         state.app.dispatch_at(
-            app::AppCommand::Editor(app::editor::EditorCommand::InsertText("first".into())),
+            crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::InsertText(
+                "first".into(),
+            )),
             Instant::now(),
         );
         let revision = state.app.editor_state().unwrap().revision();
@@ -160,7 +160,9 @@ fn editor_close_rechecks_an_old_approval_before_discarding_dirty_text() {
             .insert(page, (Some(revision), discard));
         if edit_again {
             state.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::InsertText(" newer".into())),
+                crate::host_state::SessionCommand::Editor(
+                    document_engine::EditorCommand::InsertText(" newer".into()),
+                ),
                 Instant::now(),
             );
         }

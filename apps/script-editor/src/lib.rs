@@ -1,6 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod debugger;
 mod help;
+mod launch;
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
@@ -8,8 +10,10 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/script-editor.ftl"),
 };
 
-use tundra_sdk::document::{DocumentTemplate, Effect, Event, Labels, Page, Session};
-use tundra_sdk::{App, Close, Instance, Launch, msg};
+use tundra_sdk::document::{DocumentTemplate, Effect, Event, Labels, Page, Request, Session};
+use tundra_sdk::{App, Close, Instance, Launch};
+
+const EXTENSION: &str = "sh";
 
 const LABELS: Labels = Labels {
     unsaved: "app-script-editor-unsaved",
@@ -58,10 +62,12 @@ impl App<DocumentTemplate> for ScriptEditor {
             id: "script-editor",
             session: &self.session,
             labels: &LABELS,
+            script_sources: tundra_sdk::document::script::ScriptSources::Any,
             script: Some(ScriptTools {
                 state: &self.state,
+                actions: self.actions(),
                 initial_text: "#!/usr/bin/env bash\n",
-                extension: "sh",
+                extension: EXTENSION,
                 pending: self.pending,
             }),
         }
@@ -70,6 +76,16 @@ impl App<DocumentTemplate> for ScriptEditor {
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Script(input) => self.debug(input),
+            Event::Request(Request::Save {
+                path: None,
+                display_name,
+                ..
+            }) if !self.session.document.save_blocked && !self.session.document.saving => {
+                let name = std::path::Path::new(&display_name).with_extension(EXTENSION);
+                vec![Effect::PickSaveLocation(
+                    name.to_string_lossy().into_owned(),
+                )]
+            }
             Event::Loaded(content @ (Content::Pdf | Content::Video)) => {
                 self.session.content = content;
                 vec![Effect::UsePreview]
@@ -94,26 +110,61 @@ impl App<DocumentTemplate> for ScriptEditor {
 }
 
 impl ScriptEditor {
+    fn actions(&self) -> tundra_sdk::document::script::ScriptActions {
+        use tundra_sdk::document::script::{ScriptActions, ScriptGroup};
+        let state = &self.state;
+        let primary: &'static [Action] = match state.status {
+            Status::Idle | Status::Finished | Status::Failed => {
+                &[Action::Run, Action::Debug, Action::Settings]
+            }
+            Status::Paused => &[
+                Action::Continue,
+                Action::Next,
+                Action::Step,
+                Action::Finish,
+                Action::Stop,
+            ],
+            _ => &[Action::Stop],
+        };
+        ScriptActions {
+            primary: ScriptGroup {
+                actions: primary,
+                enabled: state.status != Status::Stopping,
+            },
+            variables: ScriptGroup {
+                actions: &[Action::InspectVariable],
+                enabled: !state.variables.is_empty(),
+            },
+            breakpoints: ScriptGroup {
+                actions: &[
+                    Action::LocateBreakpoint,
+                    Action::ToggleBreakpoint,
+                    Action::DeleteBreakpoint,
+                ],
+                enabled: !state.breakpoints.is_empty(),
+            },
+            expression: ScriptGroup {
+                actions: &[Action::Examine, Action::Evaluate],
+                enabled: state.status == Status::Paused,
+            },
+        }
+    }
+
     fn debug(&mut self, input: Input) -> Vec<Effect> {
+        let actions = self.actions();
         let state = &mut self.state;
         match input {
             Input::Run { debug } if !state.status.is_active() => {
-                state.begin(debug);
+                self.begin(debug);
                 self.pending = Some(Run {
                     debug,
                     save_requested: false,
                 });
             }
-            Input::Ready { needs_save, active } => {
+            Input::Unsaved { active } => {
                 let Some(run) = self.pending.as_mut() else {
                     return Vec::new();
                 };
-                if !needs_save {
-                    let debug = run.debug;
-                    self.pending = None;
-                    state.status = Status::Starting;
-                    return vec![Effect::Run { debug }];
-                }
                 if !run.save_requested {
                     run.save_requested = true;
                     state.status = Status::Saving;
@@ -125,20 +176,27 @@ impl ScriptEditor {
                     return vec![Effect::CancelRun];
                 }
             }
-            Input::Validate {
-                debug,
-                bash,
+            Input::Ready {
+                path,
+                header,
+                interpreter,
+                arguments,
                 changed,
             } => {
-                return vec![if debug && !bash {
-                    Effect::Error(msg!("app-script-editor-bash-required").into())
-                } else if changed {
-                    Effect::Error(msg!("app-script-editor-external-change").into())
+                let Some(run) = self.pending.take() else {
+                    return Vec::new();
+                };
+                let effect =
+                    self.prepare_launch(path, header, interpreter, arguments, changed, run.debug);
+                if let Effect::Error(error) = &effect {
+                    self.state.status = Status::Failed;
+                    self.state.error = Some(error.clone());
                 } else {
-                    Effect::Launch
-                }];
+                    self.state.status = Status::Starting;
+                }
+                return vec![effect];
             }
-            Input::Configure(settings) if !state.status.is_active() => state.settings = settings,
+            Input::Configure(fields) if !state.status.is_active() => self.configure(fields),
             Input::Terminated { session_id }
                 if session_id == state.session_id && state.status != Status::Failed =>
             {
@@ -155,7 +213,7 @@ impl ScriptEditor {
                 action,
                 index,
                 expression,
-            } if state.action_enabled(action, &expression) => {
+            } if actions.allows(action, &expression) => {
                 match action {
                     Action::Continue
                     | Action::Next
@@ -165,6 +223,7 @@ impl ScriptEditor {
                     | Action::Evaluate => {
                         state.status = Status::Running;
                     }
+                    Action::Settings => return vec![self.settings_form()],
                     Action::Stop => {
                         self.pending = None;
                         state.status = Status::Stopping;
@@ -194,10 +253,10 @@ impl ScriptEditor {
                 return vec![Effect::Execute(action)];
             }
             Input::ToggleLine(location) => {
-                state.toggle_breakpoint(&location.path, location.line);
+                self.toggle_breakpoint(&location.path, location.line);
                 return self.sync_breakpoints();
             }
-            Input::Remap { path, changes } => state.remap_breakpoints(&path, &changes),
+            Input::Remap { path, changes } => self.remap_breakpoints(&path, &changes),
             Input::Move { from, to } => {
                 for bp in &mut state.breakpoints {
                     if bp.path == from {
@@ -235,11 +294,11 @@ impl ScriptEditor {
                     _ => None,
                 };
                 let failed = matches!(&event.kind, ScriptEventKind::Failed(_));
-                if state.apply(event) {
+                if self.apply(event) {
                     if let Some(location) = navigate {
                         return vec![Effect::Locate(location)];
                     }
-                    if failed && let Some(error) = &state.error {
+                    if failed && let Some(error) = &self.state.error {
                         return vec![Effect::Error(error.clone())];
                     }
                 }

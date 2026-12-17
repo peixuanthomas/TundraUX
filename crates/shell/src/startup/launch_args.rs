@@ -90,7 +90,7 @@ fn clean_config_value(name: &str, value: &str) -> Result<String, String> {
     Ok(value)
 }
 
-fn resolve_language(value: &str) -> Result<app::SetupLanguageOption, String> {
+fn resolve_language(value: &str) -> Result<tundra_sdk::wizard::SetupLanguageOption, String> {
     let value = clean_config_value("language", value)?;
     let root = ascii_assets::asset_root_for_recovery_from_env_or_current_exe()
         .map_err(|error| error.to_string())?;
@@ -113,15 +113,15 @@ fn resolve_language(value: &str) -> Result<app::SetupLanguageOption, String> {
             )
         })?;
     i18n::LanguageSnapshot::load(&root, &option.code, 1).map_err(|error| error.to_string())?;
-    Ok(app::SetupLanguageOption {
+    Ok(tundra_sdk::wizard::SetupLanguageOption {
         code: option.code.clone(),
         label: option.native_name.clone(),
     })
 }
 
-fn resolve_timezone(value: &str) -> Result<app::SetupTimezoneOption, String> {
+fn resolve_timezone(value: &str) -> Result<tundra_sdk::wizard::SetupTimezoneOption, String> {
     let value = clean_config_value("address", value)?;
-    app::setup_timezone_options()
+    tundra_sdk::wizard::setup_timezone_options()
         .into_iter()
         .find(|timezone| {
             timezone.id == value || timezone.label.eq_ignore_ascii_case(value.as_str())
@@ -129,7 +129,7 @@ fn resolve_timezone(value: &str) -> Result<app::SetupTimezoneOption, String> {
         .ok_or_else(|| {
             format!(
                 "unsupported address/timezone {value:?}; available values: {}",
-                app::setup_timezone_options()
+                tundra_sdk::wizard::setup_timezone_options()
                     .into_iter()
                     .map(|timezone| timezone.id)
                     .collect::<Vec<_>>()

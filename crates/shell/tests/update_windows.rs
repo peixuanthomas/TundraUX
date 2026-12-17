@@ -16,22 +16,22 @@ const RECOVERY_ENV: &str = "TUNDRAUX_TEST_WINDOWS_UPDATE_RECOVERY";
 #[test]
 fn windows_update_keeps_original_process_alive_through_replacement_and_rollback() {
     if let Some(manifest) = std::env::var_os(MANIFEST_ENV) {
-        if std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_some() {
+        if std::env::var_os(update_service::UPDATE_READY_FILE_ENV).is_some() {
             if std::env::var_os(FAIL_ENV).is_some() {
                 std::process::exit(1);
             }
-            app::update::mark_update_ready_from_env().unwrap();
+            update_service::mark_update_ready_from_env().unwrap();
             println!("NEW_SHELL_READY");
-        } else if std::env::var_os(app::update::UPDATE_ROLLBACK_ENV).is_some() {
+        } else if std::env::var_os(update_service::UPDATE_ROLLBACK_ENV).is_some() {
             println!("RESTORED_SHELL_READY");
         } else {
             if std::env::var_os(RECOVERY_ENV).is_some() {
                 assert!(
-                    app::update::recover_interrupted_update_from_current_exe(std::process::id())
+                    update_service::recover_interrupted_update_from_current_exe(std::process::id())
                         .unwrap()
                 );
             } else {
-                app::update::launch_update_helper(Path::new(&manifest), std::process::id())
+                update_service::launch_update_helper(Path::new(&manifest), std::process::id())
                     .unwrap();
             }
             return;
@@ -63,10 +63,10 @@ fn windows_update_keeps_original_process_alive_through_replacement_and_rollback(
         .unwrap();
         vim::write_bundle(&install.join("vim"), b"old Vim");
         vim::write_bundle(&prepared.join("vim"), b"new Vim");
-        let staged = app::update::stage_update_for_apply(
-            &app::update::PreparedUpdate {
+        let staged = update_service::stage_update_for_apply(
+            &update_service::PreparedUpdate {
                 work_dir: prepared.clone(),
-                target_sha: app::update::current_build_identity().commit_sha.unwrap(),
+                target_sha: update_service::current_build_identity().commit_sha.unwrap(),
                 shell_exe: prepared.join("tundra-shell.exe"),
             },
             &install,

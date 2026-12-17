@@ -10,10 +10,11 @@ default = []
 runtime = [
     "dep:async-trait", "dep:chrono-tz", "dep:dirs", "dep:platform",
     "dep:reqwest", "dep:serde_json", "dep:thiserror", "dep:time",
-    "dep:tokio", "dep:watchdog", "dep:runtime-log",
+    "dep:tokio", "dep:watchdog", "dep:runtime-log", "dep:storage",
 ]
 
 [dependencies]
+storage = { path = "../storage", optional = true }
 runtime-log = { path = "../runtime-log", optional = true }
 async-trait = { version = "0.1", optional = true }
 chrono = { version = "0.4", features = ["serde"] }

@@ -11,8 +11,8 @@ use ratatui::widgets::{Clear, Paragraph};
 
 use crate::TundraTheme;
 
-pub use app::editor::EditorMode;
-pub use app::rich_document::{NodeId, RichPosition, RichRange};
+pub use document_engine::EditorMode;
+pub use document_engine::rich_document::{NodeId, RichPosition, RichRange};
 
 mod document;
 mod layout;

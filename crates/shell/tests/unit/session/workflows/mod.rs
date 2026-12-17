@@ -22,7 +22,7 @@ impl Drop for SystemStatusTempGuard {
 
 fn set_test_auth_role(state: &mut ShellSession, role: UserRole) {
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: format!("{}-session", role.as_str()),
             user_id: format!("{}-id", role.as_str()),
@@ -39,9 +39,9 @@ fn system_status_test_snapshot(
     pressure: system_services::StoragePressure,
     link: bool,
     source: system_services::SystemVolumeSource,
-) -> app::AppSystemStatusSnapshot {
+) -> crate::host_state::StatusSnapshot {
     let sampled_at = Utc::now();
-    app::AppSystemStatusSnapshot {
+    crate::host_state::StatusSnapshot {
         revision,
         observed_at: sampled_at,
         metrics: system_services::SystemMetricsSnapshot::loading(),
@@ -80,7 +80,7 @@ fn system_status_test_snapshot(
     }
 }
 
-fn system_status_metric_snapshot(uptime: u64) -> app::AppSystemStatusSnapshot {
+fn system_status_metric_snapshot(uptime: u64) -> crate::host_state::StatusSnapshot {
     let mut snapshot = system_status_test_snapshot(
         uptime,
         system_services::StoragePressure::Normal,
@@ -128,7 +128,11 @@ fn explorer_routing_test_state() -> ShellSession {
     );
     state.set_navigation_path(vec![ShellScreen::Explorer]);
     state.pages.common.focused_component = ShellComponent::Explorer;
-    state.replace_explorer_state(Some(ExplorerState::new(".", false)));
+    state.replace_explorer_state(Some(ExplorerState::new(
+        ".",
+        false,
+        crate::explorer_rules(),
+    )));
     state.refresh_hit_map();
     state
 }
@@ -146,16 +150,16 @@ fn explorer_terminal_test_fixture() -> (
     let guard = SystemStatusTempGuard(root.clone());
     let directory = root.join("中文 空格 & $ ` ' (folder)");
     std::fs::create_dir_all(&directory).unwrap();
-    let mut explorer = ExplorerState::new(&directory, false);
+    let mut explorer = ExplorerState::new(&directory, false, crate::explorer_rules());
     for name in ["first.txt", "second.txt"] {
         let path = directory.join(name);
         std::fs::write(&path, "fixture").unwrap();
-        explorer.all_entries.push(app::explorer::ExplorerEntry {
+        explorer.all_entries.push(file_service::ExplorerEntry {
             name: name.into(),
             path: path.clone(),
             trash_id: None,
             original_path: None,
-            kind: app::explorer::ExplorerEntryKind::File,
+            kind: file_service::ExplorerEntryKind::File,
             size: 7,
             modified: None,
             attributes: FileAttributes {

@@ -155,7 +155,7 @@ impl ShellSession {
 
     pub(in crate::session) fn apply_system_status_snapshot(
         &mut self,
-        snapshot: app::AppSystemStatusSnapshot,
+        snapshot: crate::host_state::StatusSnapshot,
     ) -> bool {
         let selected_key = if self.active_screen() == ShellScreen::SystemStatus {
             self.to_system_status_view_model().and_then(|m| {
@@ -174,7 +174,7 @@ impl ShellSession {
             self.record_system_status_history(&snapshot);
         }
         self.app.dispatch_at(
-            app::AppCommand::SetSystemStatusSnapshot(Some(snapshot.clone())),
+            crate::host_state::SessionCommand::SetSystemStatusSnapshot(Some(snapshot.clone())),
             Instant::now(),
         );
         if let Some(key) = selected_key {
@@ -206,7 +206,7 @@ impl ShellSession {
 
     pub(in crate::session) fn evaluate_system_status_alerts(
         &mut self,
-        snapshot: &app::AppSystemStatusSnapshot,
+        snapshot: &crate::host_state::StatusSnapshot,
     ) -> bool {
         if !self.system_status_monitor_enabled() {
             return false;
@@ -510,7 +510,7 @@ impl ShellSession {
             })
             .map(|profile| {
                 self.app.dispatch_at(
-                    app::AppCommand::SetActiveSystemStatusDashboard(Some(
+                    crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(
                         profile.system_status_dashboard,
                     )),
                     Instant::now(),
@@ -1443,7 +1443,7 @@ impl ShellSession {
             );
     }
 
-    fn record_system_status_history(&mut self, snapshot: &app::AppSystemStatusSnapshot) {
+    fn record_system_status_history(&mut self, snapshot: &crate::host_state::StatusSnapshot) {
         let metrics = &snapshot.metrics;
         self.system_status_monitor
             .get_or_insert_with(new_dashboard)

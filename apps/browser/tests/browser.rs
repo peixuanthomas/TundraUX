@@ -252,3 +252,40 @@ fn graphics_and_first_install_honor_the_hosts_capabilities() {
     });
     assert!(!app.page().offer_install);
 }
+
+#[test]
+fn filename_collisions_keep_the_original_stem_extension_and_native_characters() {
+    use std::path::Path;
+    let app = create();
+    let alternate_name = app.page().alternate_name;
+    for (requested, count, next) in [
+        ("文档.版本.pdf", 1, "文档.版本 (2).pdf"),
+        ("文档.版本.pdf", 2, "文档.版本 (3).pdf"),
+        ("folder/.profile", 1, ".profile (2)"),
+        ("folder/data", 5, "data (6)"),
+    ] {
+        assert_eq!(alternate_name(Path::new(requested), count).unwrap(), next);
+    }
+}
+
+#[test]
+fn only_published_absolute_files_enter_the_bounded_download_history() {
+    let mut app = create();
+    let folder = std::env::temp_dir();
+    let file = |index: usize| folder.join(format!("下载-{index}.txt"));
+    assert!(app.update(Event::Published("transfer".into())).is_empty());
+    for index in 0..DOWNLOAD_LIMIT + 3 {
+        assert_eq!(app.update(Event::Published(file(index))), [Effect::Save]);
+    }
+    assert!(
+        app.update(Event::Published(file(DOWNLOAD_LIMIT + 2)))
+            .is_empty()
+    );
+    assert_eq!(app.update(Event::Published(file(5))), [Effect::Save]);
+    let downloads = &app.page().library.downloads;
+    assert_eq!(downloads.len(), DOWNLOAD_LIMIT);
+    assert_eq!(downloads[0], file(5));
+    assert_eq!(downloads[1], file(DOWNLOAD_LIMIT + 2));
+    assert_eq!(downloads.last().unwrap(), &file(3));
+    assert_eq!(downloads.iter().filter(|path| **path == file(5)).count(), 1);
+}

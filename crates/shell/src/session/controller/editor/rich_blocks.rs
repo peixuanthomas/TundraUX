@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use app::editor::reading_media::{self, ReadingMedia, ReadingMediaStyle};
-use app::editor::{EditorState, PreviewImage};
-use app::rich_document::{
+use document_engine::reading_media::{self, ReadingMedia, ReadingMediaStyle};
+use document_engine::rich_document::{
     NodeId, ProjectedBlock, ProjectedBlockKind, ProjectedInline, ProjectedTableCell, RichListKind,
     RichPosition, RichProjection, RichRange, RichTableAlignment,
 };
+use document_engine::{EditorState, PreviewImage};
 use ui::{
     EditorPreviewGraphic, EditorPreviewGraphicKind, EditorRenderBlock, EditorRenderSpan,
     EditorSpanColor, EditorTableAlignment, EditorTableCell,

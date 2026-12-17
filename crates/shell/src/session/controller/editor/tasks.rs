@@ -1,5 +1,5 @@
 use crate::session::*;
-use app::editor::reading_media::ReadingMediaStyle;
+use document_engine::reading_media::ReadingMediaStyle;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc as StdArc, Mutex as StdMutex, mpsc as std_mpsc};
@@ -45,19 +45,19 @@ pub(in crate::session) struct EditorLoadTaskRequest {
 #[derive(Debug)]
 pub(in crate::session) struct EditorLoadedTaskDocument {
     pub(in crate::session) state: EditorState,
-    pub(in crate::session) pdf: Option<app::editor::PdfPreviewDocument>,
+    pub(in crate::session) pdf: Option<document_engine::PdfPreviewDocument>,
     pub(in crate::session) video: Option<video_runtime::Source>,
     pub(in crate::session) fingerprint: Option<DocumentFingerprint>,
     pub(in crate::session) total_bytes: u64,
     pub(in crate::session) rich_blocks: Option<std::sync::Arc<[ui::EditorRenderBlock]>>,
-    pub(in crate::session) office_graphics: Option<app::rich_document::RichProjection>,
+    pub(in crate::session) office_graphics: Option<document_engine::rich_document::RichProjection>,
 }
 
 #[derive(Debug)]
 pub(in crate::session) struct EditorSaveTaskRequest {
     pub(in crate::session) id: u64,
     pub(in crate::session) path: PathBuf,
-    pub(in crate::session) snapshot: app::editor::SaveSnapshot,
+    pub(in crate::session) snapshot: document_engine::SaveSnapshot,
     pub(in crate::session) expected: Option<DocumentFingerprint>,
     log_context: runtime_log::LogContext,
     failure: StdMutex<Option<EditorFailureMetadata>>,
@@ -92,7 +92,7 @@ pub(in crate::session) enum EditorTaskEvent {
 #[derive(Debug)]
 pub(in crate::session) struct EditorDetachedSave {
     pub(in crate::session) path: PathBuf,
-    pub(in crate::session) recovery: Option<app::editor_recovery::EditorRecoveryLease>,
+    pub(in crate::session) recovery: Option<document_engine::recovery::EditorRecoveryLease>,
     pub(in crate::session) clear_recovery_on_success: bool,
 }
 
@@ -104,7 +104,7 @@ pub(in crate::session) struct ShellEditorTaskShared {
     pub(in crate::session) workers: StdMutex<BTreeMap<u64, ManagedThreadHandle<()>>>,
     save_slots: StdMutex<BTreeMap<usize, u64>>,
     detached_saves: StdMutex<BTreeMap<u64, EditorDetachedSave>>,
-    recovery_cleanup: StdMutex<Vec<(app::editor_recovery::EditorRecoveryLease, Instant)>>,
+    recovery_cleanup: StdMutex<Vec<(document_engine::recovery::EditorRecoveryLease, Instant)>>,
     /// Bitset of occupied load slots, allowing one stale cancelled parser and
     /// one current load to coexist without unbounded resource growth.
     pub(in crate::session) active_loads: StdArc<AtomicUsize>,
@@ -322,7 +322,7 @@ impl ShellEditorTaskRuntime {
         &self,
         id: u64,
         path: PathBuf,
-        snapshot: app::editor::SaveSnapshot,
+        snapshot: document_engine::SaveSnapshot,
         expected: Option<DocumentFingerprint>,
         owner_id: Option<String>,
     ) -> Result<(), String> {
@@ -501,7 +501,7 @@ impl ShellEditorTaskRuntime {
 
     pub(in crate::session) fn defer_recovery_cleanup(
         &self,
-        lease: app::editor_recovery::EditorRecoveryLease,
+        lease: document_engine::recovery::EditorRecoveryLease,
     ) {
         self.shared
             .recovery_cleanup
@@ -535,7 +535,7 @@ impl ShellEditorTaskRuntime {
                 if now < *retry_at {
                     return true;
                 }
-                if app::editor_recovery::clear_editor_recovery(lease).is_ok() {
+                if document_engine::recovery::clear_editor_recovery(lease).is_ok() {
                     return false;
                 }
                 *retry_at = now + super::EDITOR_RECOVERY_INTERVAL;
@@ -649,13 +649,13 @@ pub(in crate::session) fn load_editor_document_task(
         total_bytes: None,
     });
     let preview = || {
-        EditorState::from_read_only_document(app::editor::EditorDocument::from_text(
+        EditorState::from_read_only_document(document_engine::EditorDocument::from_text(
             Some(request.path.clone()),
-            app::editor::DocumentKind::PlainText,
+            document_engine::DocumentKind::PlainText,
             "",
         ))
     };
-    if app::editor::is_video_path(&request.path) {
+    if document_engine::is_video_path(&request.path) {
         // Videos stream from the file and never occupy the editor's whole-document budget.
         let source = video_runtime::Source::open(&request.path, is_cancelled)
             .map_err(super::video::message)?;
@@ -727,7 +727,7 @@ pub(in crate::session) fn load_editor_document_task(
         return Err("Editor load cancelled".to_string());
     }
     let loaded_bytes = loaded.bytes.len() as u64;
-    let office_format = app::editor::OfficeFormat::from_path(&request.path);
+    let office_format = document_engine::OfficeFormat::from_path(&request.path);
     let _ = events.send(EditorTaskEvent::Progress {
         id: request.id,
         stage: if office_format.is_some() {
@@ -738,11 +738,11 @@ pub(in crate::session) fn load_editor_document_task(
         completed_bytes: loaded_bytes,
         total_bytes: Some(loaded_bytes),
     });
-    let (state, pdf) = if app::editor::is_pdf_path(&request.path) {
-        let pdf = app::editor::PdfPreviewDocument::open(loaded.bytes)
+    let (state, pdf) = if document_engine::is_pdf_path(&request.path) {
+        let pdf = document_engine::PdfPreviewDocument::open(loaded.bytes)
             .map_err(|error| error.render_current())?;
         (preview(), Some(pdf))
-    } else if app::editor::is_preview_image_path(&request.path) {
+    } else if document_engine::is_preview_image_path(&request.path) {
         let decoded =
             EditorState::open_preview_image(request.path.clone(), &loaded.bytes, &is_cancelled);
         if is_cancelled() {
@@ -906,16 +906,10 @@ fn record_editor_task(
 mod instance_tests {
     use super::*;
 
-    fn snapshot(text: &str) -> app::editor::SaveSnapshot {
+    fn snapshot(text: &str) -> document_engine::SaveSnapshot {
         let mut state = EditorState::new();
-        state.apply(app::editor::EditorCommand::InsertText(text.into()));
-        match state
-            .apply(app::editor::EditorCommand::RequestSave)
-            .remove(0)
-        {
-            app::editor::EditorEffect::SaveFilePicker { snapshot, .. } => snapshot,
-            _ => panic!("untitled document should produce a save snapshot"),
-        }
+        state.apply(document_engine::EditorCommand::InsertText(text.into()));
+        state.prepare_save_snapshot().unwrap()
     }
 
     fn wait_for_worker(runtime: &ShellEditorTaskRuntime, id: u64) {

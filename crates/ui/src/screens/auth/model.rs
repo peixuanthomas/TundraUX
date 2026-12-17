@@ -1,4 +1,4 @@
-pub use app::{SetupLanguageOption, SetupTimezoneOption};
+pub use tundra_sdk::wizard::{SetupLanguageOption, SetupTimezoneOption};
 
 pub use tundra_sdk::wizard::{Field as SetupField, Step as SetupStep};
 

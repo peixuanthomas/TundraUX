@@ -415,7 +415,7 @@ impl ShellSession {
             }
         }
         self.app.dispatch_at(
-            app::AppCommand::SetDiagnosticsSnapshot(Some(snapshot)),
+            crate::host_state::SessionCommand::SetDiagnosticsSnapshot(Some(snapshot)),
             Instant::now(),
         );
         self.pages.diagnostics.diagnostics_list_window_is_explicit = false;

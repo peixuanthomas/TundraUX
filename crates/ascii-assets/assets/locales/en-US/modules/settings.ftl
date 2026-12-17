@@ -95,14 +95,12 @@ settings-full-color-value = { $value } (full color)
 settings-color-classic = Classic colors
 settings-motion = Motion
 settings-animation-speed = Animation speed
-settings-restore-speed = Restore animation defaults
 settings-reset = Reset
 settings-reset-description = Restore preferences or clear saved application data
 settings-reset-all = Reset all settings
 settings-reset-all-confirm = Restore the default settings and restart TundraUX? Your alarms, drafts, history and saved Launcher entries will be kept.
 settings-reset-data = Reset user data
 settings-reset-data-confirm = Erase all saved TundraUX settings, profiles, alarms, recovery drafts, history, cache and logs, then restart? This cannot be undone.
-settings-restore-speed-help = Restore 100% speed and all default phase times and speed curves.
 settings-language = Language
 settings-weather-location = Weather location
 settings-time-sync = Time synchronization
@@ -263,8 +261,6 @@ settings-category-name =
     }
 
 
-settings-device-unsupported = This feature is not supported on this platform yet.
-settings-device-not-integrated = This feature is not available yet.
 settings-device-unavailable = Unavailable
 
 settings-git-tree-unavailable = Could not load Git history. Check that Git is installed and try F5. { $reason }
@@ -282,9 +278,6 @@ settings-animation-menu = Menu
 settings-animation-acceleration = Acceleration
 settings-animation-cruise = Cruise
 settings-animation-deceleration = Deceleration
-settings-animation-phase-label = { $kind } · { $phase }
-settings-animation-ms = { $value } ms
-settings-animation-phase-help = Enter or adjust the duration (1–2000 ms) at 100% animation speed.
 settings-number-range = Range: { $min }–{ $max }
 settings-number-help = Left/Right: move cursor · Type digits · −/+: adjust · Enter: confirm · Esc: cancel
 

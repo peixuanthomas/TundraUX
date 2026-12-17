@@ -105,15 +105,15 @@ fn launcher_search_filters_real_targets_and_zero_results_cannot_launch_hidden_it
         .to_launcher_view_model()
         .items
         .iter()
-        .find(|item| item.id == app::EDITOR_ID)
+        .find(|item| item.id == launch_service::EDITOR_ID)
         .unwrap()
         .name
         .clone();
     fixture.input(InputEvent::Paste(editor_name));
     let filtered = fixture.state.to_launcher_view_model();
-    let mut expected_ids = vec![app::EDITOR_ID];
+    let mut expected_ids = vec![launch_service::EDITOR_ID];
     if cfg!(target_os = "linux") {
-        expected_ids.push(app::SCRIPT_EDITOR_ID);
+        expected_ids.push(launch_service::SCRIPT_EDITOR_ID);
     }
     assert_eq!(
         filtered
@@ -128,7 +128,7 @@ fn launcher_search_filters_real_targets_and_zero_results_cannot_launch_hidden_it
             .state
             .selected_built_in_launcher_application()
             .map(|application| application.id),
-        Some(app::EDITOR_ID)
+        Some(launch_service::EDITOR_ID)
     );
     assert!(fixture.state.selected_launcher_id().is_none());
     fixture.input(InputEvent::key(InputKey::Enter));
@@ -255,7 +255,7 @@ fn launcher_builtin_context_opens_the_clicked_item_and_blank_context_adds_direct
         .to_launcher_view_model()
         .items
         .iter()
-        .position(|item| item.id == app::EDITOR_ID)
+        .position(|item| item.id == launch_service::EDITOR_ID)
         .unwrap();
     fixture.state.select_launcher_index(index);
     let menu = fixture.open_context_menu();

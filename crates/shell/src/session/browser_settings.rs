@@ -16,12 +16,12 @@ fn load(state: &ShellSession) -> BrowserSettings {
         }
         Err(_) => result.error = Some(i18n::tr!("web-failed-data")),
     }
-    let path = app::update::browser::directory_in(&storage.layout().data_path);
-    match app::update::browser::installed(&path) {
+    let path = update_service::browser::directory_in(&storage.layout().data_path);
+    match update_service::browser::installed(&path) {
         Ok(engine) => result.engine.installed = engine.map(|e| e.version),
         Err(_) => result.engine.damaged = true,
     }
-    let recovery = app::update::browser::recovery(&path);
+    let recovery = update_service::browser::recovery(&path);
     result.engine.can_reinstall = recovery.can_reinstall;
     result.engine.can_rollback = recovery.can_rollback;
     result

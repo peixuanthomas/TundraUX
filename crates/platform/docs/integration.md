@@ -36,7 +36,7 @@ Linux management, account, and power requests use fixed interfaces:
 - Normal users changing their own profile or password use the existing system authorization and `passwd` flows.
 - Cancellation, timeout, and disconnection do not automatically replay writes.
 
-D-Bus operations distinguish permission denial, canceled authorization, service unavailability, busy state, network errors, disconnection, and unknown results. See [Authorization and helper connections](authorization.md) for detailed connection rules, and [Portable updates](../../app/docs/update.md) for application updates.
+D-Bus operations distinguish permission denial, canceled authorization, service unavailability, busy state, network errors, disconnection, and unknown results. See [Authorization and helper connections](authorization.md) for detailed connection rules, and [Portable updates](../../update-service/docs/update.md) for application updates.
 
 ## Desktop and file integration
 

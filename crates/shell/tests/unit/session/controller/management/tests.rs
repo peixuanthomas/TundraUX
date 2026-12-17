@@ -305,7 +305,11 @@ fn backup_filters_keep_valid_dates_and_reject_reversed_ranges_without_querying()
     query.options.insert("cursor".into(), "old-page".into());
     query.options.insert("page_size".into(), "50".into());
     session.pages.management.management_state.query = Some(query);
-    let mut action = session.backup_filter_action().unwrap();
+    let (mut action, _) = session
+        .all_management_actions()
+        .into_iter()
+        .find(|(action, _)| action.id == "filter_backups")
+        .unwrap();
     action.fields[0].value = "2026-10-26".into();
     action.fields[1].value = "2026-10-01".into();
     session.perform_management_action(action.clone(), None);
@@ -2530,7 +2534,7 @@ fn state() -> ShellSession {
         ShellHomeMode::User,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "management-test".into(),
             user_id: "alice".into(),
@@ -2745,7 +2749,7 @@ fn launcher_management_entries_follow_platform_support_and_guest_is_blocked() {
         );
     }
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "guest".into(),
             user_id: "guest".into(),
@@ -4111,4 +4115,95 @@ fn management_clear_input_stays_in_the_open_form() {
     let state = &session.pages.management.management_state;
     assert!(state.form.as_ref().unwrap().fields[0].value.is_empty());
     assert_eq!(state.filter_input, "filter");
+}
+
+#[test]
+fn filters_share_action_ids_in_the_menu_and_the_toolbar_across_languages() {
+    let mut session = shortcut_action_state(ManagementKind::Tasks, "task_return");
+    let state = &mut session.pages.management.management_state;
+    let options = &mut state.query.as_mut().unwrap().options;
+    options.insert("status".into(), "active".into());
+    options.insert("before".into(), "page-token".into());
+    state.snapshot.actions.push(ManagementAction {
+        id: "task_filter".into(),
+        fields: vec![ManagementField {
+            id: "status".into(),
+            value: "old translated label".into(),
+            choices: vec!["other old translated label".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    state.publish_records();
+    let (mut filter, _) = session
+        .management_global_actions()
+        .into_iter()
+        .next()
+        .unwrap();
+    let menu = session
+        .all_management_actions()
+        .into_iter()
+        .find(|(action, _)| action.id == filter.id)
+        .unwrap();
+    assert_eq!(filter, menu.0);
+    assert_eq!(filter.fields[0].value, "active");
+    assert_eq!(
+        filter.fields[0].choices,
+        ["all", "active", "attention", "finished"]
+    );
+    filter.fields[0].value = "attention".into();
+    session.perform_management_action(filter, None);
+    let options = &session
+        .pages
+        .management
+        .management_state
+        .query
+        .as_ref()
+        .unwrap()
+        .options;
+    assert_eq!(options["status"], "attention");
+    assert!(!options.contains_key("before"));
+}
+
+#[test]
+fn backup_defaults_only_fill_missing_query_options() {
+    for size in [None, Some("25")] {
+        let mut state = ManagementState::default();
+        let mut query = ManagementQuery::new(ManagementKind::Backups);
+        if let Some(size) = size {
+            query.options.insert("page_size".into(), size.into());
+        }
+        state.query = Some(query);
+        state.bind(ManagementKind::Backups);
+        assert_eq!(
+            state.query.unwrap().options["page_size"],
+            size.unwrap_or("50")
+        );
+    }
+}
+
+#[test]
+fn changing_the_service_scope_does_not_copy_unrelated_native_values_into_the_query() {
+    let mut session = shortcut_action_state(ManagementKind::Services, "start");
+    session.perform_management_action(
+        ManagementAction {
+            id: "set_view".into(),
+            values: [
+                ("scope".into(), "user".into()),
+                ("unrelated".into(), "ignored".into()),
+            ]
+            .into(),
+            ..Default::default()
+        },
+        None,
+    );
+    let query = session
+        .pages
+        .management
+        .management_state
+        .query
+        .as_ref()
+        .unwrap();
+    assert_eq!(query.scope, "user");
+    assert!(!query.options.contains_key("unrelated"));
 }

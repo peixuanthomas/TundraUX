@@ -42,8 +42,9 @@ flowchart LR
     B --> C[prepare_input]
     C --> D[Modal, focus, and hit routing]
     D --> E[ShellCommand]
-    E --> F[AppCommand / AppState]
-    F --> G[AppSnapshot]
+    E --> F[SDK event / App instance]
+    F --> S[Host service request / SessionState]
+    S --> G[SDK page / SessionSnapshot]
     G --> H[presentation]
     H --> I[Ratatui frame]
 ```
@@ -89,7 +90,7 @@ A floating Toast leaves keyboard focus with the current page. The compositor blo
 
 ## Frame compositing
 
-presentation assembles ViewModels from `AppSnapshot` and the necessary session state. `ScreenCompositor` handles final rendering; it does not decide application state or return targets during rendering.
+presentation assembles ViewModels from the App page, `SessionSnapshot` and the necessary session state. `ScreenCompositor` handles final rendering; it does not decide application state or return targets during rendering.
 
 The global `ShellFrameLayout` defines the header, central `main`, and bottom window bar. The title opens the power menu even while an app has a dialog open. The status, Help, clock, and contextual Back controls follow the title. Each app has a frame around its content. Rendering, hit testing, PTY sizing, and effects use the same content rectangle. Buttons activate on release inside the original target. Leaving the button, resizing, losing focus, or opening an overlay cancels a pending press.
 

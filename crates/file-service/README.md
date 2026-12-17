@@ -1,0 +1,17 @@
+# file-service
+
+File operations, archive codecs, permission checks, directory scans and transfers run here. The host supplies [Explorer](../../apps/explorer/README.md) rules through the [SDK](../sdk/src/files/browser.rs). Those rules control selection, navigation, filtering, sorting, drop targets and how to open files. Browser downloads use the same file service to publish staged data. The [Browser](../../apps/browser/README.md) supplies the collision naming rule.
+
+Subfolder scans skip directory links and honor read permissions. `ExplorerTaskEngine` provides cancellation, checkpoints and recovery for lengthy file operations. [Platform](../platform/README.md) implements native path operations.
+
+Copy planning rejects special files such as named pipes and sockets, including inside selected folders. Unix copy sources are opened without following final symlinks or waiting for a pipe writer. Explorer checks the opened handle is a regular file before it writes a staged copy.
+
+`ExplorerFileService` shares copied and cut files across pages and app processes in the current Shell session. Workers use a bounded shared-operations backend; the services process owns the clipboard, busy state, and undo history and scopes them to that session. It records completed moves and renames within one filesystem for cross-page undo. Undo restores the location while preserving later content edits, checks the object and both parent-directory identities, and rejects replaced objects or an occupied original path without recursively scanning directories. Cross-volume moves, replacements, and directory merges cannot be undone and clear older undo records. Native paths retain their original bytes or UTF-16 units over IPC. The system file clipboard is not connected; the text clipboard does not carry file transfers.
+
+Shell queues clipboard mutations directly to the shared service and reads its authoritative clipboard before planning Paste. File tasks wait for the shared busy reservation and publish their completed move records, consumed cut paths, and busy release together. Cached snapshots provide display state; operation requests and successful replies determine file-operation behavior.
+
+Explorer creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
+
+Run the combined App and service tests with `cargo test --locked -p shell --test explorer_service`.
+
+Run `cargo test --locked -p file-service`.

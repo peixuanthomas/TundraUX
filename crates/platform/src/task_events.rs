@@ -1,4 +1,6 @@
 //! Result delivery can wake a host loop without depending on its UI runtime.
+mod latest;
+pub use latest::Latest;
 use std::sync::{OnceLock, mpsc};
 
 static NOTIFIER: OnceLock<fn()> = OnceLock::new();

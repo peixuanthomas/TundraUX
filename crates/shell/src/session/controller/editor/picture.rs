@@ -14,7 +14,7 @@ impl ShellSession {
             || !self
                 .app
                 .editor_state()
-                .is_some_and(|state| state.mode == app::editor::EditorMode::Rich)
+                .is_some_and(|state| state.mode == document_engine::EditorMode::Rich)
         {
             return false;
         }

@@ -4,6 +4,151 @@ use tundra_sdk::{
     grid::{Catalog, Edit, Effect, Entry, Event, FormKind, GridTemplate, Status, Terminal},
 };
 
+#[test]
+fn launch_policy_is_identical_with_or_without_a_window() {
+    use app_launcher::plan_launch;
+    use tundra_sdk::grid::{LaunchPlan, LaunchTarget, TargetKind};
+    let target = LaunchTarget {
+        kind: TargetKind::NativeBinary,
+        embedded: false,
+        confirmed: false,
+        separate_shell: false,
+    };
+    assert_eq!(plan_launch(target), LaunchPlan::System);
+    assert_eq!(
+        plan_launch(LaunchTarget {
+            kind: TargetKind::Unknown,
+            ..target
+        }),
+        LaunchPlan::Unavailable
+    );
+    assert_eq!(
+        plan_launch(LaunchTarget {
+            embedded: true,
+            ..target
+        }),
+        LaunchPlan::Embedded
+    );
+    for kind in [
+        TargetKind::Installer,
+        TargetKind::Shortcut,
+        TargetKind::Script,
+    ] {
+        let target = LaunchTarget { kind, ..target };
+        assert_eq!(plan_launch(target), LaunchPlan::Confirm);
+        assert_eq!(
+            plan_launch(LaunchTarget {
+                confirmed: true,
+                ..target
+            }),
+            LaunchPlan::System
+        );
+    }
+    let script = LaunchTarget {
+        kind: TargetKind::Script,
+        embedded: true,
+        ..target
+    };
+    assert_eq!(plan_launch(script), LaunchPlan::Confirm);
+    assert_eq!(
+        plan_launch(LaunchTarget {
+            confirmed: true,
+            ..script
+        }),
+        LaunchPlan::Embedded
+    );
+    for separate_shell in [false, true] {
+        assert_eq!(
+            plan_launch(LaunchTarget {
+                kind: TargetKind::Command,
+                separate_shell,
+                ..target
+            }),
+            LaunchPlan::Command { separate_shell }
+        );
+    }
+}
+
+#[test]
+fn menu_and_edit_rules_reject_stale_targets_and_keep_command_metadata() {
+    use tundra_sdk::grid::{Action, Command};
+    let mut app = launcher();
+    let mut entries = catalog();
+    entries.entries[1].custom_icon = Some("中文x".into());
+    app.update(Event::Catalog(entries));
+    let edit = |change| Event::Edit {
+        id: "custom".into(),
+        change,
+    };
+    for change in [
+        Edit::Name("  ".into()),
+        Edit::Name("a\nb".into()),
+        Edit::Command("".into()),
+        Edit::Command("a\0b".into()),
+    ] {
+        assert!(matches!(
+            app.update(edit(change)).as_slice(),
+            [Effect::Invalid(_)]
+        ));
+    }
+    assert_eq!(
+        app.update(edit(Edit::Command("printf run".into()))),
+        [Effect::Edit {
+            id: "custom".into(),
+            change: Edit::Command(Command {
+                name: "Settings export".into(),
+                command: "printf run".into(),
+                icon: "中文x".into(),
+                wait_for_enter: true,
+            }),
+        }]
+    );
+    let Effect::Menu(menu) = app
+        .update(Event::Context(Some("custom".into())))
+        .pop()
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(menu.editable && menu.new_session);
+    assert_eq!(menu.toolbar, [(Action::Open, true)]);
+    app.update(Event::Filter("missing".into()));
+    assert!(app.update(Event::Context(Some("custom".into()))).is_empty());
+    app.update(Event::Catalog(Catalog {
+        can_execute: false,
+        ..catalog()
+    }));
+    let Effect::Menu(menu) = app.update(Event::Context(None)).pop().unwrap() else {
+        panic!()
+    };
+    assert!(menu.toolbar.contains(&(Action::Add, false)));
+    assert!(app.update(edit(Edit::Command("denied".into()))).is_empty());
+}
+
+#[test]
+fn sorting_uses_cell_values_and_keeps_selection_by_id() {
+    use tundra_sdk::grid::Sort;
+    let mut app = launcher();
+    let mut catalog = catalog();
+    catalog.entries[0].name = "10".into();
+    catalog.entries[1].name = "2".into();
+    catalog.selected = Some("builtin.settings".into());
+    for descending in [false, true] {
+        catalog.sort = Some(Sort {
+            column: 0,
+            descending,
+        });
+        app.update(Event::Catalog(catalog.clone()));
+        let page = app.page();
+        assert_eq!(page.selected, Some("builtin.settings"));
+        let mut names: Vec<_> = page.items.iter().map(|item| item.name.as_str()).collect();
+        if descending {
+            names.reverse();
+        }
+        assert_eq!(names, ["2", "10", "Missing"]);
+    }
+}
+
 fn catalog() -> Catalog {
     Catalog {
         entries: vec![
@@ -20,7 +165,7 @@ fn catalog() -> Catalog {
                 description: "/bin/export".into(),
                 location: Some("/bin/export".into()),
                 category: "Script".into(),
-                terminal: true,
+                kind: tundra_sdk::grid::TargetKind::NativeBinary,
                 wait_for_enter: Some(true),
                 ..Default::default()
             },
@@ -200,7 +345,10 @@ fn open_remove_and_reorder_recheck_visibility_and_permissions() {
         ])]
     );
     app.update(Event::Catalog(Catalog {
-        sorted: true,
+        sort: Some(tundra_sdk::grid::Sort {
+            column: 0,
+            descending: false,
+        }),
         ..catalog()
     }));
     assert!(app.update(change).is_empty());

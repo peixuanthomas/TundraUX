@@ -3,7 +3,10 @@
 mod help;
 pub use help::help;
 
-use tundra_sdk::management::{Action, Application, Effect, Event, ManagementTemplate, Page, State};
+use tundra_sdk::management::{
+    Action, Application, DetailsMode, Effect, Event, FilterForm, FilterInput, ManagementTemplate,
+    Page, QueryChange, State,
+};
 use tundra_sdk::{App, ApplicationResources, Close, Launch, msg};
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
@@ -53,13 +56,64 @@ impl App<ManagementTemplate> for Backups {
         if self.page().unavailable(&event) {
             return vec![Effect::Unavailable];
         }
+        if let Event::ApplyFilter {
+            mut values,
+            invalid_date,
+            ..
+        } = event
+        {
+            let timestamp = |id: &str| values.get(id).and_then(|value| value.parse::<i64>().ok());
+            if invalid_date
+                || timestamp("from_timestamp")
+                    .zip(timestamp("to_timestamp"))
+                    .is_some_and(|(from, to)| from > to)
+            {
+                return vec![Effect::InvalidFilter(
+                    msg!("app-backups-invalid-date").into(),
+                )];
+            }
+            let mut change = QueryChange {
+                scope: Some(""),
+                remove: &[
+                    "cursor",
+                    "anchor",
+                    "from_timestamp",
+                    "to_timestamp",
+                    "source",
+                ],
+                ..Default::default()
+            };
+            for key in ["from_timestamp", "to_timestamp"] {
+                if let Some(value) = values.remove(key) {
+                    change.set.insert(key.into(), value);
+                }
+            }
+            if let Some(source) = values.remove("source")
+                && !source.is_empty()
+                && self
+                    .page()
+                    .option("filter_backups", "source", &source)
+                    .is_some()
+            {
+                change.set.insert("source".into(), source);
+            }
+            return vec![Effect::UpdateQuery(change)];
+        }
         if let Event::Submit(id) = &event {
             match id.as_str() {
-                "backups_next_page" => return vec![Effect::BackupPage],
-                "backups_first_page" => return vec![Effect::BackupPage],
-                "preview_cleanup" => return vec![Effect::PreviewCleanup(true)],
-                "cancel_cleanup_preview" => return vec![Effect::PreviewCleanup(false)],
-                "filter_backups" => return vec![Effect::FilterBackups],
+                "backups_next_page" | "backups_first_page" => return vec![Effect::ResumeQuery],
+                "preview_cleanup" | "cancel_cleanup_preview" => {
+                    return vec![Effect::UpdateQuery(QueryChange {
+                        scope: Some(if id == "preview_cleanup" {
+                            "cleanup-preview"
+                        } else {
+                            ""
+                        }),
+                        remove: &["cursor", "anchor"],
+                        ..Default::default()
+                    })];
+                }
+                "filter_backups" => return vec![Effect::Unavailable],
                 _ => {}
             }
         }
@@ -69,6 +123,16 @@ impl App<ManagementTemplate> for Backups {
     fn page(&self) -> Page<'_> {
         Page {
             actions: ACTIONS,
+            query_defaults: &[("page_size", "50")],
+            details_mode: DetailsMode::MergeRow,
+            filter_form: Some(FilterForm {
+                action: "filter_backups",
+                fields: &[
+                    ("from_date", "from_timestamp", FilterInput::StartOfDay),
+                    ("to_date", "to_timestamp", FilterInput::EndOfDay),
+                    ("source", "source", FilterInput::Choice("")),
+                ],
+            }),
             options: &[
                 ("filter_backups", "source", "", "app-backups-source-all"),
                 (
@@ -201,20 +265,55 @@ mod tests {
         );
         assert_eq!(
             app.update(Event::Submit("preview_cleanup".into())),
-            [Effect::PreviewCleanup(true)]
+            [Effect::UpdateQuery(QueryChange {
+                scope: Some("cleanup-preview"),
+                remove: &["cursor", "anchor"],
+                ..Default::default()
+            })]
         );
         app.update(Event::Scope("cleanup-preview".into()));
         assert!(!app.page().primary.contains(&"restore"));
         assert!(app.page().primary.contains(&"cleanup_backups"));
-        assert_eq!(
-            app.update(Event::Submit("filter_backups".into())),
-            [Effect::FilterBackups]
-        );
+        assert_eq!(app.page().filter_form.unwrap().action, "filter_backups");
         assert_eq!(
             app.update(Event::Submit("cancel_cleanup_preview".into())),
-            [Effect::PreviewCleanup(false)]
+            [Effect::UpdateQuery(QueryChange {
+                scope: Some(""),
+                remove: &["cursor", "anchor"],
+                ..Default::default()
+            })]
         );
         app.update(Event::Scope(String::new()));
         assert!(app.page().primary.contains(&"preview_restore"));
+    }
+
+    #[test]
+    fn filters_reject_invalid_or_reversed_dates_and_restart_at_the_latest_record() {
+        let mut app = create();
+        assert_eq!(app.page().query_defaults, &[("page_size", "50")]);
+        let filter = |from: &str, to: &str, invalid_date| Event::ApplyFilter {
+            action: "filter_backups".into(),
+            invalid_date,
+            values: [
+                ("from_timestamp".into(), from.into()),
+                ("to_timestamp".into(), to.into()),
+                ("source".into(), "ssh".into()),
+            ]
+            .into(),
+        };
+        for invalid in [filter("10", "9", false), filter("1", "2", true)] {
+            assert!(matches!(
+                app.update(invalid).as_slice(),
+                [Effect::InvalidFilter(_)]
+            ));
+        }
+        let effects = app.update(filter("1", "2", false));
+        let [Effect::UpdateQuery(change)] = effects.as_slice() else {
+            panic!("missing filter")
+        };
+        assert_eq!(change.scope, Some(""));
+        assert!(change.remove.contains(&"cursor"));
+        assert_eq!(change.set["source"], "ssh");
+        assert_eq!(change.set["from_timestamp"], "1");
     }
 }

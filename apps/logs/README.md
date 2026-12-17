@@ -2,6 +2,8 @@
 
 Logs uses the [Tundra SDK](../../crates/sdk/README.md) to keep the query, records, source form, module choices and unread count local to each window. It validates exact service names, boot and invocation IDs and absolute file paths. A record ID selects the related incident even when the list has been sorted.
 
+[Live refresh](src/live.rs) compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The service retains the authorized log payloads. The application receives their IDs and timestamps and returns the order to show.
+
 The host queries the log service using the current identity, binds records to the list, and opens the requested report in the read-only editor. Scrolling pauses following. Resuming clears the unread counter and asks the list to show the latest events.
 
 Run `cargo test --locked -p app-logs` to exercise filters, following, report requests and both languages without a renderer.

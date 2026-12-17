@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn explorer_task_error_detail_reports_the_failed_file_and_cause() {
-    use app::explorer_tasks::{ExplorerItemFailure, ExplorerTaskError};
+    use file_service::tasks::{ExplorerItemFailure, ExplorerTaskError};
     let failures = [ExplorerItemFailure {
         source: PathBuf::from("/home/user/Documents/alpha.txt"),
         target: None,
@@ -34,7 +34,7 @@ fn test_explorer_watchdog() -> watchdog::AppWatchdog {
             let _ = default_editor_watchdog();
             if let Some(process) = watchdog::ProcessWatchdog::global() {
                 return process
-                    .register_app(app::explorer_tasks::explorer_watchdog_descriptor())
+                    .register_app(file_service::tasks::explorer_watchdog_descriptor())
                     .expect("Explorer workflow watchdog registration");
             }
             let root = std::env::temp_dir().join(format!(
@@ -55,7 +55,7 @@ fn test_explorer_watchdog() -> watchdog::AppWatchdog {
                 .expect("install Explorer workflow test watchdog");
             let _runtime = Box::leak(Box::new(runtime));
             process
-                .register_app(app::explorer_tasks::explorer_watchdog_descriptor())
+                .register_app(file_service::tasks::explorer_watchdog_descriptor())
                 .expect("Explorer workflow watchdog registration")
         })
         .clone()
@@ -106,7 +106,7 @@ fn completed_move_from_an_old_session_cannot_change_new_clipboard_or_undo_histor
         started_at_epoch_ms: 1,
     };
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(actor.clone())),
+        crate::host_state::SessionCommand::SetAuthSession(Some(actor.clone())),
         Instant::now(),
     );
     state.enter_new_page(ShellScreen::Explorer);
@@ -122,16 +122,22 @@ fn completed_move_from_an_old_session_cannot_change_new_clipboard_or_undo_histor
     let summary = wait_for_summary(&runtime);
     assert_eq!(summary.undo_moves.as_ref().map(Vec::len), Some(1));
     state.tasks.reset();
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetAuthSession(None), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(None),
+        Instant::now(),
+    );
     actor.session_id = "new-session".into();
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetAuthSession(Some(actor)), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(actor)),
+        Instant::now(),
+    );
     let fresh = source_root.join("new.txt");
     std::fs::write(&fresh, "new session clipboard").unwrap();
-    state.replace_explorer_state(Some(ExplorerState::new(&source_root, true)));
+    state.replace_explorer_state(Some(ExplorerState::new(
+        &source_root,
+        true,
+        crate::explorer_rules(),
+    )));
     let platform = platform::native_platform();
     for command in [ExplorerCommand::Refresh, ExplorerCommand::Cut] {
         state
@@ -265,7 +271,7 @@ fn app_paths_at(fixture: &Path) -> platform::AppPaths {
 
 fn wait_for_summary(
     runtime: &ShellExplorerTaskRuntime,
-) -> app::explorer_tasks::ExplorerTaskSummary {
+) -> file_service::tasks::ExplorerTaskSummary {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         if let Some(summary) = runtime.drain_events().into_iter().find_map(|event| {

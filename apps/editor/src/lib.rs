@@ -49,19 +49,24 @@ impl App<DocumentTemplate> for Editor {
             session: &self.session,
             labels: &LABELS,
             script: None,
+            script_sources: tundra_sdk::document::script::ScriptSources::Matching {
+                extensions: &["sh", "bash", "zsh", "ksh"],
+                interpreters: &["sh", "bash", "dash", "ash", "zsh", "ksh", "fish"],
+            },
         }
     }
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Recovered { unbound, warning } => {
-                let message = warning.unwrap_or_else(|| {
-                    if unbound {
-                        msg!("app-editor-detached").into()
-                    } else {
-                        msg!("app-editor-recovered").into()
+                let message = match (unbound, warning) {
+                    (true, Some(warning)) => {
+                        msg!("app-editor-detached-warning", warning = warning).into()
                     }
-                });
+                    (true, None) => msg!("app-editor-detached").into(),
+                    (false, Some(warning)) => warning,
+                    (false, None) => msg!("app-editor-recovered").into(),
+                };
                 vec![Effect::Status(message)]
             }
             _ => self.session.update(event, &LABELS),

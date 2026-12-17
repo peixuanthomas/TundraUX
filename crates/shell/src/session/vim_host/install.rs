@@ -1,13 +1,13 @@
 use super::*;
 
 enum InstallEvent {
-    Progress(app::update::VimInstallProgress),
-    Finished(Result<(), app::update::UpdateError>),
+    Progress(update_service::VimInstallProgress),
+    Finished(Result<(), update_service::UpdateError>),
 }
 
 pub(super) struct VimInstaller {
     page: PageInstanceId,
-    cancel: app::update::UpdateCancellation,
+    cancel: update_service::UpdateCancellation,
     events: mpsc::Receiver<InstallEvent>,
     _worker: ManagedThreadHandle<()>,
 }
@@ -24,9 +24,10 @@ impl EditorVimHost {
         state: &mut ShellSession,
         platform: &dyn Platform,
     ) -> io::Result<()> {
-        let directory = app::update::installed_vim_directory(platform).map_err(io::Error::other)?;
+        let directory =
+            update_service::installed_vim_directory(platform).map_err(io::Error::other)?;
         let (tx, events) = platform::task_events::channel();
-        let cancel = app::update::UpdateCancellation::default();
+        let cancel = update_service::UpdateCancellation::default();
         let worker_cancel = cancel.clone();
         let language = state.language.clone();
         let worker = self
@@ -37,7 +38,7 @@ impl EditorVimHost {
                 move |watchdog_cancel| {
                     let _language = i18n::enter_snapshot(language.clone());
                     let cancel = worker_cancel.with_watchdog(watchdog_cancel);
-                    let result = app::update::install_vim_engine(
+                    let result = update_service::install_vim_engine(
                         &directory,
                         &mut |progress| {
                             let _ = tx.send(InstallEvent::Progress(progress));

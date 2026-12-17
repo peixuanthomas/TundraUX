@@ -6,6 +6,7 @@ pub mod document;
 pub mod files;
 pub mod grid;
 pub mod help;
+pub mod install;
 mod instance;
 mod list_detail;
 pub mod logs;

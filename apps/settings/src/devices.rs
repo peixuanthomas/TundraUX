@@ -3,14 +3,20 @@ use tundra_sdk::{
     settings::{Device, Field, Group as Card, Item, Kind},
 };
 
-pub(super) fn groups(category: Device, reason: &str) -> Vec<Card> {
+pub(super) fn groups(category: Device, linux: bool) -> Vec<Card> {
+    let reason = if linux {
+        msg!("app-settings-device-not-integrated")
+    } else {
+        msg!("app-settings-device-unsupported")
+    }
+    .render_current();
     let item = |field, label, description, kind| {
         let value = if kind == Kind::Action {
             msg!("app-settings-device-unavailable").render_current()
         } else {
             msg!("app-settings-device-not-obtained").render_current()
         };
-        Item::new(field, label, value, description, kind).unavailable(reason)
+        Item::new(field, label, value, description, kind).unavailable(&reason)
     };
     match category {
         Device::Sound => vec![

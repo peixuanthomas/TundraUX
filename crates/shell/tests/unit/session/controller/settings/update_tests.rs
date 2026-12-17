@@ -1,7 +1,7 @@
 use super::*;
 
 fn update_settings_view(
-    identity: &app::update::BuildIdentity,
+    identity: &update_service::BuildIdentity,
     update: &SettingsUpdateState,
     platform: PlatformKind,
     supported: bool,
@@ -16,12 +16,12 @@ fn update_settings_view(
 #[test]
 fn release_view_only_shows_metadata_until_an_update_is_available() {
     use ui::{SettingsField, SettingsUpdatePanel};
-    let identity = app::update::BuildIdentity {
+    let identity = update_service::BuildIdentity {
         package_version: "1.2.3".into(),
         commit_sha: Some("a".repeat(40)),
         dirty: false,
     };
-    let mut state = checked_update_state(app::update::UpdateRelation::Identical);
+    let mut state = checked_update_state(update_service::UpdateRelation::Identical);
     let (cards, view) = update_settings_view(&identity, &state, PlatformKind::Linux, true, true);
     assert_eq!(
         cards[0]
@@ -36,7 +36,7 @@ fn release_view_only_shows_metadata_until_an_update_is_available() {
     assert!(view.action.is_none());
 
     state.check_result.as_mut().unwrap().relation =
-        app::update::UpdateRelation::Behind { remote_ahead: 1 };
+        update_service::UpdateRelation::Behind { remote_ahead: 1 };
     let (cards, view) = update_settings_view(&identity, &state, PlatformKind::Linux, true, true);
     assert_eq!(cards[0].items[1].value, "1.2.3 (aaaaaaa) → 1.3.0 (bbbbbbb)");
     let SettingsUpdatePanel::Release { notes, activity } = view.panel else {
@@ -76,7 +76,7 @@ fn prepared_update_waits_for_auto_admin_completion_or_rejection() {
             assert_eq!(state.update_apply_manifest.as_ref(), Some(&manifest));
             assert_eq!(
                 state.settings_update_state.phase,
-                Some(app::update::UpdatePhase::WaitingForRestart)
+                Some(update_service::UpdatePhase::WaitingForRestart)
             );
             assert_eq!(
                 state.settings_update_state.status,
@@ -146,10 +146,11 @@ fn prepared_update_without_auto_admin_still_restarts_immediately() {
 
 #[test]
 fn busy_update_disables_mode_switch_and_start() {
-    let mut state = checked_update_state(app::update::UpdateRelation::Behind { remote_ahead: 1 });
+    let mut state =
+        checked_update_state(update_service::UpdateRelation::Behind { remote_ahead: 1 });
     state.busy = true;
     let (cards, view) = update_settings_view(
-        &app::update::current_build_identity(),
+        &update_service::current_build_identity(),
         &state,
         PlatformKind::Linux,
         true,
@@ -200,7 +201,7 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
     )
     .into();
     let invalid = parse_editor_explorer_open_extensions("bad/suffix").unwrap_err();
-    let relation = update_relation_label(&app::update::UpdateRelation::Diverged {
+    let relation = update_relation_label(&update_service::UpdateRelation::Diverged {
         remote_ahead: 2,
         local_ahead: 3,
     });
@@ -260,12 +261,12 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
 
 #[test]
 fn update_cards_and_picker_labels_rerender_without_changing_action_or_color_values() {
-    let identity = app::update::BuildIdentity {
+    let identity = update_service::BuildIdentity {
         package_version: "1.2.3".to_string(),
         commit_sha: Some("1111111111111111".to_string()),
         dirty: false,
     };
-    let update = checked_update_state(app::update::UpdateRelation::Behind { remote_ahead: 1 });
+    let update = checked_update_state(update_service::UpdateRelation::Behind { remote_ahead: 1 });
     let picker = SettingsPickerState {
         editing: Default::default(),
         options: Vec::new(),
@@ -292,10 +293,10 @@ fn update_cards_and_picker_labels_rerender_without_changing_action_or_color_valu
     }
 }
 
-fn checked_update_state(relation: app::update::UpdateRelation) -> SettingsUpdateState {
+fn checked_update_state(relation: update_service::UpdateRelation) -> SettingsUpdateState {
     SettingsUpdateState {
-        check_result: Some(app::update::UpdateCheckResult {
-            release: Some(app::update::ReleaseUpdate {
+        check_result: Some(update_service::UpdateCheckResult {
+            release: Some(update_service::ReleaseUpdate {
                 version: "1.3.0".into(),
                 archive_name: String::new(),
                 archive_url: String::new(),
@@ -305,7 +306,7 @@ fn checked_update_state(relation: app::update::UpdateRelation) -> SettingsUpdate
             default_branch: "v1.3.0".into(),
             head_sha: "b".repeat(40),
             relation,
-            commits: vec![app::update::UpdateCommit {
+            commits: vec![update_service::UpdateCommit {
                 sha: "b".repeat(40),
                 message: "Release notes\nwith body".into(),
             }],
@@ -316,12 +317,12 @@ fn checked_update_state(relation: app::update::UpdateRelation) -> SettingsUpdate
 
 #[test]
 fn update_settings_enable_install_only_for_supported_admin_builds() {
-    let identity = app::update::BuildIdentity {
+    let identity = update_service::BuildIdentity {
         package_version: "1.2.3".into(),
         commit_sha: Some("a".repeat(40)),
         dirty: false,
     };
-    let update = checked_update_state(app::update::UpdateRelation::Behind { remote_ahead: 1 });
+    let update = checked_update_state(update_service::UpdateRelation::Behind { remote_ahead: 1 });
     for (supported, admin) in [(true, true), (true, false), (false, true)] {
         let (_, view) =
             update_settings_view(&identity, &update, PlatformKind::Linux, supported, admin);
@@ -331,7 +332,7 @@ fn update_settings_enable_install_only_for_supported_admin_builds() {
 
 #[test]
 fn beta_keeps_history_when_current_and_confirms_a_different_build() {
-    use app::update::{BuildIdentity, UpdateGitCommit, UpdateGitRow, UpdateRelation};
+    use update_service::{BuildIdentity, UpdateGitCommit, UpdateGitRow, UpdateRelation};
     let mut snapshot = i18n::LanguageSnapshot::embedded(0);
     crate::process_host::registry::add_resources(&mut snapshot).unwrap();
     let _language = i18n::enter_snapshot(snapshot.into());

@@ -22,7 +22,7 @@ pub(super) struct ScheduledWizard {
 impl ScheduledWizard {
     pub(super) fn submit_label(&self) -> String {
         if self.submit_disabled() {
-            i18n::tr!("app-scheduled-tasks-schedule-working")
+            i18n::tr!(self.page.working)
         } else {
             i18n::tr!(self.page.submit)
         }
@@ -51,70 +51,57 @@ impl ShellSession {
         action: ManagementAction,
         row: Option<ManagementRow>,
     ) {
-        let native_edit = action.id == "edit_task" && action.values.is_empty();
+        let state = &self.pages.management.management_state;
+        let native = row
+            .as_ref()
+            .filter(|_| action.values.is_empty())
+            .map(|row| {
+                (
+                    row.identity.get("source").cloned().unwrap_or_default(),
+                    tundra_sdk::Record {
+                        id: row.id.clone(),
+                        cells: row.cells.clone(),
+                        details: row.detail.clone(),
+                        ..Default::default()
+                    },
+                )
+            });
         let mut values = action.values.clone();
-        if !values.contains_key("service_choices") {
-            if let Some(choices) = self
-                .pages
-                .management
-                .management_state
+        let mut choices = BTreeMap::new();
+        if let Some(binding) = state.application.page().wizard_defaults {
+            let defaults = state
                 .snapshot
                 .actions
                 .iter()
-                .find(|action| action.id == "create_task")
-                .and_then(|action| action.values.get("service_choices"))
-            {
-                values.insert("service_choices".into(), choices.clone());
+                .find(|item| item.id == binding.action);
+            for &(attribute, field) in binding.lists {
+                if let Some(raw) = action
+                    .values
+                    .get(attribute)
+                    .or_else(|| defaults.and_then(|item| item.values.get(attribute)))
+                {
+                    values.insert(attribute.into(), raw.clone());
+                    if let Ok(items) = serde_json::from_str::<Vec<String>>(raw) {
+                        choices.insert(field.into(), items);
+                    }
+                }
+            }
+            for field in defaults.into_iter().flat_map(|item| &item.fields) {
+                if !field.secret && !field.choices.is_empty() {
+                    choices.insert(field.id.clone(), field.choices.clone());
+                }
             }
         }
-        for field in &action.fields {
+        for field in action.fields.iter().filter(|field| !field.secret) {
             values
                 .entry(field.id.clone())
                 .or_insert_with(|| field.value.clone());
-        }
-        if native_edit && let Some(row) = &row {
-            values.insert(
-                "__source".into(),
-                row.identity.get("source").cloned().unwrap_or_default(),
-            );
-            values
-                .entry("name".into())
-                .or_insert_with(|| row.cells.first().cloned().unwrap_or_default());
-            values
-                .entry("user".into())
-                .or_insert_with(|| row.cells.get(2).cloned().unwrap_or_default());
-            if let Some(zone) = row
-                .detail
-                .iter()
-                .flat_map(|(_, value)| value.lines())
-                .find_map(|line| line.strip_prefix("CRON_TZ="))
-            {
-                values.insert("cron_tz".into(), zone.into());
-            }
-        }
-        let mut choices = BTreeMap::new();
-        if let Some(services) = values
-            .get("service_choices")
-            .and_then(|text| serde_json::from_str::<Vec<String>>(text).ok())
-        {
-            choices.insert("service_unit".into(), services);
-        }
-        if let Some(users) = self
-            .pages
-            .management
-            .management_state
-            .snapshot
-            .actions
-            .iter()
-            .find(|action| action.id == "create_task")
-            .and_then(|action| action.fields.iter().find(|field| field.id == "user"))
-        {
-            choices.insert("user".into(), users.choices.clone());
         }
         let date = chrono::Local::now();
         let today = ["%Y", "%m", "%d"].map(|format| date.format(format).to_string());
         let Some(page) = self.wizard_page(WizardEvent::Begin {
             action: action.id.clone(),
+            native,
             values,
             choices,
             today,
@@ -150,16 +137,21 @@ impl ShellSession {
                 value: item.value.clone(),
                 choices: item.choices.clone(),
                 control: match item.control {
-                    Control::File | Control::Choice => FieldControl::SearchableChoice,
+                    Control::File { .. } | Control::Choice => FieldControl::SearchableChoice,
                     Control::Text => FieldControl::Text,
                     Control::Check => FieldControl::Checkbox,
                 },
                 ..Default::default()
             };
-            if item.control == Control::File {
-                let mut path = PathBuf::from(wizard.page.get("script_path"));
+            if let Control::File {
+                directory,
+                unrepresentable,
+                ..
+            } = item.control
+            {
+                let mut path = PathBuf::from(wizard.page.get(&item.id));
                 if !path.is_dir() {
-                    path = PathBuf::from(wizard.page.get("working_directory"));
+                    path = PathBuf::from(wizard.page.get(directory));
                 }
                 let mut choices = path
                     .parent()
@@ -187,8 +179,7 @@ impl ShellSession {
                         entries.sort();
                         choices.extend(entries);
                         if unknown_name {
-                            message =
-                                i18n::tr!("app-scheduled-tasks-schedule-unrepresentable-name");
+                            message = i18n::tr!(unrepresentable);
                         }
                     }
                     Err(error) => message = error.to_string(),
@@ -232,26 +223,24 @@ impl ShellSession {
             self.perform_management_action(action, wizard.row);
             return;
         }
-        if let Some(file) = wizard
-            .page
-            .fields
-            .iter()
-            .find(|field| field.control == Control::File)
-        {
-            let path = PathBuf::from(wizard.page.get(&file.id));
+        for field in &wizard.page.fields {
+            let Control::File {
+                directory, invalid, ..
+            } = field.control
+            else {
+                continue;
+            };
+            let path = PathBuf::from(wizard.page.get(&field.id));
             if path.is_dir() {
                 self.show_scheduled_step(wizard, String::new());
                 return;
             }
             if !path.is_file() {
-                self.show_scheduled_step(
-                    wizard,
-                    i18n::tr!("app-scheduled-tasks-schedule-invalid-file-choice"),
-                );
+                self.show_scheduled_step(wizard, i18n::tr!(invalid));
                 return;
             }
             wizard.page.values.insert(
-                "working_directory".into(),
+                directory.into(),
                 path.parent()
                     .unwrap_or(Path::new("/"))
                     .display()
@@ -359,16 +348,14 @@ impl ShellSession {
                 wizard.preview_values = Some(wizard.page.values.clone());
                 wizard.ready = false;
                 self.pages.management.management_state.scheduled_preview = Some(job);
+                let message = i18n::tr!(wizard.page.working);
                 if in_place {
                     if let Some(form) = self.pages.management.management_state.form.as_mut() {
                         form.purpose = FormPurpose::Scheduled(wizard);
-                        form.message = i18n::tr!("app-scheduled-tasks-schedule-working");
+                        form.message = message;
                     }
                 } else {
-                    self.show_scheduled_step(
-                        wizard,
-                        i18n::tr!("app-scheduled-tasks-schedule-working"),
-                    );
+                    self.show_scheduled_step(wizard, message);
                 }
             }
             Err(error) => {
@@ -430,8 +417,8 @@ impl ShellSession {
                 wizard.preview_id = None;
                 wizard.ready = false;
                 if let Some(form) = self.pages.management.management_state.form.as_mut() {
+                    form.message = i18n::tr!(wizard.page.working);
                     form.purpose = FormPurpose::Scheduled(wizard);
-                    form.message = i18n::tr!("app-scheduled-tasks-schedule-working");
                 }
                 return true;
             }

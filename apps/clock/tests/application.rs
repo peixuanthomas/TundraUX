@@ -156,3 +156,43 @@ fn reminders_work_after_close_without_a_window_or_renderer() {
             .unwrap();
     }
 }
+
+#[test]
+fn snooze_rechecks_the_latest_alarm_and_restores_the_reminder_after_a_failed_write() {
+    let mut clock = create();
+    let alarm = entry(3, Kind::Alarm, true);
+    clock.update(Event::Snapshot {
+        entries: vec![
+            alarm,
+            entry(4, Kind::Alarm, false),
+            entry(5, Kind::Countdown, true),
+        ],
+        writable: true,
+    });
+    for id in [4, 5, 99] {
+        assert!(matches!(
+            clock.update(Event::Snooze(id)).as_slice(),
+            [Effect::Invalid(_)]
+        ));
+    }
+    assert!(matches!(
+        clock.update(Event::Snooze(3)).as_slice(),
+        [Effect::Snooze {duration, ..}] if *duration == std::time::Duration::from_secs(300)
+    ));
+    assert!(matches!(
+        clock.update(Event::SnoozeFailed(3)).as_slice(),
+        [Effect::Remind {
+            id: 3,
+            snooze: Some(_),
+            ..
+        }]
+    ));
+    clock.update(Event::Snapshot {
+        entries: vec![entry(3, Kind::Alarm, true)],
+        writable: false,
+    });
+    assert!(matches!(
+        clock.update(Event::Snooze(3)).as_slice(),
+        [Effect::Invalid(_)]
+    ));
+}

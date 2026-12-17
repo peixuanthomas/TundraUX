@@ -1,5 +1,5 @@
 use super::*;
-use app::script::{ScriptEvent, ScriptEventKind};
+use tundra_sdk::document::script::{ScriptEvent, ScriptEventKind, ScriptStatus};
 
 fn deliver(state: &mut ShellSession, kind: ScriptEventKind) {
     let session_id = state.pages.editor.script_state().session_id;
@@ -246,7 +246,7 @@ fn compact_list_navigation_keeps_selection_visible_and_ignores_key_release() {
     state.pages.editor.script.focus = Pane::Variables;
     state.pages.editor.script.detail = Pane::Variables;
     let variables = (0..10)
-        .map(|index| app::script::ScriptVariable {
+        .map(|index| tundra_sdk::document::script::ScriptVariable {
             name: format!("var{index}"),
             value: index.to_string(),
             children: vec![],
@@ -451,7 +451,7 @@ fn session() -> ShellSession {
         ShellHomeMode::User,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::LinuxCurrentProcess,
             session_id: "script-ui-tests".into(),
             user_id: "current".into(),
@@ -473,7 +473,7 @@ fn saved_script(state: &mut ShellSession) {
     )
     .unwrap();
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(editor)),
+        crate::host_state::SessionCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
     state.enable_script_workspace();
@@ -537,7 +537,9 @@ fn launching_a_saved_script_queues_one_task_and_locks_source_until_failure_or_ex
     state.request_script_launch(false, &platform);
     assert_eq!(state.script_requests.len(), 1);
     state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::InsertText("unexpected".into())),
+        crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::InsertText(
+            "unexpected".into(),
+        )),
         Instant::now(),
     );
     assert_eq!(state.app.editor_state().unwrap().source(), source);
@@ -615,10 +617,10 @@ fn script_poll_requests_redraw_for_export_cleanup_and_cancelled_save_launch() {
     assert!(!hosts.poll(&mut state, &platform));
 
     state.pages.editor.script_event(Input::Run { debug: false });
-    state.pages.editor.script_event(Input::Ready {
-        needs_save: true,
-        active: true,
-    });
+    state
+        .pages
+        .editor
+        .script_event(Input::Unsaved { active: true });
     assert!(hosts.poll(&mut state, &platform));
     assert!(state.pages.editor.script_tools().unwrap().pending.is_none());
     assert_eq!(state.pages.editor.script_state().status, ScriptStatus::Idle);

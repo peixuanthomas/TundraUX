@@ -8,7 +8,7 @@ mod vim;
 
 #[test]
 fn update_staging_requires_complete_vim_and_uses_the_validated_new_helper() {
-    let identity = app::update::current_build_identity();
+    let identity = update_service::current_build_identity();
     let sha = identity.commit_sha.as_deref().unwrap_or("unknown");
     let suffix = std::env::consts::EXE_SUFFIX;
     for with_assets in [false, true] {
@@ -37,15 +37,15 @@ fn update_staging_requires_complete_vim_and_uses_the_validated_new_helper() {
         }
         let shell_exe = prepared_dir.join(&shell_name);
         fs::copy(env!("CARGO_BIN_EXE_tundra-shell"), &shell_exe).unwrap();
-        let prepared = app::update::PreparedUpdate {
+        let prepared = update_service::PreparedUpdate {
             work_dir: prepared_dir.clone(),
             target_sha: sha.into(),
             shell_exe,
         };
-        assert!(app::update::stage_update_for_apply(&prepared, &install).is_err());
+        assert!(update_service::stage_update_for_apply(&prepared, &install).is_err());
         vim::write_bundle(&install.join("vim"), b"old Vim");
         vim::write_bundle(&prepared_dir.join("vim"), b"new Vim");
-        let staged = app::update::stage_update_for_apply(&prepared, &install).unwrap();
+        let staged = update_service::stage_update_for_apply(&prepared, &install).unwrap();
         let transaction = staged.manifest_path.parent().unwrap();
         let mut payload = fs::read_dir(transaction.join("new"))
             .unwrap()

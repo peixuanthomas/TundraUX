@@ -2,6 +2,8 @@
 
 The software packages app builds the categories, package records, details, actions and launcher choices from the native fields supplied through `tundra-sdk`. The host keeps native identities and rechecks targets, session permissions and supported operations before confirming and running changes.
 
+The configuration page declares which actions open Sources or Conflicts and whether each one needs a specific package record. The host checks that request against the declaration, then rechecks the record identity, enabled action and values in the new process.
+
 On supported systems, E refreshes software sources. F3 opens Conflicts from Installed, Status from Updates or Sources from Search. Sources opens the source editor, Conflicts compares the current file with a preserved copy, and Status reports locks and offers database checks or repairs. Source or conflict edits start with a fresh read and a comparison of the target and action. They use the existing configuration editor with its own review and authorization before saving. Opening a draft never counts as a successful write.
 
 F7, F8 and F6 switch categories. F5 queries the current list again, and F4 opens details for the current package. I installs, X removes, U upgrades the selected packages, and A upgrades all packages from the unfiltered Updates list. Batch actions require support from each selected package. A refresh keeps the selection by package ID when the packages still exist. Failed operations retain that selection, and successful or unknown results refresh the current list.

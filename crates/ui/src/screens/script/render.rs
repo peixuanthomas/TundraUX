@@ -247,7 +247,7 @@ pub fn render_script_images_with_layout(
             context,
         );
     }
-    primary_action_bar(model.state.status, model.editor.dirty)
+    primary_action_bar(model.actions, model.editor.dirty)
         .with_selected(
             model
                 .selected_action
@@ -255,7 +255,7 @@ pub fn render_script_images_with_layout(
         )
         .render_layout(frame, &layout.action_bar, context);
     for (action, rect) in &layout.actions {
-        if rect.is_empty() || primary_actions(model.state.status).contains(action) {
+        if rect.is_empty() || model.actions.primary.actions.contains(action) {
             continue;
         }
         let mut button = Button::new(
@@ -284,7 +284,7 @@ pub fn render_script_images_with_layout(
             .with_capture_name(i18n::tr!("script-expression"))
             .with_placeholder(i18n::tr!("script-expression-placeholder"));
         input.set_focused(model.focus == ScriptPane::Expression && model.selected_action.is_none());
-        input.state.disabled = model.state.status != ScriptStatus::Paused;
+        input.state.disabled = !model.actions.expression.enabled;
         input.render_borderless_frame_with_prefix(
             frame,
             layout.expression_input,

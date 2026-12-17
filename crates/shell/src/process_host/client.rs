@@ -42,7 +42,7 @@ pub(super) struct WorkerArgs<'a> {
 impl WorkerArgs<'_> {
     pub(super) fn apply_to(&self, command: &mut Command) {
         if self.worker.role != WorkerRole::Shell {
-            app::update::clear_update_environment(command);
+            update_service::clear_update_environment(command);
         }
         let role = match self.worker.role {
             WorkerRole::Shell => "shell".into(),

@@ -190,10 +190,10 @@ pub(super) struct SystemStatusAddPickerState {
 pub(super) struct SettingsUpdateState {
     pub(super) mode: storage::LinuxUpdateMode,
     pub(super) activity: Option<ui::components::UpdateActivityViewModel>,
-    pub(super) check_result: Option<app::update::UpdateCheckResult>,
+    pub(super) check_result: Option<update_service::UpdateCheckResult>,
     pub(super) git_selected: Option<usize>,
     pub(super) git_offset: usize,
-    pub(super) phase: Option<app::update::UpdatePhase>,
+    pub(super) phase: Option<update_service::UpdatePhase>,
     pub(super) status: i18n::LocalizedText,
     pub(super) error: Option<i18n::LocalizedText>,
     pub(super) confirmed_sha: Option<String>,
@@ -244,9 +244,9 @@ impl SettingsUpdateState {
         activity.output.drain(..excess);
     }
 
-    pub(super) fn apply_progress(&mut self, progress: app::update::UpdateProgress) {
-        use app::update::UpdateProgressDetail as Detail;
+    pub(super) fn apply_progress(&mut self, progress: update_service::UpdateProgress) {
         use ui::components::UpdateMeterViewModel as Meter;
+        use update_service::UpdateProgressDetail as Detail;
         let percent = |done: u64, total: Option<u64>, finished: bool| {
             if finished {
                 Some(100)
@@ -315,16 +315,16 @@ impl SettingsUpdateState {
         }
         self.phase = Some(progress.phase.clone());
         self.status = i18n::msg!(match progress.phase {
-            app::update::UpdatePhase::Checking => "progress-phase-checking",
-            app::update::UpdatePhase::Downloading => "progress-phase-downloading",
-            app::update::UpdatePhase::CheckingToolchain => "progress-phase-toolchain",
-            app::update::UpdatePhase::Compiling => "progress-phase-compiling",
-            app::update::UpdatePhase::Staging => "progress-phase-staging",
-            app::update::UpdatePhase::PreparingReplacement => "progress-phase-replacing",
-            app::update::UpdatePhase::WaitingForRestart => "progress-phase-restart",
-            app::update::UpdatePhase::Failed => "progress-phase-failed",
-            app::update::UpdatePhase::Cancelling => "progress-phase-cancelling",
-            app::update::UpdatePhase::Cancelled => "progress-phase-cancelled",
+            update_service::UpdatePhase::Checking => "progress-phase-checking",
+            update_service::UpdatePhase::Downloading => "progress-phase-downloading",
+            update_service::UpdatePhase::CheckingToolchain => "progress-phase-toolchain",
+            update_service::UpdatePhase::Compiling => "progress-phase-compiling",
+            update_service::UpdatePhase::Staging => "progress-phase-staging",
+            update_service::UpdatePhase::PreparingReplacement => "progress-phase-replacing",
+            update_service::UpdatePhase::WaitingForRestart => "progress-phase-restart",
+            update_service::UpdatePhase::Failed => "progress-phase-failed",
+            update_service::UpdatePhase::Cancelling => "progress-phase-cancelling",
+            update_service::UpdatePhase::Cancelled => "progress-phase-cancelled",
         })
         .into();
     }
@@ -422,7 +422,7 @@ pub(super) struct EditorRichRenderCache {
 }
 
 impl EditorRichRenderCache {
-    pub(super) fn is_large(&self, state: &app::editor::EditorState) -> bool {
+    pub(super) fn is_large(&self, state: &document_engine::EditorState) -> bool {
         state.embedded_preview_images().len() > 1
             || self.blocks.len() > 512
             || state.document.source().len() > 64 * 1024
@@ -448,7 +448,7 @@ pub(super) enum ExplorerPurpose {
     EditorOpen,
     Pick(window_launch::PickMode),
     EditorSaveAs {
-        snapshot: Option<app::editor::SaveSnapshot>,
+        snapshot: Option<document_engine::SaveSnapshot>,
         input: ui::components::TextInput,
     },
 }
@@ -458,7 +458,7 @@ pub(super) struct EditorFilePicker {
     pub(super) request: u64,
     pub(super) owner: PageInstanceId,
     pub(super) document_generation: u64,
-    pub(super) snapshot: Option<app::editor::SaveSnapshot>,
+    pub(super) snapshot: Option<document_engine::SaveSnapshot>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -586,7 +586,6 @@ pub struct UiSessionState {
 
     pub(super) pending_personalization_session: Option<AuthSession>,
 
-    pub(super) system_settings_backend: app::system_settings::UnavailableSystemSettingsBackend,
     pub(super) tasks: ShellTasks,
     pub(super) pending_page_closes: HashSet<PageInstanceId>,
     pub(super) pending_session_exit: Option<ShellCommand>,
@@ -663,7 +662,7 @@ pub struct UiSessionState {
 /// Coordinates the UI session with the UI-independent application state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellSession {
-    pub(super) app: app::AppState,
+    pub(super) app: crate::host_state::SessionState,
     pub(super) ui: UiSessionState,
     pub(super) text_clipboard: super::text_clipboard::MemoryTextClipboard,
 }
@@ -695,7 +694,7 @@ impl ShellSession {
         capabilities
     }
 
-    pub fn app_state(&self) -> &app::AppState {
+    pub fn app_state(&self) -> &crate::host_state::SessionState {
         &self.app
     }
 

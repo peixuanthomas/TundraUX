@@ -29,7 +29,7 @@ fn focused_package_window_requests_a_draft_in_the_launcher_host() {
     let (mut workspace, id) = workspace(108, 20);
     let mut shell = shell_state();
     shell.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "package".into(),
             username: "alice".into(),

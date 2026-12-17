@@ -36,6 +36,8 @@ pub enum Mutation {
 
 pub enum Event {
     Due(Vec<Entry>),
+    Snooze(u64),
+    SnoozeFailed(u64),
     Snapshot { entries: Vec<Entry>, writable: bool },
     Select(u64),
     Manage(u64),
@@ -52,6 +54,10 @@ pub enum Effect {
         message: Text,
         snooze: Option<Text>,
         dismiss: Text,
+    },
+    Snooze {
+        duration: std::time::Duration,
+        message: Text,
     },
     Toast(Text),
     Manage {

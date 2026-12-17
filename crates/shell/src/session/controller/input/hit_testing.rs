@@ -382,26 +382,6 @@ pub(in crate::session) fn setup_component_for_field(field: ui::SetupField) -> Sh
     }
 }
 
-pub(in crate::session) fn setup_language_code_at(
-    options: &[app::SetupLanguageOption],
-    index: usize,
-) -> Option<String> {
-    options
-        .get(index)
-        .or_else(|| options.first())
-        .map(|option| option.code.clone())
-}
-
-pub(in crate::session) fn setup_timezone_id_at(
-    options: &[app::SetupTimezoneOption],
-    index: usize,
-) -> Option<String> {
-    options
-        .get(index)
-        .or_else(|| options.first())
-        .map(|option| option.id.clone())
-}
-
 pub(in crate::session) fn popup_rect(terminal_size: CellPosition, anchor: CellPosition) -> Rect {
     let width = terminal_size.0.min(24);
     let height = terminal_size.1.min(5);

@@ -26,7 +26,7 @@ fn prepare_page(state: &mut ShellSession, screen: ShellScreen) {
     state.enter_screen(screen);
     if screen == ShellScreen::Editor {
         state.app.dispatch_at(
-            app::AppCommand::SetEditorState(Some(EditorState::new())),
+            crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
             Instant::now(),
         );
     }

@@ -36,7 +36,9 @@ const ACTIONS: &[Action] = &[
     Action::new("nice", "app-processes-action-nice")
         .key('n')
         .batch(),
-    Action::new("set_view", "app-processes-action-set-view").key('v'),
+    Action::new("set_view", "app-processes-action-set-view")
+        .key('v')
+        .change_view(&["sort", "descending", "tree"]),
     Action::new("open_service", "app-processes-action-open-service"),
     Action::new("open_path", "app-processes-action-open-path"),
     Action::new("view_logs", "app-processes-action-view-logs").key('l'),
@@ -48,8 +50,8 @@ impl App<ManagementTemplate> for Processes {
     }
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
-        if self.page().unavailable(&event) {
-            return vec![Effect::Unavailable];
+        if let Some(effect) = self.page().view_request(&event) {
+            return vec![effect];
         }
         if let Event::Submit(id) = &event {
             match id.as_str() {
@@ -81,6 +83,10 @@ impl App<ManagementTemplate> for Processes {
             ],
             primary: &["term", "cont"],
             record_key: tundra_sdk::management::RecordKey::Identity,
+            target_label: Some(|id, cells| match cells.first() {
+                Some(name) => msg!("app-processes-target", name = name.trim(), pid = id).into(),
+                None => id.to_owned().into(),
+            }),
             refresh_interval: Some(std::time::Duration::from_secs(5)),
             query_on_selection: true,
             ..Page::new("processes", msg!("app-processes-title"), &self.state)
@@ -167,6 +173,19 @@ mod tests {
         assert_eq!(
             app.update(Event::Submit("kill".into())),
             [Effect::Unavailable]
+        );
+    }
+
+    #[test]
+    fn only_declared_fields_change_the_current_view() {
+        let mut app = create();
+        assert_eq!(
+            app.page().view_options("set_view"),
+            &["sort", "descending", "tree"]
+        );
+        assert_eq!(
+            app.update(Event::Submit("set_view".into())),
+            [Effect::ChangeView(None)]
         );
     }
 }

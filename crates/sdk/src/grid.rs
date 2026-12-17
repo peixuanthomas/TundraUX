@@ -1,5 +1,16 @@
 //! Stable entry IDs and requests shared by icon grids and their list view.
 use crate::{Template, Text, help::Key, msg};
+use std::cmp::Ordering;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LauncherViewMode {
+    #[default]
+    LargeIcons,
+    Details,
+}
+
+pub const LAUNCHER_ICON_WIDTH: usize = 5;
+pub const LAUNCHER_ICON_HEIGHT: usize = 2;
 
 pub struct GridTemplate;
 
@@ -78,7 +89,7 @@ pub struct Entry {
     pub status: Status,
     pub custom_icon: Option<String>,
     pub icon_path: Option<String>,
-    pub terminal: bool,
+    pub kind: TargetKind,
     pub wait_for_enter: Option<bool>,
     pub actions: Actions,
 }
@@ -101,8 +112,15 @@ pub struct Catalog {
     pub selected: Option<String>,
     pub can_manage: bool,
     pub can_execute: bool,
-    pub sorted: bool,
+    pub can_run_scripts: bool,
+    pub sort: Option<Sort>,
     pub form: Option<FormKind>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sort {
+    pub column: usize,
+    pub descending: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,10 +143,48 @@ pub enum Back {
     PowerMenu,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum TargetKind {
+    NativeBinary,
+    Installer,
+    Script,
+    Shortcut,
+    ApplicationBundle,
+    Command,
+    #[default]
+    Unknown,
+}
+
+/// The service looks up and checks the target before asking how to open it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LaunchTarget {
+    pub kind: TargetKind,
+    pub confirmed: bool,
+    pub embedded: bool,
+    pub separate_shell: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchPlan {
+    Unavailable,
+    Confirm,
+    System,
+    Embedded,
+    Command { separate_shell: bool },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Edit {
+pub struct Command {
+    pub name: String,
+    pub command: String,
+    pub icon: String,
+    pub wait_for_enter: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit<C = String> {
     Name(String),
-    Command(String),
+    Command(C),
     Icon(String),
     IconPath(String),
     WaitForEnter(bool),
@@ -144,6 +200,7 @@ pub enum Event {
     OrderSaved(Vec<String>),
     ShortcutsSaved(Vec<String>),
     Select(String),
+    Context(Option<String>),
     Locate {
         path: std::path::PathBuf,
         case_insensitive: bool,
@@ -193,6 +250,7 @@ pub enum Effect {
     },
     SaveOrder(Vec<String>),
     SaveShortcuts(Vec<String>),
+    Menu(Menu),
     Form {
         name: String,
         command: String,
@@ -203,7 +261,7 @@ pub enum Effect {
     },
     Edit {
         id: String,
-        change: Edit,
+        change: Edit<Command>,
     },
     Add {
         name: String,
@@ -217,6 +275,17 @@ pub enum Effect {
     Invalid(Text),
     Return,
     PowerMenu,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Menu {
+    pub toolbar: Vec<(Action, bool)>,
+    pub editable: bool,
+    pub command_enabled: bool,
+    pub new_session: bool,
+    pub move_item: Option<bool>,
+    pub add_to_home: Option<bool>,
+    pub wait_for_enter: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -270,12 +339,7 @@ pub fn shortcut_key(id: &str) -> String {
     }
 }
 
-pub fn shortcuts(saved: Option<Vec<String>>) -> Vec<String> {
-    let mut keys = saved.unwrap_or_else(|| {
-        ["explorer", "launcher", "browser", "settings", "packages"]
-            .map(str::to_owned)
-            .into()
-    });
+pub fn shortcuts(mut keys: Vec<String>) -> Vec<String> {
     if !keys.iter().any(|key| key == "launcher") {
         keys.push("launcher".into());
     }
@@ -295,4 +359,41 @@ pub fn change_shortcut(current: &[String], key: String, show: bool) -> Option<Ef
         next.retain(|existing| existing != &key);
     }
     Some(Effect::SaveShortcuts(next))
+}
+
+/// Compare counts, percentages and sizes by value, other cells alphabetically.
+/// Do not extract digits from names or version strings and mistake them for sizes.
+pub fn compare_table_cells(left: &str, right: &str) -> Ordering {
+    match (cell_number(left), cell_number(right)) {
+        (Some(left), Some(right)) => left.total_cmp(&right),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => left.to_lowercase().cmp(&right.to_lowercase()),
+    }
+}
+
+fn cell_number(value: &str) -> Option<f64> {
+    let value = value.trim().trim_end_matches("/s");
+    let value = value.split_once(" / ").map_or(value, |(used, _)| used);
+    let end = value
+        .find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | '-' | '+'))
+        .unwrap_or(value.len());
+    let number = value[..end].parse::<f64>().ok()?;
+    let multiplier = match value[end..].trim().to_ascii_lowercase().as_str() {
+        "" | "%" | "b" | "bytes" | "°c" | "c" => 1.0,
+        "kb" => 1e3,
+        "mb" => 1e6,
+        "gb" => 1e9,
+        "tb" => 1e12,
+        "kib" => 1024.0,
+        "mib" => 1024.0_f64.powi(2),
+        "gib" => 1024.0_f64.powi(3),
+        "tib" => 1024.0_f64.powi(4),
+        "ms" => 0.001,
+        "s" => 1.0,
+        "min" => 60.0,
+        "h" => 3600.0,
+        _ => return None,
+    };
+    (number.is_finite()).then_some(number * multiplier)
 }

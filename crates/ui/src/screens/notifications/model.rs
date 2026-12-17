@@ -1,4 +1,4 @@
-pub use app::{NotificationLevel, NotificationTone};
+pub use session_core::{NotificationLevel, NotificationTone};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotificationActionViewModel {

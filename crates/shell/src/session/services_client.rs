@@ -253,7 +253,7 @@ impl SessionServicesClient {
                 .filter(|next| Some(&next.session_id) == current)
                 .cloned();
             state.app.dispatch_at(
-                app::AppCommand::SetAuthSession(next.clone()),
+                crate::host_state::SessionCommand::SetAuthSession(next.clone()),
                 Instant::now(),
             );
             if next.is_none() {
@@ -407,7 +407,7 @@ impl SessionServicesClient {
                 let _ = state.settings_task_runtime.refresh_system_status();
             }
         } else if let Ok((revision, snapshot)) =
-            Self::decode::<Option<app::AppSystemStatusSnapshot>>(&snapshot.system)
+            Self::decode::<Option<crate::host_state::StatusSnapshot>>(&snapshot.system)
             && revision != sync.system_revision
         {
             if let Some(snapshot) = snapshot {
@@ -708,11 +708,11 @@ impl ShellSession {
     pub(super) fn apply_workspace_profile(&mut self, profile: SessionProfile) {
         let now = Instant::now();
         self.app.dispatch_at(
-            app::AppCommand::SetActiveAppearance(profile.appearance),
+            crate::host_state::SessionCommand::SetActiveAppearance(profile.appearance),
             now,
         );
         self.app.dispatch_at(
-            app::AppCommand::SetActiveSystemStatusDashboard(profile.dashboard),
+            crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(profile.dashboard),
             now,
         );
     }

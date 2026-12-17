@@ -16,15 +16,15 @@ impl ShellSession {
         }
         self.enter_new_page(ShellScreen::Editor);
         self.app.dispatch_at(
-            app::AppCommand::SetEditorState(Some(EditorState::new())),
+            crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
             Instant::now(),
         );
         self.pages.editor.set_script_workspace(script_workspace);
         if let Some(tools) = self.pages.editor.script_tools() {
             self.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::InsertText(
-                    tools.initial_text.into(),
-                )),
+                crate::host_state::SessionCommand::Editor(
+                    document_engine::EditorCommand::InsertText(tools.initial_text.into()),
+                ),
                 Instant::now(),
             );
             self.enable_script_workspace();
@@ -38,7 +38,8 @@ impl ShellSession {
         action: ui::EditorMenuAction,
         platform: &dyn Platform,
     ) {
-        use app::editor::EditorCommand as Command;
+        use document_engine::EditorCommand as Command;
+        use tundra_sdk::document::Request;
         use ui::EditorMenuAction as Action;
         if !matches!(action, Action::FindNext | Action::FindPrevious) {
             self.pages.editor.editor_open_menu = None;
@@ -85,15 +86,15 @@ impl ShellSession {
                 );
                 return;
             }
-            Action::SaveAs => Command::RequestSaveAs,
-            Action::Close => Command::RequestClose,
+            Action::SaveAs => return self.request_document_save(true, platform),
+            Action::Close => return self.request_document_action(Request::Close, platform),
             Action::Exit => {
                 self.pages.editor.editor_exit_group = true;
-                Command::RequestClose
+                return self.request_document_action(Request::Close, platform);
             }
-            Action::Cut => Command::Cut,
-            Action::Copy => Command::Copy,
-            Action::Paste => Command::RequestPaste,
+            Action::Cut => return self.request_document_action(Request::Cut, platform),
+            Action::Copy => return self.request_document_action(Request::Copy, platform),
+            Action::Paste => return self.request_document_action(Request::Paste, platform),
             Action::SelectAll => Command::SelectAll,
             Action::FindNext | Action::FindPrevious => Command::FindNext {
                 backwards: action == Action::FindPrevious,
@@ -492,8 +493,8 @@ impl ShellSession {
                         .and_then(|s| s.source_offset(line - 1, column - 1))
                     {
                         self.apply_editor_command(
-                            app::editor::EditorCommand::MoveTo {
-                                position: app::editor::EditorPosition::Source(offset),
+                            document_engine::EditorCommand::MoveTo {
+                                position: document_engine::EditorPosition::Source(offset),
                                 extend_selection: false,
                             },
                             platform.as_ref(),
@@ -525,17 +526,17 @@ impl ShellSession {
             }
             "edit-newline" => {
                 let ending = match value {
-                    "CRLF" => app::editor::LineEnding::CrLf,
-                    "CR" => app::editor::LineEnding::Cr,
-                    _ => app::editor::LineEnding::Lf,
+                    "CRLF" => document_engine::LineEnding::CrLf,
+                    "CR" => document_engine::LineEnding::Cr,
+                    _ => document_engine::LineEnding::Lf,
                 };
                 self.apply_editor_command(
-                    app::editor::EditorCommand::NormalizeLineEndings(ending),
+                    document_engine::EditorCommand::NormalizeLineEndings(ending),
                     platform.as_ref(),
                 );
             }
             "edit-encoding" => {
-                use app::editor::{EditorCommand, TextEncoding};
+                use document_engine::{EditorCommand, TextEncoding};
                 let encoding = match value {
                     "UTF-16LE" => TextEncoding::Utf16Le,
                     "UTF-16BE" => TextEncoding::Utf16Be,

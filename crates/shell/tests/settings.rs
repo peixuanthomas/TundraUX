@@ -630,8 +630,8 @@ fn linux_update_mode_saves_keyboard_and_mouse_choices_across_reopen() {
 
 #[test]
 fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
-    use app::browser::{Bookmark, SearchEngine};
     use tundra_sdk::settings::BrowserField;
+    use tundra_sdk::web::{Bookmark, Provider as SearchEngine};
     let fixture = FixtureRoot::new("browser-settings");
     let platform = mock_platform(fixture.path());
     let manager = initialize_profiles(&platform);

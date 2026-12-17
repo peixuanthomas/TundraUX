@@ -715,15 +715,7 @@ impl ShellSession {
                     .filter(|(action, _)| action.id != "selection_mode")
                     .collect()
             } else {
-                self.pages
-                    .management
-                    .management_state
-                    .snapshot
-                    .actions
-                    .iter()
-                    .cloned()
-                    .map(|action| (action, None))
-                    .collect()
+                self.management_global_actions()
             };
             items.push((
                 ManagementAction {

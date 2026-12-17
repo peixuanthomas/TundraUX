@@ -16,7 +16,7 @@ mod markdown_preview_graphics {
             .unwrap();
         EditorPreviewGraphic {
             id,
-            image: app::editor::PreviewImage::decode(bytes.get_ref())
+            image: document_engine::PreviewImage::decode(bytes.get_ref())
                 .unwrap()
                 .into(),
         }

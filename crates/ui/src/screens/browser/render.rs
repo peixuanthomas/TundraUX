@@ -3,13 +3,13 @@ use crate::components::{
     Button, ButtonEmphasis, ComponentState, Scrollbar, Surface, truncate_to_terminal_width,
 };
 use crate::{EditorImagePicker, RenderContext, TerminalImageCache};
-use app::update::browser::Phase;
 use ratatui::{
     Frame as TerminalFrame,
     layout::HorizontalAlignment,
     style::Modifier,
     widgets::{Paragraph, Wrap},
 };
+use tundra_sdk::install::Phase;
 
 pub fn render_browser(
     frame: &mut TerminalFrame<'_>,

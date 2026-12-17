@@ -233,7 +233,7 @@ impl ShellSession {
         }
         if let Some(state) = self.app.editor_state().filter(|state| {
             state.is_scrollable_picture()
-                || (state.is_markdown_reading() && state.mode == app::editor::EditorMode::Rich)
+                || (state.is_markdown_reading() && state.mode == document_engine::EditorMode::Rich)
         }) && (key.modifiers == InputModifiers::default()
             || (key.modifiers.is_control_only()
                 && matches!(key.key, InputKey::Home | InputKey::End)))
@@ -273,8 +273,10 @@ impl ShellSession {
                 } else {
                     let mut viewport = state.viewport;
                     viewport.top_line = top_line;
-                    self.app
-                        .dispatch_at(app::AppCommand::SetEditorViewport(viewport), received_at);
+                    self.app.dispatch_at(
+                        crate::host_state::SessionCommand::SetEditorViewport(viewport),
+                        received_at,
+                    );
                 }
                 return;
             }
@@ -301,29 +303,31 @@ impl ShellSession {
                 .is_some_and(|state| !state.has_selection())
             {
                 self.apply_editor_command(
-                    app::editor::EditorCommand::MoveCursor {
-                        movement: app::editor::CursorMove::LineStart,
+                    document_engine::EditorCommand::MoveCursor {
+                        movement: document_engine::CursorMove::LineStart,
                         extend_selection: true,
                     },
                     platform,
                 );
             }
-            self.apply_editor_command(app::editor::EditorCommand::DeleteSelection, platform);
+            self.apply_editor_command(document_engine::EditorCommand::DeleteSelection, platform);
             return;
         }
         if mac_option {
             let command = match key.key {
-                InputKey::Left | InputKey::Right => app::editor::EditorCommand::MoveCursor {
+                InputKey::Left | InputKey::Right => document_engine::EditorCommand::MoveCursor {
                     movement: if key.key == InputKey::Left {
-                        app::editor::CursorMove::WordLeft
+                        document_engine::CursorMove::WordLeft
                     } else {
-                        app::editor::CursorMove::WordRight
+                        document_engine::CursorMove::WordRight
                     },
                     extend_selection: key.modifiers.shift,
                 },
-                InputKey::Backspace | InputKey::Delete => app::editor::EditorCommand::DeleteWord {
-                    backwards: key.key == InputKey::Backspace,
-                },
+                InputKey::Backspace | InputKey::Delete => {
+                    document_engine::EditorCommand::DeleteWord {
+                        backwards: key.key == InputKey::Backspace,
+                    }
+                }
                 _ => return,
             };
             self.apply_editor_command(command, platform);
@@ -347,7 +351,7 @@ impl ShellSession {
             }
             if matches!(key.key, InputKey::Backspace | InputKey::Delete) {
                 self.apply_editor_command(
-                    app::editor::EditorCommand::DeleteWord {
+                    document_engine::EditorCommand::DeleteWord {
                         backwards: key.key == InputKey::Backspace,
                     },
                     platform,
@@ -355,22 +359,25 @@ impl ShellSession {
                 return;
             }
             let navigation = match key.key {
-                InputKey::Left if mac_command => Some(app::editor::CursorMove::LineStart),
-                InputKey::Right if mac_command => Some(app::editor::CursorMove::LineEnd),
-                InputKey::Up if mac_command => Some(app::editor::CursorMove::DocumentStart),
-                InputKey::Down if mac_command => Some(app::editor::CursorMove::DocumentEnd),
-                InputKey::Left => Some(app::editor::CursorMove::WordLeft),
-                InputKey::Right => Some(app::editor::CursorMove::WordRight),
-                InputKey::Home => Some(app::editor::CursorMove::DocumentStart),
-                InputKey::End => Some(app::editor::CursorMove::DocumentEnd),
+                InputKey::Left if mac_command => Some(document_engine::CursorMove::LineStart),
+                InputKey::Right if mac_command => Some(document_engine::CursorMove::LineEnd),
+                InputKey::Up if mac_command => Some(document_engine::CursorMove::DocumentStart),
+                InputKey::Down if mac_command => Some(document_engine::CursorMove::DocumentEnd),
+                InputKey::Left => Some(document_engine::CursorMove::WordLeft),
+                InputKey::Right => Some(document_engine::CursorMove::WordRight),
+                InputKey::Home => Some(document_engine::CursorMove::DocumentStart),
+                InputKey::End => Some(document_engine::CursorMove::DocumentEnd),
                 _ => None,
             };
             if let Some(movement) = navigation {
                 if mac_command && !key.modifiers.shift {
-                    self.apply_editor_command(app::editor::EditorCommand::ClearSelection, platform);
+                    self.apply_editor_command(
+                        document_engine::EditorCommand::ClearSelection,
+                        platform,
+                    );
                 }
                 self.apply_editor_command(
-                    app::editor::EditorCommand::MoveCursor {
+                    document_engine::EditorCommand::MoveCursor {
                         movement,
                         extend_selection: key.modifiers.shift,
                     },
@@ -396,15 +403,15 @@ impl ShellSession {
 
         if let Some(direction) = cursor_direction {
             let movement = match direction {
-                EditorCursorDirection::Left => app::editor::CursorMove::Left,
-                EditorCursorDirection::Right => app::editor::CursorMove::Right,
-                EditorCursorDirection::Up => app::editor::CursorMove::Up,
-                EditorCursorDirection::Down => app::editor::CursorMove::Down,
+                EditorCursorDirection::Left => document_engine::CursorMove::Left,
+                EditorCursorDirection::Right => document_engine::CursorMove::Right,
+                EditorCursorDirection::Up => document_engine::CursorMove::Up,
+                EditorCursorDirection::Down => document_engine::CursorMove::Down,
             };
             let step_count = self.editor_cursor_step_count(direction, key.phase, received_at);
             for _ in 0..step_count {
                 self.apply_editor_command(
-                    app::editor::EditorCommand::MoveCursor {
+                    document_engine::EditorCommand::MoveCursor {
                         movement,
                         extend_selection: key.modifiers.shift,
                     },
@@ -415,21 +422,24 @@ impl ShellSession {
         }
 
         let command = match key.key {
-            InputKey::Escape => app::editor::EditorCommand::RequestClose,
-            InputKey::Enter => app::editor::EditorCommand::InsertNewline,
-            InputKey::Backspace => app::editor::EditorCommand::Backspace,
-            InputKey::Delete => app::editor::EditorCommand::DeleteForward,
-            InputKey::Tab | InputKey::BackTab => app::editor::EditorCommand::Indent {
+            InputKey::Escape => {
+                return self
+                    .request_document_action(tundra_sdk::document::Request::Close, platform);
+            }
+            InputKey::Enter => document_engine::EditorCommand::InsertNewline,
+            InputKey::Backspace => document_engine::EditorCommand::Backspace,
+            InputKey::Delete => document_engine::EditorCommand::DeleteForward,
+            InputKey::Tab | InputKey::BackTab => document_engine::EditorCommand::Indent {
                 width: self.pages.editor.editor_indent_width,
                 tabs: self.pages.editor.editor_indent_tabs,
                 outdent: key.key == InputKey::BackTab || key.modifiers.shift,
             },
-            InputKey::Home => app::editor::EditorCommand::MoveCursor {
-                movement: app::editor::CursorMove::LineStart,
+            InputKey::Home => document_engine::EditorCommand::MoveCursor {
+                movement: document_engine::CursorMove::LineStart,
                 extend_selection: key.modifiers.shift,
             },
-            InputKey::End => app::editor::EditorCommand::MoveCursor {
-                movement: app::editor::CursorMove::LineEnd,
+            InputKey::End => document_engine::EditorCommand::MoveCursor {
+                movement: document_engine::CursorMove::LineEnd,
                 extend_selection: key.modifiers.shift,
             },
             InputKey::PageUp | InputKey::PageDown => {
@@ -437,16 +447,16 @@ impl ShellSession {
                 let capacity = layout.visible_capacity.saturating_sub(2).max(1);
                 let source_layout = (!self.pages.editor.script_enabled()
                     && self.editor_vim_terminal.is_none()
-                    && layout.mode == app::editor::EditorMode::Source)
+                    && layout.mode == document_engine::EditorMode::Source)
                     .then_some(&layout);
                 let movement = if key.key == InputKey::PageUp {
-                    app::editor::CursorMove::Up
+                    document_engine::CursorMove::Up
                 } else {
-                    app::editor::CursorMove::Down
+                    document_engine::CursorMove::Down
                 };
                 for _ in 0..capacity {
                     self.apply_editor_command_with_layout(
-                        app::editor::EditorCommand::MoveCursor {
+                        document_engine::EditorCommand::MoveCursor {
                             movement,
                             extend_selection: key.modifiers.shift,
                         },
@@ -457,7 +467,7 @@ impl ShellSession {
                 return;
             }
             InputKey::Char(character) if !key.has_non_shift_modifier() => {
-                app::editor::EditorCommand::InsertText(character.to_string())
+                document_engine::EditorCommand::InsertText(character.to_string())
             }
             _ => return,
         };
@@ -476,8 +486,10 @@ impl ShellSession {
         if let Some(mut viewport) = self.app.editor_state().map(|s| s.viewport) {
             viewport.top_line = 0;
             viewport.left_column = 0;
-            self.app
-                .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+            self.app.dispatch_at(
+                crate::host_state::SessionCommand::SetEditorViewport(viewport),
+                Instant::now(),
+            );
         }
         self.reveal_source_caret();
     }
@@ -565,7 +577,10 @@ impl ShellSession {
         self.pages.editor.editor_cursor_acceleration = None;
         self.pages.editor.editor_quick_menu_anchor = None;
         let platform = platform::native_platform();
-        self.apply_editor_command(app::editor::EditorCommand::Paste(value), platform.as_ref());
+        self.apply_editor_command(
+            document_engine::EditorCommand::Paste(value),
+            platform.as_ref(),
+        );
     }
 
     pub(in crate::session) fn handle_editor_pointer(
@@ -688,7 +703,7 @@ impl ShellSession {
                     return;
                 }
                 if let Some(state) = self.app.editor_state() {
-                    if markdown_reading && state.mode == app::editor::EditorMode::Source {
+                    if markdown_reading && state.mode == document_engine::EditorMode::Source {
                         return;
                     }
                     let mut viewport = state.viewport;
@@ -715,8 +730,10 @@ impl ShellSession {
                             viewport.left_column = viewport.left_column.saturating_add(4);
                         }
                     }
-                    self.app
-                        .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+                    self.app.dispatch_at(
+                        crate::host_state::SessionCommand::SetEditorViewport(viewport),
+                        Instant::now(),
+                    );
                 }
             }
             MouseInput {
@@ -765,7 +782,7 @@ impl ShellSession {
                     Some(ui::EditorHitTarget::Mode(mode)) => {
                         self.pages.editor.editor_open_menu = None;
                         self.apply_editor_command(
-                            app::editor::EditorCommand::SetMode(mode),
+                            document_engine::EditorCommand::SetMode(mode),
                             platform,
                         );
                         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
@@ -779,7 +796,7 @@ impl ShellSession {
                         self.edit_editor_table_edge(
                             table_id,
                             edge,
-                            app::editor::TableColumnEdit::Insert,
+                            document_engine::TableColumnEdit::Insert,
                             platform,
                         );
                     }
@@ -817,14 +834,14 @@ impl ShellSession {
                         let rich_mode = self
                             .app
                             .editor_state()
-                            .is_some_and(|state| state.mode == app::editor::EditorMode::Rich);
+                            .is_some_and(|state| state.mode == document_engine::EditorMode::Rich);
                         let position = match document_hit {
                             Some(hit) if hit.editable => match hit.position {
                                 ui::EditorDocumentPosition::Rich(position) => {
-                                    app::editor::EditorPosition::Rich(position)
+                                    document_engine::EditorPosition::Rich(position)
                                 }
                                 ui::EditorDocumentPosition::Source(offset) => {
-                                    app::editor::EditorPosition::Source(offset)
+                                    document_engine::EditorPosition::Source(offset)
                                 }
                             },
                             _ if markdown_reading => return,
@@ -846,12 +863,12 @@ impl ShellSession {
                                 .and_then(|state| {
                                     state.source_offset(position.line, position.column)
                                 })
-                                .map(app::editor::EditorPosition::Source)
-                                .unwrap_or(app::editor::EditorPosition::Source(0)),
+                                .map(document_engine::EditorPosition::Source)
+                                .unwrap_or(document_engine::EditorPosition::Source(0)),
                         };
                         self.pages.editor.editor_drag_anchor = Some(position);
                         self.apply_editor_command(
-                            app::editor::EditorCommand::MoveTo {
+                            document_engine::EditorCommand::MoveTo {
                                 position,
                                 extend_selection: modifiers.shift,
                             },
@@ -887,7 +904,7 @@ impl ShellSession {
                     self.edit_editor_table_edge(
                         table_id,
                         edge,
-                        app::editor::TableColumnEdit::Remove,
+                        document_engine::TableColumnEdit::Remove,
                         platform,
                     );
                     return;
@@ -902,12 +919,12 @@ impl ShellSession {
                 } else if let Some(ui::EditorHitTarget::Canvas(position)) = hit {
                     if let Some(state) = self.app.editor_state()
                         && !state.has_selection()
-                        && state.mode == app::editor::EditorMode::Source
+                        && state.mode == document_engine::EditorMode::Source
                         && let Some(offset) = state.source_offset(position.line, position.column)
                     {
                         self.apply_editor_command(
-                            app::editor::EditorCommand::MoveTo {
-                                position: app::editor::EditorPosition::Source(offset),
+                            document_engine::EditorCommand::MoveTo {
+                                position: document_engine::EditorPosition::Source(offset),
                                 extend_selection: false,
                             },
                             platform,
@@ -936,14 +953,14 @@ impl ShellSession {
                     let rich_mode = self
                         .app
                         .editor_state()
-                        .is_some_and(|state| state.mode == app::editor::EditorMode::Rich);
+                        .is_some_and(|state| state.mode == document_engine::EditorMode::Rich);
                     let position = match document_hit {
                         Some(hit) if hit.editable => match hit.position {
                             ui::EditorDocumentPosition::Rich(position) => {
-                                app::editor::EditorPosition::Rich(position)
+                                document_engine::EditorPosition::Rich(position)
                             }
                             ui::EditorDocumentPosition::Source(offset) => {
-                                app::editor::EditorPosition::Source(offset)
+                                document_engine::EditorPosition::Source(offset)
                             }
                         },
                         _ if markdown_reading => return,
@@ -963,11 +980,11 @@ impl ShellSession {
                             .app
                             .editor_state()
                             .and_then(|state| state.source_offset(position.line, position.column))
-                            .map(app::editor::EditorPosition::Source)
-                            .unwrap_or(app::editor::EditorPosition::Source(0)),
+                            .map(document_engine::EditorPosition::Source)
+                            .unwrap_or(document_engine::EditorPosition::Source(0)),
                     };
                     self.apply_editor_command(
-                        app::editor::EditorCommand::MoveTo {
+                        document_engine::EditorCommand::MoveTo {
                             position,
                             extend_selection: true,
                         },
@@ -984,7 +1001,7 @@ impl ShellSession {
                 self.pages.editor.editor_table_resize = None;
                 if (markdown_reading || mouse.modifiers.is_control())
                     && !mouse.modifiers.shift
-                    && let Some(app::editor::EditorPosition::Rich(start)) = anchor
+                    && let Some(document_engine::EditorPosition::Rich(start)) = anchor
                     && let Some(ui::EditorDocumentHit {
                         position: ui::EditorDocumentPosition::Rich(end),
                         ..
@@ -1048,16 +1065,16 @@ impl ShellSession {
         &mut self,
         table_id: ui::NodeId,
         edge: ui::EditorTableEdge,
-        edit: app::editor::TableColumnEdit,
+        edit: document_engine::TableColumnEdit,
         platform: &dyn Platform,
     ) {
         let before = self.app.editor_state().map(EditorState::revision);
         let domain_edge = match edge {
-            ui::EditorTableEdge::Left => app::editor::TableColumnEdge::Left,
-            ui::EditorTableEdge::Right => app::editor::TableColumnEdge::Right,
+            ui::EditorTableEdge::Left => document_engine::TableColumnEdge::Left,
+            ui::EditorTableEdge::Right => document_engine::TableColumnEdge::Right,
         };
         self.apply_editor_command(
-            app::editor::EditorCommand::EditTableColumn {
+            document_engine::EditorCommand::EditTableColumn {
                 table_id,
                 edge: domain_edge,
                 edit,
@@ -1075,10 +1092,10 @@ impl ShellSession {
                 widths.clear();
             }
             let action = match edit {
-                app::editor::TableColumnEdit::Insert => {
+                document_engine::TableColumnEdit::Insert => {
                     i18n::LocalizedText::from(i18n::msg!("shell-added"))
                 }
-                app::editor::TableColumnEdit::Remove => {
+                document_engine::TableColumnEdit::Remove => {
                     i18n::LocalizedText::from(i18n::msg!("shell-removed"))
                 }
             };
@@ -1091,7 +1108,7 @@ impl ShellSession {
                 action = action,
                 side = side
             ));
-        } else if edit == app::editor::TableColumnEdit::Remove {
+        } else if edit == document_engine::TableColumnEdit::Remove {
             self.notify_status(i18n::msg!("shell-a-table-must-keep-at-least-one-column"));
         }
         self.pages.editor.editor_open_menu = None;
@@ -1102,8 +1119,8 @@ impl ShellSession {
 
     pub(in crate::session) fn editor_quick_menu_is_available(&self) -> bool {
         self.app.editor_state().is_some_and(|state| {
-            state.mode == app::editor::EditorMode::Rich
-                && state.document.kind == app::editor::DocumentKind::Markdown
+            state.mode == document_engine::EditorMode::Rich
+                && state.document.kind == document_engine::DocumentKind::Markdown
                 && state.has_selection()
         })
     }
@@ -1113,7 +1130,7 @@ impl ShellSession {
         action: ui::EditorQuickAction,
         platform: &dyn Platform,
     ) {
-        use app::editor::{EditorCommand, FormatCommand};
+        use document_engine::{EditorCommand, FormatCommand};
         use ui::EditorQuickAction;
 
         if matches!(
@@ -1149,7 +1166,7 @@ impl ShellSession {
             self.notify_toast(i18n::msg!("config-editor-finish-document"));
             return;
         }
-        use app::editor::EditorCommand;
+        use document_engine::EditorCommand;
         use tundra_sdk::document::{Effect, Event};
         self.sync_document();
         let selection = if action == ui::EditorToolbarAction::Image {
@@ -1171,8 +1188,17 @@ impl ShellSession {
                     self.open_editor_find();
                     return;
                 }
-                Effect::Save => EditorCommand::RequestSave,
-                Effect::Open => EditorCommand::RequestOpen,
+                Effect::Save => return self.request_document_save(false, platform),
+                Effect::Open => {
+                    if self.pages.editor.editor_load_state.is_none()
+                        && self.pages.editor.editor_save_state.is_none()
+                        && self.pages.editor.editor_config.pending_action.is_none()
+                        && self.app.editor_state().is_some()
+                    {
+                        self.open_editor_picker(platform);
+                    }
+                    return;
+                }
                 Effect::Undo => EditorCommand::Undo,
                 Effect::Redo => EditorCommand::Redo,
                 Effect::ApplyFormat(format) => EditorCommand::ApplyFormat(format),
@@ -1314,8 +1340,10 @@ impl ShellSession {
                 ScrollbarAxis::Vertical => viewport.top_line = window_start,
                 ScrollbarAxis::Horizontal => viewport.left_column = window_start,
             }
-            self.app
-                .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+            self.app.dispatch_at(
+                crate::host_state::SessionCommand::SetEditorViewport(viewport),
+                Instant::now(),
+            );
         }
     }
 

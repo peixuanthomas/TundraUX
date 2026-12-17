@@ -40,13 +40,13 @@ pub(in crate::session) fn clock_button_active_for_screen(screen: ShellScreen) ->
 }
 
 pub(in crate::session) fn diagnostics_status_to_ui(
-    status: app::diagnostics::DiagnosticStatus,
+    status: diagnostic_service::DiagnosticStatus,
 ) -> ui::DiagnosticsStatus {
     match status {
-        app::diagnostics::DiagnosticStatus::Pass => ui::DiagnosticsStatus::Pass,
-        app::diagnostics::DiagnosticStatus::Unsupported => ui::DiagnosticsStatus::Unsupported,
-        app::diagnostics::DiagnosticStatus::Warning => ui::DiagnosticsStatus::Warning,
-        app::diagnostics::DiagnosticStatus::Fail => ui::DiagnosticsStatus::Fail,
+        diagnostic_service::DiagnosticStatus::Pass => ui::DiagnosticsStatus::Pass,
+        diagnostic_service::DiagnosticStatus::Unsupported => ui::DiagnosticsStatus::Unsupported,
+        diagnostic_service::DiagnosticStatus::Warning => ui::DiagnosticsStatus::Warning,
+        diagnostic_service::DiagnosticStatus::Fail => ui::DiagnosticsStatus::Fail,
     }
 }
 
@@ -78,9 +78,9 @@ pub(in crate::session) fn diagnostics_recovery_label(
 }
 
 pub(in crate::session) fn diagnostics_public_check_summary(
-    check: &app::diagnostics::DiagnosticCheck,
+    check: &diagnostic_service::DiagnosticCheck,
 ) -> String {
-    use app::diagnostics::{DiagnosticCategory, DiagnosticStatus};
+    use diagnostic_service::{DiagnosticCategory, DiagnosticStatus};
 
     match (check.category, check.status) {
         (DiagnosticCategory::Environment, DiagnosticStatus::Pass) => {
@@ -335,7 +335,7 @@ pub(in crate::session) fn explorer_properties_view_model(
         },
         ui::ExplorerPropertyViewModel {
             label: i18n::tr!("shell-size"),
-            value: if entry.kind == app::explorer::ExplorerEntryKind::Directory {
+            value: if entry.kind == file_service::ExplorerEntryKind::Directory {
                 "--".to_string()
             } else {
                 explorer_size_label(entry.size, state.size_format)

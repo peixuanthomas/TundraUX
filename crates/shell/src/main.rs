@@ -28,8 +28,8 @@ fn main() {
     if !command.is_empty() {
         return command_entry::run(options, command);
     }
-    let restarting = std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_some()
-        || std::env::var_os(app::update::UPDATE_ROLLBACK_ENV).is_some();
+    let restarting = std::env::var_os(update_service::UPDATE_READY_FILE_ENV).is_some()
+        || std::env::var_os(update_service::UPDATE_ROLLBACK_ENV).is_some();
     if restarting && options == platform::LaunchOptions::default() {
         options = platform::LaunchOptions::inherited()
             .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
@@ -57,8 +57,8 @@ fn main() {
     // then ends in " (deleted)"; retain the original path to exec the new file.
     let restart_executable = std::env::current_exe();
 
-    if std::env::var_os(app::update::UPDATE_READY_FILE_ENV).is_none() {
-        match app::update::recover_interrupted_update_from_current_exe(std::process::id()) {
+    if std::env::var_os(update_service::UPDATE_READY_FILE_ENV).is_none() {
+        match update_service::recover_interrupted_update_from_current_exe(std::process::id()) {
             Ok(true) => return,
             Ok(false) => {}
             Err(error) => {
@@ -112,7 +112,7 @@ fn main() {
             }
         }
         Some(ShellCompletion::UpdatePrepared(manifest)) => {
-            match app::update::launch_update_helper(&manifest, std::process::id()) {
+            match update_service::launch_update_helper(&manifest, std::process::id()) {
                 Ok(()) => 0,
                 Err(error) => {
                     eprintln!(
@@ -202,7 +202,7 @@ fn restart_current_executable(
     let executable = executable?;
     let mut command = std::process::Command::new(&executable);
     command.args(platform::LaunchOptions::current().arguments());
-    app::update::clear_update_environment(&mut command);
+    update_service::clear_update_environment(&mut command);
 
     #[cfg(unix)]
     {

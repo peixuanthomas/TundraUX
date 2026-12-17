@@ -20,3 +20,7 @@ app-tasks-history-size = Saved history: { $size }
 app-tasks-field-status = Filter state
 
 app-tasks-help-title = { app-tasks-name }
+app-tasks-state-all = All
+app-tasks-state-active = In progress
+app-tasks-state-attention = Needs attention
+app-tasks-state-finished = Finished

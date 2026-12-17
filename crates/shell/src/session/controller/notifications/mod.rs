@@ -95,14 +95,14 @@ impl ShellSession {
             self.resolve_page_alert(PAGE_FEEDBACK);
         }
         self.dispatch_notification(
-            app::NotificationCommand::SetStatus(message.into()),
+            session_core::NotificationCommand::SetStatus(message.into()),
             Instant::now(),
         );
     }
 
     pub fn notify_toast(&mut self, message: impl Into<LocalizedText>) {
         self.dispatch_notification(
-            app::NotificationCommand::ShowToast(message.into()),
+            session_core::NotificationCommand::ShowToast(message.into()),
             Instant::now(),
         );
     }
@@ -126,7 +126,7 @@ impl ShellSession {
         tone: ui::NotificationTone,
     ) {
         self.dispatch_notification(
-            app::NotificationCommand::ShowAlert {
+            session_core::NotificationCommand::ShowAlert {
                 key: key.into(),
                 message: message.into(),
                 tone,
@@ -149,7 +149,7 @@ impl ShellSession {
             return;
         };
         self.dispatch_notification(
-            app::NotificationCommand::ShowPageAlert {
+            session_core::NotificationCommand::ShowPageAlert {
                 page,
                 key: key.into(),
                 message: message.into(),
@@ -164,7 +164,7 @@ impl ShellSession {
             return;
         };
         self.dispatch_notification(
-            app::NotificationCommand::ResolvePageAlert {
+            session_core::NotificationCommand::ResolvePageAlert {
                 page,
                 key: key.into(),
             },
@@ -183,7 +183,10 @@ impl ShellSession {
     }
 
     pub fn clear_notification_alert(&mut self) {
-        self.dispatch_notification(app::NotificationCommand::ClearAlerts, Instant::now());
+        self.dispatch_notification(
+            session_core::NotificationCommand::ClearAlerts,
+            Instant::now(),
+        );
     }
 
     pub fn notify_modal(
@@ -247,13 +250,13 @@ impl ShellSession {
 
     pub(in crate::session) fn dispatch_notification(
         &mut self,
-        command: app::NotificationCommand,
+        command: session_core::NotificationCommand,
         at: Instant,
     ) {
         // Record alert lifecycle metadata only. The producing operation owns the
         // failure record; notification text may contain user content.
         let transition = match &command {
-            app::NotificationCommand::ShowPageAlert {
+            session_core::NotificationCommand::ShowPageAlert {
                 page, key, message, ..
             } if self
                 .app
@@ -263,7 +266,7 @@ impl ShellSession {
             {
                 Some((key.clone(), "alert_shown"))
             }
-            app::NotificationCommand::ResolvePageAlert { page, key }
+            session_core::NotificationCommand::ResolvePageAlert { page, key }
                 if self
                     .app
                     .notification_center()
@@ -272,12 +275,12 @@ impl ShellSession {
             {
                 Some((key.clone(), "alert_resolved"))
             }
-            app::NotificationCommand::ShowAlert { key, message, .. }
+            session_core::NotificationCommand::ShowAlert { key, message, .. }
                 if self.app.notification_center().alert_message_for_key(key) != Some(message) =>
             {
                 Some((key.clone(), "alert_shown"))
             }
-            app::NotificationCommand::ResolveAlert(key)
+            session_core::NotificationCommand::ResolveAlert(key)
                 if self
                     .app
                     .notification_center()
@@ -286,7 +289,7 @@ impl ShellSession {
             {
                 Some((key.clone(), "alert_resolved"))
             }
-            app::NotificationCommand::ClearAlerts
+            session_core::NotificationCommand::ClearAlerts
                 if self.app.notification_center().alert_count() > 0 =>
             {
                 Some((String::new(), "alerts_cleared"))
@@ -295,7 +298,7 @@ impl ShellSession {
         };
         let previous_modal = self.notification_active_modal_id();
         self.app
-            .dispatch_at(app::AppCommand::Notification(command), at);
+            .dispatch_at(crate::host_state::SessionCommand::Notification(command), at);
         self.collect_desktop_reports();
         if previous_modal != self.notification_active_modal_id() {
             self.pages.common.notification_message_scroll = 0;
@@ -318,7 +321,8 @@ impl ShellSession {
             .notification_center()
             .poll_deadline()
             .is_some_and(|at| now >= at);
-        self.app.dispatch_at(app::AppCommand::Tick, now);
+        self.app
+            .dispatch_at(crate::host_state::SessionCommand::Tick, now);
         changed
     }
 
@@ -416,19 +420,22 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn notification_select_next_action(&mut self) {
-        self.dispatch_notification(app::NotificationCommand::SelectNextAction, Instant::now());
+        self.dispatch_notification(
+            session_core::NotificationCommand::SelectNextAction,
+            Instant::now(),
+        );
     }
 
     pub(in crate::session) fn notification_select_previous_action(&mut self) {
         self.dispatch_notification(
-            app::NotificationCommand::SelectPreviousAction,
+            session_core::NotificationCommand::SelectPreviousAction,
             Instant::now(),
         );
     }
 
     pub(in crate::session) fn notification_select_action(&mut self, index: usize) {
         self.dispatch_notification(
-            app::NotificationCommand::SelectAction(index),
+            session_core::NotificationCommand::SelectAction(index),
             Instant::now(),
         );
     }
@@ -447,7 +454,10 @@ impl ShellSession {
         &mut self,
     ) -> bool {
         let had_active = self.notification_has_active_modal();
-        self.dispatch_notification(app::NotificationCommand::DismissActiveModal, Instant::now());
+        self.dispatch_notification(
+            session_core::NotificationCommand::DismissActiveModal,
+            Instant::now(),
+        );
         self.ui
             .notification_bindings
             .prune(self.app.notification_center());
@@ -456,7 +466,7 @@ impl ShellSession {
 
     pub(in crate::session) fn notification_dismiss_modal_by_key(&mut self, key: &str) {
         self.dispatch_notification(
-            app::NotificationCommand::DismissPageModalByKey {
+            session_core::NotificationCommand::DismissPageModalByKey {
                 key: key.to_string(),
                 page: self.pages.common.selected_id(),
             },
@@ -468,7 +478,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn resolve_notification_alert_at(&mut self, key: &str, now: Instant) {
-        self.dispatch_notification(app::NotificationCommand::ResolveAlert(key.to_string()), now);
+        self.dispatch_notification(
+            session_core::NotificationCommand::ResolveAlert(key.to_string()),
+            now,
+        );
     }
 
     #[cfg(test)]

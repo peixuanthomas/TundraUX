@@ -4,14 +4,14 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use app::explorer::{
-    ExplorerClipboard, ExplorerClipboardMode, ExplorerConflict, ExplorerOperationPhase,
-    ExplorerOperationProgress, ExplorerPendingTransfer, ExplorerTransferMode,
-};
-use app::explorer_tasks::{
+use file_service::tasks::{
     ExplorerCollisionPolicy, ExplorerCollisionResolution, ExplorerDeletePlan, ExplorerTaskEngine,
     ExplorerTaskEvent, ExplorerTaskId, ExplorerTaskPhase, ExplorerTaskPlan,
     ExplorerTaskSubmitError, ExplorerTransferOperation, ExplorerTransferPlan, SystemExplorerTrash,
+};
+use file_service::{
+    ExplorerClipboard, ExplorerClipboardMode, ExplorerConflict, ExplorerOperationPhase,
+    ExplorerOperationProgress, ExplorerPendingTransfer,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +151,7 @@ impl ShellExplorerTaskRuntime {
     pub(in crate::session) fn new(_storage: StorageManager) -> Self {
         let watchdog = ProcessWatchdog::global().and_then(|process| {
             process
-                .register_app(app::explorer_tasks::explorer_watchdog_descriptor())
+                .register_app(file_service::tasks::explorer_watchdog_descriptor())
                 .ok()
         });
         Self::with_watchdog(watchdog)
@@ -187,7 +187,7 @@ impl ShellExplorerTaskRuntime {
         }
         let extract_target = match &plan {
             ExplorerTaskPlan::Archive(plan)
-                if matches!(plan.inputs, app::explorer_tasks::ArchiveInputs::Extract(_)) =>
+                if matches!(plan.inputs, file_service::tasks::ArchiveInputs::Extract(_)) =>
             {
                 Some(plan.target.clone())
             }
@@ -312,21 +312,17 @@ impl ShellSession {
                 true
             }
             ExplorerCommand::DeleteToTrash => {
-                let should_confirm = self
-                    .app
-                    .explorer_state()
-                    .is_some_and(|state| state.confirm_delete);
-                if should_confirm {
-                    false
-                } else {
-                    let paths = self
-                        .app
-                        .explorer_state()
-                        .map(|state| state.effective_selected_paths())
-                        .unwrap_or_default();
-                    self.start_explorer_background_delete_paths(paths);
-                    true
+                let Some(state) = self.app.explorer_state() else {
+                    return false;
+                };
+                if !matches!(
+                    crate::explorer_rules().deletion(state),
+                    tundra_sdk::files::BrowserEffect::Delete { confirm: false }
+                ) {
+                    return false;
                 }
+                self.start_explorer_background_delete_paths(state.effective_selected_paths());
+                true
             }
             ExplorerCommand::ConfirmDelete => {
                 let Some(paths) = self.app.explorer_state().and_then(|state| {
@@ -334,7 +330,7 @@ impl ShellSession {
                         .pending_dialog
                         .as_ref()
                         .filter(|dialog| {
-                            dialog.kind == app::explorer::ExplorerDialogKind::DeleteToTrash
+                            dialog.kind == file_service::ExplorerDialogKind::DeleteToTrash
                         })
                         .map(|dialog| dialog.targets.clone())
                 }) else {
@@ -403,7 +399,7 @@ impl ShellSession {
                 move |state, result| {
                     let result = result.and_then(|value| match value {
                         workspace_protocol::ServiceValue::Versioned { value, .. } => {
-                            serde_json::from_value::<app::explorer::ExplorerSharedSnapshot>(value)
+                            serde_json::from_value::<file_service::ExplorerSharedSnapshot>(value)
                                 .map_err(io::Error::other)
                         }
                         workspace_protocol::ServiceValue::Empty => {
@@ -458,33 +454,26 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn start_explorer_background_drop(&mut self, platform: &dyn Platform) {
-        let drag = self
-            .update_explorer_state(|state| state.drag.take())
-            .flatten();
-        let Some(drag) = drag else {
-            return;
-        };
-        if !drag.active {
-            return;
-        }
-        let Some(destination) = drag.target else {
-            self.report_explorer_task_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-drag-has-no-valid-destination"
-            )));
-            return;
-        };
-        self.prepare_explorer_background_transfer(
-            ExplorerClipboard {
-                paths: drag.sources,
-                mode: match drag.mode {
-                    ExplorerTransferMode::Copy => ExplorerClipboardMode::Copy,
-                    ExplorerTransferMode::Move => ExplorerClipboardMode::Cut,
+        use tundra_sdk::files::BrowserEffect;
+        match self.update_explorer_state(|state| state.update_browser(ExplorerCommand::DropDrag)) {
+            Some(BrowserEffect::Transfer {
+                sources,
+                mode,
+                destination,
+            }) => self.prepare_explorer_background_transfer(
+                ExplorerClipboard {
+                    paths: sources,
+                    mode: mode.into(),
                 },
-            },
-            destination,
-            false,
-            platform,
-        );
+                destination,
+                false,
+                platform,
+            ),
+            Some(BrowserEffect::DragWithoutDestination) => self.report_explorer_task_error(
+                i18n::LocalizedText::from(i18n::msg!("shell-drag-has-no-valid-destination")),
+            ),
+            _ => {}
+        }
     }
     pub(in crate::session) fn prepare_explorer_background_transfer(
         &mut self,
@@ -717,7 +706,7 @@ impl ShellSession {
     ) {
         let page = self.active_page_id();
         if crate::session_services::SessionServicesClient::current().is_some() {
-            let operation = app::explorer::ExplorerSharedRequest::SetBusy(true);
+            let operation = file_service::ExplorerSharedRequest::SetBusy(true);
             let queued = crate::session_services::SessionServicesClient::encode(&operation)
                 .and_then(|operation| {
                     self.submit_workspace_write(
@@ -829,11 +818,11 @@ impl ShellSession {
     }
     fn finish_explorer_shared_operation(
         &mut self,
-        moves: Option<Option<Vec<app::explorer::ExplorerUndoMove>>>,
+        moves: Option<Option<Vec<file_service::ExplorerUndoMove>>>,
         moved_sources: Vec<PathBuf>,
     ) {
         if crate::session_services::SessionServicesClient::current().is_some() {
-            use app::explorer::ExplorerSharedRequest;
+            use file_service::ExplorerSharedRequest;
             let mut requests = Vec::new();
             if let Some(moves) = moves {
                 requests.push(ExplorerSharedRequest::RecordMoves(moves));
@@ -1174,7 +1163,7 @@ impl ShellSession {
                 }
 
                 self.apply_explorer_command(ExplorerCommand::Refresh, platform);
-                if let Some(app::explorer_tasks::ExplorerTaskError::ArchivePassword { incorrect }) =
+                if let Some(file_service::tasks::ExplorerTaskError::ArchivePassword { incorrect }) =
                     &summary.fatal_error
                     && let Some(destination) = context.extract_target
                     && let Some(source) = context.sources.first()
@@ -1278,8 +1267,8 @@ impl ShellSession {
                     ExplorerTaskPhase::Executing => {
                         operation.phase = ExplorerOperationPhase::Executing;
                         operation.label = match operation.operation {
-                            app::explorer_tasks::ExplorerTaskOperation::Compress
-                            | app::explorer_tasks::ExplorerTaskOperation::Extract => {
+                            file_service::tasks::ExplorerTaskOperation::Compress
+                            | file_service::tasks::ExplorerTaskOperation::Extract => {
                                 operation.operation.localized_label()
                             }
                             _ => i18n::msg!("shell-applying-file-operation").into(),
@@ -1316,8 +1305,8 @@ impl ShellSession {
 }
 
 fn explorer_task_error_detail(
-    fatal_error: Option<&app::explorer_tasks::ExplorerTaskError>,
-    failures: &[app::explorer_tasks::ExplorerItemFailure],
+    fatal_error: Option<&file_service::tasks::ExplorerTaskError>,
+    failures: &[file_service::tasks::ExplorerItemFailure],
 ) -> Option<i18n::LocalizedText> {
     fatal_error
         .map(|error| error.localized().message.into())
@@ -1338,8 +1327,8 @@ pub(in crate::session) fn waiting_for_conflict_progress(
 ) -> ExplorerOperationProgress {
     ExplorerOperationProgress {
         operation: match mode {
-            ExplorerClipboardMode::Copy => app::explorer_tasks::ExplorerTaskOperation::Copy,
-            ExplorerClipboardMode::Cut => app::explorer_tasks::ExplorerTaskOperation::Move,
+            ExplorerClipboardMode::Copy => file_service::tasks::ExplorerTaskOperation::Copy,
+            ExplorerClipboardMode::Cut => file_service::tasks::ExplorerTaskOperation::Move,
         },
         phase: ExplorerOperationPhase::WaitingForConflict,
         label: i18n::LocalizedText::from(i18n::msg!("shell-waiting-for-conflict-resolution")),

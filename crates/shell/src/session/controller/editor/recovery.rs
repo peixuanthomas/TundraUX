@@ -21,26 +21,28 @@ impl ShellSession {
         let Some((app_paths, user_key)) = self.editor_recovery_context() else {
             return;
         };
-        let (lease, recovery) =
-            match app::editor_recovery::claim_next_editor_recovery(&app_paths, user_key.as_str()) {
-                Ok(Some(record)) => record,
-                Ok(None) => return,
-                Err(error) => {
-                    self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-could-not-read-the-editor-recovery-error",
-                        error = error.to_string()
-                    )));
-                    return;
-                }
-            };
+        let (lease, recovery) = match document_engine::recovery::claim_next_editor_recovery(
+            &app_paths,
+            user_key.as_str(),
+        ) {
+            Ok(Some(record)) => record,
+            Ok(None) => return,
+            Err(error) => {
+                self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
+                    "shell-could-not-read-the-editor-recovery-error",
+                    error = error.to_string()
+                )));
+                return;
+            }
+        };
         self.pages.editor.editor_recovery_id = lease.id().clone();
         self.pages.editor.editor_recovery_lease = Some(lease);
 
         let (mut state, fingerprint, unbound, warning) = match recovery {
-            app::editor_recovery::VersionedEditorRecovery::V2(record) => {
+            document_engine::recovery::VersionedEditorRecovery::V2(record) => {
                 restore_editor_recovery_v2(record, None)
             }
-            app::editor_recovery::VersionedEditorRecovery::V2Fallback { record, warning } => {
+            document_engine::recovery::VersionedEditorRecovery::V2Fallback { record, warning } => {
                 restore_editor_recovery_v2(record, Some(warning))
             }
         };
@@ -48,8 +50,10 @@ impl ShellSession {
             state.document.path = None;
         }
         self.advance_editor_document_generation();
-        self.app
-            .dispatch_at(app::AppCommand::SetEditorState(Some(state)), Instant::now());
+        self.app.dispatch_at(
+            crate::host_state::SessionCommand::SetEditorState(Some(state)),
+            Instant::now(),
+        );
         self.pages.editor.editor_quick_menu_anchor = None;
         self.pages.editor.editor_table_column_widths.clear();
         self.pages.editor.editor_table_resize = None;
@@ -111,14 +115,14 @@ impl ShellSession {
             return true;
         };
         let document_kind = match state.document.kind {
-            app::editor::DocumentKind::Markdown => {
-                app::editor_recovery::RecoveryDocumentKind::Markdown
+            document_engine::DocumentKind::Markdown => {
+                document_engine::recovery::RecoveryDocumentKind::Markdown
             }
-            app::editor::DocumentKind::PlainText => {
-                app::editor_recovery::RecoveryDocumentKind::PlainText
+            document_engine::DocumentKind::PlainText => {
+                document_engine::recovery::RecoveryDocumentKind::PlainText
             }
         };
-        let mut record = app::editor_recovery::EditorRecoveryRecordV2 {
+        let mut record = document_engine::recovery::EditorRecoveryRecordV2 {
             path: state.document.path.clone(),
             document_kind,
             metadata: editor_recovery_metadata(state.document.metadata),
@@ -135,7 +139,7 @@ impl ShellSession {
             .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64)
             .unwrap_or_default();
         if self.pages.editor.editor_recovery_lease.is_none() {
-            match app::editor_recovery::acquire_editor_recovery(
+            match document_engine::recovery::acquire_editor_recovery(
                 &app_paths,
                 user_key.as_str(),
                 &self.pages.editor.editor_recovery_id,
@@ -158,7 +162,7 @@ impl ShellSession {
             .editor_recovery_lease
             .as_ref()
             .expect("recovery was acquired");
-        match app::editor_recovery::write_editor_recovery_v2(lease, &record) {
+        match document_engine::recovery::write_editor_recovery_v2(lease, &record) {
             Ok(()) => {
                 self.pages.editor.editor_last_recovery_write = Some(now);
                 self.pages.editor.editor_recovery_retry_after = None;
@@ -202,7 +206,7 @@ impl ShellSession {
     pub(in crate::session) fn clear_editor_recovery(&mut self) -> bool {
         if self.editor_recovery_context().is_some()
             && let Some(lease) = self.pages.editor.editor_recovery_lease.as_ref()
-            && let Err(error) = app::editor_recovery::clear_editor_recovery(lease)
+            && let Err(error) = document_engine::recovery::clear_editor_recovery(lease)
         {
             self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                 "shell-could-not-clear-recovery-error",

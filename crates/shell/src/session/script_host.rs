@@ -1,8 +1,8 @@
 //! Owns script processes independently of the cloneable page/UI state.
 use super::*;
-use app::script::{ScriptEvent, ScriptEventKind as Event};
 use script_runtime::{RuntimeCommand, RuntimeEvent, ScriptSession};
 use std::sync::atomic::{AtomicBool, Ordering};
+use tundra_sdk::document::script::{ScriptEvent, ScriptEventKind as Event};
 use tundra_sdk::document::{Effect as DocumentEffect, ScriptEvent as Input};
 
 struct RunningScript {
@@ -199,9 +199,9 @@ impl ScriptHosts {
                         .script_event(Input::Terminated { session_id });
                     state.pages.editor.script.vim_suspended = false;
                     state.app.dispatch_at(
-                        app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(
-                            false,
-                        )),
+                        crate::host_state::SessionCommand::Editor(
+                            document_engine::EditorCommand::SetExecutionReadOnly(false),
+                        ),
                         Instant::now(),
                     );
                 });
@@ -426,9 +426,9 @@ impl ScriptHosts {
                     state.pages.editor.script.source_view = None;
                     state.pages.editor.script.vim_suspended = false;
                     state.app.dispatch_at(
-                        app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(
-                            false,
-                        )),
+                        crate::host_state::SessionCommand::Editor(
+                            document_engine::EditorCommand::SetExecutionReadOnly(false),
+                        ),
                         Instant::now(),
                     );
                 });

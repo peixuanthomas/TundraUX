@@ -101,7 +101,7 @@ impl Workspace {
             let managed = entry.custom.is_some() || entry.terminal.is_some();
             let key = format!("launcher.{}", entry.id);
             items.push(
-                SelectionListItem::new(key.as_str(), app::launcher::launcher_entry_name(entry))
+                SelectionListItem::new(key.as_str(), launch_service::launcher_entry_name(entry))
                     .with_hint(entry.path.clone())
                     .with_group(&group)
                     .disabled(!managed || !state.can_execute_command_line()),

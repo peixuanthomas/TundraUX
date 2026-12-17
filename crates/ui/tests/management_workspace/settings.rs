@@ -1066,7 +1066,7 @@ fn update_activity_shows_both_meters_and_latest_output_with_page_scrolling() {
 
 #[test]
 fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
-    use app::update::{UpdateGitCommit, UpdateGitRow};
+    use tundra_sdk::install::{UpdateGitCommit, UpdateGitRow};
 
     let commit = |sha: char, graph: &str, branches: &str, subject: &str| UpdateGitRow {
         graph: graph.to_owned(),

@@ -19,8 +19,10 @@ impl ShellSession {
         match result {
             Ok(utc) => self.apply_time_sync_success_utc(utc),
             Err(error) => {
-                self.app
-                    .dispatch_at(app::AppCommand::ApplyTimeSync(Err(error)), Instant::now());
+                self.app.dispatch_at(
+                    crate::host_state::SessionCommand::ApplyTimeSync(Err(error)),
+                    Instant::now(),
+                );
                 if self.last_time_sync_utc.is_none() {
                     self.publish_workspace_clock(None);
                 }
@@ -56,7 +58,7 @@ impl ShellSession {
             let app_snapshot = self.app.snapshot();
             let timezone_id = app_snapshot.clock_timezone_id.map(str::to_owned);
             self.app.dispatch_at(
-                app::AppCommand::SetClockTimezone {
+                crate::host_state::SessionCommand::SetClockTimezone {
                     timezone_id,
                     synchronized_utc: None,
                 },
@@ -76,8 +78,10 @@ impl ShellSession {
 
     pub(in crate::session) fn apply_time_sync_success_utc(&mut self, utc: DateTime<Utc>) {
         self.last_time_sync_utc = Some(utc);
-        self.app
-            .dispatch_at(app::AppCommand::ApplyTimeSync(Ok(utc)), Instant::now());
+        self.app.dispatch_at(
+            crate::host_state::SessionCommand::ApplyTimeSync(Ok(utc)),
+            Instant::now(),
+        );
         self.publish_workspace_clock(Some(utc));
 
         if !self.window_owner.is_app()
@@ -177,7 +181,7 @@ impl ShellSession {
             .last_time_sync_utc
             .map(|_| self.app.snapshot().clock.utc);
         self.app.dispatch_at(
-            app::AppCommand::SetStorageConfig {
+            crate::host_state::SessionCommand::SetStorageConfig {
                 config,
                 synchronized_utc,
             },

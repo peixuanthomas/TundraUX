@@ -42,7 +42,7 @@ pub(crate) fn run_launcher(
                     );
                 }
                 for entry in &config.launcher.entries {
-                    let status = app::launcher::verify_launcher_entry(entry, platform)
+                    let status = launch_service::verify_launcher_entry(entry, platform)
                         .map_err(|error| error.to_string())?;
                     let _ = writeln!(stdout, "{}  {status:?}  {:?}", entry.id, entry.path);
                 }
@@ -58,9 +58,13 @@ pub(crate) fn run_launcher(
                         .map_err(|error| error.to_string())?
                         .join(path)
                 };
-                let record =
-                    app::launcher::prepare_launcher_entry(&config.launcher, &path, "cli", platform)
-                        .map_err(|error| error.to_string())?;
+                let record = launch_service::prepare_launcher_entry(
+                    &config.launcher,
+                    &path,
+                    "cli",
+                    platform,
+                )
+                .map_err(|error| error.to_string())?;
                 let Some(record) = record else {
                     let _ = writeln!(stdout, "Already pinned; no changes.");
                     return Ok(());

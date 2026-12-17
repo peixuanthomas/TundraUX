@@ -13,7 +13,7 @@ name = "real_bash"
 required-features = ["native-tests"]
 
 [dependencies]
-app = { path = "../app" }
+tundra-sdk = { path = "../sdk" }
 i18n = { path = "../i18n" }
 terminal-runtime = { path = "../terminal-runtime" }
 watchdog = { path = "../watchdog" }

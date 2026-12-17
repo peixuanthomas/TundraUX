@@ -1,6 +1,6 @@
 use super::{FileEffect, FileEvent};
 use crate::session::*;
-use app::explorer::PickerFilter;
+use file_service::PickerFilter;
 use window_launch::PickMode;
 
 impl ShellSession {

@@ -499,7 +499,7 @@ fn render_canvas(
 
     for line_layout in &layout.line_areas {
         if layout.gutter.width >= 2 {
-            use app::editor::line_changes::LineChange;
+            use document_engine::line_changes::LineChange;
             use ratatui::style::Color;
             let wrapped = model
                 .wrap_layout
@@ -948,9 +948,9 @@ fn selection_style(base: Style, selected: bool, theme: &TundraTheme) -> Style {
     }
 }
 
-fn syntax_role(kind: app::editor::syntax::HighlightKind) -> crate::theme::TextRole {
+fn syntax_role(kind: document_engine::syntax::HighlightKind) -> crate::theme::TextRole {
     use crate::theme::TextRole as Role;
-    use app::editor::syntax::HighlightKind::*;
+    use document_engine::syntax::HighlightKind::*;
     match kind {
         Other | Variable => Role::Body,
         Comment => Role::MutedItalic,

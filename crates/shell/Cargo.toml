@@ -94,7 +94,12 @@ tachyonfx.workspace = true
 vt100 = "0.15.2"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "net", "io-util", "macros"] }
 platform = { path = "../platform" }
-app = { path = "../app" }
+diagnostic-service = { path = "../diagnostic-service" }
+document-engine = { path = "../document-engine" }
+file-service = { path = "../file-service" }
+launch-service = { path = "../launch-service" }
+session-core = { path = "../session-core" }
+update-service = { path = "../update-service" }
 identity = { path = "../identity" }
 storage = { path = "../storage" }
 ui = { path = "../ui" }

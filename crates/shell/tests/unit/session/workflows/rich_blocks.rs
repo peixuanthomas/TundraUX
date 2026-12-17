@@ -1,7 +1,7 @@
 use super::*;
 
-use app::editor::markdown_codec::MarkdownCodec;
-use app::rich_document::RichLineEnding;
+use document_engine::markdown_codec::MarkdownCodec;
+use document_engine::rich_document::RichLineEnding;
 
 fn projection(source: &str) -> RichProjection {
     MarkdownCodec::import_for_reading(source, false, RichLineEnding::Lf)

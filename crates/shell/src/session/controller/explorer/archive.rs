@@ -1,9 +1,9 @@
 use crate::session::*;
-use app::explorer::archive::{self, ArchiveFormat};
-use app::explorer::{ExplorerConflict, ExplorerConflictAction};
-use app::explorer_tasks::{
+use file_service::archive::{self, ArchiveFormat};
+use file_service::tasks::{
     ArchiveInputs, ExplorerArchivePlan, ExplorerCollisionResolution, ExplorerTaskPlan,
 };
+use file_service::{ExplorerConflict, ExplorerConflictAction};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};

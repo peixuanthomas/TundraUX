@@ -3,6 +3,9 @@
 mod help;
 pub use help::help;
 
+mod browser;
+pub use browser::{Rules, rules};
+
 mod commands;
 mod options;
 

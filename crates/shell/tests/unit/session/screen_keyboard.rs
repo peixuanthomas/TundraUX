@@ -229,7 +229,7 @@ fn keyboard_reads_custom_page_phase_times() {
     let mut appearance = storage::AppearanceConfig::default();
     appearance.animation_timings.page = [200, 100, 100];
     state.app.dispatch_at(
-        app::AppCommand::SetActiveAppearance(Some(appearance)),
+        crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
         Instant::now(),
     );
     state.interaction.pointer_motion = true;

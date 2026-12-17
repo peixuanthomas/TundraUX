@@ -1,6 +1,6 @@
 use ratatui::style::Color;
 
-pub use app::{setup_language_options, setup_timezone_options};
+pub use tundra_sdk::wizard::{setup_language_options, setup_timezone_options};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupColorOption {

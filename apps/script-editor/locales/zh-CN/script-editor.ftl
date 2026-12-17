@@ -17,6 +17,13 @@ app-script-editor-source-only = 请在源码模式中执行此操作
 app-script-editor-save-first = 请先保存或关闭当前文档
 app-script-editor-busy = 请完成或取消编辑器当前文件操作后再创建文档
 
+app-script-editor-invalid-arguments = 脚本参数中有未结束的引号或转义。
+app-script-editor-invalid-interpreter = 请选择解释器程序及其选项。
+app-script-editor-cwd-not-absolute = 工作目录必须是绝对路径。
+app-script-editor-interpreter = 解释器（留空使用脚本声明）
+app-script-editor-arguments = 脚本参数
+app-script-editor-working-directory = 工作目录（留空使用脚本目录）
+
 app-script-editor-help-title = { app-script-editor-name }
 app-script-editor-help-edit = 编辑文本
 app-script-editor-help-find-next = 跳到下一处匹配

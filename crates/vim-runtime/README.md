@@ -10,7 +10,7 @@
 | [`protocol`](src/protocol.rs) | Defines cursor, buffer metadata, line changes, exported state, and save request/result records. |
 | [`bridge.vim`](src/bridge.vim) | Runs inside Vim, applies buffer commands, observes edits, exports state, and forwards writes for host approval. |
 
-The [Editor](../../apps/editor/README.md) and [Script Editor](../../apps/script-editor/README.md) choose document actions. The host switches Vim modes and uses the [shared editing service](../app/README.md#editor-and-scripts) for revisions, saves and draft recovery. Vim accepts cell coordinates from the terminal adapter. Only the integration tests import Ratatui directly.
+The [Editor](../../apps/editor/README.md) and [Script Editor](../../apps/script-editor/README.md) choose document actions. The host switches Vim modes and uses the [shared editing service](../document-engine/README.md#editor-and-previews) for revisions, saves and draft recovery. Vim accepts cell coordinates from the terminal adapter. Only the integration tests import Ratatui directly.
 
 ## Processes and communication
 

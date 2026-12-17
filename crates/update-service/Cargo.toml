@@ -1,0 +1,37 @@
+[package]
+name = "update-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+flate2 = "1"
+fs2 = "0.4"
+git-runtime = { path = "../git-runtime" }
+i18n = { path = "../i18n" }
+pgp = { version = "0.22.1", default-features = false }
+platform = { path = "../platform" }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "hickory-dns"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+storage = { path = "../storage" }
+tar = "0.4"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "time", "net", "macros"] }
+toml = "0.9"
+tundra-sdk = { path = "../sdk", features = ["serde"] }
+watchdog = { path = "../watchdog" }
+zip = { version = "6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[dev-dependencies]
+browser-runtime = { path = "../browser-runtime" }
+watchdog = { path = "../watchdog", features = ["test-support"] }
+
+[build-dependencies]
+git-runtime = { path = "../git-runtime" }

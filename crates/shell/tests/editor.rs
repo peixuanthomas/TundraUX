@@ -435,7 +435,7 @@ fn explorer_opens_c_with_cached_highlights_that_update_after_typing() {
     );
     assert_eq!(
         model.syntax_highlights[0].kind,
-        app::editor::syntax::HighlightKind::StorageType
+        document_engine::syntax::HighlightKind::StorageType
     );
     assert!(std::sync::Arc::ptr_eq(
         &model.syntax_highlights,
@@ -445,12 +445,12 @@ fn explorer_opens_c_with_cached_highlights_that_update_after_typing() {
     let edited = state.to_editor_view_model();
     assert_eq!(
         edited.line_markers[0].change,
-        app::editor::line_changes::LineChange::Modified
+        document_engine::line_changes::LineChange::Modified
     );
     assert_eq!(edited.syntax_highlights.len(), 1);
     assert_eq!(
         edited.syntax_highlights[0].kind,
-        app::editor::syntax::HighlightKind::Comment
+        document_engine::syntax::HighlightKind::Comment
     );
     assert_eq!(
         fs::read_to_string(fixture.path().join("Documents/main.c")).unwrap(),
@@ -1148,7 +1148,7 @@ fn opening_another_file_keeps_the_original_buffer_and_recovery() {
     let paths = app_paths(fixture.path());
     let user_key = state.auth_session().unwrap().user_id.clone();
     let original_recovery =
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(original_recovery.len(), 1);
 
     state.apply_input_with_platform(ctrl('o'), &platform);
@@ -1179,13 +1179,13 @@ fn opening_another_file_keeps_the_original_buffer_and_recovery() {
     assert_eq!(editor.source_lines.join("\n"), "replacement");
     assert!(!editor.dirty);
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
         original_recovery
     );
     type_text(&mut state, &platform, "edited ");
     state.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
     let replacement_recovery =
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(replacement_recovery.len(), 2);
     assert!(
         replacement_recovery
@@ -1208,7 +1208,7 @@ fn failed_picker_replacement_keeps_the_original_document_and_recovery() {
     state.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
     let paths = app_paths(fixture.path());
     let user_key = state.auth_session().unwrap().user_id.clone();
-    let before = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let before = document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     let file = fs::File::create(documents.join("z-too-large.txt")).unwrap();
     file.set_len(platform::MAX_DOCUMENT_BYTES + 1).unwrap();
     drop(file);
@@ -1229,7 +1229,7 @@ fn failed_picker_replacement_keeps_the_original_document_and_recovery() {
     assert_eq!(state.active_screen(), ShellScreen::Explorer);
     assert_eq!(state.active_page_id(), picker_page);
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
         before
     );
     state.apply_input_with_platform(InputEvent::from_key_label("Esc"), &platform);
@@ -1242,7 +1242,7 @@ fn failed_picker_replacement_keeps_the_original_document_and_recovery() {
     assert!(state.to_editor_view_model().status_message.is_none());
     assert!(state.to_editor_view_model().dirty);
     assert!(
-        app::editor_recovery::claim_next_editor_recovery(&paths, &user_key)
+        document_engine::recovery::claim_next_editor_recovery(&paths, &user_key)
             .unwrap()
             .is_none()
     );
@@ -1305,7 +1305,7 @@ fn explorer_opens_markdown_and_ctrl_s_saves_the_edited_document() {
     type_text(&mut state, &platform, "edited ");
     assert_eq!(
         state.to_editor_view_model().line_markers[0].change,
-        app::editor::line_changes::LineChange::Modified
+        document_engine::line_changes::LineChange::Modified
     );
     state.apply_input_with_platform(ctrl('s'), &platform);
     wait_for_editor_background_tasks(&mut state, &platform);
@@ -1376,12 +1376,15 @@ fn explorer_renders_word_table_cells_with_scientific_notation_in_the_grid() {
     for (name, original) in [
         (
             "记录.doc",
-            include_bytes!("../../app/tests/fixtures/office_preview/word-table.doc").as_slice(),
+            include_bytes!("../../document-engine/tests/fixtures/office_preview/word-table.doc")
+                .as_slice(),
         ),
         (
             "记录.docx",
-            include_bytes!("../../app/tests/fixtures/office_preview/word-table-nested.docx")
-                .as_slice(),
+            include_bytes!(
+                "../../document-engine/tests/fixtures/office_preview/word-table-nested.docx"
+            )
+            .as_slice(),
         ),
     ] {
         let fixture = FixtureRoot::new("word-table-grid");
@@ -1586,7 +1589,7 @@ fn explorer_scrolls_a_long_png_to_its_last_pixels() {
     let platform = mock_platform(fixture.path());
     initialize_system_profile(&platform);
     let path = fixture.path().join("Documents/长图.png");
-    let original = include_bytes!("../../app/tests/fixtures/long-bands.png");
+    let original = include_bytes!("../../document-engine/tests/fixtures/long-bands.png");
     fs::write(&path, original).unwrap();
     let mut state = system_home(&platform);
     open_only_document_in_editor(&mut state, &platform);
@@ -2221,7 +2224,7 @@ fn failed_save_keeps_the_document_dirty() {
     assert!(editor.dirty);
     assert_eq!(
         editor.line_markers[0].change,
-        app::editor::line_changes::LineChange::Modified
+        document_engine::line_changes::LineChange::Modified
     );
     assert!(editor.status_message.is_none());
     let message = state.to_shell_chrome_view_model().status.error.unwrap();
@@ -2311,7 +2314,7 @@ fn undo_to_saved_checkpoint_removes_stale_recovery_before_shutdown() {
         type_text(&mut state, &platform, "X");
         state.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
         assert!(
-            !app::editor_recovery::read_editor_recoveries(&paths, &user_key)
+            !document_engine::recovery::read_editor_recoveries(&paths, &user_key)
                 .unwrap()
                 .is_empty()
         );
@@ -2324,7 +2327,7 @@ fn undo_to_saved_checkpoint_removes_stale_recovery_before_shutdown() {
             if opened_file { "saved text" } else { "" }
         );
         assert!(
-            app::editor_recovery::read_editor_recoveries(&paths, &user_key)
+            document_engine::recovery::read_editor_recoveries(&paths, &user_key)
                 .unwrap()
                 .is_empty()
         );
@@ -2358,7 +2361,7 @@ fn clean_editor_navigation_does_not_clear_another_sessions_recovery() {
     open_editor_from_home(&mut dirty, &platform);
     type_text(&mut dirty, &platform, "other draft");
     dirty.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
-    let recovery = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let recovery = document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(recovery.len(), 1, "other session persisted its draft");
 
     clean.apply_input_with_platform(InputEvent::from_key_label("Right"), &platform);
@@ -2368,7 +2371,7 @@ fn clean_editor_navigation_does_not_clear_another_sessions_recovery() {
     clean.apply_input_with_platform(ctrl('z'), &platform);
     assert!(!clean.to_editor_view_model().dirty);
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
         recovery
     );
 }
@@ -2386,7 +2389,8 @@ fn saving_and_discarding_recovery_only_clear_the_owning_editor() {
     let user_key = first.auth_session().unwrap().user_id.clone();
     type_text(&mut first, &platform, "first ");
     first.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
-    let first_records = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let first_records =
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(first_records.len(), 1);
 
     let mut second = system_home(&platform);
@@ -2404,7 +2408,7 @@ fn saving_and_discarding_recovery_only_clear_the_owning_editor() {
     );
     type_text(&mut second, &platform, "second draft");
     second.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
-    let records = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let records = document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(records.len(), 2);
     let second_record = records
         .into_iter()
@@ -2415,7 +2419,7 @@ fn saving_and_discarding_recovery_only_clear_the_owning_editor() {
     wait_for_editor_background_tasks(&mut first, &platform);
     assert!(!first.to_editor_view_model().dirty);
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
         vec![second_record]
     );
     assert_eq!(
@@ -2426,7 +2430,7 @@ fn saving_and_discarding_recovery_only_clear_the_owning_editor() {
     second.apply_input_with_platform(InputEvent::from_key_label("d"), &platform);
     assert_eq!(second.active_screen(), ShellScreen::Launcher);
     assert!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key)
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key)
             .unwrap()
             .is_empty()
     );
@@ -2443,7 +2447,8 @@ fn failed_recovery_cleanup_keeps_the_editor_open_until_retry_succeeds() {
     let user_key = state.auth_session().unwrap().user_id.clone();
     type_text(&mut state, &platform, "keep until cleanup succeeds");
     state.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
-    let recovery_directory = app::editor_recovery::editor_recovery_directory(&paths, &user_key);
+    let recovery_directory =
+        document_engine::recovery::editor_recovery_directory(&paths, &user_key);
     let recovery_path = fs::read_dir(recovery_directory)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -2467,7 +2472,7 @@ fn failed_recovery_cleanup_keeps_the_editor_open_until_retry_succeeds() {
     fs::remove_dir(&recovery_path).unwrap();
     fs::write(&recovery_path, record).unwrap();
     assert!(
-        app::editor_recovery::claim_next_editor_recovery(&paths, &user_key)
+        document_engine::recovery::claim_next_editor_recovery(&paths, &user_key)
             .unwrap()
             .is_none(),
         "failed cleanup must keep the original lease"
@@ -2482,7 +2487,7 @@ fn failed_recovery_cleanup_keeps_the_editor_open_until_retry_succeeds() {
     state.apply_input_with_platform(InputEvent::from_key_label("d"), &platform);
     assert_eq!(state.active_screen(), ShellScreen::Launcher);
     assert!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key)
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key)
             .unwrap()
             .is_empty()
     );
@@ -2497,19 +2502,19 @@ fn read_only_log_does_not_claim_or_write_editor_recovery() {
     let mut state = system_home(&platform);
     let user_key = state.auth_session().unwrap().user_id.clone();
     let paths = app_paths(fixture.path());
-    let lease = app::editor_recovery::acquire_editor_recovery(
+    let lease = document_engine::recovery::acquire_editor_recovery(
         &paths,
         &user_key,
-        &app::editor_recovery::RecoveryId::default(),
+        &document_engine::recovery::RecoveryId::default(),
     )
     .unwrap();
-    let draft = app::editor_recovery::EditorRecoveryRecordV2::source(
+    let draft = document_engine::recovery::EditorRecoveryRecordV2::source(
         "an unrelated abandoned draft",
-        app::editor_recovery::RecoveryDocumentKind::PlainText,
+        document_engine::recovery::RecoveryDocumentKind::PlainText,
     );
-    app::editor_recovery::write_editor_recovery_v2(&lease, &draft).unwrap();
+    document_engine::recovery::write_editor_recovery_v2(&lease, &draft).unwrap();
     drop(lease);
-    let before = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let before = document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
 
     open_only_document_in_editor(&mut state, &platform);
     assert!(state.to_editor_view_model().read_only);
@@ -2517,11 +2522,11 @@ fn read_only_log_does_not_claim_or_write_editor_recovery() {
     state.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
     state.apply_input_with_platform(InputEvent::from_key_label("Esc"), &platform);
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap(),
         before
     );
     assert!(
-        app::editor_recovery::claim_next_editor_recovery(&paths, &user_key)
+        document_engine::recovery::claim_next_editor_recovery(&paths, &user_key)
             .unwrap()
             .is_some()
     );
@@ -2542,15 +2547,16 @@ fn abandoned_recovery_drafts_are_claimed_once_per_new_editor() {
     open_editor_from_home(&mut second, &platform);
     type_text(&mut second, &platform, "second abandoned draft");
     second.apply_input_at(InputEvent::Tick, Instant::now() + Duration::from_secs(3));
-    let records = app::editor_recovery::read_editor_recoveries(&paths, &user_key).unwrap();
+    let records = document_engine::recovery::read_editor_recoveries(&paths, &user_key).unwrap();
     assert_eq!(records.len(), 2);
     let expected_text: Vec<_> = records
         .iter()
         .map(|(_, record)| {
-            let app::editor_recovery::VersionedEditorRecovery::V2(record) = record else {
+            let document_engine::recovery::VersionedEditorRecovery::V2(record) = record else {
                 panic!("expected v2")
             };
-            let app::editor_recovery::EditorRecoveryPayload::Source { text, .. } = &record.payload
+            let document_engine::recovery::EditorRecoveryPayload::Source { text, .. } =
+                &record.payload
             else {
                 panic!("expected source")
             };
@@ -2581,12 +2587,12 @@ fn abandoned_recovery_drafts_are_claimed_once_per_new_editor() {
     assert!(restored_first.to_editor_view_model().dirty);
     assert!(restored_second.to_editor_view_model().dirty);
     assert!(
-        app::editor_recovery::claim_next_editor_recovery(&paths, &user_key)
+        document_engine::recovery::claim_next_editor_recovery(&paths, &user_key)
             .unwrap()
             .is_none()
     );
     assert_eq!(
-        app::editor_recovery::read_editor_recoveries(&paths, &user_key)
+        document_engine::recovery::read_editor_recoveries(&paths, &user_key)
             .unwrap()
             .len(),
         2
@@ -2705,7 +2711,7 @@ fn open_editor_from_home(state: &mut ShellSession, platform: &MockPlatform) {
         .to_launcher_view_model()
         .items
         .iter()
-        .position(|item| item.id == app::EDITOR_ID)
+        .position(|item| item.id == launch_service::EDITOR_ID)
         .expect("built-in Editor application");
     state.apply_input_with_platform(InputEvent::from_key_label("Home"), platform);
     for _ in 0..editor_index {

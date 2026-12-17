@@ -33,7 +33,7 @@ impl EditorReadOnlyGeometry {
 pub(in crate::session) struct EditorReadOnlyLayoutJob {
     key: Option<EditorReadOnlyLayoutKey>,
     state: Option<EditorReadOnlyLayoutState>,
-    worker: app::background::Latest<Option<EditorReadOnlyLayout>>,
+    worker: platform::task_events::Latest<Option<EditorReadOnlyLayout>>,
 }
 
 impl EditorReadOnlyLayoutJob {
@@ -114,11 +114,11 @@ impl ShellSession {
             self.editor_markdown_reading_cache().is_some()
         } else {
             let cache = self.pages.editor.editor_rich_render_cache.as_ref()?;
-            state.access() == app::editor::EditorAccess::ReadOnly
+            state.access() == document_engine::EditorAccess::ReadOnly
                 && cache.revision == state.revision()
                 && cache.is_large(state)
         };
-        if state.mode != app::editor::EditorMode::Rich
+        if state.mode != document_engine::EditorMode::Rich
             || self
                 .pages
                 .editor

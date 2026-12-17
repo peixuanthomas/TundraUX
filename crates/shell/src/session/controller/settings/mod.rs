@@ -2,7 +2,6 @@ use tundra_sdk::settings::Value as PreferenceValue;
 mod animation;
 mod applications;
 mod background;
-pub(in crate::session) mod devices;
 mod form_dialog;
 mod forms;
 mod number;
@@ -101,7 +100,7 @@ impl ShellSession {
         }
         self.replace_storage_config(config);
         self.app.dispatch_at(
-            app::AppCommand::SetActiveAppearance(Some(appearance)),
+            crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
             Instant::now(),
         );
         self.enter_new_page(ShellScreen::Settings);
@@ -694,18 +693,23 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn activate_selected_setting(&mut self, platform: &dyn Platform) {
-        if self.block_unavailable_system_setting() {
-            return;
-        }
-        let Some(field) = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .map(|state| state.selected_field)
-        else {
+        let Some(state) = self.pages.settings.settings_state.as_ref() else {
             return;
         };
+        let field = state.selected_field;
+        if state.category.is_system_device()
+            && let Some(reason) = self.to_settings_view_model().and_then(|model| {
+                model
+                    .cards
+                    .into_iter()
+                    .flat_map(|card| card.items)
+                    .find(|item| item.field == field && !item.enabled)
+                    .and_then(|item| item.unavailable_reason)
+            })
+        {
+            self.notify_status(reason);
+            return;
+        }
         if view::launch_locked(field) {
             self.notify_status(i18n::msg!("launch-locked"));
             return;
@@ -992,7 +996,9 @@ impl ShellSession {
             .update_profile(&actor.username, |profile| profile.appearance = appearance)
             .map(|profile| {
                 self.app.dispatch_at(
-                    app::AppCommand::SetActiveAppearance(Some(profile.appearance)),
+                    crate::host_state::SessionCommand::SetActiveAppearance(Some(
+                        profile.appearance,
+                    )),
                     Instant::now(),
                 );
             })

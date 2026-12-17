@@ -20,7 +20,7 @@ impl ShellSession {
         let authorization = PermissionService::new(self.debug_policy).authorize(
             self.app.auth_session(),
             PermissionAction::ExecuteCommandLine,
-            Some(app::COMMAND_LINE_ID),
+            Some(launch_service::COMMAND_LINE_ID),
         );
         if !authorization.allowed {
             let message = match authorization.reason.as_deref() {

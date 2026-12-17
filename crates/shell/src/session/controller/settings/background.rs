@@ -4,7 +4,7 @@ use crate::session::*;
 impl ShellSession {
     pub(super) fn select_update_commit(&mut self, index: usize) {
         let update = &self.settings_update_state;
-        if update.busy || update.phase == Some(app::update::UpdatePhase::WaitingForRestart) {
+        if update.busy || update.phase == Some(update_service::UpdatePhase::WaitingForRestart) {
             return;
         }
         let Some(state) = self.pages.settings.settings_state.as_mut() else {
@@ -94,7 +94,7 @@ impl ShellSession {
                 self.update_apply_manifest = None;
                 self.settings_update_state.confirmed_sha = None;
                 self.settings_update_state.busy = true;
-                self.settings_update_state.phase = Some(app::update::UpdatePhase::Cancelling);
+                self.settings_update_state.phase = Some(update_service::UpdatePhase::Cancelling);
                 self.notify_update_status(i18n::msg!("settings-update-cancelling"));
             }
             Ok(false) => {}
@@ -182,13 +182,13 @@ impl ShellSession {
         self.settings_update_state.git_selected = None;
         self.settings_update_state.git_offset = 0;
         match self.settings_task_runtime.submit_update_check(
-            app::update::current_build_identity(),
+            update_service::current_build_identity(),
             self.settings_update_state.mode,
         ) {
             Ok(()) => {
                 self.register_settings_update(TaskClass::Query);
                 self.settings_update_state.busy = true;
-                self.settings_update_state.phase = Some(app::update::UpdatePhase::Checking);
+                self.settings_update_state.phase = Some(update_service::UpdatePhase::Checking);
                 self.notify_update_status(i18n::msg!("settings-checking-github"));
             }
             Err(error) => self.set_update_error(error),
@@ -212,7 +212,7 @@ impl ShellSession {
             self.set_update_error(i18n::msg!("settings-update-check-first"));
             return;
         };
-        let identity = app::update::current_build_identity();
+        let identity = update_service::current_build_identity();
         let app = self.pages.settings.model();
         if !app
             .sections
@@ -268,7 +268,7 @@ impl ShellSession {
                 self.settings_update_state.error = None;
                 self.settings_update_state.activity =
                     Some(ui::components::UpdateActivityViewModel::default());
-                self.settings_update_state.phase = Some(app::update::UpdatePhase::Downloading);
+                self.settings_update_state.phase = Some(update_service::UpdatePhase::Downloading);
                 self.notify_update_status(i18n::msg!("settings-update-downloading"));
             }
             Err(error) => self.set_update_error(error),
@@ -288,7 +288,7 @@ impl ShellSession {
             details = message
         ));
         self.settings_update_state.busy = false;
-        self.settings_update_state.phase = Some(app::update::UpdatePhase::Failed);
+        self.settings_update_state.phase = Some(update_service::UpdatePhase::Failed);
         self.settings_update_state.status =
             i18n::msg!("settings-update-failed", reason = message.clone()).into();
         self.settings_update_state.error = Some(message);
@@ -384,14 +384,14 @@ impl ShellSession {
                 SettingsUpdateTaskEvent::PrepareCompleted(Ok(manifest_path)) => {
                     self.settings_update_state.busy = false;
                     self.settings_update_state.phase =
-                        Some(app::update::UpdatePhase::WaitingForRestart);
+                        Some(update_service::UpdatePhase::WaitingForRestart);
                     self.notify_update_status(i18n::msg!("progress-phase-restart"));
                     self.update_apply_manifest = Some(manifest_path);
                 }
                 SettingsUpdateTaskEvent::Cancelled => {
                     self.update_apply_manifest = None;
                     self.settings_update_state.busy = false;
-                    self.settings_update_state.phase = Some(app::update::UpdatePhase::Cancelled);
+                    self.settings_update_state.phase = Some(update_service::UpdatePhase::Cancelled);
                     self.settings_update_state.error = None;
                     self.notify_update_status(i18n::msg!("settings-update-cancelled"));
                 }

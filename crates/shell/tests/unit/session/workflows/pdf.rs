@@ -1,6 +1,7 @@
 use super::*;
 
-const SAMPLE: &[u8] = include_bytes!("../../../../../app/tests/fixtures/pdf/preview.pdf");
+const SAMPLE: &[u8] =
+    include_bytes!("../../../../../document-engine/tests/fixtures/pdf/preview.pdf");
 
 fn pdf_fixture(
     bytes: &[u8],
@@ -65,7 +66,7 @@ fn wait_for_pdf(
     state: &mut ShellSession,
     platform: &dyn Platform,
     page: usize,
-) -> (u64, app::editor::PdfPageImage) {
+) -> (u64, document_engine::PdfPageImage) {
     let timeout = Instant::now() + Duration::from_secs(5);
     loop {
         state.poll_editor_background_tasks(platform);
@@ -358,7 +359,8 @@ fn pdf_preview_reuses_prefetched_pages_until_pixel_cell_size_changes() {
 
 #[test]
 fn failed_pdf_preview_returns_to_explorer_and_reports_the_error_locally() {
-    let protected = include_bytes!("../../../../../app/tests/fixtures/pdf/password.pdf");
+    let protected =
+        include_bytes!("../../../../../document-engine/tests/fixtures/pdf/password.pdf");
     for (bytes, reason) in [
         (
             b"%PDF-1.4\nbroken".as_slice(),
@@ -418,7 +420,7 @@ fn download_opens_only_the_requested_entry_from_the_initial_listing() {
             );
         } else {
             assert_eq!(state.active_screen(), ShellScreen::Explorer);
-            state.apply_explorer_command(app::explorer::ExplorerCommand::Refresh, &platform);
+            state.apply_explorer_command(file_service::ExplorerCommand::Refresh, &platform);
             assert_eq!(state.active_screen(), ShellScreen::Explorer);
         }
         assert_no_system_open(&platform);
@@ -471,7 +473,7 @@ fn download_reveals_only_the_requested_hidden_file_without_changing_preferences(
             assert_eq!(explorer.entries.len(), 1);
             assert_eq!(explorer.selected_path().as_ref(), Some(&target));
             assert!(!explorer.to_config().show_hidden);
-            state.apply_explorer_command(app::explorer::ExplorerCommand::Refresh, &platform);
+            state.apply_explorer_command(file_service::ExplorerCommand::Refresh, &platform);
             assert!(state.app.explorer_state().unwrap().entries.is_empty());
         }
         assert!(!state.app.storage_config().explorer.show_hidden);

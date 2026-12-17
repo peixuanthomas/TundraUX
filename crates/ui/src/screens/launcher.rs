@@ -21,7 +21,7 @@ fn empty_message() -> String {
     i18n::tr!("app-launcher-empty")
 }
 
-pub use app::launcher::{LauncherItemStatus, LauncherViewMode};
+pub use tundra_sdk::grid::{LauncherViewMode, Status as LauncherItemStatus};
 
 /// Describes where the Launcher entry originates. Built-in entries are supplied by
 /// Tundra itself and are deliberately not written to the user Launcher store.
@@ -90,22 +90,6 @@ impl LauncherItemViewModel {
             ico_path: None,
             source: LauncherItemSource::External,
             capabilities: LauncherItemCapabilities::EXTERNAL,
-            selected: false,
-        }
-    }
-
-    /// A non-persisted, fixed Launcher entry supplied by Tundra itself.
-    pub fn built_in(descriptor: app::BuiltInApplicationDescriptor) -> Self {
-        Self {
-            id: descriptor.id.to_string(),
-            name: descriptor.localized_name().render_current(),
-            path: descriptor.localized_description().render_current(),
-            type_label: descriptor.localized_type_label().render_current(),
-            status: LauncherItemStatus::Ready,
-            custom_icon: None,
-            ico_path: None,
-            source: LauncherItemSource::BuiltIn,
-            capabilities: LauncherItemCapabilities::BUILT_IN,
             selected: false,
         }
     }

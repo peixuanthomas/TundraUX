@@ -46,3 +46,6 @@ app-logs-help-clear = 清除筛选条件
 app-logs-help-expert = 展开或收起专家选项
 app-logs-help-incident = 打开相关故障报告
 app-logs-help-events = 查看相关事件
+
+app-logs-file-replaced = 日志已轮转或截断。正在跟随当前文件。
+app-logs-buffer-limited = 日志太多，较早的记录已移出列表。缩小查询范围可查看。

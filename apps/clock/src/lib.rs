@@ -24,6 +24,7 @@ struct Clock {
     pending: Option<Text>,
 }
 
+const SNOOZE_MINUTES: u64 = 5;
 const FIELD_LIMITS: [u8; 3] = [23, 59, 59];
 
 fn entry_label(entry: &Entry) -> Text {
@@ -34,10 +35,16 @@ fn entry_label(entry: &Entry) -> Text {
     }
 }
 
+fn can_snooze(entry: &Entry) -> bool {
+    entry.kind == Kind::Alarm && entry.strong
+}
+
 fn reminders(entries: Vec<Entry>) -> Vec<Effect> {
     let mut effects = Vec::new();
     let mut ordinary = Vec::new();
     for entry in entries {
+        let snooze =
+            can_snooze(&entry).then(|| msg!("app-clock-snooze", minutes = SNOOZE_MINUTES).into());
         let message = match entry.kind {
             Kind::Alarm => msg!("app-clock-alarm-due", time = entry.time),
             Kind::Countdown => msg!("app-clock-countdown-finished"),
@@ -54,7 +61,7 @@ fn reminders(entries: Vec<Entry>) -> Vec<Effect> {
             id: entry.id,
             title: title.into(),
             message: message.into(),
-            snooze: (entry.kind == Kind::Alarm).then(|| msg!("app-clock-snooze").into()),
+            snooze,
             dismiss: msg!("app-clock-dismiss").into(),
         });
     }
@@ -131,10 +138,30 @@ impl App<ClockTemplate> for Clock {
                 }
             }
             Event::Select(id) if self.entry(id).is_some() => self.selected = Some(id),
-            Event::Manage(_) | Event::Submit(_) if !self.writable => {
+            Event::Manage(_) | Event::Submit(_) | Event::Snooze(_) if !self.writable => {
                 return vec![Effect::Invalid(
                     msg!("app-clock-guest-clock-is-read-only").into(),
                 )];
+            }
+            Event::SnoozeFailed(id) => {
+                return self
+                    .entry(id)
+                    .filter(|entry| can_snooze(entry))
+                    .map_or_else(Vec::new, |entry| reminders(vec![entry.clone()]));
+            }
+            Event::Snooze(id) => {
+                let Some(entry) = self.entry(id) else {
+                    return vec![Effect::Invalid(
+                        msg!("app-clock-entry-no-longer-exists").into(),
+                    )];
+                };
+                if !can_snooze(entry) {
+                    return vec![Effect::Invalid(msg!("app-clock-snooze-unavailable").into())];
+                }
+                return vec![Effect::Snooze {
+                    duration: std::time::Duration::from_secs(SNOOZE_MINUTES * 60),
+                    message: msg!("app-clock-snooze-saved", minutes = SNOOZE_MINUTES).into(),
+                }];
             }
             Event::Manage(id) => {
                 let Some(entry) = self.entry(id) else {

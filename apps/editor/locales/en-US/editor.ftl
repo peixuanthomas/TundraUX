@@ -16,6 +16,7 @@ app-editor-source-only = Use Source mode for this operation
 app-editor-save-first = Save or close the current document first
 app-editor-busy = Finish or cancel the active Editor file operation before creating a document
 app-editor-recovered = Recovered an unsaved document
+app-editor-detached-warning = { $warning }. The original file also changed. Use Save As.
 app-editor-detached = The original file changed. Your recovered work is open as a draft. Use Save As to keep it.
 
 app-editor-help-title = { app-editor-name }

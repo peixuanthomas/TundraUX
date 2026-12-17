@@ -8,7 +8,7 @@ struct Entry {
     id: u64,
     window: Option<SessionId>,
     source: LocalizedText,
-    report: app::NotificationReport,
+    report: session_core::NotificationReport,
     log: Option<PathBuf>,
 }
 
@@ -75,7 +75,7 @@ impl NotificationHistory {
         &mut self,
         window: Option<SessionId>,
         source: LocalizedText,
-        report: app::NotificationReport,
+        report: session_core::NotificationReport,
         log: Option<PathBuf>,
     ) {
         self.sequence += 1;
@@ -92,7 +92,7 @@ impl NotificationHistory {
         &self,
         window: SessionId,
         report: u64,
-    ) -> Option<&app::NotificationReport> {
+    ) -> Option<&session_core::NotificationReport> {
         self.entries
             .iter()
             .rev()
@@ -151,7 +151,7 @@ impl ShellSession {
         self.notification_history.add(
             None,
             i18n::msg!("notification-source-desktop").into(),
-            app::NotificationReport {
+            session_core::NotificationReport {
                 id: 0,
                 tone: ui::NotificationTone::Critical,
                 title: None,

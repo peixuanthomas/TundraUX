@@ -145,39 +145,4 @@ impl TableSort {
     }
 }
 
-/// Compare counts, percentages and sizes by value, other cells alphabetically.
-/// Do not extract digits from names or version strings and mistake them for sizes.
-pub fn compare_table_cells(left: &str, right: &str) -> Ordering {
-    match (cell_number(left), cell_number(right)) {
-        (Some(left), Some(right)) => left.total_cmp(&right),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => left.to_lowercase().cmp(&right.to_lowercase()),
-    }
-}
-
-fn cell_number(value: &str) -> Option<f64> {
-    let value = value.trim().trim_end_matches("/s");
-    let value = value.split_once(" / ").map_or(value, |(used, _)| used);
-    let end = value
-        .find(|c: char| !c.is_ascii_digit() && !matches!(c, '.' | '-' | '+'))
-        .unwrap_or(value.len());
-    let number = value[..end].parse::<f64>().ok()?;
-    let multiplier = match value[end..].trim().to_ascii_lowercase().as_str() {
-        "" | "%" | "b" | "bytes" | "°c" | "c" => 1.0,
-        "kb" => 1e3,
-        "mb" => 1e6,
-        "gb" => 1e9,
-        "tb" => 1e12,
-        "kib" => 1024.0,
-        "mib" => 1024.0_f64.powi(2),
-        "gib" => 1024.0_f64.powi(3),
-        "tib" => 1024.0_f64.powi(4),
-        "ms" => 0.001,
-        "s" => 1.0,
-        "min" => 60.0,
-        "h" => 3600.0,
-        _ => return None,
-    };
-    (number.is_finite()).then_some(number * multiplier)
-}
+pub use tundra_sdk::grid::compare_table_cells;

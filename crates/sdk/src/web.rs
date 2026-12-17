@@ -22,7 +22,7 @@ pub fn search_url(base: &str, text: &str) -> Option<String> {
 }
 
 pub const HISTORY_LIMIT: usize = 500;
-const DOWNLOAD_LIMIT: usize = 100;
+pub const DOWNLOAD_LIMIT: usize = 100;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -52,14 +52,6 @@ pub struct Library {
 }
 
 impl Library {
-    pub fn record_download(&mut self, path: &Path) {
-        if path.is_absolute() && path.to_str().is_some() {
-            self.downloads.retain(|saved| saved != path);
-            self.downloads.insert(0, path.to_owned());
-            self.downloads.truncate(DOWNLOAD_LIMIT);
-        }
-    }
-
     pub fn limit_records(&mut self) {
         if !self.restore_tabs {
             self.last_tabs.clear();
@@ -222,6 +214,8 @@ pub enum Label {
 pub type Labels = Arc<std::collections::HashMap<Label, Text>>;
 
 pub struct Page<'a> {
+    /// Returns one filename for a collision. The file service keeps the original directory.
+    pub alternate_name: fn(&Path, u64) -> Option<std::ffi::OsString>,
     pub labels: &'static Labels,
     pub id: &'static str,
     pub tabs: &'a [Tab],

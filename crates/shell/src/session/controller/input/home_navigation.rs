@@ -44,9 +44,9 @@ impl ShellSession {
                         .iter()
                         .map(|record| Entry {
                             id: Self::home_shortcut_key(&record.id),
-                            name: app::launcher::launcher_entry_name(record).to_owned(),
+                            name: launch_service::launcher_entry_name(record).to_owned(),
                             description: record.path.clone(),
-                            custom_icon: app::launcher::launcher_text_icon(record)
+                            custom_icon: launch_service::launcher_text_icon(record)
                                 .map(str::to_owned),
                             icon_path: record.ico_path.clone(),
                             ..Default::default()

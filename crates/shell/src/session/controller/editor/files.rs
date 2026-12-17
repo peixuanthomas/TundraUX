@@ -483,7 +483,7 @@ impl ShellSession {
                 self.refresh_explorers_containing(&completion.path, platform);
                 if completion.clear_recovery_on_success
                     && let Some(lease) = completion.recovery
-                    && let Err(error) = app::editor_recovery::clear_editor_recovery(&lease)
+                    && let Err(error) = document_engine::recovery::clear_editor_recovery(&lease)
                 {
                     self.editor_task_runtime.defer_recovery_cleanup(lease);
                     self.notify_alert_with_tone(
@@ -563,10 +563,12 @@ impl ShellSession {
                     });
                 }
                 self.app.dispatch_at(
-                    app::AppCommand::Editor(app::editor::EditorCommand::MarkSaved {
-                        path: Some(path.clone()),
-                        revision: save.revision,
-                    }),
+                    crate::host_state::SessionCommand::Editor(
+                        document_engine::EditorCommand::MarkSaved {
+                            path: Some(path.clone()),
+                            revision: save.revision,
+                        },
+                    ),
                     Instant::now(),
                 );
                 let _ = self.app.take_editor_effects();
@@ -657,7 +659,7 @@ impl ShellSession {
                 } else if let Some(pdf) = pdf {
                     self.pages.editor.editor_pdf = Some(super::pdf::EditorPdfPreview::new(pdf));
                     Content::Pdf
-                } else if app::editor::is_preview_image_path(&path) {
+                } else if document_engine::is_preview_image_path(&path) {
                     self.pages.editor.editor_picture_zoom = Some(ui::EditorPreviewZoom::default());
                     Content::Image
                 } else if matches!(reload, Some(EditorReloadPolicy::Log { .. })) {
@@ -673,8 +675,8 @@ impl ShellSession {
                     self.pages.editor.set_script_workspace(false);
                 }
                 if effects.contains(&DocumentEffect::ScrollToEnd) {
-                    let _ = state.apply(app::editor::EditorCommand::MoveCursor {
-                        movement: app::editor::CursorMove::DocumentEnd,
+                    let _ = state.apply(document_engine::EditorCommand::MoveCursor {
+                        movement: document_engine::CursorMove::DocumentEnd,
                         extend_selection: false,
                     });
                     state.viewport.top_line = state
@@ -691,8 +693,10 @@ impl ShellSession {
                         revision: state.revision(),
                         blocks,
                     });
-                self.app
-                    .dispatch_at(app::AppCommand::SetEditorState(Some(state)), Instant::now());
+                self.app.dispatch_at(
+                    crate::host_state::SessionCommand::SetEditorState(Some(state)),
+                    Instant::now(),
+                );
                 self.sync_document();
                 if self.pages.editor.script_enabled() {
                     self.app.set_editor_source_change_tracking(true);
@@ -744,20 +748,22 @@ impl ShellSession {
                 state.viewport.left_column = old_left_column;
                 state.selection = None;
                 if was_at_bottom {
-                    let _ = state.apply(app::editor::EditorCommand::MoveCursor {
-                        movement: app::editor::CursorMove::DocumentEnd,
+                    let _ = state.apply(document_engine::EditorCommand::MoveCursor {
+                        movement: document_engine::CursorMove::DocumentEnd,
                         extend_selection: false,
                     });
                     state.viewport.top_line = new_maximum;
                 } else {
-                    let _ = state.apply(app::editor::EditorCommand::MoveTo {
-                        position: app::editor::EditorPosition::Source(old_cursor),
+                    let _ = state.apply(document_engine::EditorCommand::MoveTo {
+                        position: document_engine::EditorPosition::Source(old_cursor),
                         extend_selection: false,
                     });
                     state.viewport.top_line = old_top_line.min(new_maximum);
                 }
-                self.app
-                    .dispatch_at(app::AppCommand::SetEditorState(Some(state)), Instant::now());
+                self.app.dispatch_at(
+                    crate::host_state::SessionCommand::SetEditorState(Some(state)),
+                    Instant::now(),
+                );
                 self.pages.editor.editor_rich_render_cache =
                     rich_blocks.map(|blocks| EditorRichRenderCache {
                         revision: self.app.editor_state().map_or(0, EditorState::revision),
@@ -800,7 +806,7 @@ impl ShellSession {
         if self.route_window_launch(WindowLaunch::EditorPath(path.as_os_str().to_owned())) {
             return true;
         }
-        let preview = app::editor::is_read_only_preview_path(&path);
+        let preview = document_engine::is_read_only_preview_path(&path);
         if !preview && Self::is_system_config_path(&path) {
             self.begin_config_editor(path, None, None, None, "system".into());
             return self.config_editor_active();
@@ -851,7 +857,7 @@ impl ShellSession {
         }
         if self.app.editor_state().is_none() {
             self.app.dispatch_at(
-                app::AppCommand::SetEditorState(Some(EditorState::new())),
+                crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
                 Instant::now(),
             );
         }
@@ -878,7 +884,7 @@ impl ShellSession {
         &mut self,
         platform: &dyn Platform,
         suggested_name: String,
-        snapshot: app::editor::SaveSnapshot,
+        snapshot: document_engine::SaveSnapshot,
     ) {
         if self.window_owner.is_app() {
             self.request_editor_file_picker(Some(suggested_name), Some(snapshot));
@@ -898,7 +904,7 @@ impl ShellSession {
     pub(in crate::session) fn configure_editor_picker(
         &mut self,
         suggested_name: Option<String>,
-        snapshot: Option<app::editor::SaveSnapshot>,
+        snapshot: Option<document_engine::SaveSnapshot>,
     ) {
         self.pages.explorer.editor_picker_owner = self.pages.editor.selected_id();
         self.pages.explorer.editor_picker_save_submitted = false;
@@ -926,7 +932,7 @@ impl ShellSession {
     fn request_editor_file_picker(
         &mut self,
         suggested_name: Option<String>,
-        snapshot: Option<app::editor::SaveSnapshot>,
+        snapshot: Option<document_engine::SaveSnapshot>,
     ) {
         let Some(owner) = self.pages.editor.selected_id() else {
             return;
@@ -1047,7 +1053,7 @@ impl ShellSession {
     pub(in crate::session) fn save_editor_document(
         &mut self,
         path: std::path::PathBuf,
-        snapshot: app::editor::SaveSnapshot,
+        snapshot: document_engine::SaveSnapshot,
         platform: &dyn Platform,
     ) -> bool {
         let picker = self.pages.common.selected_id().filter(|id| {
@@ -1071,7 +1077,7 @@ impl ShellSession {
     fn save_editor_document_for_owner(
         &mut self,
         path: std::path::PathBuf,
-        snapshot: app::editor::SaveSnapshot,
+        snapshot: document_engine::SaveSnapshot,
         _platform: &dyn Platform,
         picker: Option<PageInstanceId>,
     ) -> bool {

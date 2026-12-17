@@ -1,0 +1,10 @@
+[package]
+name = "session-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+i18n = { path = "../i18n" }
+serde = { version = "1", features = ["derive"] }

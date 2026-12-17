@@ -308,6 +308,7 @@ impl ShellSession {
     pub(in crate::session) fn dismiss_power_menu(&mut self, now: Instant) {
         self.notification_dismiss_modal_by_key(EXIT_CONFIRM_NOTIFICATION_KEY);
         self.return_from_screen(ShellScreen::ExitConfirm);
-        self.app.dispatch_at(app::AppCommand::CancelExit, now);
+        self.app
+            .dispatch_at(crate::host_state::SessionCommand::CancelExit, now);
     }
 }

@@ -717,7 +717,7 @@ fn sidebar_arrows_leave_the_directory_open_until_enter() {
     let location = &explorer.quick_locations[explorer.quick_location_focus.unwrap()];
     assert_eq!(
         location.kind,
-        app::explorer::ExplorerQuickLocationKind::Trash
+        file_service::ExplorerQuickLocationKind::Trash
     );
     assert_eq!(explorer.current_path, initial);
     state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
@@ -922,7 +922,8 @@ fn explorer_opens_document_and_image_previews_with_pre_office_defaults() {
         ("损坏.xlsx", b"invalid workbook".as_slice(), false),
         (
             "旧版.DoC",
-            include_bytes!("../../app/tests/fixtures/office_preview/inspection.doc").as_slice(),
+            include_bytes!("../../document-engine/tests/fixtures/office_preview/inspection.doc")
+                .as_slice(),
             true,
         ),
         (
@@ -1348,9 +1349,9 @@ fn admin_batch_adds_launcher_targets_and_high_risk_launch_requires_confirmation(
         .unwrap()
         .id
         .clone();
-    assert_eq!(launcher.items[0].id, app::COMMAND_LINE_ID);
+    assert_eq!(launcher.items[0].id, launch_service::COMMAND_LINE_ID);
     assert!(launcher.items[0].is_builtin());
-    assert_eq!(launcher.items[1].id, app::EDITOR_ID);
+    assert_eq!(launcher.items[1].id, launch_service::EDITOR_ID);
     assert!(launcher.items[1].is_builtin());
     assert!(
         launcher

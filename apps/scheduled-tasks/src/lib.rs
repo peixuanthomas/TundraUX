@@ -5,7 +5,7 @@ pub use help::help;
 
 mod wizard;
 use tundra_sdk::management::{
-    Action, Application, Effect, Event, ManagementTemplate, Page, State, Wizard,
+    Action, Application, Effect, Event, ManagementTemplate, Page, State, Wizard, WizardDefaults,
 };
 use tundra_sdk::{App, ApplicationResources, Close, Launch, msg};
 
@@ -137,6 +137,10 @@ impl App<ManagementTemplate> for ScheduledTasks {
             record_key: tundra_sdk::management::RecordKey::Field("result_key"),
             enabled_pair: Some(("pause", "resume")),
             wizard: &["create_task", "preview_task", "edit_task"],
+            wizard_defaults: Some(WizardDefaults {
+                action: "create_task",
+                lists: &[("service_choices", "service_unit")],
+            }),
             advanced_form: Some("edit_task"),
             ..Page::new(
                 "scheduled-tasks",
@@ -225,6 +229,7 @@ mod tests {
         let mut app = create();
         app.update(Event::Wizard(WizardEvent::Begin {
             action: "edit_task".into(),
+            native: None,
             values: [
                 ("__source".into(), source.into()),
                 ("schedule".into(), schedule.into()),
@@ -297,6 +302,7 @@ mod tests {
         let mut app = create();
         app.update(Event::Wizard(WizardEvent::Begin {
             action: "edit_task".into(),
+            native: None,
             values: [
                 ("__source".into(), "cron".into()),
                 ("schedule_kind".into(), "weekly".into()),
@@ -333,5 +339,35 @@ mod tests {
             app.update(Event::Submit("run_now".into())),
             [Effect::Execute]
         );
+    }
+
+    #[test]
+    fn native_edit_reads_the_owner_and_cron_zone_but_keeps_explicit_fields() {
+        use tundra_sdk::{Record, management::WizardEvent};
+        let mut app = create();
+        app.update(Event::Wizard(WizardEvent::Begin {
+            action: "edit_task".into(),
+            native: Some((
+                "crontab".into(),
+                Record {
+                    cells: vec!["nightly".into(), String::new(), "alice".into()],
+                    details: vec![("env".into(), "A=1\nCRON_TZ=Asia/Shanghai".into())],
+                    ..Default::default()
+                },
+            )),
+            values: [
+                ("name".into(), "custom".into()),
+                ("schedule".into(), "@daily".into()),
+            ]
+            .into(),
+            choices: Default::default(),
+            today: ["2026".into(), "12".into(), "17".into()],
+        }));
+        let step = app.page().step.unwrap();
+        assert_eq!(step.stage, "kind");
+        assert_eq!(step.get("name"), "custom");
+        assert_eq!(step.get("user"), "alice");
+        assert_eq!(step.get("cron_tz"), "Asia/Shanghai");
+        assert_eq!(step.get("schedule_kind"), "daily");
     }
 }

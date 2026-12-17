@@ -214,7 +214,7 @@ fn browser_window_suspends_idle_weather_until_it_closes() {
     config.screen_timeout_seconds = 30;
     let now = Instant::now();
     state.app.dispatch_at(
-        app::AppCommand::SetStorageConfig {
+        crate::host_state::SessionCommand::SetStorageConfig {
             config,
             synchronized_utc: None,
         },
@@ -264,7 +264,7 @@ fn settings_reset_waits_for_windows_and_honors_a_cancelled_close() {
     assert!(workspace.pending_reset.is_none());
 
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "session".into(),
             username: "alice".into(),
@@ -1320,7 +1320,7 @@ fn notification_panel_drains_the_last_report_when_the_window_exit_arrives_first(
         .drain_exited_window(id, Some(0), false, &mut state)
         .unwrap();
     assert!(workspace.windows.contains_key(&id));
-    let report = app::NotificationReport {
+    let report = session_core::NotificationReport {
         id: 1,
         tone: ui::NotificationTone::Error,
         title: None,
@@ -1625,8 +1625,8 @@ fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_pag
     assert!(workspace.windows[&web].queued.is_empty());
     let mut status = BrowserSettings::default();
     for provider in [
-        app::browser::SearchEngine::Google,
-        app::browser::SearchEngine::Bing,
+        tundra_sdk::web::Provider::Google,
+        tundra_sdk::web::Provider::Bing,
     ] {
         status.provider = provider;
         workspace
@@ -1643,14 +1643,14 @@ fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_pag
     workspace
         .receive(
             settings,
-            AppToShell::BrowserAction(Request::SetSearchEngine(app::browser::SearchEngine::Google)),
+            AppToShell::BrowserAction(Request::SetSearchEngine(tundra_sdk::web::Provider::Google)),
             &mut state,
         )
         .unwrap();
     assert_eq!(
         workspace.windows[&web].queued.back(),
         Some(&ShellToApp::BrowserAction(Request::SetSearchEngine(
-            app::browser::SearchEngine::Google
+            tundra_sdk::web::Provider::Google
         )))
     );
     workspace.finish_window_exit(settings, Some(0), false, &mut state);

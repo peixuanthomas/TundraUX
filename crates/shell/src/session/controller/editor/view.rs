@@ -12,10 +12,10 @@ impl ShellSession {
 
     pub(in crate::session) fn editor_reading_media_style(
         &self,
-    ) -> Option<app::editor::reading_media::ReadingMediaStyle> {
+    ) -> Option<document_engine::reading_media::ReadingMediaStyle> {
         let (foreground, background) = self.editor_media_colors;
         self.terminal_capabilities.image_protocol.then_some(
-            app::editor::reading_media::ReadingMediaStyle {
+            document_engine::reading_media::ReadingMediaStyle {
                 foreground,
                 background,
                 cell_size: self.terminal_image_cell_size,
@@ -133,7 +133,7 @@ impl ShellSession {
             .markdown_reading_source_viewport()
             .unwrap_or(state.viewport);
         let mut model = match state.mode {
-            app::editor::EditorMode::Rich if reading => {
+            document_engine::EditorMode::Rich if reading => {
                 let mut model = if let Some(cache) = reading_cache {
                     let mut model = ui::EditorViewModel::new_shared(
                         state.document.display_name(),
@@ -154,7 +154,7 @@ impl ShellSession {
                     .map(|selection| ui::RichRange::between(selection.anchor, selection.focus));
                 model
             }
-            app::editor::EditorMode::Rich => {
+            document_engine::EditorMode::Rich => {
                 let mut model = if let Some(cache) = self
                     .pages
                     .editor
@@ -174,7 +174,7 @@ impl ShellSession {
                             state.document.display_name(),
                             std::sync::Arc::clone(&cache.blocks),
                         );
-                        if state.access() == app::editor::EditorAccess::ReadOnly {
+                        if state.access() == document_engine::EditorAccess::ReadOnly {
                             model.read_only_layout =
                                 Some(self.pages.editor.editor_read_only_layout.view_state());
                         }
@@ -194,7 +194,7 @@ impl ShellSession {
                     .map(|selection| ui::RichRange::between(selection.anchor, selection.focus));
                 model
             }
-            app::editor::EditorMode::Source => {
+            document_engine::EditorMode::Source => {
                 let total_line_count = state.source_line_count().unwrap_or(1).max(1);
                 let requested_top_line = viewport.top_line.min(total_line_count.saturating_sub(1));
                 // The canvas is always smaller than the terminal. Two-sided
@@ -378,7 +378,7 @@ impl ShellSession {
                 .status_actions
                 .retain(|(action, _)| *action == ui::EditorMenuAction::GoToFile);
         }
-        if state.mode == app::editor::EditorMode::Rich
+        if state.mode == document_engine::EditorMode::Rich
             && let Some(zoom) = self.pages.editor.editor_picture_zoom
         {
             model.picture_zoom = Some(zoom);
@@ -405,8 +405,8 @@ impl ShellSession {
             .and_then(|anchor| {
                 (!state.is_read_only()
                     && !saving
-                    && state.mode == app::editor::EditorMode::Rich
-                    && state.document.kind == app::editor::DocumentKind::Markdown
+                    && state.mode == document_engine::EditorMode::Rich
+                    && state.document.kind == document_engine::DocumentKind::Markdown
                     && has_selection)
                     .then_some(ui::EditorQuickMenuViewModel {
                         anchor,
@@ -512,7 +512,7 @@ impl ShellSession {
                 .filter(|location| state.document.path.as_ref() == Some(&location.path))
                 .map(|location| location.line);
         }
-        if model.mode == app::editor::EditorMode::Source && self.pages.editor.editor_soft_wrap {
+        if model.mode == document_engine::EditorMode::Source && self.pages.editor.editor_soft_wrap {
             model.soft_wrap = true;
             model.horizontal_scroll = 0;
             let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);

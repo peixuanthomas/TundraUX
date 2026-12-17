@@ -4,8 +4,8 @@ mod help;
 pub use help::help;
 
 use tundra_sdk::grid::{
-    Action, Actions, Back, Catalog, Edit, Effect, Entry, Event, Form, FormKind, GridTemplate, Page,
-    Status, Terminal,
+    Action, Actions, Back, Catalog, Command, Edit, Effect, Entry, Event, Form, FormKind,
+    GridTemplate, LaunchPlan, LaunchTarget, Menu, Page, Status, TargetKind, Terminal,
 };
 use tundra_sdk::{App, Close, Instance, Launch, msg};
 
@@ -15,10 +15,30 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
 };
 
 pub fn create() -> Instance<GridTemplate> {
-    Instance::new(Launcher {
-        shortcuts: tundra_sdk::grid::shortcuts(None),
-        ..Default::default()
-    })
+    Instance::new(Launcher::default())
+}
+
+/// Home and workspace shortcuts use this decision even without a Launcher window.
+pub fn plan_launch(target: LaunchTarget) -> LaunchPlan {
+    match target.kind {
+        TargetKind::Unknown => LaunchPlan::Unavailable,
+        TargetKind::Command => LaunchPlan::Command {
+            separate_shell: target.separate_shell,
+        },
+        TargetKind::Installer | TargetKind::Script | TargetKind::Shortcut if !target.confirmed => {
+            LaunchPlan::Confirm
+        }
+        _ if target.embedded => LaunchPlan::Embedded,
+        _ => LaunchPlan::System,
+    }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.trim().is_empty() && !name.chars().any(char::is_control)
+}
+
+fn valid_command(command: &str) -> bool {
+    !command.trim().is_empty() && !command.contains('\0')
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -59,7 +79,9 @@ impl Launcher {
                 duplicate: entry.builtin
                     || self.catalog.can_execute && entry.wait_for_enter.is_some(),
                 remove: editable,
-                configure: editable && entry.terminal,
+                configure: editable
+                    && (entry.kind == TargetKind::NativeBinary
+                        || entry.kind == TargetKind::Script && self.catalog.can_run_scripts),
                 move_item: manage && self.catalog.query.is_empty(),
                 pin: !self
                     .shortcuts
@@ -148,6 +170,33 @@ impl Launcher {
         }
         toolbar
     }
+
+    fn menu(&self, id: Option<&str>) -> Option<Menu> {
+        use Action::*;
+        let selected = match id {
+            Some(id) => Some(self.entry(id)?),
+            None => None,
+        };
+        let toolbar = if let Some(item) = selected {
+            vec![(Open, item.actions.open)]
+        } else {
+            let mut toolbar = self.toolbar();
+            toolbar.retain(|(action, _)| !matches!(action, Open | RunSettings | Remove));
+            if self.catalog.can_manage && !self.organizing {
+                toolbar.insert(0, (Add, self.catalog.can_execute));
+            }
+            toolbar
+        };
+        Some(Menu {
+            toolbar,
+            editable: selected.is_some_and(|item| item.actions.remove),
+            command_enabled: self.catalog.can_execute,
+            new_session: selected.is_some_and(|item| item.actions.duplicate),
+            move_item: selected.map(|item| item.actions.move_item),
+            add_to_home: selected.map(|item| item.actions.pin),
+            wait_for_enter: selected.and_then(|item| item.wait_for_enter),
+        })
+    }
 }
 
 impl App<GridTemplate> for Launcher {
@@ -158,7 +207,7 @@ impl App<GridTemplate> for Launcher {
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Preferences { shortcuts, .. } => {
-                self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts);
+                self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts.unwrap_or_default());
                 self.project(false);
             }
             Event::ShortcutsSaved(shortcuts) => {
@@ -166,7 +215,25 @@ impl App<GridTemplate> for Launcher {
                 self.project(false);
             }
             Event::Catalog(mut catalog) => {
-                if !catalog.sorted {
+                if let Some(sort) = catalog.sort {
+                    use tundra_sdk::grid::compare_table_cells;
+                    catalog.entries.sort_by(|a, b| {
+                        let order = match sort.column {
+                            0 => compare_table_cells(&a.name, &b.name),
+                            1 => compare_table_cells(&a.category, &b.category),
+                            2 => compare_table_cells(
+                                &format!("{:?}", a.status),
+                                &format!("{:?}", b.status),
+                            ),
+                            _ => compare_table_cells(&a.description, &b.description),
+                        };
+                        if sort.descending {
+                            order.reverse()
+                        } else {
+                            order
+                        }
+                    });
+                } else {
                     catalog.entries.sort_by_key(|entry| {
                         catalog
                             .order
@@ -180,6 +247,13 @@ impl App<GridTemplate> for Launcher {
                 self.project(false);
             }
             Event::Select(id) if self.entry(&id).is_some() => self.catalog.selected = Some(id),
+            Event::Context(id) => {
+                return self
+                    .menu(id.as_deref())
+                    .map(Effect::Menu)
+                    .into_iter()
+                    .collect();
+            }
             Event::Locate {
                 path,
                 case_insensitive,
@@ -276,7 +350,7 @@ impl App<GridTemplate> for Launcher {
                 command,
                 wait_for_enter,
             } if self.catalog.can_manage && self.catalog.can_execute => {
-                if name.trim().is_empty() || command.trim().is_empty() {
+                if !valid_name(&name) || !valid_command(&command) {
                     return vec![Effect::Invalid(
                         msg!("app-launcher-command-required").into(),
                     )];
@@ -287,35 +361,43 @@ impl App<GridTemplate> for Launcher {
                     wait_for_enter,
                 }];
             }
-            Event::Edit { id, mut change }
-                if self.catalog.can_manage && self.entry(&id).is_some_and(|item| !item.builtin) =>
-            {
-                match &mut change {
+            Event::Edit { id, change } if self.catalog.can_manage => {
+                let Some(item) = self.entry(&id).filter(|item| !item.builtin) else {
+                    return Vec::new();
+                };
+                let change = match change {
                     Edit::Command(_) if !self.catalog.can_execute => return Vec::new(),
                     Edit::WaitForEnter(_)
-                        if !self.catalog.can_execute
-                            || self
-                                .entry(&id)
-                                .is_none_or(|entry| entry.wait_for_enter.is_none()) =>
+                        if !self.catalog.can_execute || item.wait_for_enter.is_none() =>
                     {
                         return Vec::new();
                     }
-                    Edit::Name(value) | Edit::Command(value) if value.trim().is_empty() => {
+                    Edit::Name(value) if valid_name(&value) => Edit::Name(value),
+                    Edit::Command(command) if valid_command(&command) => Edit::Command(Command {
+                        name: item.name.clone(),
+                        command,
+                        icon: item.custom_icon.clone().unwrap_or_default(),
+                        wait_for_enter: item.wait_for_enter.unwrap_or(false),
+                    }),
+                    Edit::Name(_) | Edit::Command(_) => {
                         return vec![Effect::Invalid(
                             msg!("app-launcher-command-required").into(),
                         )];
                     }
                     Edit::IconPath(value) => {
                         let path = value.trim();
-                        *value = path
-                            .strip_prefix('"')
-                            .and_then(|v| v.strip_suffix('"'))
-                            .unwrap_or(path)
-                            .to_owned();
+                        Edit::IconPath(
+                            path.strip_prefix('"')
+                                .and_then(|v| v.strip_suffix('"'))
+                                .unwrap_or(path)
+                                .trim()
+                                .to_owned(),
+                        )
                     }
-                    Edit::Icon(value) if value.trim().is_empty() => value.clear(),
-                    _ => {}
-                }
+                    Edit::Icon(value) if value.trim().is_empty() => Edit::Icon(String::new()),
+                    Edit::Icon(value) => Edit::Icon(value),
+                    Edit::WaitForEnter(wait) => Edit::WaitForEnter(wait),
+                };
                 return vec![Effect::Edit { id, change }];
             }
             Event::Remove(id) if self.catalog.can_manage => {
@@ -343,7 +425,9 @@ impl App<GridTemplate> for Launcher {
             selected: self.catalog.selected.as_deref(),
             query: &self.catalog.query,
             organizing: self.organizing,
-            reorderable: self.organizing && self.catalog.query.is_empty() && !self.catalog.sorted,
+            reorderable: self.organizing
+                && self.catalog.query.is_empty()
+                && self.catalog.sort.is_none(),
             remove: msg!("app-launcher-remove").into(),
         }
     }

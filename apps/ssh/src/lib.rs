@@ -22,7 +22,9 @@ struct Ssh {
 
 const ACTIONS: &[Action] = &[
     Action::new("inspect_ssh", "app-ssh-action-inspect-ssh"),
-    Action::new("set_view", "app-ssh-action-set-view").key('v'),
+    Action::new("set_view", "app-ssh-action-set-view")
+        .key('v')
+        .change_view(&["username"]),
     Action::new("ssh_configure", "app-ssh-action-ssh-configure"),
     Action::new("user_ssh_add", "app-ssh-action-user-ssh-add"),
     Action::new("user_ssh_remove", "app-ssh-action-user-ssh-remove"),
@@ -38,8 +40,8 @@ impl App<ManagementTemplate> for Ssh {
     }
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
-        if self.page().unavailable(&event) {
-            return vec![Effect::Unavailable];
+        if let Some(effect) = self.page().view_request(&event) {
+            return vec![effect];
         }
         if let Event::Submit(id) = &event {
             match id.as_str() {
@@ -206,6 +208,16 @@ mod tests {
         assert_eq!(
             app.update(Event::Submit("ssh_confirm".into())),
             [Effect::Unavailable]
+        );
+    }
+
+    #[test]
+    fn only_declared_fields_change_the_current_view() {
+        let mut app = create();
+        assert_eq!(app.page().view_options("set_view"), &["username"]);
+        assert_eq!(
+            app.update(Event::Submit("set_view".into())),
+            [Effect::ChangeView(None)]
         );
     }
 }

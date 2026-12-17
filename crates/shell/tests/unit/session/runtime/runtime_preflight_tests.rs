@@ -21,7 +21,7 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
     let mut model = ui::LauncherViewModel::from_parts(
         vec![item],
         Some(0),
-        app::launcher::LauncherViewMode::LargeIcons,
+        launch_service::LauncherViewMode::LargeIcons,
         false,
         Vec::new(),
         ui::RuntimeAsciiAssets::load_default().unwrap(),
@@ -45,7 +45,7 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
     wait(&mut icons);
     icons.sync(&model, &ui::launcher_layout(main, &model));
     assert_eq!(size(&icons), (8, 4));
-    model.view_mode = app::launcher::LauncherViewMode::Details;
+    model.view_mode = launch_service::LauncherViewMode::Details;
     icons.sync(&model, &ui::launcher_layout(main, &model));
     assert_eq!(size(&icons), (2, 1));
     let mut entry = ui::ShellEntry::new("Tool", "").with_icon_key("launcher.test");
@@ -57,7 +57,7 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
     image::RgbaImage::from_pixel(256, 256, image::Rgba([200, 80, 25, 128]))
         .save(&large)
         .unwrap();
-    model.view_mode = app::launcher::LauncherViewMode::LargeIcons;
+    model.view_mode = launch_service::LauncherViewMode::LargeIcons;
     model.items[0].ico_path = Some(large);
     icons.sync(&model, &ui::launcher_layout(main, &model));
     assert!(icons.external["test"].prepared.is_none());
@@ -82,7 +82,7 @@ fn undersized_runtime_keeps_the_page_draft_dialog_and_countdown() {
     );
     state.open_editor();
     state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::InsertText(
+        crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::InsertText(
             "unsaved draft".into(),
         )),
         Instant::now(),
@@ -92,9 +92,7 @@ fn undersized_runtime_keeps_the_page_draft_dialog_and_countdown() {
     let dialog = state.to_notification_view_model();
     let now = Instant::now();
     let mut clock = ClockScheduler::default();
-    let id = clock
-        .create_countdown("00 01 00", &state.app.snapshot().clock, now)
-        .unwrap();
+    let id = clock.add_countdown(Duration::from_secs(60), now).unwrap();
     state.clock_scheduler = Some(clock);
     let requirement = ShellTerminalSizeRequirement::from_assets(&state.ascii_assets);
 

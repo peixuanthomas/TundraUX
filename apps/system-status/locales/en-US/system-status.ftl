@@ -45,3 +45,13 @@ app-system-status-help-rows = Select the previous or next item
 app-system-status-help-processes = Sort the process list by CPU or memory
 app-system-status-help-return = Return to the dashboard
 app-system-status-help-diagnostic-repair = In Health, preview repairs for the selected check or all repairable checks
+
+app-system-status-check-no-repair = Selected check has no automatic repair
+app-system-status-no-repairs = No automatic repairs are available
+app-system-status-report-pass = Status: Pass
+app-system-status-report-unsupported = Status: Unsupported
+app-system-status-report-warning = Status: Warning
+app-system-status-report-fail = Status: Fail
+app-system-status-report-checks = Checks: { $pass } pass, { $unsupported } unsupported, { $warning } warning, { $fail } fail
+app-system-status-report-logs = Log files: { $count }
+app-system-status-report-incidents = Incidents retained: { $count }

@@ -20,3 +20,7 @@ app-tasks-history-size = 历史记录占用 { $size }
 app-tasks-field-status = 筛选状态
 
 app-tasks-help-title = { app-tasks-name }
+app-tasks-state-all = 全部
+app-tasks-state-active = 进行中
+app-tasks-state-attention = 需处理
+app-tasks-state-finished = 已结束

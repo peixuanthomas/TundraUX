@@ -8,6 +8,7 @@ use tundra_sdk::web::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg};
 
 mod address;
+mod downloads;
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
     english: include_str!("../locales/en-US/browser.ftl"),
@@ -163,7 +164,9 @@ impl App<WebTemplate> for Browser {
                 Effect::Save
             }
             Event::Published(path) => {
-                Arc::make_mut(&mut self.library).record_download(&path);
+                if !downloads::record(&mut self.library, path) {
+                    return Vec::new();
+                }
                 Effect::Save
             }
             Event::RememberTabs => {
@@ -299,6 +302,7 @@ impl App<WebTemplate> for Browser {
     fn page(&self) -> Page<'_> {
         Page {
             id: "browser",
+            alternate_name: downloads::alternate_name,
             labels: &LABELS,
             tabs: &self.tabs,
             active: self.active,

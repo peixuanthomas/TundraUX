@@ -11,6 +11,12 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/home.ftl"),
 };
 
+pub fn default_shortcuts() -> Vec<String> {
+    ["explorer", "launcher", "browser", "settings", "packages"]
+        .map(str::to_owned)
+        .into()
+}
+
 pub fn create() -> Instance<GridTemplate> {
     let mut home = Home::default();
     home.restore(Vec::new(), None);
@@ -29,7 +35,7 @@ struct Home {
 
 impl Home {
     fn restore(&mut self, order: Vec<String>, shortcuts: Option<Vec<String>>) {
-        self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts);
+        self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts.unwrap_or_else(default_shortcuts));
         self.order = order;
         self.project();
     }

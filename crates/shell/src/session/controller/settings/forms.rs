@@ -110,7 +110,7 @@ impl ShellSession {
                 .iter()
                 .position(|option| option.code == config.language)
                 .unwrap_or(0),
-            ui::SettingsPickerKind::Timezone => app::setup_timezone_options()
+            ui::SettingsPickerKind::Timezone => tundra_sdk::wizard::setup_timezone_options()
                 .iter()
                 .position(|option| {
                     option.id

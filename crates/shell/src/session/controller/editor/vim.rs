@@ -39,11 +39,11 @@ impl ShellSession {
                 .editor
                 .editor_load_state
                 .as_ref()
-                .is_some_and(|load| app::editor::is_read_only_preview_path(&load.path))
+                .is_some_and(|load| document_engine::is_read_only_preview_path(&load.path))
             && self.app.editor_state().is_none_or(|editor| {
                 !editor.is_markdown_reading()
-                    && (editor.access() != app::editor::EditorAccess::ReadOnly
-                        || editor.document.kind != app::editor::DocumentKind::Markdown)
+                    && (editor.access() != document_engine::EditorAccess::ReadOnly
+                        || editor.document.kind != document_engine::DocumentKind::Markdown)
             })
     }
 

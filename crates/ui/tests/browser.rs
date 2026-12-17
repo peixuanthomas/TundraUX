@@ -1,11 +1,8 @@
-use app::{
-    browser::Bookmark,
-    update::browser::{Phase, Progress, Release},
-};
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Item, Kind, Page, Tab, Upload};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Modifier};
 use std::{path::Path, sync::Arc};
-use tundra_sdk::web::Label;
+use tundra_sdk::install::{Phase, Progress, Release};
+use tundra_sdk::web::{Bookmark, Label};
 use ui::{
     ColorCapability, EditorGraphicsProtocol, MouseButton, MouseInput, RenderCapabilities,
     RenderContext, TerminalGraphicsProbe, TerminalImageCache, TundraTheme,

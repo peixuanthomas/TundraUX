@@ -12,6 +12,52 @@ impl Sections for super::Settings {
         super::update::page(build)
     }
 
+    fn number(&self, input: &str, minimum: u32, maximum: u32) -> Result<u32, tundra_sdk::Text> {
+        input
+            .parse::<u32>()
+            .ok()
+            .filter(|value| (minimum..=maximum).contains(value))
+            .ok_or_else(|| msg!("app-settings-number-range", min = minimum, max = maximum).into())
+    }
+
+    fn thresholds(&self, field: Field, mut current: Thresholds, value: u32) -> Option<Thresholds> {
+        match field {
+            Field::SystemLowAvailable | Field::SystemLowPercentage => current.low = value,
+            Field::SystemCriticalAvailable | Field::SystemCriticalPercentage => {
+                current.critical = value
+            }
+            _ => return None,
+        }
+        current.critical = current.critical.min(current.low);
+        Some(current)
+    }
+
+    fn phase_index(&self, field: Field) -> Option<usize> {
+        super::numbers::PHASES
+            .iter()
+            .position(|candidate| *candidate == field)
+    }
+
+    fn animation(&self, enabled: bool, milliseconds: [[u16; 3]; 3]) -> Animation {
+        super::numbers::animation(enabled, milliseconds)
+    }
+
+    fn animation_values(
+        &self,
+        inputs: [&str; 9],
+        minimum: u16,
+        maximum: u16,
+    ) -> Result<[[u16; 3]; 3], (usize, tundra_sdk::Text)> {
+        let mut values = [[0; 3]; 3];
+        for (index, input) in inputs.into_iter().enumerate() {
+            let value = self
+                .number(input, minimum.into(), maximum.into())
+                .map_err(|error| (index, error))?;
+            values[index / 3][index % 3] = value as u16;
+        }
+        Ok(values)
+    }
+
     fn picker(&self, field: Field) -> Option<Picker> {
         Some(match field {
             Field::AutoAdmin => Picker::AutoAdmin,
@@ -143,10 +189,7 @@ impl Sections for super::Settings {
             _ => None,
         };
         let groups = match section {
-            Section::Device {
-                device,
-                unavailable,
-            } => super::devices::groups(device, &unavailable),
+            Section::Device { device, linux } => super::devices::groups(device, linux),
             Section::Reset => vec![Card::new(
                 msg!("app-settings-reset").render_current(),
                 vec![

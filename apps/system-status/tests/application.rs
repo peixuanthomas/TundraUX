@@ -189,3 +189,55 @@ fn health_uses_the_worst_active_problem_before_stale_data() {
     health.storage = Some(Pressure::Critical);
     assert_eq!(assess(health).severity, Severity::Critical);
 }
+
+#[test]
+fn repair_plan_keeps_authorized_indices_and_schedules_storage_last() {
+    use std::path::Path;
+    use tundra_sdk::dashboard::RepairTarget::*;
+    let targets = [
+        Some(Storage("state")),
+        Some(Directory(Path::new("z-data"))),
+        Some(Theme(Path::new("themes"), "default")),
+        None,
+        Some(Directory(Path::new("z-data"))),
+        Some(Directory(Path::new("a-data"))),
+    ];
+    let plan = |selected| app_system_status::repair_plan(&targets, selected);
+    assert_eq!(plan(None).unwrap(), [5, 1, 2, 0]);
+    assert_eq!(plan(Some(4)).unwrap(), [4]);
+    assert!(plan(Some(3)).is_err());
+    assert!(plan(Some(6)).is_err());
+    assert!(app_system_status::repair_plan(&[None], None).is_err());
+}
+
+#[test]
+fn unsupported_checks_do_not_hide_warnings_or_failures() {
+    use tundra_sdk::dashboard::CheckStatus::*;
+    RESOURCES
+        .with_language("en-US", || {
+            let summary = app_system_status::diagnostics_summary([Unsupported], false, 0, 0);
+            assert_eq!(summary[0].render_current(), "Status: Unsupported");
+            assert_eq!(
+                summary[1].render_current(),
+                "Checks: 0 pass, 1 unsupported, 0 warning, 0 fail"
+            );
+            assert_eq!(
+                app_system_status::diagnostics_summary([Unsupported], true, 0, 0)[0]
+                    .render_current(),
+                "Status: Warning"
+            );
+            assert_eq!(
+                app_system_status::diagnostics_summary([Warning, Fail, Pass], true, 0, 0)[0]
+                    .render_current(),
+                "Status: Fail"
+            );
+        })
+        .unwrap();
+    RESOURCES
+        .with_language("zh-CN", || {
+            let summary = app_system_status::diagnostics_summary([Pass], false, 2, 3);
+            assert_eq!(summary[0].render_current(), "状态：通过");
+            assert_eq!(summary[2].render_current(), "日志文件：2");
+        })
+        .unwrap();
+}

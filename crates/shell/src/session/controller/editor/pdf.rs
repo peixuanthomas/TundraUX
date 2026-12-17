@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use app::editor::{PdfPageImage, PdfPreviewDocument};
+use document_engine::{PdfPageImage, PdfPreviewDocument};
 use i18n::LocalizedText;
 use ui::EditorPdfAction::{self, Jump, Next, Open, Previous, Rotate, ZoomIn, ZoomOut};
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};
@@ -38,9 +38,9 @@ struct RenderBatch {
 #[derive(Debug, Default)]
 struct PdfRenderTask {
     current: Option<usize>,
-    visible: app::background::Latest<PageRender>,
+    visible: platform::task_events::Latest<PageRender>,
     batch: Option<RenderBatch>,
-    prefetch: app::background::Latest<()>,
+    prefetch: platform::task_events::Latest<()>,
 }
 
 // Page snapshots must not take over a live worker or steal its results.

@@ -43,6 +43,12 @@ pub enum Event {
     Wizard(WizardEvent),
     Scope(String),
     Filter(String),
+    /// Values use stable option IDs. Invalid calendar input is reported separately.
+    ApplyFilter {
+        action: String,
+        values: Values,
+        invalid_date: bool,
+    },
     ToggleExpert,
     ToggleSelection,
     Select {
@@ -92,12 +98,9 @@ pub enum Effect {
     CancelTask,
     PreviewTaskCleanup,
     CleanTask,
-    FilterTasks,
-    NextTasks,
-    FirstTasks,
-    BackupPage,
-    FilterBackups,
-    PreviewCleanup(bool),
+    UpdateQuery(QueryChange),
+    ResumeQuery,
+    InvalidFilter(Text),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -196,9 +199,17 @@ pub struct Action {
     pub shortcut: Option<char>,
     pub batch: bool,
     pub view: bool,
+    pub view_options: &'static [&'static str],
     pub local: bool,
     pub service_label: bool,
     pub confirmation: Option<&'static str>,
+    pub configuration: Option<ConfigurationRoute>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfigurationRoute {
+    pub scope: &'static str,
+    pub requires_target: bool,
 }
 
 impl Action {
@@ -209,9 +220,11 @@ impl Action {
             shortcut: None,
             batch: false,
             view: false,
+            view_options: &[],
             local: false,
             service_label: false,
             confirmation: None,
+            configuration: None,
         }
     }
 
@@ -222,6 +235,13 @@ impl Action {
 
     pub const fn view(mut self) -> Self {
         self.view = true;
+        self
+    }
+
+    /// An App can restrict which form values become options for the next list query.
+    pub const fn change_view(mut self, options: &'static [&'static str]) -> Self {
+        self.view = true;
+        self.view_options = options;
         self
     }
 
@@ -241,6 +261,14 @@ impl Action {
         self
     }
 
+    pub const fn configuration(mut self, scope: &'static str, requires_target: bool) -> Self {
+        self.configuration = Some(ConfigurationRoute {
+            scope,
+            requires_target,
+        });
+        self
+    }
+
     pub const fn batch(mut self) -> Self {
         self.batch = true;
         self
@@ -256,10 +284,49 @@ pub struct Available<'a> {
 
 pub type Values = BTreeMap<String, String>;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct QueryChange {
+    pub scope: Option<&'static str>,
+    pub remove: &'static [&'static str],
+    pub set: Values,
+    /// Continuation token copied from the service action, never from editable text.
+    pub continuation: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterInput {
+    Choice(&'static str),
+    StartOfDay,
+    EndOfDay,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FilterForm {
+    pub action: &'static str,
+    /// Field ID, service query option and initial value or local calendar boundary.
+    pub fields: &'static [(&'static str, &'static str, FilterInput)],
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DetailsMode {
+    #[default]
+    Service,
+    MergeRow,
+    Inline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WizardDefaults {
+    pub action: &'static str,
+    /// Native list attributes and their destination choice fields.
+    pub lists: &'static [Label],
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WizardEvent {
     Begin {
         action: String,
+        native: Option<(String, Record)>,
         values: Values,
         choices: BTreeMap<String, Vec<String>>,
         today: [String; 3],
@@ -274,7 +341,11 @@ pub enum Control {
     Text,
     Choice,
     Check,
-    File,
+    File {
+        directory: &'static str,
+        invalid: &'static str,
+        unrepresentable: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -295,6 +366,7 @@ pub struct Wizard {
     pub title: &'static str,
     pub help: Option<&'static str>,
     pub submit: &'static str,
+    pub working: &'static str,
     pub back: Option<&'static str>,
     pub preview: bool,
     pub review: bool,
@@ -307,6 +379,26 @@ pub struct Wizard {
 impl Wizard {
     pub fn get(&self, key: &str) -> String {
         self.values.get(key).cloned().unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskHistory {
+    pub output_action: &'static str,
+    pub output_limit: usize,
+    pub output_range: &'static str,
+    pub cleanup_confirmation: &'static str,
+    pub size_label: &'static str,
+    pub page_closed: &'static str,
+    pub aliases: &'static [(&'static str, Option<&'static str>)],
+}
+
+impl TaskHistory {
+    pub fn source(self, origin: &str) -> Option<&str> {
+        self.aliases
+            .iter()
+            .find(|(id, _)| *id == origin)
+            .map_or(Some(origin), |(_, id)| *id)
     }
 }
 
@@ -327,13 +419,19 @@ pub struct Page<'a> {
     pub details: &'static [&'static str],
     pub disabled: Vec<(&'static str, Text)>,
     pub record_key: RecordKey,
+    pub target_label: Option<fn(&str, &[String]) -> Text>,
     pub refresh_interval: Option<Duration>,
     pub query_on_selection: bool,
     pub paged_sort: bool,
+    pub query_defaults: &'static [Label],
+    pub filter_form: Option<FilterForm>,
+    pub details_mode: DetailsMode,
+    pub task_history: Option<TaskHistory>,
     pub menu_only: bool,
     pub output_visible: bool,
     pub empty: Option<Text>,
     pub wizard: &'static [&'static str],
+    pub wizard_defaults: Option<WizardDefaults>,
     pub step: Option<&'a Wizard>,
     pub advanced_form: Option<&'static str>,
     pub preferred_pair: Option<(&'static str, &'static str)>,
@@ -355,13 +453,19 @@ impl<'a> Page<'a> {
             details: &[],
             disabled: Vec::new(),
             record_key: RecordKey::Id,
+            target_label: None,
             refresh_interval: None,
             query_on_selection: false,
             paged_sort: false,
+            query_defaults: &[],
+            filter_form: None,
+            details_mode: DetailsMode::Service,
+            task_history: None,
             menu_only: false,
             output_visible: false,
             empty: None,
             wizard: &[],
+            wizard_defaults: None,
             step: None,
             advanced_form: None,
             preferred_pair: None,
@@ -377,6 +481,11 @@ impl<'a> Page<'a> {
 
     pub fn action(&self, id: &str) -> Option<&'static Action> {
         self.actions.iter().find(|action| action.id == id)
+    }
+
+    pub fn configuration_scope(&self, action: &str, has_target: bool) -> Option<&'static str> {
+        let route = self.action(action)?.configuration?;
+        (route.requires_target == has_target).then_some(route.scope)
     }
 
     pub fn shortcut(&self, id: &str) -> Option<Shortcut> {
@@ -445,7 +554,23 @@ impl<'a> Page<'a> {
     }
 
     pub fn view_action(&self, id: &str) -> bool {
-        self.action(id).is_some_and(|action| action.view) || id == "set_view"
+        self.action(id).is_some_and(|action| action.view)
+    }
+
+    pub fn view_options(&self, id: &str) -> &'static [&'static str] {
+        self.action(id).map_or(&[], |action| action.view_options)
+    }
+
+    pub fn view_request(&self, event: &Event) -> Option<Effect> {
+        if self.unavailable(event) {
+            return Some(Effect::Unavailable);
+        }
+        match event {
+            Event::Submit(id) if !self.view_options(id).is_empty() => {
+                Some(Effect::ChangeView(None))
+            }
+            _ => None,
+        }
     }
 
     /// The same commands and records can be consumed by any list renderer.
@@ -542,16 +667,25 @@ impl<'a> Page<'a> {
 
     /// A refreshed result can revoke a capability while a form is open.
     pub fn unavailable(&self, event: &Event) -> bool {
-        let Event::Submit(id) = event else {
-            return false;
+        let id = match event {
+            Event::Submit(id) => id,
+            Event::ApplyFilter { action, .. } => {
+                if self.filter_form.is_none_or(|form| form.action != action) {
+                    return true;
+                }
+                action
+            }
+            _ => return false,
         };
         if self.disabled.iter().any(|(item, _)| *item == id) {
             return true;
         }
-        if matches!(
-            id.as_str(),
-            "set_view" | "cancel_operation" | "task_cleanup_confirm"
-        ) || self.state.records.is_none()
+        if id == "cancel_operation"
+            || !self.view_options(id).is_empty()
+            || self
+                .task_history
+                .is_some_and(|history| history.cleanup_confirmation == id)
+            || self.state.records.is_none()
             || self.action(id).is_some_and(|action| action.local)
         {
             return false;
@@ -658,8 +792,8 @@ impl State {
                 }
                 self.records = Some(records);
             }
-            Event::Submit(id) if id == "set_view" => return vec![Effect::ChangeView(None)],
             Event::Submit(_) => return vec![Effect::Execute],
+            Event::ApplyFilter { .. } => return vec![Effect::Unavailable],
             Event::Wizard(_) | Event::Output { .. } | Event::CloseOutput => {}
         }
         Vec::new()

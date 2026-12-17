@@ -19,7 +19,7 @@ impl Operation {
 pub(super) enum Outcome {
     Startup(
         Option<BrowserData>,
-        Result<Option<Engine>, app::update::UpdateError>,
+        Result<Option<Engine>, update_service::UpdateError>,
     ),
     Checked(Release),
     Ready(Option<Engine>),

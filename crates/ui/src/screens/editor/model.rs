@@ -1,6 +1,6 @@
 use super::source::{source_display_line_ranges, source_horizontal_content_width};
 use super::*;
-pub use app::editor::{EditorToolbarAction, EditorToolbarState};
+pub use document_engine::{EditorToolbarAction, EditorToolbarState};
 pub use tundra_sdk::document::commands::{EditorConfigAction, EditorMenuAction};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub struct EditorSearchBar {
     pub replacement: crate::components::TextInput,
     pub replace: bool,
     pub focus: Option<EditorSearchControl>,
-    pub options: app::editor::search::SearchOptions,
+    pub options: document_engine::search::SearchOptions,
     pub message: Option<String>,
 }
 
@@ -65,7 +65,7 @@ impl Default for EditorSearchBar {
                 .with_horizontal_scroll(true),
             replace: false,
             focus: Some(EditorSearchControl::Query),
-            options: app::editor::search::SearchOptions {
+            options: document_engine::search::SearchOptions {
                 case_sensitive: false,
                 ..Default::default()
             },
@@ -471,7 +471,7 @@ pub enum EditorRenderBlock {
     },
     Picture {
         id: u64,
-        image: app::editor::PreviewImage,
+        image: document_engine::PreviewImage,
     },
     PreviewGraphic {
         graphic: EditorPreviewGraphic,
@@ -489,7 +489,7 @@ pub enum EditorRenderBlock {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorPreviewGraphic {
     pub id: u64,
-    pub image: Arc<app::editor::PreviewImage>,
+    pub image: Arc<document_engine::PreviewImage>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -624,7 +624,7 @@ pub enum EditorImageProtocolStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorVimInstallViewModel {
-    pub progress: app::update::VimInstallProgress,
+    pub progress: tundra_sdk::install::Progress,
     pub cancelling: bool,
 }
 
@@ -688,14 +688,14 @@ pub struct EditorViewModel {
     /// for layout and avoids materializing the full document in the UI model.
     pub source_window: Option<EditorSourceWindow>,
     /// LSH token ranges in canonical source bytes, shared across frames.
-    pub syntax_highlights: Arc<[app::editor::syntax::SyntaxToken]>,
+    pub syntax_highlights: Arc<[document_engine::syntax::SyntaxToken]>,
     pub search_matches: Arc<[std::ops::Range<usize>]>,
     pub soft_wrap: bool,
-    pub wrap_layout: Option<Arc<app::editor::soft_wrap::WrapLayout>>,
+    pub wrap_layout: Option<Arc<document_engine::soft_wrap::WrapLayout>>,
     /// Legacy projection retained for integrations; rendering uses `syntax_highlights`.
-    pub c_highlights: Arc<[app::editor::c_syntax::CToken]>,
+    pub c_highlights: Arc<[document_engine::c_syntax::CToken]>,
     /// Saved-text differences indexed by absolute source line; empty for clean files.
-    pub line_markers: Arc<[app::editor::line_changes::LineMarker]>,
+    pub line_markers: Arc<[document_engine::line_changes::LineMarker]>,
     pub scroll_line: usize,
     pub horizontal_scroll: usize,
     /// Source-mode horizontal extent in terminal cells: the widest line plus
@@ -848,7 +848,7 @@ impl EditorViewModel {
         let mut model = Self::new(file_name, Vec::new());
         model.mode = EditorMode::Source;
         model.source = Some(source.to_owned());
-        model.syntax_highlights = app::editor::syntax::highlight_text(&model.file_name, source);
+        model.syntax_highlights = document_engine::syntax::highlight_text(&model.file_name, source);
         model.source_line_ranges = source_display_line_ranges(source);
         model.horizontal_content_width =
             source_horizontal_content_width(source, &model.source_line_ranges);

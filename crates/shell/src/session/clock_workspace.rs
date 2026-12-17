@@ -216,9 +216,10 @@ pub(super) fn sync_clock_workspace(
             state.time_sync_attempted = true;
             if let Some(utc) = anchor.current_utc() {
                 state.last_time_sync_utc = Some(utc);
-                state
-                    .app
-                    .dispatch_at(app::AppCommand::ApplyTimeSync(Ok(utc)), Instant::now());
+                state.app.dispatch_at(
+                    crate::host_state::SessionCommand::ApplyTimeSync(Ok(utc)),
+                    Instant::now(),
+                );
             }
         }
     } else {

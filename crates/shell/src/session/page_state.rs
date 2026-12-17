@@ -1,6 +1,6 @@
 //! UI data belongs to a page instance, even while another page covers it.
 use super::*;
-use app::PageInstances;
+use session_core::PageInstances;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CommonPageState {
@@ -272,7 +272,7 @@ pub(super) struct LauncherPageState {
     pub(super) order: Vec<String>,
     pub(super) home_revision: u64,
     pub(super) launcher_selected_index: usize,
-    pub(super) launcher_view_mode: app::launcher::LauncherViewMode,
+    pub(super) launcher_view_mode: launch_service::LauncherViewMode,
     pub(super) launcher_viewport_offset: usize,
     pub(super) launcher_confirm_selected: bool,
     pub(super) launcher_pending_confirmation: Option<LauncherPendingConfirmation>,
@@ -300,7 +300,7 @@ impl Default for LauncherPageState {
             order: Vec::new(),
             home_revision: 0,
             launcher_selected_index: 0,
-            launcher_view_mode: app::launcher::LauncherViewMode::LargeIcons,
+            launcher_view_mode: launch_service::LauncherViewMode::LargeIcons,
             launcher_viewport_offset: 0,
             launcher_confirm_selected: true,
             launcher_pending_confirmation: None,
@@ -328,9 +328,8 @@ impl Default for CommandLinePageState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ExplorerPageState {
     application: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::files::FileTemplate>>,
-    pub(super) search_task: app::background::Latest<app::explorer::ExplorerSearchResults>,
-    pub(super) search_request:
-        Option<(app::explorer::ExplorerSearchRequest, identity::AuthSession)>,
+    pub(super) search_task: platform::task_events::Latest<file_service::ExplorerSearchResults>,
+    pub(super) search_request: Option<(file_service::ExplorerSearchRequest, identity::AuthSession)>,
     pub(super) explorer_focus: ui::ExplorerFocus,
     pub(super) explorer_location_focus: Option<String>,
     pub(super) archive_dialog: Option<super::controller::ExplorerArchiveDialog>,
@@ -421,7 +420,7 @@ pub(super) struct EditorPageState {
     pub(super) editor_selected_toolbar_action: Option<ui::EditorToolbarAction>,
     pub(super) editor_quick_menu_anchor: Option<CellPosition>,
     pub(super) editor_context_menu_anchor: Option<CellPosition>,
-    pub(super) editor_drag_anchor: Option<app::editor::EditorPosition>,
+    pub(super) editor_drag_anchor: Option<document_engine::EditorPosition>,
     pub(super) editor_table_column_widths: std::collections::BTreeMap<ui::NodeId, Vec<usize>>,
     pub(super) editor_table_resize: Option<EditorTableResizeState>,
     pub(super) editor_fingerprint: Option<DocumentFingerprint>,
@@ -433,12 +432,13 @@ pub(super) struct EditorPageState {
     pub(super) editor_config: ConfigEditorState,
     pub(super) editor_soft_wrap: bool,
     pub(super) editor_search_fields: Vec<platform::management::ManagementField>,
-    pub(super) editor_preview_task: app::editor::search::PreviewTask,
+    pub(super) editor_preview_task: document_engine::search::PreviewTask,
     pub(super) editor_preview_request:
         Option<(u64, u64, Vec<platform::management::ManagementField>)>,
-    pub(super) editor_replace_preview: Option<(u64, u64, Vec<app::editor::search::Replacement>)>,
-    pub(super) editor_recovery_id: app::editor_recovery::RecoveryId,
-    pub(super) editor_recovery_lease: Option<app::editor_recovery::EditorRecoveryLease>,
+    pub(super) editor_replace_preview:
+        Option<(u64, u64, Vec<document_engine::search::Replacement>)>,
+    pub(super) editor_recovery_id: document_engine::recovery::RecoveryId,
+    pub(super) editor_recovery_lease: Option<document_engine::recovery::EditorRecoveryLease>,
 }
 impl Default for EditorPageState {
     fn default() -> Self {
@@ -504,7 +504,7 @@ pub(super) struct DiagnosticsPageState {
     pub(super) diagnostics_list_window_is_explicit: bool,
     pub(super) diagnostics_scanning: bool,
     pub(super) diagnostics_rescan_pending: bool,
-    pub(super) diagnostics_repair_preview: Vec<app::diagnostics::DiagnosticsRepairAction>,
+    pub(super) diagnostics_repair_preview: Vec<diagnostic_service::DiagnosticsRepairAction>,
     pub(super) diagnostics_repair_selected: usize,
     pub(super) diagnostics_repair_log_context: Option<runtime_log::LogContext>,
     pub(super) diagnostics_repair_scroll_offset: usize,
@@ -620,7 +620,7 @@ macro_rules! template_bindings {
                     if matches!(screen, $(ShellScreen::$screen)|+) {
                         self.ui.pages.$field.create(id);
                         self.ui.pages.$field.select(Some(id));
-                        $(self.app.register_page(id, app::AppPageKind::$model);)?
+                        $(self.app.register_page(id, crate::host_state::ServiceKind::$model);)?
                     }
                 )+
             }
@@ -631,7 +631,7 @@ macro_rules! template_bindings {
                 $(
                     if pages.$field.get(id).is_some() {
                         pages.$field.select(Some(id));
-                        $(self.app.select_page(Some(id), app::AppPageKind::$model);)?
+                        $(self.app.select_page(Some(id), crate::host_state::ServiceKind::$model);)?
                     }
                 )+
             }
@@ -641,7 +641,7 @@ macro_rules! template_bindings {
                 pages.common.select(selected.common.filter(|id| pages.common.get(*id).is_some()));
                 $(
                     pages.$field.select(selected.$field.filter(|id| pages.$field.get(*id).is_some()));
-                    $(self.app.select_page(pages.$field.selected_id(), app::AppPageKind::$model);)?
+                    $(self.app.select_page(pages.$field.selected_id(), crate::host_state::ServiceKind::$model);)?
                 )+
             }
         }

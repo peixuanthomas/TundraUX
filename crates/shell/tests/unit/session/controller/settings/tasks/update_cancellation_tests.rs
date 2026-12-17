@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 #[cfg(any(windows, target_os = "linux"))]
-#[path = "../../../../../../../app/tests/unit/update_marker_failure.rs"]
+#[path = "../../../../../../../update-service/tests/unit/update_marker_failure.rs"]
 mod marker_write_failure;
 
 struct Fixture {
@@ -40,7 +40,7 @@ impl Fixture {
         let runtime = ShellSettingsTaskRuntime::new_managed(app);
         *runtime.shared.update_control.lock().unwrap() = Some(SettingsUpdateControl {
             id: 42,
-            cancel: app::update::UpdateCancellation::default(),
+            cancel: update_service::UpdateCancellation::default(),
             staged: None,
             cancellation_error: None,
         });
@@ -88,7 +88,7 @@ fn staged_manifest(root: &Path) -> PathBuf {
     .unwrap();
     let manifest = transaction.join("transaction.json");
     std::fs::write(&manifest, serde_json::to_vec(&serde_json::json!({
-        "protocol": app::update::UPDATE_PROTOCOL_VERSION, "target_sha": "a".repeat(40), "install_dir": install,
+        "protocol": update_service::UPDATE_PROTOCOL_VERSION, "target_sha": "a".repeat(40), "install_dir": install,
         "transaction_dir": transaction, "state": "prepared", "shell_replaced": false,
         "vim": {"had_previous": false, "replaced": false},
     })).unwrap()).unwrap();
@@ -168,12 +168,12 @@ fn update_cancelled_check_does_not_deliver_queued_success() {
         .shared
         .update_event_tx
         .send(SettingsUpdateTaskEvent::CheckCompleted(Ok(
-            app::update::UpdateCheckResult {
+            update_service::UpdateCheckResult {
                 release: None,
                 git_tree: None,
                 default_branch: "master".into(),
                 head_sha: "a".repeat(40),
-                relation: app::update::UpdateRelation::Identical,
+                relation: update_service::UpdateRelation::Identical,
                 commits: Vec::new(),
             },
         )))
@@ -192,7 +192,7 @@ fn update_cleanup_spawn_failure_still_persists_cancellation() {
     let unavailable = ShellSettingsTaskRuntime::unavailable();
     *unavailable.shared.update_control.lock().unwrap() = Some(SettingsUpdateControl {
         id: 7,
-        cancel: app::update::UpdateCancellation::default(),
+        cancel: update_service::UpdateCancellation::default(),
         staged: Some(manifest.clone()),
         cancellation_error: None,
     });
@@ -208,7 +208,7 @@ fn update_cleanup_spawn_failure_still_persists_cancellation() {
     assert_eq!(saved["state"], "cancelled");
     assert_eq!(unavailable.active_update_id(), None);
     assert!(!unavailable.update_busy());
-    app::update::discard_staged_update(&manifest).unwrap();
+    update_service::discard_staged_update(&manifest).unwrap();
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn update_cancel_after_preparation_never_restarts_when_auto_admin_finishes() {
     }
     assert_eq!(
         state.settings_update_state.phase,
-        Some(app::update::UpdatePhase::Cancelled)
+        Some(update_service::UpdatePhase::Cancelled)
     );
     job.finish(Ok("Done".into()));
     state.poll_settings_background_tasks();
@@ -405,7 +405,7 @@ fn update_cleanup_spawn_failure_completes_registered_task_before_page_close() {
     let unavailable = ShellSettingsTaskRuntime::unavailable();
     *unavailable.shared.update_control.lock().unwrap() = Some(SettingsUpdateControl {
         id: 7,
-        cancel: app::update::UpdateCancellation::default(),
+        cancel: update_service::UpdateCancellation::default(),
         staged: Some(manifest.clone()),
         cancellation_error: None,
     });
@@ -444,7 +444,7 @@ fn update_cleanup_spawn_failure_completes_registered_task_before_page_close() {
     let saved: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
     assert_eq!(saved["state"], "cancelled");
-    app::update::discard_staged_update(&manifest).unwrap();
+    update_service::discard_staged_update(&manifest).unwrap();
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -486,7 +486,7 @@ fn worker_marker_write_failure_retains_registered_staging_until_cancel_retry() {
                 TaskSpec::one_shot(TaskId::new("worker-marker-failure-test").unwrap()),
                 move || {
                     let error = marker_write_failure::with_blocked_write(&root, &path, || {
-                        app::update::discard_staged_update(&path).unwrap_err()
+                        update_service::discard_staged_update(&path).unwrap_err()
                     });
                     assert!(
                         error

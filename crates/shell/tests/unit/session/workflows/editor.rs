@@ -127,14 +127,14 @@ fn stale_save_completion_does_not_mark_a_replacement_document_saved() {
         (120, 40),
         ShellHomeMode::User,
     );
-    let mut replacement = EditorState::untitled(app::editor::DocumentKind::PlainText);
-    replacement.apply(app::editor::EditorCommand::InsertText(
+    let mut replacement = EditorState::untitled(document_engine::DocumentKind::PlainText);
+    replacement.apply(document_engine::EditorCommand::InsertText(
         "replacement".to_string(),
     ));
     let expected = replacement.clone();
     state.pages.editor.editor_document_generation = 9;
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(replacement)),
+        crate::host_state::SessionCommand::SetEditorState(Some(replacement)),
         Instant::now(),
     );
     use tundra_sdk::document::{Choice, Event as DocumentInput, Next};

@@ -19,7 +19,7 @@ impl ShellSession {
         else {
             return false;
         };
-        if entry.kind == app::explorer::ExplorerEntryKind::Directory {
+        if entry.kind == file_service::ExplorerEntryKind::Directory {
             return false;
         }
         let name = entry.name.clone();
@@ -40,7 +40,7 @@ impl ShellSession {
             }
             self.update_explorer_state(|state| {
                 if let Some(index) = state.entries.iter().position(|entry| entry.path == path) {
-                    state.select_index(index, app::explorer::ExplorerSelectionMode::Replace);
+                    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
                 }
             });
         }

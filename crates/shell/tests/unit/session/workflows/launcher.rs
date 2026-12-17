@@ -58,7 +58,7 @@ fn launcher_keeps_cached_icons_until_explicit_theme_refresh() {
         let item = launcher
             .items
             .iter()
-            .find(|item| item.id == app::COMMAND_LINE_ID)
+            .find(|item| item.id == launch_service::COMMAND_LINE_ID)
             .expect("Command Line Launcher entry");
         let icon = launcher.item_icon(item).expect("Command Line ASCII icon");
         assert!(icon.lines().iter().any(|line| line == expected), "{icon:?}");
@@ -159,7 +159,7 @@ fn linux_personal_apps_use_process_permissions_without_admin_role() {
     let mut session = state.app.auth_session().unwrap().clone();
     session.source = identity::IdentitySource::LinuxCurrentProcess;
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(session)),
+        crate::host_state::SessionCommand::SetAuthSession(Some(session)),
         Instant::now(),
     );
     state.platform_kind = PlatformKind::Linux;
@@ -191,9 +191,9 @@ fn launcher_arrow_keys_follow_grid_rows_and_columns() {
                 state.pages.common.focused_component = ShellComponent::Launcher;
                 state.pages.launcher.launcher_view_mode = view;
                 state.app.dispatch_at(
-                    app::AppCommand::SetLauncherState(Some(LauncherState {
+                    crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState {
                         items: (0..18)
-                            .map(|index| app::launcher::LauncherItem {
+                            .map(|index| launch_service::LauncherItem {
                                 record: storage::LauncherEntryRecord {
                                     id: format!("navigation-{index}"),
                                     path: format!("/navigation/app-{index}"),
@@ -206,7 +206,7 @@ fn launcher_arrow_keys_follow_grid_rows_and_columns() {
                                     added_by_user_id: "admin".into(),
                                     added_at_epoch_ms: 0,
                                 },
-                                status: app::launcher::LauncherItemStatus::Ready,
+                                status: launch_service::LauncherItemStatus::Ready,
                             })
                             .collect(),
                         ..LauncherState::default()
@@ -255,7 +255,7 @@ fn launcher_sort_preserves_builtin_identity_and_keyboard_order() {
     state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Launcher]);
     state.pages.common.focused_component = ShellComponent::Launcher;
     state.pages.launcher.launcher_view_mode = ui::LauncherViewMode::Details;
-    let original_id = app::EDITOR_ID;
+    let original_id = launch_service::EDITOR_ID;
     state.pages.launcher.launcher_selected_index = state
         .to_launcher_view_model()
         .items

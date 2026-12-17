@@ -84,7 +84,7 @@ impl ShellSession {
                     state.pages.launcher.order.clone_from(&config.order);
                 }
                 state.app.dispatch_at(
-                    app::AppCommand::SetLauncherState(Some(next)),
+                    crate::host_state::SessionCommand::SetLauncherState(Some(next)),
                     Instant::now(),
                 );
             });
@@ -92,7 +92,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn launcher_controller(&self) -> LauncherController {
-        LauncherController::new(PermissionService::new(self.debug_policy))
+        LauncherController::new(
+            PermissionService::new(self.debug_policy),
+            crate::process_host::registry::plan_launch,
+        )
     }
 
     pub(in crate::session) fn can_manage_launcher(&self) -> bool {
@@ -110,7 +113,7 @@ impl ShellSession {
             .authorize(
                 self.app.auth_session(),
                 PermissionAction::ExecuteCommandLine,
-                Some(app::COMMAND_LINE_ID),
+                Some(launch_service::COMMAND_LINE_ID),
             )
             .allowed
     }
@@ -121,7 +124,7 @@ impl ShellSession {
 
     pub(in crate::session) fn available_built_in_applications(
         &self,
-    ) -> Vec<app::BuiltInApplicationDescriptor> {
+    ) -> Vec<launch_service::BuiltInApplicationDescriptor> {
         crate::process_host::registry::available(
             self.platform_kind,
             self.can_execute_command_line(),
@@ -149,7 +152,7 @@ impl ShellSession {
     #[cfg(test)]
     pub(in crate::session) fn selected_built_in_launcher_application(
         &self,
-    ) -> Option<app::BuiltInApplicationDescriptor> {
+    ) -> Option<launch_service::BuiltInApplicationDescriptor> {
         let model = self.to_launcher_view_model();
         let item = model.items.get(model.selected_index?)?;
         self.available_built_in_applications()
@@ -189,7 +192,7 @@ impl ShellSession {
             Ok(state) => {
                 self.enter_new_page(ShellScreen::Launcher);
                 self.app.dispatch_at(
-                    app::AppCommand::SetLauncherState(Some(state)),
+                    crate::host_state::SessionCommand::SetLauncherState(Some(state)),
                     Instant::now(),
                 );
             }
@@ -241,8 +244,8 @@ impl ShellSession {
         if let Ok(state) = storage.load_state() {
             self.pages.launcher.launcher_view_mode =
                 match state.values.get(&key).map(String::as_str) {
-                    Some("details") => app::launcher::LauncherViewMode::Details,
-                    _ => app::launcher::LauncherViewMode::LargeIcons,
+                    Some("details") => launch_service::LauncherViewMode::Details,
+                    _ => launch_service::LauncherViewMode::LargeIcons,
                 };
         }
     }
@@ -291,13 +294,13 @@ impl ShellSession {
         self.interaction.button_capture = None;
         self.pages.common.table_sorts.remove("launcher");
         if self.pages.launcher.organizing() {
-            self.pages.launcher.launcher_view_mode = app::launcher::LauncherViewMode::LargeIcons;
+            self.pages.launcher.launcher_view_mode = launch_service::LauncherViewMode::LargeIcons;
             self.pages.launcher.search.set_focused(false);
         }
     }
 
     fn launcher_icons_reorderable(&self) -> bool {
-        self.pages.launcher.launcher_view_mode == app::launcher::LauncherViewMode::LargeIcons
+        self.pages.launcher.launcher_view_mode == launch_service::LauncherViewMode::LargeIcons
             && self.launcher_grid().page().reorderable
     }
 
@@ -313,8 +316,12 @@ impl ShellSession {
             self.scrollbar_drag = None;
         }
         self.pages.launcher.launcher_view_mode = match self.pages.launcher.launcher_view_mode {
-            app::launcher::LauncherViewMode::LargeIcons => app::launcher::LauncherViewMode::Details,
-            app::launcher::LauncherViewMode::Details => app::launcher::LauncherViewMode::LargeIcons,
+            launch_service::LauncherViewMode::LargeIcons => {
+                launch_service::LauncherViewMode::Details
+            }
+            launch_service::LauncherViewMode::Details => {
+                launch_service::LauncherViewMode::LargeIcons
+            }
         };
         self.sync_launcher_viewport();
         let Some(key) = self.launcher_preference_key() else {
@@ -328,8 +335,8 @@ impl ShellSession {
                 state.values.insert(
                     key,
                     match self.pages.launcher.launcher_view_mode {
-                        app::launcher::LauncherViewMode::LargeIcons => "large_icons",
-                        app::launcher::LauncherViewMode::Details => "details",
+                        launch_service::LauncherViewMode::LargeIcons => "large_icons",
+                        launch_service::LauncherViewMode::Details => "details",
                     }
                     .to_string(),
                 );
@@ -379,7 +386,7 @@ impl ShellSession {
         };
         update(&mut state);
         self.app.dispatch_at(
-            app::AppCommand::SetLauncherState(Some(state)),
+            crate::host_state::SessionCommand::SetLauncherState(Some(state)),
             Instant::now(),
         );
     }
@@ -473,7 +480,7 @@ impl ShellSession {
                         self.resolve_saved_launch(id, confirmed, new_session, &config, platform)
                     }
                     Err(error) => self.notify_page_error(
-                        app::launcher::LauncherError::from(error)
+                        launch_service::LauncherError::from(error)
                             .localized()
                             .message,
                     ),
@@ -485,7 +492,7 @@ impl ShellSession {
             match self.launcher_controller().load(&storage) {
                 Ok(state) => {
                     self.app.dispatch_at(
-                        app::AppCommand::SetLauncherState(Some(state)),
+                        crate::host_state::SessionCommand::SetLauncherState(Some(state)),
                         Instant::now(),
                     );
                 }
@@ -532,7 +539,7 @@ impl ShellSession {
                 move |state, (launcher, effect, config)| {
                     let error = launcher.error.clone();
                     state.app.dispatch_at(
-                        app::AppCommand::SetLauncherState(Some(launcher)),
+                        crate::host_state::SessionCommand::SetLauncherState(Some(launcher)),
                         Instant::now(),
                     );
                     if let Ok(config) = config {
@@ -563,7 +570,7 @@ impl ShellSession {
                             state.pages.launcher.order.clone_from(order);
                         }
                         if let LauncherCommand::EditEntry {
-                            edit: app::launcher::LauncherEntryEdit::WaitForEnter(wait),
+                            edit: launch_service::LauncherEntryEdit::WaitForEnter(wait),
                             ..
                         } = command_kind
                             && let Some(menu) = state.pages.launcher.context_menu.as_mut()
@@ -586,9 +593,10 @@ impl ShellSession {
             return;
         }
         let editing = matches!(command, LauncherCommand::EditEntry { .. });
+        let controller = self.launcher_controller();
         let (_, effect) =
             self.app
-                .dispatch_launcher_at(command, platform, &storage, Instant::now());
+                .dispatch_launcher_at(&controller, command, platform, &storage, Instant::now());
         if editing
             && self
                 .app
@@ -794,13 +802,7 @@ impl ShellSession {
                         state.error = None;
                         state.message = None;
                         for item in &mut state.items {
-                            item.status = if item.record.custom.is_some() {
-                                LauncherItemStatus::Ready
-                            } else if item.record.executable_kind.is_some() {
-                                LauncherItemStatus::Checking
-                            } else {
-                                LauncherItemStatus::NeedsApproval
-                            };
+                            item.status = launch_service::pending_status(&item.record);
                         }
                     });
                 }

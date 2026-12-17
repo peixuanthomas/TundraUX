@@ -1,8 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use app::script::{ScriptBreakpoint, ScriptLocation, ScriptState, ScriptStatus, ScriptVariable};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use tundra_sdk::document::script::{
+    ScriptActions, ScriptBreakpoint, ScriptGroup, ScriptLocation, ScriptState, ScriptStatus,
+    ScriptVariable,
+};
 use ui::{
     EditorViewModel, RenderContext, ScriptAction, ScriptHitTarget, ScriptPane, ScriptViewModel,
     TundraTheme, render_script_contextual, script_editor_area, script_editor_area_with_state,
@@ -15,7 +18,23 @@ fn model() -> ScriptViewModel {
         "#!/usr/bin/env bash\nprintf '%s\\n' \"$value\"\n",
     );
     editor.path_hint = Some("/tmp/test.sh".into());
-    ScriptViewModel::new(editor, ScriptState::default())
+    let mut model = ScriptViewModel::new(editor, ScriptState::default());
+    model.actions = ScriptActions {
+        primary: ScriptGroup {
+            actions: &[
+                ScriptAction::Run,
+                ScriptAction::Debug,
+                ScriptAction::Settings,
+            ],
+            enabled: true,
+        },
+        expression: ScriptGroup {
+            actions: &[ScriptAction::Examine, ScriptAction::Evaluate],
+            enabled: false,
+        },
+        ..Default::default()
+    };
+    model
 }
 
 #[test]
@@ -65,7 +84,7 @@ fn wide_workspace_defaults_to_source_and_output_and_opens_one_detail_at_a_time()
     let area = Rect::new(4, 3, 140, 36);
     let layout = script_layout(area, &model);
     assert!(layout.wide);
-    assert_eq!(layout.editor_area, script_editor_area(area));
+    assert_eq!(layout.editor_area, script_editor_area(area, model.actions));
     assert_eq!(layout.panes.len(), 1);
     assert!(!layout.pane(ScriptPane::Output).is_empty());
     assert_eq!(layout.tabs.len(), 5);
@@ -108,7 +127,10 @@ fn compact_workspace_keeps_all_details_accessible_after_resize() {
         assert!(!layout.wide);
         assert_eq!(layout.tabs.len(), 5);
         assert!(layout.pane(pane).height >= 3);
-        assert_eq!(layout.editor_area, script_editor_area(layout.area));
+        assert_eq!(
+            layout.editor_area,
+            script_editor_area(layout.area, model.actions)
+        );
         assert!(
             layout
                 .actions
@@ -125,49 +147,17 @@ fn compact_workspace_keeps_all_details_accessible_after_resize() {
 }
 
 #[test]
-fn primary_actions_follow_runtime_state_and_share_source_geometry_after_wrapping() {
+fn supplied_actions_share_source_geometry_after_wrapping() {
     let mut model = model();
-    for (status, expected) in [
-        (
-            ScriptStatus::Idle,
-            vec![
-                ScriptAction::Run,
-                ScriptAction::Debug,
-                ScriptAction::Settings,
-            ],
-        ),
-        (
-            ScriptStatus::Finished,
-            vec![
-                ScriptAction::Run,
-                ScriptAction::Debug,
-                ScriptAction::Settings,
-            ],
-        ),
-        (
-            ScriptStatus::Failed,
-            vec![
-                ScriptAction::Run,
-                ScriptAction::Debug,
-                ScriptAction::Settings,
-            ],
-        ),
-        (ScriptStatus::Running, vec![ScriptAction::Stop]),
-        (ScriptStatus::Saving, vec![ScriptAction::Stop]),
-        (ScriptStatus::Starting, vec![ScriptAction::Stop]),
-        (ScriptStatus::Stopping, vec![ScriptAction::Stop]),
-        (
-            ScriptStatus::Paused,
-            vec![
-                ScriptAction::Continue,
-                ScriptAction::Next,
-                ScriptAction::Step,
-                ScriptAction::Finish,
-                ScriptAction::Stop,
-            ],
-        ),
-    ] {
-        model.state.status = status;
+    use ScriptAction::*;
+    const EXAMPLES: &[&[ScriptAction]] = &[
+        &[Run, Debug, Settings],
+        &[Stop],
+        &[Continue, Next, Step, Finish, Stop],
+        &[Debug, Settings],
+    ];
+    for &expected in EXAMPLES {
+        model.actions.primary.actions = expected;
         model.editor.dirty = true;
         for (width, height) in [(108, 20), (140, 36), (48, 20)] {
             let area = Rect::new(3, 2, width, height);
@@ -182,7 +172,7 @@ fn primary_actions_follow_runtime_state_and_share_source_geometry_after_wrapping
             );
             assert_eq!(
                 layout.editor_area,
-                script_editor_area_with_state(area, status, true, ScriptPane::Output, None)
+                script_editor_area_with_state(area, model.actions, true, ScriptPane::Output, None)
             );
             for (action, rect) in &layout.actions {
                 assert!(rect.y > layout.status.y);
@@ -202,7 +192,8 @@ fn breakpoint_gutter_tracks_logical_lines_when_source_wraps() {
     let mut model = model();
     let source = format!("{}\nprintf done\n", "abcdef好".repeat(40));
     let state =
-        app::editor::EditorState::open(PathBuf::from("/tmp/test.sh"), source.as_bytes()).unwrap();
+        document_engine::EditorState::open(PathBuf::from("/tmp/test.sh"), source.as_bytes())
+            .unwrap();
     model.editor = EditorViewModel::source("test.sh", &source);
     model.editor.path_hint = Some("/tmp/test.sh".into());
     model.editor.soft_wrap = true;
@@ -326,6 +317,8 @@ fn expression_actions_are_disabled_until_a_nonempty_paused_input_exists() {
     model.expression.set_value("count + 1");
     assert!(!model.action_enabled(ScriptAction::Examine));
     model.state.status = ScriptStatus::Paused;
+    model.actions.expression.enabled = true;
+    model.actions.primary.actions = &[ScriptAction::Continue, ScriptAction::Stop];
     assert!(model.action_enabled(ScriptAction::Examine));
     assert!(model.action_enabled(ScriptAction::Evaluate));
     assert!(!model.action_enabled(ScriptAction::Run));
@@ -350,12 +343,15 @@ fn long_directory_paths_keep_breakpoint_status_and_stack_line_visible() {
             rejected,
         })
         .collect();
-    model.state.stack.push(app::script::ScriptStackFrame {
-        index: 0,
-        name: "bump".into(),
-        path,
-        line: 2345,
-    });
+    model
+        .state
+        .stack
+        .push(tundra_sdk::document::script::ScriptStackFrame {
+            index: 0,
+            name: "bump".into(),
+            path,
+            line: 2345,
+        });
     let area = Rect::new(0, 0, 140, 36);
     let context = RenderContext::default();
     let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -449,6 +445,8 @@ fn rendering_preserves_source_and_expression_content_in_both_sizes() {
     model.detail = ScriptPane::Expression;
     model.focus = ScriptPane::Expression;
     model.state.status = ScriptStatus::Paused;
+    model.actions.expression.enabled = true;
+    model.actions.primary.actions = &[ScriptAction::Continue, ScriptAction::Stop];
     model.state.expression_log.push("count = 42".into());
     model.expression.set_value("count + 1");
     model.output = Some(Arc::new(ui::CommandLineTerminalSnapshot::blank(20, 4)));

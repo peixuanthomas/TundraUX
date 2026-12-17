@@ -27,7 +27,7 @@ impl PlayerHost {
         &mut self,
         event: Event,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<()> {
         let effects = self.app.update(event);
         self.apply(effects, window, notifications)
@@ -37,7 +37,7 @@ impl PlayerHost {
         &mut self,
         effects: Vec<Effect>,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<()> {
         for effect in effects {
             match effect {
@@ -65,7 +65,7 @@ impl PlayerHost {
         &mut self,
         message: ShellToApp,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<bool> {
         let event = match message {
             ShellToApp::FilePickerResult { request, paths } => {
@@ -91,7 +91,7 @@ impl PlayerHost {
     pub(super) fn poll(
         &mut self,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<bool> {
         use tundra_sdk::media::AudioError;
         while let Some(command) = self.commands.pop_front() {

@@ -1,9 +1,9 @@
 //! Shared page geometry for terminal rendering, automation and pointer input.
 use crate::components::TextInput;
-use app::update::browser::{Progress, Recovery, Release};
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Kind, Page, Tab, Upload};
 use ratatui::layout::Rect;
 use std::{path::PathBuf, sync::Arc};
+use tundra_sdk::install::{Progress, Recovery, Release};
 use tundra_sdk::web::{Label, Labels, Library as BrowserData};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -451,7 +451,7 @@ impl BrowserView {
         ))
     }
     pub fn find_text(&mut self, query: &str, backwards: bool) -> Option<usize> {
-        use app::editor::search::{SearchEngine, SearchOptions};
+        use document_engine::search::{SearchEngine, SearchOptions};
         let search = SearchEngine::new(
             query,
             SearchOptions {

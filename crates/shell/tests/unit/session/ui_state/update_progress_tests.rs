@@ -1,5 +1,5 @@
 use super::*;
-use app::update::{UpdatePhase, UpdateProgress, UpdateProgressDetail};
+use update_service::{UpdatePhase, UpdateProgress, UpdateProgressDetail};
 
 #[test]
 fn update_progress_retains_meters_and_bounds_live_output() {

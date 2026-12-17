@@ -88,6 +88,22 @@ pub struct Assessment {
     pub stale: Option<Text>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckStatus {
+    Pass,
+    Unsupported,
+    Warning,
+    Fail,
+}
+
+/// Identity of a repair offered by the current authorized scan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RepairTarget<'a> {
+    Directory(&'a std::path::Path),
+    Theme(&'a std::path::Path, &'a str),
+    Storage(&'a str),
+}
+
 pub enum Event {
     Record(Reading),
     Refresh(u64),

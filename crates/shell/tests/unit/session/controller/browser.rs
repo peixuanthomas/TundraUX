@@ -138,7 +138,7 @@ fn new_tab_opens_bookmarks_with_keys_and_clicks_after_scrolling() {
     v.lines = Arc::default();
     v.focus = Control::Address;
     Arc::make_mut(&mut v.data).bookmarks = (0..29)
-        .map(|i| app::browser::Bookmark {
+        .map(|i| tundra_sdk::web::Bookmark {
             title: format!("站点 {i}"),
             url: format!("https://example.org/{i}"),
         })

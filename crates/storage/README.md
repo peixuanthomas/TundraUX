@@ -47,7 +47,7 @@ Writing proceeds through a temporary file in the same directory, file synchroniz
 
 Unsupported schemas are rejected without rewriting their contents. If a current document cannot be parsed, the original is renamed to `<filename>.corrupt.<timestamp>`, then a default document is created and Shell shows a notice.
 
-The browser document uses the SDK web library. Explorer preferences, border shape, color mode and motion preferences use the same typed values as the Settings App. Existing JSON field names and defaults stay unchanged, including lowercase search provider names.
+The browser document uses the SDK web library. Browser supplies recent downloads in newest-first order. Storage preserves that order and enforces document size limits on load and save. Explorer preferences, border shape, color mode and motion preferences use the same typed values as the Settings App. Existing JSON field names and defaults stay unchanged, including lowercase search provider names.
 
 Browser tab restoration defaults to off, including for older records. When enabled, `last_tabs` stores web addresses in tab order for the current user. Turning it off clears the list.
 

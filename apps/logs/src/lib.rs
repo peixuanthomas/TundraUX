@@ -1,5 +1,7 @@
 #![doc = include_str!("../README.md")]
 
+mod live;
+pub use live::merge_live_events;
 mod help;
 pub use help::help;
 

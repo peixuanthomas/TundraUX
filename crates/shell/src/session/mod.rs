@@ -3,16 +3,16 @@ use crate::clock_scheduler::{
 };
 use crate::input::shortcuts::AppShortcut;
 use crate::*;
-use app::DEFAULT_ALERT_KEY;
-use app::editor::{EditorState, is_log_document_path};
-use app::explorer::{
+use document_engine::{EditorState, is_log_document_path};
+use file_service::{
     ExplorerCommand, ExplorerConflictAction, ExplorerEffect, ExplorerOpenTarget, ExplorerState,
 };
-use app::launcher::{
+use identity::{AuthSession, DebugPolicy, PermissionAction, PermissionService, UserRole};
+use launch_service::{
     LauncherAddOutcome, LauncherCommand, LauncherController, LauncherEffect, LauncherItemStatus,
     LauncherState,
 };
-use identity::{AuthSession, DebugPolicy, PermissionAction, PermissionService, UserRole};
+use session_core::DEFAULT_ALERT_KEY;
 use storage::{ClockProfile, LauncherExecutableKind, StorageManager};
 
 use chrono::{DateTime, Timelike, Utc};
@@ -71,7 +71,8 @@ pub(crate) use compositor::ScreenCompositor;
 #[cfg(test)]
 use compositor::sync_shell_toast;
 use window_launch::{WindowLaunch, WindowRequest};
-pub(crate) type AppToShell = workspace_protocol::AppToShell<WindowRequest, app::NotificationReport>;
+pub(crate) type AppToShell =
+    workspace_protocol::AppToShell<WindowRequest, session_core::NotificationReport>;
 pub(crate) type ShellToApp = workspace_protocol::ShellToApp<WindowLaunch>;
 type WindowInit = workspace_protocol::WindowInit<WindowLaunch>;
 mod construction;

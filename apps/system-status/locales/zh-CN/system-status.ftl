@@ -45,3 +45,13 @@ app-system-status-help-rows = 选择上一项或下一项
 app-system-status-help-processes = 在进程列表中按 CPU 或内存排序
 app-system-status-help-return = 返回仪表板
 app-system-status-help-diagnostic-repair = 在健康检查中预览所选项或所有可用修复
+
+app-system-status-check-no-repair = 所选检查没有自动修复方案
+app-system-status-no-repairs = 没有可用的自动修复
+app-system-status-report-pass = 状态：通过
+app-system-status-report-unsupported = 状态：不支持
+app-system-status-report-warning = 状态：警告
+app-system-status-report-fail = 状态：失败
+app-system-status-report-checks = 检查结果：{ $pass } 项通过，{ $unsupported } 项不支持，{ $warning } 项警告，{ $fail } 项失败
+app-system-status-report-logs = 日志文件：{ $count }
+app-system-status-report-incidents = 保留的事件报告：{ $count }

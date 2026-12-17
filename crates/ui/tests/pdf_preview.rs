@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use app::editor::PdfPreviewDocument;
+use document_engine::PdfPreviewDocument;
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Color};
 use ui::{
     ColorCapability, EditorGraphicsProtocol, EditorPdfAction, EditorPdfPageImage,
@@ -9,7 +9,7 @@ use ui::{
     TerminalImageCache, TundraTheme, editor_layout, render_editor_contextual_with_terminal_images,
 };
 
-const SAMPLE: &[u8] = include_bytes!("../../app/tests/fixtures/pdf/preview.pdf");
+const SAMPLE: &[u8] = include_bytes!("../../document-engine/tests/fixtures/pdf/preview.pdf");
 
 fn preview(
     document: &PdfPreviewDocument,

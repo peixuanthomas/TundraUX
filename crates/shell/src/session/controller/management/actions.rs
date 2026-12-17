@@ -56,20 +56,8 @@ impl ShellSession {
                 actions.push((action.clone(), Some(row.clone())));
             }
         }
-        actions.extend(
-            self.pages
-                .management
-                .management_state
-                .snapshot
-                .actions
-                .iter()
-                .cloned()
-                .map(|a| (a, None)),
-        );
+        actions.extend(self.management_global_actions());
         let page = self.pages.management.management_state.application.page();
-        if let Some(filter) = self.backup_filter_action() {
-            actions.push((filter, None));
-        }
         if self.management_multiselect_available() {
             actions.push((
                 ManagementAction {
@@ -426,17 +414,13 @@ impl ShellSession {
         action: ManagementAction,
         row: Option<ManagementRow>,
     ) {
+        let event = self.management_submit_event(&action);
         let state = &mut self.pages.management.management_state;
         if state.target_changed(row.as_ref()) {
             self.notify_status(i18n::msg!("management-problem-unavailable"));
             return;
         }
-        let Some(effect) = state
-            .application
-            .update(AppEvent::Submit(action.id.clone()))
-            .into_iter()
-            .next()
-        else {
+        let Some(effect) = state.application.update(event).into_iter().next() else {
             return;
         };
         if effect == AppEffect::Unavailable {
@@ -446,7 +430,7 @@ impl ShellSession {
         if self.perform_task_center_action(&effect, &action, row.as_ref()) {
             return;
         }
-        if self.handle_backup_view_action(&effect, &action) {
+        if self.handle_management_query_action(&effect, &action) {
             return;
         }
         let mut values = action.values.clone();
@@ -586,11 +570,21 @@ impl ShellSession {
             return;
         }
         if let AppEffect::ChangeView(scope) = &effect {
+            let allowed = self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .view_options(&action.id);
             if let Some(query) = &mut self.pages.management.management_state.query {
                 if let Some(scope) = scope {
                     query.scope = scope.clone();
                 }
                 for (key, value) in values {
+                    if !allowed.contains(&key.as_str()) {
+                        continue;
+                    }
                     if key == "scope" {
                         query.scope = value;
                     } else {
@@ -652,13 +646,10 @@ impl ShellSession {
             .chain(std::iter::once(
                 self.pages.management.management_state.action_label(&action),
             ))
-            .chain(row.as_ref().map(|r| {
-                if kind == ManagementKind::Tasks {
-                    r.cells.first().cloned().unwrap_or_else(|| r.id.clone())
-                } else {
-                    self.management_target_label(&r.id, &r.identity)
-                }
-            }))
+            .chain(
+                row.as_ref()
+                    .map(|row| self.management_target_label(&row.id, &row.identity)),
+            )
             .chain(
                 action
                     .values
@@ -790,7 +781,13 @@ impl ShellSession {
             .as_ref()
             .is_some_and(|c| c.kind == ManagementKind::SystemConfig);
         let task_class = if command.as_ref().is_some_and(|command| {
-            (command.kind == ManagementKind::Tasks && command.action == "task_output")
+            self.pages
+                .management
+                .management_state
+                .application
+                .page()
+                .task_history
+                .is_some_and(|history| command.action == history.output_action)
                 || command.action.starts_with("inspect_")
                 || command.action.starts_with("preview_")
                 || (command.kind == ManagementKind::SystemConfig

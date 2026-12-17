@@ -4,8 +4,8 @@ mod support;
 fn vim_install_dialog_shows_download_progress_and_a_visible_cancel_button() {
     let mut model = EditorViewModel::source("sample.txt", "original document");
     model.vim_install = Some(ui::EditorVimInstallViewModel {
-        progress: app::update::VimInstallProgress {
-            phase: app::update::VimInstallPhase::Downloading,
+        progress: tundra_sdk::install::Progress {
+            phase: tundra_sdk::install::Phase::Downloading,
             downloaded: 50,
             total: 100,
         },
@@ -259,7 +259,7 @@ use ui::{
 #[test]
 fn wrapped_source_mouse_caret_and_selection_share_byte_mapping() {
     let source = "中e\u{301}👩‍💻abc ".repeat(12) + "\r\nlast";
-    let state = app::editor::EditorState::open("note.txt", source.as_bytes()).unwrap();
+    let state = document_engine::EditorState::open("note.txt", source.as_bytes()).unwrap();
     let mut model = EditorViewModel::source("note.txt", &source);
     model.soft_wrap = true;
     model.cursor = None;
@@ -325,7 +325,7 @@ fn clipped_c_viewport_retains_comment_colours_and_source_hit_positions() {
             text,
         )],
     );
-    model.syntax_highlights = app::editor::syntax::highlight_text("api.h", source);
+    model.syntax_highlights = document_engine::syntax::highlight_text("api.h", source);
     model.horizontal_content_width = 100;
     model.horizontal_scroll = 11;
     model.cursor = None;
@@ -1867,7 +1867,7 @@ fn ordinary_context_menu_clamps_to_small_windows_and_keeps_clipboard_availabilit
 }
 #[test]
 fn picture_preview_scroll_crops_pixels_and_native_placement_together() {
-    let image = app::editor::PreviewImage::decode(include_bytes!(
+    let image = document_engine::PreviewImage::decode(include_bytes!(
         "../../shell/tests/fixtures/editor/red-blue.png"
     ))
     .unwrap();
@@ -1929,7 +1929,7 @@ fn magnified_picture_pans_both_axes_in_the_native_and_fallback_previews() {
     pixels
         .write_to(&mut encoded, image::ImageFormat::Png)
         .unwrap();
-    let image = app::editor::PreviewImage::decode(encoded.get_ref()).unwrap();
+    let image = document_engine::PreviewImage::decode(encoded.get_ref()).unwrap();
     let mut model = EditorViewModel::new(
         "picture.png",
         vec![EditorRenderBlock::Picture { id: 84, image }],
@@ -1990,7 +1990,7 @@ fn transparent_picture_uses_the_same_canvas_color_in_native_and_text_previews() 
     ))
     .write_to(&mut encoded, image::ImageFormat::Png)
     .unwrap();
-    let image = app::editor::PreviewImage::decode(encoded.get_ref()).unwrap();
+    let image = document_engine::PreviewImage::decode(encoded.get_ref()).unwrap();
     let mut model = EditorViewModel::new(
         "transparent.png",
         vec![EditorRenderBlock::Picture { id: 79, image }],

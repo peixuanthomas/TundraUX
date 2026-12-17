@@ -4,12 +4,22 @@ use tundra_sdk::{
     document::{
         Effect, Event, ScriptEvent as Input,
         script::{
-            ScriptAction as Action, ScriptEvent, ScriptEventKind as Kind, ScriptLocation,
-            ScriptStatus as Status,
+            ScriptAction as Action, ScriptEvent, ScriptEventKind as Kind, ScriptHeader,
+            ScriptLocation, ScriptStatus as Status,
         },
         text::SourceLineChange,
     },
 };
+
+fn ready(header: ScriptHeader, changed: bool) -> Event {
+    Event::Script(Input::Ready {
+        path: std::env::current_dir().unwrap().join("测试.sh"),
+        header,
+        interpreter: Some(Vec::new()),
+        arguments: Some(Vec::new()),
+        changed,
+    })
+}
 
 fn result(session_id: u64, stop_id: u64, kind: Kind) -> Event {
     Event::Script(Input::Result(ScriptEvent {
@@ -27,17 +37,11 @@ fn script_run_waits_for_a_real_save_and_can_be_cancelled() {
     assert_eq!(tools.initial_text, "#!/usr/bin/env bash\n");
     assert_eq!(tools.extension, "sh");
     app.update(Event::Script(Input::Run { debug: true }));
-    let save = Event::Script(Input::Ready {
-        needs_save: true,
-        active: true,
-    });
+    let save = Event::Script(Input::Unsaved { active: true });
     assert_eq!(app.update(save.clone()), [Effect::Save]);
     assert!(
-        app.update(Event::Script(Input::Ready {
-            needs_save: true,
-            active: false
-        }))
-        .is_empty()
+        app.update(Event::Script(Input::Unsaved { active: false }))
+            .is_empty()
     );
     assert_eq!(app.page().script.unwrap().state.status, Status::Saving);
     assert_eq!(app.update(save.clone()), [Effect::CancelRun]);
@@ -45,13 +49,12 @@ fn script_run_waits_for_a_real_save_and_can_be_cancelled() {
     assert_eq!(app.page().script.unwrap().state.status, Status::Idle);
     app.update(Event::Script(Input::Run { debug: false }));
     assert_eq!(app.update(save), [Effect::Save]);
-    assert_eq!(
-        app.update(Event::Script(Input::Ready {
-            needs_save: false,
-            active: true
-        })),
-        [Effect::Run { debug: false }]
-    );
+    let saved = ready(ScriptHeader::Missing, false);
+    assert!(matches!(
+        app.update(saved.clone()).as_slice(),
+        [Effect::Launch { debug: false, .. }]
+    ));
+    assert!(app.update(saved).is_empty());
 }
 
 #[test]
@@ -60,10 +63,7 @@ fn old_sessions_and_older_stops_cannot_replace_live_debugger_data() {
     app.start(Launch::default());
     for id in 1..=2 {
         app.update(Event::Script(Input::Run { debug: true }));
-        app.update(Event::Script(Input::Ready {
-            needs_save: false,
-            active: true,
-        }));
+        app.update(ready(ScriptHeader::Program(vec!["bash".into()]), false));
         app.update(result(id, 0, Kind::Started));
         if id == 1 {
             app.update(result(id, 1, Kind::Finished(0)));
@@ -84,9 +84,10 @@ fn old_sessions_and_older_stops_cannot_replace_live_debugger_data() {
     assert_eq!(app, snapshot);
     let state = app.page().script.unwrap().state;
     assert_eq!(state.status, Status::Paused);
-    assert!(state.action_enabled(Action::Next, ""));
-    assert!(!state.action_enabled(Action::Run, ""));
-    assert!(!state.action_enabled(Action::Evaluate, " "));
+    let actions = app.page().script.unwrap().actions;
+    assert!(actions.allows(Action::Next, ""));
+    assert!(!actions.allows(Action::Run, ""));
+    assert!(!actions.allows(Action::Evaluate, " "));
     assert_eq!(
         app.update(Event::Script(Input::Action {
             action: Action::Next,
@@ -148,11 +149,10 @@ fn invalid_debugger_or_changed_source_does_not_launch() {
         (false, true, true),
         (true, true, true),
     ] {
-        let effects = app.update(Event::Script(Input::Validate {
-            debug,
-            bash,
-            changed,
-        }));
+        app.update(Event::Script(Input::Run { debug }));
+        let header = ScriptHeader::Program(vec![if bash { "bash" } else { "dash" }.into()]);
+        let effects = app.update(ready(header, changed));
+        assert_eq!(app.page().script.unwrap().state.status, Status::Failed);
         let [Effect::Error(message)] = effects.as_slice() else {
             panic!()
         };
@@ -165,14 +165,12 @@ fn invalid_debugger_or_changed_source_does_not_launch() {
                 .unwrap();
         }
     }
-    assert_eq!(
-        app.update(Event::Script(Input::Validate {
-            debug: true,
-            bash: true,
-            changed: false
-        })),
-        [Effect::Launch]
-    );
+    app.update(Event::Script(Input::Run { debug: true }));
+    assert!(matches!(
+        app.update(ready(ScriptHeader::Program(vec!["bash".into()]), false))
+            .as_slice(),
+        [Effect::Launch { debug: true, .. }]
+    ));
 }
 
 #[test]
@@ -195,24 +193,58 @@ fn replacing_a_document_invalidates_the_run_and_switches_media_to_preview() {
 
 #[test]
 fn function_keys_share_toolbar_and_help_definitions_and_follow_pause_state() {
-    use tundra_sdk::document::script::{ScriptAction as Command, ScriptStatus as Status};
     let bindings = app_script_editor::help().bindings();
-    for (ctrl, shift, status, action) in [
-        (false, false, Status::Idle, Command::Debug),
-        (false, false, Status::Paused, Command::Continue),
-        (true, false, Status::Idle, Command::Run),
-        (false, true, Status::Paused, Command::Stop),
+    let mut app = create();
+    app.start(Launch::default());
+    let idle = app.page().script.unwrap().actions.primary.actions;
+    assert_eq!(idle, &[Action::Run, Action::Debug, Action::Settings]);
+    app.update(Event::Script(Input::Run { debug: true }));
+    assert_eq!(
+        app.page().script.unwrap().actions.primary.actions,
+        &[Action::Stop]
+    );
+    app.update(ready(ScriptHeader::Program(vec!["bash".into()]), false));
+    app.update(result(
+        1,
+        1,
+        Kind::Stopped(ScriptLocation {
+            path: "script.sh".into(),
+            line: 2,
+        }),
+    ));
+    let paused = app.page().script.unwrap().actions.primary.actions;
+    assert_eq!(
+        paused,
+        &[
+            Action::Continue,
+            Action::Next,
+            Action::Step,
+            Action::Finish,
+            Action::Stop
+        ]
+    );
+    for (ctrl, shift, commands, action) in [
+        (false, false, idle, Action::Debug),
+        (false, false, paused, Action::Continue),
+        (true, false, idle, Action::Run),
+        (false, true, paused, Action::Stop),
     ] {
-        assert_eq!(Command::function_key(5, ctrl, shift, status), Some(action));
+        assert_eq!(Action::function_key(5, ctrl, shift, commands), Some(action));
         let key = action.shortcut().unwrap();
         assert!(action.label(false).contains(&key.label()));
         assert!(bindings.iter().any(|binding| binding.keys.contains(&key)));
     }
     assert_eq!(
-        Command::function_key(11, false, true, Status::Paused),
-        Some(Command::Finish)
+        Action::function_key(11, false, true, paused),
+        Some(Action::Finish)
     );
-    assert_eq!(Command::function_key(8, false, false, Status::Idle), None);
+    assert_eq!(Action::function_key(8, false, false, idle), None);
+    app.update(Event::Script(Input::Action {
+        action: Action::Stop,
+        index: 0,
+        expression: String::new(),
+    }));
+    assert!(!app.page().script.unwrap().actions.allows(Action::Stop, ""));
 }
 
 #[test]
@@ -230,4 +262,148 @@ fn document_help_shares_search_and_platform_bindings() {
             .any(|row| row.keys.contains(&Key::CtrlFunction(10))),
         cfg!(target_os = "linux")
     );
+}
+
+#[test]
+fn settings_control_the_launch_and_stay_locked_until_it_finishes() {
+    let mut app = create();
+    app.start(Launch::default());
+    let action = Event::Script(Input::Action {
+        action: Action::Settings,
+        index: 0,
+        expression: String::new(),
+    });
+    let effects = app.update(action.clone());
+    let [Effect::ScriptSettings(fields)] = effects.as_slice() else {
+        panic!("expected script settings")
+    };
+    assert_eq!(
+        fields.iter().map(|field| field.id).collect::<Vec<_>>(),
+        ["interpreter", "arguments", "cwd"]
+    );
+    let folder = std::env::current_dir().unwrap().join("工作");
+    app.update(Event::Script(Input::Configure(vec![
+        ("interpreter".into(), "bash -x".into()),
+        ("arguments".into(), "'a b'".into()),
+        ("cwd".into(), folder.display().to_string()),
+    ])));
+    app.update(Event::Script(Input::Run { debug: true }));
+    assert!(app.update(action).is_empty());
+    app.update(Event::Script(Input::Configure(vec![(
+        "interpreter".into(),
+        "dash".into(),
+    )])));
+    assert_eq!(
+        app.page().script.unwrap().state.settings.interpreter,
+        "bash -x"
+    );
+    let effects = app.update(Event::Script(Input::Ready {
+        path: folder.join("例子.sh"),
+        header: ScriptHeader::Invalid,
+        interpreter: Some(vec!["bash".into(), "-x".into()]),
+        arguments: Some(vec!["a b".into()]),
+        changed: false,
+    }));
+    let [
+        Effect::Launch {
+            spec,
+            debug: true,
+            session_id: 1,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected launch")
+    };
+    assert!(spec.is_bash());
+    assert_eq!(spec.interpreter_args, ["-x"]);
+    assert_eq!(spec.args, ["a b"]);
+    assert_eq!(spec.cwd, folder);
+}
+
+#[test]
+fn malformed_settings_and_rejected_breakpoints_do_not_survive_a_new_run() {
+    let mut app = create();
+    app.start(Launch::default());
+    let location = ScriptLocation {
+        path: "script.sh".into(),
+        line: 3,
+    };
+    app.update(Event::Script(Input::ToggleLine(location.clone())));
+    app.update(Event::Script(Input::Run { debug: true }));
+    app.update(ready(ScriptHeader::Program(vec!["bash".into()]), false));
+    app.update(result(1, 1, Kind::Stopped(location)));
+    let mut values = app.page().script.unwrap().state.breakpoints.clone();
+    values[0].rejected = true;
+    app.update(Event::Script(Input::Breakpoints {
+        session_id: 1,
+        stop_id: 1,
+        values,
+    }));
+    assert!(app.page().script.unwrap().state.breakpoints[0].rejected);
+    app.update(result(1, 1, Kind::Finished(0)));
+    app.update(Event::Script(Input::Run { debug: false }));
+    assert!(!app.page().script.unwrap().state.breakpoints[0].rejected);
+    assert!(matches!(
+        app.update(ready(ScriptHeader::Invalid, false)).as_slice(),
+        [Effect::Error(_)]
+    ));
+    app.update(Event::Script(Input::Configure(vec![(
+        "cwd".into(),
+        "relative".into(),
+    )])));
+    app.update(Event::Script(Input::Run { debug: false }));
+    assert!(matches!(
+        app.update(ready(ScriptHeader::Missing, false)).as_slice(),
+        [Effect::Error(_)]
+    ));
+}
+
+#[test]
+fn untitled_scripts_suggest_a_shell_extension_before_running() {
+    use tundra_sdk::document::Request;
+    let mut app = create();
+    app.start(Launch::default());
+    assert_eq!(
+        app.update(Event::Request(Request::Save {
+            path: None,
+            display_name: "Untitled.txt".into(),
+            save_as: false,
+        })),
+        [Effect::PickSaveLocation("Untitled.sh".into())]
+    );
+}
+
+#[test]
+fn launch_defaults_depend_on_the_suffix_and_malformed_arguments_never_start() {
+    let root = std::env::current_dir().unwrap();
+    for (name, program) in [("example.sh", "/bin/sh"), ("example.bash", "bash")] {
+        let mut app = create();
+        app.start(Launch::default());
+        app.update(Event::Script(Input::Run { debug: false }));
+        let effects = app.update(Event::Script(Input::Ready {
+            path: root.join(name),
+            header: ScriptHeader::Missing,
+            interpreter: Some(vec![]),
+            arguments: Some(vec![]),
+            changed: false,
+        }));
+        let [Effect::Launch { spec, .. }] = effects.as_slice() else {
+            panic!("expected a launch")
+        };
+        assert_eq!(spec.interpreter, std::path::Path::new(program));
+        assert_eq!(spec.cwd, root);
+        app.update(result(1, 0, Kind::Finished(0)));
+        app.update(Event::Script(Input::Run { debug: false }));
+        assert!(matches!(
+            app.update(Event::Script(Input::Ready {
+                path: root.join(name),
+                header: ScriptHeader::Missing,
+                interpreter: Some(vec![]),
+                arguments: None,
+                changed: false,
+            }))
+            .as_slice(),
+            [Effect::Error(_)]
+        ));
+    }
 }

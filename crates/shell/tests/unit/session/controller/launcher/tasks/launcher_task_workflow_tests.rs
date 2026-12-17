@@ -22,8 +22,8 @@ fn a_refresh_for_the_old_target_cannot_replace_an_edited_command_status() {
         ..Default::default()
     });
     state.app.dispatch_at(
-        app::AppCommand::SetLauncherState(Some(LauncherState {
-            items: vec![app::launcher::LauncherItem {
+        crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState {
+            items: vec![launch_service::LauncherItem {
                 record: edited.clone(),
                 status: LauncherItemStatus::Ready,
             }],
@@ -180,7 +180,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
     state.enter_new_page(ShellScreen::Launcher);
     let first = state.active_page_id();
     state.app.dispatch_at(
-        app::AppCommand::SetLauncherState(Some(LauncherState::default())),
+        crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::default())),
         Instant::now(),
     );
     state.pages.launcher.launcher_refresh_request = Some(900);
@@ -193,7 +193,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
     state.enter_new_page(ShellScreen::Launcher);
     let second = state.active_page_id();
     state.app.dispatch_at(
-        app::AppCommand::SetLauncherState(Some(LauncherState::default())),
+        crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::default())),
         Instant::now(),
     );
     state.deliver_launcher_refresh_event(LauncherRefreshEvent::Finished {
@@ -218,7 +218,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
     state.enter_new_page(ShellScreen::Launcher);
     let third = state.active_page_id();
     state.app.dispatch_at(
-        app::AppCommand::SetLauncherState(Some(LauncherState::default())),
+        crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::default())),
         Instant::now(),
     );
     state.deliver_launcher_refresh_event(LauncherRefreshEvent::Finished {

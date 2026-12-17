@@ -48,7 +48,7 @@ impl Content {
 pub(super) struct SdkHost {
     window: HostWindow,
     content: Content,
-    notifications: app::NotificationCenter,
+    notifications: session_core::NotificationCenter,
     close_dialog: Option<FormDialog>,
     auth: AuthSession,
     config_revision: u64,
@@ -76,7 +76,7 @@ fn load_language(code: &str) -> io::Result<Arc<i18n::LanguageSnapshot>> {
     Ok(PreparedLanguage::load(&root, code).snapshot)
 }
 
-fn notify(notifications: &mut app::NotificationCenter, notification: Notification) {
+fn notify(notifications: &mut session_core::NotificationCenter, notification: Notification) {
     match notification {
         Notification::Status(message) => notifications.notify_status(message),
         Notification::Success(message) => {
@@ -84,13 +84,13 @@ fn notify(notifications: &mut app::NotificationCenter, notification: Notificatio
             notifications.notify_alert_with_key(
                 DEFAULT_ALERT_KEY,
                 message,
-                app::NotificationTone::Success,
+                session_core::NotificationTone::Success,
             );
         }
         Notification::Error(message) => notifications.notify_alert_with_key(
             DEFAULT_ALERT_KEY,
             message,
-            app::NotificationTone::Error,
+            session_core::NotificationTone::Error,
         ),
     }
 }
@@ -130,7 +130,7 @@ impl SdkHost {
                 .authorize(
                     Some(&auth),
                     PermissionAction::ExecuteCommandLine,
-                    Some(app::COMMAND_LINE_ID),
+                    Some(launch_service::COMMAND_LINE_ID),
                 )
                 .allowed;
         let (config_revision, config) =
@@ -151,7 +151,7 @@ impl SdkHost {
         timings.resources_us = timings.language_load_us;
         let _language = i18n::enter_snapshot(language.clone());
         let mut window = HostWindow::new(client, started);
-        let mut notifications = app::NotificationCenter::new(String::new());
+        let mut notifications = session_core::NotificationCenter::new(String::new());
         let activate = Instant::now();
         let launch = Launch {
             can_add_to_launcher,

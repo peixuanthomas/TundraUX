@@ -126,42 +126,41 @@ impl ShellSession {
         {
             (settings.groups, None)
         } else if state.category == ui::SettingsCategory::Update {
-            let identity = app::update::current_build_identity();
+            let identity = update_service::current_build_identity();
             let build = self.settings_build(&identity);
             let (cards, update) =
                 update_settings_view(settings.sections, &self.settings_update_state, &build);
             (cards, Some(update))
         } else {
-            let cards =
-                if let Some(reason) = self.system_settings_unavailable_reason(state.category) {
-                    use tundra_sdk::settings::{Device, Section};
-                    let device = match state.category {
-                        ui::SettingsCategory::Sound => Device::Sound,
-                        ui::SettingsCategory::Display => Device::Display,
-                        ui::SettingsCategory::Wifi => Device::Wifi,
-                        ui::SettingsCategory::Bluetooth => Device::Bluetooth,
-                        _ => unreachable!(),
-                    };
-                    settings.sections.groups(
-                        Section::Device {
-                            device,
-                            unavailable: reason,
-                        },
-                        global_enabled,
-                    )
-                } else {
-                    settings_cards(
-                        settings.sections,
-                        state,
-                        config,
-                        appearance,
-                        global_enabled,
-                        self.ascii_assets.theme_id(),
-                        self.terminal_capabilities,
-                        &self.language_options(),
-                        (self.platform_kind == PlatformKind::Linux).then_some(&state.system_time),
-                    )
+            let cards = if state.category.is_system_device() {
+                use tundra_sdk::settings::{Device, Section};
+                let device = match state.category {
+                    ui::SettingsCategory::Sound => Device::Sound,
+                    ui::SettingsCategory::Display => Device::Display,
+                    ui::SettingsCategory::Wifi => Device::Wifi,
+                    ui::SettingsCategory::Bluetooth => Device::Bluetooth,
+                    _ => unreachable!(),
                 };
+                settings.sections.groups(
+                    Section::Device {
+                        device,
+                        linux: self.platform_kind == PlatformKind::Linux,
+                    },
+                    global_enabled,
+                )
+            } else {
+                settings_cards(
+                    settings.sections,
+                    state,
+                    config,
+                    appearance,
+                    global_enabled,
+                    self.ascii_assets.theme_id(),
+                    self.terminal_capabilities,
+                    &self.language_options(),
+                    (self.platform_kind == PlatformKind::Linux).then_some(&state.system_time),
+                )
+            };
             (cards, None)
         };
         for item in cards.iter_mut().flat_map(|card| &mut card.items) {
@@ -279,7 +278,7 @@ impl ShellSession {
 impl ShellSession {
     pub(super) fn settings_build<'a>(
         &'a self,
-        identity: &'a app::update::BuildIdentity,
+        identity: &'a update_service::BuildIdentity,
     ) -> tundra_sdk::settings::Build<'a> {
         settings_build(
             identity,
@@ -298,14 +297,14 @@ impl ShellSession {
 }
 
 pub(super) fn settings_build<'a>(
-    identity: &'a app::update::BuildIdentity,
+    identity: &'a update_service::BuildIdentity,
     update: &'a SettingsUpdateState,
     platform: PlatformKind,
     supported: bool,
     admin: bool,
 ) -> tundra_sdk::settings::Build<'a> {
-    use app::update::{UpdatePhase, UpdateRelation};
     use tundra_sdk::settings::{Build, Channel, RemoteBuild};
+    use update_service::{UpdatePhase, UpdateRelation};
     Build {
         channel: match platform {
             PlatformKind::Windows => Channel::Source,
@@ -396,12 +395,14 @@ pub(super) fn update_settings_view(
 }
 
 pub(super) fn checked_update_label(
-    result: &app::update::UpdateCheckResult,
+    result: &update_service::UpdateCheckResult,
 ) -> i18n::LocalizedMessage {
     if result.release.is_some() {
         match result.relation {
-            app::update::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
-            app::update::UpdateRelation::Behind { .. } => i18n::msg!("settings-release-available"),
+            update_service::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
+            update_service::UpdateRelation::Behind { .. } => {
+                i18n::msg!("settings-release-available")
+            }
             _ => i18n::msg!("settings-release-different"),
         }
     } else {
@@ -410,17 +411,17 @@ pub(super) fn checked_update_label(
 }
 
 pub(super) fn update_relation_label(
-    relation: &app::update::UpdateRelation,
+    relation: &update_service::UpdateRelation,
 ) -> i18n::LocalizedMessage {
     match relation {
-        app::update::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
-        app::update::UpdateRelation::Behind { remote_ahead } => {
+        update_service::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
+        update_service::UpdateRelation::Behind { remote_ahead } => {
             i18n::msg!("settings-update-behind", count = *remote_ahead)
         }
-        app::update::UpdateRelation::Ahead { local_ahead } => {
+        update_service::UpdateRelation::Ahead { local_ahead } => {
             i18n::msg!("settings-update-ahead", count = *local_ahead)
         }
-        app::update::UpdateRelation::Diverged {
+        update_service::UpdateRelation::Diverged {
             remote_ahead,
             local_ahead,
         } => i18n::msg!(
@@ -428,7 +429,7 @@ pub(super) fn update_relation_label(
             remote = *remote_ahead,
             local = *local_ahead
         ),
-        app::update::UpdateRelation::Unknown => i18n::msg!("settings-unknown-commit"),
+        update_service::UpdateRelation::Unknown => i18n::msg!("settings-unknown-commit"),
     }
 }
 
@@ -440,7 +441,7 @@ pub(in crate::session) fn settings_cards(
     global_enabled: bool,
     asset_theme_id: &str,
     terminal: ui::RenderCapabilities,
-    languages: &[app::SetupLanguageOption],
+    languages: &[tundra_sdk::wizard::SetupLanguageOption],
     native_time: Option<&SystemTimeSettings>,
 ) -> Vec<ui::SettingsCardViewModel> {
     use tundra_sdk::settings::{Section, TimeSync};
@@ -579,7 +580,7 @@ pub(in crate::session) fn color_scheme_label(id: &str) -> String {
 
 pub(in crate::session) fn settings_picker_options(
     picker: &SettingsPickerState,
-    languages: &[app::SetupLanguageOption],
+    languages: &[tundra_sdk::wizard::SetupLanguageOption],
 ) -> Vec<ui::SettingsPickerOptionViewModel> {
     let options: Vec<ui::SettingsPickerOptionViewModel> = match picker.kind {
         ui::SettingsPickerKind::AutoAdmin => AUTO_ADMIN_POLICIES
@@ -663,7 +664,7 @@ pub(in crate::session) fn settings_picker_options(
             .cloned()
             .map(|option| ui::SettingsPickerOptionViewModel::new(option.label, option.code))
             .collect(),
-        ui::SettingsPickerKind::Timezone => app::setup_timezone_options()
+        ui::SettingsPickerKind::Timezone => tundra_sdk::wizard::setup_timezone_options()
             .into_iter()
             .map(|option| {
                 ui::SettingsPickerOptionViewModel::new(
@@ -763,7 +764,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
 
 pub(in crate::session) fn language_label(
     code: &str,
-    languages: &[app::SetupLanguageOption],
+    languages: &[tundra_sdk::wizard::SetupLanguageOption],
 ) -> String {
     languages
         .iter()
@@ -773,7 +774,7 @@ pub(in crate::session) fn language_label(
 }
 
 pub(in crate::session) fn timezone_label(id: &str) -> String {
-    app::setup_timezone_options()
+    tundra_sdk::wizard::setup_timezone_options()
         .into_iter()
         .find(|option| option.id == id)
         .map(|option| {

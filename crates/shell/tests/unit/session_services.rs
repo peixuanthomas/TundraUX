@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use app::explorer::{
+use file_service::{
     ExplorerClipboard, ExplorerClipboardMode, ExplorerSharedRequest, ExplorerSharedSnapshot,
 };
 use identity::{AuthSession, IdentitySource, UserRole};

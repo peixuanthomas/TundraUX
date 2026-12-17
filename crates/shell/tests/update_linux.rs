@@ -20,7 +20,7 @@ fn executable(path: &Path, contents: &str) {
 #[test]
 fn linux_update_helper_replaces_or_restores_and_waits_for_shell() {
     if let Some(manifest) = std::env::var_os(HELPER_TEST_MANIFEST) {
-        app::update::launch_update_helper(Path::new(&manifest), std::process::id()).unwrap();
+        update_service::launch_update_helper(Path::new(&manifest), std::process::id()).unwrap();
         panic!("Linux must exec the helper in the foreground job");
     }
     for fail_start in [false, true] {
@@ -53,9 +53,9 @@ fn linux_update_helper_replaces_or_restores_and_waits_for_shell() {
             prepared_dir.join("tundra-shell"),
         )
         .unwrap();
-        let identity = app::update::current_build_identity();
-        let staged = app::update::stage_update_for_apply(
-            &app::update::PreparedUpdate {
+        let identity = update_service::current_build_identity();
+        let staged = update_service::stage_update_for_apply(
+            &update_service::PreparedUpdate {
                 work_dir: prepared_dir.clone(),
                 target_sha: identity.commit_sha.unwrap_or_else(|| "unknown".into()),
                 shell_exe: prepared_dir.join("tundra-shell"),

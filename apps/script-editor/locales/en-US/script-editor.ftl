@@ -17,6 +17,13 @@ app-script-editor-source-only = Use Source mode for this operation
 app-script-editor-save-first = Save or close the current document first
 app-script-editor-busy = Finish or cancel the active Editor file operation before creating a document
 
+app-script-editor-invalid-arguments = The script arguments contain an unfinished quote or escape.
+app-script-editor-invalid-interpreter = Select an interpreter executable and its options.
+app-script-editor-cwd-not-absolute = The working directory must be an absolute path.
+app-script-editor-interpreter = Interpreter (empty: script declaration)
+app-script-editor-arguments = Script arguments
+app-script-editor-working-directory = Working directory (empty: script folder)
+
 app-script-editor-help-title = { app-script-editor-name }
 app-script-editor-help-edit = Edit text
 app-script-editor-help-find-next = Go to the next search match

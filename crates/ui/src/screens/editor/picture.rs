@@ -1,4 +1,4 @@
-use app::editor::PreviewImage;
+use document_engine::PreviewImage;
 use ratatui::layout::Size;
 use ratatui::style::Color;
 

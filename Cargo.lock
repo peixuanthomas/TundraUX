@@ -173,64 +173,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
-name = "app"
-version = "3.0.0"
-dependencies = [
- "ascii-assets",
- "audio-runtime",
- "browser-runtime",
- "bytemuck",
- "chrono",
- "chrono-tz",
- "comrak",
- "flate2",
- "fs2",
- "git-runtime",
- "hayro",
- "i18n",
- "identity",
- "image",
- "latex-rust",
- "lsh",
- "memchr",
- "mermaid-rs-renderer",
- "percent-encoding",
- "pgp",
- "platform",
- "png",
- "rars",
- "regex",
- "reqwest",
- "resvg",
- "ropey",
- "runtime-log",
- "rustix 1.1.4",
- "semver",
- "serde",
- "serde_json",
- "sevenz-rust2",
- "sha2 0.10.9",
- "shell-words",
- "storage",
- "system-services",
- "tar",
- "tempfile",
- "time 3.0.0",
- "tokio",
- "toml",
- "tundra-office-reader",
- "tundra-sdk",
- "unicode-segmentation",
- "unicode-width 0.2.0",
- "watchdog",
- "workspace-protocol",
- "zip 6.0.0",
- "zip 9.7.3",
- "zune-heic",
- "zune-isobmff",
-]
-
-[[package]]
 name = "app-backups"
 version = "3.0.0"
 dependencies = [
@@ -1864,6 +1806,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagnostic-service"
+version = "3.0.0"
+dependencies = [
+ "ascii-assets",
+ "chrono",
+ "i18n",
+ "platform",
+ "runtime-log",
+ "serde",
+ "serde_json",
+ "storage",
+ "watchdog",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1935,6 +1892,40 @@ name = "doctest-file"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2db04e74f0a9a93103b50e90b96024c9b2bdca8bce6a632ec71b88736d3d359"
+
+[[package]]
+name = "document-engine"
+version = "3.0.0"
+dependencies = [
+ "bytemuck",
+ "comrak",
+ "flate2",
+ "hayro",
+ "i18n",
+ "image",
+ "latex-rust",
+ "lsh",
+ "memchr",
+ "mermaid-rs-renderer",
+ "percent-encoding",
+ "platform",
+ "png",
+ "regex",
+ "resvg",
+ "ropey",
+ "serde",
+ "serde_json",
+ "storage",
+ "tempfile",
+ "tundra-office-reader",
+ "tundra-sdk",
+ "unicode-segmentation",
+ "unicode-width 0.2.0",
+ "watchdog",
+ "zip 6.0.0",
+ "zune-heic",
+ "zune-isobmff",
+]
 
 [[package]]
 name = "document-features"
@@ -2292,6 +2283,29 @@ name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+
+[[package]]
+name = "file-service"
+version = "3.0.0"
+dependencies = [
+ "flate2",
+ "i18n",
+ "identity",
+ "platform",
+ "rars",
+ "runtime-log",
+ "rustix 1.1.4",
+ "serde",
+ "serde_json",
+ "sevenz-rust2",
+ "storage",
+ "tar",
+ "tempfile",
+ "tundra-sdk",
+ "watchdog",
+ "workspace-protocol",
+ "zip 9.7.3",
+]
 
 [[package]]
 name = "filedescriptor"
@@ -3714,6 +3728,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8094b939c8af51f9c7d08256ffa607b743e24d466d9a0ccc602dc748c911e54"
 dependencies = [
  "ttf-parser",
+]
+
+[[package]]
+name = "launch-service"
+version = "3.0.0"
+dependencies = [
+ "i18n",
+ "identity",
+ "image",
+ "platform",
+ "sha2 0.10.9",
+ "storage",
+ "tundra-sdk",
+ "unicode-width 0.2.0",
 ]
 
 [[package]]
@@ -6278,12 +6306,12 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "script-runtime"
 version = "3.0.0"
 dependencies = [
- "app",
  "base64",
  "i18n",
  "libc",
  "tempfile",
  "terminal-runtime",
+ "tundra-sdk",
  "watchdog",
 ]
 
@@ -6456,6 +6484,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "session-core"
+version = "3.0.0"
+dependencies = [
+ "i18n",
+ "serde",
+]
+
+[[package]]
 name = "sevenz-rust2"
 version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6553,7 +6589,6 @@ dependencies = [
 name = "shell"
 version = "3.0.0"
 dependencies = [
- "app",
  "app-backups",
  "app-browser",
  "app-clock",
@@ -6585,11 +6620,15 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "crossterm",
+ "diagnostic-service",
+ "document-engine",
+ "file-service",
  "futures-core",
  "getrandom 0.4.3",
  "i18n",
  "identity",
  "image",
+ "launch-service",
  "libc",
  "platform",
  "portable-pty",
@@ -6599,6 +6638,7 @@ dependencies = [
  "script-runtime",
  "serde",
  "serde_json",
+ "session-core",
  "shell-control",
  "shell-words",
  "shlex",
@@ -6613,6 +6653,7 @@ dependencies = [
  "tundra-sdk",
  "ui",
  "unicode-segmentation",
+ "update-service",
  "video-runtime",
  "vim-runtime",
  "vt100",
@@ -7200,6 +7241,7 @@ dependencies = [
  "runtime-log",
  "serde",
  "serde_json",
+ "storage",
  "tempfile",
  "thiserror 2.0.18",
  "time 3.0.0",
@@ -7998,10 +8040,10 @@ name = "ui"
 version = "3.0.0"
 dependencies = [
  "animate",
- "app",
  "ascii-assets",
  "base64-simd",
  "browser-runtime",
+ "document-engine",
  "flate2",
  "geojson",
  "i18n",
@@ -8010,6 +8052,7 @@ dependencies = [
  "ratatui",
  "ratatui-image",
  "serde",
+ "session-core",
  "shell-control",
  "tachyonfx",
  "terminal-types",
@@ -8161,6 +8204,33 @@ checksum = "ffd36e5350a65d112584053ee91843955826bf9e56ec0d1351214e01f6d7cd9c"
 dependencies = [
  "num-traits",
  "typenum",
+]
+
+[[package]]
+name = "update-service"
+version = "3.0.0"
+dependencies = [
+ "browser-runtime",
+ "flate2",
+ "fs2",
+ "git-runtime",
+ "i18n",
+ "pgp",
+ "platform",
+ "reqwest",
+ "rustix 1.1.4",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "storage",
+ "tar",
+ "tempfile",
+ "tokio",
+ "toml",
+ "tundra-sdk",
+ "watchdog",
+ "zip 6.0.0",
 ]
 
 [[package]]

@@ -32,7 +32,7 @@ fn opening_a_managed_log_document_keeps_the_logs_page_and_its_filters() {
         panic!("the Logs page should request an Editor window");
     };
     assert_eq!(source.query.module.as_deref(), Some("testing"));
-    assert_eq!(source.time_filter, 1);
+    assert_eq!(source.hours, Some(1));
     assert_eq!(source.selection, Some(LogDocumentSelection::Events));
 }
 
@@ -41,7 +41,7 @@ fn compact_log_times_use_the_configured_timezone_and_keep_full_source_timestamps
     let mut state = state(UserRole::User);
     state.open_logs();
     state.app.dispatch_at(
-        app::AppCommand::SetClockTimezone {
+        crate::host_state::SessionCommand::SetClockTimezone {
             timezone_id: Some("Asia/Shanghai".into()),
             synchronized_utc: None,
         },
@@ -569,7 +569,7 @@ fn live_buffer_is_bounded_without_duplicate_events() {
         .collect();
     let mut next = LogsSnapshot::default();
     next.result.events = old.result.events[..200].to_vec();
-    assert_eq!(merge_live_events(&mut next, &old), 0);
+    assert_eq!(merge_live_events(&mut next, &mut old), 0);
     assert_eq!(next.result.events.len(), 1000);
     assert!(next.result.truncated);
 }
@@ -580,7 +580,7 @@ fn state(role: UserRole) -> ShellSession {
         ShellHomeMode::User,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "logs-session".into(),
             user_id: "alice".into(),

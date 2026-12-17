@@ -1,5 +1,5 @@
 use crate::session::*;
-use app::editor::{
+use document_engine::{
     EditorCommand,
     search::{PreviewTarget, SearchEngine},
 };

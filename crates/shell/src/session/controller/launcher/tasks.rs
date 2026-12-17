@@ -117,8 +117,11 @@ impl ShellLauncherTaskRuntime {
                         if cancel.is_cancelled() {
                             break;
                         }
-                        let result = app::launcher::verify_launcher_entry(entry, platform.as_ref())
-                            .map_err(|error| i18n::LocalizedText::from(error.localized().message));
+                        let result =
+                            launch_service::verify_launcher_entry(entry, platform.as_ref())
+                                .map_err(|error| {
+                                    i18n::LocalizedText::from(error.localized().message)
+                                });
                         if events
                             .send(LauncherRefreshEvent::ItemChecked {
                                 request_id,

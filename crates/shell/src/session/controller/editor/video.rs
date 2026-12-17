@@ -26,7 +26,7 @@ pub(super) fn message(error: Error) -> String {
 
 #[derive(Debug, Default)]
 struct Playback {
-    worker: app::background::Latest<Result<(), Error>>,
+    worker: platform::task_events::Latest<Result<(), Error>>,
     latest: Arc<Mutex<Option<Frame>>>,
     volume: Arc<AtomicU8>,
     size: Option<[u32; 2]>,

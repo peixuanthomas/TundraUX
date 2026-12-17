@@ -4,7 +4,7 @@ mod save;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::RequestId;
-use tundra_sdk::wizard::{Choices, Draft, Effect, Event, Field};
+use tundra_sdk::wizard::{Choices, Effect, Environment, Event, Field, Preferences};
 
 impl ShellSession {
     pub(in crate::session) fn set_setup_graphics_support(
@@ -41,30 +41,6 @@ impl ShellSession {
         self.terminal_capabilities.color == ui::ColorCapability::TrueColor
     }
 
-    fn setup_default_icon_mode(&self) -> storage::IconDisplayMode {
-        if platform::LaunchOptions::current().config.is_some()
-            || storage::fields::locked("appearance.icon_display_mode")
-        {
-            self.app.storage_config().appearance.icon_display_mode
-        } else {
-            self.default_icon_display_mode
-        }
-    }
-
-    fn setup_icon_mode(&self, choice: storage::IconDisplayMode) -> storage::IconDisplayMode {
-        let configured = self.app.storage_config().appearance.icon_display_mode;
-        // A terminal fallback alone must not materialize an omitted field in an external file.
-        if storage::fields::locked("appearance.icon_display_mode") {
-            configured
-        } else if self.setup_icon_support() == ui::SetupIconSupport::Available
-            || (platform::LaunchOptions::current().config.is_some() && choice == configured)
-        {
-            choice
-        } else {
-            storage::IconDisplayMode::Ascii
-        }
-    }
-
     fn select_setup_language(&mut self, index: usize) {
         let Some(option) = self.language_catalog.options().get(index) else {
             return;
@@ -84,15 +60,18 @@ impl ShellSession {
 
     pub(in crate::session) fn configure_setup(&mut self) {
         let choices = Choices {
-            languages: self.language_catalog.options().len(),
-            timezones: if self.platform_kind == PlatformKind::Linux
-                && !storage::selected_at_launch("timezone")
-            {
-                0
-            } else {
-                self.setup_timezone_options().len()
-            },
-            themes: ascii_assets::color_schemes().len(),
+            languages: self
+                .language_catalog
+                .options()
+                .iter()
+                .map(|option| option.code.clone())
+                .collect(),
+            themes: ascii_assets::color_schemes()
+                .iter()
+                .map(|scheme| scheme.id.clone())
+                .collect(),
+            local_time: self.platform_kind == PlatformKind::Linux,
+            timezone_override: storage::selected_at_launch("timezone"),
             full_color: self.setup_full_color_available(),
             images: self.setup_icon_support() == ui::SetupIconSupport::Available,
             locked: Self::setup_field_locks().map(|(_, field)| field).collect(),
@@ -293,10 +272,9 @@ impl ShellSession {
                 Effect::PreviewLanguage(index) => self.select_setup_language(index),
                 Effect::Save {
                     request,
-                    draft,
-                    defaults,
+                    preferences,
                 } => {
-                    self.finish_first_run_setup(request, draft, defaults);
+                    self.finish_first_run_setup(request, preferences);
                     return;
                 }
                 Effect::Complete => unreachable!("save response only"),
@@ -316,46 +294,18 @@ impl ShellSession {
         setup_option_at(&layout, ui::SetupField::Language, point).map(|(index, _)| index)
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn selected_setup_language_value(&self) -> String {
-        if storage::fields::locked("language") {
-            return self.app.storage_config().language.clone();
-        }
-        setup_language_code_at(
-            &self.language_options(),
-            self.pages.setup.model().draft.language,
-        )
-        .unwrap_or_else(|| "en-US".to_string())
+        self.pages.setup.model().language.to_owned()
     }
 
-    pub(in crate::session) fn setup_timezone_options(&self) -> Vec<app::SetupTimezoneOption> {
-        let mut options = app::setup_timezone_options();
-        let timezone = &self.app.storage_config().timezone;
-        if storage::selected_at_launch("timezone")
-            && !options.iter().any(|option| option.id == *timezone)
-        {
-            options.push(app::SetupTimezoneOption {
-                id: timezone.clone(),
-                label: timezone.clone(),
-                description: String::new(),
-                longitude: 0.0,
-                latitude: 0.0,
-            });
-        }
-        options
+    pub(in crate::session) fn setup_timezone_options(
+        &self,
+    ) -> Vec<tundra_sdk::wizard::SetupTimezoneOption> {
+        self.pages.setup.model().timezones()
     }
 
-    pub(in crate::session) fn selected_setup_timezone_value(&self) -> String {
-        if storage::fields::locked("timezone") {
-            return self.app.storage_config().timezone.clone();
-        }
-        setup_timezone_id_at(
-            &self.setup_timezone_options(),
-            self.pages.setup.model().draft.timezone,
-        )
-        .unwrap_or_else(|| "UTC".to_string())
-    }
-
-    fn finish_first_run_setup(&mut self, request: RequestId, draft: Draft, use_defaults: bool) {
+    fn finish_first_run_setup(&mut self, request: RequestId, preferences: Preferences) {
         let (Some(storage), Some(session)) = (
             self.storage_manager.clone(),
             self.pending_personalization_session.clone(),
@@ -364,42 +314,29 @@ impl ShellSession {
             return;
         };
         let mut appearance = self.app.storage_config().appearance.clone();
-        let external_config = platform::LaunchOptions::current().config.is_some();
-        let schemes = ascii_assets::color_schemes();
-        if use_defaults {
-            appearance.icon_display_mode = self.setup_icon_mode(self.setup_default_icon_mode());
-            if !external_config && appearance.color_scheme.is_none() {
-                appearance.color_scheme = Some(schemes[0].id.clone());
-            }
+        appearance.border_shape = if preferences.square {
+            storage::BorderShape::Square
         } else {
-            appearance.border_shape = if draft.square {
-                storage::BorderShape::Square
-            } else {
-                storage::BorderShape::Rounded
-            };
-            appearance.color_mode = if draft.classic {
-                storage::ColorMode::Classic
-            } else {
-                storage::ColorMode::Full
-            };
-            appearance.icon_display_mode = self.setup_icon_mode(if draft.images {
-                storage::IconDisplayMode::Image
-            } else {
-                storage::IconDisplayMode::Ascii
-            });
-            appearance.motion_preference = if draft.reduced_motion {
-                storage::MotionPreference::Reduced
-            } else {
-                storage::MotionPreference::Full
-            };
-            if !external_config || appearance.color_scheme.is_some() || draft.theme != 0 {
-                appearance.color_scheme = Some(schemes[draft.theme].id.clone());
-            }
-        }
-        let language = self.selected_setup_language_value();
-        let timezone = (self.platform_kind != PlatformKind::Linux
-            || storage::selected_at_launch("timezone"))
-        .then(|| self.selected_setup_timezone_value());
+            storage::BorderShape::Rounded
+        };
+        appearance.color_mode = if preferences.classic {
+            storage::ColorMode::Classic
+        } else {
+            storage::ColorMode::Full
+        };
+        appearance.icon_display_mode = if preferences.images {
+            storage::IconDisplayMode::Image
+        } else {
+            storage::IconDisplayMode::Ascii
+        };
+        appearance.motion_preference = if preferences.reduced_motion {
+            storage::MotionPreference::Reduced
+        } else {
+            storage::MotionPreference::Full
+        };
+        appearance.color_scheme = preferences.theme;
+        let language = preferences.language;
+        let timezone = preferences.timezone;
         let session_id = session.session_id.clone();
         let save = move || {
             let previous = storage.load_config()?;
@@ -501,46 +438,32 @@ impl ShellSession {
                 if self.window_owner == WindowOwner::Shell {
                     self.pending_personalization_session = Some(session.clone());
                     self.app.dispatch_at(
-                        app::AppCommand::SetAuthSession(Some(session)),
+                        crate::host_state::SessionCommand::SetAuthSession(Some(session)),
                         Instant::now(),
                     );
                     self.reset_navigation(ShellScreen::FirstRunSetup);
                     return;
                 }
                 self.reset_navigation(ShellScreen::FirstRunSetup);
-                let language = self
-                    .language_catalog
-                    .options()
-                    .iter()
-                    .position(|option| option.code == self.language.code())
-                    .unwrap_or(0);
-                let timezone = &self.app.storage_config().timezone;
-                let timezone = self
-                    .setup_timezone_options()
-                    .iter()
-                    .position(|option| option.id == *timezone)
-                    .unwrap_or(0);
-                let appearance = self.app.storage_config().appearance.clone();
-                let theme = appearance
-                    .color_scheme
-                    .as_ref()
-                    .and_then(|id| {
-                        ascii_assets::color_schemes()
-                            .iter()
-                            .position(|scheme| &scheme.id == id)
-                    })
-                    .unwrap_or(0);
-                let draft = Draft {
-                    language,
-                    timezone,
-                    theme,
-                    square: appearance.border_shape == storage::BorderShape::Square,
-                    classic: appearance.color_mode == storage::ColorMode::Classic,
-                    images: self.setup_default_icon_mode() == storage::IconDisplayMode::Image,
-                    reduced_motion: appearance.motion_preference.reduced(),
-                };
-                self.pages.setup.update(Event::Initialize(draft));
                 self.configure_setup();
+                let config = self.app.storage_config();
+                let appearance = &config.appearance;
+                let environment = Environment {
+                    current: Preferences {
+                        language: config.language.clone(),
+                        timezone: Some(config.timezone.clone()),
+                        theme: appearance.color_scheme.clone(),
+                        classic: appearance.color_mode == storage::ColorMode::Classic,
+                        square: appearance.border_shape == storage::BorderShape::Square,
+                        images: appearance.icon_display_mode == storage::IconDisplayMode::Image,
+                        reduced_motion: appearance.motion_preference.reduced(),
+                    },
+                    active_language: self.language.code().to_string(),
+                    default_images: self.default_icon_display_mode
+                        == storage::IconDisplayMode::Image,
+                    external_config: platform::LaunchOptions::current().config.is_some(),
+                };
+                self.pages.setup.update(Event::Load(environment));
                 self.pending_personalization_session = Some(session);
                 self.open_setup_step();
                 self.notify_status(i18n::msg!("app-setup-intro"));
@@ -572,18 +495,20 @@ impl ShellSession {
             self.apply_ascii_icon_fallback(&session.username, &mut appearance);
         }
         self.app.dispatch_at(
-            app::AppCommand::SetAuthSession(Some(session.clone())),
+            crate::host_state::SessionCommand::SetAuthSession(Some(session.clone())),
             Instant::now(),
         );
         if let Some(snapshot) = self.app.system_status_snapshot().cloned() {
             self.evaluate_system_status_alerts(&snapshot);
         }
         self.app.dispatch_at(
-            app::AppCommand::SetActiveAppearance(Some(appearance)),
+            crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
             Instant::now(),
         );
         self.app.dispatch_at(
-            app::AppCommand::SetActiveSystemStatusDashboard(Some(system_status_dashboard)),
+            crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(
+                system_status_dashboard,
+            )),
             Instant::now(),
         );
         self.home_mode = ShellHomeMode::User;

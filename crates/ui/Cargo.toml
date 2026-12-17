@@ -28,7 +28,8 @@ ratatui-image.workspace = true
 tachyonfx.workspace = true
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
-app = { path = "../app" }
+document-engine = { path = "../document-engine" }
+session-core = { path = "../session-core" }
 ascii-assets = { path = "../ascii-assets" }
 zip = { version = "6", default-features = false, features = ["deflate"] }
 

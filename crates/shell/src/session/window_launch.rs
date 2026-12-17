@@ -69,16 +69,10 @@ pub(crate) struct PackageConfiguration {
 
 impl PackageConfiguration {
     pub(super) fn scope(&self) -> Option<&'static str> {
-        match self.action.as_str() {
-            "source_add" if self.target.is_none() => Some("sources"),
-            "edit_package_source" | "source_enable" | "source_disable" | "source_remove"
-                if self.target.is_some() =>
-            {
-                Some("sources")
-            }
-            "compare_package_config" if self.target.is_some() => Some("conflicts"),
-            _ => None,
-        }
+        use tundra_sdk::App as _;
+        registry::management(ManagementKind::Packages)?
+            .page()
+            .configuration_scope(&self.action, self.target.is_some())
     }
 }
 
@@ -177,17 +171,9 @@ impl WindowLaunch {
             Entry::CommandLine => Self::command_line(),
             Entry::Editor => Self::Editor,
             Entry::ScriptEditor => Self::Script,
-            Entry::Management(kind) => Self::Management(Self::management_query(kind)),
+            Entry::Management(kind) => Self::Management(ManagementQuery::new(kind)),
             Entry::Setup | Entry::Home | Entry::Launcher => return None,
         })
-    }
-
-    pub(super) fn management_query(kind: ManagementKind) -> ManagementQuery {
-        let mut query = ManagementQuery::new(kind);
-        if kind == ManagementKind::Backups {
-            query.options.insert("page_size".into(), "50".into());
-        }
-        query
     }
 
     pub(super) fn launcher_id(&self) -> Option<&str> {
@@ -215,7 +201,7 @@ impl WindowLaunch {
             | Self::ExplorerPath { .. }
             | Self::ServiceLogs { .. }
             | Self::PackageConfig(_) => false,
-            Self::Management(query) => *query == Self::management_query(query.kind),
+            Self::Management(query) => *query == ManagementQuery::new(query.kind),
             _ => true,
         };
         // Requests for a specific file, directory, or view must deliver their arguments.
@@ -233,7 +219,7 @@ impl WindowLaunch {
                 Self::for_builtin("packages").expect("registered Packages app")
             }
             Self::Management(query) if query.kind != ManagementKind::Tasks => {
-                Self::Management(Self::management_query(query.kind))
+                Self::Management(ManagementQuery::new(query.kind))
             }
             launch => launch.clone(),
         }
@@ -425,7 +411,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {
-        let url = url.and_then(|s| app::browser::web_url(&s));
+        let url = url.and_then(|s| tundra_sdk::web::web_url(&s));
         if self.active_screen() != ShellScreen::Browser {
             if self.route_window_launch(WindowLaunch::Browser { url: url.clone() }) {
                 return;

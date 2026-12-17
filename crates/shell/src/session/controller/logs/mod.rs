@@ -1,7 +1,7 @@
 use crate::session::page_state::LogsPageState;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
-use app::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
+use diagnostic_service::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use tundra_sdk::logs::{Effect, Event, Filters, Level, Record, Source};
@@ -36,7 +36,7 @@ pub(in crate::session) struct LogsUiState {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LogsDocumentSource {
     query: LogQuery,
-    time_filter: u8,
+    hours: Option<u16>,
     selection: Option<LogDocumentSelection>,
 }
 
@@ -138,12 +138,7 @@ impl ShellSession {
         };
         LogsDocumentSource {
             query,
-            time_filter: match filters.hours {
-                Some(1) => 1,
-                Some(24) => 2,
-                Some(168) => 3,
-                _ => 0,
-            },
+            hours: filters.hours,
             selection: self.pages.logs.logs_state.last_document.clone(),
         }
     }
@@ -351,12 +346,9 @@ impl ShellSession {
         }
         let source = self.logs_document_source();
         let mut query = source.query;
-        query.since = match source.time_filter {
-            1 => Some(Utc::now() - chrono::Duration::hours(1)),
-            2 => Some(Utc::now() - chrono::Duration::days(1)),
-            3 => Some(Utc::now() - chrono::Duration::days(7)),
-            _ => query.since,
-        };
+        if let Some(hours) = source.hours {
+            query.since = Some(Utc::now() - chrono::Duration::hours(i64::from(hours)));
+        }
         let job_context = group.new_log_context(
             "ux.logs",
             "query",
@@ -386,7 +378,7 @@ impl ShellSession {
         match group.spawn_thread(TaskSpec::one_shot(task), move || {
             let result = match &document {
                 Some(selection) => {
-                    LogsJobResult::Document(app::runtime_logs::prepare_log_document(
+                    LogsJobResult::Document(diagnostic_service::runtime_logs::prepare_log_document(
                         &root,
                         &query,
                         &access,
@@ -395,7 +387,7 @@ impl ShellSession {
                         &cancelled,
                     ))
                 }
-                None => LogsJobResult::Snapshot(app::runtime_logs::query_snapshot(
+                None => LogsJobResult::Snapshot(diagnostic_service::runtime_logs::query_snapshot(
                     &root,
                     &query,
                     &access,
@@ -530,25 +522,7 @@ impl ShellSession {
                 let selected_id = self.logs_id_at(self.pages.logs.logs_state.selected);
                 let top_id = self.logs_id_at(self.pages.logs.logs_state.scroll);
                 let added = if background {
-                    let old_status = self
-                        .pages
-                        .logs
-                        .logs_state
-                        .snapshot
-                        .result
-                        .file_status
-                        .as_ref();
-                    let current_status = snapshot.result.file_status.as_ref();
-                    if old_status.zip(current_status).is_some_and(|(old, new)| {
-                        old.identity != new.identity || old.length > new.length
-                    }) {
-                        snapshot
-                            .result
-                            .notices
-                            .push(i18n::tr!("ui-logs-file-replaced"));
-                        self.pages.logs.logs_state.snapshot.result.events.clear();
-                    }
-                    merge_live_events(&mut snapshot, &self.pages.logs.logs_state.snapshot)
+                    merge_live_events(&mut snapshot, &mut self.pages.logs.logs_state.snapshot)
                 } else {
                     0
                 };
@@ -1220,7 +1194,7 @@ fn log_notice_label(notice: &str) -> String {
         "Showing a bounded tail of the file. Earlier records remain in the log file." => {
             "ui-logs-file-tail"
         }
-        "The log file was replaced. Refresh to read the new file." => "ui-logs-file-replaced",
+        "The log file was replaced. Refresh to read the new file." => "app-logs-file-replaced",
         "Raw file records have no parsed event time or level. Clear event filters to inspect the file." => {
             "ui-logs-file-unparsed"
         }
@@ -1230,61 +1204,42 @@ fn log_notice_label(notice: &str) -> String {
     i18n::tr!(key)
 }
 
-fn merge_live_events(new: &mut LogsSnapshot, old: &LogsSnapshot) -> usize {
-    use std::collections::HashSet;
-    const BUFFER: usize = 1000;
-    let existing: HashSet<_> = old
-        .result
-        .events
-        .iter()
-        .map(|event| event.event_id.as_str())
-        .collect();
-    let added = new
-        .result
-        .events
-        .iter()
-        .filter(|event| !existing.contains(event.event_id.as_str()))
-        .count();
-    let mut seen: HashSet<_> = new
-        .result
-        .events
-        .iter()
-        .map(|event| event.event_id.clone())
-        .collect();
-    let offsets: HashSet<_> = new
-        .result
-        .events
-        .iter()
-        .filter(|event| event.event_id.starts_with("file:"))
-        .filter_map(|event| {
-            event
-                .event_id
-                .rsplit_once(':')
-                .map(|(offset, _)| offset.to_string())
-        })
-        .collect();
-    for event in &old.result.events {
-        if event.event_id.starts_with("file:")
-            && event
-                .event_id
-                .rsplit_once(':')
-                .is_some_and(|(offset, _)| offsets.contains(offset))
-        {
-            continue;
-        }
-        if seen.insert(event.event_id.clone()) {
-            new.result.events.push(event.clone());
-        }
+fn live_batch(snapshot: &LogsSnapshot) -> tundra_sdk::logs::LiveBatch<'_> {
+    tundra_sdk::logs::LiveBatch {
+        rows: snapshot
+            .result
+            .events
+            .iter()
+            .map(|event| (event.event_id.as_str(), event.timestamp.into()))
+            .collect(),
+        file: snapshot
+            .result
+            .file_status
+            .as_ref()
+            .map(|file| (file.identity.as_str(), file.length)),
     }
+}
+
+fn merge_live_events(new: &mut LogsSnapshot, old: &mut LogsSnapshot) -> usize {
+    let update = crate::process_host::registry::merge_live_events(live_batch(new), live_batch(old));
+    let mut events: Vec<_> = new
+        .result
+        .events
+        .drain(..)
+        .chain(old.result.events.drain(..))
+        .map(Some)
+        .collect();
+    new.result.events.extend(
+        update
+            .order
+            .into_iter()
+            .map(|index| events[index].take().unwrap()),
+    );
+    new.result.truncated |= update.truncated;
     new.result
-        .events
-        .sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-    if new.result.events.len() > BUFFER {
-        new.result.events.truncate(BUFFER);
-        new.result.truncated = true;
-        new.result.notices.push(i18n::tr!("ui-logs-buffer-limited"));
-    }
-    added
+        .notices
+        .extend(update.notices.into_iter().map(|text| text.render_current()));
+    update.added
 }
 
 fn serde_event_detail(event: &runtime_log::RuntimeLogEvent) -> String {

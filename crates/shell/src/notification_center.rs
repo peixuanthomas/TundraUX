@@ -92,8 +92,8 @@ impl<C> NotificationButton<C> {
         }
     }
 
-    fn to_app_action(&self, selected: bool) -> app::NotificationAction {
-        app::NotificationAction::new(&self.command.id, self.command.label.clone())
+    fn to_app_action(&self, selected: bool) -> session_core::NotificationAction {
+        session_core::NotificationAction::new(&self.command.id, self.command.label.clone())
             .selected(selected)
             .with_cancel(self.cancel)
     }
@@ -103,7 +103,7 @@ trait AppNotificationActionExt {
     fn with_cancel(self, cancel: bool) -> Self;
 }
 
-impl AppNotificationActionExt for app::NotificationAction {
+impl AppNotificationActionExt for session_core::NotificationAction {
     fn with_cancel(self, cancel: bool) -> Self {
         if cancel { self.cancel() } else { self }
     }
@@ -218,8 +218,8 @@ impl<C> ModalNotification<C> {
         self
     }
 
-    pub(crate) fn to_app_notification(&self) -> app::Notification {
-        let mut notification = app::Notification::modal(
+    pub(crate) fn to_app_notification(&self) -> session_core::Notification {
+        let mut notification = session_core::Notification::modal(
             self.title.clone(),
             self.message.clone(),
             self.tone,
@@ -243,8 +243,8 @@ pub struct ShellNotificationResponse {
     pub action_id: String,
 }
 
-impl From<app::NotificationResponse> for ShellNotificationResponse {
-    fn from(response: app::NotificationResponse) -> Self {
+impl From<session_core::NotificationResponse> for ShellNotificationResponse {
+    fn from(response: session_core::NotificationResponse) -> Self {
         Self {
             notification_id: response.notification_id,
             action_id: response.action_id,
@@ -285,13 +285,13 @@ impl<C> ModalBindings<C> {
         );
     }
 
-    pub(crate) fn prune(&mut self, center: &app::NotificationCenter) {
+    pub(crate) fn prune(&mut self, center: &session_core::NotificationCenter) {
         self.modals.retain(|id, _| center.contains_modal_id(*id));
     }
 
     pub(crate) fn active_component(
         &self,
-        center: &app::NotificationCenter,
+        center: &session_core::NotificationCenter,
     ) -> Option<ShellComponent> {
         let id = center.active_modal_id()?;
         Some(
@@ -304,7 +304,7 @@ impl<C> ModalBindings<C> {
 
     pub(crate) fn active_view_model(
         &self,
-        center: &app::NotificationCenter,
+        center: &session_core::NotificationCenter,
     ) -> Option<ui::NotificationViewModel> {
         let modal = center.active_modal()?;
         let binding = self.modals.get(&modal.id);
@@ -339,7 +339,7 @@ impl<C> ModalBindings<C> {
 
     pub(crate) fn action_index_for_input(
         &self,
-        center: &app::NotificationCenter,
+        center: &session_core::NotificationCenter,
         input: &KeyInput,
     ) -> Option<usize> {
         let modal = center.active_modal()?;
@@ -353,7 +353,10 @@ impl<C> ModalBindings<C> {
         })
     }
 
-    pub(crate) fn take_follow_up(&mut self, response: &app::NotificationResponse) -> Option<C> {
+    pub(crate) fn take_follow_up(
+        &mut self,
+        response: &session_core::NotificationResponse,
+    ) -> Option<C> {
         let binding = self.modals.get_mut(&response.notification_id)?;
         let index = binding
             .actions
@@ -368,14 +371,14 @@ impl<C> ModalBindings<C> {
 /// A standalone center uses the same typed bindings as the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundNotificationCenter<C> {
-    core: app::NotificationCenter,
+    core: session_core::NotificationCenter,
     bindings: ModalBindings<C>,
 }
 
 impl<C: Clone> BoundNotificationCenter<C> {
     pub fn new(status: impl Into<LocalizedText>) -> Self {
         Self {
-            core: app::NotificationCenter::new(status),
+            core: session_core::NotificationCenter::new(status),
             bindings: ModalBindings::default(),
         }
     }

@@ -1,4 +1,4 @@
-use app::script::ScriptVariable;
+use tundra_sdk::document::script::ScriptVariable;
 
 pub fn parse(source: &str) -> Vec<ScriptVariable> {
     let mut variables = source

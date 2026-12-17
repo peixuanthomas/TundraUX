@@ -32,7 +32,7 @@ fn shared_picker_fixture(
         }
     } else {
         state.update_explorer_state(|s| {
-            s.picker_filter = Some(app::explorer::PickerFilter::files(".mp3"))
+            s.picker_filter = Some(file_service::PickerFilter::files(".mp3"))
         });
         ExplorerPurpose::Pick(window_launch::PickMode::Files {
             multiple: true,
@@ -85,7 +85,7 @@ fn shared_picker_enter_rejects_mixed_selection_and_never_plays_a_save_selection(
         assert!(state.window_picked_files.is_empty());
         if save {
             state.update_explorer_state(|s| {
-                s.select_index(0, app::explorer::ExplorerSelectionMode::Toggle)
+                s.select_index(0, file_service::ExplorerSelectionMode::Toggle)
             });
             assert!(
                 !state
@@ -186,7 +186,7 @@ fn explorer_test_context_menu(state: &ShellSession) -> ui::ExplorerContextMenuVi
 
 #[test]
 fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
-    use app::explorer::ExplorerSelectionMode;
+    use file_service::ExplorerSelectionMode;
     use ratatui::{Terminal, backend::TestBackend};
 
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
@@ -273,7 +273,7 @@ fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
 
 #[test]
 fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
-    use app::explorer::ExplorerSelectionMode;
+    use file_service::ExplorerSelectionMode;
 
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
@@ -341,9 +341,9 @@ fn explorer_shortcut_and_context_menu_resolve_the_same_live_target() {
         let (mut state, _, _guard) = explorer_terminal_test_fixture();
         state.update_explorer_state(|explorer| {
             if trash {
-                explorer.current_location = app::explorer::ExplorerLocation::Trash;
+                explorer.current_location = file_service::ExplorerLocation::Trash;
             }
-            explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
         });
         let (id, routed) = if trash {
             ("restore", ShellCommand::ExplorerRestore)
@@ -379,8 +379,8 @@ fn explorer_trash_properties_show_the_restore_location() {
         (None, i18n::tr!("shell-unavailable")),
     ] {
         state.update_explorer_state(|explorer| {
-            explorer.current_location = app::explorer::ExplorerLocation::Trash;
-            explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+            explorer.current_location = file_service::ExplorerLocation::Trash;
+            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
             explorer.entries[0].original_path = path;
         });
         assert!(explorer_test_layout(&state).action_bar.status.is_empty());
@@ -409,8 +409,8 @@ fn trash_delete_never_empties_other_items_and_empty_confirmation_defaults_to_can
             .manager,
     );
     state.update_explorer_state(|explorer| {
-        explorer.current_location = app::explorer::ExplorerLocation::Trash;
-        explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+        explorer.current_location = file_service::ExplorerLocation::Trash;
+        explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
     });
     let before = state.app.explorer_state().unwrap().entries.clone();
     state.apply_input_with_platform(InputEvent::key(InputKey::Delete), &platform);
@@ -452,10 +452,10 @@ fn trash_delete_never_empties_other_items_and_empty_confirmation_defaults_to_can
 fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
     let mut state = explorer_routing_test_state();
     let _ = state.update_explorer_state(|explorer| {
-        explorer.drag = Some(app::explorer::ExplorerDragState {
+        explorer.drag = Some(file_service::ExplorerDragState {
             sources: vec![std::path::PathBuf::from("source")],
             target: None,
-            mode: app::explorer::ExplorerTransferMode::Copy,
+            mode: file_service::ExplorerTransferMode::Copy,
             active: true,
         });
     });
@@ -513,10 +513,10 @@ fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
     }
 
     let _ = state.update_explorer_state(|explorer| {
-        explorer.drag = Some(app::explorer::ExplorerDragState {
+        explorer.drag = Some(file_service::ExplorerDragState {
             sources: vec![std::path::PathBuf::from("source")],
             target: None,
-            mode: app::explorer::ExplorerTransferMode::Move,
+            mode: file_service::ExplorerTransferMode::Move,
             active: true,
         });
     });
@@ -789,7 +789,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
 
 #[test]
 fn delayed_explorer_rename_and_undo_keep_new_search_sort_and_selection() {
-    use app::explorer::{ExplorerSelectionMode, ExplorerSortDirection, ExplorerSortField};
+    use file_service::{ExplorerSelectionMode, ExplorerSortDirection, ExplorerSortField};
 
     for (undo, query) in [(false, "second"), (true, "txt")] {
         let (mut state, platform, _guard) = explorer_terminal_test_fixture();
@@ -1054,7 +1054,7 @@ fn explorer_blank_context_opens_terminal_at_directory_and_returns_without_reusin
         state.pages.launcher.launcher_selected_index = state
             .available_built_in_applications()
             .iter()
-            .position(|application| application.id == app::COMMAND_LINE_ID)
+            .position(|application| application.id == launch_service::COMMAND_LINE_ID)
             .unwrap();
         state.refresh_hit_map();
         state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
@@ -1161,7 +1161,7 @@ fn explorer_terminal_action_cannot_bypass_permissions_size_or_trash_location() {
     while state.notification_dismiss_active_modal_without_response() {}
     state.terminal_size = (120, 40);
     state.update_explorer_state(|explorer| {
-        explorer.current_location = app::explorer::ExplorerLocation::Trash;
+        explorer.current_location = file_service::ExplorerLocation::Trash;
         explorer.entries.clear();
         explorer.all_entries.clear();
         explorer.clear_selection();
@@ -1256,7 +1256,7 @@ fn explorer_search_shortcut_preserves_text_input_and_sort() {
         );
         if mode == ExplorerInputMode::Rename {
             state.update_explorer_state(|explorer| {
-                explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+                explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
             });
         }
         state.begin_explorer_input(mode);
@@ -1389,7 +1389,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
                 .iter()
                 .position(|entry| entry.path == path)
                 .unwrap();
-            explorer.select_index(index, app::explorer::ExplorerSelectionMode::Replace);
+            explorer.select_index(index, file_service::ExplorerSelectionMode::Replace);
         });
         state.set_explorer_focus(ui::ExplorerFocus::Files);
     };

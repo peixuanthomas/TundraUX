@@ -17,6 +17,7 @@ pub fn create() -> Instance<SettingsTemplate> {
 
 mod browser;
 mod devices;
+mod numbers;
 mod sections;
 mod update;
 

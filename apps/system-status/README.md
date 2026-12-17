@@ -4,6 +4,8 @@ System Status uses the [Tundra SDK](../../crates/sdk/README.md) to choose dashbo
 
 The background monitor retains the last minute of samples, suppresses duplicate warnings and withdraws notifications when storage or connectivity recovers. It can run while the dashboard window is closed. Window drafts are separate from this monitor.
 
+[Diagnostics](src/diagnostics.rs) ranks health checks for the copied report and chooses which offered repairs to preview. It schedules directories before theme files and leaves storage repairs until last. The host rechecks permissions and passes the original actions to the service only after confirmation.
+
 Run `cargo test --locked -p app-system-status` to exercise sampling, alerts, diagnostics navigation, draft cancellation, concurrent writes and both languages without a renderer.
 
 [Keyboard help](src/help.rs) covers using the dashboard, arranging cards and inspecting details. The host uses the dashboard bindings for refresh, editing, resizing, saving and cancelling.

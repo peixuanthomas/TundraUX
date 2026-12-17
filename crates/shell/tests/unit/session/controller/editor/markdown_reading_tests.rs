@@ -1,5 +1,5 @@
 use super::*;
-use app::editor::{EditorCommand, EditorMode, EditorPosition, EditorViewport};
+use document_engine::{EditorCommand, EditorMode, EditorPosition, EditorViewport};
 
 const PLATFORM: platform::mock::UnsupportedPlatform = platform::mock::UnsupportedPlatform;
 
@@ -12,7 +12,9 @@ fn session(path: impl Into<PathBuf>, source: &[u8]) -> ShellSession {
     state.open_editor();
     state.set_editor_vim_enabled(false);
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(EditorState::open(path, source).unwrap())),
+        crate::host_state::SessionCommand::SetEditorState(Some(
+            EditorState::open(path, source).unwrap(),
+        )),
         Instant::now(),
     );
     state.refresh_hit_map();
@@ -59,7 +61,7 @@ fn standard_editor_reads_the_unsaved_draft_and_restores_source() {
         );
     }
     state.app.dispatch_at(
-        app::AppCommand::SetEditorViewport(EditorViewport {
+        crate::host_state::SessionCommand::SetEditorViewport(EditorViewport {
             top_line: 20,
             left_column: 2,
         }),
@@ -112,7 +114,7 @@ fn standard_editor_reads_the_unsaved_draft_and_restores_source() {
     ] {
         mouse(&mut state, (x, y), kind);
     }
-    state.apply_editor_command(EditorCommand::Copy, &PLATFORM);
+    state.activate_editor_menu_action(ui::EditorMenuAction::Copy, &PLATFORM);
     assert_eq!(state.text_clipboard().read().unwrap(), "draft");
     state.apply_editor_command(EditorCommand::InsertText("blocked".into()), &PLATFORM);
     state.handle_editor_key(KeyInput::new(InputKey::F(8)), &PLATFORM);
@@ -222,7 +224,7 @@ fn markdown_save_as_reloads_relative_pictures_from_the_new_directory() {
         destination.join("plot.png"),
         include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../app/tests/fixtures/office_preview/first-animation-frame.png"
+            "/../document-engine/tests/fixtures/office_preview/first-animation-frame.png"
         )),
     )
     .unwrap();
@@ -275,15 +277,10 @@ fn markdown_save_as_reloads_relative_pictures_from_the_new_directory() {
     });
     assert_eq!(image_size(&state), Some((160, 192)));
     assert!(state.editor_current_layout().document_line_count > 0);
-    state.app.dispatch_at(
-        app::AppCommand::Editor(EditorCommand::RequestSaveAs),
-        Instant::now(),
-    );
-    let Some(app::editor::EditorEffect::SaveFilePicker { snapshot, .. }) =
-        state.app.take_editor_effects().pop()
-    else {
-        panic!("reading mode should allow Save As");
-    };
+    let snapshot = state
+        .app
+        .prepare_editor_save()
+        .expect("reading mode should allow Save As");
     let saved = destination.join("guide.markdown");
     assert!(state.save_editor_document(saved.clone(), snapshot, &PLATFORM));
     poll_until(&mut state, |state| {
@@ -316,7 +313,7 @@ fn dirty_markdown_can_recover_and_save_on_close_from_reading() {
     .unwrap();
     state.storage_manager = Some(storage::StorageManager::open(paths).unwrap().manager);
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "markdown-recovery".into(),
             user_id: "alice".into(),

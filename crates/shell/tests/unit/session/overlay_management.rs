@@ -118,7 +118,7 @@ fn editor_menu_and_notification_capture_paste_without_mutating_document() {
     let mut state = state();
     state.enter_screen(ShellScreen::Editor);
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(EditorState::new())),
+        crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
         Instant::now(),
     );
     state.pages.editor.editor_open_menu = Some(ui::EditorMenu::File);
@@ -138,7 +138,7 @@ fn editor_form_receives_paste_without_changing_the_document() {
     let mut state = state();
     state.enter_screen(ShellScreen::Editor);
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(EditorState::new())),
+        crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
         Instant::now(),
     );
     state.open_editor_find();
@@ -164,7 +164,7 @@ fn editor_form_receives_paste_without_changing_the_document() {
 fn modal_captures_global_shortcuts_and_cancels_background_pointer_state() {
     let mut state = state();
     state.scrollbar_drag = Some(ScrollbarDragState::Home { grab_offset: 0 });
-    state.pages.editor.editor_drag_anchor = Some(app::editor::EditorPosition::Source(0));
+    state.pages.editor.editor_drag_anchor = Some(document_engine::EditorPosition::Source(0));
     state.drag_tracker = Some(DragTracker {
         button: PointerButton::Left,
         origin_coordinates: (4, 8),

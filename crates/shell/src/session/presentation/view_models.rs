@@ -231,7 +231,7 @@ impl ShellSession {
     fn to_system_status_dashboard_view_model(
         &self,
         role: UserRole,
-        snapshot: Option<&app::AppSystemStatusSnapshot>,
+        snapshot: Option<&crate::host_state::StatusSnapshot>,
         storage_snapshot: Option<&system_services::StorageSnapshot>,
         diagnostics: &ui::DiagnosticsViewModel,
         refreshed: &str,
@@ -410,7 +410,7 @@ impl ShellSession {
         &self,
         role: UserRole,
         placement: &storage::WidgetPlacement,
-        snapshot: Option<&app::AppSystemStatusSnapshot>,
+        snapshot: Option<&crate::host_state::StatusSnapshot>,
         storage_snapshot: Option<&system_services::StorageSnapshot>,
         diagnostics: &ui::DiagnosticsViewModel,
         _refreshed: &str,
@@ -1414,20 +1414,10 @@ impl ShellSession {
             .filter(|(_, field)| setup.fields.contains(field))
             .collect();
         let locked_fields: Vec<_> = locked.iter().map(|(_, field)| *field).collect();
-        let system_timezone =
-            self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone");
+        let system_timezone = setup.system_timezone;
         let full_color_available = self.setup_full_color_available();
         let timezones = self.setup_timezone_options();
-        let selected_timezone_index =
-            if !system_timezone && locked_fields.contains(&Field::Timezone) {
-                let id = &self.app.storage_config().timezone;
-                timezones
-                    .iter()
-                    .position(|option| option.id == *id)
-                    .unwrap_or(draft.timezone)
-            } else {
-                draft.timezone
-            };
+        let selected_timezone_index = draft.timezone;
         let now = Utc::now();
         let local_time = if system_timezone {
             now.with_timezone(&chrono::Local)
@@ -1575,15 +1565,15 @@ impl ShellSession {
                     path: entry.path.clone(),
                     name: entry.name.clone(),
                     kind: entry.localized_type_label(),
-                    size: (entry.kind == app::explorer::ExplorerEntryKind::File)
+                    size: (entry.kind == file_service::ExplorerEntryKind::File)
                         .then_some(entry.size),
                     modified: entry.modified,
                     attributes: explorer_attribute_labels(&entry.attributes),
                     icon: entry.icon_key.clone(),
-                    directory: entry.kind == app::explorer::ExplorerEntryKind::Directory,
+                    directory: entry.kind == file_service::ExplorerEntryKind::Directory,
                     selected: state.is_selected(&entry.path),
                     cut: state.clipboard.as_ref().is_some_and(|clipboard| {
-                        clipboard.mode == app::explorer::ExplorerClipboardMode::Cut
+                        clipboard.mode == file_service::ExplorerClipboardMode::Cut
                             && clipboard.paths.contains(&entry.path)
                     }),
                     metadata_warning: entry.metadata_warning.clone(),
@@ -1738,10 +1728,10 @@ impl ShellSession {
             explorer_breadcrumb_view_models(&state.current_path, state)
         };
         model.sort_column = match state.sort_field {
-            app::explorer::ExplorerSortField::Name => ui::ExplorerSortColumn::Name,
-            app::explorer::ExplorerSortField::Type => ui::ExplorerSortColumn::Type,
-            app::explorer::ExplorerSortField::Size => ui::ExplorerSortColumn::Size,
-            app::explorer::ExplorerSortField::Modified => ui::ExplorerSortColumn::Modified,
+            file_service::ExplorerSortField::Name => ui::ExplorerSortColumn::Name,
+            file_service::ExplorerSortField::Type => ui::ExplorerSortColumn::Type,
+            file_service::ExplorerSortField::Size => ui::ExplorerSortColumn::Size,
+            file_service::ExplorerSortField::Modified => ui::ExplorerSortColumn::Modified,
         };
         model.sort_direction = state.sort_direction;
         model.viewport_offset = state.viewport_offset;
@@ -1755,32 +1745,32 @@ impl ShellSession {
         model.toolbar = ui::ExplorerToolbarViewModel::from(&page);
         model.operation = state.operation.as_ref().map(|operation| {
             let phase = match operation.phase {
-                app::explorer::ExplorerOperationPhase::Scanning => {
+                file_service::ExplorerOperationPhase::Scanning => {
                     ui::ExplorerProgressStage::Scanning
                 }
-                app::explorer::ExplorerOperationPhase::WaitingForConflict => {
+                file_service::ExplorerOperationPhase::WaitingForConflict => {
                     ui::ExplorerProgressStage::CheckingConflicts
                 }
-                app::explorer::ExplorerOperationPhase::Executing => match operation.operation {
-                    app::explorer_tasks::ExplorerTaskOperation::Compress => {
+                file_service::ExplorerOperationPhase::Executing => match operation.operation {
+                    file_service::tasks::ExplorerTaskOperation::Compress => {
                         ui::ExplorerProgressStage::Compressing
                     }
-                    app::explorer_tasks::ExplorerTaskOperation::Extract => {
+                    file_service::tasks::ExplorerTaskOperation::Extract => {
                         ui::ExplorerProgressStage::Extracting
                     }
-                    app::explorer_tasks::ExplorerTaskOperation::Move => {
+                    file_service::tasks::ExplorerTaskOperation::Move => {
                         ui::ExplorerProgressStage::Moving
                     }
-                    app::explorer_tasks::ExplorerTaskOperation::DeleteToTrash => {
+                    file_service::tasks::ExplorerTaskOperation::DeleteToTrash => {
                         ui::ExplorerProgressStage::Deleting
                     }
-                    app::explorer_tasks::ExplorerTaskOperation::Copy => {
+                    file_service::tasks::ExplorerTaskOperation::Copy => {
                         ui::ExplorerProgressStage::Copying
                     }
                 },
-                app::explorer::ExplorerOperationPhase::Completed
-                | app::explorer::ExplorerOperationPhase::Cancelled
-                | app::explorer::ExplorerOperationPhase::Failed => {
+                file_service::ExplorerOperationPhase::Completed
+                | file_service::ExplorerOperationPhase::Cancelled
+                | file_service::ExplorerOperationPhase::Failed => {
                     ui::ExplorerProgressStage::Finishing
                 }
             };
@@ -2067,7 +2057,7 @@ fn storage_widget_state(
 }
 
 fn successful_network_snapshot(
-    snapshot: &app::AppSystemStatusSnapshot,
+    snapshot: &crate::host_state::StatusSnapshot,
 ) -> Option<&system_services::NetworkSnapshot> {
     match &snapshot.network {
         system_services::NetworkState::Ready(value)
@@ -2112,7 +2102,7 @@ fn used_percentage(v: &system_services::StorageVolumeSnapshot) -> Option<f64> {
     (total > 0 && avail <= total).then(|| (total - avail) as f64 * 100.0 / total as f64)
 }
 fn successful_system_status_sampled_at(
-    snapshot: &app::AppSystemStatusSnapshot,
+    snapshot: &crate::host_state::StatusSnapshot,
 ) -> Option<chrono::DateTime<Utc>> {
     let storage = match &snapshot.storage {
         system_services::StorageState::Ready(value) => Some(value.sampled_at),

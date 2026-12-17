@@ -577,7 +577,7 @@ fn command_line_projects_live_cells_and_masks_sensitive_names_and_text() {
 
 #[test]
 fn script_source_and_output_reports_use_separate_ids_and_input_focus() {
-    use app::script::{ScriptState, ScriptStatus};
+    use tundra_sdk::document::script::{ScriptState, ScriptStatus};
     let bounds = Rect::new(0, 0, 140, 36);
     let mut output = ui::CommandLineTerminalSnapshot::blank(4, 4);
     output.mouse_reporting = true;

@@ -159,3 +159,70 @@ fn paused_following_counts_arrivals_and_commands_use_stable_record_ids() {
         }
     );
 }
+
+#[test]
+fn live_refresh_keeps_unique_newest_rows_and_replaces_the_growing_last_line() {
+    use std::time::{Duration, UNIX_EPOCH};
+    use tundra_sdk::logs::LiveBatch;
+    let early = UNIX_EPOCH;
+    let late = early + Duration::from_secs(2);
+    let before = LiveBatch {
+        rows: vec![
+            ("file:40:partial", early),
+            ("unchanged", early),
+            ("older", early),
+        ],
+        file: Some(("A", 42)),
+    };
+    let after = LiveBatch {
+        rows: vec![
+            ("unchanged", early),
+            ("file:40:completed", late),
+            ("unchanged", early),
+        ],
+        file: Some(("A", 60)),
+    };
+    let update = app_logs::merge_live_events(after, before);
+    assert_eq!(update.order, [1, 0, 5]);
+    assert_eq!(update.added, 1);
+    assert!(!update.truncated);
+    assert!(update.notices.is_empty());
+}
+
+#[test]
+fn live_file_replacement_and_truncation_discard_old_rows() {
+    use std::time::UNIX_EPOCH;
+    use tundra_sdk::logs::LiveBatch;
+    for file in [("B", 20), ("A", 4)] {
+        let before = LiveBatch {
+            rows: vec![("old", UNIX_EPOCH)],
+            file: Some(("A", 12)),
+        };
+        let after = LiveBatch {
+            rows: vec![("new", UNIX_EPOCH)],
+            file: Some(file),
+        };
+        let update = app_logs::merge_live_events(after, before);
+        assert_eq!(update.order, [0]);
+        assert_eq!(update.added, 1);
+        assert_eq!(update.notices.len(), 1);
+    }
+}
+
+#[test]
+fn live_refresh_bounds_the_history_and_reports_omitted_entries() {
+    use std::time::{Duration, UNIX_EPOCH};
+    use tundra_sdk::logs::LiveBatch;
+    let ids: Vec<_> = (0..1200).map(|index| index.to_string()).collect();
+    let rows = ids
+        .iter()
+        .enumerate()
+        .map(|(index, id)| (id.as_str(), UNIX_EPOCH + Duration::from_secs(index as u64)))
+        .collect();
+    let update = app_logs::merge_live_events(LiveBatch { rows, file: None }, LiveBatch::default());
+    assert!(update.truncated);
+    assert_eq!(update.order.len(), 1000);
+    assert_eq!(update.order[0], 1199);
+    assert_eq!(update.order[999], 200);
+    assert_eq!(update.notices.len(), 1);
+}

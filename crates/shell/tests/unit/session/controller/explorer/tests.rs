@@ -32,11 +32,11 @@ fn quick_location_helpers_preserve_raw_non_utf8_paths() {
 
     let raw_path =
         std::path::PathBuf::from("/tmp").join(OsString::from_vec(b"raw-volume-\xff".to_vec()));
-    let mut state = app::explorer::ExplorerState::new("/current", false);
+    let mut state = file_service::ExplorerState::new("/current", false, crate::explorer_rules());
     state.quick_locations = vec![
-        app::explorer::ExplorerQuickLocation::new("before", "Before", "/before", "folder"),
-        app::explorer::ExplorerQuickLocation::volume("raw", "Raw", raw_path.clone()),
-        app::explorer::ExplorerQuickLocation::new("after", "After", "/after", "folder"),
+        file_service::ExplorerQuickLocation::new("before", "Before", "/before", "folder"),
+        file_service::ExplorerQuickLocation::volume("raw", "Raw", raw_path.clone()),
+        file_service::ExplorerQuickLocation::new("after", "After", "/after", "folder"),
     ];
     let mut model = ui::ExplorerViewModel::new("/current", Vec::new(), None);
     model.quick_locations = state
@@ -62,6 +62,6 @@ fn quick_location_helpers_preserve_raw_non_utf8_paths() {
     assert_eq!(explorer_quick_location_index(&model, InputKey::Up), Some(0));
     assert_eq!(
         explorer_quick_location_command(&model, &state, 1),
-        Some(app::explorer::ExplorerCommand::Navigate(raw_path))
+        Some(file_service::ExplorerCommand::Navigate(raw_path))
     );
 }

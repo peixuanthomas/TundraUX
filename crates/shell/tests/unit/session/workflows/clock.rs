@@ -10,11 +10,12 @@ fn clock_management_enter_cancels_without_deleting_or_changing_entries() {
     let now = Instant::now();
     let mut clock = ClockScheduler::default();
     let alarm = clock
-        .create_daily_alarm("07 30 00", &state.app.snapshot().clock)
+        .add_daily_alarm(
+            chrono::NaiveTime::from_hms_opt(7, 30, 0).unwrap(),
+            &state.app.snapshot().clock,
+        )
         .unwrap();
-    let countdown = clock
-        .create_countdown("00 01 00", &state.app.snapshot().clock, now)
-        .unwrap();
+    let countdown = clock.add_countdown(Duration::from_secs(60), now).unwrap();
     state.clock_scheduler = Some(clock);
     let before = state.clock_scheduler.as_ref().unwrap().entries(now);
     for id in [alarm, countdown] {
@@ -457,11 +458,11 @@ fn closing_clock_keeps_the_session_scheduler_and_delivers_each_reminder_once() {
         snapshot.utc = snapshot.date.and_time(snapshot.time).and_utc();
         let mut scheduler = ClockScheduler::default();
         let id = match kind {
-            ScheduledClockEntryKind::DailyAlarm => {
-                scheduler.create_daily_alarm("08 00 01", &snapshot).unwrap()
-            }
+            ScheduledClockEntryKind::DailyAlarm => scheduler
+                .add_daily_alarm(chrono::NaiveTime::from_hms_opt(8, 0, 1).unwrap(), &snapshot)
+                .unwrap(),
             ScheduledClockEntryKind::Countdown => scheduler
-                .create_countdown("00 00 01", &snapshot, now)
+                .add_countdown(Duration::from_secs(1), now)
                 .unwrap(),
         };
         assert_eq!(scheduler.toggle_strong(id), Some(true));
@@ -496,9 +497,14 @@ fn clock_service_updates_hidden_pages_without_changing_the_active_window() {
     let snapshot = state.app.clock_snapshot();
     let now = Instant::now();
     let mut scheduler = ClockScheduler::default();
-    let alarm = scheduler.create_daily_alarm("12 00 00", &snapshot).unwrap();
+    let alarm = scheduler
+        .add_daily_alarm(
+            chrono::NaiveTime::from_hms_opt(12, 0, 0).unwrap(),
+            &snapshot,
+        )
+        .unwrap();
     let timer = scheduler
-        .create_countdown("00 02 00", &snapshot, now)
+        .add_countdown(Duration::from_secs(120), now)
         .unwrap();
     state.clock_scheduler = Some(scheduler);
     state.open_clock();
@@ -533,7 +539,7 @@ fn background_time_samples_redraw_only_a_changed_header() {
     state.reset_navigation(ShellScreen::Home);
     // The Linux system-clock policy ignores injected timestamps.
     state.app.dispatch_at(
-        app::AppCommand::SetClockTimezone {
+        crate::host_state::SessionCommand::SetClockTimezone {
             timezone_id: Some("UTC".into()),
             synchronized_utc: None,
         },

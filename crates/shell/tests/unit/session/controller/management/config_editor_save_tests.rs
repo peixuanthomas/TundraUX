@@ -41,7 +41,7 @@ fn vim_write_copy_from_configuration_uses_the_requested_raw_file_target() {
 
     assert!(state.save_editor_document(
         target.clone(),
-        app::editor::SaveSnapshot::external_bytes(83, raw.clone()),
+        document_engine::SaveSnapshot::external_bytes(83, raw.clone()),
         &platform::mock::UnsupportedPlatform,
     ));
     assert!(!state.config_editor_form_visible());

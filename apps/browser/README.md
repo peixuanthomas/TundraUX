@@ -2,6 +2,8 @@
 
 Browser implements the SDK [web template](../../crates/sdk/src/web.rs). It decides how to interpret addresses and searches, restores tabs, checks tab identifiers, updates bookmarks and history, and chooses whether a file selection can satisfy an upload or download. The host supplies the saved library, engine state and available display modes. The App returns navigation requests and tells the host when to save the updated library.
 
+For a completed download, [Browser](src/downloads.rs) supplies a new filename if the destination already exists. The file service keeps the chosen directory and never overwrites an existing file. Only the published path enters the recent downloads list. Browser keeps the newest 100 paths and moves a repeat to the front.
+
 The settings registry reads the fields in `PREFERENCES` without launching Chromium. Online and offline preference changes use the same App events. Only the provider, tab preference, engine status and errors go to Settings.
 
 Run `cargo test --locked -p app-browser` without a browser engine or terminal.

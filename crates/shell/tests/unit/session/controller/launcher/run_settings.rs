@@ -54,7 +54,7 @@ impl Fixture {
         );
         state.storage_manager = Some(storage);
         state.app.dispatch_at(
-            app::AppCommand::SetAuthSession(Some(AuthSession {
+            crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
                 source: identity::IdentitySource::SystemCurrentProcess,
                 session_id: "run-settings".into(),
                 user_id: "admin".into(),
@@ -67,7 +67,9 @@ impl Fixture {
         while state.notification_dismiss_active_modal_without_response() {}
         state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Launcher]);
         state.app.dispatch_at(
-            app::AppCommand::SetLauncherState(Some(LauncherState::from_config(&config.launcher))),
+            crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::from_config(
+                &config.launcher,
+            ))),
             Instant::now(),
         );
         state.pages.launcher.launcher_selected_index = state.built_in_launcher_count();
@@ -92,7 +94,9 @@ impl Fixture {
         storage.save_config(&config).unwrap();
         self.state.replace_storage_config(config.clone());
         self.state.app.dispatch_at(
-            app::AppCommand::SetLauncherState(Some(LauncherState::from_config(&config.launcher))),
+            crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::from_config(
+                &config.launcher,
+            ))),
             Instant::now(),
         );
     }
@@ -273,7 +277,7 @@ fn home_first_frame_after_focus_shows_the_shortcut_added_by_a_separate_launcher(
         .to_launcher_view_model()
         .items
         .iter()
-        .position(|item| item.id == app::EDITOR_ID)
+        .position(|item| item.id == launch_service::EDITOR_ID)
         .unwrap();
     launcher.state.select_launcher_index(index);
     launcher.choose_context_action(ui::LauncherEntryAction::AddToHome, false);
@@ -415,9 +419,9 @@ fn context_exit_switch_persists_for_custom_and_embedded_programs_and_is_hidden_f
             }
             storage.save_config(&config).unwrap();
             fixture.state.app.dispatch_at(
-                app::AppCommand::SetLauncherState(Some(LauncherState::from_config(
-                    &config.launcher,
-                ))),
+                crate::host_state::SessionCommand::SetLauncherState(Some(
+                    LauncherState::from_config(&config.launcher),
+                )),
                 Instant::now(),
             );
             fixture.choose_context_action(ui::LauncherEntryAction::WaitForEnter, hover);
@@ -554,7 +558,7 @@ fn launcher_ico_is_optional_in_image_mode_and_keeps_the_text_icon() {
     let record = &saved.launcher.entries[0];
     assert!(record.ico_path.is_none());
     assert_eq!(
-        app::launcher::launcher_text_icon(record),
+        launch_service::launcher_text_icon(record),
         Some("中文x\n12345")
     );
 }
@@ -562,8 +566,8 @@ fn launcher_ico_is_optional_in_image_mode_and_keeps_the_text_icon() {
 #[test]
 fn context_menu_edits_and_deletes_user_entries_in_both_views() {
     for (mode, hover) in [
-        (app::launcher::LauncherViewMode::LargeIcons, true),
-        (app::launcher::LauncherViewMode::Details, false),
+        (launch_service::LauncherViewMode::LargeIcons, true),
+        (launch_service::LauncherViewMode::Details, false),
     ] {
         let mut fixture = Fixture::new();
         fixture.state.pages.launcher.launcher_view_mode = mode;
@@ -983,10 +987,10 @@ fn builtins_and_unattached_sessions_cannot_open_run_settings() {
             .enabled
     );
     fixture.state.pages.launcher.launcher_selected_index = fixture.state.built_in_launcher_count();
-    fixture
-        .state
-        .app
-        .dispatch_at(app::AppCommand::SetAuthSession(None), Instant::now());
+    fixture.state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(None),
+        Instant::now(),
+    );
     fixture.input(InputEvent::from_key_label("F4"));
     assert!(fixture.state.pages.launcher.launcher_run_settings.is_none());
 }
@@ -994,13 +998,13 @@ fn builtins_and_unattached_sessions_cannot_open_run_settings() {
 #[test]
 fn launcher_wheel_pages_to_boundaries_in_both_views() {
     for mode in [
-        app::launcher::LauncherViewMode::LargeIcons,
-        app::launcher::LauncherViewMode::Details,
+        launch_service::LauncherViewMode::LargeIcons,
+        launch_service::LauncherViewMode::Details,
     ] {
         let mut fixture = Fixture::new();
         fixture.state.update_launcher_state(|state| {
             for n in 0..80 {
-                state.items.push(app::launcher::LauncherItem {
+                state.items.push(launch_service::LauncherItem {
                     record: storage::LauncherEntryRecord {
                         id: format!("extra-{n}"),
                         ..Default::default()

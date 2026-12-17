@@ -61,7 +61,7 @@ pub(in crate::session) enum ResolvedExplorerOverlay {
     Archive,
     Input(ExplorerInputMode),
     Semantic(ExplorerOverlayMode),
-    PendingDialog(app::explorer::ExplorerDialogKind),
+    PendingDialog(file_service::ExplorerDialogKind),
 }
 
 impl ResolvedExplorerOverlay {
@@ -107,10 +107,10 @@ impl ResolvedExplorerOverlay {
             Self::PendingDialog(kind) => (
                 ui::MotionOverlayKind::Dialog,
                 match kind {
-                    app::explorer::ExplorerDialogKind::DeleteToTrash => {
+                    file_service::ExplorerDialogKind::DeleteToTrash => {
                         "explorer-dialog:delete-to-trash"
                     }
-                    app::explorer::ExplorerDialogKind::DumpTrash => "explorer-dialog:dump-trash",
+                    file_service::ExplorerDialogKind::DumpTrash => "explorer-dialog:dump-trash",
                 },
                 ShellOverlayCategory::PageDialog,
             ),

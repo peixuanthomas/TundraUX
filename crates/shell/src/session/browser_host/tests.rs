@@ -87,9 +87,10 @@ fn browser_follows_saved_region_changes_without_reloading_the_page() {
         let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
         let auth = seed_system_profile(&profile.storage, "reader", Default::default());
         state.storage_manager = Some(profile.storage);
-        state
-            .app
-            .dispatch_at(app::AppCommand::SetAuthSession(Some(auth)), Instant::now());
+        state.app.dispatch_at(
+            crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+            Instant::now(),
+        );
         state.open_browser(None);
         let mut poll = |state: &mut ShellSession| {
             host.poll(state, &platform::mock::UnsupportedPlatform, watchdog, false);
@@ -161,7 +162,7 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
             .notice("private navigation error".into(), true);
         Arc::make_mut(&mut page.view.data)
             .bookmarks
-            .push(app::browser::Bookmark {
+            .push(tundra_sdk::web::Bookmark {
                 title: "Example".into(),
                 url: "https://example.org/".into(),
             });
@@ -180,9 +181,9 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
             status
         };
         let status = apply(web::Request::SetSearchEngine(
-            app::browser::SearchEngine::Bing,
+            tundra_sdk::web::Provider::Bing,
         ));
-        assert_eq!(status.provider, app::browser::SearchEngine::Bing);
+        assert_eq!(status.provider, tundra_sdk::web::Provider::Bing);
         assert!(status.error.is_none());
         assert!(!status.restore_tabs);
         let status = apply(web::Request::SetRestoreTabs(true));
@@ -511,6 +512,7 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         let destination = path.join("song.wav");
         fs::write(&source, b"RIFF").unwrap();
         fs::write(&destination, b"keep").unwrap();
+        fs::write(path.join("song (2).wav"), b"another").unwrap();
         host.download(
             &mut page.view,
             download("1", DownloadState::Finished(source.clone())),
@@ -528,7 +530,9 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         });
         assert!(!host.has_running_operations(&page));
         assert_eq!(fs::read(destination).unwrap(), b"keep");
-        assert_eq!(fs::read(path.join("song (2).wav")).unwrap(), b"RIFF");
+        assert_eq!(fs::read(path.join("song (2).wav")).unwrap(), b"another");
+        assert_eq!(fs::read(path.join("song (3).wav")).unwrap(), b"RIFF");
+        assert_eq!(page.view.data.downloads, [path.join("song (3).wav")]);
         assert!(!source.exists());
         assert!(page.dirty);
         let records = downloads::saved_transfers(&page.view.data);

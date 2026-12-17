@@ -43,11 +43,14 @@ fn temporary_document(name: &str, contents: &[u8]) -> (std::path::PathBuf, std::
     (directory, path)
 }
 
-fn log_file(path: std::path::PathBuf, relative_path: &str) -> app::diagnostics::DiagnosticLogFile {
+fn log_file(
+    path: std::path::PathBuf,
+    relative_path: &str,
+) -> diagnostic_service::DiagnosticLogFile {
     let size_bytes = std::fs::metadata(&path)
         .map(|metadata| metadata.len())
         .unwrap_or(0);
-    app::diagnostics::DiagnosticLogFile {
+    diagnostic_service::DiagnosticLogFile {
         path,
         relative_path: std::path::PathBuf::from(relative_path),
         modified_at: Utc::now(),
@@ -66,21 +69,23 @@ fn session(role: UserRole) -> AuthSession {
     }
 }
 
-fn snapshot() -> app::diagnostics::DiagnosticsSnapshot {
-    app::diagnostics::DiagnosticsSnapshot {
+fn snapshot() -> diagnostic_service::DiagnosticsSnapshot {
+    diagnostic_service::DiagnosticsSnapshot {
         scanned_at: Utc::now(),
-        checks: vec![app::diagnostics::DiagnosticCheck {
+        checks: vec![diagnostic_service::DiagnosticCheck {
             id: "path.data".to_string(),
-            category: app::diagnostics::DiagnosticCategory::Paths,
+            category: diagnostic_service::DiagnosticCategory::Paths,
             label: "Data path".to_string(),
-            status: app::diagnostics::DiagnosticStatus::Warning,
+            status: diagnostic_service::DiagnosticStatus::Warning,
             summary: "Directory is missing".to_string(),
             detail: "/private/example/data is missing".to_string(),
             remediation: Some("Create the missing directory".to_string()),
-            repair: Some(app::diagnostics::DiagnosticsRepairAction::CreateDirectory {
-                label: "Data path".to_string(),
-                path: std::path::PathBuf::from("/private/example/data"),
-            }),
+            repair: Some(
+                diagnostic_service::DiagnosticsRepairAction::CreateDirectory {
+                    label: "Data path".to_string(),
+                    path: std::path::PathBuf::from("/private/example/data"),
+                },
+            ),
         }],
         incidents: Vec::new(),
         logs: Vec::new(),
@@ -89,12 +94,12 @@ fn snapshot() -> app::diagnostics::DiagnosticsSnapshot {
 }
 
 fn terminal_snapshot(
-    status: app::diagnostics::DiagnosticStatus,
-) -> app::diagnostics::DiagnosticsSnapshot {
+    status: diagnostic_service::DiagnosticStatus,
+) -> diagnostic_service::DiagnosticsSnapshot {
     let mut snapshot = snapshot();
-    snapshot.checks = vec![app::diagnostics::DiagnosticCheck {
+    snapshot.checks = vec![diagnostic_service::DiagnosticCheck {
         id: "environment.terminal".to_string(),
-        category: app::diagnostics::DiagnosticCategory::Environment,
+        category: diagnostic_service::DiagnosticCategory::Environment,
         label: "Terminal".to_string(),
         status,
         summary: "legacy terminal result".to_string(),
@@ -108,12 +113,12 @@ fn terminal_snapshot(
 fn state(role: UserRole) -> ShellSession {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 30));
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(session(role))),
+        crate::host_state::SessionCommand::SetAuthSession(Some(session(role))),
         Instant::now(),
     );
     state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::SystemStatus]);
     state.app.dispatch_at(
-        app::AppCommand::SetDiagnosticsSnapshot(Some(snapshot())),
+        crate::host_state::SessionCommand::SetDiagnosticsSnapshot(Some(snapshot())),
         Instant::now(),
     );
     state.pages.common.focused_component = ShellComponent::SystemStatus;
@@ -122,12 +127,12 @@ fn state(role: UserRole) -> ShellSession {
 
 fn update_diagnostics_snapshot(
     state: &mut ShellSession,
-    update: impl FnOnce(&mut app::diagnostics::DiagnosticsSnapshot),
+    update: impl FnOnce(&mut diagnostic_service::DiagnosticsSnapshot),
 ) {
     let mut snapshot = state.app.diagnostics_snapshot().cloned().unwrap();
     update(&mut snapshot);
     state.app.dispatch_at(
-        app::AppCommand::SetDiagnosticsSnapshot(Some(snapshot)),
+        crate::host_state::SessionCommand::SetDiagnosticsSnapshot(Some(snapshot)),
         Instant::now(),
     );
 }
@@ -143,7 +148,7 @@ fn diagnostics_toolbar_shortcuts_match_in_both_hosts_and_keep_disabled_actions_i
             let snapshot = state.app.diagnostics_snapshot().cloned();
             state.enter_screen(ShellScreen::Diagnostics);
             state.app.dispatch_at(
-                app::AppCommand::SetDiagnosticsSnapshot(snapshot),
+                crate::host_state::SessionCommand::SetDiagnosticsSnapshot(snapshot),
                 Instant::now(),
             );
             state.pages.diagnostics.diagnostics_tab = ui::DiagnosticsTab::Logs;
@@ -466,7 +471,7 @@ fn background_diagnostics_button_cannot_become_a_modal_shortcut() {
 
 #[test]
 fn probed_graphics_protocol_controls_terminal_diagnostic_status() {
-    let mut snapshot = terminal_snapshot(app::diagnostics::DiagnosticStatus::Pass);
+    let mut snapshot = terminal_snapshot(diagnostic_service::DiagnosticStatus::Pass);
     apply_terminal_graphics_check(
         &mut snapshot,
         Some(&ui::TerminalGraphicsProbeStatus::Unsupported),
@@ -474,7 +479,7 @@ fn probed_graphics_protocol_controls_terminal_diagnostic_status() {
     let check = &snapshot.checks[0];
     assert_eq!(
         check.status,
-        app::diagnostics::DiagnosticStatus::Unsupported
+        diagnostic_service::DiagnosticStatus::Unsupported
     );
     assert!(check.summary.contains("Unsupported"));
     assert!(check.remediation.is_none());
@@ -486,7 +491,7 @@ fn probed_graphics_protocol_controls_terminal_diagnostic_status() {
         }),
     );
     let check = &snapshot.checks[0];
-    assert_eq!(check.status, app::diagnostics::DiagnosticStatus::Warning);
+    assert_eq!(check.status, diagnostic_service::DiagnosticStatus::Warning);
     assert!(check.summary.contains("no response"));
     assert!(check.remediation.is_some());
 
@@ -497,7 +502,7 @@ fn probed_graphics_protocol_controls_terminal_diagnostic_status() {
         )),
     );
     let check = &snapshot.checks[0];
-    assert_eq!(check.status, app::diagnostics::DiagnosticStatus::Pass);
+    assert_eq!(check.status, diagnostic_service::DiagnosticStatus::Pass);
     assert!(check.summary.contains("Sixel graphics protocol verified"));
     assert!(check.remediation.is_none());
 }
@@ -878,7 +883,7 @@ fn diagnostics_log_reload_preserves_bottom_or_clamps_the_previous_scroll() {
     );
 
     state.app.dispatch_at(
-        app::AppCommand::Editor(app::editor::EditorCommand::SelectAll),
+        crate::host_state::SessionCommand::Editor(document_engine::EditorCommand::SelectAll),
         Instant::now(),
     );
     let _ = state.app.take_editor_effects();
@@ -904,9 +909,10 @@ fn diagnostics_log_reload_preserves_bottom_or_clamps_the_previous_scroll() {
 
     let mut viewport = state.app.editor_state().unwrap().viewport;
     viewport.top_line = 2;
-    state
-        .app
-        .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetEditorViewport(viewport),
+        Instant::now(),
+    );
     std::fs::write(&path, before).unwrap();
     state.handle_editor_key(
         KeyInput::with_phase(
@@ -953,16 +959,16 @@ fn diagnostics_viewer_never_replaces_an_existing_unsaved_editor_document() {
     state.enter_screen(ShellScreen::Editor);
     let original = state.active_page_id();
     let mut editor = EditorState::new();
-    editor.apply(app::editor::EditorCommand::InsertText(
+    editor.apply(document_engine::EditorCommand::InsertText(
         "unsaved".to_string(),
     ));
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(editor)),
+        crate::host_state::SessionCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
     state.enter_screen(ShellScreen::SystemStatus);
     state.app.dispatch_at(
-        app::AppCommand::SetDiagnosticsSnapshot(Some(snapshot())),
+        crate::host_state::SessionCommand::SetDiagnosticsSnapshot(Some(snapshot())),
         Instant::now(),
     );
     update_diagnostics_snapshot(&mut state, |snapshot| {

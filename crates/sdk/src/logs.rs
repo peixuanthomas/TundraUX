@@ -61,6 +61,22 @@ pub struct Field {
     pub choices: &'static [&'static str],
 }
 
+/// Lightweight event identities and timestamps, without the log service's private payloads.
+#[derive(Debug, Default)]
+pub struct LiveBatch<'a> {
+    pub rows: Vec<(&'a str, std::time::SystemTime)>,
+    pub file: Option<(&'a str, u64)>,
+}
+
+#[derive(Debug, Default)]
+pub struct LiveUpdate {
+    /// Positions in the new batch followed by the previous batch.
+    pub order: Vec<usize>,
+    pub added: usize,
+    pub truncated: bool,
+    pub notices: Vec<Text>,
+}
+
 pub enum Event {
     EditFilters,
     Refresh,

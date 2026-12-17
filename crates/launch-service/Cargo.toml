@@ -1,0 +1,16 @@
+[package]
+name = "launch-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+i18n = { path = "../i18n" }
+identity = { path = "../identity" }
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
+platform = { path = "../platform" }
+sha2 = "0.10"
+storage = { path = "../storage" }
+tundra-sdk = { path = "../sdk" }
+unicode-width = "0.2"

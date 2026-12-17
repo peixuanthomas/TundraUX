@@ -409,11 +409,12 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
 
     state.pages.clock.clock_create_state = None;
     state.set_navigation_path(vec![ShellScreen::Diagnostics]);
-    state.pages.diagnostics.diagnostics_repair_preview =
-        vec![app::diagnostics::DiagnosticsRepairAction::CreateDirectory {
+    state.pages.diagnostics.diagnostics_repair_preview = vec![
+        diagnostic_service::DiagnosticsRepairAction::CreateDirectory {
             label: "Data".into(),
             path: std::path::PathBuf::from("/private/example/data"),
-        }];
+        },
+    ];
     let diagnostics_model = state.to_diagnostics_view_model();
     let diagnostics_area = ui::diagnostics_layout(main, &diagnostics_model)
         .repair_dialog
@@ -590,8 +591,8 @@ fn newly_tracked_overlay_groups_keep_keyboard_mouse_focus_ready_during_entry() {
     );
     editor.set_navigation_path(vec![ShellScreen::Editor]);
     editor.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(EditorState::untitled(
-            app::editor::DocumentKind::PlainText,
+        crate::host_state::SessionCommand::SetEditorState(Some(EditorState::untitled(
+            document_engine::DocumentKind::PlainText,
         ))),
         Instant::now(),
     );
@@ -698,8 +699,8 @@ fn rendered_editor_menu_hit_surface_matches_editor_layout() {
     );
     state.set_navigation_path(vec![ShellScreen::Editor]);
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(EditorState::untitled(
-            app::editor::DocumentKind::PlainText,
+        crate::host_state::SessionCommand::SetEditorState(Some(EditorState::untitled(
+            document_engine::DocumentKind::PlainText,
         ))),
         Instant::now(),
     );
@@ -1101,7 +1102,7 @@ fn watchdog_incident_shows_details_and_view_actions_to_standard_users() {
         ShellHomeMode::User,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,
             session_id: "user-session".to_string(),
             user_id: "user-id".to_string(),

@@ -384,7 +384,7 @@ impl ShellSession {
                 let _ = self.persist_all_editor_recovery_now(received_at);
                 self.shutdown_requested = true;
                 self.app
-                    .dispatch_at(app::AppCommand::ConfirmExit, received_at)
+                    .dispatch_at(crate::host_state::SessionCommand::ConfirmExit, received_at)
             }
             ShellCommand::Tick => self.poll_background_at(platform, received_at).0,
             ShellCommand::RefreshHitMap { width, height } => {
@@ -429,7 +429,7 @@ impl ShellSession {
                 }
                 self.refresh_hit_map();
                 self.app
-                    .dispatch_at(app::AppCommand::RequestExit, received_at)
+                    .dispatch_at(crate::host_state::SessionCommand::RequestExit, received_at)
             }
             ShellCommand::ConfirmExit => {
                 if !self.persist_all_editor_recovery_now(received_at) {
@@ -444,7 +444,7 @@ impl ShellSession {
                 }
                 self.shutdown_requested = true;
                 self.app
-                    .dispatch_at(app::AppCommand::ConfirmExit, received_at)
+                    .dispatch_at(crate::host_state::SessionCommand::ConfirmExit, received_at)
             }
             ShellCommand::RepairResourcesAndRestart => {
                 if self.repair_resources_for_restart() {
@@ -468,7 +468,7 @@ impl ShellSession {
                 self.restart_requested = true;
                 self.shutdown_requested = true;
                 self.app
-                    .dispatch_at(app::AppCommand::ConfirmExit, received_at)
+                    .dispatch_at(crate::host_state::SessionCommand::ConfirmExit, received_at)
             }
             ShellCommand::PowerOff | ShellCommand::Reboot => {
                 if !self.persist_all_editor_recovery_now(received_at) {
@@ -483,9 +483,9 @@ impl ShellSession {
                     return ShellAction::Redraw;
                 }
                 let command = if routed.command == ShellCommand::Reboot {
-                    app::AppCommand::RequestReboot
+                    crate::host_state::SessionCommand::RequestReboot
                 } else {
-                    app::AppCommand::RequestPowerOff
+                    crate::host_state::SessionCommand::RequestPowerOff
                 };
                 self.app.dispatch_at(command, received_at)
             }
@@ -978,7 +978,7 @@ impl ShellSession {
             ShellCommand::ExplorerNext => {
                 self.navigate_explorer_selection(
                     InputKey::Down,
-                    app::explorer::ExplorerSelectionMode::Replace,
+                    file_service::ExplorerSelectionMode::Replace,
                     platform,
                 );
                 ShellAction::Redraw
@@ -990,7 +990,7 @@ impl ShellSession {
             ShellCommand::ExplorerPrevious => {
                 self.navigate_explorer_selection(
                     InputKey::Up,
-                    app::explorer::ExplorerSelectionMode::Replace,
+                    file_service::ExplorerSelectionMode::Replace,
                     platform,
                 );
                 ShellAction::Redraw
@@ -1035,7 +1035,7 @@ impl ShellSession {
                     self.apply_explorer_command(
                         ExplorerCommand::SelectIndexWithMode(
                             index,
-                            app::explorer::ExplorerSelectionMode::Range,
+                            file_service::ExplorerSelectionMode::Range,
                         ),
                         platform,
                     );
@@ -1051,7 +1051,7 @@ impl ShellSession {
                     self.apply_explorer_command(
                         ExplorerCommand::SelectIndexWithMode(
                             index,
-                            app::explorer::ExplorerSelectionMode::Range,
+                            file_service::ExplorerSelectionMode::Range,
                         ),
                         platform,
                     );
@@ -1169,28 +1169,28 @@ impl ShellSession {
             }
             ShellCommand::ExplorerSortName => {
                 self.apply_explorer_command(
-                    ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Name),
+                    ExplorerCommand::SetSort(file_service::ExplorerSortField::Name),
                     platform,
                 );
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerSortType => {
                 self.apply_explorer_command(
-                    ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Type),
+                    ExplorerCommand::SetSort(file_service::ExplorerSortField::Type),
                     platform,
                 );
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerSortSize => {
                 self.apply_explorer_command(
-                    ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Size),
+                    ExplorerCommand::SetSort(file_service::ExplorerSortField::Size),
                     platform,
                 );
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerSortModified => {
                 self.apply_explorer_command(
-                    ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Modified),
+                    ExplorerCommand::SetSort(file_service::ExplorerSortField::Modified),
                     platform,
                 );
                 ShellAction::Redraw
@@ -1936,7 +1936,7 @@ impl ShellSession {
                 self.toggle_clock_entry_strong(id);
                 ShellAction::Redraw
             }
-            ShellCommand::ClockSnoozeFiveMinutes(id) => {
+            ShellCommand::ClockSnooze(id) => {
                 self.snooze_clock_alarm(id);
                 ShellAction::Redraw
             }

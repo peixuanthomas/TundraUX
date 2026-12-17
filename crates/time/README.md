@@ -1,6 +1,6 @@
 # time
 
-`time` provides `NetworkClock`, `ClockDisplay`, and `ClockSnapshot`, handling time advancement, HTTP time synchronization, and timezone conversion. Alarms and timer tasks belong to [app](../app/README.md).
+`time` provides `NetworkClock`, `ClockDisplay`, and `ClockSnapshot`, handling time advancement, HTTP time synchronization, and timezone conversion. [Clock](../../apps/clock/README.md) validates alarm and timer input. [System services](../system-services/README.md) checks when reminders are due.
 
 ## Modules
 

@@ -1,5 +1,5 @@
 use super::*;
-use app::diagnostics::{DiagnosticsSnapshot, DiagnosticsTaskEnvelope, DiagnosticsTaskEvent};
+use diagnostic_service::{DiagnosticsSnapshot, DiagnosticsTaskEnvelope, DiagnosticsTaskEvent};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn state() -> ShellSession {

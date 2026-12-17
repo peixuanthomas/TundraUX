@@ -162,10 +162,10 @@ impl ShellSession {
             }
             Some(ResolvedExplorerOverlay::PendingDialog(kind)) => {
                 let confirm = match kind {
-                    app::explorer::ExplorerDialogKind::DeleteToTrash => {
+                    file_service::ExplorerDialogKind::DeleteToTrash => {
                         ShellCommand::ExplorerConfirmDelete
                     }
-                    app::explorer::ExplorerDialogKind::DumpTrash => {
+                    file_service::ExplorerDialogKind::DumpTrash => {
                         ShellCommand::ExplorerConfirmDumpTrash
                     }
                 };
@@ -359,7 +359,7 @@ impl ShellSession {
                             InputKey::Home | InputKey::End | InputKey::PageUp | InputKey::PageDown
                         )) =>
             {
-                use app::explorer::ExplorerSelectionMode;
+                use file_service::ExplorerSelectionMode;
                 let toggle = key.modifiers.control || key.modifiers.super_key;
                 let mode = match (key.modifiers.shift, toggle) {
                     (true, true) => ExplorerSelectionMode::AddRange,

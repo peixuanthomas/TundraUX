@@ -2,7 +2,7 @@
 use crate::process_host::registry;
 use crate::session::{page_state::EditorPageState, *};
 use tundra_sdk::document::{
-    Choice, DocumentTemplate, Effect, Event, Next, ScriptEvent, ScriptTools, Snapshot,
+    Choice, DocumentTemplate, Effect, Event, Next, Request, ScriptEvent, ScriptTools, Snapshot,
     script::ScriptState,
 };
 use tundra_sdk::{App, Close, Instance, Launch};
@@ -120,6 +120,88 @@ impl ShellSession {
         }
     }
 
+    pub(in crate::session) fn request_document_save(
+        &mut self,
+        save_as: bool,
+        platform: &dyn Platform,
+    ) {
+        if save_as && self.config_editor_active() {
+            self.notify_toast(i18n::msg!("config-editor-finish-document"));
+            return;
+        }
+        let Some(editor) = self.app.editor_state() else {
+            return;
+        };
+        let request = Request::Save {
+            path: editor.document.path.clone(),
+            display_name: editor.document.display_name(),
+            save_as,
+        };
+        self.request_document_action(request, platform);
+    }
+
+    pub(super) fn request_document_action(&mut self, request: Request, platform: &dyn Platform) {
+        if self.pages.editor.editor_config.pending_action.is_some()
+            || self.pages.editor.editor_load_state.is_some()
+            || self.app.editor_state().is_none()
+        {
+            return;
+        }
+        self.sync_document();
+        for effect in self.pages.editor.document_event(Event::Request(request)) {
+            match effect {
+                Effect::WriteFile(path) => {
+                    if let Some(snapshot) = self.app.prepare_editor_save() {
+                        self.save_editor_document(path, snapshot, platform);
+                    }
+                }
+                Effect::PickSaveLocation(name) => {
+                    if let Some(snapshot) = self.app.prepare_editor_save() {
+                        self.open_editor_save_picker(platform, name, snapshot);
+                    }
+                }
+                Effect::ConfirmClose => self.confirm_editor_close(),
+                Effect::Close { discard } => self.finish_editor_close(discard),
+                Effect::WriteClipboard { cut } => {
+                    let Some(text) = self.app.editor_state().and_then(EditorState::selected_text)
+                    else {
+                        continue;
+                    };
+                    match self.text_clipboard().write(text) {
+                        Ok(()) => {
+                            if cut {
+                                self.apply_editor_command(
+                                    document_engine::EditorCommand::DeleteSelection,
+                                    platform,
+                                );
+                            }
+                            self.notify_status(i18n::msg!(if cut {
+                                "shell-cut"
+                            } else {
+                                "shell-copied"
+                            }));
+                        }
+                        Err(error) => self.report_editor_error(i18n::LocalizedText::from(
+                            i18n::msg!("shell-could-not-copy-error", error = error.to_string()),
+                        )),
+                    }
+                }
+                Effect::ReadClipboard => match self.text_clipboard().read() {
+                    Ok(text) if !text.is_empty() => self.apply_editor_command(
+                        document_engine::EditorCommand::Paste(text),
+                        platform,
+                    ),
+                    Ok(_) => self.notify_status(i18n::msg!("shell-clipboard-is-empty")),
+                    Err(error) => self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
+                        "shell-could-not-paste-error",
+                        error = error.to_string()
+                    ))),
+                },
+                _ => {}
+            }
+        }
+    }
+
     pub(in crate::session) fn decide_document(
         &mut self,
         next: Next,
@@ -137,7 +219,7 @@ impl ShellSession {
                     if next == Next::Open {
                         self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
                     }
-                    self.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
+                    self.request_document_save(false, platform);
                 }
                 Effect::AwaitSave => {
                     let owner = self

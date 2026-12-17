@@ -20,15 +20,14 @@ impl ShellSession {
         identity: &BTreeMap<String, String>,
     ) -> String {
         let state = &self.pages.management.management_state;
-        if state.application.page().record_key == RecordKey::Identity
-            && let Some(name) = state
+        if let Some(label) = state.application.page().target_label
+            && let Some(row) = state
                 .snapshot
                 .rows
                 .iter()
                 .find(|row| row.id == id && &row.identity == identity)
-                .and_then(|row| row.cells.first())
         {
-            return i18n::tr!("app-processes-target", name = name.trim(), pid = id);
+            return label(id, &row.cells).render_current();
         }
         id.to_owned()
     }

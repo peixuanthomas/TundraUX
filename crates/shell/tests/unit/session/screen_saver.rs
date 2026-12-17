@@ -10,7 +10,7 @@ fn session(now: Instant, seconds: u64) -> ShellSession {
     let mut config = state.app.storage_config().clone();
     config.screen_timeout_seconds = seconds;
     state.app.dispatch_at(
-        app::AppCommand::SetStorageConfig {
+        crate::host_state::SessionCommand::SetStorageConfig {
             config,
             synchronized_utc: None,
         },

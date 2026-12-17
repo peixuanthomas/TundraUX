@@ -16,6 +16,7 @@ app-editor-source-only = 请在源码模式中执行此操作
 app-editor-save-first = 请先保存或关闭当前文档
 app-editor-busy = 请完成或取消编辑器当前文件操作后再创建文档
 app-editor-recovered = 已恢复未保存的文档
+app-editor-detached-warning = { $warning }。原始文件也已更改，请使用另存为。
 app-editor-detached = 原文件已更改。恢复的内容已作为草稿打开，请用“另存为”保存。
 
 app-editor-help-title = { app-editor-name }

@@ -8,6 +8,8 @@ Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts
 
 The [document commands](src/document/commands.rs) supply toolbar, menu and editor actions. [File actions](src/files.rs) can share a key when they apply in different folders. The [management list](src/management.rs) supplies keys for search, sorting, active tasks and input fields. The [grid](src/grid.rs) provides Launcher actions for both the keyboard and the toolbar.
 
+The [file browser contract](src/files/browser.rs) lets a directory service ask an App to filter, select, sort or open entries without linking that App. [Document](src/document.rs) and [script](src/document/script.rs) types carry typed requests and revision data. Home and Launcher share [grid](src/grid.rs) entry IDs, icon limits and launch plans. The [installation data](src/install.rs) carries progress, browser recovery choices and source history without a dependency on the updater.
+
 ## First application
 
 Implement [App](src/lib.rs). Return effects from `start` and `update`. Allocate request IDs starting at one, increasing across all requests in one instance. Match each result to its outstanding request. A progress event is not a final result. Cancel by the original ID. Never replay a write whose outcome is unknown.

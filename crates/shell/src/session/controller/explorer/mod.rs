@@ -8,7 +8,7 @@ mod search;
 pub(in crate::session) mod tasks;
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
-use app::explorer::ExplorerClipboardMode;
+use file_service::ExplorerClipboardMode;
 use tundra_sdk::App as _;
 use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
 
@@ -39,7 +39,7 @@ impl ShellSession {
                 more: overlay == Some(ExplorerOverlayMode::MoreActions),
                 archive: entry.is_some_and(|entry| {
                     entry.attributes.is_file
-                        && app::explorer::archive::is_recognized_archive(&entry.path)
+                        && file_service::archive::is_recognized_archive(&entry.path)
                 }),
                 can_add_launcher: selected > 0
                     && !state.current_location.is_trash()
@@ -219,7 +219,7 @@ impl ShellSession {
     pub(in crate::session) fn navigate_explorer_selection(
         &mut self,
         key: InputKey,
-        mode: app::explorer::ExplorerSelectionMode,
+        mode: file_service::ExplorerSelectionMode,
         platform: &dyn Platform,
     ) {
         let model = self.to_explorer_layout_view_model();
@@ -244,16 +244,11 @@ impl ShellSession {
             InputKey::PageDown => current.saturating_add(page_size).min(last),
             _ => return,
         };
-        let mode = if self
-            .app
-            .explorer_state()
-            .is_some_and(|state| state.selection_mode)
-            && mode == app::explorer::ExplorerSelectionMode::Replace
-        {
-            app::explorer::ExplorerSelectionMode::FocusOnly
-        } else {
-            mode
+        let Some(state) = self.app.explorer_state() else {
+            return;
         };
+        let mode = crate::explorer_rules()
+            .selection_mode(state, tundra_sdk::files::SelectionGesture::Keyboard(mode));
         self.apply_explorer_command(ExplorerCommand::SelectIndexWithMode(index, mode), platform);
     }
 
@@ -293,7 +288,7 @@ impl ShellSession {
             self.pages.explorer.application();
         }
         let _ = self.app.dispatch_at(
-            app::AppCommand::SetExplorerState(explorer_state),
+            crate::host_state::SessionCommand::SetExplorerState(explorer_state),
             Instant::now(),
         );
     }
@@ -425,6 +420,7 @@ impl ShellSession {
         self.replace_explorer_state(Some(ExplorerState::with_config(
             start_path,
             &explorer_config,
+            crate::process_host::registry::explorer_rules(),
         )));
         self.pages.explorer.explorer_purpose = purpose;
         self.refresh_explorer_quick_locations(platform);
@@ -517,7 +513,7 @@ impl ShellSession {
                     .quick_locations
                     .iter()
                     .filter(|location| {
-                        location.kind == app::explorer::ExplorerQuickLocationKind::Volume
+                        location.kind == file_service::ExplorerQuickLocationKind::Volume
                     })
                     .cloned()
                     .collect::<Vec<_>>()
@@ -526,37 +522,37 @@ impl ShellSession {
         let mut locations = Vec::new();
         if let Ok(dirs) = self.explorer_user_dirs(platform) {
             locations.extend([
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "desktop",
                     i18n::LocalizedText::from(i18n::msg!("shell-desktop")),
                     dirs.desktop(),
                     "desktop",
                 ),
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "documents",
                     i18n::LocalizedText::from(i18n::msg!("shell-documents")),
                     dirs.documents(),
                     "documents",
                 ),
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "downloads",
                     i18n::LocalizedText::from(i18n::msg!("shell-downloads")),
                     dirs.downloads(),
                     "downloads",
                 ),
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "pictures",
                     i18n::LocalizedText::from(i18n::msg!("shell-pictures")),
                     dirs.pictures(),
                     "pictures",
                 ),
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "music",
                     i18n::LocalizedText::from(i18n::msg!("shell-music")),
                     dirs.music(),
                     "music",
                 ),
-                app::explorer::ExplorerQuickLocation::new(
+                file_service::ExplorerQuickLocation::new(
                     "videos",
                     i18n::LocalizedText::from(i18n::msg!("shell-videos")),
                     dirs.videos(),
@@ -577,7 +573,7 @@ impl ShellSession {
                             .filter(|label| !label.trim().is_empty())
                             .map(|label| format!("{label} ({root_label})"))
                             .unwrap_or_else(|| root_label.clone());
-                        app::explorer::ExplorerQuickLocation::volume(
+                        file_service::ExplorerQuickLocation::volume(
                             format!("volume-{index}-{root_label}"),
                             label,
                             volume.root,
@@ -586,12 +582,12 @@ impl ShellSession {
                     .collect()
             });
         locations.extend(volumes);
-        locations.push(app::explorer::ExplorerQuickLocation::trash());
+        locations.push(file_service::ExplorerQuickLocation::trash());
         let mut unique = Vec::with_capacity(locations.len());
         for mut location in locations {
             let duplicate = unique
                 .iter()
-                .any(|existing: &app::explorer::ExplorerQuickLocation| {
+                .any(|existing: &file_service::ExplorerQuickLocation| {
                     (existing.is_trash() && location.is_trash())
                         || (!existing.is_trash()
                             && !location.is_trash()
@@ -663,7 +659,7 @@ impl ShellSession {
             self.with_page_context(id, |session| {
                 let matching_directory = session.app.explorer_state().is_some_and(|state| {
                     matches!(&state.current_location,
-                        app::explorer::ExplorerLocation::Directory(directory)
+                        file_service::ExplorerLocation::Directory(directory)
                             if Some(directory.as_path()) == path.parent() || (state.include_subfolders && !state.query.is_empty() && path.starts_with(directory)))
                 });
                 if matching_directory {
@@ -844,7 +840,7 @@ impl ShellSession {
             } else {
                 ExplorerClipboardMode::Copy
             };
-            let clipboard = match app::explorer::prepare_explorer_clipboard(explorer, mode) {
+            let clipboard = match file_service::prepare_explorer_clipboard(explorer, mode) {
                 Ok(clipboard) => clipboard,
                 Err(error) => {
                     self.report_explorer_task_error(error.localized().message);
@@ -852,7 +848,7 @@ impl ShellSession {
                 }
             };
             let operation = crate::session_services::SessionServicesClient::encode(
-                &app::explorer::ExplorerSharedRequest::SetClipboard(Some(clipboard)),
+                &file_service::ExplorerSharedRequest::SetClipboard(Some(clipboard)),
             );
             let queued = operation.and_then(|operation| {
                 self.submit_workspace_clipboard(
@@ -956,11 +952,11 @@ impl ShellSession {
         ) && let Some(dialog) = pending_dialog
         {
             let (confirm_label, follow_up) = match dialog.kind {
-                app::explorer::ExplorerDialogKind::DeleteToTrash => (
+                file_service::ExplorerDialogKind::DeleteToTrash => (
                     i18n::LocalizedText::from(i18n::msg!("shell-move")),
                     ShellCommand::ExplorerConfirmDelete,
                 ),
-                app::explorer::ExplorerDialogKind::DumpTrash => (
+                file_service::ExplorerDialogKind::DumpTrash => (
                     i18n::LocalizedText::from(i18n::msg!("shell-empty")),
                     ShellCommand::ExplorerConfirmDumpTrash,
                 ),
@@ -1185,7 +1181,7 @@ impl ShellSession {
                 .and_then(|state| state.single_selected_entry());
             let name = &self.pages.explorer.explorer_input;
             let basename = entry
-                .filter(|entry| entry.kind != app::explorer::ExplorerEntryKind::Directory)
+                .filter(|entry| entry.kind != file_service::ExplorerEntryKind::Directory)
                 .and_then(|_| std::path::Path::new(name).file_stem())
                 .and_then(|stem| stem.to_str())
                 .unwrap_or(name);
@@ -1454,21 +1450,17 @@ impl ShellSession {
             ui::ExplorerHitTarget::OverlaySurface => return,
         };
         self.set_explorer_focus(ui::ExplorerFocus::Files);
-        let selecting = self
-            .app
-            .explorer_state()
-            .is_some_and(|state| state.selection_mode);
-        let selection_mode = if selecting {
-            app::explorer::ExplorerSelectionMode::Toggle
-        } else if modifiers.shift && explorer_toggle_modifier(platform.kind(), modifiers) {
-            app::explorer::ExplorerSelectionMode::AddRange
-        } else if modifiers.shift {
-            app::explorer::ExplorerSelectionMode::Range
-        } else if explorer_toggle_modifier(platform.kind(), modifiers) {
-            app::explorer::ExplorerSelectionMode::Toggle
-        } else {
-            app::explorer::ExplorerSelectionMode::Replace
+        let Some(state) = self.app.explorer_state() else {
+            return;
         };
+        let selecting = state.selection_mode;
+        let selection_mode = crate::explorer_rules().selection_mode(
+            state,
+            tundra_sdk::files::SelectionGesture::Pointer {
+                shift: modifiers.shift,
+                toggle: explorer_toggle_modifier(platform.kind(), modifiers),
+            },
+        );
         self.apply_explorer_command(
             ExplorerCommand::SelectIndexWithMode(index, selection_mode),
             platform,
@@ -1477,7 +1469,7 @@ impl ShellSession {
             self.pages.explorer.explorer_purpose,
             ExplorerPurpose::EditorSaveAs { .. }
         ) {
-            if selection_mode == app::explorer::ExplorerSelectionMode::Replace
+            if selection_mode == file_service::ExplorerSelectionMode::Replace
                 && !self.select_explorer_save_filename(platform)
                 && click == ClickKind::Double
             {
@@ -1489,7 +1481,7 @@ impl ShellSession {
             return;
         }
         if click == ClickKind::Double
-            && selection_mode == app::explorer::ExplorerSelectionMode::Replace
+            && selection_mode == file_service::ExplorerSelectionMode::Replace
         {
             self.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
             return;
@@ -1554,16 +1546,7 @@ impl ShellSession {
                     self.apply_explorer_command(ExplorerCommand::ToggleSubfolders, platform)
                 }
                 ExplorerToolbarAction::SelectionMode => {
-                    let _ = self.update_explorer_state(|state| {
-                        state.selection_mode = !state.selection_mode;
-                        if state.selection_mode {
-                            state.selection_cleared = state.selected_paths.is_empty();
-                        } else {
-                            state.selected_paths.clear();
-                            state.selection_cleared = false;
-                        }
-                        state.drag = None;
-                    });
+                    self.apply_explorer_command(ExplorerCommand::ToggleSelectionMode, platform)
                 }
                 ExplorerToolbarAction::Open => {
                     self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)
@@ -1663,19 +1646,19 @@ impl ShellSession {
                 }
                 match item.id.as_str() {
                     "sort-name" => self.apply_explorer_command(
-                        ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Name),
+                        ExplorerCommand::SetSort(file_service::ExplorerSortField::Name),
                         platform,
                     ),
                     "sort-type" => self.apply_explorer_command(
-                        ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Type),
+                        ExplorerCommand::SetSort(file_service::ExplorerSortField::Type),
                         platform,
                     ),
                     "sort-size" => self.apply_explorer_command(
-                        ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Size),
+                        ExplorerCommand::SetSort(file_service::ExplorerSortField::Size),
                         platform,
                     ),
                     "sort-modified" => self.apply_explorer_command(
-                        ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Modified),
+                        ExplorerCommand::SetSort(file_service::ExplorerSortField::Modified),
                         platform,
                     ),
                     _ => {}
@@ -1685,10 +1668,10 @@ impl ShellSession {
             ExplorerOverlayControl::Confirm => {
                 let command = match self.resolved_explorer_overlay() {
                     Some(ResolvedExplorerOverlay::PendingDialog(kind)) => Some(match kind {
-                        app::explorer::ExplorerDialogKind::DeleteToTrash => {
+                        file_service::ExplorerDialogKind::DeleteToTrash => {
                             ExplorerCommand::ConfirmDelete
                         }
-                        app::explorer::ExplorerDialogKind::DumpTrash => {
+                        file_service::ExplorerDialogKind::DumpTrash => {
                             ExplorerCommand::ConfirmDumpTrash
                         }
                     }),
@@ -1823,10 +1806,10 @@ impl ShellSession {
                 .app
                 .explorer_state()
                 .map(|state| match state.sort_field {
-                    app::explorer::ExplorerSortField::Name => 0,
-                    app::explorer::ExplorerSortField::Type => 1,
-                    app::explorer::ExplorerSortField::Size => 2,
-                    app::explorer::ExplorerSortField::Modified => 3,
+                    file_service::ExplorerSortField::Name => 0,
+                    file_service::ExplorerSortField::Type => 1,
+                    file_service::ExplorerSortField::Size => 2,
+                    file_service::ExplorerSortField::Modified => 3,
                 })
                 .unwrap_or(0),
             ExplorerOverlayMode::ContextMenu { .. }
@@ -2003,9 +1986,9 @@ impl ShellSession {
         }
         let target = self.explorer_drop_destination_at(coordinates);
         let mode = if explorer_copy_modifier(platform.kind(), modifiers) {
-            app::explorer::ExplorerTransferMode::Copy
+            file_service::ExplorerTransferMode::Copy
         } else {
-            app::explorer::ExplorerTransferMode::Move
+            file_service::ExplorerTransferMode::Move
         };
         self.apply_explorer_command(ExplorerCommand::UpdateDrag { target, mode }, platform);
     }
@@ -2204,34 +2187,32 @@ impl ShellSession {
         &self,
         coordinates: CellPosition,
     ) -> Option<std::path::PathBuf> {
-        let target = self.explorer_hit_target_at(coordinates)?;
-        let model = self.to_explorer_layout_view_model();
-        match target {
-            ui::ExplorerHitTarget::Entry(index) => self
-                .app
-                .explorer_state()
-                .and_then(|state| state.entries.get(index))
-                .filter(|entry| entry.kind == app::explorer::ExplorerEntryKind::Directory)
-                .map(|entry| entry.path.clone()),
-            ui::ExplorerHitTarget::QuickLocation(index) => model
-                .quick_locations
-                .get(index)
-                .filter(|location| {
-                    location.enabled
-                        && location.kind != app::explorer::ExplorerQuickLocationKind::Trash
-                })
-                .and_then(|_| self.app.explorer_state()?.quick_locations.get(index))
-                .map(|location| location.path.clone()),
-            ui::ExplorerHitTarget::Breadcrumb(index) => {
-                self.explorer_breadcrumb_path(&model, index)
+        use tundra_sdk::files::DropSite;
+        let state = self.app.explorer_state()?;
+        let site = match self.explorer_hit_target_at(coordinates)? {
+            ui::ExplorerHitTarget::Entry(index) => {
+                let entry = state.entries.get(index)?;
+                DropSite::Item {
+                    path: &entry.path,
+                    kind: entry.kind,
+                }
             }
-            ui::ExplorerHitTarget::EmptyTable => self
-                .app
-                .explorer_state()
-                .filter(|state| !state.current_location.is_trash())
-                .map(|state| state.current_path.clone()),
-            _ => None,
-        }
+            ui::ExplorerHitTarget::QuickLocation(index) => {
+                let model = self.to_explorer_layout_view_model();
+                let location = state.quick_locations.get(index)?;
+                DropSite::Location {
+                    path: &location.path,
+                    enabled: model.quick_locations.get(index)?.enabled,
+                    trash: location.is_trash(),
+                }
+            }
+            ui::ExplorerHitTarget::Breadcrumb(index) => {
+                return self.explorer_breadcrumb_path(&self.to_explorer_layout_view_model(), index);
+            }
+            ui::ExplorerHitTarget::EmptyTable => DropSite::Background,
+            _ => return None,
+        };
+        crate::explorer_rules().drop_destination(state, site)
     }
 }
 
@@ -2260,7 +2241,7 @@ fn explorer_quick_location_index(model: &ui::ExplorerViewModel, key: InputKey) -
 
 fn explorer_quick_location_command(
     model: &ui::ExplorerViewModel,
-    state: &app::explorer::ExplorerState,
+    state: &file_service::ExplorerState,
     index: usize,
 ) -> Option<ExplorerCommand> {
     model
@@ -2270,9 +2251,9 @@ fn explorer_quick_location_command(
         .then(|| state.quick_locations.get(index))
         .flatten()
         .map(|location| match location.kind {
-            app::explorer::ExplorerQuickLocationKind::Trash => ExplorerCommand::NavigateTrash,
-            app::explorer::ExplorerQuickLocationKind::Directory
-            | app::explorer::ExplorerQuickLocationKind::Volume => {
+            file_service::ExplorerQuickLocationKind::Trash => ExplorerCommand::NavigateTrash,
+            file_service::ExplorerQuickLocationKind::Directory
+            | file_service::ExplorerQuickLocationKind::Volume => {
                 ExplorerCommand::Navigate(location.path.clone())
             }
         })
@@ -2322,12 +2303,12 @@ pub(in crate::session) fn explorer_command_requires_global_settings_permission(
 
 pub(in crate::session) fn explorer_sort_field(
     column: ui::ExplorerSortColumn,
-) -> app::explorer::ExplorerSortField {
+) -> file_service::ExplorerSortField {
     match column {
-        ui::ExplorerSortColumn::Name => app::explorer::ExplorerSortField::Name,
-        ui::ExplorerSortColumn::Type => app::explorer::ExplorerSortField::Type,
-        ui::ExplorerSortColumn::Size => app::explorer::ExplorerSortField::Size,
-        ui::ExplorerSortColumn::Modified => app::explorer::ExplorerSortField::Modified,
+        ui::ExplorerSortColumn::Name => file_service::ExplorerSortField::Name,
+        ui::ExplorerSortColumn::Type => file_service::ExplorerSortField::Type,
+        ui::ExplorerSortColumn::Size => file_service::ExplorerSortField::Size,
+        ui::ExplorerSortColumn::Modified => file_service::ExplorerSortField::Modified,
     }
 }
 

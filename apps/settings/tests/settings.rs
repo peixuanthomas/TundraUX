@@ -175,23 +175,49 @@ fn only_declared_fields_are_shown_and_the_app_converts_edits_to_typed_values() {
 }
 
 #[test]
-fn read_only_settings_and_unavailable_devices_explain_which_actions_are_blocked() {
+fn unsupported_devices_never_report_invented_values_or_allow_actions() {
+    let app = create();
+    for (language, linux_reason, other_reason) in [
+        (
+            "en-US",
+            "This feature is not available yet.",
+            "This feature is not supported on this platform yet.",
+        ),
+        ("zh-CN", "此功能暂不可用", "当前平台暂不支持此功能"),
+    ] {
+        RESOURCES
+            .with_language(language, || {
+                for (linux, reason) in [(true, linux_reason), (false, other_reason)] {
+                    for device in [
+                        Device::Sound,
+                        Device::Display,
+                        Device::Wifi,
+                        Device::Bluetooth,
+                    ] {
+                        let groups = app
+                            .page()
+                            .sections
+                            .groups(Section::Device { device, linux }, true);
+                        assert!(!groups.is_empty());
+                        for item in groups.iter().flat_map(|group| &group.items) {
+                            assert!(!item.enabled);
+                            assert_eq!(item.checked, None);
+                            assert_eq!(item.unavailable_reason.as_deref(), Some(reason));
+                        }
+                    }
+                }
+            })
+            .unwrap();
+    }
+}
+
+#[test]
+fn read_only_settings_explain_which_actions_are_blocked() {
     let app = create();
     RESOURCES
         .with_language("en-US", || {
             let page = app.page();
             let sections = page.sections;
-            let groups = sections.groups(
-                Section::Device {
-                    device: Device::Wifi,
-                    unavailable: "offline".into(),
-                },
-                true,
-            );
-            assert!(!groups.is_empty());
-            assert!(groups.iter().flat_map(|g| &g.items).all(|item| {
-                !item.enabled && item.unavailable_reason.as_deref() == Some("offline")
-            }));
             let groups = sections.groups(
                 Section::RegionTime {
                     language: "English".into(),
@@ -275,4 +301,83 @@ fn a_removed_action_or_a_detached_browser_cannot_reuse_an_old_confirmation() {
         app.update(Event::Activate(BrowserField::DeleteData))
             .is_empty()
     );
+}
+
+#[test]
+fn storage_alerts_keep_the_critical_limit_below_or_equal_to_the_low_limit() {
+    let app = create();
+    let sections = app.page().sections;
+    let current = Thresholds {
+        low: 10,
+        critical: 5,
+    };
+    for field in [Field::SystemLowAvailable, Field::SystemLowPercentage] {
+        assert_eq!(
+            sections.thresholds(field, current, 3),
+            Some(Thresholds {
+                low: 3,
+                critical: 3
+            })
+        );
+    }
+    for field in [
+        Field::SystemCriticalAvailable,
+        Field::SystemCriticalPercentage,
+    ] {
+        assert_eq!(
+            sections.thresholds(field, current, 20),
+            Some(Thresholds {
+                low: 10,
+                critical: 10
+            })
+        );
+        assert_eq!(
+            sections.thresholds(field, current, 3),
+            Some(Thresholds {
+                low: 10,
+                critical: 3
+            })
+        );
+    }
+    assert_eq!(
+        sections.thresholds(Field::AnimationSpeed, current, 50),
+        None
+    );
+}
+
+#[test]
+fn animation_edits_are_checked_together_and_report_the_first_invalid_phase() {
+    let app = create();
+    let sections = app.page().sections;
+    let times = [[1, 2, 3], [4, 5, 6], [7, 8, 2000]];
+    for (language, first, last) in [("en-US", "Page", "Deceleration"), ("zh-CN", "页面", "减速")]
+    {
+        RESOURCES
+            .with_language(language, || {
+                let form = sections.animation(true, times);
+                assert!(form.phases[0].label.contains(first));
+                assert!(form.phases[8].label.contains(last));
+                assert!(form.phases.iter().all(|item| item.enabled));
+                assert!(
+                    sections
+                        .animation(false, times)
+                        .phases
+                        .iter()
+                        .all(|item| !item.enabled)
+                );
+                for (index, field) in form.phases.iter().enumerate() {
+                    assert_eq!(sections.phase_index(field.field), Some(index));
+                }
+                let mut inputs = std::array::from_fn(|index| form.phases[index].value.as_str());
+                assert_eq!(sections.animation_values(inputs, 1, 2000).unwrap(), times);
+                inputs[6] = "2001";
+                inputs[4] = "invalid";
+                let (index, error) = sections.animation_values(inputs, 1, 2000).unwrap_err();
+                assert_eq!(index, 4);
+                assert!(!error.render_current().contains("[app-settings-"));
+                assert!(sections.number("0", 1, 2000).is_err());
+                assert!(sections.number("2001", 1, 2000).is_err());
+            })
+            .unwrap();
+    }
 }

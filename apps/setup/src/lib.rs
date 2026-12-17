@@ -4,7 +4,8 @@ mod help;
 pub use help::help;
 
 use tundra_sdk::wizard::{
-    Actions, Choices, Draft, Effect, Event, Field, Page, Step, WizardTemplate,
+    Actions, Choices, Draft, Effect, Environment, Event, Field, Page, Preferences, Step,
+    WizardTemplate, setup_timezone_options,
 };
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 
@@ -14,7 +15,13 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
 };
 
 pub fn create() -> Instance<WizardTemplate> {
-    Instance::new(Setup::default())
+    Instance::new(Setup {
+        timezones: setup_timezone_options()
+            .into_iter()
+            .map(|option| option.id)
+            .collect(),
+        ..Default::default()
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -23,6 +30,9 @@ struct Setup {
     completed: Option<Step>,
     draft: Draft,
     choices: Choices,
+    environment: Environment,
+    timezones: Vec<String>,
+    extra_timezone: Option<String>,
     request: RequestId,
     saving: bool,
     finished: bool,
@@ -30,6 +40,121 @@ struct Setup {
 }
 
 impl Setup {
+    fn load(&mut self, env: Environment) {
+        let current = &env.current;
+        let mut timezones = std::mem::take(&mut self.timezones);
+        if self.extra_timezone.is_some() {
+            timezones.pop();
+        }
+        let extra_timezone = current
+            .timezone
+            .as_ref()
+            .filter(|id| self.choices.timezone_override && !timezones.contains(id))
+            .cloned();
+        if let Some(id) = &extra_timezone {
+            timezones.push(id.clone());
+        }
+        let draft = Draft {
+            language: self
+                .choices
+                .languages
+                .iter()
+                .position(|code| code == &env.active_language)
+                .unwrap_or(0),
+            timezone: timezones
+                .iter()
+                .position(|id| Some(id) == current.timezone.as_ref())
+                .unwrap_or(0),
+            theme: self
+                .choices
+                .themes
+                .iter()
+                .position(|id| Some(id) == current.theme.as_ref())
+                .unwrap_or(0),
+            square: current.square,
+            classic: current.classic,
+            reduced_motion: current.reduced_motion,
+            images: if env.external_config || self.choices.locked.contains(&Field::Icons) {
+                current.images
+            } else {
+                env.default_images
+            },
+        };
+        *self = Self {
+            environment: env,
+            timezones,
+            extra_timezone,
+            draft,
+            choices: std::mem::take(&mut self.choices),
+            request: self.request,
+            ..Default::default()
+        };
+    }
+
+    fn system_timezone(&self) -> bool {
+        self.choices.local_time && !self.choices.timezone_override
+    }
+
+    fn timezone_count(&self) -> usize {
+        if self.system_timezone() {
+            0
+        } else {
+            self.timezones.len()
+        }
+    }
+
+    fn language(&self) -> &str {
+        let env = &self.environment;
+        if self.choices.locked.contains(&Field::Language) {
+            return &env.current.language;
+        }
+        self.choices
+            .languages
+            .get(self.draft.language)
+            .or_else(|| self.choices.languages.first())
+            .map_or("en-US", String::as_str)
+    }
+
+    fn preferences(&self, defaults: bool) -> Preferences {
+        let env = &self.environment;
+        let mut result = env.current.clone();
+        result.language = self.language().into();
+        if self.system_timezone() {
+            result.timezone = None;
+        } else if !self.choices.locked.contains(&Field::Timezone) {
+            result.timezone = self
+                .timezones
+                .get(self.draft.timezone)
+                .or_else(|| self.timezones.first())
+                .cloned();
+        }
+        if defaults {
+            if !env.external_config && result.theme.is_none() {
+                result.theme = self.choices.themes.first().cloned();
+            }
+            if !env.external_config {
+                result.images = env.default_images;
+            }
+        } else {
+            if !env.external_config || result.theme.is_some() || self.draft.theme != 0 {
+                result.theme = self.choices.themes.get(self.draft.theme).cloned();
+            }
+            result.classic = self.draft.classic;
+            result.square = self.draft.square;
+            result.reduced_motion = self.draft.reduced_motion;
+            result.images = self.draft.images;
+        }
+        // A terminal fallback must not write an omitted field into an external file.
+        if self.choices.locked.contains(&Field::Icons) {
+            result.images = env.current.images;
+        } else if !self.choices.images
+            && !(env.external_config && result.images == env.current.images)
+        {
+            result.images = false;
+        }
+        result
+    }
+
     fn fields(&self) -> &'static [Field] {
         use Field::*;
         match self.step {
@@ -50,10 +175,12 @@ impl Setup {
         for &field in self.fields() {
             if !choices.locked.contains(&field) {
                 actions[field as usize] = match field {
-                    Language => 0..choices.languages,
-                    Timezone => 0..choices.timezones,
+                    Language => 0..self.choices.languages.len(),
+                    Timezone => 0..self.timezone_count(),
                     ColorMode => usize::from(!choices.full_color)..2,
-                    Theme if choices.full_color && !self.draft.classic => 0..choices.themes,
+                    Theme if choices.full_color && !self.draft.classic => {
+                        0..self.choices.themes.len()
+                    }
                     Icons => usize::from(!choices.images)..2,
                     Motion | Border => 0..2,
                     _ => 0..0,
@@ -79,17 +206,17 @@ impl Setup {
         let choices = &self.choices;
         let draft = self.draft;
         let index = match field {
-            Language if choices.languages > 0 => {
-                (draft.language as isize + delta).rem_euclid(choices.languages as isize) as usize
-            }
+            Language if !choices.languages.is_empty() => (draft.language as isize + delta)
+                .rem_euclid(self.choices.languages.len() as isize)
+                as usize,
             Timezone => draft
                 .timezone
                 .saturating_add_signed(delta)
-                .min(choices.timezones.saturating_sub(1)),
+                .min(self.timezone_count().saturating_sub(1)),
             Theme => draft
                 .theme
                 .saturating_add_signed(delta)
-                .min(choices.themes.saturating_sub(1)),
+                .min(self.choices.themes.len().saturating_sub(1)),
             ColorMode if !choices.full_color => usize::from(delta > 0),
             ColorMode => usize::from(!draft.classic),
             Border => usize::from(!draft.square),
@@ -137,8 +264,7 @@ impl Setup {
                 self.error = None;
                 return vec![Effect::Save {
                     request: self.request,
-                    draft: self.draft,
-                    defaults: field == Defaults,
+                    preferences: self.preferences(field == Defaults),
                 }];
             }
         }
@@ -154,12 +280,14 @@ impl App<WizardTemplate> for Setup {
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::Load(env) => self.load(env),
             Event::Initialize(draft) => {
-                *self = Self {
-                    draft,
-                    request: self.request,
-                    ..Default::default()
-                };
+                self.step = Step::LanguageTime;
+                self.completed = None;
+                self.draft = draft;
+                self.error = None;
+                self.saving = false;
+                self.finished = false;
             }
             Event::Configure(choices) => self.choices = choices,
             Event::Choose { field, index } => return self.choose(field, index),
@@ -193,6 +321,9 @@ impl App<WizardTemplate> for Setup {
             samples: ["builtin.explorer", "builtin.settings"],
             completed: self.completed,
             draft: self.draft,
+            language: self.language(),
+            system_timezone: self.system_timezone(),
+            extra_timezone: self.extra_timezone.as_deref(),
             saving: self.saving,
             error: self.error.as_ref(),
         }

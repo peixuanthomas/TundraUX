@@ -2,6 +2,8 @@
 
 [ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
 
+File rows, grid status, icon limits and installation progress use [SDK](../sdk/README.md) data. The renderer can draw these without importing the file, launch, diagnostic or update services. Document previews use the [document engine](../document-engine/README.md) directly for shared text and image data.
+
 [TemplateLayout](src/screens/shell/geometry.rs) belongs to one page model at one window size. It measures each active content area on first use. Icons, text, images, overlay placement, button capture and the loading indicator can borrow the result. The directory renderer asks for file rows only after it knows the visible range.
 
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.

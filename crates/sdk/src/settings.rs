@@ -379,7 +379,7 @@ pub enum Device {
 pub enum Section {
     Device {
         device: Device,
-        unavailable: String,
+        linux: bool,
     },
     Reset,
     Appearance {
@@ -488,11 +488,33 @@ pub struct Confirmation {
     pub accept: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Thresholds {
+    pub low: u32,
+    pub critical: u32,
+}
+
+pub struct Animation {
+    pub title: String,
+    pub phases: [Item; 9],
+    pub reset_label: String,
+}
+
 pub trait Sections {
     fn update_available(&self, build: &Build<'_>) -> bool;
     fn update(&self, build: &Build<'_>) -> Update;
     fn groups(&self, section: Section, global_enabled: bool) -> Vec<Group>;
     fn picker(&self, field: Field) -> Option<Picker>;
+    fn number(&self, input: &str, minimum: u32, maximum: u32) -> Result<u32, Text>;
+    fn thresholds(&self, field: Field, current: Thresholds, value: u32) -> Option<Thresholds>;
+    fn phase_index(&self, field: Field) -> Option<usize>;
+    fn animation(&self, enabled: bool, milliseconds: [[u16; 3]; 3]) -> Animation;
+    fn animation_values(
+        &self,
+        inputs: [&str; 9],
+        minimum: u16,
+        maximum: u16,
+    ) -> Result<[[u16; 3]; 3], (usize, Text)>;
     fn change(&self, field: Field, current: Value) -> Option<Value>;
 }
 

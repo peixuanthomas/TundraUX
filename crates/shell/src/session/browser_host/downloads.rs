@@ -105,12 +105,11 @@ impl BrowserHost {
                 transfer.saving = false;
                 match result {
                     Ok(path) => {
-                        update_library(
+                        page.dirty |= update_library(
                             &mut page.app,
                             &mut v.data,
                             web::Event::Published(path.clone()),
-                        );
-                        page.dirty = true;
+                        ) == Some(web::Effect::Save);
                         transfer.saved = Some(path);
                         continue;
                     }
@@ -127,8 +126,14 @@ impl BrowserHost {
                 let source = source.clone();
                 let target = target.clone();
                 changed = true;
+                let alternate_name = application(&mut page.app).page().alternate_name;
                 match Worker::start(watchdog, "deliver", move |cancel| {
-                    app::browser_download::deliver(&source, &target, cancel)
+                    file_service::browser_download::deliver(
+                        &source,
+                        &target,
+                        || cancel.is_cancelled(),
+                        alternate_name,
+                    )
                 }) {
                     Ok(worker) => {
                         transfer.saving = true;

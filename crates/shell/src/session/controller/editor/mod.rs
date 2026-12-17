@@ -164,7 +164,7 @@ impl ShellSession {
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(
-            app::AppCommand::SetEditorState(Some(EditorState::new())),
+            crate::host_state::SessionCommand::SetEditorState(Some(EditorState::new())),
             Instant::now(),
         );
         self.pages.editor.editor_cursor_acceleration = None;
@@ -232,27 +232,31 @@ pub(in crate::session) fn editor_load_status(load: &EditorLoadState) -> String {
     }
 }
 
-pub(in crate::session) fn editor_line_ending_label(metadata: app::editor::TextMetadata) -> String {
+pub(in crate::session) fn editor_line_ending_label(
+    metadata: document_engine::TextMetadata,
+) -> String {
     if metadata.mixed_line_endings {
         return i18n::tr!("shell-mixed");
     }
     match metadata.preferred_line_ending {
-        app::editor::LineEnding::Lf => "LF".to_string(),
-        app::editor::LineEnding::CrLf => "CRLF".to_string(),
-        app::editor::LineEnding::Cr => "CR".to_string(),
+        document_engine::LineEnding::Lf => "LF".to_string(),
+        document_engine::LineEnding::CrLf => "CRLF".to_string(),
+        document_engine::LineEnding::Cr => "CR".to_string(),
     }
 }
 
 pub(in crate::session) fn editor_recovery_metadata(
-    metadata: app::editor::TextMetadata,
-) -> app::editor_recovery::RecoveryTextMetadata {
-    app::editor_recovery::RecoveryTextMetadata {
+    metadata: document_engine::TextMetadata,
+) -> document_engine::recovery::RecoveryTextMetadata {
+    document_engine::recovery::RecoveryTextMetadata {
         encoding: metadata.encoding,
         utf8_bom: metadata.utf8_bom,
         preferred_line_ending: match metadata.preferred_line_ending {
-            app::editor::LineEnding::Lf => app::editor_recovery::RecoveryLineEnding::Lf,
-            app::editor::LineEnding::CrLf => app::editor_recovery::RecoveryLineEnding::CrLf,
-            app::editor::LineEnding::Cr => app::editor_recovery::RecoveryLineEnding::Cr,
+            document_engine::LineEnding::Lf => document_engine::recovery::RecoveryLineEnding::Lf,
+            document_engine::LineEnding::CrLf => {
+                document_engine::recovery::RecoveryLineEnding::CrLf
+            }
+            document_engine::LineEnding::Cr => document_engine::recovery::RecoveryLineEnding::Cr,
         },
         mixed_line_endings: metadata.mixed_line_endings,
         has_final_newline: metadata.has_final_newline,
@@ -260,15 +264,17 @@ pub(in crate::session) fn editor_recovery_metadata(
 }
 
 pub(in crate::session) fn editor_metadata_from_recovery(
-    metadata: app::editor_recovery::RecoveryTextMetadata,
-) -> app::editor::TextMetadata {
-    app::editor::TextMetadata {
+    metadata: document_engine::recovery::RecoveryTextMetadata,
+) -> document_engine::TextMetadata {
+    document_engine::TextMetadata {
         encoding: metadata.encoding,
         utf8_bom: metadata.utf8_bom,
         preferred_line_ending: match metadata.preferred_line_ending {
-            app::editor_recovery::RecoveryLineEnding::Lf => app::editor::LineEnding::Lf,
-            app::editor_recovery::RecoveryLineEnding::CrLf => app::editor::LineEnding::CrLf,
-            app::editor_recovery::RecoveryLineEnding::Cr => app::editor::LineEnding::Cr,
+            document_engine::recovery::RecoveryLineEnding::Lf => document_engine::LineEnding::Lf,
+            document_engine::recovery::RecoveryLineEnding::CrLf => {
+                document_engine::LineEnding::CrLf
+            }
+            document_engine::recovery::RecoveryLineEnding::Cr => document_engine::LineEnding::Cr,
         },
         mixed_line_endings: metadata.mixed_line_endings,
         has_final_newline: metadata.has_final_newline,
@@ -278,7 +284,7 @@ pub(in crate::session) fn editor_metadata_from_recovery(
 pub(in crate::session) fn editor_recovery_base(
     path: Option<&std::path::PathBuf>,
     saved_content_hash: Option<u64>,
-    kind: app::editor::DocumentKind,
+    kind: document_engine::DocumentKind,
 ) -> (EditorState, Option<DocumentFingerprint>, bool) {
     let Some(path) = path else {
         return (EditorState::untitled(kind), None, false);
@@ -299,7 +305,7 @@ pub(in crate::session) fn editor_recovery_base(
 }
 
 pub(in crate::session) fn restore_editor_recovery_v2(
-    record: app::editor_recovery::EditorRecoveryRecordV2,
+    record: document_engine::recovery::EditorRecoveryRecordV2,
     warning: Option<String>,
 ) -> (
     EditorState,
@@ -307,18 +313,18 @@ pub(in crate::session) fn restore_editor_recovery_v2(
     bool,
     Option<i18n::LocalizedText>,
 ) {
-    let kind = app::editor::DocumentKind::PlainText;
+    let kind = document_engine::DocumentKind::PlainText;
     let (mut state, fingerprint, unbound) =
         editor_recovery_base(record.path.as_ref(), record.saved_content_hash, kind);
     state.document.metadata = editor_metadata_from_recovery(record.metadata);
     match record.payload {
-        app::editor_recovery::EditorRecoveryPayload::Rich {
+        document_engine::recovery::EditorRecoveryPayload::Rich {
             markdown_fallback, ..
         } => {
             let cursor = markdown_fallback.len();
             state.install_source_draft(markdown_fallback, cursor, None);
         }
-        app::editor_recovery::EditorRecoveryPayload::Source {
+        document_engine::recovery::EditorRecoveryPayload::Source {
             text,
             cursor,
             selection,
@@ -327,22 +333,12 @@ pub(in crate::session) fn restore_editor_recovery_v2(
                 text,
                 cursor,
                 selection.map(|selection| {
-                    app::editor::Selection::new(selection.anchor, selection.focus)
+                    document_engine::Selection::new(selection.anchor, selection.focus)
                 }),
             );
         }
     }
-    let warning = warning.map(|warning| {
-        if unbound {
-            i18n::LocalizedText::from(i18n::msg!(
-                "shell-warning-the-original-file-also-changed-so-use-save-as",
-                warning = warning
-            ))
-        } else {
-            warning.into()
-        }
-    });
-    (state, fingerprint, unbound, warning)
+    (state, fingerprint, unbound, warning.map(Into::into))
 }
 
 impl ShellSession {
@@ -366,7 +362,7 @@ impl ShellSession {
 
     pub(in crate::session) fn apply_editor_command(
         &mut self,
-        command: app::editor::EditorCommand,
+        command: document_engine::EditorCommand,
         platform: &dyn Platform,
     ) {
         self.apply_editor_command_with_layout(command, None, platform);
@@ -374,20 +370,11 @@ impl ShellSession {
 
     fn apply_editor_command_with_layout(
         &mut self,
-        mut command: app::editor::EditorCommand,
+        mut command: document_engine::EditorCommand,
         source_layout: Option<&ui::EditorLayout>,
-        platform: &dyn Platform,
+        _platform: &dyn Platform,
     ) {
         if self.pages.editor.editor_config.pending_action.is_some() {
-            return;
-        }
-        if self.config_editor_active()
-            && matches!(
-                command,
-                app::editor::EditorCommand::RequestOpen | app::editor::EditorCommand::RequestSaveAs
-            )
-        {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
             return;
         }
         if self.pages.editor.editor_save_state.is_some()
@@ -397,17 +384,17 @@ impl ShellSession {
         }
         if matches!(
             &command,
-            app::editor::EditorCommand::SetMode(_) | app::editor::EditorCommand::ToggleMode
+            document_engine::EditorCommand::SetMode(_) | document_engine::EditorCommand::ToggleMode
         ) {
             self.pages.editor.editor_quick_menu_anchor = None;
         }
-        if let app::editor::EditorCommand::ApplyFormat(format) = &command {
+        if let document_engine::EditorCommand::ApplyFormat(format) = &command {
             let Some(state) = self.app.editor_state() else {
                 return;
             };
             let event = DocumentEvent::Format {
-                rich_markdown: state.mode == app::editor::EditorMode::Rich
-                    && state.document.kind == app::editor::DocumentKind::Markdown,
+                rich_markdown: state.mode == document_engine::EditorMode::Rich
+                    && state.document.kind == document_engine::DocumentKind::Markdown,
                 command: format.clone(),
             };
             self.sync_document();
@@ -425,9 +412,10 @@ impl ShellSession {
             && self
                 .app
                 .editor_state()
-                .is_some_and(|s| s.mode == app::editor::EditorMode::Source)
-            && let app::editor::EditorCommand::MoveCursor {
-                movement: movement @ (app::editor::CursorMove::Up | app::editor::CursorMove::Down),
+                .is_some_and(|s| s.mode == document_engine::EditorMode::Source)
+            && let document_engine::EditorCommand::MoveCursor {
+                movement:
+                    movement @ (document_engine::CursorMove::Up | document_engine::CursorMove::Down),
                 extend_selection,
             } = &command
         {
@@ -439,23 +427,23 @@ impl ShellSession {
                     .map(|wrap| wrap.width),
             };
             if let Some(width) = width {
-                command = app::editor::EditorCommand::MoveVisual {
+                command = document_engine::EditorCommand::MoveVisual {
                     width,
-                    down: *movement == app::editor::CursorMove::Down,
+                    down: *movement == document_engine::CursorMove::Down,
                     extend_selection: *extend_selection,
                 };
             }
         }
         let caret_navigation = matches!(
             &command,
-            app::editor::EditorCommand::MoveVisual { .. }
-                | app::editor::EditorCommand::Find { .. }
-                | app::editor::EditorCommand::FindNext { .. }
-                | app::editor::EditorCommand::MoveCursor { .. }
-                | app::editor::EditorCommand::MoveTo { .. }
-                | app::editor::EditorCommand::SelectAll
-                | app::editor::EditorCommand::SetMode(_)
-                | app::editor::EditorCommand::ToggleMode
+            document_engine::EditorCommand::MoveVisual { .. }
+                | document_engine::EditorCommand::Find { .. }
+                | document_engine::EditorCommand::FindNext { .. }
+                | document_engine::EditorCommand::MoveCursor { .. }
+                | document_engine::EditorCommand::MoveTo { .. }
+                | document_engine::EditorCommand::SelectAll
+                | document_engine::EditorCommand::SetMode(_)
+                | document_engine::EditorCommand::ToggleMode
         );
         let Some((revision_before, mode_before)) = self
             .app
@@ -465,7 +453,8 @@ impl ShellSession {
             return;
         };
         let now = Instant::now();
-        self.app.dispatch_at(app::AppCommand::Editor(command), now);
+        self.app
+            .dispatch_at(crate::host_state::SessionCommand::Editor(command), now);
         let Some((revision_after, mode_after, is_dirty)) = self
             .app
             .editor_state()
@@ -506,9 +495,8 @@ impl ShellSession {
         if caret_navigation || projection_changed {
             self.reveal_source_caret_with_layout(source_layout);
         }
-        let effects = self.app.take_editor_effects();
-        for effect in effects {
-            self.handle_editor_effect(effect, platform);
+        for document_engine::EditorEffect::Message(message) in self.app.take_editor_effects() {
+            self.notify_status(message);
         }
     }
     /// Keeps the Source caret inside the text viewport after a
@@ -521,7 +509,7 @@ impl ShellSession {
 
     fn reveal_source_caret_with_layout(&mut self, source_layout: Option<&ui::EditorLayout>) {
         let Some(state) = self.app.editor_state().filter(|state| {
-            state.mode == app::editor::EditorMode::Source && !state.is_markdown_reading()
+            state.mode == document_engine::EditorMode::Source && !state.is_markdown_reading()
         }) else {
             return;
         };
@@ -578,79 +566,11 @@ impl ShellSession {
             left_column
         };
         viewport.left_column = if wrapped.is_some() { 0 } else { next_left };
-        self.app
-            .dispatch_at(app::AppCommand::SetEditorViewport(viewport), Instant::now());
+        self.app.dispatch_at(
+            crate::host_state::SessionCommand::SetEditorViewport(viewport),
+            Instant::now(),
+        );
     }
-    pub(in crate::session) fn handle_editor_effect(
-        &mut self,
-        effect: app::editor::EditorEffect,
-        platform: &dyn Platform,
-    ) {
-        match effect {
-            app::editor::EditorEffect::Message(message) => {
-                self.notify_status(message);
-            }
-            app::editor::EditorEffect::WriteClipboard { text, cut } => {
-                match self.text_clipboard().write(text) {
-                    Ok(()) => {
-                        if cut {
-                            self.apply_editor_command(
-                                app::editor::EditorCommand::DeleteSelection,
-                                platform,
-                            );
-                        }
-                        self.notify_status(i18n::msg!(if cut {
-                            "shell-cut"
-                        } else {
-                            "shell-copied"
-                        }))
-                    }
-                    Err(error) => self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-could-not-copy-error",
-                        error = error.to_string()
-                    ))),
-                }
-            }
-            app::editor::EditorEffect::ReadClipboard => match self.text_clipboard().read() {
-                Ok(text) if !text.is_empty() => {
-                    self.apply_editor_command(app::editor::EditorCommand::Paste(text), platform)
-                }
-                Ok(_) => self.notify_status(i18n::msg!("shell-clipboard-is-empty")),
-                Err(error) => self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-could-not-paste-error",
-                    error = error.to_string()
-                ))),
-            },
-            app::editor::EditorEffect::OpenFilePicker => {
-                self.open_editor_picker(platform);
-            }
-            app::editor::EditorEffect::SaveFile { path, snapshot } => {
-                self.save_editor_document(path, snapshot, platform);
-            }
-            app::editor::EditorEffect::SaveFilePicker {
-                suggested_name,
-                snapshot,
-            } => {
-                let suggested_name = if let Some(tools) = self.pages.editor.script_tools()
-                    && self
-                        .app
-                        .editor_state()
-                        .is_some_and(|editor| editor.document.path.is_none())
-                {
-                    PathBuf::from(suggested_name)
-                        .with_extension(tools.extension)
-                        .to_string_lossy()
-                        .into_owned()
-                } else {
-                    suggested_name
-                };
-                self.open_editor_save_picker(platform, suggested_name, snapshot);
-            }
-            app::editor::EditorEffect::ConfirmClose => self.confirm_editor_close(),
-            app::editor::EditorEffect::Close => self.finish_editor_close(false),
-        }
-    }
-
     pub(in crate::session) fn confirm_editor_close(&mut self) {
         let labels = self.pages.editor.document_mut().page().labels;
         self.notify_modal_with_options(
@@ -698,7 +618,7 @@ impl ShellSession {
         {
             self.pages.editor.editor_exit_group = true;
             let platform = platform::native_platform();
-            self.apply_editor_command(app::editor::EditorCommand::RequestClose, platform.as_ref());
+            self.request_document_action(tundra_sdk::document::Request::Close, platform.as_ref());
         }
     }
 

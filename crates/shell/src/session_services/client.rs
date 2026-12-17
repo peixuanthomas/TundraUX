@@ -1,6 +1,6 @@
 use super::{SessionProfile, client_jobs::ServiceJobs};
 use crate::process_host::WorkerConnection;
-use app::explorer::{
+use file_service::{
     ExplorerError, ExplorerSharedOperations, ExplorerSharedRequest, ExplorerSharedSnapshot,
 };
 use serde::{Serialize, de::DeserializeOwned};
@@ -158,7 +158,7 @@ impl SessionServicesClient {
                 self.clone(),
             );
         }
-        app::explorer::install_shared_explorer_operations(self.clone());
+        file_service::install_shared_explorer_operations(self.clone());
         let _ = CLIENT.set(self.clone());
     }
 

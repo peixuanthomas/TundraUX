@@ -82,25 +82,25 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
     state.pages.explorer.explorer_input_mode = ExplorerInputMode::Browse;
     state.pages.common.active_popup = None;
     let mut explorer = state.app.explorer_state().expect("explorer state").clone();
-    explorer.pending_conflict = Some(app::explorer::ExplorerConflict {
+    explorer.pending_conflict = Some(file_service::ExplorerConflict {
         source: "/source-a".into(),
         target: "/target-a".into(),
         remaining: 3,
     });
     state.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer.clone())),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer.clone())),
         Instant::now(),
     );
     let conflict = state
         .active_overlay_descriptor()
         .expect("operation conflict");
-    explorer.pending_conflict = Some(app::explorer::ExplorerConflict {
+    explorer.pending_conflict = Some(file_service::ExplorerConflict {
         source: "/source-b".into(),
         target: "/target-b".into(),
         remaining: 1,
     });
     state.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer)),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer)),
         Instant::now(),
     );
     assert_eq!(
@@ -157,7 +157,7 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
     let mut explorer = state.app.explorer_state().expect("explorer state").clone();
     explorer.pending_conflict = None;
     state.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer)),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer)),
         Instant::now(),
     );
     state.pages.common.active_popup = Some(ShellPopup {
@@ -206,11 +206,11 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
     );
 
     let mut explorer = state.app.explorer_state().expect("explorer state").clone();
-    explorer.pending_dialog = Some(app::explorer::ExplorerDialog::delete(std::path::Path::new(
+    explorer.pending_dialog = Some(file_service::ExplorerDialog::delete(std::path::Path::new(
         "/first",
     )));
     state.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer.clone())),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer.clone())),
         Instant::now(),
     );
     assert_eq!(
@@ -224,9 +224,9 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
     let delete = state.active_overlay_descriptor().expect("delete dialog");
     assert_eq!(delete.id, "explorer-dialog:delete-to-trash");
     assert_eq!(delete.kind, ui::MotionOverlayKind::Dialog);
-    explorer.pending_dialog = Some(app::explorer::ExplorerDialog::dump_trash(4));
+    explorer.pending_dialog = Some(file_service::ExplorerDialog::dump_trash(4));
     state.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer)),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer)),
         Instant::now(),
     );
     assert_eq!(
@@ -241,12 +241,16 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
     );
     let instance = Instant::now();
     toast.app.dispatch_at(
-        app::AppCommand::Notification(app::NotificationCommand::ShowToast("First".into())),
+        crate::host_state::SessionCommand::Notification(
+            session_core::NotificationCommand::ShowToast("First".into()),
+        ),
         instance,
     );
     let first = toast.active_overlay_descriptor().expect("toast instance");
     toast.app.dispatch_at(
-        app::AppCommand::Notification(app::NotificationCommand::ShowToast("Changed".into())),
+        crate::host_state::SessionCommand::Notification(
+            session_core::NotificationCommand::ShowToast("Changed".into()),
+        ),
         instance,
     );
     assert_eq!(
@@ -254,7 +258,9 @@ fn explorer_dialog_and_transient_overlay_identities_are_semantic_and_stable() {
         first.id
     );
     toast.app.dispatch_at(
-        app::AppCommand::Notification(app::NotificationCommand::ShowToast("Changed".into())),
+        crate::host_state::SessionCommand::Notification(
+            session_core::NotificationCommand::ShowToast("Changed".into()),
+        ),
         instance + Duration::from_secs(1),
     );
     assert_ne!(
@@ -437,13 +443,13 @@ fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated()
         .explorer_state()
         .expect("explorer state")
         .clone();
-    explorer.pending_conflict = Some(app::explorer::ExplorerConflict {
+    explorer.pending_conflict = Some(file_service::ExplorerConflict {
         source: "/source".into(),
         target: "/target".into(),
         remaining: 1,
     });
     conflict.app.dispatch_at(
-        app::AppCommand::SetExplorerState(Some(explorer)),
+        crate::host_state::SessionCommand::SetExplorerState(Some(explorer)),
         Instant::now(),
     );
     conflict.refresh_hit_map();
@@ -556,8 +562,8 @@ fn explorer_semantic_replacements_route_input_immediately_to_the_active_popup() 
     }
 
     for dialog in [
-        app::explorer::ExplorerDialog::delete(std::path::Path::new("/delete")),
-        app::explorer::ExplorerDialog::dump_trash(2),
+        file_service::ExplorerDialog::delete(std::path::Path::new("/delete")),
+        file_service::ExplorerDialog::dump_trash(2),
     ] {
         let mut state = explorer_routing_test_state();
         state.pages.common.active_popup = Some(ShellPopup {
@@ -567,7 +573,7 @@ fn explorer_semantic_replacements_route_input_immediately_to_the_active_popup() 
         let mut explorer = state.app.explorer_state().expect("explorer state").clone();
         explorer.pending_dialog = Some(dialog);
         state.app.dispatch_at(
-            app::AppCommand::SetExplorerState(Some(explorer)),
+            crate::host_state::SessionCommand::SetExplorerState(Some(explorer)),
             Instant::now(),
         );
         assert!(matches!(
@@ -699,7 +705,7 @@ fn explorer_popover_wheel_and_right_click_keep_the_covered_list_unchanged() {
 fn explorer_conflict_arrows_select_the_action_instead_of_always_keeping_both() {
     let mut state = explorer_routing_test_state();
     state.update_explorer_state(|explorer| {
-        explorer.pending_conflict = Some(app::explorer::ExplorerConflict {
+        explorer.pending_conflict = Some(file_service::ExplorerConflict {
             source: "/source".into(),
             target: "/target".into(),
             remaining: 1,
@@ -732,7 +738,7 @@ fn explorer_dialog_navigation_wraps_and_preserves_input_focus() {
     ] {
         let (mut state, _, _fixture) = explorer_terminal_test_fixture();
         state.update_explorer_state(|explorer| {
-            explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
         });
         state.begin_explorer_input(mode);
         assert_eq!(state.pages.explorer.explorer_input_mode, mode);
@@ -802,7 +808,7 @@ fn explorer_dialog_navigation_wraps_and_preserves_input_focus() {
 fn explorer_conflict_navigation_reaches_apply_to_remaining_and_supports_reverse_tab() {
     let mut state = explorer_routing_test_state();
     state.update_explorer_state(|explorer| {
-        explorer.pending_conflict = Some(app::explorer::ExplorerConflict {
+        explorer.pending_conflict = Some(file_service::ExplorerConflict {
             source: "/source".into(),
             target: "/target".into(),
             remaining: 2,
@@ -843,7 +849,7 @@ fn explorer_options_close_is_keyboard_reachable() {
 fn restore_conflict_cycles_only_its_visible_actions() {
     let mut state = explorer_routing_test_state();
     state.update_explorer_state(|explorer| {
-        explorer.pending_restore = Some(app::explorer::ExplorerPendingRestore {
+        explorer.pending_restore = Some(file_service::ExplorerPendingRestore {
             id: platform::mock::MockPlatform::trash_entry_id("restoring"),
             display_name: "alpha.txt".into(),
             target: "/alpha.txt".into(),

@@ -360,14 +360,14 @@ const fn border_shape_name(border_shape: BorderShape) -> &'static str {
 }
 
 fn config_address_summary(config: &StorageConfig) -> String {
-    app::setup_timezone_options()
+    tundra_sdk::wizard::setup_timezone_options()
         .into_iter()
         .find(|timezone| timezone.id == config.timezone)
         .map(|timezone| timezone_summary(&timezone))
         .unwrap_or_else(|| format!("unmapped timezone ({})", config.timezone))
 }
 
-fn timezone_summary(timezone: &app::SetupTimezoneOption) -> String {
+fn timezone_summary(timezone: &tundra_sdk::wizard::SetupTimezoneOption) -> String {
     format!(
         "{} ({}, {:.4}, {:.4})",
         timezone.label, timezone.id, timezone.latitude, timezone.longitude
@@ -417,7 +417,7 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
             }
         }
         Some(ConfigField::Timezone | ConfigField::Address) => {
-            for option in app::setup_timezone_options() {
+            for option in tundra_sdk::wizard::setup_timezone_options() {
                 let _ = writeln!(output, "{}  {}", option.id, option.label);
             }
         }

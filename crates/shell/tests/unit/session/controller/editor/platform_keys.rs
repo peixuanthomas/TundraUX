@@ -15,12 +15,12 @@ fn fixture(kind: PlatformKind) -> (ShellSession, platform::mock::MockPlatform) {
     );
     state.open_editor();
     state.apply_editor_command(
-        app::editor::EditorCommand::InsertText("first line\nsecond word\nlast line".into()),
+        document_engine::EditorCommand::InsertText("first line\nsecond word\nlast line".into()),
         &platform,
     );
     state.apply_editor_command(
-        app::editor::EditorCommand::MoveTo {
-            position: app::editor::EditorPosition::Source(22),
+        document_engine::EditorCommand::MoveTo {
+            position: document_engine::EditorPosition::Source(22),
             extend_selection: false,
         },
         &platform,
@@ -64,7 +64,7 @@ fn mac_command_navigation_uses_line_and_document_boundaries() {
     let editor = state.app.editor_state().unwrap();
     assert_eq!(
         editor.selected_range().unwrap(),
-        app::editor::SourceRange::new(11, 22)
+        document_engine::SourceRange::new(11, 22)
     );
 }
 
@@ -167,7 +167,7 @@ fn mac_command_backspace_preserves_existing_selection_scope_and_read_only_state(
         "first line\nsecond \nlast line"
     );
     state.apply_editor_command(
-        app::editor::EditorCommand::SetExecutionReadOnly(true),
+        document_engine::EditorCommand::SetExecutionReadOnly(true),
         &platform,
     );
     let before = state.app.editor_state().unwrap().clone();

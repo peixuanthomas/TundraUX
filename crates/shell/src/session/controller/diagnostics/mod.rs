@@ -6,7 +6,7 @@ pub(in crate::session) struct ShellDiagnosticsTaskRuntime {
 }
 
 pub(in crate::session) struct ShellDiagnosticsTaskShared {
-    pub(in crate::session) engine: Mutex<Option<app::diagnostics::DiagnosticsTaskRuntime>>,
+    pub(in crate::session) engine: Mutex<Option<diagnostic_service::DiagnosticsTaskRuntime>>,
     repair_contexts: Mutex<BTreeMap<u64, runtime_log::LogContext>>,
     pub(in crate::session) terminal_graphics: Mutex<Option<ui::TerminalGraphicsProbeStatus>>,
     pub(in crate::session) storage: StorageManager,
@@ -35,7 +35,7 @@ impl ShellDiagnosticsTaskRuntime {
         let process = ProcessWatchdog::global();
         let watchdog = process.as_ref().and_then(|process| {
             process
-                .register_app(app::diagnostics::diagnostics_watchdog_descriptor())
+                .register_app(diagnostic_service::diagnostics_watchdog_descriptor())
                 .ok()
         });
         Self::with_services(storage, process, watchdog)
@@ -68,7 +68,7 @@ impl ShellDiagnosticsTaskRuntime {
 
     pub(in crate::session) fn ensure_engine(
         &self,
-    ) -> Result<std::sync::MutexGuard<'_, Option<app::diagnostics::DiagnosticsTaskRuntime>>, String>
+    ) -> Result<std::sync::MutexGuard<'_, Option<diagnostic_service::DiagnosticsTaskRuntime>>, String>
     {
         let mut engine = self
             .shared
@@ -88,7 +88,7 @@ impl ShellDiagnosticsTaskRuntime {
                 .ok_or_else(|| "Diagnostics watchdog is unavailable".to_string())?;
             let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
             *engine = Some(
-                app::diagnostics::DiagnosticsTaskRuntime::new_managed(
+                diagnostic_service::DiagnosticsTaskRuntime::new_managed(
                     platform,
                     self.shared.storage.clone(),
                     process,
@@ -102,7 +102,7 @@ impl ShellDiagnosticsTaskRuntime {
 
     pub(in crate::session) fn request_scan(
         &self,
-    ) -> Result<app::diagnostics::DiagnosticsTaskHandle, DiagnosticsRequestError> {
+    ) -> Result<diagnostic_service::DiagnosticsTaskHandle, DiagnosticsRequestError> {
         let engine = self.ensure_engine()?;
         engine
             .as_ref()
@@ -116,8 +116,8 @@ impl ShellDiagnosticsTaskRuntime {
 
     pub(in crate::session) fn request_repair(
         &self,
-        actions: Vec<app::diagnostics::DiagnosticsRepairAction>,
-    ) -> Result<app::diagnostics::DiagnosticsTaskHandle, DiagnosticsRequestError> {
+        actions: Vec<diagnostic_service::DiagnosticsRepairAction>,
+    ) -> Result<diagnostic_service::DiagnosticsTaskHandle, DiagnosticsRequestError> {
         let engine = self.ensure_engine()?;
         engine
             .as_ref()
@@ -149,7 +149,7 @@ impl ShellDiagnosticsTaskRuntime {
 
     pub(in crate::session) fn drain_events(
         &self,
-    ) -> Vec<app::diagnostics::DiagnosticsTaskEnvelope> {
+    ) -> Vec<diagnostic_service::DiagnosticsTaskEnvelope> {
         let Ok(engine) = self.shared.engine.lock() else {
             return Vec::new();
         };
@@ -165,10 +165,10 @@ impl ShellDiagnosticsTaskRuntime {
             .and_then(|check| check.clone());
         for event in &mut events {
             match &mut event.event {
-                app::diagnostics::DiagnosticsTaskEvent::ScanCompleted(Ok(snapshot)) => {
+                diagnostic_service::DiagnosticsTaskEvent::ScanCompleted(Ok(snapshot)) => {
                     apply_terminal_graphics_check(snapshot, terminal_graphics.as_ref());
                 }
-                app::diagnostics::DiagnosticsTaskEvent::RepairCompleted {
+                diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
                     snapshot: Some(snapshot),
                     ..
                 } => apply_terminal_graphics_check(snapshot, terminal_graphics.as_ref()),
@@ -189,7 +189,7 @@ impl ShellDiagnosticsTaskRuntime {
 }
 
 pub(in crate::session) fn apply_terminal_graphics_check(
-    snapshot: &mut app::diagnostics::DiagnosticsSnapshot,
+    snapshot: &mut diagnostic_service::DiagnosticsSnapshot,
     terminal_graphics: Option<&ui::TerminalGraphicsProbeStatus>,
 ) {
     let Some(terminal_graphics) = terminal_graphics else {
@@ -205,7 +205,7 @@ pub(in crate::session) fn apply_terminal_graphics_check(
 
     let (status, message, remediation) = match terminal_graphics {
         ui::TerminalGraphicsProbeStatus::Verified(protocol) => (
-            app::diagnostics::DiagnosticStatus::Pass,
+            diagnostic_service::DiagnosticStatus::Pass,
             format!(
                 "{} graphics protocol verified; image icons are available",
                 protocol.label()
@@ -213,13 +213,13 @@ pub(in crate::session) fn apply_terminal_graphics_check(
             None,
         ),
         ui::TerminalGraphicsProbeStatus::Unsupported => (
-            app::diagnostics::DiagnosticStatus::Unsupported,
+            diagnostic_service::DiagnosticStatus::Unsupported,
             "Unsupported: the terminal responded but advertised no supported graphics protocol; ASCII icons are active"
                 .to_string(),
             None,
         ),
         ui::TerminalGraphicsProbeStatus::NoResponse { reason } => (
-            app::diagnostics::DiagnosticStatus::Warning,
+            diagnostic_service::DiagnosticStatus::Warning,
             format!("Terminal graphics probe received no response: {reason}"),
             Some(
                 "Check terminal or multiplexer query passthrough, then restart TundraUX"
@@ -366,7 +366,7 @@ impl ShellSession {
                 {
                     self.apply_ascii_icon_fallback(&username, &mut appearance);
                     self.app.dispatch_at(
-                        app::AppCommand::SetActiveAppearance(Some(appearance)),
+                        crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
                         Instant::now(),
                     );
                 }
@@ -479,7 +479,7 @@ impl ShellSession {
 
     fn register_diagnostics_task(
         &mut self,
-        task: app::diagnostics::DiagnosticsTaskHandle,
+        task: diagnostic_service::DiagnosticsTaskHandle,
         class: TaskClass,
     ) {
         let cancel = task.clone();
@@ -512,7 +512,7 @@ impl ShellSession {
         changed
     }
 
-    fn deliver_diagnostics_event(&mut self, envelope: app::diagnostics::DiagnosticsTaskEnvelope) {
+    fn deliver_diagnostics_event(&mut self, envelope: diagnostic_service::DiagnosticsTaskEnvelope) {
         let owner = self
             .tasks
             .owner(TaskDomain::Diagnostics, envelope.request_id);
@@ -535,7 +535,7 @@ impl ShellSession {
     fn record_diagnostics_completion(
         &mut self,
         request_id: u64,
-        event: &app::diagnostics::DiagnosticsTaskEvent,
+        event: &diagnostic_service::DiagnosticsTaskEvent,
     ) {
         if !event.is_terminal() {
             return;
@@ -552,8 +552,10 @@ impl ShellSession {
             return;
         };
         match event {
-            app::diagnostics::DiagnosticsTaskEvent::RepairCompleted {
-                results, cancelled, ..
+            diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
+                results,
+                cancelled,
+                ..
             } => {
                 for result in results {
                     let mut event = runtime_log::RuntimeLogEvent::new(
@@ -572,7 +574,7 @@ impl ShellSession {
                     );
                     if matches!(
                         result.action,
-                        app::diagnostics::DiagnosticsRepairAction::RestoreDefaultThemeFile { .. }
+                        diagnostic_service::DiagnosticsRepairAction::RestoreDefaultThemeFile { .. }
                     ) {
                         event.context.module = "ux.assets".into();
                     }
@@ -591,7 +593,7 @@ impl ShellSession {
                     ));
                 }
             }
-            app::diagnostics::DiagnosticsTaskEvent::Failed(error) => {
+            diagnostic_service::DiagnosticsTaskEvent::Failed(error) => {
                 let mut event = runtime_log::RuntimeLogEvent::new(
                     context,
                     runtime_log::LogLevel::Error,
@@ -607,10 +609,10 @@ impl ShellSession {
 
     fn apply_background_diagnostics_event(
         &mut self,
-        event: app::diagnostics::DiagnosticsTaskEvent,
+        event: diagnostic_service::DiagnosticsTaskEvent,
     ) {
         match event {
-            app::diagnostics::DiagnosticsTaskEvent::RepairCompleted {
+            diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
                 results,
                 restart_required,
                 cancelled,
@@ -633,16 +635,16 @@ impl ShellSession {
                     self.notify_toast(i18n::msg!("shell-diagnostics-repair-completed"));
                 }
             }
-            app::diagnostics::DiagnosticsTaskEvent::Failed(error) => {
+            diagnostic_service::DiagnosticsTaskEvent::Failed(error) => {
                 self.notify_alert_with_tone(error, ui::NotificationTone::Critical)
             }
             _ => {}
         }
     }
 
-    fn apply_diagnostics_event(&mut self, event: app::diagnostics::DiagnosticsTaskEvent) {
+    fn apply_diagnostics_event(&mut self, event: diagnostic_service::DiagnosticsTaskEvent) {
         match event {
-            app::diagnostics::DiagnosticsTaskEvent::ScanCompleted(result) => {
+            diagnostic_service::DiagnosticsTaskEvent::ScanCompleted(result) => {
                 self.pages.diagnostics.diagnostics_scanning = false;
                 match result {
                     Ok(snapshot) => {
@@ -670,7 +672,7 @@ impl ShellSession {
                     self.request_diagnostics_scan();
                 }
             }
-            app::diagnostics::DiagnosticsTaskEvent::RepairProgress {
+            diagnostic_service::DiagnosticsTaskEvent::RepairProgress {
                 completed,
                 total,
                 label,
@@ -683,7 +685,7 @@ impl ShellSession {
                         label = label
                     )));
             }
-            app::diagnostics::DiagnosticsTaskEvent::RepairCompleted {
+            diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
                 results,
                 snapshot,
                 restart_required,
@@ -754,13 +756,13 @@ impl ShellSession {
                     self.request_diagnostics_scan();
                 }
             }
-            app::diagnostics::DiagnosticsTaskEvent::Cancelled => {
+            diagnostic_service::DiagnosticsTaskEvent::Cancelled => {
                 self.pages.diagnostics.diagnostics_scanning = false;
                 self.pages.diagnostics.diagnostics_rescan_pending = false;
                 self.pages.diagnostics.repair_progress = None;
                 self.notify_status(i18n::msg!("shell-cancelled"));
             }
-            app::diagnostics::DiagnosticsTaskEvent::Failed(error) => {
+            diagnostic_service::DiagnosticsTaskEvent::Failed(error) => {
                 self.pages.diagnostics.diagnostics_scanning = false;
                 self.pages.diagnostics.diagnostics_rescan_pending = false;
                 self.pages.diagnostics.repair_progress = None;
@@ -862,7 +864,7 @@ impl ShellSession {
 
     pub(in crate::session) fn install_diagnostics_snapshot(
         &mut self,
-        snapshot: app::diagnostics::DiagnosticsSnapshot,
+        snapshot: diagnostic_service::DiagnosticsSnapshot,
     ) {
         let selected_check_id = self
             .app
@@ -890,7 +892,7 @@ impl ShellSession {
             })
             .map(|log| log.relative_path.clone());
         self.app.dispatch_at(
-            app::AppCommand::SetDiagnosticsSnapshot(Some(snapshot)),
+            crate::host_state::SessionCommand::SetDiagnosticsSnapshot(Some(snapshot)),
             Instant::now(),
         );
         if let Some(relative_path) = selected_log_path
@@ -1052,46 +1054,50 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn preview_selected_diagnostics_repair(&mut self) {
-        if !self.ensure_diagnostics_repair_authorized() {
-            return;
-        }
-        let repair = self
-            .app
-            .diagnostics_snapshot()
-            .and_then(|snapshot| {
-                snapshot
-                    .checks
-                    .get(self.pages.diagnostics.diagnostics_selected_check)
-            })
-            .and_then(|check| check.repair.clone());
-        match repair {
-            Some(repair) => {
-                self.pages.diagnostics.diagnostics_repair_preview = vec![repair];
-                self.reset_diagnostics_repair_dialog_selection();
-            }
-            None => self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                "shell-selected-check-has-no-automatic-repair"
-            ))),
-        }
-        self.refresh_hit_map();
+        self.preview_diagnostics_repairs(Some(self.pages.diagnostics.diagnostics_selected_check));
     }
 
     pub(in crate::session) fn preview_all_diagnostics_repairs(&mut self) {
+        self.preview_diagnostics_repairs(None);
+    }
+
+    fn preview_diagnostics_repairs(&mut self, selected: Option<usize>) {
+        use diagnostic_service::{DiagnosticsRepairAction, storage_document_id};
+        use tundra_sdk::dashboard::RepairTarget;
+
         if !self.ensure_diagnostics_repair_authorized() {
             return;
         }
-        let plan = self
+        let checks = self
             .app
             .diagnostics_snapshot()
-            .map(app::diagnostics::DiagnosticsSnapshot::repair_plan)
-            .unwrap_or_default();
-        if plan.is_empty() {
-            self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                "shell-no-automatic-repairs-are-available"
-            )));
-        } else {
-            self.pages.diagnostics.diagnostics_repair_preview = plan;
-            self.reset_diagnostics_repair_dialog_selection();
+            .map_or(&[][..], |snapshot| snapshot.checks.as_slice());
+        let targets = checks
+            .iter()
+            .map(|check| {
+                check.repair.as_ref().map(|action| match action {
+                    DiagnosticsRepairAction::CreateDirectory { path, .. } => {
+                        RepairTarget::Directory(path)
+                    }
+                    DiagnosticsRepairAction::RestoreDefaultThemeFile { root, file_key } => {
+                        RepairTarget::Theme(root, file_key)
+                    }
+                    DiagnosticsRepairAction::RepairStorageDocument(kind) => {
+                        RepairTarget::Storage(storage_document_id(*kind))
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        match crate::process_host::registry::repair_plan(&targets, selected) {
+            Ok(plan) => {
+                let actions = plan
+                    .into_iter()
+                    .filter_map(|index| checks.get(index)?.repair.clone())
+                    .collect();
+                self.pages.diagnostics.diagnostics_repair_preview = actions;
+                self.reset_diagnostics_repair_dialog_selection();
+            }
+            Err(message) => self.notify_status(message),
         }
         self.refresh_hit_map();
     }
@@ -1237,16 +1243,22 @@ impl ShellSession {
             return;
         };
         let full = self.diagnostics_can_view_details();
-        let (pass, unsupported, warning, fail) = snapshot.status_counts();
-        let mut lines = vec![
-            i18n::tr!("startup-brand-diagnostics"),
-            format!("Status: {:?}", snapshot.overall_status()),
-            format!(
-                "Checks: {pass} pass, {unsupported} unsupported, {warning} warning, {fail} fail"
-            ),
-            format!("Log files: {}", snapshot.logs.len()),
-            format!("Incidents retained: {}", snapshot.incidents.len()),
-        ];
+        use diagnostic_service::DiagnosticStatus;
+        use tundra_sdk::dashboard::CheckStatus;
+        let checks = snapshot.checks.iter().map(|check| match check.status {
+            DiagnosticStatus::Pass => CheckStatus::Pass,
+            DiagnosticStatus::Unsupported => CheckStatus::Unsupported,
+            DiagnosticStatus::Warning => CheckStatus::Warning,
+            DiagnosticStatus::Fail => CheckStatus::Fail,
+        });
+        let summary = crate::process_host::registry::diagnostics_summary(
+            checks,
+            !snapshot.warnings.is_empty(),
+            snapshot.logs.len(),
+            snapshot.incidents.len(),
+        );
+        let mut lines = vec![i18n::tr!("startup-brand-diagnostics")];
+        lines.extend(summary.into_iter().map(|line| line.render_current()));
         for check in &snapshot.checks {
             lines.push(format!(
                 "[{}] {}: {}",

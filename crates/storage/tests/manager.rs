@@ -102,16 +102,14 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
             "https://example.org/2".into(),
         ],
     };
-    for n in 0..103 {
-        data.record_download(&base.join(format!("下载-{n}.txt")));
-    }
-    data.record_download(&base.join("下载-100.txt"));
-    assert_eq!(data.downloads.len(), 100);
-    assert_eq!(data.downloads[0], base.join("下载-100.txt"));
-    assert_eq!(data.downloads.last().unwrap(), &base.join("下载-3.txt"));
+    data.downloads = (0..103)
+        .rev()
+        .map(|n| base.join(format!("下载-{n}.txt")))
+        .collect();
     manager.save_browser_data(user, &data).unwrap();
     assert_eq!(files(), before + 1);
     data.history.truncate(500);
+    data.downloads.truncate(100);
     assert_eq!(manager.load_browser_data(user).unwrap(), data);
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
     manager.save_browser_data("reader", &defaults).unwrap();
@@ -229,7 +227,7 @@ fn explicit_browser_deletion_keeps_downloaded_files_and_other_accounts() {
     let saved = base.join("文档.pdf");
     fs::write(&saved, b"keep").unwrap();
     let mut data = BrowserData::default();
-    data.record_download(&saved);
+    data.downloads.push(saved.clone());
     manager.save_browser_data(user, &data).unwrap();
     manager.save_browser_data("other", &data).unwrap();
     manager.delete_browser_data(user).unwrap();

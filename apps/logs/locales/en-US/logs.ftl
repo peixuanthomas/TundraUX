@@ -46,3 +46,6 @@ app-logs-help-clear = Clear the filters
 app-logs-help-expert = Show or hide expert options
 app-logs-help-incident = Open the related incident
 app-logs-help-events = Show related events
+
+app-logs-file-replaced = File rotated or truncated. Following the current file.
+app-logs-buffer-limited = Earlier entries no longer fit in the log view. Narrow your search to see them.

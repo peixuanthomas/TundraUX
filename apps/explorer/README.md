@@ -1,6 +1,10 @@
 # app-explorer
 
-File Explorer prepares records for the visible range, including relative search results and extension visibility. It owns the actions, menus and forms available for a folder, Trash, the editor and file pickers. It checks the current selection on submission and returns native paths independently of how names were displayed. The file service owns directory access, platform checks, the shared clipboard, transfers and undo. The host supplies current selection and navigation facts and applies each requested operation to the original window.
+File Explorer defines commands, menus and forms for folders, Trash, the editor and file pickers. It returns native paths independently of how names were displayed.
+
+The [browser](src/browser/mod.rs) owns selection, navigation history, drag targets, delete confirmation and preferences. It uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
+
+The host registers the rules once and stores a separate SDK browser state for each window. The file service provides borrowed directory records, checks permissions and performs native reads, transfers, shared clipboard operations and undo. Navigation history changes only after a directory read succeeds.
 
 The app also registers its preferences with Settings through the SDK.
 

@@ -9,16 +9,16 @@ pub(in crate::session) struct SettingsTimeSyncValidationEvent {
 
 #[derive(Debug)]
 pub(in crate::session) enum SettingsUpdateTaskEvent {
-    Progress(app::update::UpdateProgress),
-    CheckCompleted(Result<app::update::UpdateCheckResult, i18n::LocalizedText>),
+    Progress(update_service::UpdateProgress),
+    CheckCompleted(Result<update_service::UpdateCheckResult, i18n::LocalizedText>),
     PrepareCompleted(Result<std::path::PathBuf, i18n::LocalizedText>),
-    PreparationFailed(app::update::UpdateError),
+    PreparationFailed(update_service::UpdateError),
     Cancelled,
 }
 
 pub(in crate::session) struct SettingsUpdateControl {
     id: u64,
-    cancel: app::update::UpdateCancellation,
+    cancel: update_service::UpdateCancellation,
     staged: Option<std::path::PathBuf>,
     cancellation_error: Option<i18n::LocalizedText>,
 }
@@ -129,7 +129,7 @@ impl ShellSettingsTaskRuntime {
         self.shared
             .platform
             .as_ref()
-            .is_some_and(|platform| app::update::supports_updates(platform.kind()))
+            .is_some_and(|platform| update_service::supports_updates(platform.kind()))
     }
 
     pub(in crate::session) fn update_busy(&self) -> bool {
@@ -167,7 +167,7 @@ impl ShellSettingsTaskRuntime {
 
     pub(in crate::session) fn submit_update_check(
         &self,
-        identity: app::update::BuildIdentity,
+        identity: update_service::BuildIdentity,
         mode: storage::LinuxUpdateMode,
     ) -> Result<(), i18n::LocalizedText> {
         let task_group = self.shared.task_group.clone().ok_or_else(|| {
@@ -200,20 +200,20 @@ impl ShellSettingsTaskRuntime {
         let task_id = TaskId::new(format!("check-update-{}", request_id % 64))
             .map_err(|error| format!("invalid update check task: {error}"))?;
         let events = self.shared.update_event_tx.clone();
-        let cancel = app::update::UpdateCancellation::default();
+        let cancel = update_service::UpdateCancellation::default();
         let worker_cancel = cancel.clone();
         let worker = task_group
             .spawn_thread_with_cancellation(TaskSpec::one_shot(task_id), move |watchdog_cancel| {
                 let cancel = worker_cancel.with_watchdog(watchdog_cancel);
                 let _ = events.send(SettingsUpdateTaskEvent::Progress(
-                    app::update::UpdateProgress {
-                        detail: app::update::UpdateProgressDetail::Status,
-                        phase: app::update::UpdatePhase::Checking,
+                    update_service::UpdateProgress {
+                        detail: update_service::UpdateProgressDetail::Status,
+                        phase: update_service::UpdatePhase::Checking,
                         message: "Checking GitHub default branch".to_string(),
                     },
                 ));
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    app::update::check_for_updates_in_mode_cancellable(&identity, mode, &cancel)
+                    update_service::check_for_updates_in_mode_cancellable(&identity, mode, &cancel)
                 }));
                 match result {
                     Ok(result) => {
@@ -261,7 +261,7 @@ impl ShellSettingsTaskRuntime {
 
     pub(in crate::session) fn submit_update_prepare(
         &self,
-        check: app::update::UpdateCheckResult,
+        check: update_service::UpdateCheckResult,
         install_dir: std::path::PathBuf,
     ) -> Result<(), i18n::LocalizedText> {
         let task_group = self.shared.task_group.clone().ok_or_else(|| {
@@ -270,7 +270,7 @@ impl ShellSettingsTaskRuntime {
         let platform = self.shared.platform.clone().ok_or_else(|| {
             i18n::LocalizedText::from(i18n::msg!("shell-update-platform-is-unavailable"))
         })?;
-        if !app::update::supports_updates(platform.kind()) {
+        if !update_service::supports_updates(platform.kind()) {
             return Err(i18n::LocalizedText::from(i18n::msg!(
                 "shell-automatic-updates-are-supported-only-on-windows-and-linux"
             )));
@@ -297,16 +297,16 @@ impl ShellSettingsTaskRuntime {
         let task_id = TaskId::new(format!("prepare-update-{}", request_id % 64))
             .map_err(|error| format!("invalid update build task: {error}"))?;
         let events = self.shared.update_event_tx.clone();
-        let cancel = app::update::UpdateCancellation::default();
+        let cancel = update_service::UpdateCancellation::default();
         let worker_cancel = cancel.clone();
         let worker = task_group
             .spawn_thread_with_cancellation(TaskSpec::one_shot(task_id), move |watchdog_cancel| {
                 let cancel = worker_cancel.with_watchdog(watchdog_cancel);
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let mut report = |progress: app::update::UpdateProgress| {
+                    let mut report = |progress: update_service::UpdateProgress| {
                         let _ = events.send(SettingsUpdateTaskEvent::Progress(progress));
                     };
-                    app::update::prepare_update_for_restart(
+                    update_service::prepare_update_for_restart(
                         platform.as_ref(),
                         &check,
                         &install_dir,
@@ -394,7 +394,7 @@ impl ShellSettingsTaskRuntime {
     }
 
     fn start_staged_cleanup(&self, path: std::path::PathBuf) -> Result<(), i18n::LocalizedText> {
-        if let Err(error) = app::update::mark_staged_update_cancelled(&path) {
+        if let Err(error) = update_service::mark_staged_update_cancelled(&path) {
             let message: i18n::LocalizedText = format!(
                 "Could not persist update cancellation; retained {}: {error}",
                 path.display()
@@ -470,7 +470,7 @@ impl ShellSettingsTaskRuntime {
                 ),
                 move || {
                     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        app::update::discard_staged_update(&cleanup_path)
+                        update_service::discard_staged_update(&cleanup_path)
                     }));
                     let event = match result {
                         Ok(Ok(())) => SettingsUpdateTaskEvent::Cancelled,
@@ -817,7 +817,7 @@ pub(in crate::session) fn system_services_config_for_storage_config(
     let mut config = system_services_config_for_time_sync(base, &storage_config.time_sync);
     config.weather_location = storage_config.weather_location.clone();
     config.timezone_id = storage_config.timezone.clone();
-    config.timezone_location = app::setup_timezone_options()
+    config.timezone_location = tundra_sdk::wizard::setup_timezone_options()
         .into_iter()
         .find(|timezone| timezone.id == storage_config.timezone)
         .map(|timezone| system_services::GeoLocation {

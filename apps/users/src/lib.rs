@@ -23,7 +23,9 @@ struct Users {
 const ACTIONS: &[Action] = &[
     Action::new("user_create", "app-users-action-user-create"),
     Action::new("group_create", "app-users-action-group-create"),
-    Action::new("set_view", "app-users-action-set-view").key('v'),
+    Action::new("set_view", "app-users-action-set-view")
+        .key('v')
+        .change_view(&["scope"]),
     Action::new("user_lookup", "app-users-action-user-lookup"),
     Action::new("user_info", "app-users-action-user-info"),
     Action::new("user_password", "app-users-action-user-password"),
@@ -48,8 +50,8 @@ impl App<ManagementTemplate> for Users {
     }
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
-        if self.page().unavailable(&event) {
-            return vec![Effect::Unavailable];
+        if let Some(effect) = self.page().view_request(&event) {
+            return vec![effect];
         }
         self.state.update(event)
     }
@@ -168,5 +170,15 @@ mod tests {
         app.update(Event::Scope("groups".into()));
         assert_eq!(app.page().details, ["group_members", "group_rename"]);
         assert_eq!(app.page().state.selection.current, None);
+    }
+
+    #[test]
+    fn only_declared_fields_change_the_current_view() {
+        let mut app = create();
+        assert_eq!(app.page().view_options("set_view"), &["scope"]);
+        assert_eq!(
+            app.update(Event::Submit("set_view".into())),
+            [Effect::ChangeView(None)]
+        );
     }
 }

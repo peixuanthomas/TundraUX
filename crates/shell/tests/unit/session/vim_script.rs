@@ -64,7 +64,7 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
         ShellHomeMode::User,
     );
     state.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(AuthSession {
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
             source: identity::IdentitySource::LinuxCurrentProcess,
             session_id: "vim-script-test".into(),
             user_id: "current".into(),
@@ -187,11 +187,11 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
                     .pages
                     .editor
                     .script_event(tundra_sdk::document::ScriptEvent::Result(
-                        app::script::ScriptEvent {
+                        tundra_sdk::document::script::ScriptEvent {
                             session_id,
                             stop_id: 1,
-                            kind: app::script::ScriptEventKind::Stopped(
-                                app::script::ScriptLocation {
+                            kind: tundra_sdk::document::script::ScriptEventKind::Stopped(
+                                tundra_sdk::document::script::ScriptLocation {
                                     path: "/tmp/source.sh".into(),
                                     line: 1,
                                 },
@@ -200,7 +200,9 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
                     ));
             }
             state.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(locked)),
+                crate::host_state::SessionCommand::Editor(
+                    document_engine::EditorCommand::SetExecutionReadOnly(locked),
+                ),
                 Instant::now(),
             );
         });
@@ -275,7 +277,7 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
     std::fs::write(&path, &saved).unwrap();
     editor.document.path = Some(path.clone());
     state.app.dispatch_at(
-        app::AppCommand::SetEditorState(Some(editor)),
+        crate::host_state::SessionCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
     for locked in [true, false] {
@@ -290,18 +292,22 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
                 .pages
                 .editor
                 .script_event(tundra_sdk::document::ScriptEvent::Result(
-                    app::script::ScriptEvent {
+                    tundra_sdk::document::script::ScriptEvent {
                         session_id,
                         stop_id: 1,
-                        kind: app::script::ScriptEventKind::Stopped(app::script::ScriptLocation {
-                            path: "/tmp/source.sh".into(),
-                            line: 1,
-                        }),
+                        kind: tundra_sdk::document::script::ScriptEventKind::Stopped(
+                            tundra_sdk::document::script::ScriptLocation {
+                                path: "/tmp/source.sh".into(),
+                                line: 1,
+                            },
+                        ),
                     },
                 ));
         }
         state.app.dispatch_at(
-            app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(locked)),
+            crate::host_state::SessionCommand::Editor(
+                document_engine::EditorCommand::SetExecutionReadOnly(locked),
+            ),
             Instant::now(),
         );
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -328,7 +334,7 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
         }
         assert_eq!(
             state.app.editor_state().unwrap().access(),
-            app::editor::EditorAccess::Editable
+            document_engine::EditorAccess::Editable
         );
         assert_eq!(state.app.editor_state().unwrap().is_read_only(), locked);
     }
@@ -380,7 +386,7 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
         .unwrap();
     assert_eq!(
         state.app.editor_state().unwrap().access(),
-        app::editor::EditorAccess::Editable
+        document_engine::EditorAccess::Editable
     );
     assert!(!state.app.editor_state().unwrap().is_read_only());
     drop(adapter);

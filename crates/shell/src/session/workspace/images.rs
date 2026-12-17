@@ -1,5 +1,5 @@
 use super::*;
-use app::background::Latest;
+use platform::task_events::Latest;
 use std::sync::atomic::Ordering;
 use ui::{EncodedWorkspaceImage, TerminalImageCache, WorkspaceImageRequest};
 

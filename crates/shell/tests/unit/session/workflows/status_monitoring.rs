@@ -307,7 +307,7 @@ fn system_status_process_sort_handles_clicks_keys_duplicates_units_and_refresh()
     );
     set_test_auth_role(&mut state, UserRole::User);
     state.app.dispatch_at(
-        app::AppCommand::SetActiveSystemStatusDashboard(Some(
+        crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(
             storage::SystemStatusDashboardConfig::for_role("Admin"),
         )),
         Instant::now(),
@@ -528,7 +528,7 @@ fn system_status_users_share_admin_view_permissions() {
     );
     set_test_auth_role(&mut user, UserRole::User);
     user.app.dispatch_at(
-        app::AppCommand::SetActiveSystemStatusDashboard(Some(persisted.clone())),
+        crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(persisted.clone())),
         Instant::now(),
     );
     assert!(user.system_status_widget_allowed(storage::SystemStatusWidgetKind::TopProcesses));
@@ -812,7 +812,7 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
         Some(ui::NotificationTone::Warning)
     );
     state.app.dispatch_at(
-        app::AppCommand::SetSystemStatusSnapshot(None),
+        crate::host_state::SessionCommand::SetSystemStatusSnapshot(None),
         Instant::now(),
     );
     state.open_home_for_session(
@@ -978,7 +978,7 @@ fn system_status_runtime_watch_drain_applies_revision_and_completes_refresh() {
     );
     state.apply_system_status_snapshot(initial.clone());
     state.dashboard_update(tundra_sdk::dashboard::Event::Refresh(4));
-    let system = |snapshot: app::AppSystemStatusSnapshot| system_services::SystemSnapshot {
+    let system = |snapshot: crate::host_state::StatusSnapshot| system_services::SystemSnapshot {
         revision: snapshot.revision,
         observed_at: snapshot.observed_at,
         weather: system_services::WeatherState::Loading,
@@ -1232,7 +1232,7 @@ fn system_overview_metrics_do_not_depend_on_dashboard_placements() {
         }
     }
     state.app.dispatch_at(
-        app::AppCommand::SetActiveSystemStatusDashboard(Some(config)),
+        crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(config)),
         Instant::now(),
     );
     state.pages.system_status.system_status_route =

@@ -3,7 +3,8 @@ use std::sync::atomic::Ordering;
 use super::editor_reading_render_blocks;
 use crate::session::*;
 
-pub(in crate::session) type EditorOfficeGraphics = app::background::Latest<Option<OfficeView>>;
+pub(in crate::session) type EditorOfficeGraphics =
+    platform::task_events::Latest<Option<OfficeView>>;
 
 pub(in crate::session) struct OfficeView {
     blocks: Arc<[ui::EditorRenderBlock]>,
@@ -13,7 +14,7 @@ pub(in crate::session) struct OfficeView {
 impl ShellSession {
     pub(super) fn prepare_editor_office_graphics(
         &mut self,
-        projection: app::rich_document::RichProjection,
+        projection: document_engine::rich_document::RichProjection,
     ) {
         let Some(editor) = self.app.editor_state() else {
             return;

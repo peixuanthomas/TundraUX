@@ -1,82 +1,26 @@
 use super::*;
+use tundra_sdk::settings::{Animation, Sections};
 
-pub(super) const PHASE_FIELDS: [ui::SettingsField; 9] = [
-    ui::SettingsField::PageAcceleration,
-    ui::SettingsField::PageCruise,
-    ui::SettingsField::PageDeceleration,
-    ui::SettingsField::DialogAcceleration,
-    ui::SettingsField::DialogCruise,
-    ui::SettingsField::DialogDeceleration,
-    ui::SettingsField::MenuAcceleration,
-    ui::SettingsField::MenuCruise,
-    ui::SettingsField::MenuDeceleration,
-];
-
-pub(super) fn phase_items(
-    appearance: &storage::AppearanceConfig,
-) -> Vec<ui::SettingsItemViewModel> {
-    use ui::{SettingsControlKind as Kind, SettingsItemViewModel as Item};
-    let enabled = !appearance.motion_preference.reduced();
-    let mut items = Vec::new();
+pub(super) fn fields(sections: &dyn Sections, appearance: &storage::AppearanceConfig) -> Animation {
     let timings = appearance.animation_timings.normalized();
-    let profiles = [timings.page, timings.dialog, timings.menu];
-    let kinds = [
-        "settings-animation-page",
-        "settings-animation-dialog",
-        "settings-animation-menu",
-    ];
-    let phases = [
-        "settings-animation-acceleration",
-        "settings-animation-cruise",
-        "settings-animation-deceleration",
-    ];
-    for (index, field) in PHASE_FIELDS.into_iter().enumerate() {
-        items.push(
-            Item::new(
-                field,
-                i18n::tr!(
-                    "settings-animation-phase-label",
-                    kind = i18n::tr!(kinds[index / 3]),
-                    phase = i18n::tr!(phases[index % 3])
-                ),
-                i18n::tr!(
-                    "settings-animation-ms",
-                    value = profiles[index / 3][index % 3]
-                ),
-                i18n::tr!("settings-animation-phase-help"),
-                Kind::Stepper,
-            )
-            .enabled(enabled),
-        );
-    }
-    items.push(reset_item());
-    items
-}
-
-fn reset_item() -> ui::SettingsItemViewModel {
-    ui::SettingsItemViewModel::new(
-        ui::SettingsField::ResetAnimationSpeed,
-        i18n::tr!("settings-restore-speed"),
-        i18n::tr!("settings-reset"),
-        i18n::tr!("settings-restore-speed-help"),
-        ui::SettingsControlKind::Action,
+    sections.animation(
+        !appearance.motion_preference.reduced(),
+        [timings.page, timings.dialog, timings.menu],
     )
 }
 
-pub(super) fn editor(appearance: &storage::AppearanceConfig) -> SettingsAnimationEditorState {
+fn editor(
+    sections: &dyn Sections,
+    appearance: &storage::AppearanceConfig,
+) -> SettingsAnimationEditorState {
     use ui::components::{FormAction, FormButton, FormControl, FormDialog, FormField};
-    let timings = appearance.animation_timings.normalized();
-    let values = [timings.page, timings.dialog, timings.menu];
-    let fields = phase_items(appearance)
+    let form_fields = fields(sections, appearance);
+    let fields = form_fields
+        .phases
         .into_iter()
-        .take(9)
         .enumerate()
         .map(|(index, item)| {
-            let mut field = FormField::text(
-                format!("phase-{index}"),
-                item.label,
-                values[index / 3][index % 3].to_string(),
-            );
+            let mut field = FormField::text(format!("phase-{index}"), item.label, item.value);
             field.control = FormControl::Number {
                 minimum: storage::MIN_ANIMATION_PHASE_MS.into(),
                 maximum: storage::MAX_ANIMATION_PHASE_MS.into(),
@@ -91,11 +35,7 @@ pub(super) fn editor(appearance: &storage::AppearanceConfig) -> SettingsAnimatio
             field
         })
         .collect();
-    let mut form = FormDialog::new(
-        "settings.animation",
-        i18n::tr!("settings-animation-advanced"),
-        fields,
-    );
+    let mut form = FormDialog::new("settings.animation", form_fields.title, fields);
     form.columns = 3;
     form.submit_label = Some(i18n::tr!("settings-save"));
     form.cancel_label = Some(i18n::tr!("settings-cancel"));
@@ -104,7 +44,7 @@ pub(super) fn editor(appearance: &storage::AppearanceConfig) -> SettingsAnimatio
         0,
         FormButton::new(
             "reset",
-            i18n::tr!("settings-restore-speed"),
+            form_fields.reset_label,
             FormAction::Custom("reset".into()),
         ),
     );
@@ -117,7 +57,10 @@ pub(super) fn editor(appearance: &storage::AppearanceConfig) -> SettingsAnimatio
 impl ShellSession {
     pub(super) fn open_settings_animation(&mut self) {
         self.begin_workspace_draft();
-        let editor = editor(self.app.active_appearance().unwrap());
+        let editor = editor(
+            self.pages.settings.model().sections,
+            self.app.active_appearance().unwrap(),
+        );
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.animation_editor = Some(editor);
@@ -136,7 +79,7 @@ impl ShellSession {
         if !storage::fields::locked("appearance.animation_timings.menu") {
             appearance.animation_timings.menu = defaults.menu;
         }
-        let mut editor = editor(&appearance);
+        let mut editor = editor(self.pages.settings.model().sections, &appearance);
         editor.reset_speed = true;
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();
         self.pages
@@ -149,47 +92,41 @@ impl ShellSession {
 
     pub(super) fn apply_settings_animation(&mut self) {
         let mut appearance = self.app.active_appearance().unwrap().clone();
+        let sections = self.pages.settings.model().sections;
         let editor = self
             .pages
             .settings
             .settings_state
-            .as_mut()
+            .as_ref()
             .unwrap()
             .animation_editor
-            .as_mut()
+            .as_ref()
             .unwrap();
-        let mut values = [0u16; 9];
-        for (index, field) in editor.form.fields.iter().enumerate() {
-            match field.value.parse::<u16>() {
-                Ok(value)
-                    if (storage::MIN_ANIMATION_PHASE_MS..=storage::MAX_ANIMATION_PHASE_MS)
-                        .contains(&value) =>
-                {
-                    values[index] = value
-                }
-                _ => {
-                    editor.form.selected = index;
-                    editor.form.message = i18n::tr!(
-                        "settings-number-range",
-                        min = storage::MIN_ANIMATION_PHASE_MS,
-                        max = storage::MAX_ANIMATION_PHASE_MS
-                    );
-                    return;
-                }
+        let values = sections.animation_values(
+            std::array::from_fn(|index| editor.form.fields[index].value.as_str()),
+            storage::MIN_ANIMATION_PHASE_MS,
+            storage::MAX_ANIMATION_PHASE_MS,
+        );
+        let [page, dialog, menu] = match values {
+            Ok(values) => values,
+            Err((index, error)) => {
+                let editor = self
+                    .pages
+                    .settings
+                    .settings_state
+                    .as_mut()
+                    .unwrap()
+                    .animation_editor
+                    .as_mut()
+                    .unwrap();
+                editor.form.selected = index;
+                editor.form.message = error.render_current();
+                return;
             }
-        }
-        appearance
-            .animation_timings
-            .page
-            .copy_from_slice(&values[0..3]);
-        appearance
-            .animation_timings
-            .dialog
-            .copy_from_slice(&values[3..6]);
-        appearance
-            .animation_timings
-            .menu
-            .copy_from_slice(&values[6..9]);
+        };
+        appearance.animation_timings.page = page;
+        appearance.animation_timings.dialog = dialog;
+        appearance.animation_timings.menu = menu;
         if editor.reset_speed {
             appearance.animation_speed_percent = storage::DEFAULT_ANIMATION_SPEED_PERCENT;
         }

@@ -1,5 +1,5 @@
 use super::*;
-use app::update::{UPDATE_READY_FILE_ENV, UPDATE_ROLLBACK_ENV, UPDATE_TARGET_SHA_ENV};
+use update_service::{UPDATE_READY_FILE_ENV, UPDATE_ROLLBACK_ENV, UPDATE_TARGET_SHA_ENV};
 use workspace_protocol::{RunId, SessionId};
 
 #[test]

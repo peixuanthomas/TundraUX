@@ -566,7 +566,7 @@ fn built_in_command_line_is_fixed_and_has_matching_artwork() {
     );
 
     assert!(command_line.is_builtin());
-    assert_eq!(command_line.id, app::COMMAND_LINE_ID);
+    assert_eq!(command_line.id, "builtin.command-line");
     assert!(!command_line.capabilities.removable);
     let asset_icon = model
         .item_icon(&command_line)
@@ -802,12 +802,15 @@ fn launcher_grid_uses_whole_tiles_and_keeps_one_cell_drop_gaps() {
 }
 
 fn builtin_item() -> LauncherItemViewModel {
-    LauncherItemViewModel::built_in(app::BuiltInApplicationDescriptor {
-        id: app::COMMAND_LINE_ID,
-        name: "Command Line",
-        description: "Terminal",
-        type_label: "Built-in application",
-        admin_only: true,
-        platforms: &[],
-    })
+    LauncherItemViewModel {
+        source: ui::LauncherItemSource::BuiltIn,
+        capabilities: ui::LauncherItemCapabilities::BUILT_IN,
+        ..LauncherItemViewModel::new(
+            "builtin.command-line",
+            "Command Line",
+            "Terminal",
+            "Built-in application",
+            LauncherItemStatus::Ready,
+        )
+    }
 }

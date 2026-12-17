@@ -6,9 +6,8 @@ impl ShellSession {
         use ui::SettingsField as Field;
         let config = self.app.storage_config();
         let editor = self.current_editor_config();
-        let phase_index = animation::PHASE_FIELDS
-            .iter()
-            .position(|candidate| *candidate == field);
+        let sections = self.pages.settings.model().sections;
+        let phase_index = sections.phase_index(field);
         let (value, minimum, maximum, step) = match field {
             Field::AnimationSpeed => (
                 u32::from(
@@ -99,20 +98,22 @@ impl ShellSession {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return true;
         }
-        let title = self
-            .to_settings_view_model()
-            .and_then(|model| {
-                model
-                    .cards
-                    .into_iter()
-                    .flat_map(|card| card.items)
-                    .chain(animation::phase_items(
-                        self.app.active_appearance().unwrap(),
-                    ))
-                    .find(|item| item.field == field)
-                    .map(|item| item.label)
-            })
-            .unwrap();
+        let title = if let Some(index) = phase_index {
+            animation::fields(sections, self.app.active_appearance().unwrap()).phases[index]
+                .label
+                .clone()
+        } else {
+            self.to_settings_view_model()
+                .and_then(|model| {
+                    model
+                        .cards
+                        .into_iter()
+                        .flat_map(|card| card.items)
+                        .find(|item| item.field == field)
+                        .map(|item| item.label)
+                })
+                .unwrap()
+        };
         let mut input = ui::components::TextInput::new("settings.number.input");
         input.set_value(value.to_string());
         input.set_focused(true);
@@ -147,9 +148,10 @@ impl ShellSession {
             .as_ref()
             .unwrap()
             .clone();
-        let value = match editor.input.value().parse::<u32>() {
-            Ok(value) if (editor.minimum..=editor.maximum).contains(&value) => value,
-            _ => {
+        let sections = self.pages.settings.model().sections;
+        let value = match sections.number(editor.input.value(), editor.minimum, editor.maximum) {
+            Ok(value) => value,
+            Err(error) => {
                 self.pages
                     .settings
                     .settings_state
@@ -158,20 +160,11 @@ impl ShellSession {
                     .number_editor
                     .as_mut()
                     .unwrap()
-                    .error = Some(
-                    i18n::msg!(
-                        "settings-number-range",
-                        min = editor.minimum,
-                        max = editor.maximum
-                    )
-                    .into(),
-                );
+                    .error = Some(error);
                 return;
             }
         };
-        let phase_index = animation::PHASE_FIELDS
-            .iter()
-            .position(|field| *field == editor.field);
+        let phase_index = sections.phase_index(editor.field);
         let saved = if editor.field == Field::AnimationSpeed || phase_index.is_some() {
             let mut appearance = self.app.active_appearance().unwrap().clone();
             if let Some(index) = phase_index {
@@ -200,13 +193,37 @@ impl ShellSession {
                 }
             };
             match editor.field {
-                Field::SystemLowAvailable => config.system_status.low_available_gib = value as u16,
-                Field::SystemLowPercentage => config.system_status.low_percentage = value as u8,
-                Field::SystemCriticalAvailable => {
-                    config.system_status.critical_available_gib = value as u16
-                }
-                Field::SystemCriticalPercentage => {
-                    config.system_status.critical_percentage = value as u8
+                Field::SystemLowAvailable
+                | Field::SystemCriticalAvailable
+                | Field::SystemLowPercentage
+                | Field::SystemCriticalPercentage => {
+                    use tundra_sdk::settings::Thresholds;
+                    let status = &mut config.system_status;
+                    let percent = matches!(
+                        editor.field,
+                        Field::SystemLowPercentage | Field::SystemCriticalPercentage
+                    );
+                    let current = if percent {
+                        Thresholds {
+                            low: status.low_percentage.into(),
+                            critical: status.critical_percentage.into(),
+                        }
+                    } else {
+                        Thresholds {
+                            low: status.low_available_gib.into(),
+                            critical: status.critical_available_gib.into(),
+                        }
+                    };
+                    let Some(next) = sections.thresholds(editor.field, current, value) else {
+                        return;
+                    };
+                    if percent {
+                        status.low_percentage = next.low as u8;
+                        status.critical_percentage = next.critical as u8;
+                    } else {
+                        status.low_available_gib = next.low as u16;
+                        status.critical_available_gib = next.critical as u16;
+                    }
                 }
                 Field::CursorDelay => config.editor.cursor_acceleration_delay_ms = value,
                 Field::CursorRamp => config.editor.cursor_acceleration_ramp_ms = value,

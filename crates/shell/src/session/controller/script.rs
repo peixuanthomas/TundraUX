@@ -1,8 +1,9 @@
 //! Connects script controls to the existing document and save workflow.
 use crate::session::terminal_clipboard::TerminalClipboard;
 use crate::session::*;
-use app::script::{ScriptLocation, ScriptStatus};
 use script_runtime::RuntimeCommand;
+use tundra_sdk::App;
+use tundra_sdk::document::script::{ScriptHeader, ScriptLocation};
 use tundra_sdk::document::{
     Effect as DocumentEffect, ScriptEvent as Input, script::BREAKPOINT_KEY,
 };
@@ -113,25 +114,37 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn script_available(&self) -> bool {
-        cfg!(target_os = "linux")
-            && !self.config_editor_active()
-            && self.app.editor_state().is_some_and(|editor| {
-                !editor.is_markdown_reading()
-                    && (self.pages.editor.script_enabled()
-                        || app::script::is_shell_script(
-                            editor.document.path.as_deref(),
-                            &editor
-                                .source_rope_snapshot()
-                                .map(|source| {
-                                    source
-                                        .chars()
-                                        .take(512)
-                                        .take_while(|character| !matches!(character, '\n' | '\r'))
-                                        .collect::<String>()
-                                })
-                                .unwrap_or_default(),
-                        ))
+        if !cfg!(target_os = "linux") || self.config_editor_active() {
+            return false;
+        }
+        let Some(editor) = self
+            .app
+            .editor_state()
+            .filter(|editor| !editor.is_markdown_reading())
+        else {
+            return false;
+        };
+        if self.pages.editor.script_enabled() {
+            return true;
+        }
+        let Some(document) = self.pages.editor.document.as_ref() else {
+            return false;
+        };
+        let first_line = editor
+            .source_rope_snapshot()
+            .map(|source| {
+                source
+                    .chars()
+                    .take(512)
+                    .take_while(|character| !matches!(character, '\n' | '\r'))
+                    .collect::<String>()
             })
+            .unwrap_or_default();
+        let header = ScriptHeader::parse(&first_line, |body| shell_words::split(body).ok());
+        document
+            .page()
+            .script_sources
+            .accepts(editor.document.path.as_deref(), &header)
     }
 
     pub(in crate::session) fn open_script_editor(&mut self) {
@@ -180,7 +193,7 @@ impl ShellSession {
                 .is_some_and(|editor| editor.is_dirty() || editor.document.path.is_none());
             ui::script_editor_area_with_state(
                 main,
-                self.pages.editor.script_state().status,
+                self.pages.editor.script_tools().unwrap().actions,
                 dirty,
                 page.visible_detail(),
                 Some(page.detail_motion.value()),
@@ -223,6 +236,12 @@ impl ShellSession {
             self.to_editor_view_model()
         };
         let mut model = ui::ScriptViewModel::new(editor, self.pages.editor.script_state().clone());
+        model.actions = self
+            .pages
+            .editor
+            .script_tools()
+            .map(|tools| tools.actions)
+            .unwrap_or_default();
         model.editor.dirty = self
             .app
             .editor_state()
@@ -304,72 +323,62 @@ impl ShellSession {
         let Some(editor) = self.app.editor_state() else {
             return false;
         };
-        let needs_save = editor.is_dirty() || editor.document.path.is_none();
-        let active = self.active_screen() == ShellScreen::Editor;
-        let decision = self
-            .pages
-            .editor
-            .script_event(Input::Ready { needs_save, active });
-        let debug = match decision.as_slice() {
-            [DocumentEffect::CancelRun] => {
-                self.pages.editor.script.vim_suspended = false;
-                return true;
-            }
-            [DocumentEffect::Save] => {
-                self.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
-                return true;
-            }
-            [DocumentEffect::Run { debug }] => *debug,
-            _ => return false,
-        };
-        let Some(editor) = self.app.editor_state() else {
-            return false;
-        };
-        let result = app::script::build_launch_spec(
-            editor.document.path.as_ref().unwrap(),
-            &editor.source().to_string(),
-            &self.pages.editor.script_state().settings,
-        );
-        match result {
-            Ok(spec) => {
-                let changed =
-                    self.pages
-                        .editor
-                        .editor_fingerprint
-                        .as_ref()
-                        .is_some_and(|expected| {
-                            platform::document_fingerprint(&spec.path).ok().as_ref()
-                                != Some(expected)
-                        });
-                let decision = self.pages.editor.script_event(Input::Validate {
-                    debug,
-                    bash: spec.is_bash(),
-                    changed,
+        let input = if let Some(path) = &editor.document.path
+            && !editor.is_dirty()
+        {
+            let changed = self
+                .pages
+                .editor
+                .editor_fingerprint
+                .as_ref()
+                .is_some_and(|expected| {
+                    platform::document_fingerprint(path).ok().as_ref() != Some(expected)
                 });
-                match decision.as_slice() {
-                    [DocumentEffect::Launch] => {}
-                    [DocumentEffect::Error(error)] => {
-                        self.fail_script(error.clone());
-                        return true;
-                    }
-                    _ => return false,
-                }
-                let id = self.active_page_id_for_editor();
-                let session_id = self.pages.editor.script_state().session_id;
-                self.script_requests.push_back((
-                    id,
-                    RuntimeCommand::Start {
+            let settings = &self.pages.editor.script_state().settings;
+            let header =
+                ScriptHeader::parse(editor.source().lines().next().unwrap_or_default(), |body| {
+                    shell_words::split(body).ok()
+                });
+            Input::Ready {
+                path: path.clone(),
+                header,
+                interpreter: shell_words::split(&settings.interpreter).ok(),
+                arguments: shell_words::split(&settings.arguments).ok(),
+                changed,
+            }
+        } else {
+            Input::Unsaved {
+                active: self.active_screen() == ShellScreen::Editor,
+            }
+        };
+        let effects = self.pages.editor.script_event(input);
+        if effects.is_empty() {
+            return false;
+        }
+        for effect in effects {
+            match effect {
+                DocumentEffect::CancelRun => self.pages.editor.script.vim_suspended = false,
+                DocumentEffect::Save => self.request_document_save(false, platform),
+                DocumentEffect::Launch {
+                    spec,
+                    debug,
+                    session_id,
+                } => {
+                    self.queue_script_command(RuntimeCommand::Start {
                         spec,
                         debug,
                         session_id,
-                    },
-                ));
-                self.app.dispatch_at(
-                    app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(true)),
-                    Instant::now(),
-                );
+                    });
+                    self.app.dispatch_at(
+                        crate::host_state::SessionCommand::Editor(
+                            document_engine::EditorCommand::SetExecutionReadOnly(true),
+                        ),
+                        Instant::now(),
+                    );
+                }
+                DocumentEffect::Error(error) => self.fail_script(error),
+                _ => {}
             }
-            Err(error) => self.fail_script(error),
         }
         true
     }
@@ -388,7 +397,9 @@ impl ShellSession {
         if !self.pages.editor.script.process_running {
             self.pages.editor.script.vim_suspended = false;
             self.app.dispatch_at(
-                app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(false)),
+                crate::host_state::SessionCommand::Editor(
+                    document_engine::EditorCommand::SetExecutionReadOnly(false),
+                ),
                 Instant::now(),
             );
         }
@@ -431,6 +442,19 @@ impl ShellSession {
                 DocumentEffect::Locate(location) => {
                     self.locate_script_source(&location.path, location.line)
                 }
+                DocumentEffect::ScriptSettings(settings) => {
+                    let fields = settings
+                        .into_iter()
+                        .map(|field| platform::management::ManagementField {
+                            id: field.id.into(),
+                            label: field.label.render_current(),
+                            value: field.value,
+                            required: false,
+                            ..Default::default()
+                        })
+                        .collect();
+                    self.config_form("edit-script-settings", String::new(), fields);
+                }
                 DocumentEffect::Execute(action) => match action {
                     Action::Continue | Action::Next | Action::Step | Action::Finish => {
                         let command = match action {
@@ -449,7 +473,6 @@ impl ShellSession {
                             execute: action == Action::Evaluate,
                         })
                     }
-                    Action::Settings => self.open_script_settings(),
                     Action::InspectVariable => {
                         let rows = self.to_script_view_model().variable_rows();
                         if let Some(row) = rows.get(self.pages.editor.script.selected_variable) {
@@ -474,44 +497,16 @@ impl ShellSession {
         }
     }
 
-    fn open_script_settings(&mut self) {
-        use platform::management::ManagementField;
-        let settings = &self.pages.editor.script_state().settings;
-        let fields = [
-            (
-                "interpreter",
-                "script-interpreter",
-                settings.interpreter.clone(),
-            ),
-            ("arguments", "script-arguments", settings.arguments.clone()),
-            ("cwd", "script-working-directory", settings.cwd.clone()),
-        ]
-        .into_iter()
-        .map(|(id, key, value)| ManagementField {
-            id: id.into(),
-            label: i18n::tr!(key),
-            value,
-            required: false,
-            ..Default::default()
-        })
-        .collect();
-        self.config_form("edit-script-settings", String::new(), fields);
-    }
-
     pub(in crate::session) fn submit_script_settings(
         &mut self,
         fields: &[platform::management::ManagementField],
     ) {
-        let mut settings = self.pages.editor.script_state().settings.clone();
-        for field in fields {
-            match field.id.as_str() {
-                "interpreter" => settings.interpreter = field.value.clone(),
-                "arguments" => settings.arguments = field.value.clone(),
-                "cwd" => settings.cwd = field.value.clone(),
-                _ => {}
-            }
-        }
-        self.pages.editor.script_event(Input::Configure(settings));
+        self.pages.editor.script_event(Input::Configure(
+            fields
+                .iter()
+                .map(|field| (field.id.clone(), field.value.clone()))
+                .collect(),
+        ));
     }
 
     fn push_script_breakpoints(&mut self) {
@@ -555,8 +550,8 @@ impl ShellSession {
             {
                 let platform = platform::native_platform();
                 self.apply_editor_command(
-                    app::editor::EditorCommand::MoveTo {
-                        position: app::editor::EditorPosition::Source(offset),
+                    document_engine::EditorCommand::MoveTo {
+                        position: document_engine::EditorPosition::Source(offset),
                         extend_selection: false,
                     },
                     platform.as_ref(),
@@ -655,7 +650,7 @@ impl ShellSession {
         }
         let pane = self.pages.editor.script.focus;
         if pane == Pane::Source && self.pages.editor.script.source_view.is_some() {
-            use app::editor::{CursorMove, EditorCommand};
+            use document_engine::{CursorMove, EditorCommand};
             let movement = match key.key {
                 InputKey::Up => Some(CursorMove::Up),
                 InputKey::Down => Some(CursorMove::Down),
@@ -676,7 +671,7 @@ impl ShellSession {
                     1
                 };
                 for _ in 0..steps {
-                    app::editor::EditorController.apply(
+                    document_engine::EditorController.apply(
                         source,
                         EditorCommand::MoveCursor {
                             movement,
@@ -707,30 +702,7 @@ impl ShellSession {
                 .filter(|(action, area)| {
                     !area.is_empty()
                         && model.action_enabled(*action)
-                        && match pane {
-                            Pane::Variables => *action == Action::InspectVariable,
-                            Pane::Breakpoints => matches!(
-                                action,
-                                Action::LocateBreakpoint
-                                    | Action::ToggleBreakpoint
-                                    | Action::DeleteBreakpoint
-                            ),
-                            Pane::Expression => {
-                                matches!(action, Action::Examine | Action::Evaluate)
-                            }
-                            Pane::Output => matches!(
-                                action,
-                                Action::Run
-                                    | Action::Debug
-                                    | Action::Continue
-                                    | Action::Next
-                                    | Action::Step
-                                    | Action::Finish
-                                    | Action::Stop
-                                    | Action::Settings
-                            ),
-                            _ => false,
-                        }
+                        && model.actions_for(pane).contains(action)
                 })
                 .collect::<Vec<_>>();
             if !actions.is_empty() {
@@ -772,7 +744,11 @@ impl ShellSession {
             return !self.pages.editor.script.process_running;
         }
         if pane == Pane::Expression {
-            if self.pages.editor.script_state().status != ScriptStatus::Paused
+            if self
+                .pages
+                .editor
+                .script_tools()
+                .is_none_or(|tools| !tools.actions.expression.enabled)
                 || self.pages.editor.script.selected_action.is_some()
             {
                 return true;
@@ -882,7 +858,11 @@ impl ShellSession {
         }
         if self.pages.editor.script_enabled() && self.pages.editor.script.focus == Pane::Expression
         {
-            if self.pages.editor.script_state().status != ScriptStatus::Paused
+            if self
+                .pages
+                .editor
+                .script_tools()
+                .is_none_or(|tools| !tools.actions.expression.enabled)
                 || self.pages.editor.script.selected_action.is_some()
             {
                 return true;
@@ -1186,7 +1166,10 @@ impl ShellSession {
             number,
             key.modifiers.control,
             key.modifiers.shift,
-            self.pages.editor.script_state().status,
+            self.pages
+                .editor
+                .script_tools()
+                .map_or(&[] as &[Action], |tools| tools.actions.primary.actions),
         )
     }
 
@@ -1197,6 +1180,10 @@ impl ShellSession {
                 || matches!(key.key, InputKey::F(number) if Key::function(number) == BREAKPOINT_KEY))
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/session/controller/script_documents.rs"]
+mod document_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/unit/session/controller/script.rs"]

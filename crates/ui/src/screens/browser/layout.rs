@@ -232,7 +232,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                     (Downloads, v.label(Label::Downloads)),
                     (CopyAddress, v.label(Label::CopyAddress)),
                 ];
-                if app::browser::web_url(&v.page.url).is_some() {
+                if tundra_sdk::web::web_url(&v.page.url).is_some() {
                     items.push((SystemBrowser, v.label(Label::SystemBrowser)));
                 }
                 items.extend([

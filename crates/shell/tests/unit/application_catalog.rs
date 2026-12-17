@@ -4,7 +4,7 @@ use ui::{
     HomeViewModel, LauncherItemViewModel, LauncherViewMode, LauncherViewModel, launcher_layout,
 };
 
-fn ordinary_apps() -> impl Iterator<Item = app::BuiltInApplicationDescriptor> {
+fn ordinary_apps() -> impl Iterator<Item = launch_service::BuiltInApplicationDescriptor> {
     APPLICATIONS
         .iter()
         .filter(|app| !app.entry.is_layer())
@@ -114,13 +114,25 @@ fn user_management_is_a_linux_home_application() {
     }
 }
 
+fn builtin_item(entry: launch_service::BuiltInApplicationDescriptor) -> LauncherItemViewModel {
+    LauncherItemViewModel {
+        source: ui::LauncherItemSource::BuiltIn,
+        capabilities: ui::LauncherItemCapabilities::BUILT_IN,
+        ..LauncherItemViewModel::new(
+            entry.id,
+            entry.localized_name().render_current(),
+            entry.localized_description().render_current(),
+            entry.localized_type_label().render_current(),
+            ui::LauncherItemStatus::Ready,
+        )
+    }
+}
+
 #[test]
 fn home_and_launcher_share_built_in_application_artwork_and_images() {
     let assets = ui::RuntimeAsciiAssets::load_default().unwrap();
     let home = HomeViewModel::user_with_icon_assets("User", "Now", Vec::new(), assets.clone());
-    let items = ordinary_apps()
-        .map(ui::LauncherItemViewModel::built_in)
-        .collect();
+    let items = ordinary_apps().map(builtin_item).collect();
     let launcher = ui::LauncherViewModel::from_parts(
         items,
         None,
@@ -159,9 +171,7 @@ fn home_and_launcher_share_built_in_application_artwork_and_images() {
 
 #[test]
 fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
-    let items = ordinary_apps()
-        .map(LauncherItemViewModel::built_in)
-        .collect();
+    let items = ordinary_apps().map(builtin_item).collect();
     let model = LauncherViewModel::from_parts(
         items,
         Some(0),

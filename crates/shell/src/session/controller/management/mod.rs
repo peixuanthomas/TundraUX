@@ -7,7 +7,7 @@ mod selection;
 mod task_center;
 mod workspace;
 use scheduled::ScheduledWizard;
-mod backups;
+mod query;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use platform::management::*;
@@ -223,6 +223,14 @@ impl ManagementState {
     fn bind(&mut self, kind: ManagementKind) -> bool {
         self.kind = Some(kind);
         self.application = crate::process_host::registry::management(kind).unwrap_or_default();
+        if let Some(query) = &mut self.query {
+            for &(key, value) in self.application.page().query_defaults {
+                query
+                    .options
+                    .entry(key.into())
+                    .or_insert_with(|| value.into());
+            }
+        }
         self.application
             .start(tundra_sdk::Launch::default())
             .contains(&AppEffect::Refresh)
@@ -349,7 +357,7 @@ impl ManagementState {
         for row in &mut snapshot.rows {
             row.actions.retain(|action| page.accepts(&action.id));
         }
-        if self.kind == Some(ManagementKind::Packages) {
+        if page.details_mode == tundra_sdk::management::DetailsMode::Inline {
             snapshot.details_complete = true;
         }
         self.snapshot = snapshot;
@@ -588,20 +596,20 @@ impl ShellSession {
         )
     }
     pub(in crate::session) fn open_management(&mut self, kind: ManagementKind) {
-        self.open_management_query(WindowLaunch::management_query(kind));
+        self.open_management_query(ManagementQuery::new(kind));
     }
 
-    pub(in crate::session) fn open_management_query(&mut self, mut query: ManagementQuery) {
-        if query.kind == ManagementKind::Backups {
-            query
-                .options
-                .entry("page_size".into())
-                .or_insert_with(|| "50".into());
-        }
+    pub(in crate::session) fn open_management_query(&mut self, query: ManagementQuery) {
         let kind = query.kind;
         let supported = kind == ManagementKind::Tasks || self.platform_kind == PlatformKind::Linux;
         if kind == ManagementKind::Packages
-            && !matches!(query.scope.as_str(), "sources" | "conflicts")
+            && !crate::process_host::registry::management(kind).is_some_and(|app| {
+                app.page().actions.iter().any(|action| {
+                    action
+                        .configuration
+                        .is_some_and(|route| route.scope == query.scope)
+                })
+            })
         {
             return;
         }
@@ -1100,7 +1108,7 @@ impl ShellSession {
                             });
                         }
                     }
-                    self.merge_backup_details(&mut snapshot, query.as_ref());
+                    self.merge_management_details(&mut snapshot, query.as_ref());
                     self.pages.management.management_state.sort_snapshot(
                         &mut snapshot,
                         &language,
@@ -1203,9 +1211,9 @@ impl ShellSession {
                     if kind != ManagementKind::SystemConfig
                         && self.pages.management.management_state.kind != Some(kind)
                     {
-                        self.pages.management.management_state.bind(kind);
                         self.pages.management.management_state.query =
                             Some(ManagementQuery::new(kind));
+                        self.pages.management.management_state.bind(kind);
                         self.pages.management.management_state.snapshot =
                             ManagementSnapshot::default();
                         self.pages.management.management_state.snapshot_language = None;
@@ -1236,7 +1244,7 @@ impl ShellSession {
                     }
                     self.cancel_management_query();
                     let mut snapshot = snapshot;
-                    self.merge_backup_details(
+                    self.merge_management_details(
                         &mut snapshot,
                         operation_source
                             .as_ref()
@@ -1477,7 +1485,15 @@ impl ShellSession {
                 .is_some_and(|t| t.elapsed() >= interval)
         {
             changed = true;
-            if self.pages.management.management_state.kind == Some(ManagementKind::Tasks) {
+            if self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .task_history
+                .is_some()
+            {
                 self.refresh_personal_task_history();
             } else {
                 self.refresh_management();
@@ -1656,9 +1672,9 @@ impl ShellSession {
             if let Some(state) = self.app.explorer_state() {
                 if let Some(index) = state.entries.iter().position(|e| e.path == path) {
                     let mut state = state.clone();
-                    state.select_index(index, app::explorer::ExplorerSelectionMode::Replace);
+                    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
                     self.app.dispatch_at(
-                        app::AppCommand::SetExplorerState(Some(state)),
+                        crate::host_state::SessionCommand::SetExplorerState(Some(state)),
                         Instant::now(),
                     );
                     self.pages.management.management_state.pending_select = None;
@@ -1698,18 +1714,15 @@ impl ShellSession {
             if self.window_owner != WindowOwner::App(WindowApplication::Management(kind)) {
                 heading.push(title.clone());
             }
-            match kind {
-                ManagementKind::Tasks => {
-                    let size = crate::session::controller::system_status::format_bytes(
-                        s.snapshot
-                            .task_history_usage
-                            .iter()
-                            .map(|usage| usage.bytes)
-                            .sum(),
-                    );
-                    heading.push(i18n::tr!("app-tasks-history-size", size = size));
-                }
-                _ => {}
+            if let Some(history) = page.task_history {
+                let size = crate::session::controller::system_status::format_bytes(
+                    s.snapshot
+                        .task_history_usage
+                        .iter()
+                        .map(|usage| usage.bytes)
+                        .sum(),
+                );
+                heading.push(i18n::tr!(history.size_label, size = size));
             }
         }
         if let Some(selection) = &selection.batch {

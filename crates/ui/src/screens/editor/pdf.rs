@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app::editor::{PdfPageImage, PdfPageSize};
+use document_engine::{PdfPageImage, PdfPageSize};
 use image::{ImageBuffer, Rgba};
 use ratatui::layout::HorizontalAlignment;
 

@@ -95,14 +95,12 @@ settings-full-color-value = { $value }（全彩）
 settings-color-classic = 经典色
 settings-motion = 动效
 settings-animation-speed = 动画速度
-settings-restore-speed = 恢复动画默认值
 settings-reset = 重置
 settings-reset-description = 恢复偏好设置或清除已保存的应用数据
 settings-reset-all = 重置所有设置
 settings-reset-all-confirm = 要恢复默认设置并重启 TundraUX 吗？闹钟、草稿、历史记录和已保存的启动器项目都会保留。
 settings-reset-data = 重置用户数据
 settings-reset-data-confirm = 要清除 TundraUX 保存的全部设置、个人资料、闹钟、恢复草稿、历史记录、缓存和日志，并重新启动吗？此操作无法撤销。
-settings-restore-speed-help = 恢复 100% 速度，以及全部默认阶段时长和速度曲线。
 settings-language = 语言
 settings-weather-location = 天气地点
 settings-time-sync = 时间同步
@@ -263,8 +261,6 @@ settings-category-name =
     }
 
 
-settings-device-unsupported = 当前平台暂不支持此功能
-settings-device-not-integrated = 此功能暂不可用
 settings-device-unavailable = 不可用
 
 settings-git-tree-unavailable = 无法读取 Git 历史。请确认已安装 Git，然后按 F5 重试。{ $reason }
@@ -282,9 +278,6 @@ settings-animation-menu = 菜单
 settings-animation-acceleration = 加速
 settings-animation-cruise = 匀速
 settings-animation-deceleration = 减速
-settings-animation-phase-label = { $kind } · { $phase }
-settings-animation-ms = { $value } ms
-settings-animation-phase-help = 输入或调整时长（1–2000 毫秒），以 100% 动画速度为准。
 settings-number-range = 范围：{ $min }～{ $max }
 settings-number-help = 左右键移动光标 · 直接输入数字 · −/+ 调整数值 · 回车确认 · Esc 取消
 

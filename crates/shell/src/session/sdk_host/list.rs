@@ -12,7 +12,7 @@ impl ListHost {
         &mut self,
         event: Event,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<()> {
         if let Event::Command(id) = &event {
             let page = self.app.page();
@@ -34,7 +34,7 @@ impl ListHost {
         &mut self,
         effects: Vec<Effect>,
         window: &mut HostWindow,
-        notifications: &mut app::NotificationCenter,
+        notifications: &mut session_core::NotificationCenter,
     ) -> io::Result<()> {
         for effect in effects {
             match effect {

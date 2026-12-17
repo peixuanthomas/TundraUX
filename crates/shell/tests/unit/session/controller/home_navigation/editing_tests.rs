@@ -306,7 +306,7 @@ fn home_order_survives_reopening_and_is_private_to_each_user() {
     let mut account = reopened.app.auth_session().unwrap().clone();
     account.user_id = "another-user".into();
     reopened.app.dispatch_at(
-        app::AppCommand::SetAuthSession(Some(account)),
+        crate::host_state::SessionCommand::SetAuthSession(Some(account)),
         Instant::now(),
     );
     reopened.refresh_hit_map();

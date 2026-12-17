@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use app::update::UpdateGitRow;
 use ratatui::{
     Frame,
     layout::Rect,
@@ -8,6 +7,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
+use tundra_sdk::install::UpdateGitRow;
 
 use super::{SettingsField, SettingsFocus, SettingsItemViewModel, SettingsViewModel};
 use crate::RenderContext;

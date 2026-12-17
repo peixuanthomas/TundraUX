@@ -11,6 +11,10 @@ impl ShellSession {
         let mut grid = self.pages.launcher.app.clone().unwrap_or_else(|| {
             let mut app = crate::process_host::registry::launcher();
             app.start(Default::default());
+            app.update(Event::Preferences {
+                order: Vec::new(),
+                shortcuts: Some(crate::process_host::registry::default_home_shortcuts()),
+            });
             app
         });
         let mut entries = self
@@ -40,7 +44,7 @@ impl ShellSession {
                 };
                 Entry {
                     id: record.id.clone(),
-                    name: app::launcher::launcher_entry_name(record).to_owned(),
+                    name: launch_service::launcher_entry_name(record).to_owned(),
                     description: record
                         .custom
                         .as_ref()
@@ -48,11 +52,9 @@ impl ShellSession {
                     location: record.custom.is_none().then(|| PathBuf::from(&record.path)),
                     category,
                     status: item.status,
-                    custom_icon: app::launcher::launcher_text_icon(record).map(str::to_owned),
+                    custom_icon: launch_service::launcher_text_icon(record).map(str::to_owned),
                     icon_path: record.ico_path.clone(),
-                    terminal: record.executable_kind == Some(LauncherExecutableKind::NativeBinary)
-                        || cfg!(unix)
-                            && record.executable_kind == Some(LauncherExecutableKind::Script),
+                    kind: launch_service::target_kind(record),
                     wait_for_enter: record
                         .custom
                         .as_ref()
@@ -71,18 +73,13 @@ impl ShellSession {
             .get(self.pages.launcher.launcher_selected_index)
             .map(|item| item.id.clone());
         let sort = self.pages.common.table_sorts.get("launcher").copied();
-        if let Some(sort) = sort {
-            entries.sort_by(|a, b| match sort.column {
-                0 => sort.compare(&a.name, &b.name),
-                1 => sort.compare(&a.category, &b.category),
-                2 => sort.compare(&format!("{:?}", a.status), &format!("{:?}", b.status)),
-                _ => sort.compare(&a.description, &b.description),
-            });
-        }
         grid.update(Event::Catalog(Catalog {
             entries,
             selected,
-            sorted: sort.is_some(),
+            sort: sort.map(|sort| tundra_sdk::grid::Sort {
+                column: sort.column,
+                descending: sort.descending,
+            }),
             form: self
                 .pages
                 .launcher
@@ -101,6 +98,7 @@ impl ShellSession {
             query: self.pages.launcher.search.value().to_owned(),
             can_manage: self.can_manage_launcher(),
             can_execute: self.can_execute_command_line(),
+            can_run_scripts: cfg!(unix),
         }));
         grid
     }
@@ -128,7 +126,12 @@ impl ShellSession {
                 || self.window_owner == window_launch::WindowOwner::Local)
         {
             self.pages.launcher.home_revision = revision;
-            self.launcher_action(Event::Preferences { order, shortcuts });
+            self.launcher_action(Event::Preferences {
+                order,
+                shortcuts: Some(
+                    shortcuts.unwrap_or_else(crate::process_host::registry::default_home_shortcuts),
+                ),
+            });
         }
     }
 

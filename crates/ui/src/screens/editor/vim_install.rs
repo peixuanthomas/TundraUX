@@ -29,7 +29,7 @@ pub(super) fn render(
     model: &EditorVimInstallViewModel,
     context: &crate::RenderContext,
 ) {
-    use app::update::VimInstallPhase::*;
+    use tundra_sdk::install::Phase::*;
     chrome.render_frame(frame, &i18n::tr!("vim-install-title"), context);
     let status = if model.cancelling {
         i18n::tr!("vim-install-cancelling")
