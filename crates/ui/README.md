@@ -12,6 +12,8 @@ The [help renderer](src/screens/help.rs) expands shared sections, resolves key n
 
 The Launcher grid and details table use the icon area from their layout. A workspace icon records visible pixels and a cell fallback. The parent terminal owns the graphics protocol.
 
+Browser and Editor can forward a complete JPEG to a verified iTerm2-compatible terminal outside tmux. Shell places the image in the existing content rectangle. Clipped or covered images use character cells, so the picture stays within its pane. Kitty, Sixel and tmux keep their existing image encoders.
+
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 
 `ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions; renderers read state without executing file or system operations.

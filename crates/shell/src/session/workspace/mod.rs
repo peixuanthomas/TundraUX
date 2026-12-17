@@ -31,6 +31,13 @@ use performance::PerformanceTrace;
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 const STARTING_DELAY: Duration = Duration::from_millis(100);
 
+// ConPTY can accept large frames faster than the terminal can paint them.
+pub(super) const MEDIA_HEIGHTS: &[u16] = if cfg!(windows) {
+    &[540, 404]
+} else {
+    &[1200, 900, 720, 540]
+};
+
 struct Window {
     launch: WindowLaunch,
     worker: Option<WorkerId>,
@@ -40,6 +47,7 @@ struct Window {
     presented: Option<Arc<WindowFrame>>,
     presenting: Option<Arc<WindowFrame>>,
     starting_presenting: bool,
+    media_size: images::MediaSize,
     status: WindowStatus,
     state: ProcessState,
     queued: VecDeque<ShellToApp>,
@@ -132,6 +140,7 @@ struct PointerCapture {
 
 pub(super) struct Workspace {
     pub(super) image_workers: Option<ManagedTaskGroup>,
+    pub(super) inline_jpeg: bool,
     performance: PerformanceTrace,
     image_cell_size: Option<[u16; 2]>,
     text_sizing: bool,
@@ -189,6 +198,7 @@ impl Workspace {
     pub(super) fn new(image_cell_size: Option<[u16; 2]>, text_sizing: bool) -> Self {
         Self {
             image_workers: None,
+            inline_jpeg: false,
             performance: PerformanceTrace::new(),
             image_cell_size,
             text_sizing,
@@ -309,6 +319,20 @@ impl Workspace {
                 startup.starting_presented = true;
             }
             if let Some(frame) = window.presenting.take() {
+                if self.inline_jpeg
+                    && window.queued.is_empty()
+                    && let Some(media) = &frame.media
+                    && let Some([_, h]) = self.image_cell_size
+                    && window
+                        .presented
+                        .as_ref()
+                        .is_none_or(|old| old.sequence != frame.sequence)
+                    && let Some(height) = window
+                        .media_size
+                        .observe(media.area.height.saturating_mul(h), terminal_output_us)
+                {
+                    window.queued.push_back(ShellToApp::MediaHeight(height));
+                }
                 self.performance.did_present(
                     id,
                     frame.sequence,

@@ -10,6 +10,7 @@ pub(super) fn window(minimum: Size) -> Window {
         presented: None,
         presenting: None,
         starting_presenting: false,
+        media_size: Default::default(),
         status: WindowStatus {
             minimum,
             ..WindowStatus::default()
@@ -91,6 +92,7 @@ fn welcome_sends_latest_initialization_without_another_workspace_poll() {
         layout: LayoutGeneration(1),
         focused: false,
         image_cell_size: None,
+        inline_jpeg: false,
         text_sizing: false,
         ansi_colors: false,
     });

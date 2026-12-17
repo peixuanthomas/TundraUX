@@ -8,6 +8,8 @@ ReadHome and WriteHome refer to the authenticated profile. A write includes the 
 
 File pickers return a vector of native paths to the initiating window with the original request ID. An empty vector cancels the request.
 
+Shell opts into inline JPEG at window startup. A window can then include one self-contained JPEG with its cell rectangle in each frame. The receiver checks the rectangle, length and JPEG markers. Shell sends `MediaHeight` to adjust the capture limit when writing frames takes too long or recovers. Missing opt-in and media fields preserve the regular image path.
+
 `OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
 Music sends `MusicPlayback` with the current track index, title, pause state, position and optional duration even while minimized. A stopped player sends `None`. Shell sends `ControlMusic` to that window to skip, pause, resume or seek. The queue and audio output stay in the Music process.

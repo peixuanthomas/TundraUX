@@ -128,6 +128,7 @@ fn with_host(registration: Registration, run: impl FnOnce(&mut SdkHost)) {
         layout: LayoutGeneration(1),
         focused: true,
         image_cell_size: None,
+        inline_jpeg: false,
         text_sizing: false,
         ansi_colors: true,
     };

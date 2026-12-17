@@ -5,6 +5,61 @@ use ui::{EncodedWorkspaceImage, TerminalImageCache, WorkspaceImageRequest};
 
 const MAX_BATCH_IMAGES: usize = 32;
 
+#[derive(Default)]
+pub(super) struct MediaSize {
+    level: usize,
+    slow: u8,
+    fast: u8,
+}
+
+impl MediaSize {
+    pub(super) fn observe(&mut self, height: u16, output_us: u64) -> Option<u16> {
+        // Reserve part of the 33 ms frame interval for capture and drawing.
+        self.slow = if output_us > 25_000 {
+            self.slow.saturating_add(1)
+        } else {
+            self.slow.saturating_sub(1)
+        };
+        self.fast = if output_us < 10_000 {
+            self.fast.saturating_add(1)
+        } else {
+            0
+        };
+        if self.slow >= 8 {
+            self.slow = 0;
+            let ceiling = height.min(MEDIA_HEIGHTS[self.level]);
+            self.level = MEDIA_HEIGHTS.iter().position(|&h| h < ceiling)?;
+        } else if self.fast >= 120 && self.level > 0 {
+            self.fast = 0;
+            self.level -= 1;
+        } else {
+            return None;
+        }
+        Some(MEDIA_HEIGHTS[self.level])
+    }
+}
+
+#[test]
+fn media_size_ignores_spikes_and_recovers_gradually() {
+    let mut size = MediaSize::default();
+    assert_eq!(size.observe(830, 60_000), None);
+    assert_eq!(size.observe(830, 8_000), None);
+    for _ in 0..7 {
+        assert_eq!(size.observe(830, 30_000), None);
+    }
+    assert_eq!(
+        size.observe(830, 30_000),
+        Some(if cfg!(windows) { 404 } else { 720 })
+    );
+    for _ in 0..119 {
+        assert_eq!(size.observe(830, 8_000), None);
+    }
+    assert_eq!(
+        size.observe(830, 8_000),
+        Some(if cfg!(windows) { 540 } else { 900 })
+    );
+}
+
 impl Workspace {
     pub(in crate::session) fn image_scroll(
         &self,

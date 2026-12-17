@@ -173,6 +173,7 @@ pub struct TerminalImageCache {
     cleanup: Vec<u8>,
     workspace_origin: Option<Rect>,
     workspace_images: Vec<workspace_protocol::Image>,
+    workspace_media: Option<workspace_protocol::JpegFrame>,
     pub(crate) scroll: Option<workspace_protocol::ImageScroll>,
     fitted_previews: HashMap<(u64, u32, u32), FittedPreview>,
     fitted_preview_bytes: usize,
@@ -222,6 +223,35 @@ pub(crate) fn draw_opaque_blocks(
 }
 
 impl TerminalImageCache {
+    pub fn take_workspace_media(&mut self) -> Option<workspace_protocol::JpegFrame> {
+        self.workspace_media.take()
+    }
+
+    pub(crate) fn capture_media(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        jpeg: &Arc<[u8]>,
+        context: &crate::RenderContext,
+    ) {
+        if let Some(pane) = self
+            .workspace_origin
+            .filter(|pane| area.intersection(*pane) == area)
+        {
+            self.workspace_media = Some(workspace_protocol::JpegFrame {
+                area: workspace_protocol::Rect {
+                    x: area.x - pane.x,
+                    y: area.y - pane.y,
+                    width: area.width,
+                    height: area.height,
+                },
+                jpeg: jpeg.clone(),
+            });
+        } else {
+            draw_media_blocks(frame, area, area.intersection(frame.area()), jpeg, context);
+        }
+    }
+
     /// Browser and video frames arrive opaque and cover their whole placement.
     pub(crate) fn render_media_frame(
         &mut self,
@@ -421,6 +451,7 @@ impl TerminalImageCache {
 
     /// Collects native image placements in pane-local coordinates while retaining raster fallback.
     pub fn capture_workspace(&mut self, area: Rect) {
+        self.workspace_media = None;
         self.frame_number += 1;
         self.workspace_origin = Some(area);
         self.workspace_images.clear();
@@ -1059,6 +1090,77 @@ fn restore_anchor_cursor(frame: &mut Frame<'_>, area: Rect, rows: u16) {
             );
             cell.set_symbol(&symbol);
         }
+    }
+}
+
+pub fn render_workspace_media(
+    frame: &mut Frame<'_>,
+    pane: Rect,
+    media: &workspace_protocol::JpegFrame,
+    picker: Option<&EditorImagePicker>,
+    context: &crate::RenderContext,
+) {
+    let r = media.area;
+    let area = offset_rect(Rect::new(r.x, r.y, r.width, r.height), pane.x, pane.y);
+    let visible = area.intersection(pane).intersection(frame.area());
+    if visible.is_empty() {
+        return;
+    }
+    if visible != area || !picker.is_some_and(EditorImagePicker::supports_inline_jpeg) {
+        draw_media_blocks(frame, area, visible, &media.jpeg, context);
+        return;
+    }
+    let mut data = String::with_capacity(media.jpeg.len().div_ceil(3) * 4 + 128);
+    if cfg!(windows) {
+        data.push_str("\x1b[?25h");
+    }
+    let _ = write!(
+        data,
+        "\x1b]1337;File=inline=1;size={};width={};height={};preserveAspectRatio=0;doNotMoveCursor=1:",
+        media.jpeg.len(),
+        r.width,
+        r.height
+    );
+    base64_simd::STANDARD.encode_append(&media.jpeg, &mut data);
+    data.push('\x07');
+    if cfg!(windows) {
+        data.push_str("\x1b[?25l");
+    }
+    let protocol = Protocol::ITerm2(ratatui_image::protocol::iterm2::Iterm2 {
+        data,
+        size: area.as_size(),
+        is_tmux: false,
+    });
+    clear_preview(frame, area, context.theme.canvas);
+    render_protocol(frame, &protocol, area);
+}
+
+fn draw_media_blocks(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    visible: Rect,
+    jpeg: &[u8],
+    context: &crate::RenderContext,
+) {
+    if visible.is_empty() {
+        return;
+    }
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(jpeg), image::ImageFormat::Jpeg);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(1920);
+    limits.max_image_height = Some(1200);
+    reader.limits(limits);
+    if let Ok(image) = reader.decode() {
+        draw_opaque_blocks(
+            frame,
+            visible,
+            [(visible.x - area.x).into(), (visible.y - area.y).into()],
+            [area.width.into(), area.height.into()],
+            &image.to_rgba8(),
+            [image.width() as usize, image.height() as usize],
+            context,
+        );
     }
 }
 

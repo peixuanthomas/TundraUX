@@ -321,6 +321,8 @@ Shell moves queued messages into background writers without cloning their payloa
 
 AppHost captures the complete rendered pane, including cells that became blank, so wide characters do not leave visible remnants. It can reference unchanged cell spans and recently sent rich-text images as the document scrolls. Shell reconstructs the pane before drawing it. In a full-width editor pane it moves existing terminal rows together, then writes the newly exposed rows and any other changes. Side-by-side editors also reuse encoded graphics.
 
+For a verified iTerm2 image protocol outside tmux, Shell passes Browser and playing Editor frames through as JPEG. On Windows the terminal can accept large images much faster than it paints them, so moving pictures start at up to 540 pixels high. Other systems start at up to 1200. Sustained writes above 25 ms lower the capture height. After 120 consecutive writes below 10 ms Shell tries the next larger size. Pausing restores a full-size still. Other terminal protocols retain their existing rendering paths.
+
 Per-window input queues stop admitting new application input when their bounded capacity is full. Shell reports that condition while keeping window management and other windows available; external CLI input receives a retryable `busy` response. Pointer cancellation, input fences, and close messages retain reserved queue capacity.
 
 `tundra-shell logs query --module ux.workspace --format jsonl` shows one `app-startup` event per new AppHost whose first usable frame the Shell accepts. The application ID, workspace run ID, and window session ID identify the sample. Durations in `message_args` are monotonic microseconds.
