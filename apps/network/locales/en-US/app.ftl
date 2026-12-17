@@ -17,7 +17,6 @@ app-network-action-wifi-connect-password = Enter another password
 app-network-action-inspect-network = Authorize reading network configuration
 app-network-action-transaction-status = Check network transaction
 app-network-action-confirm = Keep network settings
-app-network-field-mode = Mount mode (read_only / read_write)
 app-network-field-ipv4 = IPv4 mode (dhcp / static / disabled)
 app-network-field-address4 = IPv4 addresses/prefixes (comma separated)
 app-network-field-gateway4 = IPv4 gateway

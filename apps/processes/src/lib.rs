@@ -66,7 +66,7 @@ impl App<ManagementTemplate> for Processes {
         Page {
             actions: ACTIONS,
             fields: &[
-                ("scope", "app-processes-field-scope"),
+                ("path", "app-processes-field-path"),
                 ("sort", "app-processes-field-sort"),
                 ("descending", "app-processes-field-descending"),
                 ("tree", "app-processes-field-tree"),

@@ -69,8 +69,6 @@ impl App<ManagementTemplate> for Users {
                 ("public_key", "app-users-field-public-key"),
                 ("fingerprint", "app-users-field-fingerprint"),
                 ("password", "app-users-field-password"),
-                ("uid", "app-users-field-uid"),
-                ("gid", "app-users-field-gid"),
                 ("scope", "app-users-field-account-view"),
             ],
             columns: &[

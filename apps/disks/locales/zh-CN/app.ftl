@@ -10,6 +10,7 @@ app-disks-action-sort-scan = 排序结果
 app-disks-action-auto-mount = 开机挂载
 app-disks-action-health = 检查磁盘健康
 app-disks-action-health-authorized = 授权读取磁盘健康
+app-disks-field-mode = 挂载模式（read_only 只读 / read_write 可写）
 app-disks-field-mountpoint = 挂载目录
 app-disks-field-options = 挂载选项
 app-disks-field-enabled = 开机自动挂载

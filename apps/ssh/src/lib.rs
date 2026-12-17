@@ -54,6 +54,7 @@ impl App<ManagementTemplate> for Ssh {
         Page {
             actions: ACTIONS,
             fields: &[
+                ("username", "app-ssh-field-username"),
                 (
                     "password_authentication",
                     "app-ssh-field-password-authentication",

@@ -10,6 +10,7 @@ app-disks-action-sort-scan = Sort results
 app-disks-action-auto-mount = Mount at startup
 app-disks-action-health = Check disk health
 app-disks-action-health-authorized = Authorize disk health inspection
+app-disks-field-mode = Mount mode (read_only / read_write)
 app-disks-field-mountpoint = Mountpoint
 app-disks-field-options = Mount options
 app-disks-field-enabled = Mount at startup

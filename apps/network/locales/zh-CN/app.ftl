@@ -17,7 +17,6 @@ app-network-action-wifi-connect-password = 输入其他密码
 app-network-action-inspect-network = 授权读取网络配置
 app-network-action-transaction-status = 查看网络修改结果
 app-network-action-confirm = 保留网络设置
-app-network-field-mode = 挂载模式（read_only 只读 / read_write 可写）
 app-network-field-ipv4 = IPv4 模式（dhcp 自动 / static 静态 / disabled 关闭）
 app-network-field-address4 = IPv4 地址/前缀（多个用逗号分隔）
 app-network-field-gateway4 = IPv4 网关

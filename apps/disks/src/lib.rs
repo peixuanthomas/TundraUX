@@ -57,6 +57,7 @@ impl App<ManagementTemplate> for Disks {
         Page {
             actions: ACTIONS,
             fields: &[
+                ("mode", "app-disks-field-mode"),
                 ("mountpoint", "app-disks-field-mountpoint"),
                 ("options", "app-disks-field-options"),
                 ("enabled", "app-disks-field-enabled"),

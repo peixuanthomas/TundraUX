@@ -61,7 +61,6 @@ impl App<ManagementTemplate> for Network {
         Page {
             actions: ACTIONS,
             fields: &[
-                ("mode", "app-network-field-mode"),
                 ("ipv4", "app-network-field-ipv4"),
                 ("address4", "app-network-field-address4"),
                 ("gateway4", "app-network-field-gateway4"),
