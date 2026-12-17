@@ -722,7 +722,9 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
-        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("app-settings-browser-search-engine"),
+        ui::SettingsPickerKind::BrowserSearchEngine => {
+            i18n::tr!("app-settings-browser-search-engine")
+        }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-edit-servers"),
@@ -743,7 +745,9 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
-        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("app-settings-browser-search-engine"),
+        ui::SettingsPickerKind::BrowserSearchEngine => {
+            i18n::tr!("app-settings-browser-search-engine")
+        }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-servers"),
