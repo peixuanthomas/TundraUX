@@ -343,6 +343,7 @@ fn browser_keeps_native_frames_above_the_open_keyboard() {
             width: 320,
             height: 180,
             rgba: vec![255; 320 * 180 * 4].into(),
+            jpeg: None,
         });
         host.state.toggle_input_keyboard();
         host.state

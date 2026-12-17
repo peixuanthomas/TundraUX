@@ -303,6 +303,7 @@ impl AppHostSession {
         let theme = ui::TundraTheme::default_dark();
         if let Some([width, height]) = init.image_cell_size {
             state.terminal_image_cell_size = [width.max(1), height.max(1)];
+            state.jpeg_height = init.inline_jpeg.then_some(workspace::MEDIA_HEIGHTS[0]);
         }
         if document {
             state.set_editor_media_theme(&theme);
@@ -779,6 +780,9 @@ impl HostSession for AppHostSession {
                 }
                 self.redraw.request_redraw();
             }
+            ShellToApp::MediaHeight(height) if self.state.jpeg_height.is_some() => {
+                self.state.jpeg_height = Some(height);
+            }
             ShellToApp::RequestClose => self.request_close(),
             ShellToApp::InputFence { serial } => {
                 self.window
@@ -1172,11 +1176,13 @@ impl HostSession for AppHostSession {
                 }
             });
         let mut images = self.compositor.take_workspace_images();
+        let media = self.compositor.take_workspace_media();
         let image_scroll = self.compositor.take_image_scroll(content);
         frame.modal = !self.state.interactive_overlays().is_empty();
         frame.back_action = self.state.back_action();
         if !frame.modal && !self.state.input_keyboard_open() && !self.compositor.toast_visible() {
             frame.image_scroll = image_scroll;
+            frame.media = media;
             frame.headings = headings.finish();
             images.extend(icons.finish(&frame));
         }

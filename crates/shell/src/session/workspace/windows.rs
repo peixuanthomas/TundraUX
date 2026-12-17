@@ -511,6 +511,7 @@ impl Workspace {
             layout: self.generation,
             focused: false,
             image_cell_size: self.image_cell_size,
+            inline_jpeg: self.inline_jpeg,
             text_sizing: self.text_sizing,
             ansi_colors: !platform::terminal_supports_true_color(),
         };
@@ -555,6 +556,7 @@ impl Workspace {
                 presented: None,
                 presenting: None,
                 starting_presenting: false,
+                media_size: Default::default(),
                 status: WindowStatus::default(),
                 state: ProcessState::Starting,
                 queued,

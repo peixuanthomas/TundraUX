@@ -6,6 +6,11 @@ unpacked programs against the matching `.sha256` file before launching them.
 Ordinary builds need no compiler for FFmpeg, download step or system codecs.
 The source archive stays in the repository and is excluded from the executable.
 
+All three bundles include the MJPEG encoder and multipart JPEG muxer. The
+player uses them to send one length-prefixed JPEG per frame over a local pipe.
+Raw video and PCM output remain available for still frames, other terminal
+protocols and sound.
+
 ## Source and license
 
 The unmodified [FFmpeg 9.1 source archive](ffmpeg-9.1.tar.xz) comes from

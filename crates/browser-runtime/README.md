@@ -68,7 +68,12 @@ tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
 Graphics mode samples the newest available Chromium frame up to 30 times
-per second at up to 1920 × 1200 pixels. The JPEG decoder outputs RGBA directly.
+per second at up to 1920 × 1200 pixels. For an inline JPEG viewport the worker
+checks the capture dimensions and keeps Chromium's compressed image. Other
+viewports receive RGBA pixels. A smaller capture limit changes only the stream
+resolution. The page keeps its layout and zoom, and pointer input uses the
+dimensions of the frame that was clicked. After 400 ms without a new scaled
+frame the worker requests a single full-size still.
 The worker polls promptly during a burst or a partial message and backs off
 when the page is still.
 The host and runtime use the same capped viewport dimensions so a proportional

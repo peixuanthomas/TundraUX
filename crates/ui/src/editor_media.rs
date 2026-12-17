@@ -200,6 +200,10 @@ impl EditorImagePicker {
         self.is_tmux
     }
 
+    pub fn supports_inline_jpeg(&self) -> bool {
+        self.protocol == Some(EditorGraphicsProtocol::Iterm2) && !self.is_tmux
+    }
+
     pub fn prepare_bytes(
         &self,
         bytes: &[u8],

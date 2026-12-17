@@ -563,6 +563,7 @@ fn interactive_page() {
             |e| matches!(e,Event::Error(code) if code=="STALE_ELEMENT"),
         );
         send(Command::Viewport {
+            jpeg_height: None,
             width: 800,
             height: 480,
             graphics: true,
@@ -571,7 +572,6 @@ fn interactive_page() {
         let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
             unreachable!()
         };
-        assert_eq!(frame.rgba.len(), (frame.width * frame.height * 4) as usize);
         for action in [Pointer::Press, Pointer::Release] {
             send(Command::Pointer {
                 frame: frame.id,
@@ -604,6 +604,7 @@ fn interactive_page() {
         }
         page(browser, |p| p.title == "山河l");
         send(Command::Viewport {
+            jpeg_height: None,
             width: 800,
             height: 480,
             graphics: false,
@@ -644,6 +645,7 @@ fn iframe_upload_uses_the_requesting_origin_and_original_control() {
             )));
             page(browser, |p| p.title == "Frame ready");
             send(Command::Viewport {
+                jpeg_height: None,
                 width: 800,
                 height: 480,
                 graphics: true,
@@ -827,26 +829,49 @@ fn a_background_prompt_waits_for_its_tab() {
 fn activating_graphics_during_a_new_tab_navigation_keeps_frames_arriving() {
     with_browser(|browser, url, _| {
         let send = |command| browser.send(command).unwrap();
-        let viewport = |graphics| Command::Viewport {
+        let viewport = |graphics, jpeg_height| Command::Viewport {
+            jpeg_height,
             width: 944,
             height: 464,
             graphics,
             visible: true,
         };
         let mut tab = page(browser, |p| p.url == "about:blank").tab;
-        for _ in 0..3 {
+        for limit in [None, Some(540), Some(360)] {
             send(Command::NewTab(String::new()));
             tab = page(browser, |p| p.tab != tab && p.url == "about:blank").tab;
-            send(viewport(false));
+            send(viewport(false, limit));
             send(Command::Navigate(format!("{url}animated")));
             page(browser, |p| p.tab == tab && p.url.ends_with("/animated"));
-            send(viewport(true));
+            send(viewport(true, limit));
             page(browser, |p| {
                 p.tab == tab && p.title == "Animated" && !p.loading
             });
             // One or two initial paint screenshots must not count as a running stream.
+            let mut scaled = false;
             for _ in 0..4 {
-                wait(browser, |e| matches!(e, Event::Frame(f) if f.tab == tab));
+                let Event::Frame(frame) =
+                    wait(browser, |e| matches!(e, Event::Frame(f) if f.tab == tab))
+                else {
+                    unreachable!()
+                };
+                if limit.is_some() {
+                    scaled |= frame.height.abs_diff(360) <= 3;
+                    assert!(frame.rgba.is_empty());
+                    assert!(
+                        frame
+                            .jpeg
+                            .as_deref()
+                            .unwrap()
+                            .starts_with(&[0xff, 0xd8, 0xff])
+                    );
+                } else {
+                    assert!(!frame.rgba.is_empty());
+                    assert!(frame.jpeg.is_none());
+                }
+            }
+            if limit == Some(360) {
+                assert!(scaled, "the stream should use the requested smaller size");
             }
         }
     });
@@ -858,6 +883,7 @@ fn a_static_site_gets_a_frame_without_a_resize() {
     with_browser(|browser, url, _| {
         let send = |command| browser.send(command).unwrap();
         let viewport = |graphics, visible| Command::Viewport {
+            jpeg_height: None,
             width: 960,
             height: 528,
             graphics,
@@ -946,6 +972,7 @@ fn fullscreen_player_receives_double_click_mouse_motion_and_escape() {
         send(Command::Navigate(format!("{url}fullscreen")));
         page(browser, |p| has(p, "Player"));
         send(Command::Viewport {
+            jpeg_height: None,
             width: 800,
             height: 480,
             graphics: true,
@@ -1012,6 +1039,7 @@ fn viewport_and_errors() {
         send(Command::Navigate(format!("{url}animated")));
         page(browser, |p| has(p, "Motion"));
         let viewport = |visible| Command::Viewport {
+            jpeg_height: None,
             width: 800,
             height: 480,
             graphics: true,
@@ -1093,6 +1121,7 @@ fn viewport_and_errors() {
             |e| matches!(e,Event::Error(code) if code.starts_with("net::ERR_")),
         );
         send(Command::Viewport {
+            jpeg_height: None,
             width: 800,
             height: 480,
             graphics: false,

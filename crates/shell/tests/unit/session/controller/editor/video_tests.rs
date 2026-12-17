@@ -43,11 +43,15 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
         (108, 20),
         ShellHomeMode::User,
     );
+    state.jpeg_height = Some(12);
     state.open_editor();
     state
         .begin_editor_open_task(path.clone(), EditorTaskAccess::ReadOnly, None, false)
         .unwrap();
     poll_until(&mut state, |v| v.position > Duration::ZERO);
+    let moving = state.to_editor_view_model().video.unwrap().image.unwrap().1;
+    assert!(moving.jpeg.is_some());
+    assert_eq!(moving.size[1], 12);
     assert!(!state.editor_vim_available());
     assert!(state.app.editor_state().unwrap().is_read_only());
     assert!(state.pages.editor.editor_fingerprint.is_none());
@@ -56,6 +60,11 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     let paused = state.to_editor_view_model().video.unwrap();
     assert!(paused.audio);
     let unavailable = paused.image.unwrap().1.audio_unavailable;
+    poll_until(&mut state, |v| {
+        v.image
+            .as_ref()
+            .is_some_and(|(_, f)| f.jpeg.is_none() && f.size[1] > 12)
+    });
     state.handle_editor_paste("ignored".to_string());
     assert!(!state.app.editor_state().unwrap().is_dirty());
 

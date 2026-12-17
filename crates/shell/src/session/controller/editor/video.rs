@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU8, Ordering},
+    atomic::{AtomicU8, AtomicU16, Ordering},
 };
 use ui::{
     EditorVideoAction::{self, *},
@@ -29,6 +29,7 @@ struct Playback {
     worker: platform::task_events::Latest<Result<(), Error>>,
     latest: Arc<Mutex<Option<Frame>>>,
     volume: Arc<AtomicU8>,
+    jpeg_height: Arc<AtomicU16>,
     size: Option<[u32; 2]>,
 }
 
@@ -76,7 +77,15 @@ impl EditorVideoPreview {
         );
     }
 
-    fn ensure_started(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> Result<(), Error> {
+    fn ensure_started(
+        &mut self,
+        bounds: [u32; 2],
+        group: &ManagedTaskGroup,
+        jpeg_height: Option<u16>,
+    ) -> Result<(), Error> {
+        if let Some(height) = jpeg_height {
+            self.task.jpeg_height.store(height, Ordering::Relaxed);
+        }
         let size = self.source.fitted_size(bounds);
         if self.task.size == Some(size) {
             return Ok(());
@@ -85,7 +94,7 @@ impl EditorVideoPreview {
         self.task.size = Some(size);
         if !self.view.playing
             && self.view.image.as_ref().is_some_and(|(_, image)| {
-                image.position == self.view.position && image.size == size
+                image.position == self.view.position && image.size == size && image.jpeg.is_none()
             })
         {
             return Ok(());
@@ -94,15 +103,20 @@ impl EditorVideoPreview {
         let source = self.source.clone();
         let volume = self.task.volume.clone();
         let slot = self.task.latest.clone();
-        let request = Request {
-            position: self.view.position,
-            speed_percent: self.view.speed_percent,
-            playing: self.view.playing,
-            bounds,
-        };
+        let limit = jpeg_height.map(|_| self.task.jpeg_height.clone());
+        let position = self.view.position;
+        let speed_percent = self.view.speed_percent;
+        let playing = self.view.playing;
         self.task
             .worker
             .submit_in(group, move |cancel| {
+                let request = Request {
+                    position,
+                    speed_percent,
+                    playing,
+                    jpeg_height: limit.as_deref(),
+                    bounds,
+                };
                 source.play(request, &volume, cancel, |image| {
                     let previous = slot.lock().unwrap().replace(image);
                     if previous.is_none() {
@@ -113,11 +127,16 @@ impl EditorVideoPreview {
             .map_err(|_| Error::Decode)
     }
 
-    fn poll(&mut self, bounds: [u32; 2], group: &ManagedTaskGroup) -> Result<bool, Error> {
+    fn poll(
+        &mut self,
+        bounds: [u32; 2],
+        group: &ManagedTaskGroup,
+        jpeg_height: Option<u16>,
+    ) -> Result<bool, Error> {
         if self.view.failed {
             return Ok(false);
         }
-        self.ensure_started(bounds, group)?;
+        self.ensure_started(bounds, group, jpeg_height)?;
         let done = self.task.worker.take();
         let image = self.task.latest.lock().unwrap().take();
         let changed = image.is_some() || done.is_some();
@@ -134,7 +153,17 @@ impl EditorVideoPreview {
         if let Some(result) = done {
             match result {
                 Err(error) => return Err(error),
-                Ok(()) if self.view.playing => self.view.position = self.view.duration,
+                Ok(()) if self.view.playing => {
+                    self.view.position = self.view.duration;
+                    if self
+                        .view
+                        .image
+                        .as_ref()
+                        .is_some_and(|(_, f)| f.jpeg.is_some())
+                    {
+                        self.task.size = None;
+                    }
+                }
                 Ok(()) => {}
             }
             self.view.playing = false;
@@ -344,6 +373,7 @@ impl ShellSession {
         }
         let canvas = ui::editor_video_canvas(self.editor_content_rect());
         let [w, h] = self.terminal_image_cell_size.map(u32::from);
+        let jpeg_height = self.jpeg_height;
         let active = visible
             && !canvas.is_empty()
             && self.content_screen() == ShellScreen::Editor
@@ -360,6 +390,7 @@ impl ShellSession {
         match video.poll(
             [u32::from(canvas.width) * w, u32::from(canvas.height) * h],
             group,
+            jpeg_height,
         ) {
             Ok(changed) => {
                 if !video.view.failed && self.page_alert_message_for_key("editor.preview").is_some()

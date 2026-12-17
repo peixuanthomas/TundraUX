@@ -111,6 +111,12 @@ impl ScreenCompositor {
         }
     }
 
+    pub(super) fn take_workspace_media(&mut self) -> Option<workspace_protocol::JpegFrame> {
+        self.terminal_images
+            .values_mut()
+            .find_map(ui::TerminalImageCache::take_workspace_media)
+    }
+
     pub(super) fn take_workspace_images(&mut self) -> Vec<workspace_protocol::Image> {
         self.terminal_images
             .values_mut()

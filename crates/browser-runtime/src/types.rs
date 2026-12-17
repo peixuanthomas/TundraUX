@@ -51,6 +51,7 @@ pub enum Command {
         height: u32,
         graphics: bool,
         visible: bool,
+        jpeg_height: Option<u16>,
     },
     /// Page zoom in percent.
     Zoom(u16),
@@ -186,6 +187,8 @@ pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub rgba: Arc<[u8]>,
+    /// Original capture instead of expanded pixels for inline JPEG terminals.
+    pub jpeg: Option<Arc<[u8]>>,
 }
 
 impl PartialEq for Frame {
@@ -195,6 +198,7 @@ impl PartialEq for Frame {
             && self.width == other.width
             && self.height == other.height
             && Arc::ptr_eq(&self.rgba, &other.rgba)
+            && self.jpeg == other.jpeg
     }
 }
 

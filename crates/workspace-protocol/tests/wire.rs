@@ -14,6 +14,30 @@ use workspace_protocol::{
 type AppToShell = workspace_protocol::AppToShell<(), ()>;
 type ShellToApp = workspace_protocol::ShellToApp<()>;
 type WindowInit = workspace_protocol::WindowInit<()>;
+
+#[test]
+fn media_round_trips_and_rejects_invalid_bounds_or_incomplete_images() {
+    let mut frame = WindowFrame::new(LayoutGeneration(1), MIN_CONTENT_SIZE);
+    frame.media = Some(workspace_protocol::JpegFrame {
+        area: Rect {
+            x: 1,
+            y: 1,
+            width: 40,
+            height: 10,
+        },
+        jpeg: Arc::from([0xff, 0xd8, 0xff, 0xff, 0xd9]),
+    });
+    frame.validate().unwrap();
+    let bytes = serde_json::to_vec(&frame).unwrap();
+    let restored: WindowFrame = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(restored.media, frame.media);
+    frame.media.as_mut().unwrap().area.x = u16::MAX;
+    assert!(frame.validate().is_err());
+    frame.media.as_mut().unwrap().area.x = 1;
+    frame.media.as_mut().unwrap().jpeg = Arc::from([0xff, 0xd8, 0xff]);
+    assert!(frame.validate().is_err());
+}
+
 #[test]
 fn the_explicit_debug_panic_is_a_distinct_reliable_control_message() {
     let message = AppToShell::ShellAction(workspace_protocol::ShellAction::DebugPanicRequested);
@@ -39,6 +63,7 @@ fn initialization_tracks_the_latest_viewport_before_session_construction() {
         layout: LayoutGeneration(1),
         focused: false,
         image_cell_size: None,
+        inline_jpeg: false,
         text_sizing: false,
         ansi_colors: true,
     };
@@ -83,6 +108,7 @@ fn initialization_shares_language_data_without_changing_its_json_object() {
         layout: LayoutGeneration(1),
         focused: true,
         image_cell_size: None,
+        inline_jpeg: false,
         text_sizing: false,
         ansi_colors: true,
     };

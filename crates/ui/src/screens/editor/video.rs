@@ -335,6 +335,10 @@ pub(super) fn render(
     let canvas = layout.canvas;
     if let Some((id, image)) = &v.image {
         let area = picture_area(canvas, image.size, model.image_cell_size);
+        if let Some(jpeg) = &image.jpeg {
+            images.capture_media(frame, area, jpeg, context);
+            return true;
+        }
         let [width, height] = image.size;
         let fragment = TerminalImageFragment {
             image_id: *id,

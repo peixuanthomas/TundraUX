@@ -300,6 +300,7 @@ mod tests {
                     width: 1,
                     height: 1,
                     rgba: Arc::from(*b"test"),
+                    jpeg: None,
                 }),
             );
             events.publish(
@@ -341,6 +342,7 @@ mod tests {
             width: 1,
             height: 1,
             rgba: Arc::from([215; 4]),
+            jpeg: None,
         };
         assert!(!format!("{frame:?}").contains("215"));
     }

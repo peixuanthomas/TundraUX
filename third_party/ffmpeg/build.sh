@@ -47,7 +47,7 @@ for platform in "$@"; do
     --enable-parser=aac,aac_latm,ac3,flac,h263,h264,hevc,mjpeg,mpeg4video,mpegaudio,mpegvideo,opus,vorbis,vc1,vp8,vp9,dca \
     --enable-decoder=h264,hevc,mpeg1video,mpeg2video,mpeg4,h263,h263p,mjpeg,prores,dvvideo,vp6,vp6f,vp8,vp9,theora,flv,wmv1,wmv2,wmv3,vc1,msmpeg4v1,msmpeg4v2,msmpeg4v3,rawvideo,ffv1 \
     --enable-decoder='aac,aac_latm,ac3,eac3,alac,dca,flac,mp1,mp2,mp3,opus,vorbis,wmav1,wmav2,wmapro,pcm_*,adpcm_ima_wav,adpcm_ms' \
-    --enable-encoder=rawvideo,pcm_f32le --enable-muxer=rawvideo,pcm_f32le \
+    --enable-encoder=rawvideo,pcm_f32le,mjpeg --enable-muxer=rawvideo,pcm_f32le,mpjpeg \
     --enable-filter=fps,scale,setsar,aresample,atempo
   make -j"${JOBS:-8}" "ffmpeg$ext" "ffprobe$ext"
   sha256sum "ffmpeg$ext" "ffprobe$ext" > "$root/$platform.sha256"

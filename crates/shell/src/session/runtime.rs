@@ -921,6 +921,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
             image_cell_size,
             terminal_graphics_probe.text_sizing_protocol(),
         );
+        workspace.inline_jpeg = terminal_graphics_probe
+            .picker()
+            .is_some_and(ui::EditorImagePicker::supports_inline_jpeg);
         workspace.image_workers =
             image_cell_size.map(|_| shell_watchdog.task_group("workspace-images"));
         workspace

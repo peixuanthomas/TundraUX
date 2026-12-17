@@ -26,6 +26,65 @@ fn picker(protocol: EditorGraphicsProtocol, tmux: bool) -> EditorImagePicker {
         .clone()
 }
 
+#[test]
+fn media_only_forwards_the_original_jpeg_to_an_unwrapped_iterm2_pane() {
+    use EditorGraphicsProtocol::*;
+    let mut bytes = Vec::new();
+    let mut rgb = [0u8; 16 * 3];
+    rgb[..24].fill(255);
+    image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+        .encode(&rgb, 16, 1, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let media = workspace_protocol::JpegFrame {
+        area: workspace_protocol::Rect {
+            x: 1,
+            y: 1,
+            width: 4,
+            height: 2,
+        },
+        jpeg: bytes.into(),
+    };
+    let context = crate::RenderContext::from_theme(
+        &crate::TundraTheme::default_dark(),
+        Default::default(),
+        Default::default(),
+    );
+    let draw = |picker: Option<EditorImagePicker>, width| {
+        let mut screen = Terminal::new(TestBackend::new(12, 8)).unwrap();
+        screen
+            .draw(|f| {
+                render_workspace_media(
+                    f,
+                    Rect::new(2, 1, width, 4),
+                    &media,
+                    picker.as_ref(),
+                    &context,
+                )
+            })
+            .unwrap();
+        screen.backend().buffer().clone()
+    };
+    let buffer = draw(Some(picker(Iterm2, false)), 6);
+    let symbol = buffer[(3, 2)].symbol();
+    assert!(symbol.contains("1337;File=inline=1;"));
+    assert!(symbol.contains("width=4;height=2;"));
+    assert!(symbol.contains(&base64_simd::STANDARD.encode_to_string(&media.jpeg)));
+    for picker in [
+        None,
+        Some(picker(Kitty, false)),
+        Some(picker(Sixel, false)),
+        Some(picker(Iterm2, true)),
+    ] {
+        let buffer = draw(picker, 6);
+        assert!(!buffer[(3, 2)].symbol().contains('\x1b'));
+        assert_ne!(buffer[(3, 2)].bg, buffer[(6, 2)].bg);
+    }
+    let clipped = draw(Some(picker(Iterm2, false)), 3);
+    assert!(!clipped[(3, 2)].symbol().contains('\x1b'));
+    assert_eq!(clipped[(3, 2)].bg, clipped[(4, 2)].bg);
+    assert_eq!(clipped[(5, 2)].bg, Color::Reset);
+}
+
 fn kitty_packets(symbol: &str, tmux: bool) -> (String, Vec<u8>) {
     let (_, escape, _) = ratatui_image::picker::cap_parser::Parser::tmux_start_escape_end(tmux);
     let start = format!("{escape}_G");

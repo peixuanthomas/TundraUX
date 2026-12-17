@@ -367,6 +367,7 @@ fn graphics_browser() -> (ShellSession, (u16, u16)) {
         width,
         height,
         rgba: vec![0; (width * height * 4) as usize].into(),
+        jpeg: None,
     });
     (s, (body.x + 1, body.y + 2))
 }

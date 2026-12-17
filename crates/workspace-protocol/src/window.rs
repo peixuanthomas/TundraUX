@@ -79,6 +79,7 @@ pub enum ShellToApp<Launch> {
     OpenMusic(Vec<NativePath>),
     ControlMusic(MusicCommand),
     OpenUrl(String),
+    MediaHeight(u16),
     ShowBrowserSettings,
     BrowserStatus(Option<tundra_sdk::web::Status>),
     BrowserAction(tundra_sdk::web::Request),
@@ -183,6 +184,8 @@ pub struct WindowInit<Launch> {
     pub focused: bool,
     #[serde(default)]
     pub image_cell_size: Option<[u16; 2]>,
+    #[serde(default)]
+    pub inline_jpeg: bool,
     #[serde(default)]
     pub text_sizing: bool,
     #[serde(default)]
@@ -290,6 +293,8 @@ pub struct WindowFrame {
     pub cursor: Option<Cursor>,
     pub images: Vec<Image>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<JpegFrame>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_scroll: Option<ImageScroll>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headings: Vec<Heading>,
@@ -330,6 +335,7 @@ impl WindowFrame {
             cell_reuse: None,
             cursor: None,
             images: Vec::new(),
+            media: None,
             image_scroll: None,
             headings: Vec::new(),
             controls: Vec::new(),
@@ -400,6 +406,28 @@ impl WindowFrame {
                 io::ErrorKind::InvalidData,
                 "image scroll outside window",
             ));
+        }
+        if let Some(media) = &self.media {
+            let area = media.area;
+            if area.width == 0
+                || area.height == 0
+                || area
+                    .x
+                    .checked_add(area.width)
+                    .is_none_or(|x| x > self.size.width)
+                || area
+                    .y
+                    .checked_add(area.height)
+                    .is_none_or(|y| y > self.size.height)
+                || media.jpeg.len() > 12 * 1024 * 1024
+                || !media.jpeg.starts_with(&[0xff, 0xd8, 0xff])
+                || !media.jpeg.ends_with(&[0xff, 0xd9])
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid media frame",
+                ));
+            }
         }
         for image in &self.images {
             let pixels = u64::from(image.width) * u64::from(image.height);
@@ -500,6 +528,17 @@ pub enum CursorShape {
     SteadyUnderline,
     BlinkingBar,
     SteadyBar,
+}
+
+/// A full, opaque media frame. Unlike a reusable image, each frame is self-contained.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JpegFrame {
+    pub area: Rect,
+    #[serde(
+        serialize_with = "serialize_pixels",
+        deserialize_with = "deserialize_pixels"
+    )]
+    pub jpeg: Arc<[u8]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

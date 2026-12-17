@@ -110,6 +110,11 @@ impl Workspace {
                     );
                     cached_images.insert(pane.id);
                 }
+                if let Some(media) = &rendered.media
+                    && !rendered.modal
+                {
+                    ui::render_workspace_media(frame, pane.content, media, picker, context);
+                }
                 if text_sizing && !rendered.modal {
                     ui::components::render_workspace_headings(
                         frame,

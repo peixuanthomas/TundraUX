@@ -55,11 +55,12 @@ fn clip(extension: &str, audio: bool, size: &str) -> (tempfile::TempDir, Source)
     (root, source)
 }
 
-fn request() -> Request {
+fn request<'a>() -> Request<'a> {
     Request {
         bounds: [96, 60],
         speed_percent: 100,
         playing: false,
+        jpeg_height: None,
         position: Duration::ZERO,
     }
 }
@@ -102,6 +103,30 @@ fn bundled_tools_play_and_seek_without_path() {
     assert_eq!(frames.len(), 2);
     assert_eq!(frames[0].rgba.len(), 32 * 18 * 4);
     assert_ne!(frames[0].rgba, frames[1].rgba);
+    let height = std::sync::atomic::AtomicU16::new(1200);
+    let mut sizes = Vec::new();
+    source
+        .play(
+            Request {
+                playing: true,
+                jpeg_height: Some(&height),
+                position: Duration::from_millis(19_000),
+                ..request()
+            },
+            &AtomicU8::new(0),
+            &AtomicBool::new(false),
+            |frame| {
+                assert!(frame.rgba.is_empty());
+                let bytes = frame.jpeg.unwrap();
+                assert!(bytes.starts_with(&[0xff, 0xd8, 0xff]) && bytes.ends_with(&[0xff, 0xd9]));
+                sizes.push(frame.size);
+                height.store(10, Ordering::Relaxed);
+            },
+        )
+        .unwrap();
+    assert!(sizes.len() >= 2);
+    assert!(sizes[0][1] > 10);
+    assert_eq!(sizes.last().unwrap()[1], 10);
 }
 
 #[test]

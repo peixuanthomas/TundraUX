@@ -628,6 +628,7 @@ fn graphics_mode_is_clipped_to_the_page_and_does_not_replay_other_tabs() {
             width,
             height,
             rgba: [20, 80, 130, 255].repeat((width * height) as usize).into(),
+            jpeg: None,
         });
         let mut terminal =
             Terminal::new(TestBackend::new(area.right() + 1, area.bottom() + 2)).unwrap();
