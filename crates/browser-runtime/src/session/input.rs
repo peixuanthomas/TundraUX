@@ -85,8 +85,9 @@ impl Session<'_> {
                 height,
                 graphics,
                 visible,
+                jpeg_height,
             } => {
-                self.set_view(width, height, graphics, visible)?;
+                self.set_view(width, height, graphics, visible, jpeg_height)?;
             }
             Command::Zoom(percent) => self.zoom(percent)?,
             Command::Activate(id) => self.resolve(id, Action::Activate(None))?,

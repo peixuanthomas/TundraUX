@@ -28,6 +28,7 @@ pub(super) struct BrowserHost {
     samples: HashMap<String, (Instant, u64)>,
     prompts: VecDeque<Prompt>,
     viewport: Option<Command>,
+    jpeg_height: Option<u16>,
     layout: Option<(Rect, Panel, Rect)>,
 }
 
@@ -239,6 +240,7 @@ impl BrowserHost {
             changed = true;
         }
         let images = state.render_capabilities().image_protocol;
+        self.jpeg_height = state.jpeg_height;
         let graphical_icons = state.graphical_icons_enabled();
         let can_install = !state.is_strict_guest();
         let cell = state.terminal_image_cell_size;
@@ -551,13 +553,19 @@ impl BrowserHost {
             u32::from(body.height) * u32::from(v.cell[1]),
         );
         let viewport = Command::Viewport {
+            jpeg_height: self.jpeg_height,
             width,
             height,
             visible: visible && v.web() && !body.is_empty(),
             graphics: v.graphics() && !v.new_tab(),
         };
         if self.viewport.as_ref() != Some(&viewport) && browser.send(viewport.clone()).is_ok() {
-            v.frame = None;
+            if !matches!(&self.viewport, Some(Command::Viewport {
+                width: w, height: h, graphics: true, visible: true, ..
+            }) if (*w, *h) == (width, height) && visible && v.graphics() && v.web() && !v.new_tab())
+            {
+                v.frame = None;
+            }
             self.viewport = Some(viewport);
             changed = true;
         }

@@ -486,6 +486,10 @@ pub fn render_browser_images_with_layout(
         && pic.tab == v.page.tab
         && !body.is_empty()
     {
+        if let Some(jpeg) = &pic.jpeg {
+            images.capture_media(frame, body, jpeg, ctx);
+            return;
+        }
         let image = crate::TerminalImageFragment {
             image_id: pic.id,
             width: pic.width,

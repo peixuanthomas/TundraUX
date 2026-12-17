@@ -28,6 +28,7 @@ pub(super) struct View {
     zoom: u16,
     visible: bool,
     pub(super) graphics: bool,
+    jpeg_height: Option<u16>,
     next_check: Instant,
     refresh: bool,
     text: Option<TextPage>,
@@ -52,6 +53,7 @@ impl Default for View {
             zoom: 100,
             visible: true,
             graphics: false,
+            jpeg_height: None,
             next_check: Instant::now(),
             refresh: true,
             text: None,
@@ -140,6 +142,15 @@ impl View {
             && (self.pending_image.is_some() || self.capture_due.elapsed() < FRAME_INTERVAL)
     }
 
+    fn capture_size(&self) -> (u32, u32) {
+        let height = self.jpeg_height.map_or(self.height, u32::from).max(1);
+        if height >= self.height {
+            return (self.width, self.height);
+        }
+        let width = (self.width * height + self.height / 2) / self.height;
+        (width.max(1), height)
+    }
+
     fn css_size(&self) -> (u32, u32) {
         (
             (self.width * 100 / u32::from(self.zoom)).max(1),
@@ -155,11 +166,32 @@ impl Session<'_> {
         height: u32,
         graphics: bool,
         visible: bool,
+        jpeg_height: Option<u16>,
     ) -> io::Result<()> {
         let visible = visible && width > 0 && height > 0;
         let (width, height) = crate::viewport_size(width, height);
         let v = &self.view;
-        if (v.width, v.height, v.graphics, v.visible) == (width, height, graphics, visible) {
+        if (v.width, v.height, v.graphics, v.visible, v.jpeg_height)
+            == (width, height, graphics, visible, jpeg_height)
+        {
+            return Ok(());
+        }
+        if (v.width, v.height, v.graphics, v.visible) == (width, height, true, true)
+            && graphics
+            && visible
+            && v.jpeg_height.is_some()
+            && jpeg_height.is_some()
+        {
+            // Keep the page layout, current pointer and last frame while changing stream size.
+            let old = self.view.capture_size();
+            self.view.jpeg_height = jpeg_height;
+            if old != self.view.capture_size() {
+                self.send(self.active, "Page.stopScreencast", json!({}))?;
+                self.view.pending_image = None;
+                self.view.acknowledgements.clear();
+                self.view.await_paint();
+                self.start_screencast()?;
+            }
             return Ok(());
         }
         self.stop_capture()?;
@@ -167,6 +199,7 @@ impl Session<'_> {
         self.view.height = height;
         self.view.visible = visible;
         self.view.graphics = graphics;
+        self.view.jpeg_height = jpeg_height;
         self.setup_view()
     }
 
@@ -225,11 +258,12 @@ impl Session<'_> {
 
     fn start_screencast(&mut self) -> io::Result<()> {
         self.view.start_attempts += 1;
+        let (width, height) = self.view.capture_size();
         self.request(
             self.active,
             "Page.startScreencast",
             json!({
-                "format":"jpeg","quality":86,"maxWidth":self.view.width,"maxHeight":self.view.height
+                "format":"jpeg","quality":86,"maxWidth":width,"maxHeight":height
             }),
             Reply::StartScreencast,
         )
@@ -255,8 +289,19 @@ impl Session<'_> {
             }
             // Some headless windows stream a cropped surface even after the CSS viewport changes.
             let cropped = self.view.pending_image.take().is_some_and(|bytes| {
-                self.view.capture_due = Instant::now() + FRAME_INTERVAL;
-                !self.decode_frame(&bytes)
+                let now = Instant::now();
+                let next = self.view.capture_due + FRAME_INTERVAL;
+                self.view.capture_due = if next > now {
+                    next
+                } else {
+                    now + FRAME_INTERVAL
+                };
+                let valid = self.decode_frame(&bytes);
+                if valid && self.view.capture_size().1 < self.view.height {
+                    // When motion stops, replace the scaled stream with a single sharp still.
+                    self.view.snapshot_due = Some(now + Duration::from_millis(400));
+                }
+                !valid
             });
             let missing = self
                 .view
@@ -474,7 +519,7 @@ impl Session<'_> {
             .set_max_width(1920)
             .set_max_height(1200)
             .jpeg_set_out_colorspace(ColorSpace::RGBA);
-        let mut decoder = JpegDecoder::new_with_options(std::io::Cursor::new(bytes), options);
+        let mut decoder = JpegDecoder::new_with_options(std::io::Cursor::new(&bytes), options);
         if decoder.decode_headers().is_err() {
             return false;
         }
@@ -485,18 +530,33 @@ impl Session<'_> {
         // A screencast can be delivered at CSS resolution. Ignore stale frames on resize.
         let (css_width, css_height) = self.view.css_size();
         let fits = |w, h| width.abs_diff(w) <= 3 && height.abs_diff(h) <= 3;
-        if !fits(self.view.width, self.view.height) && !fits(css_width, css_height) {
+        let (stream_width, stream_height) = self.view.capture_size();
+        if !fits(self.view.width, self.view.height)
+            && !fits(css_width, css_height)
+            && !fits(stream_width, stream_height)
+        {
             return false;
         }
-        let Ok(pixels) = decoder.decode() else {
-            return false;
+        let (pixels, jpeg) = if self.view.jpeg_height.is_some() {
+            if !bytes.ends_with(&[0xff, 0xd9]) {
+                return false;
+            }
+            (Vec::new(), Some(Arc::<[u8]>::from(bytes)))
+        } else {
+            let Ok(pixels) = decoder.decode() else {
+                return false;
+            };
+            if pixels.len() != (width * height * 4) as usize {
+                return false;
+            }
+            (pixels, None)
         };
         self.view.snapshot_due = None;
-        if pixels.len() != (width * height * 4) as usize {
-            return false;
-        }
         if self.view.last_frame.as_ref().is_some_and(|old| {
-            old.width == width && old.height == height && old.rgba.as_ref() == pixels.as_slice()
+            old.width == width
+                && old.height == height
+                && old.jpeg == jpeg
+                && old.rgba.as_ref() == pixels.as_slice()
         }) {
             return true;
         }
@@ -506,6 +566,7 @@ impl Session<'_> {
             width,
             height,
             rgba: Arc::from(pixels),
+            jpeg,
         };
         self.view.replace_frame(frame.clone());
         self.events
@@ -577,6 +638,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn adaptive_capture_keeps_the_css_viewport_and_scales_pointer_coordinates() {
+        let mut view = View {
+            width: 1600,
+            height: 960,
+            jpeg_height: Some(720),
+            ..View::default()
+        };
+        assert_eq!(view.capture_size(), (1200, 720));
+        assert_eq!(view.css_size(), (1600, 960));
+        view.replace_frame(Frame {
+            id: 1,
+            tab: 1,
+            width: 1200,
+            height: 720,
+            rgba: Arc::from([]),
+            jpeg: Some(Arc::from([1])),
+        });
+        assert_eq!(view.pointer_position(1, 600, 360), Some((800., 480.)));
+        view.jpeg_height = None;
+        assert_eq!(view.capture_size(), (1600, 960));
+    }
+
+    #[test]
     fn zoomed_input_uses_the_displayed_frame_size_until_the_view_changes() {
         let mut view = View {
             width: 800,
@@ -590,6 +674,7 @@ mod tests {
             width,
             height,
             rgba: Arc::from([]),
+            jpeg: None,
         };
         view.replace_frame(frame(1, 800, 480));
         view.replace_frame(frame(2, 640, 384));

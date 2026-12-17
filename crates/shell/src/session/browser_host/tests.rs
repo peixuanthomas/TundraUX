@@ -262,6 +262,7 @@ fn page_changes_retain_address_draft_focus_and_safe_indices() {
         width: 1,
         height: 1,
         rgba: vec![0; 4].into(),
+        jpeg: None,
     });
     snapshot.url.push_str("#reading");
     update_page(&mut page, snapshot.clone(), 108);
@@ -1035,7 +1036,8 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
                     width: 960,
                     height: 528,
                     graphics: true,
-                    visible: true
+                    visible: true,
+                    ..
                 })
             ));
             page.view.frame.is_some()
