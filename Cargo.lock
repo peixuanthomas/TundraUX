@@ -230,6 +230,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-packages"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
