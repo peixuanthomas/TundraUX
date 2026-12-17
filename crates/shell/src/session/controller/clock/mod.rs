@@ -251,8 +251,8 @@ impl ShellSession {
         if self.window_owner.is_app() {
             return changed;
         }
-        if let Some(services) = SessionServicesClient::current() {
-            return self.advance_workspace_clock(services, snapshot, now) || changed;
+        if SessionServicesClient::current().is_some() {
+            return self.advance_workspace_clock(snapshot, now) || changed;
         }
         let due = self
             .clock_scheduler

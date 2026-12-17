@@ -131,21 +131,30 @@ impl ShellSession {
 
     pub(super) fn advance_workspace_clock(
         &mut self,
-        _client: &SessionServicesClient,
         snapshot: &time::ClockSnapshot,
         now: Instant,
     ) -> bool {
-        if self.workspace_clock.profile.is_none() || self.workspace_clock.pending {
+        if self.workspace_clock.pending {
             return false;
         }
-        let Some(scheduler) = self.clock_scheduler.as_mut() else {
+        let Some((_, _, stored)) = &self.ui.workspace_clock.profile else {
+            return false;
+        };
+        let Some(scheduler) = self.ui.clock_scheduler.as_mut() else {
             return false;
         };
         let previous = scheduler.clone();
         let due = scheduler.advance(snapshot, now);
-        let reproject = self.clock_persist_pending;
-        if due.is_empty() && !reproject {
-            return false;
+        let reproject = self.ui.clock_persist_pending;
+        if due.is_empty() {
+            if !reproject {
+                return false;
+            }
+            // Synchronizing the clock only changes stored deadlines for active timers.
+            if scheduler.export_profile(snapshot, now) == *stored {
+                self.clock_persist_pending = false;
+                return false;
+            }
         }
         self.queue_workspace_clock_profile(
             Some(previous),
@@ -309,4 +318,20 @@ pub(super) fn sync_clock_workspace(
             .as_ref()
             .map(|(session, revision, _)| (session.clone(), *revision))
         || previous_time != state.workspace_clock.time)
+}
+
+#[test]
+fn initial_time_sync_does_not_submit_an_unchanged_clock_profile() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (108, 20),
+        ShellHomeMode::User,
+    );
+    state.clock_scheduler = Some(ClockScheduler::default());
+    state.workspace_clock.profile = Some(("session".to_string(), 1, ClockProfile::default()));
+    state.clock_persist_pending = true;
+    let snapshot = state.app.snapshot().clock;
+    assert!(!state.advance_workspace_clock(&snapshot, Instant::now()));
+    assert!(!state.clock_persist_pending);
+    assert!(!state.workspace_clock.pending);
 }
