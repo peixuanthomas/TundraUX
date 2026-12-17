@@ -635,3 +635,23 @@ fn the_linux_time_policy_does_not_make_an_unchanged_snapshot_dirty() {
     );
     assert!(!client.sync_session(&mut state));
 }
+
+#[test]
+fn background_snapshot_acknowledgement_does_not_request_a_frame() {
+    let mut state = state();
+    let client = SessionServicesClient::for_test(snapshot(None));
+    client.sync_session(&mut state);
+    let (reply, receiver) = std::sync::mpsc::sync_channel(1);
+    let called = Arc::new(AtomicUsize::new(0));
+    let completed = called.clone();
+    client.completions.lock().unwrap().push(PendingWrite {
+        complete: Some(Box::new(move |_, result| {
+            assert!(result.is_ok());
+            completed.fetch_add(1, Ordering::Relaxed);
+        })),
+        ..PendingWrite::silent(receiver)
+    });
+    reply.send(Ok(ServiceValue::Empty)).unwrap();
+    assert!(!client.sync_session(&mut state));
+    assert_eq!(called.load(Ordering::Relaxed), 1);
+}

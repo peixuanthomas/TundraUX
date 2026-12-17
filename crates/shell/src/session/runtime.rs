@@ -2641,8 +2641,14 @@ pub(super) fn drain_time_sync_results(
     loop {
         match receiver.try_recv() {
             Ok(result) => {
-                changed = true;
+                // The hosted desktop shows minutes. Forward each time sample to Clock regardless.
+                let header = state.status_time_button_label();
+                changed |= state.window_owner != WindowOwner::Shell
+                    || !state.time_sync_attempted
+                    || state.time_sync_failure_message.is_some()
+                    || result.result.is_err();
                 apply_timed_time_sync_result_at(state, cached, result, Instant::now());
+                changed |= header != state.status_time_button_label();
             }
             Err(mpsc::TryRecvError::Empty) => break,
             Err(mpsc::TryRecvError::Disconnected) => break,

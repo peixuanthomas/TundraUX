@@ -1686,6 +1686,52 @@ fn browser_launch_restores_the_window_and_forwards_links_to_the_same_engine() {
 }
 
 #[test]
+fn dismissing_a_shell_overlay_over_a_hosted_desktop_stops_redrawing() {
+    use crate::session::compositor::ScreenCompositor;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let mut state = shell_state();
+    while state.notification_dismiss_active_modal_without_response() {}
+    state.window_owner = window_launch::WindowOwner::Shell;
+    state.reset_navigation(ShellScreen::Home);
+    let mut workspace = Workspace::new(None, false);
+    let mut desktop = window(Size::new(106, 16));
+    desktop.launch = WindowLaunch::Home;
+    workspace.windows.insert(SessionId(1), desktop);
+    let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+    let mut compositor = ScreenCompositor::default();
+    let mut closing = false;
+    for step in 0..=40 {
+        state.pages.common.first_run_guide = (1..15).contains(&step);
+        let mut context = ui::RenderContext::default();
+        context.motion = ui::MotionFrame {
+            now: Duration::from_millis(50 * step),
+            delta: Duration::from_millis(50),
+            reduced_motion: false,
+            animation_speed_percent: 100,
+        };
+        let prepared = compositor.prepare(
+            &state,
+            None,
+            Instant::now(),
+            Default::default(),
+            context,
+            None,
+        );
+        terminal
+            .draw(|frame| {
+                let animating =
+                    compositor.render(frame, &mut state, &prepared, None, Some(&mut workspace));
+                closing |= animating && step >= 15;
+            })
+            .unwrap();
+    }
+    assert!(workspace.hides_home());
+    assert!(closing);
+    assert_eq!(compositor.next_redraw_in(), None);
+}
+
+#[test]
 fn only_the_desktop_host_allocates_the_home_grid() {
     use window_launch::{WindowApplication, WindowOwner};
     for owner in [

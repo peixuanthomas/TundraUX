@@ -812,14 +812,13 @@ impl ScreenCompositor {
             terminal_areas
                 .push(ui::auto_admin_layout_in(state.auto_admin_available_area(), &model).terminal);
         }
-        if !workspace_content || modal {
-            self.motion.process_host(
-                context.motion.scaled_delta(),
-                frame.buffer_mut(),
-                state,
-                &terminal_areas,
-            );
-        }
+        // A dismissed overlay can still be fading out above an AppHost frame.
+        self.motion.process_host(
+            context.motion.scaled_delta(),
+            frame.buffer_mut(),
+            state,
+            &terminal_areas,
+        );
         if let (Some(toast), Some(area)) = (&self.toast, toast_area) {
             if let Some(capture) = &mut capture {
                 capture.set_group("toast", "status", area, false);

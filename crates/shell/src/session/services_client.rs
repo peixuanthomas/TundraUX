@@ -167,8 +167,9 @@ impl SessionServicesClient {
                         changed = true;
                     }
                 } else {
+                    // Background snapshot acknowledgements only advance the service revision.
+                    changed |= pending.task.is_some();
                     complete(state, result);
-                    changed = true;
                 }
             } else if result.is_err() {
                 state.notify_status(i18n::msg!("workspace-services-unavailable"));

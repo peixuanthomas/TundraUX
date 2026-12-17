@@ -478,3 +478,28 @@ fn clock_service_updates_hidden_pages_without_changing_the_active_window() {
     );
     assert_eq!(state.active_page_id(), second);
 }
+
+#[test]
+fn background_time_samples_redraw_only_a_changed_header() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    state.window_owner = crate::session::window_launch::WindowOwner::Shell;
+    state.reset_navigation(ShellScreen::Home);
+    let mut cached = None;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let utc = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    for (seconds, expected) in [(0, true), (1, false), (62, true)] {
+        tx.send(TimedTimeSyncResult {
+            result: Ok(utc + Duration::from_secs(seconds)),
+            received_at: Instant::now(),
+        })
+        .unwrap();
+        assert_eq!(
+            crate::session::runtime::drain_time_sync_results(&mut state, &rx, &mut cached),
+            expected
+        );
+    }
+}
