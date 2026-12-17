@@ -2,6 +2,7 @@
 members = [
     "crates/sdk",
     "apps/packages",
+    "apps/music",
     "crates/shell-control",
     "crates/i18n",
     "crates/runtime-log",

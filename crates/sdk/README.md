@@ -1,6 +1,6 @@
 # Tundra SDK
 
-An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. The SDK depends only on the existing localization library. Its first consumer is [Packages](../../apps/packages/README.md).
+An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. The SDK depends only on the existing localization library. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
 ## First application
 
@@ -26,6 +26,12 @@ fn page(records: &[Record], revision: u64) -> ListDetail<'_> {
 
 The host delivers `Event::Command("reload".into())` to the application. The application can then request fresh records. A test may call the same interface, inspect the returned view, and supply events without a Shell process. On a close request, allow immediate exit, cancel it, or wait for work to settle.
 
+## Player template
+
+Implement `App<media::PlayerTemplate>` to return a [media page](src/media.rs) with a borrowed player state and localized labels. Each template declares its own page, events and effects. Existing `App` implementations keep the list interface.
+
+An application handles selection, control activation, file and folder results and playback updates. Use `Player::replace` for incoming snapshots so progress ticks preserve gestures and queue or output changes invalidate them. The host owns the picker, playback worker, remote controls and window lifetime. Tests can inject `media::Event::Playback` without a device.
+
 ## Required localization boundary
 
 Every App owns its translations. Keep the App name, description, categories, actions, field names, help, validation messages, prompts, results and other business text in `apps/<name>/locales/{en-US,zh-CN}/*.ftl`. Use `app-<name>-` keys with identical arguments in both languages. Shared SDK resources are reserved for reusable controls and service messages. Keep application keys out of SDK language packs and keep the SDK independent of application files.
@@ -45,6 +51,7 @@ The names below group responsibilities. Only contracts needed by the pilot live 
 | Workspace | Pre-fill a Launcher command. Shell validates the requesting window and user before opening the existing editor. |
 | Notification | Status, success and error feedback. The host forwards alerts to the workspace history. |
 | System | Package scopes, capabilities, records and operations. The platform adapter retains native identities and executable commands. |
+| Media | Player state, commands and playback snapshots. The host connects the audio runtime and publishes the playback summary. |
 | Task | Requests, progress, cancellation and final results. The host owns workers, IDs and task history. |
 | Authorization | Approval outcomes and operation risks. AutoAdmin and platform clients handle authorization and sensitive input. |
 
@@ -60,10 +67,9 @@ The remaining groups will acquire public interfaces when their first application
 | Log | Structured events and authorized queries through runtime-log. |
 | Text | Grapheme-safe editing and visible ranges through the text engine. |
 | Preview | Read-only content and paging through image, PDF and Office decoders. |
-| Media | Playback sessions, controls and summaries through the media runtimes. |
 | Web | Browser sessions and navigation through browser-runtime. |
 | Terminal | Process sessions and snapshots through terminal-runtime. |
 
 ## Validation
 
-Run `cargo test --locked -p tundra-sdk -p app-packages` and `bash scripts/check-sdk-dependency-boundary.sh`. Use `python3 scripts/check-localization.py` to check both application and library messages.
+Run `cargo test --locked -p tundra-sdk -p app-packages -p app-music` and `bash scripts/check-sdk-dependency-boundary.sh`. Use `python3 scripts/check-localization.py` to check both application and library messages.

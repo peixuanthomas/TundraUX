@@ -12,6 +12,7 @@ maudio = { version = "=0.1.13", default-features = false }
 platform = { path = "../platform" }
 ringbuf = "0.6"
 symphonia = { version = "0.6.1", default-features = false, features = ["all-meta", "aac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+tundra-sdk = { path = "../sdk" }
 watchdog = { path = "../watchdog" }
 
 [dev-dependencies]

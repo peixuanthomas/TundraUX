@@ -314,7 +314,13 @@ impl Player {
     }
 }
 
-impl Snapshot {
+trait PlaybackQueue {
+    fn adjacent(&self, forward: bool, ended: bool) -> Option<usize>;
+    fn remove(&mut self, index: usize);
+    fn move_track(&mut self, from: usize, to: usize);
+}
+
+impl PlaybackQueue for Snapshot {
     fn adjacent(&self, forward: bool, ended: bool) -> Option<usize> {
         let len = self.queue.len();
         let current = self.current?;

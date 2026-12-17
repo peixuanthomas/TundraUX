@@ -8,116 +8,11 @@ mod player;
 mod support;
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
 use watchdog::{AppWatchdog, ManagedThreadHandle, TaskId, TaskSpec};
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    Playing,
-    Paused,
-    #[default]
-    Stopped,
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    #[default]
-    Sequential,
-    Shuffle,
-    One,
-    All,
-}
-
-impl Mode {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Sequential => Self::Shuffle,
-            Self::Shuffle => Self::One,
-            Self::One => Self::All,
-            Self::All => Self::Sequential,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioError {
-    ReadFile,
-    ReadFolder,
-    EmptyFolder,
-    Decode,
-    Seek,
-    NoDevice,
-    DeviceLost,
-    Worker,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Snapshot {
-    pub queue: Arc<Vec<PathBuf>>,
-    pub scanning: bool,
-    pub current: Option<usize>,
-    pub status: Status,
-    pub position: Duration,
-    pub duration: Option<Duration>,
-    pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub volume: u8,
-    pub muted: bool,
-    pub mode: Mode,
-    pub devices: Vec<String>,
-    pub device: Option<usize>,
-    pub error: Option<AudioError>,
-}
-
-impl Default for Snapshot {
-    fn default() -> Self {
-        Self {
-            queue: Arc::default(),
-            scanning: false,
-            current: None,
-            status: Status::Stopped,
-            position: Duration::ZERO,
-            duration: None,
-            title: String::new(),
-            artist: String::new(),
-            album: String::new(),
-            volume: 75,
-            muted: false,
-            mode: Mode::Sequential,
-            devices: Vec::new(),
-            device: None,
-            error: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    /// Append files in selection order and play the first newly added file.
-    Open(Vec<PathBuf>),
-    AddFolder(PathBuf),
-    Play(usize),
-    Toggle,
-    Stop,
-    Previous,
-    Next,
-    Seek(Duration),
-    Volume(u8),
-    Mute,
-    SetMode(Mode),
-    RefreshDevices,
-    /// None follows the system default.
-    SetDevice(Option<usize>),
-    Remove(usize),
-    Move {
-        from: usize,
-        to: usize,
-    },
-    Clear,
-}
+pub use tundra_sdk::media::{AudioError, Command, Mode, Snapshot, Status};
 
 pub fn is_audio_path(path: &Path) -> bool {
     path.extension()

@@ -230,6 +230,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-music"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "app-packages"
 version = "3.0.0"
 dependencies = [
@@ -496,6 +503,7 @@ dependencies = [
  "ringbuf",
  "symphonia",
  "tempfile",
+ "tundra-sdk",
  "watchdog",
 ]
 

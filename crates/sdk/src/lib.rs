@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod list_detail;
+pub mod media;
 mod system;
 
 pub use i18n::{ApplicationResources, LocalizedText as Text, msg};
@@ -19,10 +20,24 @@ pub enum Close {
     Wait,
 }
 
-pub trait App {
-    fn start(&mut self, launch: Launch) -> Vec<Effect>;
-    fn update(&mut self, event: Event) -> Vec<Effect>;
-    fn page(&self) -> ListDetail<'_>;
+pub trait Template {
+    type Page<'a>;
+    type Event;
+    type Effect;
+}
+
+pub struct ListTemplate;
+
+impl Template for ListTemplate {
+    type Page<'a> = ListDetail<'a>;
+    type Event = Event;
+    type Effect = Effect;
+}
+
+pub trait App<T: Template = ListTemplate> {
+    fn start(&mut self, launch: Launch) -> Vec<T::Effect>;
+    fn update(&mut self, event: T::Event) -> Vec<T::Effect>;
+    fn page(&self) -> T::Page<'_>;
     fn request_close(&mut self) -> Close;
 }
 

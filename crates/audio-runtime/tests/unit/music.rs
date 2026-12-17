@@ -6,6 +6,7 @@ use crate::{
 };
 use maudio::{backend::Backend, context::ContextBuilder};
 use std::fs;
+use std::time::Duration;
 
 #[test]
 fn wav_duration_seek_and_probe_use_content_not_filename() {

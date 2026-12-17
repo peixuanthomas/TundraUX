@@ -1,7 +1,9 @@
 # audio-runtime
 
-The Music AppHost owns a `Player`. Commands go to a watchdog worker. Shell reads
-the newest `Snapshot` after a task notification. Minimizing the window does not
+Each Music AppHost owns a `Player`. Playback commands and snapshots use the
+[SDK media types](../sdk/src/media.rs), re-exported here for existing callers.
+A watchdog worker handles queue edits, shuffle and track advancement.
+Shell reads the newest `Snapshot` after a task notification. Minimizing the window does not
 stop the worker. Closing it cancels the worker and releases the output device.
 
 Symphonia decodes MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC and ADTS AAC.
