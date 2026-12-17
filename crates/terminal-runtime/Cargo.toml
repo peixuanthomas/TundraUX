@@ -9,6 +9,7 @@ license.workspace = true
 native-tests = []
 
 [dependencies]
+terminal-types = { path = "../terminal-types" }
 crossterm.workspace = true
 ratatui.workspace = true
 ratatui-crossterm = { version = "=0.1.2", default-features = false, features = ["crossterm_0_29", "scrolling-regions", "unstable-backend-writer"] }

@@ -7463,10 +7463,18 @@ dependencies = [
  "tattoy-wezterm-escape-parser",
  "tattoy-wezterm-surface",
  "tattoy-wezterm-term",
+ "terminal-types",
  "ui",
  "vt100",
  "watchdog",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "terminal-types"
+version = "3.0.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -7979,6 +7987,7 @@ dependencies = [
  "serde",
  "shell-control",
  "tachyonfx",
+ "terminal-types",
  "tundra-sdk",
  "unicode-segmentation",
  "unicode-width 0.2.0",
@@ -8264,7 +8273,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "terminal-runtime",
- "ui",
+ "terminal-types",
  "watchdog",
 ]
 

@@ -17,14 +17,14 @@ name = "terminal_cache"
 required-features = ["native-tests"]
 
 [dependencies]
+terminal-types = { path = "../terminal-types" }
 terminal-runtime = { path = "../terminal-runtime" }
 watchdog = { path = "../watchdog" }
-ui = { path = "../ui" }
-ratatui.workspace = true
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 tempfile = "3"
 getrandom = "0.3"
 
 [dev-dependencies]
+ratatui.workspace = true
 watchdog = { path = "../watchdog", features = ["test-support"] }

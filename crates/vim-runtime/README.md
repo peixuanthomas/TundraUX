@@ -10,7 +10,7 @@
 | [`protocol`](src/protocol.rs) | Defines cursor, buffer metadata, line changes, exported state, and save request/result records. |
 | [`bridge.vim`](src/bridge.vim) | Runs inside Vim, applies buffer commands, observes edits, exports state, and forwards writes for host approval. |
 
-Shell's editor controller manages mode switching and user decisions. The [app editor](../app/README.md#editor-and-scripts) owns document revisions and the shared save and recovery path.
+The [Editor](../../apps/editor/README.md) and [Script Editor](../../apps/script-editor/README.md) choose document actions. The host switches Vim modes and uses the [shared editing service](../app/README.md#editor-and-scripts) for revisions, saves and draft recovery. Vim accepts cell coordinates from the terminal adapter. Only the integration tests import Ratatui directly.
 
 ## Processes and communication
 
@@ -18,7 +18,7 @@ Shell's editor controller manages mode switching and user decisions. The [app ed
 
 A full Vim build with `+eval`, `+channel`, and `+timers` is required. Release packages provide `vim/vim` (`vim/vim.exe` on Windows) and `vim/runtime`; callers use `VimConfig` to specify paths, size, user configuration, and initial buffers.
 
-Keys, paste, mouse, and focus use the shared `PtyProcess` interface. `set_cell_size` supplies the actual character-cell dimensions in pixels for image positioning and terminal queries.
+Vim receives keyboard and pointer input from [terminal-types](../terminal-types/README.md), which also supplies the cells and image references used for rendering. Keys, paste, mouse, and focus use the shared `PtyProcess` interface. `set_cell_size` supplies the actual character-cell dimensions in pixels for image positioning and terminal queries.
 The host sends a liveness probe with `request_ping`. Vim's channel callback echoes the probe ID through `VimPoll::ping_ids` without changing editor state or the command sequence.
 
 ## Buffer synchronization
@@ -29,7 +29,7 @@ The host sends a liveness probe with `request_ping`. Vim's channel callback echo
 - Vim's `listener_add()` collects line changes for locating script breakpoints; host imports do not create user undo entries.
 - `VimHost` is retained while display is suspended, preserving the process, registers, macros, and undo history.
 
-`VimPoll::terminal` shares `Arc` snapshots by PTY output revision. Static frames are reused when there is no new output; output, size changes, and post-exit refreshes generate new snapshots.
+`VimPoll::terminal` passes the same shared cell snapshot to the editor that Command Line and script output use. The Shell displays that `Arc` directly. A new PTY output revision, resize or process exit refreshes the frame. Idle polls reuse the previous frame.
 
 ## Vim window controls
 
@@ -48,13 +48,14 @@ Vim sends its final buffer state and closes the bridge before exiting.
 
 ## Validation
 
-After building full Vim, run the real-runtime regressions:
+Run the editor and script workflows with `cargo test --locked -p app-editor -p app-script-editor`. On Linux, `cargo test --locked -p vim-runtime --features native-tests --test terminal_cache` uses a `/bin/sh` fixture to check frame reuse across output, resize and exit.
+
+For live Vim, set `TUNDRA_TEST_VIM` to the bundled executable next to its `runtime` directory. The tests require a PTY and a local loopback connection.
 
 ```sh
-TUNDRA_TEST_VIM="$PWD/target/debug/vim/vim" cargo test --locked -p vim-runtime --features native-tests --test real_vim -- --ignored --nocapture
-cargo test --locked -p vim-runtime --features native-tests --test terminal_cache
+cargo test --locked -p vim-runtime --features native-tests --test real_vim -- --ignored --nocapture
 ```
 
-Tests require a real PTY and a local loopback connection. They cover Vim split geometry and mouse focus, tab switches, resizing and control withdrawal, Ctrl+V visual-block mode, Ctrl+C leaving it, probe replies, buffer import, cross-buffer undo, controlled saving, `:wq`, forced discard, read-only protection, and terminal snapshot caching. The Linux terminal cache test uses a `/bin/sh` fixture.
+These tests cover split geometry, mouse focus, tabs, resizing, native editing keys, probe replies, buffer import, cross-buffer undo, saving, forced discard and read-only protection.
 
 See [Bundled Vim](../../docs/packaging/vim.md) for building and packaging, and [Editor and script workspace](../../docs/source-editor.md#real-vim-mode) for user operations.

@@ -13,7 +13,7 @@
 | [`snapshot`](src/snapshot.rs) | Convert parsed cells, cursor, scrollback, and image state into shared renderable snapshots. |
 | [`ansi`](src/ansi.rs) | Encode ANSI foreground colors used by terminal hosts. |
 
-Shell decides when to take over or hand back the terminal; this crate applies and restores settings, while UI only renders snapshots.
+Shell decides when to take over or hand back the terminal. This crate applies and restores terminal settings. Its host adapter uses Ratatui for cell coordinates and shares graphics capability reports with [UI](../ui/README.md).
 
 ## Host terminal
 
@@ -28,6 +28,8 @@ Startup detection can read the terminal's base colors, default foreground/backgr
 Kitty mode requests alternate key codes so Shift produces the active layout's punctuation, including `:` in addresses and `<` or `>` in video controls. The Shift modifier remains available for shortcuts.
 
 ## Child terminals
+
+[terminal-types](../terminal-types/README.md) supplies shared keyboard and pointer events, visible cells, image references and automation masks. The terminal parser and Vim use these types directly.
 
 `PtyConfig`, `PtyProcess`, and `PtyExitStatus` are general process interfaces. The default configuration adds no application arguments or private environment variables; Shell decides how to launch the built-in CLI.
 
@@ -49,7 +51,7 @@ In managed sessions the independent guardian registers a separate Unix PTY sessi
 
 Child-program output enters the WezTerm in-memory terminal rather than operating on the host directly. Clipboard operations, titles, unknown OSC sequences, and file downloads are not passed to the host terminal.
 
-`ui_snapshot_with_revision`, `ui_snapshot_if_changed`, and `ui_snapshot_after_exit` can generate UI snapshots directly. Static frames reuse an `Arc`, updating on output, resize, or post-exit refresh. Snapshots preserve per-cell styles, italics, and DECSCUSR cursor shapes.
+`ui_snapshot_with_revision`, `ui_snapshot_if_changed` and `ui_snapshot_after_exit` produce the [shared cell snapshot](../terminal-types/src/snapshot.rs) for Command Line, Vim and script output. The hosts reuse an `Arc` until output, resize or exit changes the frame. Each visible cell carries its style, including italics. Snapshots preserve DECSCUSR cursor shapes and reuse image pixels. The parser also offers `TerminalSnapshot` for clients that need low-level protocol state such as application cursor mode.
 
 Kitty keyboard negotiation supports presses, repeats, releases, and extended keys. Kitty, Sixel, and iTerm2 images are parsed into shared RGBA data and crop rectangles, with an image-decoding budget of 20 million pixels and 80 million bytes; text task history does not store image payloads. Synchronized updates publish the screen after the end sequence or a 200ms timeout. Image tests replay the UI’s inline PNG output through the WezTerm parser and check its full source rectangle, final position, and cursor visibility during partial writes.
 
@@ -76,13 +78,14 @@ Shell launches `tundra-shell repl --embedded` from its own binary directory, usi
 
 Shell handles Ctrl+C as copy and Ctrl+V as paste in the built-in Command Line, Launcher terminals, and script output. Ctrl+\ and the terminal menu's Interrupt action send the original `0x03` byte to the child. Esc and Ctrl+Shift+X go to the child CLI. The top-right Back button cleans up the current instance after confirmation. Vim uses its ordinary PTY input and native editing keys.
 
-A normal `exit` returns to the original Launcher or Explorer, and the command-line host interprets the built-in CLI's special exit codes.
+The [Command Line App](../../apps/command-line/README.md) decides whether to request confirmation, return to the previous page or offer a restart. The host handles special exit codes from the embedded CLI.
 
 ## Validation
 
 ```sh
-cargo test --locked -p terminal-runtime
+cargo test --locked -p terminal-types -p terminal-runtime -p app-command-line
 cargo test --locked -p terminal-runtime --features native-tests
+cargo test --locked -p shell --test repl_environment
 ```
 
 Input encoding and protocol parsing use in-memory tests by default. Enable `native-tests` on a host with a working Unix PTY or Windows ConPTY to exercise real child I/O, process cleanup, and terminal keyboard reporting.

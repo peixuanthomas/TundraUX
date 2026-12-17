@@ -11,7 +11,8 @@ use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::Arc;
-use terminal_runtime::pty::{PtyConfig, PtyExitStatus, PtyProcess, TerminalSnapshot};
+use terminal_runtime::pty::{PtyConfig, PtyExitStatus, PtyProcess};
+use terminal_runtime::snapshot::CommandLineTerminalSnapshot;
 use watchdog::ManagedTaskGroup;
 
 const BRIDGE: &str = include_str!("bridge.vim");
@@ -40,7 +41,7 @@ impl VimConfig {
 }
 
 pub struct VimPoll {
-    pub terminal: Arc<TerminalSnapshot>,
+    pub terminal: Arc<CommandLineTerminalSnapshot>,
     pub state: Arc<VimState>,
     pub save_requests: Vec<SaveRequest>,
     pub ping_ids: Vec<u64>,
@@ -64,7 +65,7 @@ pub struct VimHost {
     outgoing: VecDeque<Vec<u8>>,
     written: usize,
     exit: Option<PtyExitStatus>,
-    terminal: Arc<TerminalSnapshot>,
+    terminal: Arc<CommandLineTerminalSnapshot>,
     terminal_revision: u64,
     size: Cell<(u16, u16)>,
     controls_generation: Cell<u64>,
@@ -122,7 +123,7 @@ impl VimHost {
             },
             tasks,
         )?;
-        let (terminal, terminal_revision) = pty.snapshot_with_revision();
+        let (terminal, terminal_revision) = pty.ui_snapshot_with_revision();
         let mut host = Self {
             pty: Some(pty),
             _directory: directory,
@@ -218,7 +219,7 @@ impl VimHost {
         self.queue(serde_json::json!({"op": "ping", "ping": ping_id.to_string()}))
     }
 
-    pub fn send_key(&self, key: &ui::KeyEvent) -> io::Result<()> {
+    pub fn send_key(&self, key: &terminal_types::KeyEvent) -> io::Result<()> {
         self.running()?.send_key(key)
     }
 
@@ -240,8 +241,8 @@ impl VimHost {
 
     pub fn send_mouse(
         &self,
-        mouse: &ui::MouseEvent,
-        content_area: ratatui::layout::Rect,
+        mouse: &terminal_types::MouseEvent,
+        content_area: terminal_runtime::snapshot::CellArea,
     ) -> io::Result<bool> {
         self.running()?.send_mouse(mouse, content_area)
     }
@@ -269,9 +270,9 @@ impl VimHost {
         self.pty.as_ref()?.reported_minimum_size()
     }
 
-    pub fn terminal_snapshot(&self) -> TerminalSnapshot {
+    pub fn terminal_snapshot(&self) -> CommandLineTerminalSnapshot {
         match &self.pty {
-            Some(pty) => pty.snapshot(),
+            Some(pty) => pty.ui_snapshot_with_revision().0,
             None => (*self.terminal).clone(),
         }
     }
@@ -292,13 +293,13 @@ impl VimHost {
             && let Some(exit) = pty.try_wait()?
         {
             self.exit = Some(exit);
-            self.terminal = Arc::new(self.pty.take().unwrap().snapshot_after_exit());
+            self.terminal = Arc::new(self.pty.take().unwrap().ui_snapshot_after_exit());
             let (final_saves, final_pings) = self.read_messages()?;
             saves.extend(final_saves);
             ping_ids.extend(final_pings);
         }
         if let Some(pty) = &self.pty
-            && let Some((terminal, revision)) = pty.snapshot_if_changed(self.terminal_revision)
+            && let Some((terminal, revision)) = pty.ui_snapshot_if_changed(self.terminal_revision)
         {
             self.terminal = Arc::new(terminal);
             self.terminal_revision = revision;
@@ -357,7 +358,7 @@ impl VimHost {
         if let Some(pty) = self.pty.take() {
             pty.force_terminate()?;
             self.exit = Some(pty.wait()?);
-            self.terminal = Arc::new(pty.snapshot_after_exit());
+            self.terminal = Arc::new(pty.ui_snapshot_after_exit());
         }
         let _ = self.read_messages()?;
         Ok(())

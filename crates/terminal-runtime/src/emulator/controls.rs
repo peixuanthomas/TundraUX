@@ -1,3 +1,4 @@
+use crate::snapshot::TerminalControl;
 use ratatui::layout::Rect;
 use serde::Deserialize;
 use std::{
@@ -5,7 +6,6 @@ use std::{
     io,
     sync::{Arc, LazyLock},
 };
-use ui::TerminalControl;
 use wezterm_term::{CellAttributes, Hyperlink, Terminal};
 
 const MAX_REPORT_BYTES: usize = 16 * 1024;

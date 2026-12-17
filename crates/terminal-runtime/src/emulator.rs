@@ -221,7 +221,7 @@ impl Emulator {
         )
     }
 
-    pub(crate) fn send_key(&mut self, key: &ui::KeyEvent) -> io::Result<()> {
+    pub(crate) fn send_key(&mut self, key: &terminal_types::KeyEvent) -> io::Result<()> {
         let bytes = match self.terminal.get_keyboard_encoding() {
             termwiz::input::KeyboardEncoding::Kitty(flags)
                 if flags.bits() & crate::input::SUPPORTED_KITTY_KEYBOARD_FLAGS != 0 =>
@@ -244,17 +244,17 @@ impl Emulator {
         self.terminal.send_paste(text).map_err(io::Error::other)
     }
 
-    pub(crate) fn send_mouse(&mut self, mouse: ui::MouseEvent) -> io::Result<bool> {
+    pub(crate) fn send_mouse(&mut self, mouse: terminal_types::MouseEvent) -> io::Result<bool> {
         let (rows, columns) = self.size();
         if !self.mouse_reporting() || mouse.row() >= rows || mouse.column() >= columns {
             return Ok(false);
         }
-        use ui::{MouseEventKind as Kind, ScrollDirection};
+        use terminal_types::{MouseEventKind as Kind, ScrollDirection};
         use wezterm_term::{MouseButton as Button, MouseEventKind as EventKind};
         let button = |button| match button {
-            ui::MouseButton::Left => Button::Left,
-            ui::MouseButton::Middle => Button::Middle,
-            ui::MouseButton::Right => Button::Right,
+            terminal_types::MouseButton::Left => Button::Left,
+            terminal_types::MouseButton::Middle => Button::Middle,
+            terminal_types::MouseButton::Right => Button::Right,
         };
         let (kind, button) = match mouse.kind {
             Kind::Down(b) => (EventKind::Press, button(b)),
@@ -635,7 +635,7 @@ impl Emulator {
         self.reports_enabled && self.scrollback == 0 && self.terminal.is_mouse_grabbed()
     }
 
-    fn visible_controls(&self) -> Arc<[ui::TerminalControl]> {
+    fn visible_controls(&self) -> Arc<[crate::snapshot::TerminalControl]> {
         if self.scrollback == 0 {
             self.control_report.controls.clone()
         } else {
@@ -660,13 +660,13 @@ impl Emulator {
         self.snapshot_live()
     }
 
-    pub(crate) fn ui_snapshot(&mut self) -> ui::CommandLineTerminalSnapshot {
+    pub(crate) fn ui_snapshot(&mut self) -> crate::snapshot::CommandLineTerminalSnapshot {
         if let Some(snapshot) = &self.frozen {
             return crate::snapshot::to_ui_snapshot(snapshot);
         }
         let (rows, columns) = self.size();
         let cursor = self.terminal.cursor_pos();
-        let blank = ui::CommandLineCell {
+        let blank = terminal_types::CommandLineCell {
             symbol: String::new(),
             style: Default::default(),
             cursor: false,
@@ -674,7 +674,7 @@ impl Emulator {
         };
         let start = self.snapshot_first_row(rows);
         let mut masks = self.live_sensitive_regions(rows, columns);
-        let mut snapshot = ui::CommandLineTerminalSnapshot {
+        let mut snapshot = crate::snapshot::CommandLineTerminalSnapshot {
             columns,
             rows,
             cursor_style: crate::snapshot::to_ui_cursor_style(cursor_style(cursor.shape)),
@@ -705,27 +705,28 @@ impl Emulator {
                             y as u16,
                             cell.width().min(usize::from(columns) - x) as u16,
                         );
-                        snapshot.cells[y * usize::from(columns) + x] = ui::CommandLineCell {
-                            symbol: converted.text,
-                            style: ui::CommandLineCellStyle {
-                                foreground: crate::snapshot::to_ui_color(&converted.foreground),
-                                background: crate::snapshot::to_ui_color(&converted.background),
-                                bold: converted.bold,
-                                italic: converted.italic,
-                                underline: converted.underline,
-                                inverse: converted.inverse,
-                            },
-                            cursor: self.scrollback == 0
-                                && cursor.visibility == CursorVisibility::Visible
-                                && cursor.x == x
-                                && cursor.y == y as i64,
-                            command_status: crate::snapshot::to_ui_command_status(
-                                converted.command_status,
-                            ),
-                        };
+                        snapshot.cells[y * usize::from(columns) + x] =
+                            terminal_types::CommandLineCell {
+                                symbol: converted.text,
+                                style: terminal_types::CommandLineCellStyle {
+                                    foreground: crate::snapshot::to_ui_color(&converted.foreground),
+                                    background: crate::snapshot::to_ui_color(&converted.background),
+                                    bold: converted.bold,
+                                    italic: converted.italic,
+                                    underline: converted.underline,
+                                    inverse: converted.inverse,
+                                },
+                                cursor: self.scrollback == 0
+                                    && cursor.visibility == CursorVisibility::Visible
+                                    && cursor.x == x
+                                    && cursor.y == y as i64,
+                                command_status: crate::snapshot::to_ui_command_status(
+                                    converted.command_status,
+                                ),
+                            };
                         for continuation in x + 1..(x + cell.width()).min(usize::from(columns)) {
                             snapshot.cells[y * usize::from(columns) + continuation] =
-                                ui::CommandLineCell::default();
+                                terminal_types::CommandLineCell::default();
                             cursor_on_continuation |=
                                 cursor.y == y as i64 && cursor.x == continuation;
                         }

@@ -27,10 +27,10 @@ fn until(host: &mut VimHost, predicate: impl Fn(&VimPoll) -> bool) -> VimPoll {
             poll.terminal.controls,
             poll.terminal
                 .cells
-                .iter()
+                .chunks(usize::from(poll.terminal.columns))
                 .map(|row| row
                     .iter()
-                    .map(|cell| cell.text.as_str())
+                    .map(|cell| cell.symbol.as_str())
                     .collect::<String>())
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -58,7 +58,7 @@ fn buffer_text(poll: &VimPoll, host_id: u64) -> &str {
 #[ignore = "requires a full bundled Vim and PTY/loopback access"]
 fn real_vim_reports_live_editing_windows() {
     use ratatui::layout::Rect;
-    use ui::{MouseButton, MouseEvent};
+    use terminal_types::{MouseButton, MouseEvent};
 
     let root = tempfile::tempdir().unwrap();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
@@ -103,10 +103,13 @@ fn real_vim_reports_live_editing_windows() {
     if cfg!(unix) {
         host.send_bytes(b":silent !true\r3G").unwrap();
         until(&mut host, |poll| {
-            poll.terminal.cursor_row == 2
-                && poll.terminal.controls.first().is_some_and(|control| {
-                    control.id == original.id && control.actionable && control.focused
-                })
+            (0..poll.terminal.columns).any(|column| {
+                poll.terminal
+                    .cell(column, 2)
+                    .is_some_and(|cell| cell.cursor)
+            }) && poll.terminal.controls.first().is_some_and(|control| {
+                control.id == original.id && control.actionable && control.focused
+            })
         });
     }
 
@@ -263,15 +266,15 @@ fn real_vim_owns_buffers_undo_and_acknowledged_writes() {
         poll.state.ready && poll.state.last_command >= 1
     });
 
-    host.send_key(&ui::KeyEvent::with_modifiers(
-        ui::Key::Char('v'),
-        ui::KeyModifiers::CTRL,
+    host.send_key(&terminal_types::KeyEvent::with_modifiers(
+        terminal_types::Key::Char('v'),
+        terminal_types::KeyModifiers::CTRL,
     ))
     .unwrap();
     until(&mut host, |poll| poll.state.mode == "\u{16}");
-    host.send_key(&ui::KeyEvent::with_modifiers(
-        ui::Key::Char('c'),
-        ui::KeyModifiers::CTRL,
+    host.send_key(&terminal_types::KeyEvent::with_modifiers(
+        terminal_types::Key::Char('c'),
+        terminal_types::KeyModifiers::CTRL,
     ))
     .unwrap();
     until(&mut host, |poll| poll.state.mode == "n");

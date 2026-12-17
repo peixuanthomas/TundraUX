@@ -26,7 +26,6 @@ pub(super) struct EditorVimHost {
     started_at: Instant,
     window_focused: bool,
     cell_size: (u16, u16),
-    terminal: Option<Arc<terminal_runtime::snapshot::TerminalSnapshot>>,
     probe: Option<(u64, Instant)>,
     next_probe_id: u64,
     last_probe: Instant,
@@ -72,7 +71,6 @@ impl EditorVimHost {
             started_at: Instant::now(),
             window_focused: true,
             cell_size: (8, 16),
-            terminal: None,
             probe: None,
             next_probe_id: 0,
             last_probe: Instant::now(),
@@ -367,7 +365,6 @@ impl EditorVimHost {
                 state.request_page_close_after_editor_check(id, true);
             }
             self.host = None;
-            self.terminal = None;
             self.pages.clear();
             self.imported.clear();
             self.policies.clear();
@@ -436,16 +433,12 @@ impl EditorVimHost {
             return Ok(true);
         }
         if visible && enabled && !self.suspended {
-            if state.editor_vim_terminal.is_none()
-                || self
-                    .terminal
-                    .as_ref()
-                    .is_none_or(|previous| !Arc::ptr_eq(previous, &poll.terminal))
+            if state
+                .editor_vim_terminal
+                .as_ref()
+                .is_none_or(|previous| !Arc::ptr_eq(previous, &poll.terminal))
             {
-                state.editor_vim_terminal = Some(Arc::new(
-                    terminal_runtime::snapshot::to_ui_snapshot(&poll.terminal),
-                ));
-                self.terminal = Some(poll.terminal);
+                state.editor_vim_terminal = Some(poll.terminal);
                 state.refresh_hit_map();
             }
         } else {
@@ -764,7 +757,6 @@ impl EditorVimHost {
             }
         }
         self.host = None;
-        self.terminal = None;
         state.editor_vim_terminal = None;
         state.editor_vim_toggle_requested = false;
         state.editor_vim_script_export = None;
@@ -791,7 +783,7 @@ impl EditorVimHost {
     fn input_visible(&self, state: &ShellSession) -> bool {
         state.active_screen() == ShellScreen::Editor
             && state.editor_vim_available()
-            && (!state.pages.editor.script.enabled
+            && (!state.pages.editor.script_enabled()
                 || state.pages.editor.script.focus == ui::ScriptPane::Source)
             && state.editor_vim_terminal.is_some()
             && state.interactive_overlays().is_empty()
@@ -861,7 +853,6 @@ impl EditorVimHost {
         }
         let _ = state.persist_all_editor_recovery_now(Instant::now());
         self.host = None;
-        self.terminal = None;
         state.editor_vim_terminal = None;
     }
 }

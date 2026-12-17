@@ -16,6 +16,7 @@ members = [
     "crates/shell",
     "crates/storage",
     "crates/time",
+    "crates/terminal-types",
     "crates/terminal-runtime",
     "crates/browser-runtime",
     "crates/script-runtime",

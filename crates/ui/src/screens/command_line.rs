@@ -11,171 +11,27 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Wrap};
 use std::sync::Arc;
 
-use crate::components::{CommandStatus, ContextMenu, Scrollbar, Surface};
+use crate::components::{CommandStatusSpan, ContextMenu, Scrollbar, Surface};
 use crate::{EditorImagePicker, Point, RenderContext, TerminalImageCache, TundraTheme};
 
 /// Smallest outer terminal accepted by the embedded Command Line application.
 pub const MIN_COMMAND_LINE_TERMINAL_WIDTH: u16 = crate::MIN_SHELL_TERMINAL_WIDTH;
 pub const MIN_COMMAND_LINE_TERMINAL_HEIGHT: u16 = crate::MIN_SHELL_TERMINAL_HEIGHT;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum CommandLineColor {
-    #[default]
-    Default,
-    Indexed(u8),
-    Rgb(u8, u8, u8),
-}
+pub use terminal_types::{
+    CommandLineCell, CommandLineCellStyle, CommandLineColor, CommandLineCursorStyle,
+};
 
-impl CommandLineColor {
-    fn into_ratatui(self) -> Option<Color> {
-        match self {
-            Self::Default => None,
-            Self::Indexed(index) => Some(Color::Indexed(index)),
-            Self::Rgb(red, green, blue) => Some(Color::Rgb(red, green, blue)),
-        }
-    }
-}
+pub type CommandLineTerminalSnapshot =
+    terminal_types::CommandLineTerminalSnapshot<ratatui::layout::Rect>;
+pub type TerminalImageFragment = terminal_types::TerminalImageFragment<ratatui::layout::Rect>;
+pub type TerminalControl = terminal_types::TerminalControl<ratatui::layout::Rect>;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CommandLineCellStyle {
-    pub foreground: CommandLineColor,
-    pub background: CommandLineColor,
-    pub bold: bool,
-    pub italic: bool,
-    pub underline: bool,
-    pub inverse: bool,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum CommandLineCursorStyle {
-    #[default]
-    Default,
-    BlinkingBlock,
-    SteadyBlock,
-    BlinkingUnderline,
-    SteadyUnderline,
-    BlinkingBar,
-    SteadyBar,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommandLineCell {
-    /// One visible terminal cell. Empty values render as a space.
-    pub symbol: String,
-    pub style: CommandLineCellStyle,
-    pub cursor: bool,
-    pub command_status: Option<CommandStatus>,
-}
-
-impl Default for CommandLineCell {
-    fn default() -> Self {
-        Self {
-            symbol: " ".to_string(),
-            style: CommandLineCellStyle::default(),
-            cursor: false,
-            command_status: None,
-        }
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct TerminalImageFragment {
-    pub image_id: u64,
-    pub width: u32,
-    pub height: u32,
-    pub rgba: Arc<[u8]>,
-    /// Source rectangle in image pixels: x, y, width, height.
-    pub source: [u32; 4],
-    /// Transparent left, top, right and bottom margins in child-terminal pixels.
-    pub padding: [u16; 4],
-    /// Pixel dimensions of one child-terminal cell.
-    pub cell_size: [u16; 2],
-    /// Destination in terminal content cells, before the host offset is applied.
-    pub area: Rect,
-    pub z_index: i32,
-}
-
-impl std::fmt::Debug for TerminalImageFragment {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("TerminalImageFragment")
-            .field("image_id", &self.image_id)
-            .field("size", &(self.width, self.height))
-            .field("rgba_bytes", &self.rgba.len())
-            .field("source", &self.source)
-            .field("padding", &self.padding)
-            .field("cell_size", &self.cell_size)
-            .field("area", &self.area)
-            .field("z_index", &self.z_index)
-            .finish()
-    }
-}
-
-/// Optional child-reported control metadata in zero-based, live PTY coordinates.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TerminalControl {
-    pub id: String,
-    pub role: String,
-    pub name: String,
-    pub rect: Rect,
-    pub enabled: bool,
-    pub actionable: bool,
-    pub sensitive: bool,
-    pub focused: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommandLineTerminalSnapshot {
-    pub columns: u16,
-    pub rows: u16,
-    pub cursor_style: CommandLineCursorStyle,
-    /// Number of retained rows above the live terminal screen.
-    pub scrollback_rows: usize,
-    /// Current distance from the live screen. Zero means the newest output is
-    /// visible; larger values move toward the oldest retained row.
-    pub scrollback_offset: usize,
-    /// Row-major cells. Missing cells intentionally render as blanks, making a
-    /// partially read parser snapshot safe to display.
-    pub cells: Vec<CommandLineCell>,
-    pub images: Vec<TerminalImageFragment>,
-    pub controls: Arc<[TerminalControl]>,
-    pub mouse_reporting: bool,
-    /// Sensitive areas in the visible viewport, for automation text capture only.
-    pub sensitive_regions: Arc<[Rect]>,
-}
-
-impl CommandLineTerminalSnapshot {
-    pub fn blank(columns: u16, rows: u16) -> Self {
-        Self {
-            columns,
-            rows,
-            cursor_style: CommandLineCursorStyle::Default,
-            scrollback_rows: 0,
-            scrollback_offset: 0,
-            cells: vec![CommandLineCell::default(); usize::from(columns) * usize::from(rows)],
-            images: Vec::new(),
-            controls: Arc::default(),
-            mouse_reporting: false,
-            sensitive_regions: Arc::default(),
-        }
-    }
-
-    pub fn cell(&self, column: u16, row: u16) -> Option<&CommandLineCell> {
-        if column >= self.columns || row >= self.rows {
-            return None;
-        }
-        self.cells
-            .get(usize::from(row) * usize::from(self.columns) + usize::from(column))
-    }
-
-    pub fn set_cell(&mut self, column: u16, row: u16, cell: CommandLineCell) {
-        if column >= self.columns || row >= self.rows {
-            return;
-        }
-        let index = usize::from(row) * usize::from(self.columns) + usize::from(column);
-        if let Some(slot) = self.cells.get_mut(index) {
-            *slot = cell;
-        }
+fn terminal_color(color: CommandLineColor) -> Option<Color> {
+    match color {
+        CommandLineColor::Default => None,
+        CommandLineColor::Indexed(index) => Some(Color::Indexed(index)),
+        CommandLineColor::Rgb(red, green, blue) => Some(Color::Rgb(red, green, blue)),
     }
 }
 
@@ -786,10 +642,10 @@ fn terminal_row_end(snapshot: &CommandLineTerminalSnapshot, row: u16) -> u16 {
 
 fn cell_style(cell: &CommandLineCell, software_cursor: bool) -> Style {
     let mut style = Style::default();
-    if let Some(color) = cell.style.foreground.into_ratatui() {
+    if let Some(color) = terminal_color(cell.style.foreground) {
         style = style.fg(color);
     }
-    if let Some(color) = cell.style.background.into_ratatui() {
+    if let Some(color) = terminal_color(cell.style.background) {
         style = style.bg(color);
     }
     if cell.style.bold {

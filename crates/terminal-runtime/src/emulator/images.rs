@@ -14,7 +14,7 @@ pub(super) struct DecodedImage {
 }
 
 impl Emulator {
-    pub(super) fn snapshot_images(&mut self) -> Vec<ui::TerminalImageFragment> {
+    pub(super) fn snapshot_images(&mut self) -> Vec<crate::snapshot::TerminalImageFragment> {
         let (rows, columns) = self.size();
         let start = self
             .terminal
@@ -53,7 +53,7 @@ impl Emulator {
         x: u16,
         y: u16,
         image: ImageCell,
-    ) -> Option<ui::TerminalImageFragment> {
+    ) -> Option<crate::snapshot::TerminalImageFragment> {
         let hash = image.image_data().hash();
         if !self.images.contains_key(&hash) {
             let decoded = image.image_data().data().clone().decode();
@@ -112,7 +112,7 @@ impl Emulator {
         let draw_height = cell_height.saturating_sub(u32::from(bottom));
         let columns = (u32::from(left) + draw_width).div_ceil(cell_width) as u16;
         let rows = (u32::from(top) + draw_height).div_ceil(cell_height) as u16;
-        Some(ui::TerminalImageFragment {
+        Some(crate::snapshot::TerminalImageFragment {
             image_id: data.id,
             width: data.width,
             height: data.height,
@@ -132,10 +132,10 @@ impl Emulator {
 }
 
 fn merge_image_fragments(
-    mut fragments: Vec<ui::TerminalImageFragment>,
-) -> Vec<ui::TerminalImageFragment> {
+    mut fragments: Vec<crate::snapshot::TerminalImageFragment>,
+) -> Vec<crate::snapshot::TerminalImageFragment> {
     fragments.sort_by_key(|image| (image.z_index, image.image_id, image.area.y, image.area.x));
-    let mut rows: Vec<ui::TerminalImageFragment> = Vec::new();
+    let mut rows: Vec<crate::snapshot::TerminalImageFragment> = Vec::new();
     for image in fragments {
         if let Some(previous) = rows.last_mut() {
             if previous.image_id == image.image_id
@@ -159,7 +159,7 @@ fn merge_image_fragments(
         }
         rows.push(image);
     }
-    let mut merged: Vec<ui::TerminalImageFragment> = Vec::new();
+    let mut merged: Vec<crate::snapshot::TerminalImageFragment> = Vec::new();
     for image in rows {
         if let Some(previous) = merged.iter_mut().rev().find(|previous| {
             previous.image_id == image.image_id
@@ -184,7 +184,7 @@ fn merge_image_fragments(
     merged
 }
 
-fn content_bounds(image: &ui::TerminalImageFragment) -> [u32; 4] {
+fn content_bounds(image: &crate::snapshot::TerminalImageFragment) -> [u32; 4] {
     let [width, height] = image.cell_size.map(u32::from);
     [
         u32::from(image.area.x) * width + u32::from(image.padding[0]),

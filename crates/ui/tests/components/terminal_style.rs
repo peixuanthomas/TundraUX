@@ -13,8 +13,9 @@ use ui::{
     BusyIndicator, MotionFrame, RenderContext, TundraTheme,
     automation::FrameCapture,
     components::{
-        Button, ButtonEmphasis, ButtonFrame, ComponentEvent, ComponentTone, DataTable, InputEvent,
-        List, ListItem, MouseButton, NavRail, NavRailItem, SidebarWorkspaceLayout, Surface,
+        Button, ButtonEmphasis, ButtonFrame, CommandStatusSpan, ComponentEvent, ComponentTone,
+        DataTable, InputEvent, List, ListItem, MouseButton, NavRail, NavRailItem,
+        SidebarWorkspaceLayout, Surface,
     },
 };
 

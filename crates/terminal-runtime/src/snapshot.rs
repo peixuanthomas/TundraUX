@@ -1,5 +1,12 @@
 //! Safe structured output for terminal rendering.
 use std::sync::Arc;
+
+/// Cell coordinates shared by the terminal adapter and its clients.
+pub type CellArea = ratatui::layout::Rect;
+pub type CommandLineTerminalSnapshot = terminal_types::CommandLineTerminalSnapshot<CellArea>;
+pub type TerminalImageFragment = terminal_types::TerminalImageFragment<CellArea>;
+pub type TerminalControl = terminal_types::TerminalControl<CellArea>;
+
 pub use vt100::CursorStyle as TerminalCursorStyle;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalColor {
@@ -48,10 +55,10 @@ pub struct TerminalSnapshot {
     pub mouse_protocol_mode: vt100::MouseProtocolMode,
     pub mouse_protocol_encoding: vt100::MouseProtocolEncoding,
     pub title: String,
-    pub images: Vec<ui::TerminalImageFragment>,
-    pub controls: Arc<[ui::TerminalControl]>,
+    pub images: Vec<TerminalImageFragment>,
+    pub controls: Arc<[TerminalControl]>,
     pub mouse_reporting: bool,
-    pub sensitive_regions: Arc<[ratatui::layout::Rect]>,
+    pub sensitive_regions: Arc<[CellArea]>,
 }
 
 impl TerminalSnapshot {
@@ -123,7 +130,7 @@ impl TerminalSnapshot {
     }
 }
 
-pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> ui::CommandLineTerminalSnapshot {
+pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> CommandLineTerminalSnapshot {
     let mut cells = Vec::with_capacity(usize::from(snapshot.rows) * usize::from(snapshot.columns));
     for row in 0..snapshot.rows {
         for column in 0..snapshot.columns {
@@ -133,12 +140,12 @@ pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> ui::CommandLineTerminalSna
                 .and_then(|cells| cells.get(usize::from(column)))
                 .filter(|cell| !cell.wide_continuation)
             else {
-                cells.push(ui::CommandLineCell::default());
+                cells.push(terminal_types::CommandLineCell::default());
                 continue;
             };
-            cells.push(ui::CommandLineCell {
+            cells.push(terminal_types::CommandLineCell {
                 symbol: cell.text.clone(),
-                style: ui::CommandLineCellStyle {
+                style: terminal_types::CommandLineCellStyle {
                     foreground: to_ui_color(&cell.foreground),
                     background: to_ui_color(&cell.background),
                     bold: cell.bold,
@@ -153,7 +160,7 @@ pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> ui::CommandLineTerminalSna
             });
         }
     }
-    ui::CommandLineTerminalSnapshot {
+    CommandLineTerminalSnapshot {
         columns: snapshot.columns,
         rows: snapshot.rows,
         cursor_style: to_ui_cursor_style(snapshot.cursor_style),
@@ -169,7 +176,7 @@ pub fn to_ui_snapshot(snapshot: &TerminalSnapshot) -> ui::CommandLineTerminalSna
 
 /// Builds the render snapshot without first allocating an intermediate copy
 /// of every terminal cell and its text.
-pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> ui::CommandLineTerminalSnapshot {
+pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> CommandLineTerminalSnapshot {
     let scrollback_offset = parser.screen().scrollback();
     parser.set_scrollback(usize::MAX);
     let scrollback_rows = parser.screen().scrollback();
@@ -185,9 +192,9 @@ pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> ui::CommandLineTer
                 .cell(row, column)
                 .filter(|cell| !cell.is_wide_continuation());
             cells.push(match cell {
-                Some(cell) => ui::CommandLineCell {
+                Some(cell) => terminal_types::CommandLineCell {
                     symbol: cell.contents(),
-                    style: ui::CommandLineCellStyle {
+                    style: terminal_types::CommandLineCellStyle {
                         foreground: to_ui_color(&cell.fgcolor().into()),
                         background: to_ui_color(&cell.bgcolor().into()),
                         bold: cell.bold(),
@@ -198,11 +205,11 @@ pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> ui::CommandLineTer
                     cursor: cursor_visible && cursor_row == row && cursor_column == column,
                     command_status: to_ui_command_status(cell.command_status()),
                 },
-                None => ui::CommandLineCell::default(),
+                None => terminal_types::CommandLineCell::default(),
             });
         }
     }
-    ui::CommandLineTerminalSnapshot {
+    CommandLineTerminalSnapshot {
         columns,
         rows,
         cursor_style: to_ui_cursor_style(screen.cursor_style()),
@@ -217,33 +224,41 @@ pub fn ui_snapshot_from_parser(parser: &mut vt100::Parser) -> ui::CommandLineTer
     }
 }
 
-pub(crate) fn to_ui_cursor_style(style: TerminalCursorStyle) -> ui::CommandLineCursorStyle {
+pub(crate) fn to_ui_cursor_style(
+    style: TerminalCursorStyle,
+) -> terminal_types::CommandLineCursorStyle {
     match style {
-        TerminalCursorStyle::Default => ui::CommandLineCursorStyle::Default,
-        TerminalCursorStyle::BlinkingBlock => ui::CommandLineCursorStyle::BlinkingBlock,
-        TerminalCursorStyle::SteadyBlock => ui::CommandLineCursorStyle::SteadyBlock,
-        TerminalCursorStyle::BlinkingUnderline => ui::CommandLineCursorStyle::BlinkingUnderline,
-        TerminalCursorStyle::SteadyUnderline => ui::CommandLineCursorStyle::SteadyUnderline,
-        TerminalCursorStyle::BlinkingBar => ui::CommandLineCursorStyle::BlinkingBar,
-        TerminalCursorStyle::SteadyBar => ui::CommandLineCursorStyle::SteadyBar,
+        TerminalCursorStyle::Default => terminal_types::CommandLineCursorStyle::Default,
+        TerminalCursorStyle::BlinkingBlock => terminal_types::CommandLineCursorStyle::BlinkingBlock,
+        TerminalCursorStyle::SteadyBlock => terminal_types::CommandLineCursorStyle::SteadyBlock,
+        TerminalCursorStyle::BlinkingUnderline => {
+            terminal_types::CommandLineCursorStyle::BlinkingUnderline
+        }
+        TerminalCursorStyle::SteadyUnderline => {
+            terminal_types::CommandLineCursorStyle::SteadyUnderline
+        }
+        TerminalCursorStyle::BlinkingBar => terminal_types::CommandLineCursorStyle::BlinkingBar,
+        TerminalCursorStyle::SteadyBar => terminal_types::CommandLineCursorStyle::SteadyBar,
     }
 }
 
 pub(crate) fn to_ui_command_status(
     status: Option<Option<bool>>,
-) -> Option<ui::components::CommandStatus> {
+) -> Option<terminal_types::CommandStatus> {
     status.map(|status| match status {
-        None => ui::components::CommandStatus::Pending,
-        Some(true) => ui::components::CommandStatus::Succeeded,
-        Some(false) => ui::components::CommandStatus::Failed,
+        None => terminal_types::CommandStatus::Pending,
+        Some(true) => terminal_types::CommandStatus::Succeeded,
+        Some(false) => terminal_types::CommandStatus::Failed,
     })
 }
 
-pub(crate) fn to_ui_color(color: &TerminalColor) -> ui::CommandLineColor {
+pub(crate) fn to_ui_color(color: &TerminalColor) -> terminal_types::CommandLineColor {
     match *color {
-        TerminalColor::Default => ui::CommandLineColor::Default,
-        TerminalColor::Indexed(index) => ui::CommandLineColor::Indexed(index),
-        TerminalColor::Rgb(red, green, blue) => ui::CommandLineColor::Rgb(red, green, blue),
+        TerminalColor::Default => terminal_types::CommandLineColor::Default,
+        TerminalColor::Indexed(index) => terminal_types::CommandLineColor::Indexed(index),
+        TerminalColor::Rgb(red, green, blue) => {
+            terminal_types::CommandLineColor::Rgb(red, green, blue)
+        }
     }
 }
 

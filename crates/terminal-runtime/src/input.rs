@@ -1,6 +1,6 @@
 //! Encoding keys and paste according to the child terminal mode.
 use ratatui::layout::Rect;
-use ui::{
+use terminal_types::{
     InputPhase, Key as InputKey, KeyEvent as KeyInput, MediaKey, ModifierKey, MouseButton,
     MouseEvent, MouseEventKind, ScrollDirection,
 };

@@ -19,12 +19,15 @@ fn until(host: &mut VimHost, predicate: impl Fn(&VimPoll) -> bool) -> VimPoll {
 }
 
 fn contains(poll: &VimPoll, text: &str) -> bool {
-    poll.terminal.cells.iter().any(|row| {
-        row.iter()
-            .map(|cell| cell.text.as_str())
-            .collect::<String>()
-            .contains(text)
-    })
+    poll.terminal
+        .cells
+        .chunks(usize::from(poll.terminal.columns))
+        .any(|row| {
+            row.iter()
+                .map(|cell| cell.symbol.as_str())
+                .collect::<String>()
+                .contains(text)
+        })
 }
 
 #[test]

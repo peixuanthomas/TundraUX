@@ -29,9 +29,9 @@ use watchdog::{ManagedTaskGroup, ManagedThreadHandle, TaskId, TaskSpec};
 mod process_tree_linux;
 
 #[cfg(test)]
-use ui::KeyModifiers as InputModifiers;
+use terminal_types::KeyModifiers as InputModifiers;
 #[cfg(test)]
-use ui::{Key as InputKey, KeyEvent as KeyInput};
+use terminal_types::{Key as InputKey, KeyEvent as KeyInput};
 
 pub const DEFAULT_COLUMNS: u16 = 108;
 pub const DEFAULT_ROWS: u16 = 20;
@@ -123,7 +123,7 @@ impl TerminalOutput {
         parser.snapshot()
     }
 
-    pub fn ui_snapshot(&self) -> ui::CommandLineTerminalSnapshot {
+    pub fn ui_snapshot(&self) -> crate::snapshot::CommandLineTerminalSnapshot {
         let mut parser = self
             .parser
             .lock()
@@ -414,7 +414,7 @@ impl PtyProcess {
         self.write(&encode_terminal_input(input, application_cursor))
     }
 
-    pub fn send_key(&self, key: &ui::KeyEvent) -> io::Result<()> {
+    pub fn send_key(&self, key: &terminal_types::KeyEvent) -> io::Result<()> {
         lock_io(&self.parser)?.send_key(key)
     }
 
@@ -485,8 +485,8 @@ impl PtyProcess {
     /// belongs to the host controls outside its terminal content.
     pub fn send_mouse(
         &self,
-        mouse: &ui::MouseEvent,
-        content_area: ratatui::layout::Rect,
+        mouse: &terminal_types::MouseEvent,
+        content_area: crate::snapshot::CellArea,
     ) -> io::Result<bool> {
         let Some(mouse) = mouse_to_terminal(mouse, content_area) else {
             return Ok(false);
@@ -537,7 +537,7 @@ impl PtyProcess {
     pub fn ui_snapshot_if_changed(
         &self,
         previous_revision: u64,
-    ) -> Option<(ui::CommandLineTerminalSnapshot, u64)> {
+    ) -> Option<(crate::snapshot::CommandLineTerminalSnapshot, u64)> {
         let (mut parser, revision) = self.snapshot_parser();
         (revision != previous_revision).then(|| (parser.ui_snapshot(), revision))
     }
@@ -551,7 +551,7 @@ impl PtyProcess {
         (parser, self.output_revision.load(Ordering::Acquire))
     }
 
-    pub fn ui_snapshot_with_revision(&self) -> (ui::CommandLineTerminalSnapshot, u64) {
+    pub fn ui_snapshot_with_revision(&self) -> (crate::snapshot::CommandLineTerminalSnapshot, u64) {
         let (mut parser, revision) = self.snapshot_parser();
         (parser.ui_snapshot(), revision)
     }
@@ -612,7 +612,7 @@ impl PtyProcess {
         self.snapshot()
     }
 
-    pub fn ui_snapshot_after_exit(mut self) -> ui::CommandLineTerminalSnapshot {
+    pub fn ui_snapshot_after_exit(mut self) -> crate::snapshot::CommandLineTerminalSnapshot {
         self.finish_output();
         self.close_pty_handles();
         self.join_reader_bounded(Duration::from_millis(250));
