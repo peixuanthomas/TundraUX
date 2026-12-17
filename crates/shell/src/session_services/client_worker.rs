@@ -215,6 +215,7 @@ mod tests {
             }),
             config: unavailable.clone(),
             profile: unavailable.clone(),
+            home: Err(workspace_protocol::ServiceError::Forbidden),
             clock_profile: unavailable.clone(),
             clock_time: unavailable.clone(),
             files: unavailable.clone(),

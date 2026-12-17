@@ -14,10 +14,13 @@ impl ShellSession {
         self.logs_overlay_id().is_some()
     }
     pub(in crate::session) fn cancel_logs_pointer_gesture(&mut self) {
-        self.pages.logs.logs_state.scrollbar_grab = None;
-        self.pages.logs.logs_state.detail_scrollbar_grab = None;
-        self.pages.logs.logs_state.more_scrollbar_grab = None;
-        if let Some(form) = &mut self.pages.logs.logs_state.filter_form {
+        let Some(page) = self.pages.logs.initialized_mut() else {
+            return;
+        };
+        page.logs_state.scrollbar_grab = None;
+        page.logs_state.detail_scrollbar_grab = None;
+        page.logs_state.more_scrollbar_grab = None;
+        if let Some(form) = &mut page.logs_state.filter_form {
             form.interaction.cancel_pointer();
         }
     }
@@ -97,49 +100,6 @@ impl ShellSession {
         }
         None
     }
-    pub(super) fn logs_touch_action(&mut self, target: ui::LogsHitTarget) {
-        match target {
-            ui::LogsHitTarget::Category(category) => {
-                self.pages.logs.logs_state.detail_scroll = 0;
-                self.logs_set_category(category);
-            }
-            ui::LogsHitTarget::Refresh => self.request_logs_job(None),
-            ui::LogsHitTarget::Open => self.logs_open_selected(),
-            ui::LogsHitTarget::OpenFolder => self.logs_open_folder(),
-            ui::LogsHitTarget::FilterLevel => self.logs_filter_level(),
-            ui::LogsHitTarget::FilterModule => self.logs_filter_module(),
-            ui::LogsHitTarget::FilterTime => self.logs_filter_time(),
-            ui::LogsHitTarget::Follow => self.logs_follow_control(),
-            ui::LogsHitTarget::Expert => {
-                self.pages.logs.logs_state.expert_open = !self.pages.logs.logs_state.expert_open;
-                self.pages.logs.logs_state.expert_focus = None;
-            }
-            ui::LogsHitTarget::More => {
-                self.cancel_logs_pointer_gesture();
-                self.pages.logs.logs_state.more_selected = Some(0);
-            }
-            ui::LogsHitTarget::CloseMore => self.pages.logs.logs_state.more_selected = None,
-            ui::LogsHitTarget::Filters => self.logs_open_filter_form(),
-            ui::LogsHitTarget::FormApply => self.logs_apply_filter_form(),
-            ui::LogsHitTarget::FormCancel => self.pages.logs.logs_state.filter_form = None,
-            ui::LogsHitTarget::FormField(index) => {
-                if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
-                    form.selected = index;
-                    form.activate_field(index);
-                }
-            }
-            ui::LogsHitTarget::ClearFilters => {
-                self.handle_logs_key(&KeyInput::new(InputKey::Char('c')))
-            }
-            ui::LogsHitTarget::RelatedIncident => {
-                self.handle_logs_key(&KeyInput::new(InputKey::Char('i')))
-            }
-            ui::LogsHitTarget::RelatedEvents => {
-                self.handle_logs_key(&KeyInput::new(InputKey::Char('e')))
-            }
-            _ => {}
-        }
-    }
     pub(super) fn logs_move_more_selection(&mut self, direction: isize, wrap: bool) {
         let Some(selected) = self.pages.logs.logs_state.more_selected else {
             return;
@@ -213,7 +173,7 @@ impl ShellSession {
                     .saturating_add_signed(delta)
                     .min(self.logs_count().saturating_sub(layout.visible_capacity));
                 self.pages.logs.logs_state.explicit_scroll = true;
-                self.pages.logs.logs_state.paused = true;
+                self.pause_log_following();
             }
             return;
         }
@@ -284,7 +244,7 @@ impl ShellSession {
                     Instant::now(),
                 );
                 self.pages.logs.logs_state.selected = index;
-                self.pages.logs.logs_state.paused = true;
+                self.pause_log_following();
                 self.pages.logs.logs_state.detail_scroll = 0;
                 if click == ClickKind::Double {
                     self.logs_open_selected();
@@ -292,7 +252,7 @@ impl ShellSession {
             }
             _ => {
                 self.cancel_logs_pointer_gesture();
-                self.logs_touch_action(target);
+                self.activate_logs_control(target);
             }
         }
     }
@@ -342,6 +302,6 @@ impl ShellSession {
             layout.visible_capacity,
         );
         self.pages.logs.logs_state.explicit_scroll = true;
-        self.pages.logs.logs_state.paused = true;
+        self.pause_log_following();
     }
 }

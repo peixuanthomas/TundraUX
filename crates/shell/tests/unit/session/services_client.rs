@@ -14,6 +14,7 @@ fn snapshot(auth: Option<&AuthSession>) -> ServiceSessionSnapshot {
         authorization: domain(auth),
         config: domain(storage::StorageConfig::default()),
         profile: Err(ServiceError::Forbidden),
+        home: Err(workspace_protocol::ServiceError::Forbidden),
         clock_profile: Err(ServiceError::Forbidden),
         clock_time: domain(Option::<crate::session_services::clock::ClockAnchor>::None),
         files: domain(app::explorer::ExplorerSharedSnapshot::default()),

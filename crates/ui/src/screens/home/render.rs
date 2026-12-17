@@ -96,7 +96,7 @@ fn render_user_main(
     let workspace = home_workspace_area(area, home.entries().len());
     Surface::new()
         .background(context.theme.canvas)
-        .titled(i18n::tr!("ui-home-home"))
+        .titled(i18n::tr!("app-home-name"))
         .render_frame(
             frame,
             Rect::new(workspace.x, workspace.y, workspace.width, 1).intersection(workspace),
@@ -208,13 +208,13 @@ fn render_home_account_summary(
     if summary.width == 0 || summary.height == 0 {
         return;
     }
-    let fallback = i18n::tr!("ui-home-unknown-user");
+    let fallback = i18n::tr!("app-home-unknown-user");
     let user = home.current_user.as_deref().unwrap_or(&fallback);
     frame.render_widget(
         Paragraph::new(Line::from(if home.editing {
-            i18n::tr!("ui-home-editing")
+            i18n::tr!("app-home-editing")
         } else {
-            i18n::tr!("ui-home-current-user", user = user)
+            i18n::tr!("app-home-current-user", user = user)
         }))
         .alignment(HorizontalAlignment::Left)
         .style(theme.muted_style())
@@ -446,9 +446,9 @@ fn home_action_bar(home: &HomeViewModel) -> PageActionBar {
             PageAction::new(
                 "edit",
                 if home.editing {
-                    i18n::tr!("ui-home-edit-done")
+                    i18n::tr!("app-home-edit-done")
                 } else {
-                    i18n::tr!("ui-home-edit")
+                    i18n::tr!("app-home-edit")
                 },
             )
             .primary()

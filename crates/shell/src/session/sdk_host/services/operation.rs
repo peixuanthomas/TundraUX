@@ -58,7 +58,7 @@ impl Operation {
             )
             .chain(
                 self.privileged
-                    .then(|| i18n::tr!("sdk-services-operation-privileged")),
+                    .then(|| i18n::tr!("sdk-operation-operation-privileged")),
             )
             .chain(self.targets.iter().skip(1).cloned())
             .collect::<Vec<_>>()
@@ -213,7 +213,7 @@ impl Services {
             }
             Err(_) => {
                 operation.job.emit(&OperationEvent::Disconnected {
-                    message: i18n::tr!("sdk-services-unknown"),
+                    message: i18n::tr!("sdk-operation-unknown"),
                 });
                 Some(unknown_result())
             }
@@ -222,7 +222,7 @@ impl Services {
             operation.result = None;
             operation.worker = None;
             if operation.revoked {
-                result = ServiceResult::Denied(i18n::msg!("sdk-services-session-denied").into());
+                result = ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into());
             }
             let invalidated = matches!(
                 result,
@@ -286,7 +286,7 @@ impl Execution {
     ) -> ServiceResult {
         let snapshot = match self.authority.snapshot() {
             Ok((revision, snapshot)) if revision == self.authorization => snapshot,
-            _ => return ServiceResult::Denied(i18n::msg!("sdk-services-session-denied").into()),
+            _ => return ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into()),
         };
         let policy = Authority::policy(&snapshot);
         if policy != self.policy {
@@ -294,7 +294,7 @@ impl Execution {
                 i18n::msg!(if policy == AutoAdminPolicy::Deny {
                     "aa-blocked"
                 } else {
-                    "sdk-services-policy-changed"
+                    "sdk-operation-policy-changed"
                 })
                 .into(),
             );
@@ -326,7 +326,7 @@ impl Execution {
                         || Text::from(message.clone()),
                         |percent| {
                             i18n::msg!(
-                                "sdk-services-progress",
+                                "sdk-operation-progress",
                                 percent = percent,
                                 message = message
                             )
@@ -403,5 +403,5 @@ impl Execution {
 }
 
 fn unknown_result() -> ServiceResult {
-    ServiceResult::Unknown(i18n::msg!("sdk-services-unknown").into())
+    ServiceResult::Unknown(i18n::msg!("sdk-operation-unknown").into())
 }

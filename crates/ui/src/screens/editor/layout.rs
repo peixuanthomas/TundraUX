@@ -1694,14 +1694,11 @@ pub(super) fn toolbar_layout(
 }
 
 pub(super) fn toolbar_specs() -> Vec<(EditorToolbarAction, String, u16)> {
-    vec![
-        toolbar_spec(EditorToolbarAction::New),
-        toolbar_spec(EditorToolbarAction::Open),
-        toolbar_spec(EditorToolbarAction::Save),
-        toolbar_spec(EditorToolbarAction::Undo),
-        toolbar_spec(EditorToolbarAction::Redo),
-        toolbar_spec(EditorToolbarAction::Find),
-    ]
+    EditorToolbarAction::PRIMARY
+        .iter()
+        .copied()
+        .map(toolbar_spec)
+        .collect()
 }
 
 pub(super) fn toolbar_spec(action: EditorToolbarAction) -> (EditorToolbarAction, String, u16) {

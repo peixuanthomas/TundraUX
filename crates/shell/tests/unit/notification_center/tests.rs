@@ -1,4 +1,5 @@
 use super::*;
+use crate::{NotificationCenter, ShellNotification, ShellNotificationAction};
 
 #[test]
 fn presentation_rerenders_scoped_messages_without_mutating_notifications_or_bindings() {
@@ -105,4 +106,104 @@ fn presentation_rerenders_scoped_messages_without_mutating_notifications_or_bind
         center.active_modal_view_model().unwrap().title,
         "Raw queued title"
     );
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Reply {
+    Delete(u64),
+    Keep,
+}
+
+impl NotificationTarget for Reply {
+    fn destructive(&self) -> bool {
+        matches!(self, Self::Delete(_))
+    }
+}
+
+fn confirmation(id: u64) -> ModalNotification<Reply> {
+    ModalNotification::modal(
+        "title",
+        "body",
+        ui::NotificationTone::Warning,
+        vec![
+            NotificationButton::new("delete", "Delete").with_follow_up(Reply::Delete(id)),
+            NotificationButton::new("keep", "Keep")
+                .cancel()
+                .with_follow_up(Reply::Keep),
+        ],
+    )
+}
+
+#[test]
+fn destructive_buttons_default_to_cancel_and_answer_only_the_original_request_once() {
+    let mut center = BoundNotificationCenter::new("Ready");
+    let first = center.push_modal(confirmation(41));
+    let second = center.push_modal(confirmation(42));
+    let view = center.active_modal_view_model().unwrap();
+    assert!(view.actions[0].danger);
+    assert!(view.actions[1].selected && view.actions[1].cancel);
+    assert_eq!(center.activate_selected_action(), Some(Reply::Keep));
+    assert_eq!(
+        center.bindings.take_follow_up(&app::NotificationResponse {
+            notification_id: first,
+            action_id: "delete".into(),
+        }),
+        None
+    );
+    assert_eq!(center.active_modal_id(), Some(second));
+    assert_eq!(center.activate_action(0), Some(Reply::Delete(42)));
+    assert_eq!(center.activate_action(0), None);
+}
+
+#[test]
+fn a_single_destructive_button_gets_a_safe_dismissal() {
+    let mut center = BoundNotificationCenter::new("Ready");
+    center.push_modal(ModalNotification::modal(
+        "title",
+        "body",
+        ui::NotificationTone::Warning,
+        vec![NotificationButton::new("delete", "Delete").with_follow_up(Reply::Delete(1))],
+    ));
+    assert_eq!(center.explicit_cancel_action_index(), Some(1));
+    assert_eq!(center.activate_selected_action(), None);
+    assert!(!center.has_active_modal());
+}
+
+#[test]
+fn sdk_actions_keep_their_declared_shortcut_and_disabled_actions_cannot_reply() {
+    let mut confirm = Command::new("confirm", "Confirm");
+    confirm.shortcut = Some(Shortcut::Letter('y'));
+    confirm.role = Role::Danger;
+    let mut stale = Command::new("stale", "Unavailable");
+    stale.disabled = Some("Target no longer available".into());
+    let mut center = BoundNotificationCenter::new("Ready");
+    center.push_modal(ModalNotification::modal(
+        "title",
+        "body",
+        ui::NotificationTone::Info,
+        vec![
+            NotificationButton::bind(stale, 41u32),
+            NotificationButton::bind(confirm, 42),
+            NotificationButton::new("cancel", "Cancel").cancel(),
+        ],
+    ));
+    assert_eq!(center.active_modal_action_count(), 2);
+    assert_eq!(center.action_index_for_key(&InputKey::Char('Y')), Some(0));
+    assert_eq!(center.activate_action(0), Some(42));
+}
+
+#[test]
+fn a_safe_primary_action_stays_selected_when_a_secondary_action_is_destructive() {
+    let mut center = BoundNotificationCenter::new("Ready");
+    center.push_modal(ModalNotification::modal(
+        "title",
+        "body",
+        ui::NotificationTone::Info,
+        vec![
+            NotificationButton::new("keep", "Keep").with_follow_up(Reply::Keep),
+            NotificationButton::new("delete", "Delete").with_follow_up(Reply::Delete(42)),
+            NotificationButton::new("cancel", "Cancel").cancel(),
+        ],
+    ));
+    assert_eq!(center.activate_selected_action(), Some(Reply::Keep));
 }

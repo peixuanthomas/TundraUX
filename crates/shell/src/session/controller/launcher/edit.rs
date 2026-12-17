@@ -1,4 +1,8 @@
 use crate::session::*;
+use tundra_sdk::{
+    App as _,
+    grid::{Edit, Effect, Event},
+};
 use ui::LauncherEntryAction;
 use ui::components::{ButtonRegion, TextInput};
 use workspace_protocol::SessionId;
@@ -70,7 +74,7 @@ impl ShellSession {
                         if new_session {
                             i18n::msg!("ui-workspace-new-session")
                         } else {
-                            i18n::msg!("ui-launcher-open")
+                            i18n::msg!("app-launcher-open")
                         },
                     )
                     .with_follow_up(ShellCommand::ConfirmSavedApp { id, new_session }),
@@ -104,18 +108,17 @@ impl ShellSession {
             Some(ui::LauncherHitTarget::EmptyContent) => None,
             _ => return,
         };
-        let can_manage = self.can_manage_launcher();
-        let editable = can_manage && item.is_some_and(|item| !item.is_builtin());
+        self.load_launcher_shortcuts();
+        let grid = self.launcher_grid();
+        let page = grid.page();
+        let can_manage = page.can_manage;
         let id = item.map(|item| item.id.clone());
-        let toolbar = if let Some(item) = item {
+        let selected = id.as_deref().and_then(|id| page.item(id));
+        let editable = selected.is_some_and(|item| item.actions.remove);
+        let toolbar = if let Some(item) = selected {
             vec![ui::LauncherToolbarButtonViewModel::new(
                 ui::LauncherToolbarAction::Open,
-                matches!(
-                    item.status,
-                    LauncherItemStatus::Ready
-                        | LauncherItemStatus::Changed
-                        | LauncherItemStatus::NeedsApproval
-                ),
+                item.actions.open,
             )]
         } else {
             let mut toolbar = model.toolbar;
@@ -141,48 +144,22 @@ impl ShellSession {
         };
         self.pages.launcher.search.set_focused(false);
         self.pages.launcher.launcher_drag = None;
-        let wait_for_enter = id.as_ref().and_then(|id| {
-            let record = &self
-                .app
-                .launcher_state()?
-                .items
-                .iter()
-                .find(|item| &item.record.id == id)?
-                .record;
-            record
-                .custom
-                .as_ref()
-                .map(|custom| custom.wait_for_enter)
-                .or_else(|| {
-                    record
-                        .terminal
-                        .as_ref()
-                        .map(|settings| settings.wait_for_enter)
-                })
-        });
+        let wait_for_enter = selected.and_then(|item| item.wait_for_enter);
         let command_enabled = self.can_execute_command_line();
-        let new_session = item
-            .is_some_and(|item| item.is_builtin() || (command_enabled && wait_for_enter.is_some()));
+        let new_session = selected.is_some_and(|item| item.actions.duplicate);
         self.pages.launcher.context_menu = Some(page_state::LauncherContextMenuState {
             id,
             menu: ui::LauncherContextMenu {
                 editable,
                 image_icons: self.graphical_icons_enabled(),
                 new_session,
-                move_item: item
-                    .map(|_| can_manage && self.pages.launcher.search.value().is_empty()),
+                move_item: selected.map(|item| item.actions.move_item),
                 toolbar,
                 anchor: point,
                 selected: 0,
                 command_enabled,
                 wait_for_enter,
-                add_to_home: item.map(|item| {
-                    let key = Self::home_shortcut_key(&item.id);
-                    !self
-                        .user_home_entries()
-                        .iter()
-                        .any(|entry| entry.icon_identity() == key)
-                }),
+                add_to_home: selected.map(|item| item.actions.pin),
             },
         });
         self.last_click = None;
@@ -213,6 +190,16 @@ impl ShellSession {
         };
         if action == LauncherEntryAction::WaitForEnter {
             let wait = !state.menu.wait_for_enter.unwrap_or(false);
+            let Some(Effect::Edit {
+                id,
+                change: Edit::WaitForEnter(wait),
+            }) = self.launcher_action(Event::Edit {
+                id,
+                change: Edit::WaitForEnter(wait),
+            })
+            else {
+                return;
+            };
             self.apply_launcher_command(
                 LauncherCommand::EditEntry {
                     id,
@@ -239,7 +226,7 @@ impl ShellSession {
         }
         self.pages.launcher.context_menu = None;
         if action == LauncherEntryAction::AddToHome {
-            self.set_home_shortcut(Self::home_shortcut_key(&id), true);
+            self.pin_launcher_shortcut(id);
             return;
         }
         if action == LauncherEntryAction::NewSession {
@@ -247,7 +234,7 @@ impl ShellSession {
             return;
         }
         if action == LauncherEntryAction::Move {
-            if !self.pages.launcher.organizing {
+            if !self.pages.launcher.organizing() {
                 self.toggle_launcher_organize();
             }
             if let Some(index) = self
@@ -553,7 +540,7 @@ impl ShellSession {
             if editor.selected + lines.len() > editor.inputs.len()
                 || value.chars().any(|c| c.is_control() && c != '\n')
             {
-                editor.error = Some(i18n::tr!("app-launcher-icon-bounds"));
+                editor.error = Some(i18n::tr!("launcher-service-icon-bounds"));
                 return;
             }
             for (index, line) in lines.iter().enumerate() {
@@ -573,7 +560,7 @@ impl ShellSession {
                 .any(|input| !app::launcher::validate_launcher_icon(input.value()))
         {
             editor.inputs = previous;
-            editor.error = Some(i18n::tr!("app-launcher-icon-bounds"));
+            editor.error = Some(i18n::tr!("launcher-service-icon-bounds"));
         } else {
             editor.error = None;
         }
@@ -583,48 +570,43 @@ impl ShellSession {
         let Some(editor) = &self.pages.launcher.entry_editor else {
             return;
         };
-        let edit = match editor.action {
-            LauncherEntryAction::Name => {
-                app::launcher::LauncherEntryEdit::Name(editor.inputs[0].value().to_owned())
-            }
-            LauncherEntryAction::Command => {
-                app::launcher::LauncherEntryEdit::Command(editor.inputs[0].value().to_owned())
-            }
-            LauncherEntryAction::IcoPath => {
-                let value = editor.inputs[0].value().trim();
-                let path = value
-                    .strip_prefix('"')
-                    .and_then(|v| v.strip_suffix('"'))
-                    .unwrap_or(value);
-                app::launcher::LauncherEntryEdit::IcoPath(path.to_owned())
-            }
-            LauncherEntryAction::Icon => {
-                let icon = editor
+        let change = match editor.action {
+            LauncherEntryAction::Name => Edit::Name(editor.inputs[0].value().to_owned()),
+            LauncherEntryAction::Command => Edit::Command(editor.inputs[0].value().to_owned()),
+            LauncherEntryAction::IcoPath => Edit::IconPath(editor.inputs[0].value().to_owned()),
+            LauncherEntryAction::Icon => Edit::Icon(
+                editor
                     .inputs
                     .iter()
                     .map(TextInput::value)
                     .collect::<Vec<_>>()
-                    .join("\n");
-                app::launcher::LauncherEntryEdit::Icon(if icon.trim().is_empty() {
-                    String::new()
-                } else {
-                    icon
-                })
-            }
-            LauncherEntryAction::Toolbar(_)
-            | LauncherEntryAction::NewSession
-            | LauncherEntryAction::Move
-            | LauncherEntryAction::AddToHome
-            | LauncherEntryAction::WaitForEnter
-            | LauncherEntryAction::Remove => unreachable!(),
+                    .join("\n"),
+            ),
+            _ => unreachable!(),
         };
-        self.apply_launcher_command(
-            LauncherCommand::EditEntry {
-                id: editor.id.clone(),
-                edit,
-            },
-            platform,
-        );
+        let event = Event::Edit {
+            id: editor.id.clone(),
+            change,
+        };
+        match self.launcher_action(event) {
+            Some(Effect::Invalid(error)) => {
+                self.pages.launcher.entry_editor.as_mut().unwrap().error =
+                    Some(error.render_current());
+                return;
+            }
+            Some(Effect::Edit { id, change }) => {
+                use app::launcher::LauncherEntryEdit;
+                let edit = match change {
+                    Edit::Name(value) => LauncherEntryEdit::Name(value),
+                    Edit::Command(value) => LauncherEntryEdit::Command(value),
+                    Edit::IconPath(value) => LauncherEntryEdit::IcoPath(value),
+                    Edit::Icon(value) => LauncherEntryEdit::Icon(value),
+                    Edit::WaitForEnter(wait) => LauncherEntryEdit::WaitForEnter(wait),
+                };
+                self.apply_launcher_command(LauncherCommand::EditEntry { id, edit }, platform);
+            }
+            _ => return,
+        }
         if crate::session_services::SessionServicesClient::current().is_some() {
             return;
         }

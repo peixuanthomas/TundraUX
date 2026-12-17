@@ -15,7 +15,11 @@ fn session(size: (u16, u16)) -> ShellSession {
         Instant::now(),
     );
     session.enter_screen(ShellScreen::Management);
-    session.pages.management.management_state.kind = Some(ManagementKind::Services);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::Services);
     while session.notification_dismiss_active_modal_without_response() {}
     session
 }
@@ -29,7 +33,11 @@ fn physical_space_reaches_permissions_and_recursive_checkboxes() {
         (FieldControl::Checkbox, "false", "true"),
     ] {
         let mut session = session((108, 30));
-        session.pages.management.management_state.kind = Some(ManagementKind::FilePermissions);
+        session
+            .pages
+            .management
+            .management_state
+            .bind(ManagementKind::FilePermissions);
         session.pages.management.management_state.permission_cell = 4;
         session.pages.management.management_state.form = Some(ManagementEditor {
             instance: next_management_form_instance(),
@@ -141,7 +149,11 @@ fn physical_space_preserves_checkbox_modifiers_and_text_input() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
     let mut session = session((108, 30));
-    session.pages.management.management_state.kind = Some(ManagementKind::FilePermissions);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::FilePermissions);
     session.pages.management.management_state.form = Some(ManagementEditor {
         instance: next_management_form_instance(),
         input_states: Default::default(),
@@ -270,7 +282,11 @@ fn physical_space_preserves_checkbox_modifiers_and_text_input() {
 fn permission_boxes_work_with_keyboard_mouse_and_touch() {
     for hover in [false, true] {
         let mut session = session((108, 30));
-        session.pages.management.management_state.kind = Some(ManagementKind::FilePermissions);
+        session
+            .pages
+            .management
+            .management_state
+            .bind(ManagementKind::FilePermissions);
         let field = ManagementField {
             id: "files".into(),
             value: "mmmmmmmmm".into(),
@@ -339,7 +355,11 @@ fn permission_boxes_work_with_keyboard_mouse_and_touch() {
 #[test]
 fn permissions_switched_back_still_apply_to_recursive_children() {
     let mut session = session((108, 30));
-    session.pages.management.management_state.kind = Some(ManagementKind::FilePermissions);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::FilePermissions);
     let field = ManagementField {
         id: "directories".into(),
         value: "111000000".into(),

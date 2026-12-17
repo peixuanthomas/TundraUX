@@ -1,6 +1,5 @@
 use super::*;
-use app::browser::{Bookmark, address, web_url};
-use std::sync::Arc;
+use web::{Bookmark, web_url};
 
 impl BrowserPageState {
     pub(super) fn activate(
@@ -13,25 +12,41 @@ impl BrowserPageState {
         let v = &mut self.view;
         self.feedback.notice(String::new(), false);
         match c {
-            CloseTab(id) if id != v.page.tab => {
-                self.commands.push_back(Command::CloseTab(id));
-                if matches!(v.focus, CloseTab(_) | Tab(_)) {
-                    v.focus = Tab(v.page.tab);
-                }
-            }
             Back | Forward | Refresh | New | Tab(_) | CloseTab(_) => {
+                use web::Navigation as Nav;
                 let command = match c {
-                    Back => Command::Back,
-                    Forward => Command::Forward,
-                    Refresh if v.page.loading => Command::Stop,
-                    Refresh => Command::Reload,
-                    Tab(id) => Command::SwitchTab(id),
-                    CloseTab(id) => Command::CloseTab(id),
-                    _ => Command::NewTab(String::new()),
+                    Back => Nav::Back,
+                    Forward => Nav::Forward,
+                    Refresh if v.page.loading => Nav::Stop,
+                    Refresh => Nav::Reload,
+                    Tab(id) => Nav::Switch(id),
+                    CloseTab(id) => Nav::Close(id),
+                    _ => Nav::New,
                 };
-                self.commands.push_back(command);
+                let app = application(&mut self.app);
+                let Some(web::Effect::Navigate(action)) =
+                    app.update(web::Event::Navigate(command)).pop()
+                else {
+                    return None;
+                };
+                self.commands.push_back(match action {
+                    Nav::Back => Command::Back,
+                    Nav::Forward => Command::Forward,
+                    Nav::Reload => Command::Reload,
+                    Nav::Stop => Command::Stop,
+                    Nav::Switch(id) => Command::SwitchTab(id),
+                    Nav::Close(id) => Command::CloseTab(id),
+                    Nav::New => Command::NewTab(String::new()),
+                });
+                if matches!(action, Nav::Close(id) if id != v.page.tab) {
+                    if matches!(v.focus, CloseTab(_) | Tab(_)) {
+                        v.focus = Tab(v.page.tab);
+                    }
+                    return None;
+                }
                 v.editing = None;
-                let fresh = c == New || (matches!(c, CloseTab(_)) && v.tabs.len() == 1);
+                let fresh =
+                    action == Nav::New || (matches!(action, Nav::Close(_)) && v.tabs.len() == 1);
                 v.panel_to(Panel::Web, if fresh { Address } else { Canvas });
                 if fresh {
                     v.address.set_value("");
@@ -42,19 +57,25 @@ impl BrowserPageState {
                 self.navigate(url);
             }
             Address | Go => {
-                if let Some(url) = address(v.address.value(), v.data.search_engine) {
+                let event = web::Event::Address(v.address.value().to_owned());
+                if let Some(web::Effect::Go(url)) =
+                    update_library(&mut self.app, &mut v.data, event)
+                {
                     self.navigate(url);
                 } else {
-                    self.feedback.notice(i18n::tr!("web-invalid"), true);
+                    self.feedback.notice(v.label(web::Label::Invalid), true);
                     v.focus = Address;
                 }
             }
             Mode => {
-                if !v.image_support {
-                    self.feedback.notice(i18n::tr!("web-no-image"), true);
+                let event = web::Event::SwitchMode {
+                    supported: v.image_support,
+                    graphics: v.graphics(),
+                };
+                if update_library(&mut self.app, &mut v.data, event) == Some(web::Effect::NoImages)
+                {
+                    self.feedback.notice(v.label(web::Label::NoImage), true);
                 } else {
-                    let graphics = !v.graphics();
-                    Arc::make_mut(&mut v.data).graphics = Some(graphics);
                     self.dirty = true;
                     v.frame = None;
                     v.selection = None;
@@ -62,11 +83,16 @@ impl BrowserPageState {
                 }
             }
             ZoomIn | ZoomOut => {
-                v.zoom = v
-                    .zoom
-                    .saturating_add_signed(if c == ZoomIn { 10 } else { -10 })
-                    .clamp(50, 200);
-                self.commands.push_back(Command::Zoom(v.zoom));
+                let event = web::Event::Zoom {
+                    current: v.zoom,
+                    increase: c == ZoomIn,
+                };
+                if let Some(web::Effect::Zoom(zoom)) =
+                    application(&mut self.app).update(event).pop()
+                {
+                    v.zoom = zoom;
+                    self.commands.push_back(Command::Zoom(zoom));
+                }
             }
             Find => {
                 v.field = input("web.find", i18n::tr!("web-in-page"));
@@ -101,7 +127,11 @@ impl BrowserPageState {
             Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
             Install if v.panel == Panel::Engine && v.offer_install && self.job.is_none() => {
-                self.job = Some(Install);
+                if let Some(web::Effect::Manage(job)) =
+                    application(&mut self.app).update(web::Event::Install).pop()
+                {
+                    self.job = Some(job);
+                }
             }
             SystemBrowser => {
                 let url = web_url(&v.page.url)?;
@@ -115,7 +145,7 @@ impl BrowserPageState {
                 return Some(FileAction::Settings);
             }
             Bookmarks | History => {
-                v.field = input("web.filter", i18n::tr!("web-filter"));
+                v.field = input("web.filter", v.label(web::Label::Filter));
                 v.panel_to(
                     if c == Bookmarks {
                         Panel::Bookmarks
@@ -148,9 +178,9 @@ impl BrowserPageState {
                     _ => None,
                 };
                 if let Some(i) = index
-                    && i < v.data.bookmarks.len()
+                    && update_library(&mut self.app, &mut v.data, web::Event::RemoveBookmark(i))
+                        == Some(web::Effect::Save)
                 {
-                    Arc::make_mut(&mut v.data).bookmarks.remove(i);
                     self.dirty = true;
                     if v.panel == Panel::Bookmarks {
                         v.selected = v.selected.min(v.indices().len().saturating_sub(1));
@@ -204,9 +234,7 @@ impl BrowserPageState {
                 }
             }
             ClearHistory => v.panel_to(Panel::ConfirmHistory, Cancel),
-            Engine | SearchEngine | SetSearchEngine(_) | RestoreTabs | ResetPreferences
-            | ClearSites | Uninstall | DeleteData | Check | Install | Restart | Rollback
-            | CancelJob => {}
+            Install => {}
             Close | Cancel => self.dismiss(),
             Apply | Field | Url => return self.confirm(area, clipboard),
             Row(row) if v.web() => self.follow(row, area),
@@ -235,7 +263,7 @@ impl BrowserPageState {
     fn navigate(&mut self, url: String) {
         let v = &mut self.view;
         let Some(url) = web_url(&url) else {
-            self.feedback.notice(i18n::tr!("web-invalid"), true);
+            self.feedback.notice(v.label(web::Label::Invalid), true);
             return;
         };
         v.address.set_value(url.clone());
@@ -278,26 +306,18 @@ impl BrowserPageState {
                 return self.activate(area, Control::Open, clipboard);
             }
             Panel::Bookmark(index) => {
-                let Some(url) = web_url(v.url.value()) else {
-                    v.focus = Control::Url;
-                    self.feedback.notice(i18n::tr!("web-invalid"), true);
-                    return None;
-                };
-                let title = v.field.value().trim();
-                let entry = Bookmark {
-                    title: if title.is_empty() {
-                        url.clone()
-                    } else {
-                        title.to_string()
+                let event = web::Event::SaveBookmark {
+                    index,
+                    entry: Bookmark {
+                        title: v.field.value().to_owned(),
+                        url: v.url.value().to_owned(),
                     },
-                    url,
                 };
-                let entries = &mut Arc::make_mut(&mut v.data).bookmarks;
-                if let Some(i) = index.filter(|&i| i < entries.len()) {
-                    entries.remove(i);
+                if update_library(&mut self.app, &mut v.data, event) != Some(web::Effect::Save) {
+                    v.focus = Control::Url;
+                    self.feedback.notice(v.label(web::Label::Invalid), true);
+                    return None;
                 }
-                entries.retain(|b| b.url != entry.url);
-                entries.insert(index.unwrap_or(0).min(entries.len()), entry);
                 self.dirty = true;
                 v.panel_to(Panel::Web, Control::Star);
             }
@@ -326,7 +346,7 @@ impl BrowserPageState {
                 }
             }
             Panel::ConfirmHistory => {
-                Arc::make_mut(&mut v.data).history.clear();
+                update_library(&mut self.app, &mut v.data, web::Event::ClearHistory);
                 self.dirty = true;
                 return self.activate(area, Control::History, clipboard);
             }

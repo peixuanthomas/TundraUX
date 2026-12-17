@@ -331,10 +331,7 @@ fn system_status_refresh_aliases_respect_the_busy_state_in_dashboard_and_details
                 ShellCommand::SystemStatusRefresh
             );
         }
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision = Some(0);
+        state.dashboard_update(tundra_sdk::dashboard::Event::Refresh(0));
         for label in ["R", "F5"] {
             assert_eq!(
                 state
@@ -343,10 +340,7 @@ fn system_status_refresh_aliases_respect_the_busy_state_in_dashboard_and_details
                 ShellCommand::Noop
             );
         }
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision = None;
+        state.dashboard_update(tundra_sdk::dashboard::Event::RefreshFailed);
     }
 }
 
@@ -676,7 +670,7 @@ fn first_setup_keeps_all_steps_free_of_graphics_dialogs() {
         ui::SetupStep::ThemeFrame,
         ui::SetupStep::IconsMotion,
     ] {
-        state.pages.setup.setup_step = step;
+        state.pages.setup.set_step(step);
         state.apply_terminal_graphics_startup_policy(&ui::TerminalGraphicsProbeStatus::Unsupported);
         assert!(state.to_notification_view_model().is_none());
     }

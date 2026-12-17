@@ -2,6 +2,7 @@ pub(crate) mod client;
 mod client_jobs;
 mod client_worker;
 pub(crate) mod clock;
+pub(crate) mod home;
 mod server;
 mod state;
 

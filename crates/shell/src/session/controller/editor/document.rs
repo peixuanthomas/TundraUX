@@ -1,0 +1,179 @@
+//! Route document decisions to the application bound to this page.
+use crate::process_host::registry;
+use crate::session::{page_state::EditorPageState, *};
+use tundra_sdk::document::{
+    Choice, DocumentTemplate, Effect, Event, Next, ScriptEvent, ScriptTools, Snapshot,
+    script::ScriptState,
+};
+use tundra_sdk::{App, Close, Instance, Launch};
+
+impl EditorPageState {
+    pub(in crate::session) fn document_mut(&mut self) -> &mut Instance<DocumentTemplate> {
+        self.document.get_or_insert_with(|| {
+            let mut app = registry::editor();
+            app.start(Launch::default());
+            app
+        })
+    }
+
+    pub(in crate::session) fn document_event(&mut self, event: Event) -> Vec<Effect> {
+        self.document_mut().update(event)
+    }
+
+    pub(in crate::session) fn after_save(&self) -> Option<Next> {
+        self.document.as_ref()?.page().session.after_save
+    }
+
+    pub(in crate::session) fn cancel_document_save(&mut self) -> bool {
+        let closing = self.after_save() == Some(Next::Close);
+        self.document_event(Event::Failed);
+        closing
+    }
+
+    pub(in crate::session) fn close_document_picker(&mut self) {
+        self.document_event(Event::PickerClosed);
+    }
+
+    pub(in crate::session) fn script_tools(&self) -> Option<ScriptTools<'_>> {
+        self.document.as_ref()?.page().script
+    }
+
+    pub(in crate::session) fn script_enabled(&self) -> bool {
+        self.script_tools().is_some()
+    }
+
+    pub(in crate::session) fn script_state(&self) -> &ScriptState {
+        static EMPTY: std::sync::LazyLock<ScriptState> =
+            std::sync::LazyLock::new(ScriptState::default);
+        self.script_tools()
+            .map(|tools| tools.state)
+            .unwrap_or_else(|| &EMPTY)
+    }
+
+    pub(in crate::session) fn script_event(&mut self, event: ScriptEvent) -> Vec<Effect> {
+        self.document_event(Event::Script(event))
+    }
+
+    pub(in crate::session) fn set_script_workspace(&mut self, enabled: bool) {
+        if self.script_enabled() == enabled {
+            return;
+        }
+        let mut app = if enabled {
+            registry::script_editor()
+        } else {
+            registry::editor()
+        };
+        app.start(Launch::default());
+        if let Some(old) = self.document.as_ref() {
+            app.update(Event::Bind(old.page().session.clone()));
+        }
+        self.document = Some(app);
+    }
+}
+
+impl ShellSession {
+    pub(super) fn document_snapshot(&self, editor: &EditorState) -> Snapshot {
+        Snapshot {
+            revision: editor.revision(),
+            mode: editor.mode,
+            reading: editor.is_markdown_reading(),
+            has_path: editor.document.path.is_some(),
+            dirty: editor.is_dirty(),
+            read_only: editor.is_read_only(),
+            save_blocked: !editor.can_save(),
+            saving: self.pages.editor.editor_save_state.is_some(),
+            selected: editor.has_selection(),
+            can_undo: editor.can_undo(),
+            can_redo: editor.can_redo(),
+        }
+    }
+
+    pub(in crate::session) fn sync_document(&mut self) {
+        let Some(editor) = self.app.editor_state() else {
+            return;
+        };
+        let snapshot = self.document_snapshot(editor);
+        self.pages.editor.document_event(Event::Changed(snapshot));
+    }
+
+    pub(in crate::session) fn editor_needs_new_page(&mut self) -> bool {
+        self.sync_document();
+        self.pages
+            .editor
+            .document_mut()
+            .page()
+            .session
+            .needs_new_page()
+    }
+
+    pub(in crate::session) fn dirty_editor_revision(&mut self) -> Option<u64> {
+        self.sync_document();
+        let revision = self
+            .app
+            .editor_state()
+            .filter(|editor| editor.is_dirty())
+            .map(EditorState::revision);
+        if self.pages.editor.document_mut().request_close() == Close::Wait {
+            revision
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::session) fn decide_document(
+        &mut self,
+        next: Next,
+        choice: Choice,
+        platform: &dyn Platform,
+    ) {
+        self.sync_document();
+        for effect in self
+            .pages
+            .editor
+            .document_event(Event::Decide(next, choice))
+        {
+            match effect {
+                Effect::Save => {
+                    if next == Next::Open {
+                        self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
+                    }
+                    self.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
+                }
+                Effect::AwaitSave => {
+                    let owner = self
+                        .pages
+                        .editor
+                        .selected_id()
+                        .unwrap_or(self.content_page_id());
+                    self.request_page_close_after_editor_check(owner, false);
+                }
+                Effect::Open => {
+                    self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
+                    self.open_editor_picker(platform);
+                }
+                Effect::Close { discard } => self.finish_editor_close(discard),
+                Effect::Cancel(next, message) => {
+                    match next {
+                        Next::Close => {
+                            if self.window_close == app_host::WindowClose::Checking {
+                                self.window_close = app_host::WindowClose::Cancelled;
+                                self.approved_editor_closes.clear();
+                            }
+                            self.pages.editor.editor_exit_group = false;
+                            if let Some(owner) = self.pages.editor.selected_id() {
+                                self.stay_on_page(owner);
+                            }
+                            self.notification_dismiss_modal_by_key(EDITOR_CLOSE_NOTIFICATION_KEY);
+                        }
+                        Next::Open => {
+                            self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
+                        }
+                    }
+                    self.notify_status(message);
+                }
+                Effect::Status(message) => self.notify_status(message),
+                _ => {}
+            }
+        }
+    }
+}

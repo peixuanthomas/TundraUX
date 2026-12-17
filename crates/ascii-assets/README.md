@@ -4,7 +4,7 @@
 
 The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
-Both locales label the minimal style preview as Tea. Music uses its original themed icon. Packages (New) shares its icon with Packages. Their catalog and action labels live in [Packages](../../apps/packages/locales) and [Music](../../apps/music/locales).
+Both locales label the minimal style preview as Tea. Music and Packages keep their existing icon identities. The [application crates](../../apps) supply their own catalog labels, commands and business messages. Shared components and host messages live in the base packs.
 
 ## Modules
 
@@ -51,16 +51,16 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | File | Interface text |
 | --- | --- |
 | `ui-editor.ftl` | Editor controls, including the Markdown reading and editing actions. |
-| `sdk-ui.ftl`, `sdk-services.ftl` | Shared list summaries, selection counts, shortcuts, service progress and confirmation dialogs. |
+| `sdk-ui.ftl`, `sdk-operation.ftl` | Shared list summaries, selection counts, shortcuts, service progress and confirmation dialogs. |
 | `ui-launcher.ftl` | Launcher search hints, empty results, instructions for drawing text icons, ICO file prompts and errors, and actions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | CLI command list, data reset help and confirmation |
-| `ui-home.ftl` | Home shortcut actions and icon editing |
+| [Home messages](../../apps/home/locales/) | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
 | `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF, image and video previews |
 | `management-common.ftl` | Persistent expert areas on management pages |
 | `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, and the AutoAdmin dialog title |
-| `app-explorer.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
-| `app-tasks.ftl` | File task progress and errors, including unsupported copy sources |
+| `file-operation.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
+| `file-task.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, video playback, decoder startup, progress, and errors |

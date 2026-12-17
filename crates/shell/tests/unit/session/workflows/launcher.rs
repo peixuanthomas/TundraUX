@@ -58,7 +58,7 @@ fn launcher_keeps_cached_icons_until_explicit_theme_refresh() {
         let item = launcher
             .items
             .iter()
-            .find(|item| item.id == app::COMMAND_LINE_APPLICATION.id)
+            .find(|item| item.id == app::COMMAND_LINE_ID)
             .expect("Command Line Launcher entry");
         let icon = launcher.item_icon(item).expect("Command Line ASCII icon");
         assert!(icon.lines().iter().any(|line| line == expected), "{icon:?}");
@@ -255,7 +255,7 @@ fn launcher_sort_preserves_builtin_identity_and_keyboard_order() {
     state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Launcher]);
     state.pages.common.focused_component = ShellComponent::Launcher;
     state.pages.launcher.launcher_view_mode = ui::LauncherViewMode::Details;
-    let original_id = app::EDITOR_APPLICATION.id;
+    let original_id = app::EDITOR_ID;
     state.pages.launcher.launcher_selected_index = state
         .to_launcher_view_model()
         .items

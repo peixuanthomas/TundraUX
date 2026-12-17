@@ -50,33 +50,6 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     }
 }
 
-const PAGE_SCREENS: [ShellScreen; 14] = [
-    ShellScreen::FirstRunSetup,
-    ShellScreen::Home,
-    ShellScreen::Browser,
-    ShellScreen::Clock,
-    ShellScreen::Diagnostics,
-    ShellScreen::Logs,
-    ShellScreen::Management,
-    ShellScreen::SystemStatus,
-    ShellScreen::Explorer,
-    ShellScreen::Launcher,
-    ShellScreen::CommandLine,
-    ShellScreen::Editor,
-    ShellScreen::Settings,
-    ShellScreen::ExitConfirm,
-];
-
-fn app_page_kind(screen: ShellScreen) -> Option<app::AppPageKind> {
-    Some(match screen {
-        ShellScreen::Explorer => app::AppPageKind::Explorer,
-        ShellScreen::Launcher => app::AppPageKind::Launcher,
-        ShellScreen::Editor => app::AppPageKind::Editor,
-        ShellScreen::Diagnostics | ShellScreen::SystemStatus => app::AppPageKind::Diagnostics,
-        _ => return None,
-    })
-}
-
 impl ShellNavigation {
     pub(super) fn new(root: ShellScreen) -> Self {
         let mut navigation = Self {
@@ -249,11 +222,7 @@ impl ShellSession {
     pub(in crate::session) fn initialize_root_page(&mut self) {
         let id = self.active_page_id();
         let screen = self.active_screen();
-        self.pages.create(id, screen);
-        self.app.select_notification_page(id);
-        if let Some(kind) = app_page_kind(screen) {
-            self.app.register_page(id, kind);
-        }
+        self.bind_page(id, screen);
     }
 
     pub fn active_page_id(&self) -> PageInstanceId {
@@ -318,11 +287,7 @@ impl ShellSession {
             .motion_origin
             .map(|area| (area, self.terminal_size));
         let id = self.active_page_id();
-        self.pages.create(id, screen);
-        self.app.select_notification_page(id);
-        if let Some(kind) = app_page_kind(screen) {
-            self.app.register_page(id, kind);
-        }
+        self.bind_page(id, screen);
     }
 
     pub(in crate::session) fn reset_navigation(&mut self, root: ShellScreen) {
@@ -343,60 +308,11 @@ impl ShellSession {
     /// Select the nearest live instance of each kind for controller calls. An
     /// Editor remains available to its file picker without sharing another Editor.
     fn restore_navigation_page(&mut self) {
-        for screen in PAGE_SCREENS {
-            let id = self
-                .navigation
-                .path
-                .iter()
-                .zip(&self.navigation.entries)
-                .rev()
-                .find(|(kind, _)| **kind == screen)
-                .map(|(_, entry)| entry.id);
-            self.pages.select(id, screen);
-            if let Some(kind) = app_page_kind(screen) {
-                let id = self
-                    .navigation
-                    .path
-                    .iter()
-                    .zip(&self.navigation.entries)
-                    .rev()
-                    .find(|(screen, _)| app_page_kind(**screen) == Some(kind))
-                    .map(|(_, entry)| entry.id);
-                self.app.select_page(id, kind);
-            }
-        }
-        let diagnostics = self
-            .navigation
-            .path
-            .iter()
-            .zip(&self.navigation.entries)
-            .rev()
-            .find(|(screen, _)| {
-                matches!(screen, ShellScreen::Diagnostics | ShellScreen::SystemStatus)
-            })
-            .map(|(_, entry)| entry.id);
-        self.pages.diagnostics.select(diagnostics);
-        let management = self
-            .navigation
-            .path
-            .iter()
-            .zip(&self.navigation.entries)
-            .rev()
-            .find(|(screen, _)| matches!(screen, ShellScreen::Management | ShellScreen::Editor))
-            .map(|(_, entry)| entry.id);
-        self.pages.management.select(management);
-        let logs = self
-            .navigation
-            .path
-            .iter()
-            .zip(&self.navigation.entries)
-            .rev()
-            .find(|(screen, _)| matches!(screen, ShellScreen::Logs | ShellScreen::Editor))
-            .map(|(_, entry)| entry.id);
-        self.pages.logs.select(logs);
-        let id = self.active_page_id();
-        self.pages.common.select(Some(id));
-        self.app.select_notification_page(id);
+        let selection = self
+            .pages
+            .nearest(self.navigation.entries.iter().map(|entry| entry.id));
+        self.restore_bindings(selection);
+        self.app.select_notification_page(self.active_page_id());
     }
 
     /// Deliver a result to its owner without changing the visible navigation path.
@@ -405,28 +321,13 @@ impl ShellSession {
         id: PageInstanceId,
         action: impl FnOnce(&mut Self) -> R,
     ) -> Option<R> {
-        let screen = self.page_screen(id)?;
+        self.page_screen(id)?;
         let selection = self.pages.selection();
         let path = self.live_page_ids();
-        self.pages.select(Some(id), screen);
-        self.pages.common.select(Some(id));
-        if matches!(screen, ShellScreen::SystemStatus | ShellScreen::Diagnostics) {
-            self.pages.diagnostics.select(Some(id));
-        }
-        if let Some(kind) = app_page_kind(screen) {
-            self.app.select_page(Some(id), kind);
-        }
+        self.select_owner(id);
         let result = action(self);
         if path == self.live_page_ids() {
-            self.pages.restore_selection(selection);
-            self.app
-                .select_page(selection.explorer, app::AppPageKind::Explorer);
-            self.app
-                .select_page(selection.launcher, app::AppPageKind::Launcher);
-            self.app
-                .select_page(selection.editor, app::AppPageKind::Editor);
-            self.app
-                .select_page(selection.diagnostics, app::AppPageKind::Diagnostics);
+            self.restore_bindings(selection);
         } else {
             self.restore_navigation_page();
         }
@@ -486,7 +387,7 @@ impl ShellSession {
             ShellScreen::Diagnostics => i18n::msg!("shell-diagnostics"),
             ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
-            ShellScreen::Browser => i18n::msg!("browser-title"),
+            ShellScreen::Browser => i18n::msg!("app-browser-name"),
             ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
         };
@@ -507,12 +408,7 @@ impl ShellSession {
                 self.restore_navigation_page();
             }
         }
-        if self.active_screen() == ShellScreen::Editor
-            && self
-                .app
-                .editor_state()
-                .is_some_and(|s| s.is_dirty() || s.document.path.is_some())
-        {
+        if self.active_screen() == ShellScreen::Editor && self.editor_needs_new_page() {
             self.enter_new_page(ShellScreen::Editor);
         } else {
             self.enter_screen(ShellScreen::Editor);
@@ -612,10 +508,10 @@ impl ShellSession {
                     return Some(back);
                 }
             }
-            ShellScreen::Home if self.pages.home.drag.is_some() => {
+            ShellScreen::Home if self.owns_home() && self.pages.home.drag.is_some() => {
                 return cancel(command(ShellCommand::HomeCancelDrag));
             }
-            ShellScreen::Home if self.pages.home.editing => {
+            ShellScreen::Home if self.owns_home() && self.pages.home.editing() => {
                 return cancel(command(ShellCommand::HomeEdit));
             }
             _ => {}
@@ -625,11 +521,13 @@ impl ShellSession {
             return cancel(command(ShellCommand::CancelPointerGesture));
         }
         let local = match screen {
-            ShellScreen::Home if !self.window_owner.is_app() => {
+            ShellScreen::Home if self.owns_home() && self.home_requests_power_menu() => {
                 Some((BackAction::PowerMenu, command(ShellCommand::RequestExit)))
             }
             ShellScreen::FirstRunSetup
-                if self.pages.setup.setup_step != ui::SetupStep::LanguageTime =>
+                if self.window_owner != window_launch::WindowOwner::Shell
+                    && !self.pages.setup.model().actions[ui::SetupField::Back as usize]
+                        .is_empty() =>
             {
                 Some((
                     BackAction::PreviousPage,

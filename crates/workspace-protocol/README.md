@@ -2,13 +2,17 @@
 
 Private IPC messages and framing for the workspace guardian, Shell, app hosts, and shared services. The crate depends on neither terminal rendering nor application state. The external CLI `ui` commands continue to use [shell-control](../shell-control/README.md).
 
+Private protocol version 12 carries typed launch parameters, open requests and notification reports. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
+
+ReadHome and WriteHome refer to the authenticated profile. A write includes the expected revision. SessionServices checks authorization and conflicts, saves the settings and only then publishes an updated revision.
+
 File pickers return a vector of native paths to the initiating window with the original request ID. An empty vector cancels the request.
 
 `OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
 Music sends `MusicPlayback` with the current track index, title, pause state, position and optional duration even while minimized. A stopped player sends `None`. Shell sends `ControlMusic` to that window to skip, pause, resume or seek. The queue and audio output stay in the Music process.
 
-`ShowBrowserSettings` reselects the browser page in Settings. `BrowserStatus` carries the current search provider, engine state and errors to Settings. `BrowserAction` sends a selection back to the browser. Page content, bookmarks and browsing history stay in the browser.
+`ShowBrowserSettings` reselects the browser page in Settings. Both directions use the SDK's typed web settings. `BrowserStatus` carries only search and tab preferences, install information, progress, and errors. `BrowserAction` requests an explicit preference value or an engine or privacy operation. Neither message contains UI controls, profile paths, bookmarks, browsing history, or page contents. The browser and settings windows retain their roles when one is minimized.
 
 ## Modules
 
@@ -45,7 +49,7 @@ Window frames also carry styled Markdown headings as text and geometry. The rece
 
 ## Window initialization and input receipts
 
-The current private protocol version is **11**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
+The current private protocol version is **12**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 

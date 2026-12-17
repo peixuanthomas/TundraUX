@@ -14,6 +14,107 @@ use workspace_protocol::{ProcessGeneration, RunId, SessionId};
 use super::*;
 
 #[test]
+fn first_profile_is_published_once_and_never_overwrites_an_existing_user() {
+    let fixture = Fixture::new();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    let setup = worker(WorkerRole::App(SessionId(1)), 2);
+    state.register(shell);
+    login(&mut state, shell, 0, "initial");
+    state.register(setup);
+    let (revision, profile) =
+        read::<SessionProfile>(&mut state, setup, ServiceOperation::ReadProfile);
+    assert_eq!(profile, SessionProfile::default());
+    let mut appearance = storage::AppearanceConfig::default();
+    appearance.border_shape = storage::BorderShape::Square;
+    let save = |revision| ServiceOperation::WriteProfile {
+        revision,
+        profile: json!(SessionProfile {
+            appearance: Some(appearance.clone()),
+            dashboard: None
+        }),
+    };
+    let (next, saved) = read::<SessionProfile>(&mut state, setup, save(revision));
+    assert_eq!(next, revision + 1);
+    assert_eq!(saved.appearance, Some(appearance.clone()));
+    assert_eq!(
+        saved.dashboard,
+        Some(storage::SystemStatusDashboardConfig::for_role("admin"))
+    );
+    assert_eq!(
+        read::<SessionProfile>(&mut state, shell, ServiceOperation::ReadProfile),
+        (next, saved)
+    );
+    assert_eq!(
+        state.execute(setup, save(revision), &UnsupportedPlatform),
+        Err(ServiceError::Conflict)
+    );
+    let file = &fixture.storage.layout().profiles_path;
+    let before = std::fs::read(file).unwrap();
+    login(&mut state, shell, 1, "another-session");
+    let other = worker(WorkerRole::App(SessionId(2)), 3);
+    state.register(other);
+    let (revision, _) = read::<SessionProfile>(&mut state, other, ServiceOperation::ReadProfile);
+    assert_eq!(
+        state.execute(other, save(revision), &UnsupportedPlatform),
+        Err(ServiceError::Conflict)
+    );
+    assert_eq!(std::fs::read(file).unwrap(), before);
+    assert_eq!(
+        state.execute(setup, save(revision), &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+}
+
+#[test]
+fn home_preferences_reject_concurrent_edits_and_expired_windows() {
+    use workspace_protocol::{HomePreferences, HomeUpdate};
+    let fixture = Fixture::new();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    let first = worker(WorkerRole::App(SessionId(1)), 2);
+    let second = worker(WorkerRole::App(SessionId(2)), 3);
+    state.register(shell);
+    login(&mut state, shell, 0, "first");
+    state.register(first);
+    state.register(second);
+    let (revision, before) = read::<HomePreferences>(&mut state, first, ServiceOperation::ReadHome);
+    assert_eq!(before, HomePreferences::default());
+    let shortcuts = vec!["music".to_owned(), "local.中文".to_owned()];
+    let (next, saved) = read::<HomePreferences>(
+        &mut state,
+        second,
+        ServiceOperation::WriteHome {
+            revision,
+            update: HomeUpdate::Shortcuts(shortcuts.clone()),
+        },
+    );
+    assert_eq!(saved.shortcuts, Some(shortcuts));
+    assert_eq!(next, revision + 1);
+    let stale = ServiceOperation::WriteHome {
+        revision,
+        update: HomeUpdate::Shortcuts(Vec::new()),
+    };
+    assert_eq!(
+        state.execute(first, stale, &UnsupportedPlatform),
+        Err(ServiceError::Conflict)
+    );
+    assert_eq!(
+        read::<HomePreferences>(&mut state, first, ServiceOperation::ReadHome),
+        (next, saved.clone())
+    );
+    login(&mut state, shell, 1, "next");
+    assert_eq!(
+        state.execute(first, ServiceOperation::ReadHome, &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+    assert_eq!(
+        read::<HomePreferences>(&mut state, shell, ServiceOperation::ReadHome).1,
+        saved
+    );
+}
+
+#[test]
 fn text_clipboard_is_shared_by_current_windows_and_clears_with_authorization() {
     let fixture = Fixture::new();
     let mut state = fixture.state();

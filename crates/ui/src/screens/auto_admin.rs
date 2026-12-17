@@ -319,7 +319,7 @@ fn render_auto_admin_dialog(
 ) {
     let (layout, warning, chrome) = authorization_layout(main, model);
     let title = i18n::tr!(if target_confirmation {
-        "sdk-services-confirm-title"
+        "sdk-operation-confirm-title"
     } else {
         "aa-title"
     });
@@ -346,7 +346,7 @@ pub(super) fn render_auto_admin_contents(
     target_confirmation: bool,
 ) {
     let (scope, title) = if target_confirmation {
-        ("confirmation", i18n::tr!("sdk-services-confirm-title"))
+        ("confirmation", i18n::tr!("sdk-operation-confirm-title"))
     } else {
         ("aa", "AutoAdmin".into())
     };
@@ -486,7 +486,7 @@ fn auto_admin_actions(
         vec![
             (
                 "confirmation.confirm",
-                i18n::tr!("sdk-services-confirm"),
+                i18n::tr!("sdk-operation-confirm"),
                 model.approve_selected,
             ),
             (

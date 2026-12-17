@@ -1,4 +1,6 @@
 use crate::session::*;
+use tundra_sdk::document::{Choice, Next};
+
 impl ShellSession {
     pub fn apply_input(&mut self, input: InputEvent) -> ShellAction {
         let platform = platform::native_platform();
@@ -219,7 +221,7 @@ impl ShellSession {
             )
         {
             // Restore Home focus before the chosen top bar action takes it.
-            self.pages.home.first_run_guide = false;
+            self.pages.common.first_run_guide = false;
             self.finish_modal_focus_transition();
         }
         self.pending_notification_commands.clear();
@@ -404,6 +406,13 @@ impl ShellSession {
                     self.ensure_touch_auth_focus_visible();
                 }
                 self.refresh_hit_map();
+                ShellAction::Redraw
+            }
+            ShellCommand::RequestExit
+                if self.window_owner
+                    == window_launch::WindowOwner::App(window_launch::WindowApplication::Home) =>
+            {
+                self.window_launches.push_back(WindowRequest::ShowPowerMenu);
                 ShellAction::Redraw
             }
             ShellCommand::RequestExit => {
@@ -687,7 +696,7 @@ impl ShellSession {
             ShellCommand::ActivateHomeEntryAt(coordinates, _) => {
                 if let Some(index) = self.home_entry_index_at(coordinates) {
                     self.select_home_entry(index);
-                    if self.pages.home.editing {
+                    if self.pages.home.editing() {
                         self.begin_home_drag(index);
                     } else {
                         self.activate_home_entry(index, platform);
@@ -700,7 +709,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::CloseFirstRunGuide => {
-                self.pages.home.first_run_guide = false;
+                self.pages.common.first_run_guide = false;
                 ShellAction::Redraw
             }
             ShellCommand::OpenPageHelp => self.open_page_help(),
@@ -930,8 +939,8 @@ impl ShellSession {
                 self.restore_settings_defaults();
                 ShellAction::Redraw
             }
-            ShellCommand::BrowserSettingConfirmed(action) => {
-                self.apply_browser_setting(action);
+            ShellCommand::BrowserSettingConfirmed(id) => {
+                self.handle_settings_event(tundra_sdk::settings::Event::Confirm(id));
                 ShellAction::Redraw
             }
             ShellCommand::SettingsResetConfirmed(target) => {
@@ -943,85 +952,27 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::EditorSaveAndClose => {
-                if self
-                    .app
-                    .editor_state()
-                    .is_some_and(|state| !state.can_save())
-                {
-                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
-                    return ShellAction::Redraw;
-                }
-                if self.pages.editor.editor_save_state.is_some() {
-                    let owner = self
-                        .pages
-                        .editor
-                        .selected_id()
-                        .unwrap_or(self.content_page_id());
-                    self.request_page_close_after_editor_check(owner, false);
-                    return ShellAction::Redraw;
-                }
-                self.pages.editor.editor_close_after_save = true;
-                self.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
+                self.decide_document(Next::Close, Choice::Save, platform);
                 ShellAction::Redraw
             }
             ShellCommand::EditorDiscardAndClose => {
-                self.pages.editor.editor_close_after_save = false;
-                self.finish_editor_close(true);
+                self.decide_document(Next::Close, Choice::Discard, platform);
                 ShellAction::Redraw
             }
             ShellCommand::EditorCancelClose => {
-                if self.window_close == crate::session::app_host::WindowClose::Checking {
-                    self.window_close = crate::session::app_host::WindowClose::Cancelled;
-                    self.approved_editor_closes.clear();
-                }
-                self.pages.editor.editor_exit_group = false;
-                if let Some(owner) = self.pages.editor.selected_id() {
-                    self.stay_on_page(owner);
-                }
-                self.pages.editor.editor_close_after_save = false;
-                self.notification_dismiss_modal_by_key(EDITOR_CLOSE_NOTIFICATION_KEY);
-                self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-close-cancelled"
-                )));
+                self.decide_document(Next::Close, Choice::Cancel, platform);
                 ShellAction::Redraw
             }
             ShellCommand::EditorSaveAndOpen => {
-                if self
-                    .app
-                    .editor_state()
-                    .is_some_and(|state| !state.can_save())
-                {
-                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
-                    return ShellAction::Redraw;
-                }
-                self.pages.editor.editor_open_after_save = true;
-                self.pages.editor.editor_discard_for_open = false;
-                self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
-                self.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
+                self.decide_document(Next::Open, Choice::Save, platform);
                 ShellAction::Redraw
             }
             ShellCommand::EditorDiscardAndOpen => {
-                if self
-                    .app
-                    .editor_state()
-                    .is_some_and(|state| !state.can_save())
-                {
-                    self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
-                    return ShellAction::Redraw;
-                }
-                self.pages.editor.editor_open_after_save = false;
-                self.pages.editor.editor_discard_for_open = true;
-                self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
-                self.open_editor_picker(platform);
+                self.decide_document(Next::Open, Choice::Discard, platform);
                 ShellAction::Redraw
             }
             ShellCommand::EditorCancelOpen => {
-                self.pages.editor.editor_open_after_save = false;
-                self.pages.editor.editor_discard_for_open = false;
-                self.notification_dismiss_modal_by_key(EDITOR_OPEN_NOTIFICATION_KEY);
-                self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-open-cancelled"
-                )));
+                self.decide_document(Next::Open, Choice::Cancel, platform);
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerNext => {
@@ -1967,7 +1918,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::ClockActivateSelected => {
-                if let Some(id) = self.pages.clock.clock_selected_entry_id {
+                if let Some(id) = self.clock_selected_entry_id() {
                     self.show_clock_manage_dialog(id);
                 }
                 ShellAction::Redraw

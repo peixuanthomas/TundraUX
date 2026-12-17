@@ -1,6 +1,8 @@
 # app-packages
 
-The software packages app declares the Installed, Updates and Search categories, selection rules, package actions and launcher choices through `tundra-sdk`. The host supplies package records and supported operations, confirms changes and runs them through the system's package manager. The previous package manager remains available for maintenance such as repository updates and database repair.
+The software packages app builds the categories, package records, details, actions and launcher choices from the native fields supplied through `tundra-sdk`. The host keeps native identities and rechecks targets, session permissions and supported operations before confirming and running changes.
+
+On supported systems, E refreshes software sources. F3 opens Conflicts from Installed, Status from Updates or Sources from Search. Sources opens the source editor, Conflicts compares the current file with a preserved copy, and Status reports locks and offers database checks or repairs. Source or conflict edits start with a fresh read and a comparison of the target and action. They use the existing configuration editor with its own review and authorization before saving. Opening a draft never counts as a successful write.
 
 F7, F8 and F6 switch categories. F5 queries the current list again, and F4 opens details for the current package. I installs, X removes, U upgrades the selected packages, and A upgrades all packages from the unfiltered Updates list. Batch actions require support from each selected package. A refresh keeps the selection by package ID when the packages still exist. Failed operations retain that selection, and successful or unknown results refresh the current list.
 
@@ -30,5 +32,7 @@ app_packages::RESOURCES.with_language("zh-CN", || {
     assert_eq!(page.categories[0].label.render_current(), "已安装");
 }).unwrap();
 ```
+
+[The headless test](tests/headless.rs) reads the public SDK page and displays the selected record’s details beside or below the list. It also reverses the order of the actions. Two packages share a display name. Both arrangements must disable the pinned update and request removal of the same package exactly once. An in-memory service returns success, cancellation, failure and a late reply. Run `cargo test --locked -p app-packages --test headless`.
 
 Use `bash scripts/check-sdk-dependency-boundary.sh` to verify the dependency tree. The App tests never call a native package manager.

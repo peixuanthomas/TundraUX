@@ -130,8 +130,8 @@ fn home_exit_keys_open_the_confirmation() {
 }
 
 #[test]
-fn exit_confirmation_accepts_all_confirm_keys() {
-    for key in ["Enter", "y", "Y"] {
+fn exit_confirmation_accepts_explicit_confirm_keys() {
+    for key in ["y", "Y"] {
         let mut state = ShellSession::new(debug_config(), (120, 40));
         state.apply_input(InputEvent::from_key_label("q"));
 
@@ -144,8 +144,8 @@ fn exit_confirmation_accepts_all_confirm_keys() {
 }
 
 #[test]
-fn exit_confirmation_accepts_all_cancel_keys() {
-    for key in ["Esc", "n", "N"] {
+fn exit_confirmation_defaults_to_cancel_and_accepts_cancel_keys() {
+    for key in ["Enter", "Esc", "n", "N"] {
         let mut state = ShellSession::new(debug_config(), (120, 40));
         state.apply_input(InputEvent::from_key_label("q"));
 

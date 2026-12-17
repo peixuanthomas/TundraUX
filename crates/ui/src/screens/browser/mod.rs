@@ -1,10 +1,10 @@
 //! Shared page geometry for terminal rendering, automation and pointer input.
 use crate::components::TextInput;
-use app::browser::{BrowserData, SearchEngine};
 use app::update::browser::{Progress, Recovery, Release};
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Kind, Page, Tab, Upload};
 use ratatui::layout::Rect;
 use std::{path::PathBuf, sync::Arc};
+use tundra_sdk::web::{Label, Labels, Library as BrowserData};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -31,9 +31,7 @@ pub enum Panel {
     ConfirmHistory,
 }
 
-#[derive(
-    Debug, Default, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Control {
     #[default]
     Address,
@@ -59,11 +57,6 @@ pub enum Control {
     SystemBrowser,
     Bookmarks,
     History,
-    Engine,
-    SearchEngine,
-    SetSearchEngine(SearchEngine),
-    RestoreTabs,
-    ResetPreferences,
     Field,
     Url,
     Apply,
@@ -72,14 +65,7 @@ pub enum Control {
     Edit,
     Remove,
     ClearHistory,
-    ClearSites,
-    DeleteData,
     Install,
-    Check,
-    Restart,
-    Rollback,
-    Uninstall,
-    CancelJob,
     CancelDownload,
     Open,
     Folder,
@@ -105,9 +91,8 @@ pub struct Transfer {
     pub saving: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EngineView {
-    #[serde(skip)]
     pub directory: PathBuf,
     pub installed: Option<String>,
     pub damaged: bool,
@@ -118,26 +103,9 @@ pub struct EngineView {
     pub running: bool,
 }
 
-impl EngineView {
-    pub fn install_candidate(&self) -> Option<&Release> {
-        self.available
-            .as_ref()
-            .filter(|_| !self.damaged || self.recovery.can_reinstall)
-    }
-
-    pub fn primary_control(&self) -> Control {
-        if self.progress.is_some() {
-            Control::CancelJob
-        } else if self.install_candidate().is_some() {
-            Control::Install
-        } else {
-            Control::Check
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserView {
+    pub labels: Labels,
     pub engine: EngineView,
     pub offer_install: bool,
     pub data: Arc<BrowserData>,
@@ -179,6 +147,7 @@ pub fn input(id: &str, name: String) -> TextInput {
 impl Default for BrowserView {
     fn default() -> Self {
         Self {
+            labels: Labels::default(),
             engine: EngineView::default(),
             offer_install: false,
             data: Arc::default(),
@@ -213,6 +182,13 @@ impl Default for BrowserView {
 }
 
 impl BrowserView {
+    pub fn label(&self, key: Label) -> String {
+        self.labels
+            .get(&key)
+            .map(|text| text.render_current())
+            .unwrap_or_default()
+    }
+
     pub fn panel_to(&mut self, panel: Panel, focus: Control) {
         self.panel = panel;
         self.focus = focus;
@@ -336,14 +312,7 @@ impl BrowserView {
         }
     }
     pub fn provider(&self) -> &'static str {
-        Self::provider_name(self.data.search_engine)
-    }
-    pub fn provider_name(engine: SearchEngine) -> &'static str {
-        match engine {
-            SearchEngine::DuckDuckGo => "DuckDuckGo",
-            SearchEngine::Google => "Google",
-            SearchEngine::Bing => "Bing",
-        }
+        self.data.search_engine.name()
     }
     pub fn reflow(&mut self, width: u16) {
         let width = width.max(4);

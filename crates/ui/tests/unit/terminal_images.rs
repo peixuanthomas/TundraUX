@@ -498,7 +498,15 @@ fn rich_text_rows_keep_the_source_pixels_when_clipped_on_multiple_sides() {
             let symbol = terminal.backend().buffer()[(area.x, y + row)].symbol();
             let (_, payload) = symbol.split_once(':').unwrap();
             let bytes = base64_simd::STANDARD
-                .decode_to_vec(payload.strip_suffix('\x07').unwrap())
+                .decode_to_vec(
+                    payload
+                        .strip_suffix(if cfg!(windows) {
+                            "\x07\x1b[?25l"
+                        } else {
+                            "\x07"
+                        })
+                        .unwrap(),
+                )
                 .unwrap();
             let pixels = image::load_from_memory(&bytes).unwrap().into_rgba8();
             assert_eq!(pixels.dimensions(), (4, 2));
@@ -666,7 +674,15 @@ fn workspace_iterm2_keeps_a_retina_preview_when_the_pane_expands_or_is_clipped()
         let (controls, payload) = packet.split_once(':').unwrap();
         assert!(controls.contains(&format!("width={};height={rows};", area.width)));
         let encoded = base64_simd::STANDARD
-            .decode_to_vec(payload.strip_suffix('\x07').unwrap())
+            .decode_to_vec(
+                payload
+                    .strip_suffix(if cfg!(windows) {
+                        "\x07\x1b[?25l"
+                    } else {
+                        "\x07"
+                    })
+                    .unwrap(),
+            )
             .unwrap();
         let pixels = image::load_from_memory_with_format(&encoded, image::ImageFormat::Png)
             .unwrap()

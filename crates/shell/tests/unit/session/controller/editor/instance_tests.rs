@@ -1,4 +1,8 @@
 use super::*;
+use tundra_sdk::{
+    App as _,
+    document::{Choice, Event as DocumentInput, Next},
+};
 
 fn session() -> ShellSession {
     ShellSession::new_for_home_mode(ShellLaunchConfig::default(), (120, 40), ShellHomeMode::User)
@@ -135,7 +139,10 @@ fn managed_save_picker_keeps_its_draft_in_the_editor_and_cancels_a_pending_close
     state.window_owner = window_launch::WindowOwner::App(window_launch::WindowApplication::Editor);
     insert(&mut state, "untitled draft");
     state.window_close = app_host::WindowClose::Checking;
-    state.pages.editor.editor_close_after_save = true;
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
     let platform = &platform::mock::UnsupportedPlatform;
     state.apply_editor_command(app::editor::EditorCommand::RequestSave, platform);
 
@@ -173,7 +180,10 @@ fn cancelling_save_as_cancels_the_window_close_and_keeps_the_draft() {
     let editor = state.active_page_id();
     insert(&mut state, "untitled draft");
     state.window_close = crate::session::app_host::WindowClose::Checking;
-    state.pages.editor.editor_close_after_save = true;
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
     state.request_page_close_after_editor_check(editor, false);
     state.app.dispatch_at(
         app::AppCommand::Editor(app::editor::EditorCommand::RequestSave),
@@ -205,7 +215,7 @@ fn cancelling_save_as_cancels_the_window_close_and_keeps_the_draft() {
     let document = state.app.editor_state().unwrap();
     assert_eq!(document.export_text(), "untitled draft");
     assert!(document.is_dirty());
-    assert!(!state.pages.editor.editor_close_after_save);
+    assert!(state.pages.editor.after_save().is_none());
 }
 
 #[test]
@@ -230,7 +240,10 @@ fn a_busy_save_picker_registers_the_save_to_its_original_editor() {
         app::editor::EditorEffect::SaveFilePicker { snapshot, .. } => snapshot,
         _ => panic!("an untitled document should request a save picker"),
     };
-    state.pages.editor.editor_discard_for_open = true;
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Decide(Next::Open, Choice::Discard));
     state.enter_new_page(ShellScreen::Explorer);
     let picker = state.active_page_id();
     state.pages.explorer.editor_picker_owner = Some(original);
@@ -247,7 +260,10 @@ fn a_busy_save_picker_registers_the_save_to_its_original_editor() {
     state.open_editor();
     insert(&mut state, "covering document");
     let covering = state.active_page_id();
-    state.pages.editor.editor_discard_for_open = true;
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Decide(Next::Open, Choice::Discard));
     let covering_before = state.pages.editor.get(covering).unwrap().clone();
 
     assert_eq!(
@@ -292,7 +308,12 @@ fn a_busy_save_picker_registers_the_save_to_its_original_editor() {
             .editor
             .get(original)
             .unwrap()
-            .editor_discard_for_open
+            .document
+            .as_ref()
+            .unwrap()
+            .page()
+            .session
+            .discard_for_open
     );
     assert_eq!(state.pages.editor.get(covering), Some(&covering_before));
 
@@ -788,5 +809,28 @@ fn detached_save_completion_keeps_the_new_editor_and_preserves_failed_recovery()
         );
         drop(state);
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn opening_an_editor_allocates_only_its_document_and_resizing_keeps_its_actions() {
+    let mut state = session();
+    assert!(state.pages.editor.ids().is_empty());
+    assert!(state.pages.editor.document.is_none());
+    state.open_editor();
+    let platform = &platform::mock::UnsupportedPlatform;
+    state.apply_editor_command(
+        app::editor::EditorCommand::InsertText("sample".into()),
+        platform,
+    );
+    let document = state.pages.editor.document.clone().unwrap();
+    assert_eq!(document.page().id, "editor");
+    assert!(document.page().script.is_none());
+    assert!(document.page().session.document.actions().can_undo);
+    for (width, height) in [(108, 18), (150, 42)] {
+        state.apply_input_with_platform(InputEvent::Resize { width, height }, platform);
+        let rendered = state.to_editor_view_model();
+        assert_eq!(rendered.toolbar, document.page().session.document.actions());
+        assert_eq!(state.pages.editor.document.as_ref(), Some(&document));
     }
 }

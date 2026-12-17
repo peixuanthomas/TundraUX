@@ -14,6 +14,7 @@ pub(super) struct ServiceState {
     config: (u64, StorageConfig),
     authorization: (u64, Option<AuthSession>),
     profile: (u64, SessionProfile),
+    home: (u64, Option<workspace_protocol::HomePreferences>),
     clock: ServerClockState,
     system: (u64, Value),
     files: ExplorerFileService,
@@ -38,6 +39,7 @@ impl ServiceState {
             storage,
             authorization: (0, None),
             profile: (0, SessionProfile::default()),
+            home: (0, None),
             clock: ServerClockState::default(),
             system: (0, Value::Null),
             files: ExplorerFileService::default(),
@@ -98,6 +100,7 @@ impl ServiceState {
                 ),
                 config: self.snapshot_domain(worker, ServiceOperation::ReadConfig, platform),
                 profile: self.snapshot_domain(worker, ServiceOperation::ReadProfile, platform),
+                home: self.snapshot_domain(worker, ServiceOperation::ReadHome, platform),
                 clock_profile: self.snapshot_domain(
                     worker,
                     ServiceOperation::ReadClockProfile,
@@ -189,11 +192,39 @@ impl ServiceState {
                     self.text_clipboard.clear();
                     self.busy.clear();
                     self.profile = (self.profile.0 + 1, SessionProfile::default());
+                    self.home = (self.home.0 + 1, None);
                     self.system_active.clear();
                     self.system_refresh = false;
                 }
                 self.authorization = (self.authorization.0 + 1, next);
                 value(self.authorization.0, &self.authorization.1)
+            }
+            ServiceOperation::ReadHome | ServiceOperation::WriteHome { .. } => {
+                let actor = authorization
+                    .filter(|a| a.role != UserRole::Guest)
+                    .ok_or(ServiceError::Forbidden)?;
+                if self.home.1.is_none() {
+                    self.home.1 = Some(
+                        super::home::read(&self.storage, &actor.user_id)
+                            .map_err(|_| ServiceError::Unavailable)?,
+                    );
+                }
+                let home = self.home.1.as_mut().unwrap();
+                if let ServiceOperation::WriteHome { revision, update } = operation {
+                    if revision != self.home.0 {
+                        return Err(ServiceError::Conflict);
+                    }
+                    super::home::save(&self.storage, &actor.user_id, &update)
+                        .map_err(|_| ServiceError::Unavailable)?;
+                    match update {
+                        workspace_protocol::HomeUpdate::Order(ids) => home.order = ids,
+                        workspace_protocol::HomeUpdate::Shortcuts(ids) => {
+                            home.shortcuts = Some(ids)
+                        }
+                    }
+                    self.home.0 += 1;
+                }
+                value(self.home.0, home)
             }
             ServiceOperation::ReadProfile => value(self.profile.0, &self.profile.1),
             ServiceOperation::WriteProfile { revision, profile } => {
@@ -214,13 +245,29 @@ impl ServiceState {
                     if profile.appearance.is_some() == profile.dashboard.is_some() {
                         return Err(ServiceError::InvalidRequest);
                     }
+                    let first_setup =
+                        profile.appearance.is_some() && self.profile.1 == SessionProfile::default();
+                    if first_setup
+                        && self
+                            .storage
+                            .load_profile(&actor.username)
+                            .map_err(|_| ServiceError::Unavailable)?
+                            .is_some()
+                    {
+                        return Err(ServiceError::Conflict);
+                    }
                     let saved = self
                         .storage
                         .update_profile(&actor.username, |saved| {
                             if let Some(appearance) = profile.appearance {
                                 saved.appearance = appearance;
                             }
-                            if let Some(dashboard) = profile.dashboard {
+                            if first_setup {
+                                saved.system_status_dashboard =
+                                    storage::SystemStatusDashboardConfig::for_role(
+                                        actor.role.as_str(),
+                                    );
+                            } else if let Some(dashboard) = profile.dashboard {
                                 saved.system_status_dashboard = dashboard;
                             }
                         })

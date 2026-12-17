@@ -128,7 +128,7 @@ pub enum ShellCommand {
     SettingsPointer(MouseInput),
     SettingsRestoreDefaultsConfirmed,
     SettingsResetConfirmed(workspace_protocol::ResetTarget),
-    BrowserSettingConfirmed(ui::browser::Control),
+    BrowserSettingConfirmed(u64),
     SettingsWeatherLocationConfirmed,
     EditorSaveAndClose,
     EditorDiscardAndClose,
@@ -447,5 +447,39 @@ impl ShellTerminalFlags {
             mouse_capture: true,
             cursor_restore_enabled: true,
         }
+    }
+}
+
+pub type ShellNotificationAction = crate::NotificationButton<ShellCommand>;
+pub type ShellNotification = crate::ModalNotification<ShellCommand>;
+pub type NotificationCenter = crate::BoundNotificationCenter<ShellCommand>;
+pub(crate) type NotificationBindings = crate::ModalBindings<ShellCommand>;
+
+impl crate::NotificationTarget for ShellCommand {
+    fn destructive(&self) -> bool {
+        if let Self::PageAction(_, command) = self {
+            return command.destructive();
+        }
+        use ShellCommand::*;
+        matches!(
+            self,
+            ExplorerConfirmDelete
+                | ExplorerConfirmDumpTrash
+                | ClockDeleteEntry(_)
+                | DeleteLauncherWindow(_)
+                | SettingsResetConfirmed(_)
+                | SettingsRestoreDefaultsConfirmed
+                | BrowserSettingConfirmed(_)
+                | EditorDiscardAndClose
+                | PageCloseCancelTasks(_)
+                | ManagementDiscardForm(..)
+                | PowerOff
+                | Reboot
+                | ConfirmWindowClose
+                | ConfirmCommandLineClose(_)
+                | ConfirmExit
+                | RequestExit
+                | Restart
+        )
     }
 }

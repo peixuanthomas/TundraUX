@@ -1,6 +1,9 @@
 #![doc = include_str!("../README.md")]
 
+mod configuration;
 mod launcher;
+pub use configuration::configuration;
+mod records;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: concat!(
@@ -23,8 +26,8 @@ use tundra_sdk::{
     SystemRequest, Text, msg,
 };
 
-use PackageOperation::{Install, Remove, Upgrade, UpgradeAll};
-use PackageScope::{Installed, Search, Updates};
+use PackageOperation::*;
+use PackageScope::*;
 
 const CATEGORIES: [(PackageScope, &str, &str, u8); 3] = [
     (Installed, "installed", "app-packages-installed", 7),
@@ -32,11 +35,73 @@ const CATEGORIES: [(PackageScope, &str, &str, u8); 3] = [
     (Search, "search", "app-packages-search", 6),
 ];
 
-const OPERATIONS: [(PackageOperation, &str, &str, char); 4] = [
-    (Remove, "remove", "app-packages-remove", 'x'),
-    (Upgrade, "upgrade", "app-packages-upgrade", 'u'),
-    (UpgradeAll, "upgrade-all", "app-packages-upgrade-all", 'a'),
-    (Install, "install", "app-packages-install", 'i'),
+const MAINTENANCE: [(PackageScope, &str, &str); 3] = [
+    (Sources, "sources", "app-packages-sources"),
+    (Conflicts, "conflicts", "app-packages-conflicts"),
+    (Status, "status", "app-packages-status"),
+];
+
+type Operation = (PackageOperation, &'static str, &'static str, Option<char>);
+const OPERATIONS: [Operation; 14] = [
+    (Remove, "remove", "app-packages-remove", Some('x')),
+    (Upgrade, "upgrade", "app-packages-upgrade", Some('u')),
+    (
+        UpgradeAll,
+        "upgrade-all",
+        "app-packages-upgrade-all",
+        Some('a'),
+    ),
+    (Install, "install", "app-packages-install", Some('i')),
+    (
+        RefreshSources,
+        "refresh-sources",
+        "app-packages-refresh-sources",
+        Some('e'),
+    ),
+    (
+        CheckDatabase,
+        "check-database",
+        "app-packages-check-database",
+        None,
+    ),
+    (
+        ConfigurePending,
+        "configure-pending",
+        "app-packages-configure-pending",
+        None,
+    ),
+    (
+        RepairDependencies,
+        "repair-dependencies",
+        "app-packages-repair-dependencies",
+        None,
+    ),
+    (AddSource, "add-source", "app-packages-add-source", None),
+    (EditSource, "edit-source", "app-packages-edit-source", None),
+    (
+        EnableSource,
+        "enable-source",
+        "app-packages-enable-source",
+        None,
+    ),
+    (
+        DisableSource,
+        "disable-source",
+        "app-packages-disable-source",
+        None,
+    ),
+    (
+        RemoveSource,
+        "remove-source",
+        "app-packages-remove-source",
+        None,
+    ),
+    (
+        CompareConfig,
+        "compare-config",
+        "app-packages-compare-config",
+        None,
+    ),
 ];
 
 pub fn create() -> Box<dyn App> {
@@ -103,7 +168,10 @@ impl Packages {
     }
 
     fn change_query(&mut self) -> Vec<Effect> {
-        self.list = PackageList::default();
+        self.list = PackageList {
+            maintenance: std::mem::take(&mut self.list.maintenance),
+            ..Default::default()
+        };
         self.row_indices.clear();
         self.selection = Selection::default();
         self.revision += 1;
@@ -113,6 +181,10 @@ impl Packages {
     }
 
     fn select(&mut self, mut selection: Selection) -> Vec<Effect> {
+        if matches!(self.scope, Sources | Conflicts | Status) {
+            selection.batch = None;
+            selection.mode = false;
+        }
         if selection
             .current
             .as_deref()
@@ -135,7 +207,10 @@ impl Packages {
     }
 
     fn details(&mut self, target: String) -> Vec<Effect> {
-        if self.ready_list.is_none() || !self.row_indices.contains_key(&target) {
+        if self.ready_list.is_none()
+            || !self.row_indices.contains_key(&target)
+            || matches!(self.scope, Sources | Conflicts | Status)
+        {
             return Vec::new();
         }
         if self
@@ -182,16 +257,38 @@ impl Packages {
             .is_ok()
     }
 
-    fn operations(
-        &self,
-    ) -> impl Iterator<Item = (PackageOperation, &'static str, &'static str, char)> {
+    fn operations(&self) -> impl Iterator<Item = Operation> {
+        let ordinary = matches!(self.scope, Installed | Updates | Search);
         OPERATIONS
             .into_iter()
-            .filter(|(operation, _, _, _)| match operation {
+            .filter(move |(operation, ..)| match operation {
                 Install => self.scope == Search,
-                Remove => self.scope != Updates,
-                Upgrade => true,
+                Remove => matches!(self.scope, Installed | Search),
+                Upgrade => ordinary,
                 UpgradeAll => self.scope == Updates,
+                RefreshSources | CheckDatabase | ConfigurePending | RepairDependencies
+                | AddSource => {
+                    let supported = match operation {
+                        RefreshSources => ordinary,
+                        AddSource => self.scope == Sources,
+                        _ => self.scope == Status,
+                    };
+                    supported
+                        && self
+                            .list
+                            .global
+                            .iter()
+                            .any(|capability| capability.operation == *operation)
+                }
+                CompareConfig => self.scope == Conflicts,
+                _ => {
+                    self.scope == Sources
+                        && self
+                            .selection
+                            .current
+                            .as_deref()
+                            .is_some_and(|id| self.row_action(id, *operation).is_some())
+                }
             })
     }
 
@@ -203,12 +300,8 @@ impl Packages {
             .find(|action| action.operation == operation)
     }
 
-    fn command(
-        &self,
-        (operation, id, label, key): (PackageOperation, &str, &str, char),
-        selected: &[&str],
-    ) -> Command {
-        let capabilities: Vec<_> = if operation == UpgradeAll {
+    fn command(&self, (operation, id, label, key): Operation, selected: &[&str]) -> Command {
+        let capabilities: Vec<_> = if operation.global() {
             self.list
                 .global
                 .iter()
@@ -221,10 +314,11 @@ impl Packages {
                 .collect()
         };
         let mut command = Command::new(id, msg!(label));
-        command.shortcut = Some(Shortcut::Letter(key));
+        command.shortcut = key.map(Shortcut::Letter);
         command.role = match operation {
-            Remove => Role::Danger,
+            Remove | RemoveSource => Role::Danger,
             Install | Upgrade | UpgradeAll => Role::Primary,
+            _ => Role::Normal,
         };
         if let Some(action) = capabilities.first() {
             command.label = action.label.clone();
@@ -243,10 +337,10 @@ impl Packages {
             Some(msg!("app-packages-finish-selection").into())
         } else if operation == UpgradeAll && !self.filter.is_empty() {
             Some(msg!("app-packages-clear-filter").into())
-        } else if operation != UpgradeAll && selected.is_empty() {
+        } else if !operation.global() && selected.is_empty() {
             Some(msg!("app-packages-select-package").into())
         } else if selected.len() > 1
-            && operation != UpgradeAll
+            && !operation.global()
             && (capabilities.len() != selected.len()
                 || capabilities.iter().any(|action| !action.batch))
         {
@@ -285,7 +379,7 @@ impl Packages {
         } else {
             Vec::new()
         };
-        let targets = if operation == UpgradeAll {
+        let targets = if operation.global() {
             Vec::new()
         } else {
             selected.into_iter().map(str::to_owned).collect()
@@ -309,6 +403,7 @@ impl Packages {
             self.pending_list = None;
             return match result {
                 ServiceResult::List(mut list) => {
+                    records::populate(self.scope, &mut list);
                     if self.list.columns != list.columns || self.list.rows != list.rows {
                         self.revision += 1;
                     }
@@ -342,7 +437,8 @@ impl Packages {
                 .take()
                 .expect("matching details request");
             return match result {
-                ServiceResult::Details(details) if details.id == target => {
+                ServiceResult::Details(mut details) if details.id == target => {
+                    records::record(&mut details, &self.list.backend);
                     if let Some(index) = self.row_indices.get(&target) {
                         self.list.rows[*index].summary = details.summary;
                         self.list.rows[*index].details = details.details;
@@ -372,6 +468,7 @@ impl Packages {
                 .expect("matching operation request");
             self.progress = None;
             return match result {
+                ServiceResult::ConfigurationOpened => Vec::new(),
                 ServiceResult::Completed(message) => {
                     self.launcher.recent = targets;
                     let mut effects = self.query();
@@ -407,12 +504,28 @@ impl App for Packages {
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Command(id) => {
-                if let Some((scope, _, _, _)) = CATEGORIES.iter().find(|(_, key, _, _)| *key == id)
-                {
-                    if self.scope == *scope {
+                let scope = CATEGORIES
+                    .iter()
+                    .find(|(_, key, ..)| *key == id)
+                    .map(|(scope, ..)| *scope)
+                    .or_else(|| {
+                        MAINTENANCE
+                            .iter()
+                            .find(|(scope, key, _)| {
+                                *key == id && self.list.maintenance.contains(scope)
+                            })
+                            .map(|(scope, ..)| *scope)
+                    });
+                if let Some(scope) = scope {
+                    if self.scope == scope {
                         return Vec::new();
                     }
-                    self.scope = *scope;
+                    if matches!(scope, Sources | Conflicts | Status)
+                        || matches!(self.scope, Sources | Conflicts | Status)
+                    {
+                        self.filter.clear();
+                    }
+                    self.scope = scope;
                     return self.change_query();
                 }
                 match id.as_str() {
@@ -454,11 +567,28 @@ impl App for Packages {
                 command.shortcut = Some(Shortcut::Function(*key));
                 command
             })
+            .chain(
+                MAINTENANCE
+                    .iter()
+                    .filter(|(scope, ..)| self.list.maintenance.contains(scope))
+                    .map(|(scope, id, label)| {
+                        let mut command = Command::new(*id, msg!(*label));
+                        if matches!(
+                            (self.scope, *scope),
+                            (Installed, Conflicts) | (Updates, Status) | (Search, Sources)
+                        ) {
+                            command.shortcut = Some(Shortcut::Function(3));
+                        }
+                        command
+                    }),
+            )
             .collect();
         let active = CATEGORIES
             .iter()
-            .find(|(scope, ..)| *scope == self.scope)
-            .map(|(_, id, ..)| *id)
+            .map(|(scope, id, ..)| (scope, id))
+            .chain(MAINTENANCE.iter().map(|(scope, id, ..)| (scope, id)))
+            .find(|(scope, _)| **scope == self.scope)
+            .map(|(_, id)| *id)
             .expect("package category");
         let selected = self.selected();
         let mut actions: Vec<_> = self
@@ -475,6 +605,9 @@ impl App for Packages {
                 Installed => "app-packages-no-installed",
                 Updates => "app-packages-no-updates",
                 Search => "app-packages-search-prompt",
+                Sources => "app-packages-no-sources",
+                Conflicts => "app-packages-no-conflicts",
+                Status => "app-packages-no-status",
             }
         });
         ListDetail {
@@ -485,7 +618,7 @@ impl App for Packages {
             columns: &self.list.columns,
             rows: &self.list.rows,
             selection: self.selection.clone(),
-            multi: true,
+            multi: matches!(self.scope, Installed | Updates | Search),
             filter: &self.filter,
             focus_search: self.scope == Search,
             refresh: Some(refresh),

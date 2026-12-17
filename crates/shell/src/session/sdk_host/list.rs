@@ -38,14 +38,21 @@ impl ListHost {
     ) -> io::Result<()> {
         for effect in effects {
             match effect {
-                Effect::Request(id, request) => self.services.submit(id, request),
+                Effect::Request(id, request) => {
+                    self.services.submit(id, request);
+                    if let Some(configuration) = self.services.configuration.take() {
+                        let request = WindowRequest::Open {
+                            launch: WindowLaunch::PackageConfig(configuration),
+                            new_session: true,
+                        };
+                        window.output.push_back(AppToShell::OpenApp(request));
+                    }
+                }
                 Effect::Cancel(id) => self.services.cancel(id),
                 Effect::AddLauncherCommand { name, command } => {
                     if self.can_add_to_launcher {
                         let request = WindowRequest::AddLauncherCommand { name, command };
-                        window
-                            .output
-                            .push_back(AppToShell::OpenApp(serde_json::to_value(request)?));
+                        window.output.push_back(AppToShell::OpenApp(request));
                     }
                 }
                 Effect::Notify(notification) => notify(notifications, notification),

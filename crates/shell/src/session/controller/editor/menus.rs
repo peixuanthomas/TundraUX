@@ -3,27 +3,33 @@ use platform::management::ManagementField;
 
 impl ShellSession {
     pub(in crate::session) fn new_edit_document(&mut self) {
+        self.new_edit_document_as(
+            self.active_screen() == ShellScreen::Editor && self.pages.editor.script_enabled(),
+        );
+    }
+
+    pub(in crate::session) fn new_edit_document_as(&mut self, script_workspace: bool) {
         self.initialize_editor_vim_mode();
         if self.config_editor_active() {
             self.notify_toast(i18n::msg!("config-editor-finish-document"));
             return;
         }
-        let script_workspace =
-            self.active_screen() == ShellScreen::Editor && self.pages.editor.script.enabled;
         self.enter_new_page(ShellScreen::Editor);
         self.app.dispatch_at(
             app::AppCommand::SetEditorState(Some(EditorState::new())),
             Instant::now(),
         );
-        if script_workspace {
+        self.pages.editor.set_script_workspace(script_workspace);
+        if let Some(tools) = self.pages.editor.script_tools() {
             self.app.dispatch_at(
                 app::AppCommand::Editor(app::editor::EditorCommand::InsertText(
-                    app::script::NEW_SCRIPT.into(),
+                    tools.initial_text.into(),
                 )),
                 Instant::now(),
             );
             self.enable_script_workspace();
         }
+        self.sync_document();
         self.pages.common.focused_component = ShellComponent::Editor;
         self.refresh_hit_map();
     }

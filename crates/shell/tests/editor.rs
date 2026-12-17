@@ -2705,7 +2705,7 @@ fn open_editor_from_home(state: &mut ShellSession, platform: &MockPlatform) {
         .to_launcher_view_model()
         .items
         .iter()
-        .position(|item| item.id == app::EDITOR_APPLICATION.id)
+        .position(|item| item.id == app::EDITOR_ID)
         .expect("built-in Editor application");
     state.apply_input_with_platform(InputEvent::from_key_label("Home"), platform);
     for _ in 0..editor_index {

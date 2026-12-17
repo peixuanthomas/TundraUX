@@ -164,7 +164,10 @@ fn same_language_selection_reloads_disk_and_keeps_retained_messages() {
 fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
     let mut f = fixture();
     f.state.save_region_picker_value(Some("zh-CN".into()), None);
-    f.state.pages.setup.setup_selected_language_index = 1;
+    f.state
+        .pages
+        .setup
+        .update(tundra_sdk::wizard::Event::LanguageChanged(1));
     let snapshot = f.state.language.clone();
     let config = std::fs::read(&f.storage.layout().config_path).unwrap();
     std::fs::write(
@@ -178,7 +181,7 @@ fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
         std::fs::read(&f.storage.layout().config_path).unwrap(),
         config
     );
-    assert_eq!(f.state.pages.setup.setup_selected_language_index, 1);
+    assert_eq!(f.state.pages.setup.model().draft.language, 1);
     assert!(
         f.state
             .app
@@ -433,7 +436,8 @@ fn discovered_language_rows_share_setup_render_and_mouse_geometry() {
     f.state.save_region_picker_value(Some("en-US".into()), None);
     f.state
         .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    f.state.pages.setup.setup_step = ui::SetupStep::LanguageTime;
+    f.state.pages.setup.set_step(ui::SetupStep::LanguageTime);
+    let _language = i18n::enter_snapshot(f.state.language.clone());
     f.state.pages.common.focused_component = ShellComponent::SetupLanguage;
     f.state.refresh_hit_map();
     let count = f.state.language_options().len();

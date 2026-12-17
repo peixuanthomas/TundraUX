@@ -51,7 +51,16 @@ fn service_logs_and_persistent_expert_controls_remain_directly_reachable() {
                 .any(|index| actions[*index].0.id == "start")
         );
         session.handle_management_key(&KeyInput::new(InputKey::F(3)));
-        assert!(session.pages.management.management_state.expert_open);
+        assert!(
+            session
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .state
+                .expert_open
+        );
         let model = session.to_management_view_model();
         let layout = ui::management_layout(session.management_main(), &model);
         let workspace = model.workspace.unwrap();

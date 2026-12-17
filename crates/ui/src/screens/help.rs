@@ -1,3 +1,4 @@
+use crate::ExplorerActionStyle;
 use crate::{
     NotificationActionViewModel, NotificationLevel, NotificationTone, NotificationViewModel,
 };
@@ -22,12 +23,11 @@ pub enum PageHelpScreen {
     ScheduledTasks,
     Diagnostics,
     SystemStatus,
-    Browser,
     Clock,
 }
 
 impl PageHelpScreen {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 19] = [
         Self::Home,
         Self::Setup,
         Self::Explorer,
@@ -46,7 +46,6 @@ impl PageHelpScreen {
         Self::ScheduledTasks,
         Self::Diagnostics,
         Self::SystemStatus,
-        Self::Browser,
         Self::Clock,
     ];
 }
@@ -68,6 +67,20 @@ pub struct PageHelpViewModel {
     pub title: String,
     pub sections: Vec<PageHelpSection>,
     pub close_label: String,
+}
+
+impl PageHelpViewModel {
+    pub fn application(title: String, description: String) -> Self {
+        Self {
+            title,
+            sections: vec![
+                section(i18n::tr!("ui-help-actions"), vec![row("", description)]),
+                workspace_navigation(),
+                reading_help(),
+            ],
+            close_label: i18n::tr!("ui-help-close"),
+        }
+    }
 }
 
 fn row(keys: &str, description: String) -> PageHelpRow {
@@ -499,13 +512,6 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
                     ],
                 ),
             ],
-        ),
-        PageHelpScreen::Browser => (
-            i18n::tr!("browser-title"),
-            vec![section(
-                i18n::tr!("ui-help-actions"),
-                vec![row("", i18n::tr!("browser-help"))],
-            )],
         ),
         PageHelpScreen::Clock => (
             i18n::tr!("ui-help-clock-title"),

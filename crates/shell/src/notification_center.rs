@@ -1,31 +1,50 @@
-use crate::{InputKey, InputModifiers, InputPhase, KeyInput, ShellCommand, ShellComponent};
+use crate::{InputKey, InputModifiers, InputPhase, KeyInput, ShellComponent};
 use i18n::LocalizedText;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+use tundra_sdk::{Command, Role, Shortcut};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShellNotificationAction {
-    pub id: String,
-    pub label: LocalizedText,
-    pub shortcut: Option<InputKey>,
-    pub cancel: bool,
-    destructive: bool,
-    pub follow_up: Option<ShellCommand>,
+pub trait NotificationTarget {
+    fn destructive(&self) -> bool;
 }
 
-impl ShellNotificationAction {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotificationButton<C> {
+    pub command: Command,
+    pub shortcut: Option<InputKey>,
+    pub cancel: bool,
+    follow_up: Option<C>,
+}
+
+impl<C> NotificationButton<C> {
     pub fn new(id: impl Into<String>, label: impl Into<LocalizedText>) -> Self {
         Self {
-            id: id.into(),
-            label: label.into(),
+            command: Command::new(id, label),
             shortcut: None,
             cancel: false,
-            destructive: false,
             follow_up: None,
         }
     }
 
+    pub fn bind(command: Command, reply: C) -> Self {
+        let shortcut = command.shortcut.map(|key| match key {
+            Shortcut::Letter(key) => InputKey::Char(key),
+            Shortcut::Function(key) => InputKey::F(key),
+        });
+        Self {
+            command,
+            shortcut,
+            cancel: false,
+            follow_up: Some(reply),
+        }
+    }
+
     pub fn with_shortcut(mut self, shortcut: InputKey) -> Self {
+        self.command.shortcut = match shortcut {
+            InputKey::Char(key) => Some(Shortcut::Letter(key)),
+            InputKey::F(key) => Some(Shortcut::Function(key)),
+            _ => None,
+        };
         self.shortcut = Some(shortcut);
         self
     }
@@ -35,31 +54,15 @@ impl ShellNotificationAction {
         self
     }
 
-    pub fn with_follow_up(mut self, command: ShellCommand) -> Self {
-        use ShellCommand::*;
-        self.destructive = matches!(
-            command,
-            ExplorerConfirmDelete
-                | ExplorerConfirmDumpTrash
-                | ClockDeleteEntry(_)
-                | DeleteLauncherWindow(_)
-                | SettingsResetConfirmed(_)
-                | BrowserSettingConfirmed(
-                    ui::browser::Control::DeleteData
-                        | ui::browser::Control::ClearSites
-                        | ui::browser::Control::Uninstall
-                )
-                | EditorDiscardAndClose
-                | PageCloseCancelTasks(_)
-                | ManagementDiscardForm(..)
-                | PowerOff
-                | Reboot
-                | ConfirmWindowClose
-                | ConfirmCommandLineClose(_)
-                | ConfirmExit
-                | RequestExit
-                | Restart
-        );
+    pub fn with_follow_up(mut self, command: C) -> Self
+    where
+        C: NotificationTarget,
+    {
+        self.command.role = if command.destructive() {
+            Role::Danger
+        } else {
+            Role::Normal
+        };
         self.follow_up = Some(command);
         self
     }
@@ -90,7 +93,7 @@ impl ShellNotificationAction {
     }
 
     fn to_app_action(&self, selected: bool) -> app::NotificationAction {
-        app::NotificationAction::new(&self.id, self.label.clone())
+        app::NotificationAction::new(&self.command.id, self.command.label.clone())
             .selected(selected)
             .with_cancel(self.cancel)
     }
@@ -107,7 +110,7 @@ impl AppNotificationActionExt for app::NotificationAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShellNotification {
+pub struct ModalNotification<C> {
     pub id: u64,
     pub key: Option<String>,
     pub level: ui::NotificationLevel,
@@ -115,19 +118,48 @@ pub struct ShellNotification {
     pub component: ShellComponent,
     pub title: LocalizedText,
     pub message: LocalizedText,
-    pub actions: Vec<ShellNotificationAction>,
+    pub actions: Vec<NotificationButton<C>>,
     selected_action: usize,
     pub(crate) session_scope: bool,
     reports_problem: bool,
 }
 
-impl ShellNotification {
+impl<C> ModalNotification<C> {
     pub fn modal(
         title: impl Into<LocalizedText>,
         message: impl Into<LocalizedText>,
         tone: ui::NotificationTone,
-        actions: Vec<ShellNotificationAction>,
+        mut actions: Vec<NotificationButton<C>>,
     ) -> Self {
+        actions.retain(|button| button.command.disabled.is_none());
+        if actions.is_empty() {
+            actions.push(
+                NotificationButton::new("ok", i18n::msg!("notifications-action-ok")).cancel(),
+            );
+        }
+        let selected_action = if actions
+            .first()
+            .is_some_and(|button| button.command.role == Role::Danger)
+        {
+            actions
+                .iter()
+                .position(|button| button.cancel && button.command.role != Role::Danger)
+                .or_else(|| {
+                    actions
+                        .iter()
+                        .position(|button| button.command.role != Role::Danger)
+                })
+                .unwrap_or_else(|| {
+                    let mut id = String::from("cancel");
+                    while actions.iter().any(|button| button.command.id == id) {
+                        id.push('_');
+                    }
+                    actions.push(NotificationButton::new(id, i18n::msg!("shell-cancel")).cancel());
+                    actions.len() - 1
+                })
+        } else {
+            0
+        };
         Self {
             id: 0,
             key: None,
@@ -136,10 +168,16 @@ impl ShellNotification {
             component: ShellComponent::NotificationDialog,
             title: title.into(),
             message: message.into(),
-            actions: non_empty_notification_actions(actions),
-            selected_action: 0,
+            actions,
+            selected_action,
             session_scope: false,
             reports_problem: false,
+        }
+    }
+
+    pub(crate) fn map_replies(&mut self, map: impl Fn(C) -> C) {
+        for action in &mut self.actions {
+            action.follow_up = action.follow_up.take().map(&map);
         }
     }
 
@@ -164,7 +202,11 @@ impl ShellNotification {
     }
 
     pub fn with_cancel_default(mut self) -> Self {
-        if let Some(index) = self.actions.iter().position(|action| action.cancel) {
+        if let Some(index) = self
+            .actions
+            .iter()
+            .position(|action| action.cancel && action.command.role != Role::Danger)
+        {
             self.selected_action = index;
         }
         self
@@ -211,18 +253,29 @@ impl From<app::NotificationResponse> for ShellNotificationResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct NotificationBinding {
+struct NotificationBinding<C> {
     component: ShellComponent,
-    actions: Vec<ShellNotificationAction>,
+    actions: Vec<NotificationButton<C>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(crate) struct NotificationBindings {
-    modals: HashMap<u64, NotificationBinding>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ModalBindings<C> {
+    modals: HashMap<u64, NotificationBinding<C>>,
 }
 
-impl NotificationBindings {
-    pub(crate) fn bind(&mut self, id: u64, notification: &ShellNotification) {
+impl<C> Default for ModalBindings<C> {
+    fn default() -> Self {
+        Self {
+            modals: HashMap::new(),
+        }
+    }
+}
+
+impl<C> ModalBindings<C> {
+    pub(crate) fn bind(&mut self, id: u64, notification: &ModalNotification<C>)
+    where
+        C: Clone,
+    {
         self.modals.insert(
             id,
             NotificationBinding {
@@ -270,10 +323,13 @@ impl NotificationBindings {
                         action.label.render_current(),
                     );
                     if let Some(bound) = binding.and_then(|binding| {
-                        binding.actions.iter().find(|bound| bound.id == action.id)
+                        binding
+                            .actions
+                            .iter()
+                            .find(|bound| bound.command.id == action.id)
                     }) {
                         view.shortcut = bound.shortcut_label();
-                        view.danger |= bound.destructive;
+                        view.danger = bound.command.role == Role::Danger;
                     }
                     view.selected(action.selected).cancel(action.cancel)
                 })
@@ -292,40 +348,35 @@ impl NotificationBindings {
             binding
                 .actions
                 .iter()
-                .find(|bound| bound.id == action.id)
+                .find(|bound| bound.command.id == action.id)
                 .is_some_and(|bound| bound.matches_shortcut(input))
         })
     }
 
-    pub(crate) fn take_follow_up(
-        &mut self,
-        response: &app::NotificationResponse,
-    ) -> Option<ShellCommand> {
-        self.modals
-            .remove(&response.notification_id)
-            .and_then(|binding| {
-                binding
-                    .actions
-                    .into_iter()
-                    .find(|action| action.id == response.action_id)
-            })
-            .and_then(|action| action.follow_up)
+    pub(crate) fn take_follow_up(&mut self, response: &app::NotificationResponse) -> Option<C> {
+        let binding = self.modals.get_mut(&response.notification_id)?;
+        let index = binding
+            .actions
+            .iter()
+            .position(|button| button.command.id == response.action_id)?;
+        let follow_up = binding.actions.swap_remove(index).follow_up;
+        self.modals.remove(&response.notification_id);
+        follow_up
     }
 }
 
-/// Standalone compatibility facade. `ShellSession` stores only `NotificationBindings`;
-/// the actual notification domain state lives in `app::AppState`.
+/// A standalone center uses the same typed bindings as the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NotificationCenter {
+pub struct BoundNotificationCenter<C> {
     core: app::NotificationCenter,
-    bindings: NotificationBindings,
+    bindings: ModalBindings<C>,
 }
 
-impl NotificationCenter {
+impl<C: Clone> BoundNotificationCenter<C> {
     pub fn new(status: impl Into<LocalizedText>) -> Self {
         Self {
             core: app::NotificationCenter::new(status),
-            bindings: NotificationBindings::default(),
+            bindings: ModalBindings::default(),
         }
     }
 
@@ -368,12 +419,12 @@ impl NotificationCenter {
     pub fn poll_timeout(&self, now: Instant, maximum: Duration) -> Duration {
         self.core.poll_timeout(now, maximum)
     }
-    pub fn push_modal(&mut self, notification: ShellNotification) -> u64 {
+    pub fn push_modal(&mut self, notification: ModalNotification<C>) -> u64 {
         let id = self.core.push_modal(notification.to_app_notification());
         self.bindings.bind(id, &notification);
         id
     }
-    pub fn push_critical_modal(&mut self, notification: ShellNotification) -> u64 {
+    pub fn push_critical_modal(&mut self, notification: ModalNotification<C>) -> u64 {
         let id = self
             .core
             .push_critical_modal(notification.to_app_notification());
@@ -426,11 +477,11 @@ impl NotificationCenter {
         self.bindings.prune(&self.core);
         dismissed
     }
-    pub fn activate_selected_action(&mut self) -> Option<ShellCommand> {
+    pub fn activate_selected_action(&mut self) -> Option<C> {
         let response = self.core.activate_selected_action()?;
         self.bindings.take_follow_up(&response)
     }
-    pub fn activate_action(&mut self, index: usize) -> Option<ShellCommand> {
+    pub fn activate_action(&mut self, index: usize) -> Option<C> {
         let response = self.core.activate_action(index)?;
         self.bindings.take_follow_up(&response)
     }
@@ -461,16 +512,6 @@ impl NotificationCenter {
     }
     pub fn alert_tone(&self) -> Option<ui::NotificationTone> {
         self.core.alert_tone()
-    }
-}
-
-fn non_empty_notification_actions(
-    actions: Vec<ShellNotificationAction>,
-) -> Vec<ShellNotificationAction> {
-    if actions.is_empty() {
-        vec![ShellNotificationAction::new("ok", i18n::msg!("notifications-action-ok")).cancel()]
-    } else {
-        actions
     }
 }
 

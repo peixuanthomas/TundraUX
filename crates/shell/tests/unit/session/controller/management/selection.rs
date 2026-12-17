@@ -4,7 +4,6 @@ use super::*;
 fn visible_selection_mode_supports_unmodified_taps_and_empty_selection() {
     for hover in [false, true] {
         for kind in [
-            ManagementKind::Packages,
             ManagementKind::Services,
             ManagementKind::Processes,
             ManagementKind::ScheduledTasks,
@@ -75,12 +74,27 @@ fn visible_selection_mode_supports_unmodified_taps_and_empty_selection() {
 }
 
 pub(super) fn list_state(kind: ManagementKind) -> ShellSession {
-    let mut session = package_list_state();
-    if kind == ManagementKind::Packages {
-        return session;
-    }
+    let mut session = state();
+    session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
     let state = &mut session.pages.management.management_state;
-    state.kind = Some(kind);
+    state.snapshot = ManagementSnapshot {
+        columns: vec!["Name".into(), "State".into()],
+        rows: (0..3)
+            .map(|_| ManagementRow {
+                cells: vec![String::new(), "active".into()],
+                actions: vec![ManagementAction {
+                    primary: true,
+                    privileged: true,
+                    confirm: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    state.selected = 1;
+    state.bind(kind);
     state.query = Some(ManagementQuery::new(kind));
     for (index, row) in state.snapshot.rows.iter_mut().enumerate() {
         let (id, action, identity) = match kind {
@@ -141,7 +155,6 @@ fn physical_shift_events_reach_selection_and_repeats_do_not_toggle_it_again() {
         MouseEventKind,
     };
     for kind in [
-        ManagementKind::Packages,
         ManagementKind::Services,
         ManagementKind::Processes,
         ManagementKind::ScheduledTasks,
@@ -255,6 +268,7 @@ fn management_batches_keep_targets_disable_incompatible_actions_and_clear_on_fil
 #[test]
 fn nice_uses_one_value_for_the_whole_selection_and_confirmation_lists_all_pids() {
     let mut session = list_state(ManagementKind::Processes);
+    let _language = i18n::enter_snapshot(session.language.clone());
     for (index, row) in session
         .pages
         .management
@@ -327,8 +341,8 @@ fn refreshed_reused_process_ids_and_replaced_cron_lines_leave_the_selection() {
 }
 
 #[test]
-fn shift_click_and_enter_toggle_individual_packages_and_keep_keyboard_navigation() {
-    let mut session = package_list_state();
+fn shift_click_and_enter_toggle_individual_services_and_keep_keyboard_navigation() {
+    let mut session = list_state(ManagementKind::Services);
     session.terminal_size = (140, 40);
     let layout = ui::management_layout(
         session.management_main(),
@@ -367,7 +381,7 @@ fn shift_click_and_enter_toggle_individual_packages_and_keep_keyboard_navigation
         !session
             .management_actions()
             .iter()
-            .any(|(action, _)| action.id == "remove")
+            .any(|(action, _)| action.id == "start")
     );
     toggle(&mut session);
     session.handle_management_key(&KeyInput::new(InputKey::Home));
@@ -387,13 +401,13 @@ fn shift_click_and_enter_toggle_individual_packages_and_keep_keyboard_navigation
 
 #[test]
 fn batch_actions_capture_all_selected_ids_and_reject_incompatible_rows() {
-    let mut session = package_list_state();
+    let mut session = list_state(ManagementKind::Services);
     session.select_management_row(2, true);
     session.handle_management_key(&KeyInput::new(InputKey::Home));
     let (action, row) = session
         .management_actions()
         .into_iter()
-        .find(|(action, _)| action.id == "remove")
+        .find(|(action, _)| action.id == "start")
         .unwrap();
     assert!(row.is_none());
     let targets: Vec<platform::management::selection::Target> =
@@ -403,12 +417,12 @@ fn batch_actions_capture_all_selected_ids_and_reject_incompatible_rows() {
             .iter()
             .map(|target| target.id.as_str())
             .collect::<Vec<_>>(),
-        ["bash:amd64", "omega:amd64"]
+        ["worker-1.service", "worker-2.service"]
     );
     let before = session.to_management_view_model().action_ids;
     session.pages.management.management_state.snapshot.rows[2]
         .identity
-        .insert("installed_version".into(), "2".into());
+        .insert("generation".into(), "2".into());
     assert_ne!(session.to_management_view_model().action_ids, before);
     session.pages.management.management_state.snapshot.rows[2]
         .actions
@@ -416,7 +430,7 @@ fn batch_actions_capture_all_selected_ids_and_reject_incompatible_rows() {
     let actions = session.management_actions();
     let (action, _) = actions
         .iter()
-        .find(|(action, _)| action.id == "remove")
+        .find(|(action, _)| action.id == "start")
         .unwrap();
     assert!(!session.management_action_enabled(action));
     session.activate_management_item(action.clone(), None);
@@ -432,7 +446,7 @@ fn batch_actions_capture_all_selected_ids_and_reject_incompatible_rows() {
 
 #[test]
 fn selection_survives_sorting_and_refresh_but_clears_on_a_different_list() {
-    let mut session = package_list_state();
+    let mut session = list_state(ManagementKind::Services);
     session.select_management_row(2, true);
     session.sort_management(0);
     session.sort_management(0);
@@ -441,7 +455,7 @@ fn selection_survives_sorting_and_refresh_but_clears_on_a_different_list() {
         Some(vec![0, 1])
     );
     let mut snapshot = session.pages.management.management_state.snapshot.clone();
-    snapshot.rows.retain(|row| row.id != "omega:amd64");
+    snapshot.rows.retain(|row| row.id != "worker-2.service");
     let (job, _) = session.management_job();
     *job.0.snapshot.lock().unwrap() = Some(Ok(snapshot));
     session.register_management_job(&job, TaskDomain::ManagementQuery, TaskClass::Query);
@@ -451,14 +465,20 @@ fn selection_survives_sorting_and_refresh_but_clears_on_a_different_list() {
         session.to_management_view_model().selected_rows,
         Some(vec![0])
     );
-    session.handle_management_key(&KeyInput::new(InputKey::F(8)));
+    session.perform_management_action(
+        ManagementAction {
+            id: "set_view".into(),
+            values: BTreeMap::from([("scope".into(), "user".into())]),
+            ..Default::default()
+        },
+        None,
+    );
     assert_eq!(session.to_management_view_model().selected_rows, None);
 }
 
 #[test]
 fn management_modifier_clicks_toggle_items_and_extend_a_stable_range() {
     for kind in [
-        ManagementKind::Packages,
         ManagementKind::Services,
         ManagementKind::Processes,
         ManagementKind::ScheduledTasks,
@@ -513,7 +533,6 @@ fn management_modifier_clicks_toggle_items_and_extend_a_stable_range() {
 #[test]
 fn management_context_menu_preserves_selected_targets_and_selects_new_targets() {
     for kind in [
-        ManagementKind::Packages,
         ManagementKind::Services,
         ManagementKind::Processes,
         ManagementKind::ScheduledTasks,
@@ -594,6 +613,7 @@ fn management_context_menu_preserves_selected_targets_and_selects_new_targets() 
 #[test]
 fn process_batch_confirmation_shows_each_name_and_pid() {
     let mut session = list_state(ManagementKind::Processes);
+    let _language = i18n::enter_snapshot(session.language.clone());
     for (index, row) in session
         .pages
         .management

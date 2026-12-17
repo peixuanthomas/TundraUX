@@ -300,7 +300,7 @@ impl BrowserPageState {
                     return;
                 }
             }
-            self.feedback.notice(i18n::tr!("web-paste-target"), true);
+            self.feedback.notice(v.label(web::Label::PasteTarget), true);
         }
     }
 

@@ -33,88 +33,16 @@ pub(crate) const fn explorer_sort_direction_icon_key(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExplorerToolbarAction {
-    SelectionMode,
-    Open,
-    Menu,
-    Back,
-    Forward,
-    Up,
-    Refresh,
-    Subfolders,
-    New,
-    Cut,
-    Copy,
-    Paste,
-    Rename,
-    Undo,
-    Delete,
-    Restore,
-    DumpTrash,
-    Sort,
-    Options,
+pub use tundra_sdk::files::Action as ExplorerToolbarAction;
+
+pub trait ExplorerActionStyle {
+    fn label(self) -> String;
+    fn icon_key(self) -> &'static str;
+    fn shortcut_label(self) -> &'static str;
 }
 
-impl ExplorerToolbarAction {
-    pub const PATH_ACTIONS: [Self; 3] = [Self::Back, Self::Up, Self::Forward];
-
-    pub const ALL: [Self; 19] = [
-        Self::SelectionMode,
-        Self::Open,
-        Self::Menu,
-        Self::Back,
-        Self::Forward,
-        Self::Up,
-        Self::Refresh,
-        Self::Subfolders,
-        Self::New,
-        Self::Cut,
-        Self::Copy,
-        Self::Paste,
-        Self::Rename,
-        Self::Undo,
-        Self::Delete,
-        Self::Restore,
-        Self::DumpTrash,
-        Self::Sort,
-        Self::Options,
-    ];
-
-    pub const REGULAR: [Self; 17] = [
-        Self::SelectionMode,
-        Self::Open,
-        Self::Menu,
-        Self::Back,
-        Self::Forward,
-        Self::Up,
-        Self::Refresh,
-        Self::Subfolders,
-        Self::New,
-        Self::Cut,
-        Self::Copy,
-        Self::Paste,
-        Self::Rename,
-        Self::Undo,
-        Self::Delete,
-        Self::Sort,
-        Self::Options,
-    ];
-
-    pub const TRASH: [Self; 10] = [
-        Self::SelectionMode,
-        Self::Menu,
-        Self::Back,
-        Self::Forward,
-        Self::Up,
-        Self::Refresh,
-        Self::Restore,
-        Self::DumpTrash,
-        Self::Sort,
-        Self::Options,
-    ];
-
-    pub fn label(self) -> String {
+impl ExplorerActionStyle for ExplorerToolbarAction {
+    fn label(self) -> String {
         match self {
             Self::SelectionMode => i18n::tr!("ui-explorer-select"),
             Self::Open => i18n::tr!("ui-explorer-open-selected"),
@@ -138,7 +66,7 @@ impl ExplorerToolbarAction {
         }
     }
 
-    pub const fn icon_key(self) -> &'static str {
+    fn icon_key(self) -> &'static str {
         match self {
             Self::SelectionMode => "options",
             Self::Open => "forward",
@@ -162,7 +90,7 @@ impl ExplorerToolbarAction {
         }
     }
 
-    pub const fn shortcut_label(self) -> &'static str {
+    fn shortcut_label(self) -> &'static str {
         match self {
             Self::SelectionMode => "",
             Self::Open => "Enter",
@@ -235,6 +163,24 @@ impl ExplorerToolbarButtonViewModel {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ExplorerToolbarViewModel {
     pub buttons: Vec<ExplorerToolbarButtonViewModel>,
+}
+
+impl From<&tundra_sdk::files::Page> for ExplorerToolbarViewModel {
+    fn from(page: &tundra_sdk::files::Page) -> Self {
+        Self {
+            buttons: page
+                .commands
+                .iter()
+                .map(|command| ExplorerToolbarButtonViewModel {
+                    action: command.action,
+                    label: command.label.render_current(),
+                    icon_key: command.action.icon_key().to_owned(),
+                    enabled: command.enabled,
+                    active: command.active,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl ExplorerToolbarViewModel {
@@ -459,13 +405,7 @@ pub struct ExplorerContextMenuViewModel {
     pub selected_index: Option<usize>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExplorerNameDialogKind {
-    NewFolder,
-    NewTextFile,
-    Rename,
-    RestoreDestination,
-}
+pub use tundra_sdk::files::FormKind as ExplorerNameDialogKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplorerNameDialogViewModel {

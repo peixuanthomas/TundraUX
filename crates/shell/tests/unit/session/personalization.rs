@@ -241,8 +241,8 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
         assert!(!image.selected);
         assert!(image.rect.width > 0 && image.rect.height > 0);
         let screen_text = snapshot.lines.join("\n");
-        let unsupported = i18n::tr!("ui-auth-images-unsupported");
-        let unresponsive = i18n::tr!("ui-auth-images-unresponsive");
+        let unsupported = i18n::tr!("app-setup-images-unsupported");
+        let unresponsive = i18n::tr!("app-setup-images-unresponsive");
         assert_eq!(
             screen_text.contains(&unsupported),
             support == SetupIconSupport::Unsupported
@@ -683,4 +683,19 @@ fn linux_auto_login_preserves_saved_image_icons_on_a_supported_terminal() {
             .icon_display_mode,
         storage::IconDisplayMode::Image
     );
+}
+
+#[test]
+fn authenticated_setup_does_not_reload_a_profile_before_it_is_saved() {
+    let (_guard, manager, session) = fixture(true);
+    let mut state = linux_state(&manager, false);
+    state.window_owner = window_launch::WindowOwner::Shell;
+    state.attach_system_session(session);
+    assert!(state.auth_session().is_some());
+    assert_eq!(state.content_screen(), ShellScreen::FirstRunSetup);
+    let mut theme = ui::TundraTheme::default_dark();
+    let now = Instant::now();
+    let mut reload = UserThemeReloader::new(Some(manager), now);
+    assert!(!reload.poll_at(now + Duration::from_secs(5), &mut theme, &mut state));
+    assert!(state.notification_active_modal_view_model().is_none());
 }

@@ -320,7 +320,7 @@ fn setup_goes_to_each_previous_step_and_stays_on_language_and_time() {
         while state.notification_dismiss_active_modal_without_response() {}
         state.platform_kind = platform;
         state.reset_navigation(ShellScreen::FirstRunSetup);
-        state.pages.setup.setup_step = ui::SetupStep::IconsMotion;
+        state.pages.setup.set_step(ui::SetupStep::IconsMotion);
         state.refresh_hit_map();
         let area = state
             .hit_map()
@@ -331,11 +331,11 @@ fn setup_goes_to_each_previous_step_and_stays_on_language_and_time() {
             .area;
         let point = (area.x + area.width / 2, area.y + area.height / 2);
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::IconsMotion);
+        assert_eq!(state.pages.setup.model().step, ui::SetupStep::IconsMotion);
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::ThemeFrame);
+        assert_eq!(state.pages.setup.model().step, ui::SetupStep::ThemeFrame);
         back(&mut state, false);
-        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::LanguageTime);
+        assert_eq!(state.pages.setup.model().step, ui::SetupStep::LanguageTime);
         assert!(state.back_action().is_none());
         back(&mut state, false);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
@@ -389,10 +389,10 @@ fn idle_home_escape_button_opens_and_dismisses_the_power_menu() {
 fn stale_back_region_cannot_activate_the_power_menu() {
     let mut state = state();
     while state.notification_dismiss_active_modal_without_response() {}
-    state.pages.home.editing = true;
+    state.toggle_home_editing();
     state.refresh_hit_map();
     let area = state.frame_layout.unwrap().back_button.unwrap();
-    state.pages.home.editing = false;
+    state.toggle_home_editing();
     let point = (area.x, area.y);
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));

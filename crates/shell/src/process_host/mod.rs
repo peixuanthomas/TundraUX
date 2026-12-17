@@ -15,7 +15,8 @@ pub(crate) mod registry;
 mod terminal;
 pub(crate) mod transport;
 
-pub use client::{AppWindowConnection, WindowConnection, WorkerConnection, connect_worker};
+pub(crate) use client::{AppWindowConnection, WindowConnection};
+pub use client::{WorkerConnection, connect_worker};
 #[cfg(target_os = "linux")]
 pub use delegated::install_delegated_worker_resources;
 pub use guardian::GuardianExit;

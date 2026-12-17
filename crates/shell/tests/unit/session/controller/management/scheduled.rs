@@ -1,5 +1,28 @@
 use super::*;
 
+fn text(id: &str, label: &str, value: String, required: bool) -> ManagementField {
+    ManagementField {
+        id: id.into(),
+        label: i18n::tr!(label),
+        value,
+        required,
+        ..Default::default()
+    }
+}
+fn choice(id: &str, label: &str, value: String, choices: Vec<String>) -> ManagementField {
+    ManagementField {
+        choices,
+        control: FieldControl::SearchableChoice,
+        ..text(id, label, value, true)
+    }
+}
+fn boolean(id: &str, label: &str, value: String) -> ManagementField {
+    ManagementField {
+        control: FieldControl::Checkbox,
+        ..text(id, label, value, false)
+    }
+}
+
 fn session() -> ShellSession {
     let mut session = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
@@ -19,7 +42,11 @@ fn session() -> ShellSession {
         Instant::now(),
     );
     session.enter_screen(ShellScreen::Management);
-    session.pages.management.management_state.kind = Some(ManagementKind::ScheduledTasks);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::ScheduledTasks);
     session.pages.management.management_state.query =
         Some(ManagementQuery::new(ManagementKind::ScheduledTasks));
     while session.notification_dismiss_active_modal_without_response() {}
@@ -63,6 +90,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     let script = directory.join("每日任务.sh");
     std::fs::write(&script, "#!/bin/sh\ntrue\n").unwrap();
     let mut session = session();
+    let _language = i18n::enter_snapshot(session.language.clone());
     let action = ManagementAction {
         id: "create_task".into(),
         fields: vec![
@@ -84,7 +112,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     };
     session.activate_management_item(action, None);
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.step==ScheduleStep::Operation)
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.page.stage=="operation")
     );
     next(&mut session);
     let layout = ui::management_layout(
@@ -133,7 +161,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     );
     assert!(form.cancel_label.is_some());
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.get("script_path")==script.to_str().unwrap())
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.page.get("script_path")==script.to_str().unwrap())
     );
     assert!(session.poll_scheduled_preview());
     let FormPurpose::Scheduled(wizard) = &session
@@ -159,7 +187,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     );
     click(&mut session, layout.cancel);
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.step==ScheduleStep::Kind)
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.page.stage=="kind")
     );
     assert!(!session.poll_scheduled_preview());
     assert_eq!(
@@ -173,6 +201,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
 #[test]
 fn changed_fields_and_replaced_forms_reject_old_calendar_previews() {
     let mut session = session();
+    let _language = i18n::enter_snapshot(session.language.clone());
     session.begin_scheduled_wizard(
         ManagementAction {
             id: "create_task".into(),
@@ -202,8 +231,17 @@ fn changed_fields_and_replaced_forms_reject_old_calendar_previews() {
     else {
         panic!("wizard");
     };
-    wizard.step = ScheduleStep::Time;
-    wizard.preview_values = Some(wizard.values.clone());
+    wizard
+        .page
+        .values
+        .insert("task_type".into(), "command".into());
+    for _ in 0..3 {
+        wizard.page = session
+            .wizard_page(WizardEvent::Next(wizard.page.values))
+            .unwrap();
+    }
+    assert!(wizard.page.preview);
+    wizard.preview_values = Some(wizard.page.values.clone());
     let (job, _) = session.management_job();
     wizard.preview_id = Some(job.0.id);
     *job.0.snapshot.lock().unwrap() = Some(Ok(ManagementSnapshot {
@@ -270,6 +308,7 @@ fn changed_fields_and_replaced_forms_reject_old_calendar_previews() {
 fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
     for (source, schedule) in [("crontab", "30 9 * * 1-5"), ("systemd", "Mon..Fri 09:30")] {
         let mut session = session();
+        let _language = i18n::enter_snapshot(session.language.clone());
         let row = ManagementRow {
             cells: vec!["existing task".into(), String::new(), "alice".into()],
             identity: BTreeMap::from([("source".into(), source.into())]),
@@ -305,11 +344,11 @@ fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
         let FormPurpose::Scheduled(wizard) = &form.purpose else {
             panic!("time wizard");
         };
-        assert_eq!(wizard.step, ScheduleStep::Kind);
-        assert_eq!(wizard.get("schedule_kind"), "weekly");
-        assert_eq!(wizard.get("hour"), "09");
-        assert_eq!(wizard.get("minute"), "30");
-        assert_eq!(wizard.get("day_0"), "true", "{source}: {wizard:?}");
+        assert_eq!(wizard.page.stage, "kind");
+        assert_eq!(wizard.page.get("schedule_kind"), "weekly");
+        assert_eq!(wizard.page.get("hour"), "09");
+        assert_eq!(wizard.page.get("minute"), "30");
+        assert_eq!(wizard.page.get("day_0"), "true", "{source}: {wizard:?}");
         if source == "crontab" {
             assert!(!form.fields[0].choices.iter().any(|value| value == "once"));
         }
@@ -322,7 +361,7 @@ fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
             .as_ref()
             .unwrap();
         assert!(
-            matches!(&form.purpose, FormPurpose::Scheduled(wizard) if wizard.step == ScheduleStep::Time),
+            matches!(&form.purpose, FormPurpose::Scheduled(wizard) if wizard.page.preview),
             "{source}: Next did not reach the time step: {form:?}"
         );
         assert!(

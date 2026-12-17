@@ -309,9 +309,9 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
             layout.set_choices(SetupField::Motion, motion, 2);
         }
     }
-    let defaults_width = button_width(&i18n::tr!("ui-auth-use-defaults")).min(actions.width / 2);
+    let defaults_width = button_width(&i18n::tr!("app-setup-use-defaults")).min(actions.width / 2);
     let next_width = button_width(&next_label(model.step)).min(actions.width / 3);
-    let back_width = button_width(&i18n::tr!("ui-auth-touch-back")).min(
+    let back_width = button_width(&i18n::tr!("app-setup-touch-back")).min(
         actions
             .width
             .saturating_sub(defaults_width + next_width + 1),
@@ -373,9 +373,9 @@ pub(super) fn content_rows(area: Rect, row: u16, height: u16) -> Rect {
 
 pub(super) fn next_label(step: SetupStep) -> String {
     if step == SetupStep::IconsMotion {
-        i18n::tr!("ui-auth-open-home")
+        i18n::tr!("app-setup-open-home")
     } else {
-        i18n::tr!("ui-auth-next")
+        i18n::tr!("app-setup-next")
     }
 }
 

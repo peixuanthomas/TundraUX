@@ -12,8 +12,6 @@ use super::{
 use crate::components::{Button, ButtonEmphasis, Scrollbar, Surface};
 use crate::{ColorCapability, RenderContext, TundraTheme};
 
-const SAMPLE_APP_IDS: [&str; 2] = ["builtin.explorer", "builtin.settings"];
-
 pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> RenderContext {
     let mut capabilities = context.capabilities;
     capabilities.color = if model.color_mode == SetupColorMode::Full && model.full_color_available {
@@ -46,9 +44,9 @@ pub fn render_setup_content(
         .render_frame(frame, area, &context);
     render_progress(frame, &layout, model, &context);
     let heading = match model.step {
-        SetupStep::LanguageTime => i18n::tr!("ui-auth-choose-language-time"),
-        SetupStep::ThemeFrame => i18n::tr!("ui-auth-choose-theme-frame"),
-        SetupStep::IconsMotion => i18n::tr!("ui-auth-choose-icons-motion"),
+        SetupStep::LanguageTime => i18n::tr!("app-setup-choose-language-time"),
+        SetupStep::ThemeFrame => i18n::tr!("app-setup-choose-theme-frame"),
+        SetupStep::IconsMotion => i18n::tr!("app-setup-choose-icons-motion"),
     };
     render_text(
         frame,
@@ -87,22 +85,22 @@ pub fn render_setup_content(
         render_text(
             frame,
             layout.error,
-            i18n::tr!("ui-auth-error", error = error),
+            i18n::tr!("app-setup-error", error = error),
             theme.error_style(),
         );
     } else if model.saving {
         render_text(
             frame,
             layout.error,
-            i18n::tr!("ui-auth-saving"),
+            i18n::tr!("app-setup-saving"),
             theme.muted_style(),
         );
     } else if let Some(note) = &model.launch_note {
         render_text(frame, layout.error, note.clone(), theme.body_style());
     }
     for (field, label) in [
-        (SetupField::Defaults, i18n::tr!("ui-auth-use-defaults")),
-        (SetupField::Back, i18n::tr!("ui-auth-touch-back")),
+        (SetupField::Defaults, i18n::tr!("app-setup-use-defaults")),
+        (SetupField::Back, i18n::tr!("app-setup-touch-back")),
         (SetupField::Next, next_label(model.step)),
     ] {
         render_option(frame, &theme, model, field, 0, layout.field(field), label);
@@ -127,7 +125,7 @@ fn render_progress(
     render_text(
         frame,
         layout.project(content_rows(inner, 1, 1)),
-        i18n::tr!("ui-auth-first-run-setup"),
+        i18n::tr!("app-setup-name"),
         header,
     );
     for step in SetupStep::ALL {
@@ -149,7 +147,11 @@ fn render_progress(
         } else {
             format!("{:02}", index + 1)
         };
-        let name = step.name();
+        let name = match step {
+            SetupStep::LanguageTime => i18n::tr!("app-setup-language-time"),
+            SetupStep::ThemeFrame => i18n::tr!("app-setup-theme-frame"),
+            SetupStep::IconsMotion => i18n::tr!("app-setup-icons-motion"),
+        };
         let label = format!(" {mark:2} {name}");
         if let Some(field) = step.review_field().filter(|_| complete && !current) {
             let mut theme = context.compatibility_theme();
@@ -186,14 +188,14 @@ fn render_language_time(
     render_text(
         frame,
         layout.label(SetupField::Language),
-        i18n::tr!("ui-auth-display-language"),
+        i18n::tr!("app-setup-display-language"),
         theme.muted_style(),
     );
     if model.languages.is_empty() {
         render_text(
             frame,
             layout.field(SetupField::Language),
-            i18n::tr!("ui-auth-no-languages-available"),
+            i18n::tr!("app-setup-no-languages-available"),
             theme.muted_style(),
         );
     }
@@ -214,9 +216,9 @@ fn render_language_time(
         );
     }
     let label = if model.system_timezone {
-        i18n::tr!("ui-auth-timezone")
+        i18n::tr!("app-setup-timezone")
     } else {
-        i18n::tr!("ui-auth-display-timezone")
+        i18n::tr!("app-setup-display-timezone")
     };
     render_text(
         frame,
@@ -226,9 +228,9 @@ fn render_language_time(
     );
     if model.system_timezone || model.timezones.is_empty() {
         let zone = if model.system_timezone {
-            i18n::tr!("ui-auth-system-timezone")
+            i18n::tr!("app-setup-system-timezone")
         } else {
-            i18n::tr!("ui-auth-no-timezones-available")
+            i18n::tr!("app-setup-no-timezones-available")
         };
         render_text(
             frame,
@@ -241,7 +243,7 @@ fn render_language_time(
         let index = layout.timezone_start + index;
         let timezone = &model.timezones[index];
         let label = i18n::tr!(
-            "ui-auth-timezone-item",
+            "app-setup-timezone-item",
             name = timezone.localized_name(),
             id = timezone.id.as_str()
         );
@@ -288,7 +290,7 @@ fn render_theme_frame(
     render_text(
         frame,
         layout.label(field),
-        i18n::tr!("ui-auth-full-color-theme"),
+        i18n::tr!("app-setup-full-color-theme"),
         theme.muted_style(),
     );
     let schemes = ascii_assets::color_schemes();
@@ -307,8 +309,11 @@ fn render_theme_frame(
         model,
         theme,
         SetupField::Border,
-        i18n::tr!("ui-auth-frame-shape"),
-        [i18n::tr!("ui-auth-rounded"), i18n::tr!("ui-auth-square")],
+        i18n::tr!("app-setup-frame-shape"),
+        [
+            i18n::tr!("app-setup-rounded"),
+            i18n::tr!("app-setup-square"),
+        ],
     );
 }
 
@@ -324,7 +329,7 @@ fn render_icons_motion(
         model,
         theme,
         SetupField::Icons,
-        i18n::tr!("ui-auth-app-icons"),
+        i18n::tr!("app-setup-app-icons"),
         [
             i18n::tr!("settings-image-icons"),
             i18n::tr!("settings-ascii-icons"),
@@ -334,11 +339,11 @@ fn render_icons_motion(
         SetupIconSupport::Available
             if model.image_icons && theme.color_capability == ColorCapability::Ansi =>
         {
-            Some(i18n::tr!("ui-auth-classic-image-preview"))
+            Some(i18n::tr!("app-setup-classic-image-preview"))
         }
         SetupIconSupport::Available => None,
-        SetupIconSupport::Unsupported => Some(i18n::tr!("ui-auth-images-unsupported")),
-        SetupIconSupport::Unresponsive => Some(i18n::tr!("ui-auth-images-unresponsive")),
+        SetupIconSupport::Unsupported => Some(i18n::tr!("app-setup-images-unsupported")),
+        SetupIconSupport::Unresponsive => Some(i18n::tr!("app-setup-images-unresponsive")),
     };
     if let Some(reason) = reason {
         render_text(frame, layout.icon_reason, reason, theme.muted_style());
@@ -349,10 +354,10 @@ fn render_icons_motion(
         model,
         theme,
         SetupField::Motion,
-        i18n::tr!("ui-auth-page-transitions"),
+        i18n::tr!("app-setup-page-transitions"),
         [
-            i18n::tr!("ui-auth-full-motion"),
-            i18n::tr!("ui-auth-reduced-motion"),
+            i18n::tr!("app-setup-full-motion"),
+            i18n::tr!("app-setup-reduced-motion"),
         ],
     );
 }
@@ -418,11 +423,11 @@ fn render_clock_preview(
     render_text(
         frame,
         layout.project(content_rows(preview, 0, 1)),
-        i18n::tr!("ui-auth-clock-preview"),
+        i18n::tr!("app-setup-clock-preview"),
         style,
     );
     let time = if model.local_time.is_empty() {
-        i18n::tr!("ui-auth-time-unavailable")
+        i18n::tr!("app-setup-time-unavailable")
     } else {
         model.local_time.clone()
     };
@@ -434,10 +439,10 @@ fn render_clock_preview(
         time_style,
     );
     let zone = if model.system_timezone {
-        i18n::tr!("ui-auth-system-timezone")
+        i18n::tr!("app-setup-system-timezone")
     } else {
         model.selected_timezone().map_or_else(
-            || i18n::tr!("ui-auth-no-timezone-selected"),
+            || i18n::tr!("app-setup-no-timezone-selected"),
             |zone| zone.localized_name().render_current(),
         )
     };
@@ -460,7 +465,7 @@ fn render_window_preview(
     render_text(
         frame,
         layout.project(content_rows(preview, 0, 1)),
-        i18n::tr!("ui-auth-window-preview"),
+        i18n::tr!("app-setup-window-preview"),
         style,
     );
     let window = content_rows(preview, 2, 4);
@@ -473,17 +478,17 @@ fn render_window_preview(
             .bordered(true)
             .border_shape(model.border_shape)
             .background(context.theme.canvas)
-            .titled(i18n::tr!("ui-auth-window-preview-title"));
+            .titled(i18n::tr!("app-setup-window-preview-title"));
         sample.render_frame(frame, window, context);
         let inner = padded(sample.inner(window), 1);
         let theme = context.compatibility_theme();
         render_text(
             frame,
             content_rows(inner, 0, 1),
-            i18n::tr!("ui-auth-window-preview-content"),
+            i18n::tr!("app-setup-window-preview-content"),
             theme.body_style(),
         );
-        let open = i18n::tr!("ui-auth-window-preview-active");
+        let open = i18n::tr!("app-setup-window-preview-active");
         let width = (crate::components::terminal_width(&open) as u16 + 2).min(inner.width);
         let action = Rect::new(
             inner.x,
@@ -534,7 +539,7 @@ fn render_window_preview(
 
 pub fn setup_icon_preview_areas(area: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
     let layout = setup_layout(area, model);
-    icon_preview_tiles(padded(layout.preview, 2)).map(|(id, tile)| {
+    icon_preview_tiles(padded(layout.preview, 2), model).map(|(id, tile)| {
         let art = layout
             .viewport
             .project(content_rows(tile, 1, 4))
@@ -543,9 +548,9 @@ pub fn setup_icon_preview_areas(area: Rect, model: &SetupViewModel) -> [(&'stati
     })
 }
 
-fn icon_preview_tiles(preview: Rect) -> [(&'static str, Rect); 2] {
+fn icon_preview_tiles(preview: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
     let width = preview.width / 2;
-    let [first, second] = SAMPLE_APP_IDS;
+    let [first, second] = model.icon_samples.each_ref().map(|(id, _)| *id);
     [
         (
             first,
@@ -569,10 +574,13 @@ fn render_interaction_preview(
     render_text(
         frame,
         layout.project(content_rows(preview, 0, 1)),
-        i18n::tr!("ui-auth-app-preview"),
+        i18n::tr!("app-setup-app-preview"),
         style,
     );
-    for (id, tile) in icon_preview_tiles(preview) {
+    for ((id, tile), (_, name)) in icon_preview_tiles(preview, model)
+        .into_iter()
+        .zip(&model.icon_samples)
+    {
         if let Some(art) = layout.viewport.project(content_rows(tile, 1, 4))
             && let Some(icon) = model
                 .icon_assets
@@ -591,9 +599,9 @@ fn render_interaction_preview(
                 art,
             );
         }
-        if let Some(app) = app::BUILT_IN_APPLICATIONS.iter().find(|app| app.id == id) {
+        if !name.is_empty() {
             frame.render_widget(
-                Paragraph::new(app.localized_name().render_current())
+                Paragraph::new(name.as_str())
                     .alignment(HorizontalAlignment::Center)
                     .style(style),
                 layout.project(content_rows(tile, 5, 1)),
@@ -603,7 +611,7 @@ fn render_interaction_preview(
     render_text(
         frame,
         layout.project(content_rows(preview, 7, 1)),
-        i18n::tr!("ui-auth-motion-preview"),
+        i18n::tr!("app-setup-motion-preview"),
         style,
     );
     let area = layout.project(content_rows(preview, 8, 1));
@@ -619,9 +627,9 @@ fn render_interaction_preview(
     states.push(final_state);
     frame.render_widget(Paragraph::new(Line::from(states)).style(style), area);
     let description = if model.reduced_motion {
-        i18n::tr!("ui-auth-motion-immediate")
+        i18n::tr!("app-setup-motion-immediate")
     } else {
-        i18n::tr!("ui-auth-motion-transition")
+        i18n::tr!("app-setup-motion-transition")
     };
     render_text(
         frame,

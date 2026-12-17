@@ -1,10 +1,8 @@
 use super::*;
 
 fn management_form_is_menu(form: &ManagementEditor) -> bool {
-    matches!(
-        &form.purpose,
-        FormPurpose::Menu(_) | FormPurpose::PackageChoice(_)
-    ) || matches!(&form.purpose, FormPurpose::Configuration(action) if matches!(action.as_str(), "menu" | "edit-file" | "edit-language" | "edit-newline" | "edit-encoding" | "edit-indent"))
+    matches!(&form.purpose, FormPurpose::Menu(_))
+        || matches!(&form.purpose, FormPurpose::Configuration(action) if matches!(action.as_str(), "menu" | "edit-file" | "edit-language" | "edit-newline" | "edit-encoding" | "edit-indent"))
 }
 
 #[cfg(test)]
@@ -56,11 +54,8 @@ impl ShellSession {
                     return None;
                 };
                 items.iter().position(|(action, _)| {
-                    management_action_shortcut(
-                        self.pages.management.management_state.kind,
-                        &action.id,
-                    )
-                    .is_some_and(|(_, shortcut)| shortcut == shortcut_key)
+                    management_action_shortcut(&self.pages.management.management_state, &action.id)
+                        .is_some_and(|(_, shortcut)| shortcut == shortcut_key)
                 })
             });
         if let Some(selected) = shortcut {
@@ -305,7 +300,10 @@ impl ShellSession {
         true
     }
     pub(in crate::session) fn cancel_management_pointer_gesture(&mut self) {
-        self.pages.management.management_state.scrollbar_grab = None;
+        let Some(page) = self.pages.management.initialized_mut() else {
+            return;
+        };
+        page.management_state.scrollbar_grab = None;
     }
     pub(in crate::session) fn management_pointer_drag_area(&self) -> Option<Rect> {
         let (target, _) = self.pages.management.management_state.scrollbar_grab?;
@@ -375,22 +373,18 @@ impl ShellSession {
             .find(|button| rect_contains(button.area, point))
     }
     fn sync_management_filter(&mut self) {
-        let filter = self.pages.management.management_state.filter_input.clone();
-        if let Some(query) = &mut self.pages.management.management_state.query {
-            if query.filter != filter {
-                query.filter = filter;
-                query.target = None;
-                query.options.remove("cursor");
-                query.options.remove("anchor");
-                self.pages.management.management_state.list_scroll_explicit = false;
-                self.pages.management.management_state.selection_anchor = None;
-                self.pages.management.management_state.selection = self
-                    .pages
-                    .management
-                    .management_state
-                    .selection_mode
-                    .then(Default::default);
-            }
+        let state = &mut self.pages.management.management_state;
+        if let Some(query) = &mut state.query
+            && query.filter != state.filter_input
+        {
+            state
+                .application
+                .update(AppEvent::Filter(state.filter_input.clone()));
+            query.filter = state.application.page().state.filter.clone();
+            query.target = None;
+            query.options.remove("cursor");
+            query.options.remove("anchor");
+            state.list_scroll_explicit = false;
         }
     }
     pub(super) fn apply_management_filter(&mut self) {
@@ -720,17 +714,11 @@ impl ShellSession {
                 .then(|| state.scroll + usize::from(point.1 - layout.list_rows.y))
                 .filter(|index| *index < state.snapshot.rows.len());
             if let Some(index) = row {
-                let id = selection::row_id(state.kind, &state.snapshot.rows[index]);
-                let already_selected = state
-                    .selection
-                    .as_ref()
-                    .map_or(state.selected == index, |selection| selection.contains(&id));
-                if !already_selected {
-                    state.selection = state
-                        .selection_mode
-                        .then(|| std::collections::BTreeSet::from([id.clone()]));
-                    state.selection_anchor = Some(id);
-                }
+                let id = selection::row_id(
+                    state.application.page().record_key,
+                    &state.snapshot.rows[index],
+                );
+                state.application.update(AppEvent::Context(id));
                 state.selected = index;
             }
             let mut items: Vec<_> = if row.is_some() {
@@ -972,7 +960,7 @@ impl ShellSession {
                     self.select_management_row(index, toggle);
                 }
             } else {
-                self.pages.management.management_state.selected = index;
+                self.select_management_row(index, false);
             }
             self.pages.management.management_state.actions_focused = false;
             self.pages.management.management_state.details_scroll = 0;

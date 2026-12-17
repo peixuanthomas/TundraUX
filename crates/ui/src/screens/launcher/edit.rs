@@ -21,12 +21,12 @@ impl LauncherEntryAction {
             Self::Toolbar(action) => action.label(),
             Self::NewSession => i18n::tr!("ui-workspace-new-session"),
             Self::Move => i18n::tr!("shell-move"),
-            Self::AddToHome => i18n::tr!("ui-home-add-shortcut"),
-            Self::Name => i18n::tr!("ui-launcher-change-name"),
-            Self::Command => i18n::tr!("ui-launcher-change-command"),
-            Self::Icon => i18n::tr!("ui-launcher-change-icon"),
-            Self::IcoPath => i18n::tr!("ui-launcher-ico"),
-            Self::WaitForEnter => i18n::tr!("ui-launcher-keep-screen"),
+            Self::AddToHome => i18n::tr!("app-launcher-add-to-home"),
+            Self::Name => i18n::tr!("app-launcher-change-name"),
+            Self::Command => i18n::tr!("app-launcher-change-command"),
+            Self::Icon => i18n::tr!("app-launcher-change-icon"),
+            Self::IcoPath => i18n::tr!("app-launcher-ico"),
+            Self::WaitForEnter => i18n::tr!("app-launcher-keep-screen"),
             Self::Remove => i18n::tr!("shell-delete"),
         }
     }
@@ -123,9 +123,9 @@ impl LauncherEntryEditor {
             identity: format!("launcher-edit:{}:{:?}", self.id, self.action),
             title: self.action.label(),
             message: self.error.clone().unwrap_or_else(|| match self.action {
-                LauncherEntryAction::Command => i18n::tr!("ui-launcher-command-help"),
-                LauncherEntryAction::Icon => i18n::tr!("ui-launcher-icon-help"),
-                LauncherEntryAction::IcoPath => i18n::tr!("ui-launcher-ico-help"),
+                LauncherEntryAction::Command => i18n::tr!("app-launcher-command-help"),
+                LauncherEntryAction::Icon => i18n::tr!("app-launcher-icon-help"),
+                LauncherEntryAction::IcoPath => i18n::tr!("app-launcher-ico-help"),
                 _ => String::new(),
             }),
             fields: self
@@ -135,7 +135,7 @@ impl LauncherEntryEditor {
                 .map(|(index, input)| crate::ManagementFormField {
                     id: format!("launcher.edit.{index}"),
                     label: if self.action == LauncherEntryAction::IcoPath {
-                        i18n::tr!("ui-launcher-ico-path")
+                        i18n::tr!("app-launcher-ico-path")
                     } else {
                         self.action.label()
                     },

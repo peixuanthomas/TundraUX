@@ -1,31 +1,6 @@
 use super::*;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum SettingsApplication {
-    #[default]
-    FileExplorer,
-    Editor,
-    CommandLine,
-    Browser,
-}
-
-impl SettingsApplication {
-    pub const ALL: [Self; 4] = [
-        Self::FileExplorer,
-        Self::Editor,
-        Self::CommandLine,
-        Self::Browser,
-    ];
-
-    pub fn label(self) -> String {
-        match self {
-            Self::FileExplorer => i18n::tr!("ui-settings-file-explorer"),
-            Self::Editor => i18n::tr!("ui-settings-editor"),
-            Self::CommandLine => i18n::tr!("shell-command-line"),
-            Self::Browser => i18n::tr!("browser-title"),
-        }
-    }
-}
+pub use tundra_sdk::settings::Application as SettingsApplication;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsApplicationsLayout {
@@ -35,10 +10,10 @@ pub struct SettingsApplicationsLayout {
 }
 
 impl SettingsApplicationsLayout {
-    pub(super) fn new(area: Rect) -> Self {
-        let width = SettingsApplication::ALL
+    pub(super) fn new(area: Rect, applications: &[(SettingsApplication, String)]) -> Self {
+        let width = applications
             .iter()
-            .map(|application| terminal_width(&application.label()) as u16 + 4)
+            .map(|(_, label)| terminal_width(label) as u16 + 4)
             .max()
             .unwrap_or(0)
             .min(area.width / 3);
@@ -52,12 +27,12 @@ impl SettingsApplicationsLayout {
             .titled(i18n::tr!("ui-settings-application-list"))
             .inner(list);
         let height = SidebarWorkspaceLayout::list_item_height(inner.height);
-        let options = SettingsApplication::ALL
-            .into_iter()
+        let options = applications
+            .iter()
             .enumerate()
-            .map(|(index, application)| {
+            .map(|(index, (application, _))| {
                 (
-                    application,
+                    *application,
                     Rect::new(
                         inner.x,
                         inner.y.saturating_add(index as u16 * height),
@@ -88,11 +63,11 @@ impl SettingsApplicationsLayout {
             .raised(true)
             .focused(focused)
             .render_frame(frame, self.list, context);
-        for (application, area) in &self.options {
+        for ((application, area), (_, label)) in self.options.iter().zip(&model.applications) {
             let active = *application == model.selected_application;
             let mut button = Button::new(
                 format!("settings.application.{application:?}").to_ascii_lowercase(),
-                application.label(),
+                label.clone(),
             );
             button.set_focused(focused && active);
             SidebarWorkspaceLayout::render_navigation_button(

@@ -12,52 +12,8 @@ use ui::{
 use unicode_width::UnicodeWidthStr;
 
 #[test]
-fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
-    let items = app::BUILT_IN_APPLICATIONS
-        .iter()
-        .copied()
-        .map(LauncherItemViewModel::built_in)
-        .collect();
-    let model = LauncherViewModel::new(items, Some(0), LauncherViewMode::LargeIcons, false);
-    let area = Rect::new(0, 0, 140, 40);
-    let layout = launcher_layout(area, &model);
-    assert_eq!(layout.items.len(), model.items.len());
-    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
-    let context = ui::RenderContext::default();
-    terminal
-        .draw(|frame| ui::render_launcher_content(frame, area, &model, &context, None))
-        .unwrap();
-
-    let graphics = ui::TerminalGraphicsProbe::from_terminal_capabilities(
-        ui::EditorGraphicsProtocol::Iterm2,
-        8,
-        16,
-        false,
-        false,
-    );
-    let picker = graphics.picker().unwrap();
-    let buffer = terminal.backend().buffer();
-    for tile in &layout.items {
-        let item = &model.items[tile.index];
-        let icon = model.item_icon(item).unwrap();
-        assert_ne!(Some(icon), model.default_app_icon(), "{}", item.id);
-        for (y, line) in (tile.icon_area.y..tile.icon_area.bottom()).zip(icon.lines()) {
-            let painted: String = (tile.icon_area.x..tile.icon_area.right())
-                .map(|x| buffer[(x, y)].symbol())
-                .collect();
-            assert_eq!(painted.trim(), line.trim(), "{}", item.id);
-        }
-        let bytes = model
-            .item_graphic_bytes(item)
-            .unwrap_or_else(|| panic!("missing image for {}", item.id));
-        picker
-            .prepare_bytes(bytes, tile.icon_area)
-            .unwrap_or_else(|error| panic!("invalid image for {}: {error}", item.id));
-    }
-}
-
-#[test]
 fn launcher_marks_only_draggable_tiles_without_using_icon_cells() {
+    let _messages = crate::role_messages::english();
     struct Image;
 
     impl ui::LauncherIconRenderer for Image {
@@ -129,10 +85,11 @@ fn launcher_marks_only_draggable_tiles_without_using_icon_cells() {
 
 #[test]
 fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
+    let _messages = crate::role_messages::english();
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     for language in ["en-US", "zh-CN"] {
         let load = i18n::LanguageSnapshot::load(&assets, language, 1).unwrap();
-        let _language = i18n::enter_snapshot(std::sync::Arc::new(load.snapshot));
+        let _language = crate::role_messages::enter(load.snapshot);
         for (main, wait_for_enter) in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)]
             .into_iter()
             .flat_map(|main| [None, Some(false), Some(true)].map(|wait| (main, wait)))
@@ -201,6 +158,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
 
 #[test]
 fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
+    let _messages = crate::role_messages::english();
     for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {
         let menu = ui::LauncherContextMenu {
             editable: true,
@@ -266,6 +224,7 @@ fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
 
 #[test]
 fn home_and_launcher_show_the_same_borderless_text_drawing() {
+    let _messages = crate::role_messages::english();
     let drawing = "中文x\n  *";
     let mut entry = ui::ShellEntry::new("Tool", "").with_icon_key("launcher.item-0");
     entry.custom_icon = Some(drawing.into());
@@ -306,6 +265,7 @@ fn home_and_launcher_show_the_same_borderless_text_drawing() {
 
 #[test]
 fn launcher_touch_controls_wrap_in_narrow_layout_and_explain_actions() {
+    let _messages = crate::role_messages::english();
     let model = LauncherViewModel::new(
         (0..30)
             .map(|index| item(index, LauncherItemStatus::Ready))
@@ -427,12 +387,13 @@ fn render(model: &LauncherViewModel, width: u16, height: u16) -> String {
 
 #[test]
 fn focused_command_line_card_underlines_only_the_application_name() {
+    let _messages = crate::role_messages::english();
     use ratatui::style::{Color, Modifier};
 
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let load = i18n::LanguageSnapshot::load(&assets, "zh-CN", 1).unwrap();
-    let _language = i18n::enter_snapshot(std::sync::Arc::new(load.snapshot));
-    let entry = LauncherItemViewModel::command_line();
+    let _language = crate::role_messages::enter(load.snapshot);
+    let entry = builtin_item();
     let name = entry.name.clone();
     let mut model =
         LauncherViewModel::new(vec![entry], Some(0), LauncherViewMode::LargeIcons, true);
@@ -464,6 +425,7 @@ fn focused_command_line_card_underlines_only_the_application_name() {
 
 #[test]
 fn unavailable_launcher_cards_stay_gray_when_selected() {
+    let _messages = crate::role_messages::english();
     use ratatui::style::Color;
     for status in [
         LauncherItemStatus::Checking,
@@ -501,6 +463,7 @@ fn unavailable_launcher_cards_stay_gray_when_selected() {
 
 #[test]
 fn toolbar_management_actions_are_admin_only() {
+    let _messages = crate::role_messages::english();
     let admin = LauncherViewModel::new(
         vec![item(0, LauncherItemStatus::NeedsApproval)],
         Some(0),
@@ -545,6 +508,7 @@ fn toolbar_management_actions_are_admin_only() {
 
 #[test]
 fn run_settings_dialog_owns_hit_testing_and_requires_a_configurable_selection() {
+    let _messages = crate::role_messages::english();
     let mut entry = item(0, LauncherItemStatus::Ready);
     entry.capabilities.configurable = true;
     let mut model = LauncherViewModel::new(vec![entry], Some(0), LauncherViewMode::Details, true);
@@ -594,7 +558,8 @@ fn run_settings_dialog_owns_hit_testing_and_requires_a_configurable_selection() 
 
 #[test]
 fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
-    let command_line = LauncherItemViewModel::command_line();
+    let _messages = crate::role_messages::english();
+    let command_line = builtin_item();
     let model = LauncherViewModel::new(
         vec![command_line.clone()],
         Some(0),
@@ -603,7 +568,7 @@ fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
     );
 
     assert!(command_line.is_builtin());
-    assert_eq!(command_line.id, app::COMMAND_LINE_APPLICATION.id);
+    assert_eq!(command_line.id, app::COMMAND_LINE_ID);
     assert!(!command_line.capabilities.removable);
     let asset_icon = model
         .item_icon(&command_line)
@@ -630,6 +595,7 @@ fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
 
 #[test]
 fn layouts_keep_selection_visible_and_hit_test_toolbar_items_and_scrollbar() {
+    let _messages = crate::role_messages::english();
     let model = LauncherViewModel::new(
         (0..20)
             .map(|index| item(index, LauncherItemStatus::Ready))
@@ -660,6 +626,7 @@ fn layouts_keep_selection_visible_and_hit_test_toolbar_items_and_scrollbar() {
 
 #[test]
 fn large_icon_drop_target_uses_linear_insertion_boundaries_and_renders_a_vertical_line() {
+    let _messages = crate::role_messages::english();
     let mut model = LauncherViewModel::new(
         (0..3)
             .map(|index| item(index, LauncherItemStatus::Ready))
@@ -710,6 +677,7 @@ fn large_icon_drop_target_uses_linear_insertion_boundaries_and_renders_a_vertica
 
 #[test]
 fn confirmation_overlay_takes_precedence_in_hit_testing_and_rendering() {
+    let _messages = crate::role_messages::english();
     let mut model = LauncherViewModel::new(
         vec![item(0, LauncherItemStatus::Ready)],
         None,
@@ -749,6 +717,7 @@ fn confirmation_overlay_takes_precedence_in_hit_testing_and_rendering() {
 
 #[test]
 fn launcher_search_is_always_visible_and_empty_results_do_not_offer_an_unrelated_launch() {
+    let _messages = crate::role_messages::english();
     for width in [40, 64, 108] {
         let main = Rect::new(1, 2, width, 20);
         let mut model = LauncherViewModel::new(vec![], None, LauncherViewMode::LargeIcons, true);
@@ -774,6 +743,7 @@ fn launcher_search_is_always_visible_and_empty_results_do_not_offer_an_unrelated
 
 #[test]
 fn overflowing_launcher_rows_do_not_overlap_the_scrollbar_hit_area() {
+    let _messages = crate::role_messages::english();
     for mode in [LauncherViewMode::LargeIcons, LauncherViewMode::Details] {
         let model = LauncherViewModel::new(
             (0..30)
@@ -800,6 +770,7 @@ fn overflowing_launcher_rows_do_not_overlap_the_scrollbar_hit_area() {
 
 #[test]
 fn launcher_grid_uses_whole_tiles_and_keeps_one_cell_drop_gaps() {
+    let _messages = crate::role_messages::english();
     let model = LauncherViewModel::new(
         (0..10)
             .map(|index| item(index, LauncherItemStatus::Ready))
@@ -841,4 +812,15 @@ fn launcher_grid_uses_whole_tiles_and_keeps_one_cell_drop_gaps() {
         .large_icon_drop_target(first.x, first.bottom())
         .unwrap();
     assert_eq!(target.insertion_index(), layout.columns);
+}
+
+fn builtin_item() -> LauncherItemViewModel {
+    LauncherItemViewModel::built_in(app::BuiltInApplicationDescriptor {
+        id: app::COMMAND_LINE_ID,
+        name: "Command Line",
+        description: "Terminal",
+        type_label: "Built-in application",
+        admin_only: true,
+        platforms: &[],
+    })
 }

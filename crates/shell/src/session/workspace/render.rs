@@ -39,14 +39,17 @@ impl Workspace {
             );
         }
         for pane in &self.layout.panes {
-            self.render_pane_frame(frame, pane, context, controls_blocked);
+            if pane.title.is_some() {
+                self.render_pane_frame(frame, pane, context, controls_blocked);
+            }
         }
+        let foreground = self.foreground();
         for pane in &self.layout.panes {
             let Some(window) = self.windows.get_mut(&pane.id) else {
                 continue;
             };
             let controls_blocked = controls_blocked || window.input_blocked;
-            let focused = Some(pane.id) == self.selection.focused();
+            let focused = Some(pane.id) == foreground;
             if let Some(capture) = capture {
                 let group = format!("session/{}", pane.id);
                 capture.set_group(
@@ -308,6 +311,7 @@ impl Workspace {
             model.windows = self
                 .windows
                 .iter()
+                .filter(|(_, window)| !window.launch.application().is_layer())
                 .map(|(&id, window)| WorkspaceWindowViewModel {
                     id,
                     title: window.launch.title(),

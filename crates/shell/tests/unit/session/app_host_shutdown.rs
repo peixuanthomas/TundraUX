@@ -43,10 +43,10 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
     AppHostSession {
         state,
         platform: Arc::new(platform::mock::UnsupportedPlatform),
-        command_lines: CommandLineHosts::new(watchdog.clone()),
-        vim: vim_host::EditorVimHost::new(watchdog.clone()),
-        browser: Default::default(),
-        scripts: script_host::ScriptHosts::new(watchdog.clone()),
+        command_lines: Some(CommandLineHosts::new(watchdog.clone())),
+        vim: Some(vim_host::EditorVimHost::new(watchdog.clone())),
+        browser: Some(Default::default()),
+        scripts: Some(script_host::ScriptHosts::new(watchdog.clone())),
         watchdog,
         window: HostWindow {
             next_service_sync: now,
@@ -55,6 +55,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
                     authorization: unavailable.clone(),
                     config: unavailable.clone(),
                     profile: unavailable.clone(),
+                    home: Err(workspace_protocol::ServiceError::Forbidden),
                     clock_profile: unavailable.clone(),
                     clock_time: unavailable.clone(),
                     files: unavailable.clone(),
@@ -203,10 +204,8 @@ fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
                 error_reported: reported,
                 ..Default::default()
             };
-            host.receive(ShellToApp::BrowserStatus(Some(
-                serde_json::to_value(status).unwrap(),
-            )))
-            .unwrap();
+            host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
+                .unwrap();
             assert!(
                 host.state
                     .to_shell_chrome_view_model()
@@ -244,7 +243,7 @@ fn browser_restore_toggle_sends_one_action_on_release() {
         assert!(matches!(
             host.state.window_launches.pop_front(),
             Some(WindowRequest::BrowserAction(
-                ui::browser::Control::RestoreTabs
+                tundra_sdk::web::Request::SetRestoreTabs(true)
             ))
         ));
         assert!(host.state.window_launches.is_empty());
@@ -253,8 +252,9 @@ fn browser_restore_toggle_sends_one_action_on_release() {
 
 #[test]
 fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
-    use ui::browser::Control;
+    use tundra_sdk::{settings::BrowserField, web::Request};
     with_browser_host(|host| {
+        let _language = i18n::enter_snapshot(host.state.language_snapshot());
         host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
         WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
         let model = host.state.to_settings_view_model().unwrap();
@@ -262,21 +262,19 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         assert_eq!(model.selected_application, ui::SettingsApplication::Browser);
         assert_eq!(
             model.selected_field,
-            ui::SettingsField::Browser(Control::SearchEngine)
+            ui::SettingsField::Browser(BrowserField::SearchEngine)
         );
         let mut status = BrowserSettings::default();
         status.provider = app::browser::SearchEngine::Bing;
         status.engine.installed = Some("1.2.3".into());
         status.engine.running = true;
-        status.engine.recovery.can_rollback = true;
-        host.receive(ShellToApp::BrowserStatus(Some(
-            serde_json::to_value(&status).unwrap(),
-        )))
-        .unwrap();
+        status.engine.can_rollback = true;
+        host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
+            .unwrap();
         let model = host.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[0].items[0].value, "Bing");
         let frame = host.frame(Instant::now()).unwrap().unwrap();
-        assert_eq!(frame.status, i18n::tr!("web-search-help"));
+        assert_eq!(frame.status, i18n::tr!("app-settings-browser-search-help"));
         assert!(frame.status_report.is_none());
         let engine = &model.cards[1];
         assert!(engine.title.contains("1.2.3"));
@@ -293,13 +291,13 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
             .unwrap();
         let snapshot = capture.finish(terminal.backend().buffer());
         let text = snapshot.lines.join("\n");
-        assert!(!text.contains(&i18n::tr!("web-search-help")));
+        assert!(!text.contains(&i18n::tr!("app-settings-browser-search-help")));
         for label in [
             "Bing",
-            &i18n::tr!("web-restore-tabs"),
+            &i18n::tr!("app-settings-browser-restore-tabs"),
             "1.2.3",
-            &i18n::tr!("web-check"),
-            &i18n::tr!("web-delete-data"),
+            &i18n::tr!("app-settings-browser-check"),
+            &i18n::tr!("app-settings-browser-delete-data"),
         ] {
             assert!(text.contains(label), "{text}");
         }
@@ -310,7 +308,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         host.state.apply_input(InputEvent::key(InputKey::Enter));
         assert!(matches!(
             host.state.window_launches.pop_back(),
-            Some(WindowRequest::BrowserAction(Control::SetSearchEngine(
+            Some(WindowRequest::BrowserAction(Request::SetSearchEngine(
                 app::browser::SearchEngine::Google
             )))
         ));
@@ -318,36 +316,32 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         host.state.apply_input(InputEvent::key(InputKey::Char(' ')));
         assert!(matches!(
             host.state.window_launches.pop_back(),
-            Some(WindowRequest::BrowserAction(Control::RestoreTabs))
+            Some(WindowRequest::BrowserAction(Request::SetRestoreTabs(true)))
         ));
         status.restore_tabs = true;
-        host.receive(ShellToApp::BrowserStatus(Some(
-            serde_json::to_value(&status).unwrap(),
-        )))
-        .unwrap();
+        host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
+            .unwrap();
         let model = host.state.to_settings_view_model().unwrap();
         assert_eq!(
             model.selected_field,
-            ui::SettingsField::Browser(Control::RestoreTabs)
+            ui::SettingsField::Browser(BrowserField::RestoreTabs)
         );
         assert_eq!(model.cards[0].items[1].checked, Some(true));
         host.state.apply_input(InputEvent::key(InputKey::Down));
         status.engine.busy = true;
         status.engine.progress = Some(Default::default());
-        host.receive(ShellToApp::BrowserStatus(Some(
-            serde_json::to_value(status).unwrap(),
-        )))
-        .unwrap();
+        host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
+            .unwrap();
         let model = host.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[1].items.len(), 1);
         assert_eq!(
             model.selected_field,
-            ui::SettingsField::Browser(Control::CancelJob)
+            ui::SettingsField::Browser(BrowserField::CancelJob)
         );
         host.state.apply_input(InputEvent::key(InputKey::Enter));
         assert!(matches!(
             host.state.window_launches.pop_back(),
-            Some(WindowRequest::BrowserAction(Control::CancelJob))
+            Some(WindowRequest::BrowserAction(Request::CancelJob))
         ));
     });
 }
@@ -359,9 +353,9 @@ fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_
             .state
             .notification_dismiss_active_modal_without_response()
         {}
-        host.state.pages.browser.job = Some(ui::browser::Control::Check);
+        host.state.pages.browser.job = Some(tundra_sdk::web::Job::Check);
         assert!(!host.has_running_operations());
-        host.state.pages.browser.job = Some(ui::browser::Control::Install);
+        host.state.pages.browser.job = Some(tundra_sdk::web::Job::Install);
         host.request_close();
         host.check_close();
         assert_eq!(host.state.window_close, WindowClose::Checking);
@@ -370,7 +364,7 @@ fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_
         assert_eq!(host.state.window_close, WindowClose::Cancelled);
         assert_eq!(
             host.state.pages.browser.job,
-            Some(ui::browser::Control::Install)
+            Some(tundra_sdk::web::Job::Install)
         );
     });
 }

@@ -1,0 +1,200 @@
+use super::*;
+use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+use ui::{
+    HomeViewModel, LauncherItemViewModel, LauncherViewMode, LauncherViewModel, launcher_layout,
+};
+
+fn ordinary_apps() -> impl Iterator<Item = app::BuiltInApplicationDescriptor> {
+    APPLICATIONS
+        .iter()
+        .filter(|app| !app.entry.is_layer())
+        .map(|app| app.descriptor)
+}
+
+#[test]
+fn every_entry_has_a_unique_stable_id_and_bilingual_title_and_description() {
+    let mut english = i18n::LanguageSnapshot::embedded(1);
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    let mut chinese = i18n::LanguageSnapshot::load(&root, "zh-CN", 2)
+        .unwrap()
+        .snapshot;
+    for snapshot in [&mut english, &mut chinese] {
+        add_resources(snapshot).unwrap();
+    }
+    let mut ids = std::collections::HashSet::new();
+    assert_eq!(APPLICATIONS.len(), 24);
+    assert_eq!(ordinary_apps().count(), 21);
+    for app in APPLICATIONS {
+        let d = app.descriptor;
+        assert!(ids.insert(d.id));
+        assert_eq!(find(d.id).unwrap().entry, app.entry);
+        assert_eq!(
+            find(d.id.strip_prefix("builtin.").unwrap()).unwrap().entry,
+            app.entry
+        );
+        for msg in [
+            d.localized_name(),
+            d.localized_description(),
+            d.localized_type_label(),
+        ] {
+            for snapshot in [&english, &chinese] {
+                let text = snapshot.render_text(&msg);
+                assert!(
+                    !text.is_empty() && !text.starts_with('[') && !text.starts_with("app-"),
+                    "{}: {text}",
+                    d.id
+                );
+            }
+        }
+        assert_eq!(chinese.render_text(&d.localized_type_label()), "内置应用");
+        assert_ne!(
+            english.render_text(&d.localized_description()),
+            chinese.render_text(&d.localized_description()),
+            "{}",
+            d.id
+        );
+    }
+    assert_eq!(
+        find("builtin.music-next").unwrap().descriptor.id,
+        "builtin.music"
+    );
+    assert_eq!(
+        find("builtin.packages-next").unwrap().descriptor.id,
+        "builtin.packages"
+    );
+}
+
+#[test]
+fn management_logs_and_scripts_keep_platform_visibility_and_distinct_entry_points() {
+    for id in [
+        "builtin.services",
+        "builtin.processes",
+        "builtin.packages",
+        "builtin.network",
+        "builtin.disks",
+        "builtin.firewall",
+        "builtin.ssh",
+        "builtin.backups",
+        "builtin.scheduled-tasks",
+        "builtin.logs",
+        "builtin.script-editor",
+    ] {
+        let application = ordinary_apps()
+            .find(|item| item.id == id)
+            .expect("built-in application");
+        assert!(!application.admin_only);
+        assert!(!application.description.is_empty());
+        assert_eq!(
+            application.available_on_platform(PlatformKind::Windows),
+            matches!(id, "builtin.logs" | "builtin.packages")
+        );
+        assert_eq!(
+            application.available_on_platform(PlatformKind::Macos),
+            matches!(id, "builtin.logs" | "builtin.packages")
+        );
+        assert!(application.available_on_platform(PlatformKind::Linux));
+    }
+}
+
+#[test]
+fn user_management_is_a_linux_home_application() {
+    let users = ordinary_apps()
+        .find(|item| item.id == "builtin.users")
+        .expect("user management entry");
+    assert!(!users.admin_only);
+    for platform in [
+        PlatformKind::Linux,
+        PlatformKind::Windows,
+        PlatformKind::Macos,
+    ] {
+        assert_eq!(
+            users.available_on_platform(platform),
+            platform == PlatformKind::Linux
+        );
+    }
+}
+
+#[test]
+fn home_and_launcher_share_built_in_application_artwork_and_images() {
+    let assets = ui::RuntimeAsciiAssets::load_default().unwrap();
+    let home = HomeViewModel::user_with_icon_assets("User", "Now", Vec::new(), assets.clone());
+    let items = ordinary_apps()
+        .map(ui::LauncherItemViewModel::built_in)
+        .collect();
+    let launcher = ui::LauncherViewModel::with_ascii_assets(
+        items,
+        None,
+        ui::LauncherViewMode::LargeIcons,
+        false,
+        assets,
+    );
+    for item in &launcher.items {
+        let key = match item.id.as_str() {
+            "builtin.system-status" => "system_status",
+            id => id.strip_prefix("builtin.").unwrap(),
+        };
+        let application_key = match item.id.as_str() {
+            "builtin.script-editor" => "builtin.editor",
+            id => id,
+        };
+        let icon = home.home_icon_for_label(key).unwrap();
+        assert_eq!(icon.key(), application_key);
+        assert!(
+            std::ptr::eq(icon, launcher.item_icon(item).unwrap()),
+            "{key}"
+        );
+        assert_eq!(
+            home.home_icon_image_path_for_label(key),
+            launcher.item_graphic_path(item),
+            "Home image path {key}"
+        );
+        assert_eq!(
+            Some(home.home_icon_image_bytes_for_label(key).unwrap()),
+            launcher.item_graphic_bytes(item),
+            "Home image bytes {key}"
+        );
+    }
+}
+
+#[test]
+fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
+    let items = ordinary_apps()
+        .map(LauncherItemViewModel::built_in)
+        .collect();
+    let model = LauncherViewModel::new(items, Some(0), LauncherViewMode::LargeIcons, false);
+    let area = Rect::new(0, 0, 140, 40);
+    let layout = launcher_layout(area, &model);
+    assert_eq!(layout.items.len(), model.items.len());
+    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+    let context = ui::RenderContext::default();
+    terminal
+        .draw(|frame| ui::render_launcher_content(frame, area, &model, &context, None))
+        .unwrap();
+
+    let graphics = ui::TerminalGraphicsProbe::from_terminal_capabilities(
+        ui::EditorGraphicsProtocol::Iterm2,
+        8,
+        16,
+        false,
+        false,
+    );
+    let picker = graphics.picker().unwrap();
+    let buffer = terminal.backend().buffer();
+    for tile in &layout.items {
+        let item = &model.items[tile.index];
+        let icon = model.item_icon(item).unwrap();
+        assert_ne!(Some(icon), model.default_app_icon(), "{}", item.id);
+        for (y, line) in (tile.icon_area.y..tile.icon_area.bottom()).zip(icon.lines()) {
+            let painted: String = (tile.icon_area.x..tile.icon_area.right())
+                .map(|x| buffer[(x, y)].symbol())
+                .collect();
+            assert_eq!(painted.trim(), line.trim(), "{}", item.id);
+        }
+        let bytes = model
+            .item_graphic_bytes(item)
+            .unwrap_or_else(|| panic!("missing image for {}", item.id));
+        picker
+            .prepare_bytes(bytes, tile.icon_area)
+            .unwrap_or_else(|error| panic!("invalid image for {}: {error}", item.id));
+    }
+}

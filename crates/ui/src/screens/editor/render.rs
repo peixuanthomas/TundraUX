@@ -919,6 +919,25 @@ fn selection_style(base: Style, selected: bool, theme: &TundraTheme) -> Style {
     }
 }
 
+fn syntax_role(kind: app::editor::syntax::HighlightKind) -> crate::theme::TextRole {
+    use crate::theme::TextRole as Role;
+    use app::editor::syntax::HighlightKind::*;
+    match kind {
+        Other | Variable => Role::Body,
+        Comment => Role::MutedItalic,
+        String | MarkupInserted => Role::Success,
+        ConstantLanguage | ConstantNumeric | MarkupChanged => Role::Warning,
+        KeywordControl | KeywordOther | StorageType | MarkupHeading => Role::Emphasis,
+        KeywordPreprocessor | StorageAnnotation | MetaHeader => Role::StrongAccent,
+        Method | MarkupList => Role::Accent,
+        MarkupDeleted => Role::Error,
+        MarkupBold => Role::Bold,
+        MarkupItalic => Role::Italic,
+        MarkupStrikethrough => Role::Strikethrough,
+        MarkupLink => Role::Link,
+    }
+}
+
 fn syntax_style(
     style: Style,
     source: DisplaySource,
@@ -938,7 +957,9 @@ fn syntax_style(
         .syntax_highlights
         .get(index)
         .filter(|token| token.range.start <= range.start)
-        .map_or(style, |token| style.patch(theme.syntax_style(token.kind)));
+        .map_or(style, |token| {
+            style.patch(theme.text_style(syntax_role(token.kind)))
+        });
     let index = model
         .search_matches
         .partition_point(|matched| matched.end <= range.start);

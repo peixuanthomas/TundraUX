@@ -228,6 +228,7 @@ pub(super) fn sync_clock_workspace(
     else {
         state.workspace_clock.profile = None;
         state.clock_scheduler = None;
+        state.pages.clock.clock_app = None;
         state.clock_profile_pending_sync = None;
         state.pages.clock.clock_create_state = None;
         return Ok(previous_profile
@@ -247,6 +248,7 @@ pub(super) fn sync_clock_workspace(
     {
         state.workspace_clock.profile = None;
         state.clock_scheduler = None;
+        state.pages.clock.clock_app = None;
         state.pages.clock.clock_create_state = None;
     }
     if state.workspace_clock.pending {

@@ -1,9 +1,7 @@
 mod actions;
 mod forms;
 mod input;
-mod package_launcher;
 mod packages;
-use package_launcher::{PackageChoice, PackageTarget};
 mod scheduled;
 mod selection;
 mod task_center;
@@ -15,6 +13,8 @@ use crate::session::*;
 use platform::management::*;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
+use tundra_sdk::App as ManagementApp;
+use tundra_sdk::management::{Application, Effect as AppEffect, Event as AppEvent, RecordKey};
 
 #[derive(Clone)]
 pub(in crate::session) struct ManagementJob(Arc<ManagementJobShared>);
@@ -85,8 +85,6 @@ enum FormPurpose {
     Action(ManagementAction, Option<ManagementRow>),
     Answer(String),
     Menu(Vec<(ManagementAction, Option<ManagementRow>)>),
-    PackageLookup(String),
-    PackageChoice(PackageChoice),
     Configuration(String),
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,9 +157,7 @@ pub(in crate::session) struct ManagementState {
     snapshot_query: Option<ManagementQuery>,
     last_language_attempt: Option<(String, u64)>,
     selected: usize,
-    selection: Option<std::collections::BTreeSet<String>>,
-    selection_mode: bool,
-    selection_anchor: Option<String>,
+    application: Application,
     scroll: usize,
     list_scroll_explicit: bool,
     table_scroll: usize,
@@ -180,17 +176,12 @@ pub(in crate::session) struct ManagementState {
     permission_cell: usize,
     actions_focused: bool,
     workspace_focus: ui::components::WorkspaceFocus,
-    package_advanced_open: bool,
-    expert_open: bool,
     filtering: bool,
     filter_input: String,
     filter_edit: ui::components::TextEditState,
     shortcut_repeat_guard: Option<InputKey>,
     status: String,
     outcome: Option<String>,
-    installing: Vec<PackageTarget>,
-    just_installed: Vec<PackageTarget>,
-    package_lookup: app::background::Latest<Vec<String>>,
     received_snapshot: bool,
     refresh_requested: bool,
     refreshing_authorized: bool,
@@ -205,6 +196,7 @@ pub(in crate::session) struct ManagementState {
     scheduled_preview: Option<ManagementJob>,
     draft_job: Option<ManagementJob>,
     pending_draft: Option<ConfigDraft>,
+    pending_package_configuration: Option<window_launch::PackageConfiguration>,
     operation_job: Option<ManagementJob>,
     auto_admin_job: Option<AutoAdminJob>,
     form: Option<ManagementEditor>,
@@ -217,6 +209,122 @@ pub(in crate::session) struct ManagementState {
 }
 
 impl ManagementState {
+    fn bind(&mut self, kind: ManagementKind) -> bool {
+        self.kind = Some(kind);
+        self.application = crate::process_host::registry::management(kind).unwrap_or_default();
+        self.application
+            .start(tundra_sdk::Launch::default())
+            .contains(&AppEffect::Refresh)
+    }
+
+    fn selection(&self) -> &tundra_sdk::Selection {
+        &self.application.page().state.selection
+    }
+
+    fn action_label(&self, action: &ManagementAction) -> String {
+        if let Some(binding) = self.application.page().action(&action.id)
+            && !binding.service_label
+            && !(action.id == "set_view" && action.values.contains_key("scope"))
+        {
+            let label = i18n::tr!(binding.label);
+            if !label.contains(binding.label) {
+                return label;
+            }
+        }
+        action_label(action)
+    }
+
+    fn sync_selection(&mut self) {
+        let current = self
+            .snapshot
+            .rows
+            .get(self.selected)
+            .map(|row| selection::row_id(self.application.page().record_key, row));
+        if self.selection().current != current {
+            self.application.update(AppEvent::Focus(current));
+        }
+    }
+
+    fn records(&self) -> tundra_sdk::management::Records {
+        use tundra_sdk::{Command, Record, Role, management::Records};
+        let key = self.application.page().record_key;
+        let command = |action: &ManagementAction| {
+            let label = if action.id == "set_view" {
+                action_label(action)
+            } else {
+                action.label.clone()
+            };
+            let mut command = Command::new(&action.id, label);
+            command.disabled = action.disabled_reason.clone().map(Into::into);
+            command.role = if action.dangerous {
+                Role::Danger
+            } else if action.primary {
+                Role::Primary
+            } else {
+                Role::Normal
+            };
+            command
+        };
+        let mut records = Records {
+            columns: self.snapshot.columns.clone(),
+            details: self.snapshot.details.clone(),
+            global: self.snapshot.actions.iter().map(command).collect(),
+            ..Default::default()
+        };
+        records.rows.reserve(self.snapshot.rows.len());
+        for row in &self.snapshot.rows {
+            let id = selection::row_id(key, row);
+            if !row.actions.is_empty() {
+                records
+                    .actions
+                    .insert(id.clone(), row.actions.iter().map(command).collect());
+            }
+            records.rows.push(Record {
+                id,
+                cells: row.cells.clone(),
+                details: row.detail.clone(),
+                ..Default::default()
+            });
+        }
+        records
+    }
+
+    fn publish_records(&mut self) {
+        self.application.update(AppEvent::Loaded {
+            records: Arc::new(self.records()),
+            fallback: self.selected,
+        });
+        let page = self.application.page();
+        self.selected = page
+            .state
+            .selection
+            .current
+            .as_ref()
+            .and_then(|id| {
+                page.state
+                    .records
+                    .as_ref()?
+                    .rows
+                    .iter()
+                    .position(|row| row.id == *id)
+            })
+            .unwrap_or_default();
+    }
+
+    fn replace_snapshot(&mut self, mut snapshot: ManagementSnapshot) {
+        self.sync_selection();
+        let page = self.application.page();
+        snapshot.actions.retain(|action| page.accepts(&action.id));
+        for row in &mut snapshot.rows {
+            row.actions.retain(|action| page.accepts(&action.id));
+        }
+        if self.kind == Some(ManagementKind::Packages) {
+            snapshot.details_complete = true;
+        }
+        self.snapshot = snapshot;
+        self.publish_records();
+    }
+
     fn can_show_details(&self) -> bool {
         !self.snapshot.rows.is_empty()
             || self.problem.is_some()
@@ -255,7 +363,7 @@ impl ManagementState {
             .is_some_and(|(before, after)| {
                 before.kind == after.kind
                     && before.scope == after.scope
-                    && (before.options == after.options || before.kind == ManagementKind::Backups)
+                    && (before.options == after.options || self.application.page().paged_sort)
             });
         if self.sort_columns != snapshot.columns {
             if self
@@ -270,7 +378,7 @@ impl ManagementState {
             self.sort_columns = snapshot.columns.clone();
         }
         if let Some(sort) = self.sort
-            && self.kind != Some(ManagementKind::Backups)
+            && !self.application.page().paged_sort
         {
             snapshot.rows.sort_by(|a, b| {
                 sort.compare(
@@ -281,14 +389,6 @@ impl ManagementState {
         }
         self.snapshot_language = Some(language.clone());
         self.snapshot_query = query.cloned();
-        if let Some(selection) = &mut self.selection {
-            selection.retain(|id| {
-                snapshot
-                    .rows
-                    .iter()
-                    .any(|row| selection::row_id(self.kind, row) == *id)
-            });
-        }
     }
 }
 
@@ -297,24 +397,21 @@ pub(in crate::session) fn management_title(kind: ManagementKind) -> String {
 }
 
 pub(in crate::session) fn management_title_text(kind: ManagementKind) -> i18n::LocalizedText {
+    if let Some(application) = crate::process_host::registry::management(kind)
+        && let Some(title) = application.page().title
+    {
+        return title;
+    }
     match kind {
-        ManagementKind::Services => i18n::msg!("management-services"),
-        ManagementKind::Processes => i18n::msg!("management-processes"),
         ManagementKind::Packages => i18n::msg!("management-packages"),
-        ManagementKind::Network => i18n::msg!("management-network"),
-        ManagementKind::Disks => i18n::msg!("management-disks"),
-        ManagementKind::Users => i18n::msg!("management-users"),
         ManagementKind::SystemConfig => i18n::msg!("management-system-config"),
-        ManagementKind::Firewall => i18n::msg!("management-firewall"),
-        ManagementKind::Ssh => i18n::msg!("management-ssh"),
-        ManagementKind::Backups => i18n::msg!("management-backups"),
-        ManagementKind::ScheduledTasks => i18n::msg!("management-scheduled-tasks"),
-        ManagementKind::Tasks => i18n::msg!("tasks-title"),
         ManagementKind::FilePermissions => i18n::msg!("permissions-title"),
         ManagementKind::SystemSettings => i18n::msg!("system-settings-title"),
+        _ => unreachable!("each independent management tool has a registered title"),
     }
     .into()
 }
+
 fn management_label(id: &str, fallback: &str) -> String {
     let key = format!("management-action-{}", id.replace('_', "-"));
     let result = i18n::tr!(key.clone());
@@ -333,58 +430,25 @@ fn action_label(action: &ManagementAction) -> String {
     management_label(&action.id, &action.label)
 }
 
-fn management_action_shortcut(
-    kind: Option<ManagementKind>,
-    id: &str,
-) -> Option<(&'static str, InputKey)> {
-    let letter = match id {
-        "start" | "upgrade_all" | "pacman_upgrade_all" | "scan" => 'a',
-        "stop" if kind == Some(ManagementKind::Processes) => 'p',
-        "stop" | "remove" => 'x',
-        "restart" | "term" => 't',
-        "enable" | "refresh" => 'e',
-        "disable" | "disconnect" | "wifi-disconnect" => 'd',
-        "view_logs" => 'l',
-        "set_view" => 'v',
-        "kill" => 'k',
-        "cont" | "configure" => 'c',
-        "nice" | "check" => 'n',
-        "install" | "pacman_install" | "inspect_network" => 'i',
-        "upgrade" | "pacman_upgrade" | "unmount" => 'u',
-        "wifi-connect" => 'w',
-        "forget" | "wifi-forget" | "forget_saved_wifi" => 'f',
-        "mount" => 'm',
-        "open_directory" => 'o',
-        "scope_search" => return Some(("F6", InputKey::F(6))),
-        "scope_installed" => return Some(("F7", InputKey::F(7))),
-        "scope_updates" => return Some(("F8", InputKey::F(8))),
-        "recover" => return Some(("F9", InputKey::F(9))),
-        "cancel_operation" => return Some(("F10", InputKey::F(10))),
-        "query_details" => return Some(("F4", InputKey::F(4))),
-        "package_advanced" | "expert_mode" => return Some(("F3", InputKey::F(3))),
-        _ => return None,
-    };
-    let label = match letter {
-        'a' => "A",
-        'c' => "C",
-        'd' => "D",
-        'e' => "E",
-        'f' => "F",
-        'i' => "I",
-        'k' => "K",
-        'l' => "L",
-        'm' => "M",
-        'n' => "N",
-        'o' => "O",
-        'p' => "P",
-        't' => "T",
-        'u' => "U",
-        'v' => "V",
-        'w' => "W",
-        'x' => "X",
-        _ => unreachable!(),
-    };
-    Some((label, InputKey::Char(letter)))
+fn management_action_shortcut(state: &ManagementState, id: &str) -> Option<(String, InputKey)> {
+    let letter = state
+        .application
+        .page()
+        .action(id)
+        .and_then(|action| action.shortcut);
+    if let Some(letter) = letter {
+        return Some((
+            letter.to_ascii_uppercase().to_string(),
+            InputKey::Char(letter),
+        ));
+    }
+    match id {
+        "recover" => Some(("F9".into(), InputKey::F(9))),
+        "cancel_operation" => Some(("F10".into(), InputKey::F(10))),
+        "query_details" => Some(("F4".into(), InputKey::F(4))),
+        "expert_mode" => Some(("F3".into(), InputKey::F(3))),
+        _ => None,
+    }
 }
 
 fn management_control_modifier(key: &KeyInput) -> bool {
@@ -430,14 +494,21 @@ fn editor_dialog_title_key(action: &str) -> Option<&'static str> {
     })
 }
 
-fn form_value_text(purpose: &FormPurpose, field: &ManagementField, value: &str) -> String {
-    if matches!(purpose, FormPurpose::PackageChoice(_)) {
-        return value.into();
-    }
-    if matches!(purpose, FormPurpose::Scheduled(_))
-        && let Some(label) = scheduled::choice_label(&field.id, value)
+fn form_value_text(
+    page: &tundra_sdk::management::Page<'_>,
+    purpose: &FormPurpose,
+    field: &ManagementField,
+    value: &str,
+) -> String {
+    let action = match purpose {
+        FormPurpose::Scheduled(_) => Some(""),
+        FormPurpose::Action(action, _) => Some(action.id.as_str()),
+        _ => None,
+    };
+    if let Some(action) = action
+        && let Some(key) = page.option(action, &field.id, value)
     {
-        return label;
+        return i18n::tr!(key);
     }
     if field.choices.iter().all(|v| v == "true" || v == "false") && !field.choices.is_empty() {
         return match value {
@@ -445,36 +516,6 @@ fn form_value_text(purpose: &FormPurpose, field: &ManagementField, value: &str) 
             "false" => i18n::tr!("management-value-no"),
             _ => value.into(),
         };
-    }
-    if let FormPurpose::Action(action, _) = purpose {
-        if action.id == "task_filter" && field.id == "status" {
-            return value.into();
-        }
-        let key = match (action.id.as_str(), field.id.as_str(), value) {
-            ("add_rule", "duration", "runtime") => Some("management-value-runtime"),
-            ("add_rule", "duration", "permanent") => Some("management-value-permanent"),
-            ("add_rule", "duration", "both") => Some("management-value-both"),
-            ("ssh_configure", "password_authentication" | "pubkey_authentication", "yes") => {
-                Some("management-value-yes")
-            }
-            ("ssh_configure", "password_authentication" | "pubkey_authentication", "no") => {
-                Some("management-value-no")
-            }
-            ("ssh_configure", "permit_root_login", "yes") => {
-                Some("management-value-root-login-yes")
-            }
-            ("ssh_configure", "permit_root_login", "no") => Some("management-value-root-login-no"),
-            ("ssh_configure", "permit_root_login", "prohibit-password") => {
-                Some("management-value-root-login-prohibit-password")
-            }
-            ("ssh_configure", "permit_root_login", "forced-commands-only") => {
-                Some("management-value-root-login-forced-commands-only")
-            }
-            _ => None,
-        };
-        if let Some(key) = key {
-            return i18n::tr!(key);
-        }
     }
     if let FormPurpose::Configuration(action) = purpose {
         match (action.as_str(), value) {
@@ -498,91 +539,28 @@ fn form_value_text(purpose: &FormPurpose, field: &ManagementField, value: &str) 
     value.into()
 }
 
-fn management_detail_value(kind: Option<ManagementKind>, key: &str, value: &str) -> String {
-    if kind == Some(ManagementKind::Users) && key == "Source" {
-        return management_text("account-source", value, value);
-    }
-    let account_state = kind == Some(ManagementKind::Users)
-        && (matches!(key, "Password locked" | "Account expiry")
-            || (key == "Groups"
-                && value == "unknown (select the account to query full membership)"));
-    if account_state {
-        management_text("value", value, value)
+fn management_binding(labels: &[tundra_sdk::management::Label], id: &str) -> Option<String> {
+    labels
+        .iter()
+        .find(|(field, _)| *field == id)
+        .and_then(|(_, key)| {
+            let text = i18n::tr!(*key);
+            (!text.contains(*key)).then_some(text)
+        })
+}
+
+fn management_detail_value(
+    page: &tundra_sdk::management::Page<'_>,
+    key: &str,
+    value: &str,
+) -> String {
+    if let Some(key) = page.option("detail", key, value) {
+        i18n::tr!(key)
+    } else if let Some((_, prefix)) = page.detail_values.iter().find(|(field, _)| *field == key) {
+        management_text(prefix, value, value)
     } else {
-        value.to_owned()
+        value.into()
     }
-}
-
-fn management_view_action(action: &ManagementAction) -> bool {
-    matches!(
-        action.id.as_str(),
-        "set_view"
-            | "show_listening_ports"
-            | "show_firewall_rules"
-            | "task_output"
-            | "task_output_previous"
-            | "task_output_next"
-            | "task_return"
-            | "task_filter"
-            | "task_next_page"
-            | "task_first_page"
-            | "backups_next_page"
-            | "backups_first_page"
-            | "preview_cleanup"
-            | "cancel_cleanup_preview"
-            | "filter_backups"
-    ) || action.id.starts_with("scope_")
-}
-
-fn query_management_snapshot(
-    query: &ManagementQuery,
-    cancelled: &AtomicBool,
-) -> Result<ManagementSnapshot, ManagementError> {
-    let package_details = query.kind == ManagementKind::Packages
-        && matches!(
-            query.scope.as_str(),
-            "" | "installed" | "search" | "updates"
-        )
-        && query.target.is_some();
-    if !package_details {
-        return platform::management::query(query, cancelled);
-    }
-    // Package detail queries return one package. Keep the current list visible
-    // and replace only the selected row with its richer metadata.
-    let mut list_query = query.clone();
-    list_query.target = None;
-    let mut snapshot = platform::management::query(&list_query, cancelled)?;
-    let mut details_query = query.clone();
-    details_query.filter.clear();
-    let details = platform::management::query(&details_query, cancelled);
-    merge_package_details(&mut snapshot, query.target.as_deref().unwrap(), details)?;
-    Ok(snapshot)
-}
-
-fn merge_package_details(
-    snapshot: &mut ManagementSnapshot,
-    target: &str,
-    details: Result<ManagementSnapshot, ManagementError>,
-) -> Result<(), ManagementError> {
-    let row = snapshot.rows.iter_mut().find(|row| row.id == target);
-    match details {
-        Ok(details) => {
-            if let (Some(row), Some(detail)) =
-                (row, details.rows.into_iter().find(|row| row.id == target))
-            {
-                *row = detail;
-            }
-        }
-        Err(ManagementError::Cancelled) => return Err(ManagementError::Cancelled),
-        Err(error) => {
-            // A cache or detail failure must not discard a usable installed
-            // list or its removal actions. Show the actual error with the row.
-            if let Some(row) = row {
-                row.detail.push(("Details".into(), error.to_string()));
-            }
-        }
-    }
-    Ok(())
 }
 
 impl ShellSession {
@@ -617,12 +595,12 @@ impl ShellSession {
                 .or_insert_with(|| "50".into());
         }
         let kind = query.kind;
-        let supported = kind == ManagementKind::Tasks
-            || self.platform_kind == PlatformKind::Linux
-            || (matches!(
-                self.platform_kind,
-                PlatformKind::Macos | PlatformKind::Windows
-            ) && kind == ManagementKind::Packages);
+        let supported = kind == ManagementKind::Tasks || self.platform_kind == PlatformKind::Linux;
+        if kind == ManagementKind::Packages
+            && !matches!(query.scope.as_str(), "sources" | "conflicts")
+        {
+            return;
+        }
         if !supported || self.app.auth_session().is_none() || self.is_strict_guest() {
             return;
         }
@@ -630,19 +608,15 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::Management);
+        let mut refresh = true;
         if self.pages.management.management_state.kind != Some(kind) {
-            let search = kind == ManagementKind::Packages && query.scope == "search";
             self.pages.management.management_state = ManagementState {
-                kind: Some(kind),
+                filter_input: query.filter.clone(),
                 query: Some(query),
-                filtering: search,
-                workspace_focus: if search {
-                    ui::components::WorkspaceFocus::Search
-                } else {
-                    ui::components::WorkspaceFocus::List
-                },
+                workspace_focus: ui::components::WorkspaceFocus::List,
                 ..Default::default()
             };
+            refresh = self.pages.management.management_state.bind(kind);
         }
         self.pages.common.focused_component = ShellComponent::Management;
         self.resolve_notification_alert(&self.management_alert_key());
@@ -652,6 +626,7 @@ impl ShellSession {
             .management_state
             .operation_job
             .is_none()
+            && refresh
             && !self.pages.management.management_state.received_snapshot
         {
             self.refresh_management();
@@ -735,8 +710,19 @@ impl ShellSession {
         let Some(query) = self.pages.management.management_state.query.clone() else {
             return;
         };
-        self.pages.management.management_state.last_language_attempt =
-            Some((self.language.code().into(), self.language.generation()));
+        let language = (self.language.code().into(), self.language.generation());
+        let state = &mut self.pages.management.management_state;
+        if state.application.page().state.scope != query.scope {
+            state
+                .application
+                .update(AppEvent::Scope(query.scope.clone()));
+        }
+        if state.application.page().state.filter != query.filter {
+            state
+                .application
+                .update(AppEvent::Filter(query.filter.clone()));
+        }
+        state.last_language_attempt = Some(language);
         // A requested refresh replaces the previous query, including when a new
         // worker cannot be started. Its late result must not restore an old filter.
         self.cancel_management_query();
@@ -786,7 +772,7 @@ impl ShellSession {
         group.reap_finished();
         match group.spawn_thread(TaskSpec::one_shot(task), move || {
             let _language = i18n::enter_snapshot(language.clone());
-            let result = query_management_snapshot(&query, &cancelled);
+            let result = platform::management::query(&query, &cancelled);
             if let Some(output) = output.upgrade() {
                 *output.snapshot.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
                 platform::task_events::notify();
@@ -812,31 +798,15 @@ impl ShellSession {
     ) -> Duration {
         let mut timeout = self.scheduled_preview_poll_timeout(now, maximum);
         let state = &self.pages.management.management_state;
-        if !self.window_owner.is_app()
-            && self.active_screen() == ShellScreen::Management
-            && state
-                .form
-                .as_ref()
-                .is_some_and(|form| matches!(form.purpose, FormPurpose::PackageLookup(_)))
-            && state.package_lookup.busy()
-        {
-            if state.package_lookup.ready() {
-                return Duration::ZERO;
-            }
-            timeout = timeout.min(Duration::from_millis(250));
-        }
         if self.active_screen() == ShellScreen::Management
-            && matches!(
-                state.kind,
-                Some(ManagementKind::Processes | ManagementKind::Tasks)
-            )
+            && let Some(interval) = state.application.page().refresh_interval
             && !state.terminal_mode
             && state.query_job.is_none()
             && state.operation_job.is_none()
             && state.form.is_none()
             && let Some(last) = state.refreshed
         {
-            timeout = timeout.min((last + Duration::from_secs(5)).saturating_duration_since(now));
+            timeout = timeout.min((last + interval).saturating_duration_since(now));
         }
         timeout
     }
@@ -1132,23 +1102,19 @@ impl ShellSession {
                         &language,
                         query.as_ref(),
                     );
-                    let selected = self
-                        .pages
+                    self.update_management_notices(&snapshot);
+                    self.pages
                         .management
                         .management_state
-                        .snapshot
-                        .rows
-                        .get(self.pages.management.management_state.selected)
-                        .map(|r| r.id.clone());
-                    self.pages.management.management_state.selected = selected
-                        .and_then(|id| snapshot.rows.iter().position(|r| r.id == id))
-                        .unwrap_or(self.pages.management.management_state.selected)
-                        .min(snapshot.rows.len().saturating_sub(1));
-                    self.update_management_notices(&snapshot);
-                    self.pages.management.management_state.snapshot = snapshot;
+                        .replace_snapshot(snapshot);
                     self.pages.management.management_state.problem = None;
+                    self.open_pending_package_configuration();
                 }
                 Err(e) => {
+                    self.pages
+                        .management
+                        .management_state
+                        .pending_package_configuration = None;
                     let problem = problem::OperationProblem::from_error(&e);
                     if self.pages.management.management_state.problem.as_ref() != Some(&problem) {
                         self.notify_page_alert_with_key(
@@ -1188,32 +1154,11 @@ impl ShellSession {
         let mut completed = false;
         let mut failed = false;
         for event in events {
-            if matches!(event, OperationEvent::Completed { .. }) {
-                let state = &mut self.pages.management.management_state;
-                state.just_installed = std::mem::take(&mut state.installing);
-            }
-            if cfg!(windows)
-                && self.pages.management.management_state.kind == Some(ManagementKind::Packages)
-                && !self
-                    .pages
-                    .management
-                    .management_state
-                    .configuration_operation
-                && matches!(&event, OperationEvent::Completed { .. })
-            {
-                self.pages.management.management_state.refresh_requested = true;
-            }
             if matches!(
                 &event,
                 OperationEvent::Failed { .. } | OperationEvent::Disconnected { .. }
             ) {
                 failed = true;
-                self.pages.management.management_state.installing.clear();
-                self.pages
-                    .management
-                    .management_state
-                    .just_installed
-                    .clear();
                 self.pages.management.management_state.refresh_requested = false;
             }
             self.pages.management.management_state.revision = self
@@ -1254,7 +1199,7 @@ impl ShellSession {
                     if kind != ManagementKind::SystemConfig
                         && self.pages.management.management_state.kind != Some(kind)
                     {
-                        self.pages.management.management_state.kind = Some(kind);
+                        self.pages.management.management_state.bind(kind);
                         self.pages.management.management_state.query =
                             Some(ManagementQuery::new(kind));
                         self.pages.management.management_state.snapshot =
@@ -1306,20 +1251,11 @@ impl ShellSession {
                             source.query.as_ref(),
                         );
                     }
-                    let selected = self
-                        .pages
+                    self.update_management_notices(&snapshot);
+                    self.pages
                         .management
                         .management_state
-                        .snapshot
-                        .rows
-                        .get(self.pages.management.management_state.selected)
-                        .map(|row| row.id.clone());
-                    self.pages.management.management_state.selected = selected
-                        .and_then(|id| snapshot.rows.iter().position(|row| row.id == id))
-                        .unwrap_or(self.pages.management.management_state.selected)
-                        .min(snapshot.rows.len().saturating_sub(1));
-                    self.update_management_notices(&snapshot);
-                    self.pages.management.management_state.snapshot = snapshot;
+                        .replace_snapshot(snapshot);
                     self.pages.management.management_state.received_snapshot = true;
                 }
                 OperationEvent::Progress { message, percent } => {
@@ -1475,20 +1411,8 @@ impl ShellSession {
                 self.tasks
                     .complete(TaskDomain::ManagementOperation, job.0.id);
             }
-            self.pages.management.management_state.terminal_mode =
-                self.pages.management.management_state.kind == Some(ManagementKind::Tasks)
-                    && self
-                        .pages
-                        .management
-                        .management_state
-                        .query
-                        .as_ref()
-                        .is_some_and(|query| {
-                            query
-                                .options
-                                .get("output_view")
-                                .is_some_and(|value| value == "true")
-                        });
+            let state = &mut self.pages.management.management_state;
+            state.terminal_mode = state.application.page().output_visible;
             self.resolve_notification_alert(&self.management_alert_key());
             let config_operation = self
                 .pages
@@ -1525,10 +1449,13 @@ impl ShellSession {
             }
         }
         if visible
-            && matches!(
-                self.pages.management.management_state.kind,
-                Some(ManagementKind::Processes | ManagementKind::Tasks)
-            )
+            && let Some(interval) = self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .refresh_interval
             && !self.pages.management.management_state.terminal_mode
             && self.pages.management.management_state.query_job.is_none()
             && self
@@ -1543,7 +1470,7 @@ impl ShellSession {
                 .management
                 .management_state
                 .refreshed
-                .is_some_and(|t| t.elapsed() > Duration::from_secs(5))
+                .is_some_and(|t| t.elapsed() >= interval)
         {
             changed = true;
             if self.pages.management.management_state.kind == Some(ManagementKind::Tasks) {
@@ -1556,10 +1483,13 @@ impl ShellSession {
             self.clamp_management_scroll();
         }
         if visible
-            && matches!(
-                self.pages.management.management_state.kind,
-                Some(ManagementKind::Services | ManagementKind::Processes | ManagementKind::Users)
-            )
+            && self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .query_on_selection
             && self.pages.management.management_state.query_job.is_none()
             && self
                 .pages
@@ -1735,19 +1665,29 @@ impl ShellSession {
     pub(in crate::session) fn to_management_view_model(&self) -> ui::ManagementViewModel {
         let s = &self.pages.management.management_state;
         let actions = self.management_actions();
-        let title = s.kind.map(management_title).unwrap_or_default();
+        let page = s.application.page();
+        let title = page
+            .title
+            .as_ref()
+            .map(i18n::LocalizedText::render_current)
+            .unwrap_or_else(|| s.kind.map(management_title).unwrap_or_default());
+        let selection = &page.state.selection;
+        let initial;
+        let records = if let Some(data) = page.state.records.as_deref() {
+            data
+        } else {
+            initial = s.records();
+            &initial
+        };
+        let columns = &records.columns;
         let mut status = Vec::new();
-        if let Some(selection) = &s.selection {
+        if let Some(selection) = &selection.batch {
             status.push(i18n::tr!("selection-count", count = selection.len()));
         }
         if s.operation_job.is_some() || s.query_job.is_some() || s.draft_job.is_some() {
             status.push(s.status.clone());
         } else if !s.snapshot.backend.is_empty() {
-            status.push(format!(
-                "{} · {}",
-                s.snapshot.backend,
-                s.snapshot.rows.len()
-            ));
+            status.push(format!("{} · {}", s.snapshot.backend, records.rows.len()));
         }
         let mut heading = Vec::new();
         if let Some(kind) = s.kind {
@@ -1755,15 +1695,6 @@ impl ShellSession {
                 heading.push(title.clone());
             }
             match kind {
-                ManagementKind::Packages => {
-                    let scope = s
-                        .query
-                        .as_ref()
-                        .map(|query| query.scope.as_str())
-                        .filter(|scope| !scope.is_empty())
-                        .unwrap_or("installed");
-                    heading.push(management_label(&format!("scope-{scope}"), scope));
-                }
                 ManagementKind::Tasks => {
                     let size = crate::session::controller::system_status::format_bytes(
                         s.snapshot
@@ -1772,12 +1703,12 @@ impl ShellSession {
                             .map(|usage| usage.bytes)
                             .sum(),
                     );
-                    heading.push(i18n::tr!("tasks-history-size", size = size));
+                    heading.push(i18n::tr!("app-tasks-history-size", size = size));
                 }
                 _ => {}
             }
         }
-        if let Some(selection) = &s.selection {
+        if let Some(selection) = &selection.batch {
             heading.push(i18n::tr!("selection-count", count = selection.len()));
         }
         ui::ManagementViewModel {
@@ -1788,14 +1719,7 @@ impl ShellSession {
             action_tones: actions.iter().map(|(action, _)| if action.dangerous { ui::components::ComponentTone::Danger } else { ui::components::ComponentTone::Default }).collect(),
             detail_action_start: Some(0),
             sort: s.sort,
-            column_width_limits: if s.kind == Some(ManagementKind::Packages) {
-                match s.query.as_ref().map(|query| query.scope.as_str()) {
-                    Some("sources") => vec![28, 10, 42],
-                    Some("conflicts") => vec![36, 36],
-                    Some("status") => Vec::new(),
-                    _ => vec![22, 16, 16, 42],
-                }
-            } else if s.kind == Some(ManagementKind::Processes) {
+            column_width_limits: if columns.iter().any(|col| col == "PID") && columns.iter().any(|col| col == "CPU") {
                 vec![20, 8, 8, 12]
             } else {
                 Vec::new()
@@ -1817,23 +1741,25 @@ impl ShellSession {
                     id
                 })
                 .collect(),
-            columns: s
-                .snapshot
-                .columns
-                .iter()
-                .map(|c| if s.kind == Some(ManagementKind::Users) && c == "Source" {
-                    i18n::tr!("startup-account-source")
-                } else { management_text("column", c, c) })
+            columns: columns.iter()
+                .map(|c| management_binding(page.columns, c).unwrap_or_else(|| management_text("column", c, c)))
                 .collect(),
-            rows: s.snapshot.rows.iter().map(|r| r.cells.iter().enumerate().map(|(i,v)| {
-                let value = if s.kind == Some(ManagementKind::Users) && s.snapshot.columns.get(i).is_some_and(|c| c == "Source") {management_detail_value(s.kind,"Source",v)} else if s.snapshot.columns.get(i).is_some_and(|c|matches!(c.as_str(),"Check"|"Result"|"Next step"|"Source"|"State"|"Status"|"Disk health"|"Result type")) {management_text("value",v,v)}else{v.clone()};
-                if i == 0 && s.selection_mode {
-                    let checked = s.selection.as_ref().is_some_and(|selection| selection.contains(&selection::row_id(s.kind, r)));
-                    format!("[{}] {value}", if checked { "x" } else { " " })
-                } else { value }
-            }).collect()).collect(),
-            selected_rows: s.selection.as_ref().map(|selection| s.snapshot.rows.iter().enumerate().filter_map(|(index, row)| selection.contains(&selection::row_id(s.kind, row)).then_some(index)).collect()),
-            selection_mode: s.selection_mode,
+            rows: records.rows.iter().map(|row| {
+                row.cells.iter().enumerate().map(|(i,v)| {
+                    let value = match columns.get(i).map(String::as_str) {
+                        Some(column) if page.detail_values.iter().any(|(field,_)| *field == column) => management_detail_value(&page,column,v),
+                        Some("Check"|"Result"|"Next step"|"Source"|"State"|"Status"|"Disk health"|"Result type") => management_text("value",v,v),
+                        _ => v.clone(),
+                    };
+                    if i == 0 && selection.mode {
+                        let checked = selection.batch.as_ref().is_some_and(|selection| selection.contains(&row.id));
+                        format!("[{}] {value}", if checked { "x" } else { " " })
+                    } else { value }
+                }).collect()
+            }).collect(),
+            selected_rows: selection.batch.as_ref().map(|selected| records.rows.iter().enumerate()
+                .filter_map(|(index, row)| selected.contains(&row.id).then_some(index)).collect()),
+            selection_mode: selection.mode,
             selected: s.selected,
             scroll: s.scroll,
             table_scroll: s.table_scroll,
@@ -1841,16 +1767,13 @@ impl ShellSession {
             details: if let Some(problem) = &s.problem {
                 problem.detail.clone()
             } else {
-                let mut details = s.snapshot.rows.get(s.selected)
-                    .map(|row| row.detail.as_slice()).unwrap_or_default()
-                        .iter().chain(&s.snapshot.details)
+                let row_details = records.rows.get(s.selected).map(|row| row.details.as_slice()).unwrap_or_default();
+                let mut details = row_details.iter().chain(&records.details)
                         .map(|(k, v)| {
                             format!(
                                 "{}: {}",
-                                if s.kind == Some(ManagementKind::Users) && k == "Source" {
-                                    i18n::tr!("startup-account-source")
-                                } else { management_text("detail", k, k) },
-                                management_detail_value(s.kind, k, v)
+                                management_binding(page.columns,k).unwrap_or_else(|| management_text("detail", k, k)),
+                                management_detail_value(&page, k, v)
                             )
                         })
                         .collect::<Vec<_>>();
@@ -1860,30 +1783,21 @@ impl ShellSession {
                 details.join("\n")
             },
             empty_message: s.problem.as_ref().map(|problem| i18n::tr!(problem.summary_key.clone()))
-                .or_else(|| match s.kind {
-                    Some(ManagementKind::Backups) if s.filter_input.is_empty() && !s.snapshot.needs_authorization => Some(i18n::tr!("management-backups-empty")),
-                    Some(ManagementKind::Tasks) if s.filter_input.is_empty() => Some(i18n::tr!("tasks-empty")),
-                    _ => (!s.snapshot.notices.is_empty()).then(|| s.snapshot.notices.join("\n")),
-                })
+                .or_else(|| page.empty.as_ref()
+                    .filter(|_| s.filter_input.is_empty() && !s.snapshot.needs_authorization)
+                    .map(i18n::LocalizedText::render_current))
+                .or_else(|| (!s.snapshot.notices.is_empty()).then(|| s.snapshot.notices.join("\n")))
                 .unwrap_or_else(|| i18n::tr!("management-empty")),
             actions: actions
                 .iter()
                 .enumerate()
                 .map(|(index, (a, _))| {
-                    let label = if s.kind == Some(ManagementKind::Packages) {
-                        match a.id.as_str() {
-                            "scope_search" => i18n::tr!("management-package-nav-search"),
-                            "scope_updates" => i18n::tr!("management-package-nav-updates"),
-                            "scope_installed" => i18n::tr!("management-package-nav-installed"),
-                            "package_advanced" => format!("{} {}", if s.package_advanced_open { "▾" } else { "▸" }, self.package_advanced_label()),
-                            _ => action_label(a),
-                        }
-                    } else if a.id == "expert_mode" {
-                        format!("{} {}", if s.expert_open { "▾" } else { "▸" }, i18n::tr!("management-expert-mode"))
-                    } else { action_label(a) };
+                    let label = if a.id == "expert_mode" {
+                        format!("{} {}", if page.state.expert_open { "▾" } else { "▸" }, i18n::tr!("management-expert-mode"))
+                    } else { s.action_label(a) };
                     let shortcut = if a.id == "current_task" {
                         "Ctrl+T".to_string()
-                    } else if let Some((shortcut, _)) = management_action_shortcut(s.kind, &a.id) {
+                    } else if let Some((shortcut, _)) = management_action_shortcut(s, &a.id) {
                         shortcut.to_string()
                     } else {
                         if index >= 10 { String::new() } else { ((index + 1) % 10).to_string() }
@@ -1898,7 +1812,7 @@ impl ShellSession {
                 .iter()
                 .map(|(action, _)| {
                     action.disabled_reason.clone().unwrap_or_else(|| {
-                        if s.operation_job.is_some() && action.id != "cancel_operation" && !management_view_action(action) {
+                        if s.operation_job.is_some() && action.id != "cancel_operation" && !page.view_action(&action.id) {
                             i18n::tr!("management-operation-running")
                         } else if action.privileged {
                             i18n::tr!("management-touch-authorization")
@@ -1930,11 +1844,7 @@ impl ShellSession {
             terminal_snapshot: if s.terminal_mode {
                 s.parser.as_ref().and_then(|parser| {
                     parser.0.lock().ok().map(|mut parser| {
-                        Arc::new(crate::session::command_line_runtime::to_ui_snapshot(
-                            &crate::session::command_line_runtime::TerminalSnapshot::from_parser(
-                                &mut parser,
-                            ),
-                        ))
+                        Arc::new(terminal_runtime::snapshot::ui_snapshot_from_parser(&mut parser))
                     })
                 })
             } else {
@@ -1949,7 +1859,7 @@ impl ShellSession {
                     dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if action == "edit-about"),
                     submit_label: Some(match &f.purpose {
                         FormPurpose::Scheduled(wizard)=>wizard.submit_label(),
-                        FormPurpose::Action(action,_)=>action_label(action),
+                        FormPurpose::Action(action,_)=>s.action_label(action),
                         FormPurpose::Configuration(action) if action.starts_with("edit-") => match action.as_str() {
                             "edit-goto" => i18n::tr!("ui-editor-go-to-line"),
                             "edit-file" => i18n::tr!("ui-editor-go-to-file"),
@@ -1962,7 +1872,7 @@ impl ShellSession {
                         })),
                         _=>i18n::tr!("management-form-submit"),
                     }),
-                    submit_disabled: matches!(&f.purpose, FormPurpose::PackageLookup(_)) || matches!(&f.purpose,FormPurpose::Configuration(action) if action=="check" && self.config_save_disabled(&f.fields)) || matches!(&f.purpose,FormPurpose::Scheduled(wizard) if wizard.submit_disabled()),
+                    submit_disabled: matches!(&f.purpose,FormPurpose::Configuration(action) if action=="check" && self.config_save_disabled(&f.fields)) || matches!(&f.purpose,FormPurpose::Scheduled(wizard) if wizard.submit_disabled()),
                     identity: format!("{}.{}",f.instance,match &f.purpose {
                         FormPurpose::Scheduled(_)=>"scheduled-task".into(),
                         FormPurpose::Action(action, row) => format!(
@@ -1972,7 +1882,6 @@ impl ShellSession {
                         ),
                         FormPurpose::Answer(id) => id.clone(),
                         FormPurpose::Menu(_) => "more-actions".into(),
-                        FormPurpose::PackageLookup(_) | FormPurpose::PackageChoice(_) => "package-launcher".into(),
                         FormPurpose::Configuration(action) => format!("config-{action}"),
                     }),
                     field_scroll: s.form_field_scroll,
@@ -1982,7 +1891,7 @@ impl ShellSession {
                             let menu = matches!(&f.purpose, FormPurpose::Menu(_))
                                 || matches!(&f.purpose, FormPurpose::Configuration(action) if matches!(action.as_str(), "menu" | "edit-file"));
                             let options = field.choices.iter().enumerate()
-                                .map(|(index, value)| (index, form_value_text(&f.purpose, field, value)))
+                                .map(|(index, value)| (index, form_value_text(&page, &f.purpose, field, value)))
                                 .filter(|(_, value)| menu || ui::components::selection_matches(&s.choice_search, [value.as_str()]))
                                 .collect::<Vec<_>>();
                             ui::ManagementChoices {
@@ -1990,7 +1899,7 @@ impl ShellSession {
                                 editing: s.choice_editing.clone(),
                                 source_indices: options.iter().map(|(index, _)| *index).collect(),
                                 hide_search: menu,
-                                disabled: match &f.purpose { FormPurpose::Menu(items)=>items.iter().map(|(a,_)|a.disabled_reason.is_some() || (s.operation_job.is_some() && a.id!="cancel_operation" && !management_view_action(a))).collect(),_=>vec![] },
+                                disabled: match &f.purpose { FormPurpose::Menu(items)=>items.iter().map(|(a,_)|a.disabled_reason.is_some() || (s.operation_job.is_some() && a.id!="cancel_operation" && !page.view_action(&a.id))).collect(),_=>vec![] },
                                 field: index,
                                 values: options.into_iter().map(|(_, value)| value).collect(),
                                 selected: s.choice_selected,
@@ -2009,18 +1918,16 @@ impl ShellSession {
                         .enumerate()
                         .map(|(index, v)| ui::ManagementFormField {
                             id: v.id.clone(),
-                            label: if matches!(f.purpose, FormPurpose::Configuration(_))
-                                || s.kind == Some(ManagementKind::ScheduledTasks) {
+                            label: if matches!(f.purpose, FormPurpose::Configuration(_) | FormPurpose::Scheduled(_)) {
                                 v.label.clone()
-                            } else if s.kind == Some(ManagementKind::Users)
-                                && v.id == "scope"
-                                && matches!(&f.purpose, FormPurpose::Action(action, _) if action.id == "set_view") {
-                                i18n::tr!("management-field-account-view")
-                            } else { management_text("field", &v.id, &v.label) },
+                            } else {
+                                management_binding(page.fields, &v.id)
+                                    .unwrap_or_else(|| if page.wizard.is_empty() { management_text("field", &v.id, &v.label) } else { v.label.clone() })
+                            },
                             value: if v.secret {
                                 "•".repeat(v.value.chars().count())
                             } else {
-                                form_value_text(&f.purpose, v, &v.value)
+                                form_value_text(&page, &f.purpose, v, &v.value)
                             },
                             secret: v.secret,
                             choices: v.choices.clone(),

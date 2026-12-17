@@ -49,13 +49,7 @@ impl ShellSession {
         }
         if self.page_screen(id) == Some(ShellScreen::Editor) {
             let dirty_revision = self
-                .with_page_context(id, |session| {
-                    session
-                        .app
-                        .editor_state()
-                        .filter(|state| state.is_dirty())
-                        .map(EditorState::revision)
-                })
+                .with_page_context(id, ShellSession::dirty_editor_revision)
                 .flatten();
             if let Some(current) = dirty_revision {
                 if self
@@ -131,7 +125,7 @@ impl ShellSession {
             .pages
             .editor
             .get(id)
-            .is_some_and(|page| page.script.state.status.is_active())
+            .is_some_and(|page| page.script_state().status.is_active())
         {
             self.park_script_page(id);
             self.notify_modal(

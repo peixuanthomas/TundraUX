@@ -1,4 +1,5 @@
 use super::HANDSHAKE_TIMEOUT;
+use crate::session::{AppToShell, ShellToApp};
 use platform::shell_control::LocalConnection;
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 use workspace_protocol::transport::Framed;
 use workspace_protocol::{
     Hello, MAX_CONTROL_FRAME_BYTES, MAX_SERVICE_FRAME_BYTES, MAX_WINDOW_FRAME_BYTES,
-    ProcessGeneration, ProcessResource, ServiceClientMessage, ServiceHostMessage, ShellToApp,
+    ProcessGeneration, ProcessResource, ServiceClientMessage, ServiceHostMessage,
     SupervisorToWorker, WorkerId, WorkerRole, WorkerToSupervisor,
 };
 
@@ -18,10 +19,8 @@ const GUARDIAN_EXIT_GRACE: Duration = Duration::from_secs(2);
 
 static CONNECTION: OnceLock<WorkerConnection> = OnceLock::new();
 
-pub type WindowConnection =
-    super::transport::Connection<ShellToApp, workspace_protocol::AppToShell>;
-pub type AppWindowConnection =
-    super::transport::Connection<workspace_protocol::AppToShell, ShellToApp>;
+pub(crate) type WindowConnection = super::transport::Connection<ShellToApp, AppToShell>;
+pub(crate) type AppWindowConnection = super::transport::Connection<AppToShell, ShellToApp>;
 type ControlConnection = super::transport::Connection<WorkerToSupervisor, SupervisorToWorker>;
 type ServiceConnection = Framed<LocalConnection>;
 
@@ -163,7 +162,7 @@ impl WorkerConnection {
         self.lock().shutdown
     }
 
-    pub fn accept_shell(
+    pub(crate) fn accept_shell(
         &self,
         listener: &platform::shell_control::AsyncLocalListener,
         timeout: Duration,
@@ -202,7 +201,7 @@ impl WorkerConnection {
         Ok(AppWindowConnection::new(stream, MAX_WINDOW_FRAME_BYTES))
     }
 
-    pub fn connect_app(
+    pub(crate) fn connect_app(
         &self,
         worker: WorkerId,
         pid: u32,

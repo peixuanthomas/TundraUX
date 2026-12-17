@@ -273,6 +273,20 @@ impl SessionServicesClient {
             sync.profile = None;
         }
         sync.auth = Some(auth.clone());
+        if let Ok(home) = &snapshot.home
+            && sync.home_revision != Some(home.revision)
+            && matches!(
+                state.window_owner,
+                window_launch::WindowOwner::App(
+                    window_launch::WindowApplication::Home
+                        | window_launch::WindowApplication::Launcher
+                )
+            )
+        {
+            sync.home_revision = Some(home.revision);
+            state.refresh_home_preferences();
+            changed = true;
+        }
         let (_, mut config): (_, storage::StorageConfig) = Self::decode(&snapshot.config)?;
         config.session_revision = Some(
             snapshot
@@ -686,3 +700,74 @@ impl ShellSession {
 #[cfg(test)]
 #[path = "../../tests/unit/session/services_client.rs"]
 mod tests;
+
+use crate::session_services::home::{read as load_home_state, save as save_home_state};
+use workspace_protocol::{HomePreferences, HomeUpdate};
+impl ShellSession {
+    pub(crate) fn reload_home_on_focus(&mut self) {
+        if self.window_owner
+            != window_launch::WindowOwner::App(window_launch::WindowApplication::Home)
+        {
+            return;
+        }
+        // Launcher may have just saved a shortcut between two background snapshots.
+        if let Some(client) = SessionServicesClient::current()
+            && client.request(ServiceOperation::ReadHome).is_err()
+        {
+            return;
+        }
+        self.refresh_home_preferences();
+        self.refresh_hit_map();
+    }
+
+    pub(super) fn read_home_preferences(
+        &self,
+    ) -> io::Result<(u64, Vec<String>, Option<Vec<String>>)> {
+        let user = self.auth_session().ok_or(io::ErrorKind::PermissionDenied)?;
+        let (revision, prefs) = if let Some(client) = SessionServicesClient::current() {
+            let (_, _, snapshot) = client.snapshot()?;
+            let (_, current) = SessionServicesClient::decode::<Option<identity::AuthSession>>(
+                &snapshot.authorization,
+            )?;
+            if current.as_ref() != Some(user) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            SessionServicesClient::decode::<HomePreferences>(&snapshot.home)?
+        } else if let Some(storage) = self.storage_manager.as_ref() {
+            (0, load_home_state(storage, &user.user_id)?)
+        } else {
+            (0, HomePreferences::default())
+        };
+        Ok((revision, prefs.order, prefs.shortcuts))
+    }
+
+    pub(super) fn write_home_preference(
+        &self,
+        revision: u64,
+        name: &str,
+        entries: &[String],
+    ) -> io::Result<u64> {
+        let user = self.auth_session().ok_or(io::ErrorKind::PermissionDenied)?;
+        let update = match name {
+            "order" => HomeUpdate::Order(entries.to_owned()),
+            "shortcuts" => HomeUpdate::Shortcuts(entries.to_owned()),
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        };
+        if let Some(client) = SessionServicesClient::current() {
+            let (auth, current) = client
+                .read::<Option<identity::AuthSession>>(ServiceOperation::ReadAuthorization)?;
+            if current.as_ref() != Some(user) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            let operation = ServiceOperation::WriteHome { revision, update };
+            match client.request(SessionServicesClient::authorized(operation, auth))? {
+                ServiceValue::Versioned { revision, .. } => return Ok(revision),
+                ServiceValue::Empty => return Err(io::ErrorKind::InvalidData.into()),
+            }
+        }
+        if let Some(storage) = self.storage_manager.as_ref() {
+            save_home_state(storage, &user.user_id, &update)?;
+        }
+        Ok(revision + 1)
+    }
+}

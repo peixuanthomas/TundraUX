@@ -21,88 +21,8 @@ fn button_hover_context(
     Cow::Owned(context)
 }
 
-pub(super) enum ScreenViewModel {
-    Home(Box<ui::HomeViewModel>),
-    Setup(Box<ui::SetupViewModel>),
-    Explorer(Box<ui::ExplorerViewModel>),
-    Launcher(Box<ui::LauncherViewModel>),
-    CommandLine(Box<ui::CommandLineViewModel>),
-    Editor(Box<ui::EditorViewModel>),
-    Script(Box<ui::ScriptViewModel>),
-    Settings(Box<ui::SettingsViewModel>),
-    Logs(Box<ui::LogsViewModel>),
-    Management(Box<ui::ManagementViewModel>),
-    Diagnostics(Box<ui::DiagnosticsViewModel>),
-    SystemStatus(Box<ui::SystemStatusViewModel>),
-    Browser(Box<ui::browser::BrowserView>),
-    Clock(Box<ui::ClockViewModel>),
-}
-impl ScreenViewModel {
-    fn from_session(
-        state: &ShellSession,
-        command_line: &CommandLineHost,
-        now: Instant,
-        aspect: ui::TerminalCellAspectRatio,
-    ) -> Self {
-        match state.content_screen() {
-            ShellScreen::Home | ShellScreen::ExitConfirm => {
-                Self::Home(Box::new(state.to_home_view_model()))
-            }
-            ShellScreen::FirstRunSetup => Self::Setup(Box::new(state.to_setup_view_model())),
-            ShellScreen::Explorer => {
-                Self::Explorer(Box::new(state.to_explorer_layout_view_model()))
-            }
-            ShellScreen::Launcher => Self::Launcher(Box::new(state.to_launcher_view_model())),
-            ShellScreen::CommandLine => Self::CommandLine(Box::new(command_line.view_model())),
-            ShellScreen::Editor if state.pages.editor.script.enabled => {
-                Self::Script(Box::new(state.to_script_view_model()))
-            }
-            ShellScreen::Editor => Self::Editor(Box::new(state.to_editor_view_model())),
-            ShellScreen::Settings => Self::Settings(Box::new(
-                state
-                    .to_settings_view_model()
-                    .expect("Settings requires an authenticated session"),
-            )),
-            ShellScreen::Logs => Self::Logs(Box::new(state.to_logs_display_model())),
-            ShellScreen::Management => Self::Management(Box::new(state.to_management_view_model())),
-            ShellScreen::Diagnostics => {
-                Self::Diagnostics(Box::new(state.to_diagnostics_view_model()))
-            }
-            ShellScreen::SystemStatus => Self::SystemStatus(Box::new(
-                state
-                    .to_system_status_view_model()
-                    .expect("System Status requires an authenticated session"),
-            )),
-            ShellScreen::Browser => Self::Browser(Box::new(state.pages.browser.view.clone())),
-            ShellScreen::Clock => Self::Clock(Box::new(
-                state
-                    .to_clock_view_model_at(&state.app.snapshot().clock, now)
-                    .with_terminal_cell_aspect_ratio(aspect),
-            )),
-        }
-    }
-    fn content(&self) -> ui::ScreenContent<'_> {
-        match self {
-            Self::Home(model) => ui::ScreenContent::Home(model),
-            Self::Setup(model) => ui::ScreenContent::Setup(model),
-            Self::Explorer(model) => ui::ScreenContent::Explorer(model),
-            Self::Launcher(model) => ui::ScreenContent::Launcher(model),
-            Self::CommandLine(model) => ui::ScreenContent::CommandLine(model),
-            Self::Editor(model) => ui::ScreenContent::Editor(model),
-            Self::Script(model) => ui::ScreenContent::Script(model),
-            Self::Settings(model) => ui::ScreenContent::Settings(model),
-            Self::Logs(model) => ui::ScreenContent::Logs(model),
-            Self::Management(model) => ui::ScreenContent::Management(model),
-            Self::Diagnostics(model) => ui::ScreenContent::Diagnostics(model),
-            Self::SystemStatus(model) => ui::ScreenContent::SystemStatus(model),
-            Self::Browser(model) => ui::ScreenContent::Browser(model),
-            Self::Clock(model) => ui::ScreenContent::Clock(model),
-        }
-    }
-}
-
 pub(super) struct PreparedFrame {
-    page: ScreenViewModel,
+    page: Box<dyn ui::ScreenContent>,
     chrome: ui::ShellChromeViewModel,
     context: ui::RenderContext,
     help: Option<ui::PageHelpViewModel>,
@@ -112,9 +32,9 @@ pub(super) struct PreparedFrame {
 
 impl PreparedFrame {
     pub(super) fn rainbow_running(&self) -> bool {
-        match &self.page {
-            ScreenViewModel::Editor(model) => model.vim_mode.is_some(),
-            ScreenViewModel::Script(model) => model.editor.vim_mode.is_some(),
+        match self.page.area() {
+            ui::ContentArea::Document(model) => model.vim_mode.is_some(),
+            ui::ContentArea::Script(model) => model.editor.vim_mode.is_some(),
             _ => false,
         }
     }
@@ -243,38 +163,30 @@ impl ScreenCompositor {
         Ok(())
     }
 
-    pub(super) fn prepare(
+    pub(super) fn prepare<'a>(
         &mut self,
         state: &ShellSession,
-        command_line: &CommandLineHost,
+        command_line: impl Into<Option<&'a CommandLineHost>>,
         now: Instant,
         aspect: ui::TerminalCellAspectRatio,
         context: ui::RenderContext,
         icons: Option<&mut LauncherIconRuntime>,
     ) -> PreparedFrame {
-        let mut page = ScreenViewModel::from_session(state, command_line, now, aspect);
-        let context = page.content().render_context(&context);
+        let mut page = bind_template(state, command_line, now, aspect);
+        let context = page.render_context(&context);
         self.synchronize_appearance(state, &context);
         let chrome = state.to_shell_chrome_view_model();
         if !state.window_owner.is_app() {
             self.synchronize_toast(&chrome, state.interaction_motion_frame(context.motion));
         }
-        let progress_running = match &mut page {
-            ScreenViewModel::Settings(model) => {
-                self.progress.update(Some(model), None, context.motion)
-            }
-            ScreenViewModel::SystemStatus(model) => {
-                self.progress.update(None, Some(model), context.motion)
-            }
-            _ => self.progress.update(None, None, context.motion),
-        };
+        let progress_running = self.progress.update(page.as_mut(), context.motion);
         let layout = state.shell_frame_layout(
             Rect::new(0, 0, state.terminal_size().0, state.terminal_size().1),
             chrome.status.time_button_label.as_deref(),
             &context,
         );
         let layout = state.input_keyboard_content_layout(layout);
-        if let ScreenViewModel::Setup(model) = &page
+        if let ui::ContentArea::Wizard(model) = page.area()
             && model.native_icon_previews_enabled()
             && state.interactive_overlays().is_empty()
             && !state.input_keyboard_open()
@@ -290,9 +202,9 @@ impl ScreenCompositor {
             && !layout.is_compact()
             && let Some(icons) = icons
         {
-            match &page {
-                ScreenViewModel::Home(model) => icons.sync_home(model, layout.main),
-                ScreenViewModel::Launcher(model) => icons.sync(model, layout.main),
+            match page.area() {
+                ui::ContentArea::Grid(model) => icons.sync_home(model, layout.main),
+                ui::ContentArea::SearchGrid(model) => icons.sync(model, layout.main),
                 _ => {}
             }
         }
@@ -339,7 +251,7 @@ impl ScreenCompositor {
         icons: Option<&LauncherIconRuntime>,
         workspace: Option<&mut super::workspace::Workspace>,
     ) -> bool {
-        let mut workspace = workspace.filter(|_| state.shell_chrome_visible());
+        let mut workspace = workspace;
         let live = state.live_page_ids();
         self.terminal_images.retain(|(id, _), cache| {
             if live.contains(id) {
@@ -389,11 +301,9 @@ impl ScreenCompositor {
         let mut frame_context = prepared.context.clone();
         frame_context.motion = state.interaction_motion_frame(frame_context.motion);
         let mut chrome = prepared.chrome.clone();
-        let launcher_visible = state.content_screen() == ShellScreen::Launcher;
-        if !launcher_visible
-            && let Some((window, frame)) = workspace
-                .as_ref()
-                .and_then(|windows| windows.focused_status())
+        if let Some((window, frame)) = workspace
+            .as_ref()
+            .and_then(|windows| windows.focused_status())
         {
             chrome.status.status.clone_from(&frame.status);
             if chrome.status.error.is_none()
@@ -423,57 +333,47 @@ impl ScreenCompositor {
             chrome.status.time_button_label.as_deref(),
             &frame_context,
         );
-        let workspace_keyboard = !launcher_visible
-            && workspace
-                .as_ref()
-                .is_some_and(|windows| windows.keyboard_available() && !windows.has_overlay())
+        let workspace_keyboard = workspace
+            .as_ref()
+            .is_some_and(|windows| windows.keyboard_available() && !windows.has_overlay())
             && overlays.is_empty();
         let mut layout = state
             .input_keyboard_content_layout(layout)
             .with_keyboard_launcher(workspace_keyboard)
             .with_workspace_taskbar(
-                !launcher_visible && workspace.as_ref().is_some_and(|windows| windows.active()),
+                workspace
+                    .as_ref()
+                    .is_some_and(|windows| windows.shows_taskbar()),
             );
         if let Some(windows) = workspace.as_deref_mut() {
-            windows.launcher_visible = launcher_visible;
-            windows.relayout(
-                bounds,
-                layout.main,
-                launcher_visible || !overlays.is_empty(),
-            );
+            windows.relayout(bounds, layout.main, !overlays.is_empty());
         }
-        let workspace_content = !launcher_visible
-            && workspace
-                .as_ref()
-                .is_some_and(|windows| windows.hides_home());
-        let workspace_overlay = !launcher_visible
-            && workspace
-                .as_ref()
-                .is_some_and(|windows| windows.has_overlay());
+        let workspace_content = workspace
+            .as_ref()
+            .is_some_and(|windows| windows.hides_home());
+        let workspace_overlay = workspace
+            .as_ref()
+            .is_some_and(|windows| windows.has_overlay());
         if state.app.storage_config().top_bar.show_esc
+            && overlays.is_empty()
             && let Some(windows) = workspace.as_ref()
         {
-            if !launcher_visible && overlays.is_empty() {
-                let back = windows.back_action();
-                if workspace_content || back.is_some() {
-                    layout = layout.with_back_button(true, back);
-                }
-            } else if launcher_visible
-                && windows.hides_home()
-                && layout.back_action == Some(workspace_protocol::BackAction::Home)
-            {
-                layout = layout
-                    .with_back_button(true, Some(workspace_protocol::BackAction::PreviousPage));
+            let back = windows.back_action();
+            if workspace_content || back.is_some() {
+                layout = layout.with_back_button(true, back);
             }
         }
-        let setup = (!layout.has_chrome() && (resized || keyboard_moved)).then(|| {
-            state.ensure_setup_focus_visible_in(layout.main);
-            state.to_setup_view_model()
-        });
+        let setup = (!state.managed_surface()
+            && !workspace_content
+            && !layout.has_chrome()
+            && (resized || keyboard_moved))
+            .then(|| {
+                state.ensure_setup_focus_visible_in(layout.main);
+                state.to_setup_view_model()
+            });
         let mut capture = self.capture_enabled.then(|| {
             let page = workspace
                 .as_ref()
-                .filter(|_| !launcher_visible)
                 .and_then(|windows| windows.focused_page())
                 .map_or_else(|| format!("{:?}", state.content_screen()), str::to_owned);
             ui::automation::FrameCapture::begin(bounds, page)
@@ -499,7 +399,7 @@ impl ScreenCompositor {
         }
         let workspace_chrome_point = workspace
             .as_ref()
-            .filter(|_| !launcher_visible && overlays.is_empty())
+            .filter(|_| overlays.is_empty())
             .and_then(|windows| windows.hovered_chrome_position());
         let hover_position = state
             .interaction
@@ -535,7 +435,7 @@ impl ScreenCompositor {
             !workspace_overlay
                 && workspace
                     .as_ref()
-                    .is_none_or(|windows| launcher_visible || !windows.owns_chrome_target(*point))
+                    .is_none_or(|windows| !windows.owns_chrome_target(*point))
                 && if guide {
                     state.hit_map.layer_at(*point) == Some(ShellHitLayer::ShellChrome)
                 } else if modal {
@@ -580,8 +480,8 @@ impl ScreenCompositor {
         // A steady panel already has the rows and controls prepared for this frame.
         let panel_resized =
             prepared.chrome.terminal_size != (bounds.width, bounds.height) || keyboard_moved;
-        let management = match &prepared.page {
-            ScreenViewModel::Management(model)
+        let management = match prepared.page.area() {
+            ui::ContentArea::Table(model)
                 if panel_resized
                     || model.details_expansion
                         != state
@@ -593,8 +493,8 @@ impl ScreenCompositor {
             }
             _ => None,
         };
-        let script = match &prepared.page {
-            ScreenViewModel::Script(model)
+        let script = match prepared.page.area() {
+            ui::ContentArea::Script(model)
                 if panel_resized
                     || model.detail_expansion
                         != Some(state.pages.editor.script.detail_motion.value())
@@ -604,12 +504,15 @@ impl ScreenCompositor {
             }
             _ => None,
         };
-        let content = script
-            .as_ref()
-            .map(ui::ScreenContent::Script)
-            .or_else(|| management.as_ref().map(ui::ScreenContent::Management))
-            .or_else(|| setup.as_ref().map(ui::ScreenContent::Setup))
-            .unwrap_or_else(|| prepared.page.content());
+        let content: &dyn ui::ScreenContent = if let Some(model) = &script {
+            model
+        } else if let Some(model) = &management {
+            model
+        } else if let Some(model) = &setup {
+            model
+        } else {
+            prepared.page.as_ref()
+        };
         let visible_content =
             !workspace_content && (!layout.is_compact() || content.renders_in_compact());
         let icons = icons.filter(|_| state.graphical_icons_enabled());
@@ -654,8 +557,8 @@ impl ScreenCompositor {
                 .then_some(self.terminal_image_picker.as_ref())
                 .flatten();
             let page = state.content_page_id();
-            match content {
-                ui::ScreenContent::Explorer(model) => {
+            match content.area() {
+                ui::ContentArea::Directory(model) => {
                     let explorer_layout = ui::explorer_layout(layout.main, model);
                     let model = state.explorer_view_with_visible_entries(model, &explorer_layout);
                     ui::render_explorer_content_with_layout(
@@ -665,7 +568,7 @@ impl ScreenCompositor {
                         context,
                     );
                 }
-                ui::ScreenContent::Browser(model) => ui::browser::render_browser_images(
+                ui::ContentArea::Web(model) => ui::browser::render_browser_images(
                     frame,
                     layout.main,
                     model,
@@ -673,18 +576,16 @@ impl ScreenCompositor {
                     self.terminal_images.entry((page, 0)).or_default(),
                     picker,
                 ),
-                ui::ScreenContent::CommandLine(model) => {
-                    ui::render_command_line_content_with_images(
-                        frame,
-                        layout.main,
-                        ui::command_line_terminal_area_in(&layout),
-                        model,
-                        context,
-                        self.terminal_images.entry((page, 0)).or_default(),
-                        picker,
-                    )
-                }
-                ui::ScreenContent::Editor(model) => {
+                ui::ContentArea::Terminal(model) => ui::render_command_line_content_with_images(
+                    frame,
+                    layout.main,
+                    ui::command_line_terminal_area_in(&layout),
+                    model,
+                    context,
+                    self.terminal_images.entry((page, 0)).or_default(),
+                    picker,
+                ),
+                ui::ContentArea::Document(model) => {
                     ui::render_editor_contextual_with_terminal_images(
                         frame,
                         layout.main,
@@ -694,7 +595,7 @@ impl ScreenCompositor {
                         picker,
                     );
                 }
-                ui::ScreenContent::Script(model) => {
+                ui::ContentArea::Script(model) => {
                     self.terminal_images.entry((page, 1)).or_default();
                     self.terminal_images.entry((page, 2)).or_default();
                     let [Some(editor), Some(output)] = self
@@ -886,14 +787,14 @@ impl ScreenCompositor {
         }
         self.motion.capture_overlay(frame.buffer_mut(), state);
         let mut terminal_areas = Vec::new();
-        match content {
-            ui::ScreenContent::CommandLine(_) => {
+        match content.area() {
+            ui::ContentArea::Terminal(_) => {
                 terminal_areas.extend(ui::command_line_terminal_area_in(&layout))
             }
-            ui::ScreenContent::Editor(model) if model.vim_terminal.is_some() => {
+            ui::ContentArea::Document(model) if model.vim_terminal.is_some() => {
                 terminal_areas.push(ui::editor_vim_terminal_area(layout.main));
             }
-            ui::ScreenContent::Script(model) => {
+            ui::ContentArea::Script(model) => {
                 let script = ui::script_layout(layout.main, model);
                 if model.editor.vim_terminal.is_some() {
                     terminal_areas.push(script.editor.canvas);
@@ -902,7 +803,7 @@ impl ScreenCompositor {
                     terminal_areas.push(script.output_area);
                 }
             }
-            ui::ScreenContent::Management(model) if model.terminal => {
+            ui::ContentArea::Table(model) if model.terminal => {
                 terminal_areas.push(ui::management_layout(layout.main, model).output_text);
             }
             _ => {}
@@ -938,13 +839,11 @@ impl ScreenCompositor {
         }
         let keyboard_context = button_hover_context(context, keyboard_point);
         self.render_input_keyboard(frame, state, &keyboard_context);
-        if let Some(windows) = workspace.as_deref_mut()
-            && !launcher_visible
-        {
+        if let Some(windows) = workspace.as_deref_mut() {
             windows.render_overlay(frame, context, capture.as_ref(), !overlays.is_empty());
         }
-        let setup_icon_model = match content {
-            ui::ScreenContent::Setup(model)
+        let setup_icon_model = match content.area() {
+            ui::ContentArea::Wizard(model)
                 if visible_content
                     && native_images_allowed
                     && !workspace_overlay
@@ -1013,17 +912,15 @@ impl ScreenCompositor {
                     node.rect.y + node.rect.height / 2,
                 );
                 if toast_area.is_some_and(|area| area.contains(point.into()))
-                    || (!launcher_visible
-                        && workspace.as_ref().is_some_and(|windows| windows.blocked())
+                    || (workspace.as_ref().is_some_and(|windows| windows.blocked())
                         && node.id.starts_with("chrome/"))
                 {
                     node.actionable = false;
                 } else if let Some(id) = node.id.strip_prefix("chrome/")
                     && node.role == "button"
-                    && (launcher_visible
-                        || !workspace
-                            .as_ref()
-                            .is_some_and(|windows| windows.owns_chrome_target(point)))
+                    && !workspace
+                        .as_ref()
+                        .is_some_and(|windows| windows.owns_chrome_target(point))
                 {
                     node.actionable = state
                         .button_at(point)
@@ -1098,11 +995,12 @@ impl ScreenCompositor {
         state: &ShellSession,
         context: &ui::RenderContext,
     ) {
-        let context = if state.content_screen() == ShellScreen::FirstRunSetup {
-            ui::setup_render_context(&state.to_setup_view_model(), context)
-        } else {
-            context.clone()
-        };
+        let context =
+            if !state.managed_surface() && state.content_screen() == ShellScreen::FirstRunSetup {
+                ui::setup_render_context(&state.to_setup_view_model(), context)
+            } else {
+                context.clone()
+            };
         self.synchronize_appearance(state, &context);
         let chrome = state.to_shell_chrome_view_model();
         let layout = state.shell_frame_layout(

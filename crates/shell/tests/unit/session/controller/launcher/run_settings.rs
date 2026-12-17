@@ -3,6 +3,7 @@ use platform::{PlatformKind, mock::MockPlatform};
 use ratatui::{Terminal, backend::TestBackend};
 
 struct Fixture {
+    _language: i18n::SnapshotGuard,
     state: ShellSession,
     platform: MockPlatform,
     root: PathBuf,
@@ -73,6 +74,7 @@ impl Fixture {
         state.pages.common.focused_component = ShellComponent::Launcher;
         state.refresh_hit_map();
         Self {
+            _language: i18n::enter_snapshot(state.language.clone()),
             state,
             platform,
             root,
@@ -187,6 +189,103 @@ impl Fixture {
 }
 
 #[test]
+fn home_and_launcher_hosts_send_requests_without_entering_target_pages() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    let mut fixture = Fixture::new();
+    let state = &mut fixture.state;
+    state.window_owner = WindowOwner::App(WindowApplication::Home);
+    state.reset_navigation(ShellScreen::Home);
+    let index = state
+        .user_home_entries()
+        .iter()
+        .position(|item| item.icon_identity() == "launcher")
+        .unwrap();
+    state.activate_home_entry(index, &fixture.platform);
+    assert_eq!(state.active_screen(), ShellScreen::Home);
+    assert!(matches!(
+        state.window_launches.pop_front(),
+        Some(WindowRequest::ShowLauncher { select: None })
+    ));
+    state.apply_input(InputEvent::from_key_label("Esc"));
+    assert!(matches!(
+        state.window_launches.pop_front(),
+        Some(WindowRequest::ShowPowerMenu)
+    ));
+
+    state.window_owner = WindowOwner::App(WindowApplication::Launcher);
+    let path = fixture.root.join("program.exe");
+    WindowLaunch::Launcher {
+        select: Some(path.into_os_string()),
+        command: None,
+    }
+    .activate(state, &fixture.platform);
+    assert_eq!(state.active_screen(), ShellScreen::Launcher);
+    assert_eq!(state.selected_launcher_id().as_deref(), Some("tui"));
+    assert!(state.window_launches.is_empty());
+    let index = state
+        .to_launcher_view_model()
+        .items
+        .iter()
+        .position(|item| item.id == "builtin.explorer")
+        .unwrap();
+    state.select_launcher_index(index);
+    state.request_launcher_launch(&fixture.platform);
+    assert_eq!(state.active_screen(), ShellScreen::Launcher);
+    assert!(matches!(
+        state.window_launches.pop_front(),
+        Some(WindowRequest::Open {
+            new_session: false,
+            ..
+        })
+    ));
+
+    WindowLaunch::Launcher {
+        select: None,
+        command: Some(("Example".into(), "printf done".into())),
+    }
+    .activate(state, &fixture.platform);
+    let form = state.pages.launcher.launcher_run_settings.as_ref().unwrap();
+    assert_eq!(form.name.value(), "Example");
+    assert_eq!(form.arguments.value(), "printf done");
+    assert!(state.window_launches.is_empty());
+}
+
+#[test]
+fn home_first_frame_after_focus_shows_the_shortcut_added_by_a_separate_launcher() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    let mut launcher = Fixture::new();
+    launcher.state.window_owner = WindowOwner::App(WindowApplication::Launcher);
+    launcher.state.pages.home.app = None;
+    let mut home = Fixture::new();
+    home.state.storage_manager = launcher.state.storage_manager.clone();
+    home.state.window_owner = WindowOwner::App(WindowApplication::Home);
+    home.state.reset_navigation(ShellScreen::Home);
+    home.state.reload_home_on_focus();
+    let contains_editor = |state: &ShellSession| {
+        state
+            .user_home_entries()
+            .iter()
+            .any(|entry| entry.icon_identity() == "editor")
+    };
+    assert!(!contains_editor(&home.state));
+    let index = launcher
+        .state
+        .to_launcher_view_model()
+        .items
+        .iter()
+        .position(|item| item.id == app::EDITOR_ID)
+        .unwrap();
+    launcher.state.select_launcher_index(index);
+    launcher.choose_context_action(ui::LauncherEntryAction::AddToHome, false);
+    assert!(launcher.state.pages.home.app.is_none());
+    assert!(!contains_editor(&home.state));
+    home.state.reload_home_on_focus();
+    assert!(contains_editor(&home.state));
+    assert_eq!(home.state.active_screen(), ShellScreen::Home);
+    assert_eq!(launcher.state.active_screen(), ShellScreen::Launcher);
+}
+
+#[test]
 fn custom_icon_open_reuses_its_entry_and_new_session_launches_independently() {
     use crate::session::window_launch::WindowOwner;
     let mut fixture = Fixture::new();
@@ -242,6 +341,8 @@ fn new_terminal_session_reads_the_current_launcher_command() {
     let mut fixture = Fixture::new();
     fixture.make_custom();
     fixture.state.window_owner = crate::session::window_launch::WindowOwner::Shell;
+    fixture.state.reset_navigation(ShellScreen::Home);
+    assert!(fixture.state.app.launcher_state().is_none());
     let storage = fixture.state.storage_manager.clone().unwrap();
     let mut config = storage.load_config().unwrap();
     config.launcher.entries[0].custom.as_mut().unwrap().command = "printf updated".into();
@@ -250,6 +351,8 @@ fn new_terminal_session_reads_the_current_launcher_command() {
         LauncherCommand::RequestLaunch("tui".into()),
         &fixture.platform,
     );
+    assert!(fixture.state.app.launcher_state().is_none());
+    assert!(fixture.state.pages.launcher.app.is_none());
     assert!(matches!(
         fixture.state.window_launches.pop_front(),
         Some(WindowRequest::Open {
@@ -528,7 +631,7 @@ fn context_menu_edits_and_deletes_user_entries_in_both_views() {
                 .as_deref(),
             Some("中文x\n★ e\u{301}")
         );
-        assert!(!fixture.state.pages.launcher.organizing);
+        assert!(!fixture.state.pages.launcher.organizing());
         fixture.choose_context_action(ui::LauncherEntryAction::Remove, hover);
         assert!(
             fixture
@@ -579,7 +682,7 @@ fn context_menu_outside_clicks_and_canceled_presses_do_not_activate_the_page() {
         // Keep the old page registry to verify immediate modal ownership.
         fixture.click(outside, hover);
         assert!(fixture.state.pages.launcher.context_menu.is_none());
-        assert!(!fixture.state.pages.launcher.organizing);
+        assert!(!fixture.state.pages.launcher.organizing());
         assert_eq!(fixture.state.active_screen(), ShellScreen::Launcher);
         fixture.input(InputEvent::mouse_down(PointerButton::Right, point));
         fixture.draw();
@@ -924,7 +1027,7 @@ fn organizing_add_cancel_persist_and_delete_only_user_entries() {
             .is_none()
     );
     fixture.input(InputEvent::from_key_label("F2"));
-    assert!(fixture.state.pages.launcher.organizing);
+    assert!(fixture.state.pages.launcher.organizing());
     fixture.input(InputEvent::from_key_label("Home"));
     fixture.input(InputEvent::from_key_label("Delete"));
     assert!(
@@ -994,7 +1097,7 @@ fn organizing_add_cancel_persist_and_delete_only_user_entries() {
     fixture.input(InputEvent::from_key_label("Enter"));
     assert_eq!(storage.load_config().unwrap().launcher.entries.len(), 1);
     fixture.input(InputEvent::from_key_label("Esc"));
-    assert!(!fixture.state.pages.launcher.organizing);
+    assert!(!fixture.state.pages.launcher.organizing());
     assert_eq!(fixture.state.active_screen(), ShellScreen::Launcher);
 }
 
@@ -1011,7 +1114,7 @@ fn organize_pointer_and_keyboard_reorder_builtin_icons_and_reopen() {
             .unwrap()
             .area;
         fixture.click(button, hover);
-        assert!(fixture.state.pages.launcher.organizing);
+        assert!(fixture.state.pages.launcher.organizing());
         let layout = fixture.draw();
         let before = fixture
             .state
@@ -1028,7 +1131,7 @@ fn organize_pointer_and_keyboard_reorder_builtin_icons_and_reopen() {
         fixture.input(InputEvent::mouse_drag(PointerButton::Left, end));
         fixture.input(InputEvent::from_key_label("Esc"));
         fixture.input(InputEvent::mouse_up(PointerButton::Left, end));
-        assert!(fixture.state.pages.launcher.organizing);
+        assert!(fixture.state.pages.launcher.organizing());
         assert_eq!(
             fixture.state.to_launcher_view_model().items[0].id,
             before[0]
@@ -1058,7 +1161,7 @@ fn organize_pointer_and_keyboard_reorder_builtin_icons_and_reopen() {
         );
         fixture.state.close_launcher();
         fixture.state.open_launcher(&fixture.platform);
-        assert!(!fixture.state.pages.launcher.organizing);
+        assert!(!fixture.state.pages.launcher.organizing());
         assert_eq!(
             fixture.state.to_launcher_view_model().items[0].id,
             before[0]

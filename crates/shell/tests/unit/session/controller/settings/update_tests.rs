@@ -1,5 +1,18 @@
 use super::*;
 
+fn update_settings_view(
+    identity: &app::update::BuildIdentity,
+    update: &SettingsUpdateState,
+    platform: PlatformKind,
+    supported: bool,
+    admin: bool,
+) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
+    use tundra_sdk::App as _;
+    let app = crate::process_host::registry::settings();
+    let build = super::view::settings_build(identity, update, platform, supported, admin);
+    super::view::update_settings_view(app.page().sections, update, &build)
+}
+
 #[test]
 fn release_view_only_shows_metadata_until_an_update_is_available() {
     use ui::{SettingsField, SettingsUpdatePanel};
@@ -168,11 +181,11 @@ fn settings_language_snapshots() -> Vec<std::sync::Arc<i18n::LanguageSnapshot>> 
         ] {
             std::fs::copy(canonical.join(code).join(relative), locale.join(relative)).unwrap();
         }
-        snapshots.push(std::sync::Arc::new(
-            i18n::LanguageSnapshot::load(&root, code, 1)
-                .unwrap()
-                .snapshot,
-        ));
+        let mut snapshot = i18n::LanguageSnapshot::load(&root, code, 1)
+            .unwrap()
+            .snapshot;
+        crate::process_host::registry::add_resources(&mut snapshot).unwrap();
+        snapshots.push(std::sync::Arc::new(snapshot));
     }
     std::fs::remove_dir_all(root).unwrap();
     snapshots
@@ -319,6 +332,9 @@ fn update_settings_enable_install_only_for_supported_admin_builds() {
 #[test]
 fn beta_keeps_history_when_current_and_confirms_a_different_build() {
     use app::update::{BuildIdentity, UpdateGitCommit, UpdateGitRow, UpdateRelation};
+    let mut snapshot = i18n::LanguageSnapshot::embedded(0);
+    crate::process_host::registry::add_resources(&mut snapshot).unwrap();
+    let _language = i18n::enter_snapshot(snapshot.into());
     let identity = BuildIdentity {
         package_version: "1.2.3".into(),
         commit_sha: Some("b".repeat(40)),

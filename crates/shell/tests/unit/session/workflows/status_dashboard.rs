@@ -245,7 +245,8 @@ fn system_status_add_scrolls_new_bottom_widget_fully_into_view() {
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
-    let index = crate::session::controller::system_status::SYSTEM_STATUS_WIDGET_KINDS
+    let index = state
+        .system_status_widget_kinds()
         .iter()
         .position(|kind| *kind == storage::SystemStatusWidgetKind::Temperature)
         .unwrap();
@@ -335,7 +336,7 @@ fn system_status_disabled_add_and_picker_rows_are_inert() {
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
-    for kind in crate::session::controller::system_status::SYSTEM_STATUS_WIDGET_KINDS {
+    for kind in state.system_status_widget_kinds() {
         state
             .pages
             .system_status
@@ -1125,7 +1126,8 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
 
     state.begin_system_status_dashboard_edit();
     let add_kind = storage::SystemStatusWidgetKind::Battery;
-    let picker_index = crate::session::controller::system_status::SYSTEM_STATUS_WIDGET_KINDS
+    let picker_index = state
+        .system_status_widget_kinds()
         .iter()
         .position(|kind| *kind == add_kind)
         .unwrap();
@@ -1497,7 +1499,8 @@ fn system_status_save_persists_dashboard_to_user_record() {
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
-    let index = crate::session::controller::system_status::SYSTEM_STATUS_WIDGET_KINDS
+    let index = state
+        .system_status_widget_kinds()
         .iter()
         .position(|kind| *kind == storage::SystemStatusWidgetKind::Battery)
         .unwrap();

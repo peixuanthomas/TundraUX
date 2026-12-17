@@ -1,4 +1,5 @@
 use super::*;
+use terminal_runtime::pty::{PtyProcess, TerminalInput};
 use ui::components::{ComponentEvent, ContextMenu, ContextMenuItem};
 use ui::{CommandLineTerminalSnapshot, Point, TerminalClipboardView, TerminalSelection};
 

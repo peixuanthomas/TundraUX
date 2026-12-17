@@ -61,6 +61,7 @@ pub(in crate::session) struct TaskControl {
     cancel: Arc<dyn Fn() + Send + Sync>,
     finished: Arc<dyn Fn() -> bool + Send + Sync>,
     record_history: bool,
+    origin: Option<&'static str>,
 }
 impl TaskControl {
     pub(in crate::session) fn new(
@@ -71,8 +72,14 @@ impl TaskControl {
             cancel: Arc::new(cancel),
             finished: Arc::new(finished),
             record_history: true,
+            origin: None,
         }
     }
+    pub(in crate::session) fn with_origin(mut self, origin: &'static str) -> Self {
+        self.origin = Some(origin);
+        self
+    }
+
     pub(in crate::session) fn without_history(mut self) -> Self {
         self.record_history = false;
         self
@@ -231,6 +238,7 @@ impl ShellTasks {
                 .as_ref()
                 .filter(|_| {
                     control.record_history
+                        && control.origin != Some("tasks")
                         && class == TaskClass::Operation
                         && domain != TaskDomain::ManagementOperation
                 })
@@ -241,7 +249,7 @@ impl ShellTasks {
                         TaskSummary::new(
                             platform::management::task_history::source_label(source),
                             source.into(),
-                            source.into(),
+                            control.origin.unwrap_or(source).into(),
                         ),
                     )
                     .ok()
@@ -477,11 +485,8 @@ impl ShellSession {
             .common
             .selected_id()
             .expect("tasks require a page instance");
-        let control = if self.task_origin() == "tasks" {
-            control.without_history()
-        } else {
-            control
-        };
+        let origin = self.task_origin(control.origin.unwrap_or_else(|| domain.history_source()));
+        let control = control.with_origin(origin);
         self.tasks
             .register(domain, request, TaskOwner::Page(owner), class, control)
     }

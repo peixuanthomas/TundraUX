@@ -181,7 +181,7 @@ impl ExplorerQuickLocation {
     pub fn trash() -> Self {
         Self {
             id: "trash".to_string(),
-            label: msg!("app-explorer-quick-trash").into(),
+            label: msg!("file-operation-quick-trash").into(),
             path: PathBuf::new(),
             icon_key: "trash".to_string(),
             kind: ExplorerQuickLocationKind::Trash,
@@ -201,13 +201,13 @@ impl ExplorerQuickLocation {
             return self.label.clone();
         }
         match self.id.as_str() {
-            "desktop" => msg!("app-explorer-quick-desktop").into(),
-            "documents" => msg!("app-explorer-quick-documents").into(),
-            "downloads" => msg!("app-explorer-quick-downloads").into(),
-            "pictures" => msg!("app-explorer-quick-pictures").into(),
-            "music" => msg!("app-explorer-quick-music").into(),
-            "videos" => msg!("app-explorer-quick-videos").into(),
-            "trash" => msg!("app-explorer-quick-trash").into(),
+            "desktop" => msg!("file-operation-quick-desktop").into(),
+            "documents" => msg!("file-operation-quick-documents").into(),
+            "downloads" => msg!("file-operation-quick-downloads").into(),
+            "pictures" => msg!("file-operation-quick-pictures").into(),
+            "music" => msg!("file-operation-quick-music").into(),
+            "videos" => msg!("file-operation-quick-videos").into(),
+            "trash" => msg!("file-operation-quick-trash").into(),
             _ => self.label.clone(),
         }
     }
@@ -408,21 +408,24 @@ pub enum ExplorerFileType {
 impl ExplorerFileType {
     pub fn localized_label(&self) -> LocalizedText {
         match self {
-            Self::Directory => msg!("app-explorer-type-folder"),
+            Self::Directory => msg!("file-operation-type-folder"),
             Self::File {
                 extension: Some(extension),
-            } => msg!("app-explorer-type-extension", extension = extension.clone()),
-            Self::File { extension: None } => msg!("app-explorer-type-file"),
-            Self::Other => msg!("app-explorer-type-other"),
+            } => msg!(
+                "file-operation-type-extension",
+                extension = extension.clone()
+            ),
+            Self::File { extension: None } => msg!("file-operation-type-file"),
+            Self::Other => msg!("file-operation-type-other"),
             Self::Executable(kind) => match kind {
-                ExecutableKind::NativeBinary => msg!("app-explorer-type-executable"),
-                ExecutableKind::Installer => msg!("app-explorer-type-installer"),
-                ExecutableKind::Script => msg!("app-explorer-type-script"),
-                ExecutableKind::Shortcut => msg!("app-explorer-type-shortcut"),
-                ExecutableKind::ApplicationBundle => msg!("app-explorer-type-application"),
+                ExecutableKind::NativeBinary => msg!("file-operation-type-executable"),
+                ExecutableKind::Installer => msg!("file-operation-type-installer"),
+                ExecutableKind::Script => msg!("file-operation-type-script"),
+                ExecutableKind::Shortcut => msg!("file-operation-type-shortcut"),
+                ExecutableKind::ApplicationBundle => msg!("file-operation-type-application"),
             },
-            Self::TrashedDirectory => msg!("app-explorer-type-trashed-folder"),
-            Self::TrashedFile => msg!("app-explorer-type-trashed-file"),
+            Self::TrashedDirectory => msg!("file-operation-type-trashed-folder"),
+            Self::TrashedFile => msg!("file-operation-type-trashed-file"),
         }
         .into()
     }
@@ -488,9 +491,9 @@ impl ExplorerDialog {
     pub fn delete(path: &Path) -> Self {
         Self {
             kind: ExplorerDialogKind::DeleteToTrash,
-            title: msg!("app-explorer-delete-title").into(),
+            title: msg!("file-operation-delete-title").into(),
             message: msg!(
-                "app-explorer-delete-confirm",
+                "file-operation-delete-confirm",
                 path = path.display().to_string()
             )
             .into(),
@@ -504,9 +507,9 @@ impl ExplorerDialog {
         }
         Self {
             kind: ExplorerDialogKind::DeleteToTrash,
-            title: msg!("app-explorer-delete-title").into(),
+            title: msg!("file-operation-delete-title").into(),
             message: msg!(
-                "app-explorer-delete-many-confirm",
+                "file-operation-delete-many-confirm",
                 count = paths.len() as i64
             )
             .into(),
@@ -517,8 +520,8 @@ impl ExplorerDialog {
     pub fn dump_trash(item_count: usize) -> Self {
         Self {
             kind: ExplorerDialogKind::DumpTrash,
-            title: msg!("app-explorer-dump-title").into(),
-            message: msg!("app-explorer-dump-confirm", count = item_count as i64).into(),
+            title: msg!("file-operation-dump-title").into(),
+            message: msg!("file-operation-dump-confirm", count = item_count as i64).into(),
             targets: Vec::new(),
         }
     }
@@ -855,7 +858,7 @@ impl ExplorerError {
             } => LocalizedError::new(
                 "EXPLORER_PERMISSION_DENIED",
                 msg!(
-                    "app-explorer-permission-denied",
+                    "file-operation-permission-denied",
                     action = action.to_string(),
                     reason = reason.clone(),
                     path = path.display().to_string()
@@ -865,7 +868,7 @@ impl ExplorerError {
             | Self::InvalidName(message)
             | Self::InvalidOperation(message) => LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-detail", detail = message.clone()),
+                msg!("file-operation-detail", detail = message.clone()),
             ),
             Self::Io {
                 operation,
@@ -874,7 +877,7 @@ impl ExplorerError {
             } => LocalizedError::new(
                 "EXPLORER_IO",
                 msg!(
-                    "app-explorer-io",
+                    "file-operation-io",
                     operation = *operation,
                     path = path.display().to_string(),
                     detail = message.clone()
@@ -882,11 +885,11 @@ impl ExplorerError {
             ),
             Self::Platform(error) => LocalizedError::new(
                 "EXPLORER_PLATFORM",
-                msg!("app-explorer-platform-error", detail = error.to_string()),
+                msg!("file-operation-platform-error", detail = error.to_string()),
             ),
             Self::Storage(error) => LocalizedError::new(
                 "EXPLORER_STORAGE",
-                msg!("app-explorer-storage-error", detail = error.to_string()),
+                msg!("file-operation-storage-error", detail = error.to_string()),
             ),
         }
     }
@@ -920,7 +923,7 @@ fn selected_paths_or_error(state: &ExplorerState) -> Result<Vec<PathBuf>, Explor
     if paths.is_empty() {
         Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-nothing-selected"),
+            msg!("file-operation-nothing-selected"),
         )))
     } else {
         Ok(paths)
@@ -943,7 +946,7 @@ fn selected_trash_entry(state: &ExplorerState) -> Result<ExplorerEntry, Explorer
     if selected.len() != 1 {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-restore-selection"),
+            msg!("file-operation-restore-selection"),
         )));
     }
     let entry = state
@@ -954,13 +957,13 @@ fn selected_trash_entry(state: &ExplorerState) -> Result<ExplorerEntry, Explorer
         .ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-trash-item-missing"),
+                msg!("file-operation-trash-item-missing"),
             ))
         })?;
     if entry.trash_id.is_none() {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-not-trash-item"),
+            msg!("file-operation-not-trash-item"),
         )));
     }
     Ok(entry)
@@ -970,7 +973,7 @@ fn ensure_filesystem_location(state: &ExplorerState) -> Result<(), ExplorerError
     if state.current_location.is_trash() {
         Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-unavailable-in-trash"),
+            msg!("file-operation-unavailable-in-trash"),
         )))
     } else {
         Ok(())
@@ -983,7 +986,7 @@ fn ensure_trash_location(state: &ExplorerState) -> Result<(), ExplorerError> {
     } else {
         Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-trash-only"),
+            msg!("file-operation-trash-only"),
         )))
     }
 }
@@ -992,13 +995,13 @@ fn restore_target_in_directory(directory: &Path, name: &str) -> Result<PathBuf, 
     if !directory.is_absolute() {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-restore-directory-required"),
+            msg!("file-operation-restore-directory-required"),
         )));
     }
     validate_child_name(name).map_err(|_| {
         ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-trash-invalid-name"),
+            msg!("file-operation-trash-invalid-name"),
         ))
     })?;
     Ok(directory.join(name))
@@ -1030,7 +1033,7 @@ fn commit_location_listing(
     if warning_count > 0 {
         state.message = Some(
             msg!(
-                "app-explorer-incomplete-metadata",
+                "file-operation-incomplete-metadata",
                 count = warning_count as i64
             )
             .into(),
@@ -1282,7 +1285,7 @@ fn validate_transfer_destination(source: &Path, target: &Path) -> Result<(), Exp
     if source == target {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-same-path"),
+            msg!("file-operation-same-path"),
         )));
     }
     let metadata = fs::symlink_metadata(source).map_err(|error| {
@@ -1295,13 +1298,13 @@ fn validate_transfer_destination(source: &Path, target: &Path) -> Result<(), Exp
     if metadata.file_type().is_symlink() {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_BLOCKED_PATH",
-            msg!("app-explorer-blocked-link-transfer"),
+            msg!("file-operation-blocked-link-transfer"),
         )));
     }
     if metadata.is_dir() && target.starts_with(source) {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-descendant-transfer"),
+            msg!("file-operation-descendant-transfer"),
         )));
     }
     if target
@@ -1311,7 +1314,7 @@ fn validate_transfer_destination(source: &Path, target: &Path) -> Result<(), Exp
     {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-destination-read-only"),
+            msg!("file-operation-destination-read-only"),
         )));
     }
     Ok(())
@@ -1352,7 +1355,7 @@ fn copy_path_staged(source: &Path, target: &Path) -> Result<(), ExplorerError> {
     let parent = target.parent().ok_or_else(|| {
         ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-transfer-no-parent"),
+            msg!("file-operation-transfer-no-parent"),
         ))
     })?;
     let temporary = parent.join(format!(
@@ -1495,7 +1498,7 @@ fn validate_child_name(name: &str) -> Result<(), ExplorerError> {
     {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
-            msg!("app-explorer-invalid-name", name = name),
+            msg!("file-operation-invalid-name", name = name),
         )));
     }
     Ok(())
@@ -1513,7 +1516,7 @@ fn copy_path(source: &Path, target: &Path) -> Result<(), ExplorerError> {
     if metadata.file_type().is_symlink() {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_BLOCKED_PATH",
-            msg!("app-explorer-blocked-link-copy"),
+            msg!("file-operation-blocked-link-copy"),
         )));
     }
 

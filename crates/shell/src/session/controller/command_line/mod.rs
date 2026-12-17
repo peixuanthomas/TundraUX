@@ -1,6 +1,7 @@
 use crate::session::*;
 
 impl ShellSession {
+    #[cfg(test)]
     pub(in crate::session) fn open_command_line(&mut self) {
         self.open_command_line_at(None);
     }
@@ -19,7 +20,7 @@ impl ShellSession {
         let authorization = PermissionService::new(self.debug_policy).authorize(
             self.app.auth_session(),
             PermissionAction::ExecuteCommandLine,
-            Some(app::COMMAND_LINE_APPLICATION.id),
+            Some(app::COMMAND_LINE_ID),
         );
         if !authorization.allowed {
             let message = match authorization.reason.as_deref() {
@@ -74,8 +75,10 @@ impl ShellSession {
             self.pages.command_line.command_line_external = external;
         }
         self.pages.common.focused_component = ShellComponent::CommandLine;
-        self.pages.launcher.launcher_pending_confirmation = None;
-        self.pages.launcher.launcher_drag = None;
+        if let Some(launcher) = self.pages.launcher.initialized_mut() {
+            launcher.launcher_pending_confirmation = None;
+            launcher.launcher_drag = None;
+        }
         let title = self
             .pages
             .command_line
@@ -107,41 +110,19 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn show_command_line_close_confirmation(&mut self, id: PageInstanceId) {
-        let external = self
-            .pages
-            .command_line
-            .get(id)
-            .and_then(|page| page.command_line_external.as_ref());
-        let (title, message) = external.map_or_else(
-            || {
-                (
-                    i18n::msg!("shell-command-line-close-title"),
-                    i18n::msg!("shell-command-line-close-message"),
-                )
-            },
-            |launch| {
-                (
-                    i18n::msg!("shell-terminal-close-title"),
-                    i18n::msg!("shell-terminal-close-message", program = launch.title()),
-                )
-            },
-        );
+    pub(in crate::session) fn show_command_line_close_confirmation(
+        &mut self,
+        id: PageInstanceId,
+        prompt: tundra_sdk::terminal::ClosePrompt,
+    ) {
         self.notify_modal(
-            title,
-            message,
+            prompt.title,
+            prompt.message,
             ui::NotificationTone::Warning,
             vec![
-                ShellNotificationAction::new(
-                    "continue-command-line",
-                    i18n::msg!("shell-command-line-close-continue"),
-                )
-                .cancel(),
-                ShellNotificationAction::new(
-                    "terminate-command-line",
-                    i18n::msg!("shell-command-line-close-confirm"),
-                )
-                .with_follow_up(ShellCommand::ConfirmCommandLineClose(id)),
+                ShellNotificationAction::new("continue-command-line", prompt.cancel).cancel(),
+                ShellNotificationAction::new("terminate-command-line", prompt.confirm)
+                    .with_follow_up(ShellCommand::ConfirmCommandLineClose(id)),
             ],
         );
     }

@@ -176,13 +176,29 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
     );
     for locked in [true, false] {
         state.with_page_context(owner, |state| {
-            state.pages.editor.script.pending_launch = None;
             state.pages.editor.script.vim_suspended = locked;
-            state.pages.editor.script.state.status = if locked {
-                app::script::ScriptStatus::Paused
-            } else {
-                app::script::ScriptStatus::Finished
-            };
+            let session_id = state.pages.editor.script_state().session_id;
+            state
+                .pages
+                .editor
+                .script_event(tundra_sdk::document::ScriptEvent::Terminated { session_id });
+            if locked {
+                state
+                    .pages
+                    .editor
+                    .script_event(tundra_sdk::document::ScriptEvent::Result(
+                        app::script::ScriptEvent {
+                            session_id,
+                            stop_id: 1,
+                            kind: app::script::ScriptEventKind::Stopped(
+                                app::script::ScriptLocation {
+                                    path: "/tmp/source.sh".into(),
+                                    line: 1,
+                                },
+                            ),
+                        },
+                    ));
+            }
             state.app.dispatch_at(
                 app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(locked)),
                 Instant::now(),
@@ -225,7 +241,7 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
     adapter.host.as_ref().unwrap().send_bytes(b"u").unwrap();
     until(adapter.host.as_mut().unwrap(), |poll| {
         poll.state.buffers.iter().any(|buffer| {
-            buffer.host_id == Some(owner.get()) && buffer.text.as_ref() == app::script::NEW_SCRIPT
+            buffer.host_id == Some(owner.get()) && buffer.text.as_ref() == "#!/usr/bin/env bash\n"
         })
     });
     state.activate_editor_document_page(owner);
@@ -262,14 +278,28 @@ fn script_export_owner_and_readonly_restore_survive_another_active_vim_document(
         app::AppCommand::SetEditorState(Some(editor)),
         Instant::now(),
     );
-    state.pages.editor.script.pending_launch = None;
     for locked in [true, false] {
         state.pages.editor.script.vim_suspended = locked;
-        state.pages.editor.script.state.status = if locked {
-            app::script::ScriptStatus::Paused
-        } else {
-            app::script::ScriptStatus::Finished
-        };
+        let session_id = state.pages.editor.script_state().session_id;
+        state
+            .pages
+            .editor
+            .script_event(tundra_sdk::document::ScriptEvent::Terminated { session_id });
+        if locked {
+            state
+                .pages
+                .editor
+                .script_event(tundra_sdk::document::ScriptEvent::Result(
+                    app::script::ScriptEvent {
+                        session_id,
+                        stop_id: 1,
+                        kind: app::script::ScriptEventKind::Stopped(app::script::ScriptLocation {
+                            path: "/tmp/source.sh".into(),
+                            line: 1,
+                        }),
+                    },
+                ));
+        }
         state.app.dispatch_at(
             app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(locked)),
             Instant::now(),

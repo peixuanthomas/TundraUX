@@ -3,6 +3,7 @@ use browser_runtime::{Download, Item, Kind, Page};
 use std::fs;
 use std::path::Path;
 use std::thread;
+use tundra_sdk::settings::BrowserField;
 
 fn exercise(run: impl FnOnce(&AppWatchdog, &Path, Profile)) {
     let root = tempfile::tempdir().unwrap();
@@ -44,13 +45,20 @@ fn settle(mut complete: impl FnMut() -> bool) {
     }
 }
 
-fn settings_controls(page: &BrowserPageState) -> Vec<Control> {
-    let settings = BrowserSettings {
-        engine: page.view.engine.clone(),
-        ..Default::default()
-    };
-    settings
-        .cards()
+fn settings_controls(page: &BrowserPageState) -> Vec<BrowserField> {
+    let mut app = crate::process_host::registry::settings();
+    app.start(Launch::default());
+    app.update(tundra_sdk::settings::Event::Register(
+        crate::process_host::registry::preferences().collect(),
+    ));
+    app.update(tundra_sdk::settings::Event::BrowserStatus(Some(
+        BrowserSettings {
+            engine: engine_status(&page.view.engine),
+            ..Default::default()
+        },
+    )));
+    app.page()
+        .groups
         .iter()
         .flat_map(|card| &card.items)
         .filter_map(|item| match item.field {
@@ -171,11 +179,13 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
             };
             status
         };
-        let status = apply(Control::SetSearchEngine(app::browser::SearchEngine::Bing));
+        let status = apply(web::Request::SetSearchEngine(
+            app::browser::SearchEngine::Bing,
+        ));
         assert_eq!(status.provider, app::browser::SearchEngine::Bing);
         assert!(status.error.is_none());
         assert!(!status.restore_tabs);
-        let status = apply(Control::RestoreTabs);
+        let status = apply(web::Request::SetRestoreTabs(true));
         assert!(status.restore_tabs);
         host.stop();
         let saved = profile.storage.load_browser_data(&profile.user).unwrap();
@@ -405,8 +415,8 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
     );
     assert_eq!(page.view.panel, Panel::Engine);
     let controls = settings_controls(&page);
-    assert!(controls.contains(&Control::Restart));
-    assert!(controls.contains(&Control::Rollback));
+    assert!(controls.contains(&BrowserField::Restart));
+    assert!(controls.contains(&BrowserField::Rollback));
 }
 
 #[test]
@@ -562,13 +572,21 @@ fn reopening_the_browser_only_restores_web_tabs_when_enabled() {
                 title: String::new(),
             });
         }
-        host.remember_tabs(&mut page.view);
+        application(&mut page.app).update(web::Event::Tabs {
+            active: 1,
+            tabs: page.view.tabs.clone(),
+        });
+        host.remember_tabs(&mut page);
         assert!(host.pending_save.is_none());
-        BrowserSettings::change_preference(
-            Arc::make_mut(&mut page.view.data),
-            Control::RestoreTabs,
+        update_library(
+            &mut page.app,
+            &mut page.view.data,
+            web::Event::Change {
+                request: web::Request::SetRestoreTabs(true),
+                engine: Default::default(),
+            },
         );
-        host.remember_tabs(&mut page.view);
+        host.remember_tabs(&mut page);
         host.stop();
         let saved = profile.storage.load_browser_data(&profile.user).unwrap();
         assert_eq!(saved.last_tabs, [first, second, first]);
@@ -588,7 +606,11 @@ fn reopening_the_browser_only_restores_web_tabs_when_enabled() {
 
         host.profile = Some(profile.clone());
         page.view.tabs.retain(|tab| tab.url == "about:blank");
-        host.remember_tabs(&mut page.view);
+        application(&mut page.app).update(web::Event::Tabs {
+            active: 1,
+            tabs: page.view.tabs.clone(),
+        });
+        host.remember_tabs(&mut page);
         host.stop();
         let saved = profile.storage.load_browser_data(&profile.user).unwrap();
         assert!(saved.restore_tabs && saved.last_tabs.is_empty());
@@ -620,9 +642,15 @@ fn restored_tabs_validate_saved_urls_and_leave_room_for_launch_links() {
     page.restore_tabs();
     assert_eq!(page.links.len(), browser_runtime::MAX_TABS);
     assert_eq!(page.links.back().unwrap(), "https://example.org/launch");
-    let data = Arc::make_mut(&mut page.view.data);
-    BrowserSettings::change_preference(data, Control::ResetPreferences);
-    assert!(!data.restore_tabs && data.last_tabs.is_empty());
+    update_library(
+        &mut page.app,
+        &mut page.view.data,
+        web::Event::Change {
+            request: web::Request::ResetPreferences,
+            engine: Default::default(),
+        },
+    );
+    assert!(!page.view.data.restore_tabs && page.view.data.last_tabs.is_empty());
 }
 
 #[test]
@@ -631,11 +659,16 @@ fn shutdown_flushes_last_snapshot_and_delete_is_per_account() {
         let mut host = BrowserHost::default();
         host.profile = Some(profile.clone());
         let mut page = BrowserPageState::default();
-        for title in ["One", "Two", "Three"] {
-            app::browser::record_visit(
-                Arc::make_mut(&mut page.view.data),
-                "https://example.com/",
-                title,
+        for (document, title) in ["One", "Two", "Three"].into_iter().enumerate() {
+            update_library(
+                &mut page.app,
+                &mut page.view.data,
+                web::Event::Visit {
+                    tab: 1,
+                    document: document as u64,
+                    url: "https://example.com/".into(),
+                    title: title.into(),
+                },
             );
             page.dirty = true;
             host.save_data(&mut page, watchdog);
@@ -682,7 +715,7 @@ fn confirmed_deletion_clears_a_corrupt_record_and_the_private_site_data() {
         fs::write(directory.join("chromium/Cookies"), b"private").unwrap();
         fs::write(&record, b"broken").unwrap();
 
-        page.job = Some(Control::Engine);
+        page.job = Some(Job::Start);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
@@ -691,7 +724,7 @@ fn confirmed_deletion_clears_a_corrupt_record_and_the_private_site_data() {
         assert_eq!(fs::read(&record).unwrap(), b"broken");
         assert!(directory.join("chromium/Cookies").exists());
 
-        page.job = Some(Control::DeleteData);
+        page.job = Some(Job::DeleteData);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
@@ -723,7 +756,7 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
             .storage
             .save_browser_data(&profile.user, &data)
             .unwrap();
-        for command in [Control::Engine, Control::Uninstall] {
+        for command in [Job::Start, Job::Uninstall] {
             page.job = Some(command);
             settle(|| {
                 host.manage(&mut page, watchdog, i18n::current_snapshot());
@@ -742,9 +775,9 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
             );
         }
         let controls = settings_controls(&page);
-        assert!(controls.contains(&Control::DeleteData));
-        assert!(!controls.contains(&Control::Uninstall));
-        page.job = Some(Control::DeleteData);
+        assert!(controls.contains(&BrowserField::DeleteData));
+        assert!(!controls.contains(&BrowserField::Uninstall));
+        page.job = Some(Job::DeleteData);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
@@ -774,7 +807,7 @@ fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
             host.profile = Some(profile);
             host.checked = Some(Instant::now());
             host.management = Some(management::Operation {
-                requested: Control::Check,
+                requested: Job::Check,
                 automatic: true,
                 progress: mpsc::channel().1,
                 worker: Worker::start(watchdog, "check", move |_| {
@@ -811,7 +844,7 @@ fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
                     .pages
                     .browser
                     .settings_actions
-                    .push_back(Control::CancelJob);
+                    .push_back(web::Request::CancelJob);
                 poll(&mut host, &mut state);
                 assert!(token.is_cancelled());
             }
@@ -849,11 +882,11 @@ fn unavailable_rollback_does_not_close_the_page_or_cancel_transfers() {
         page.view.engine.running = true;
         page.view.address.set_value("https://example.com/");
         host.download(&mut page.view, download("1", DownloadState::InProgress));
-        page.job = Some(Control::Install);
+        page.job = Some(Job::Install);
         assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
         assert!(page.feedback.error.is_some() && page.view.engine.running);
         assert!(host.management.is_none());
-        page.job = Some(Control::Rollback);
+        page.job = Some(Job::Rollback);
         assert!(host.manage(&mut page, watchdog, i18n::current_snapshot()));
         assert!(host.management.is_none());
         assert!(page.feedback.error.is_some());
@@ -879,19 +912,19 @@ fn missing_engine_files_offer_reinstallation_without_discarding_the_version_reco
             version: "1.0.0".into(),
             size: 1024,
         });
-        page.job = Some(Control::Engine);
+        page.job = Some(Job::Start);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(page.view.engine.damaged);
         assert!(page.view.engine.recovery.can_reinstall);
-        assert_eq!(page.view.engine.primary_control(), Control::Install);
+        assert_eq!(settings_controls(&page)[2], BrowserField::Install);
         assert_eq!(fs::read(&pointer).unwrap(), record);
         let controls = settings_controls(&page);
-        assert!(controls.contains(&Control::Install));
-        assert!(!controls.contains(&Control::Restart));
-        assert!(!controls.contains(&Control::Rollback));
+        assert!(controls.contains(&BrowserField::Install));
+        assert!(!controls.contains(&BrowserField::Restart));
+        assert!(!controls.contains(&BrowserField::Rollback));
         assert!(host.browser.is_none());
     });
 }
@@ -912,27 +945,27 @@ fn damaged_engine_can_be_removed_without_overwriting_the_pointer() {
             version: "1.0.0".into(),
             size: 1024,
         });
-        page.job = Some(Control::Engine);
+        page.job = Some(Job::Start);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(page.view.engine.damaged);
         assert_eq!(page.view.engine.recovery, engine::Recovery::default());
-        assert_eq!(page.view.engine.primary_control(), Control::Check);
+        assert_eq!(settings_controls(&page)[2], BrowserField::Check);
         assert!(page.feedback.error.is_some());
         assert_eq!(fs::read(&pointer).unwrap(), b"bad");
         let controls = settings_controls(&page);
-        assert!(controls.contains(&Control::Uninstall));
-        assert!(!controls.contains(&Control::Rollback));
-        assert!(!controls.contains(&Control::Install));
-        page.job = Some(Control::Uninstall);
+        assert!(controls.contains(&BrowserField::Uninstall));
+        assert!(!controls.contains(&BrowserField::Rollback));
+        assert!(!controls.contains(&BrowserField::Install));
+        page.job = Some(Job::Uninstall);
         settle(|| {
             host.manage(&mut page, watchdog, i18n::current_snapshot());
             host.management.is_none()
         });
         assert!(!page.view.engine.damaged);
-        assert_eq!(page.view.engine.primary_control(), Control::Install);
+        assert_eq!(settings_controls(&page)[2], BrowserField::Install);
         assert!(!pointer.exists());
     });
 }
@@ -955,7 +988,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         page.view.engine.directory = directory;
         page.view.image_support = true;
         page.links.push_back(url.clone());
-        page.job = Some(Control::Engine);
+        page.job = Some(Job::Start);
         let main = Rect::new(0, 0, 120, 36);
         let clip = text_clipboard::SessionTextClipboard::standalone();
         settle(|| {

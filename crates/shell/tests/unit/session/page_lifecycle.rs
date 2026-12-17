@@ -1,5 +1,9 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tundra_sdk::{
+    App as _,
+    document::{Choice, Event as DocumentEvent, Next},
+};
 
 fn state() -> ShellSession {
     ShellSession::new_for_home_mode(ShellLaunchConfig::default(), (120, 40), ShellHomeMode::User)
@@ -28,9 +32,11 @@ fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
         let mut state = state();
         state.open_editor();
         let owner = state.active_page_id();
-        state.pages.editor.editor_close_after_save = true;
-        state.pages.editor.editor_open_after_save = true;
-        state.pages.editor.editor_discard_for_open = true;
+        state.pages.editor.document_event(if save_picker {
+            DocumentEvent::Decide(Next::Close, Choice::Save)
+        } else {
+            DocumentEvent::Decide(Next::Open, Choice::Discard)
+        });
         state.enter_new_page(ShellScreen::Explorer);
         let picker = state.active_page_id();
         state.replace_explorer_state(Some(ExplorerState::new(".", false)));
@@ -69,45 +75,36 @@ fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
             state.page_alert_message_for_key(EXPLORER_ALERT_KEY),
             Some(&i18n::LocalizedText::from("keep this error"))
         );
-        assert!(
-            state
-                .pages
-                .editor
-                .get(owner)
-                .unwrap()
-                .editor_close_after_save
+        let original = state
+            .pages
+            .editor
+            .get(owner)
+            .unwrap()
+            .document
+            .as_ref()
+            .unwrap()
+            .page();
+        assert_eq!(
+            original.session.after_save,
+            save_picker.then_some(Next::Close)
         );
-        assert!(
-            state
-                .pages
-                .editor
-                .get(owner)
-                .unwrap()
-                .editor_open_after_save
-        );
-        assert!(
-            state
-                .pages
-                .editor
-                .get(owner)
-                .unwrap()
-                .editor_discard_for_open
-        );
-
+        assert_eq!(original.session.discard_for_open, !save_picker);
         state.open_editor();
         let covering = state.active_page_id();
-        state.pages.editor.editor_close_after_save = true;
-        state.pages.editor.editor_open_after_save = true;
-        state.pages.editor.editor_discard_for_open = true;
+        state.pages.editor.document_event(if save_picker {
+            DocumentEvent::Decide(Next::Close, Choice::Save)
+        } else {
+            DocumentEvent::Decide(Next::Open, Choice::Discard)
+        });
         let covering_before = state.pages.editor.get(covering).unwrap().clone();
         state.continue_page_tasks_in_background(picker);
         assert_eq!(state.active_page_id(), covering);
         assert!(state.page_screen(picker).is_none());
         assert_eq!(state.pages.editor.get(covering), Some(&covering_before));
         let original = state.pages.editor.get(owner).unwrap();
-        assert_eq!(original.editor_discard_for_open, !editor_picker);
-        assert_eq!(original.editor_close_after_save, !save_picker);
-        assert_eq!(original.editor_open_after_save, !save_picker);
+        let session = original.document.as_ref().unwrap().page().session;
+        assert_eq!(session.discard_for_open, !editor_picker);
+        assert!(session.after_save.is_none());
     }
 }
 
@@ -389,7 +386,7 @@ fn confirmed_exit_keeps_ticking_until_tasks_have_really_stopped() {
     );
     state.apply_input(InputEvent::from_key_label("q"));
     assert_eq!(
-        state.apply_input(InputEvent::from_key_label("Enter")),
+        state.apply_input(InputEvent::from_key_label("y")),
         ShellAction::Redraw
     );
     assert!(state.pending_session_exit.is_some());

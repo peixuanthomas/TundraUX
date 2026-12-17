@@ -51,9 +51,9 @@ impl Rect {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ShellToApp {
+pub enum ShellToApp<Launch> {
     Hello(Hello),
-    Init(WindowInit),
+    Init(WindowInit<Launch>),
     Viewport {
         layout: LayoutGeneration,
         /// `None` suspends viewport updates when the terminal cannot fit the workspace.
@@ -80,8 +80,8 @@ pub enum ShellToApp {
     ControlMusic(MusicCommand),
     OpenUrl(String),
     ShowBrowserSettings,
-    BrowserStatus(Option<Value>),
-    BrowserAction(Value),
+    BrowserStatus(Option<tundra_sdk::web::Status>),
+    BrowserAction(tundra_sdk::web::Request),
     FilePickerResult {
         request: u64,
         paths: Vec<NativePath>,
@@ -107,16 +107,18 @@ pub enum ShellToApp {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum AppToShell {
+pub enum AppToShell<Open, Report> {
     Welcome { worker: WorkerId },
     Frame(WindowFrame),
     InputFence { serial: u64 },
     TaskAction { id: String, cancel: bool },
     Status(WindowStatus),
     MusicPlayback(Option<MusicPlayback>),
-    NotificationReport(Value),
+    BrowserStatus(tundra_sdk::web::Status),
+    BrowserAction(tundra_sdk::web::Request),
+    NotificationReport(Report),
     ToggleTasks,
-    OpenApp(Value),
+    OpenApp(Open),
     FilesPicked(Vec<NativePath>),
     LaunchFailed(String),
     CloseRequested,
@@ -171,8 +173,8 @@ pub struct AutomationCommit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WindowInit {
-    pub launch: Value,
+pub struct WindowInit<Launch> {
+    pub launch: Launch,
     pub profile: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<Arc<Value>>,
@@ -187,8 +189,8 @@ pub struct WindowInit {
     pub ansi_colors: bool,
 }
 
-impl WindowInit {
-    pub fn update_viewport(&mut self, message: &ShellToApp) {
+impl<Launch> WindowInit<Launch> {
+    pub fn update_viewport(&mut self, message: &ShellToApp<Launch>) {
         if let ShellToApp::Viewport {
             layout,
             size,

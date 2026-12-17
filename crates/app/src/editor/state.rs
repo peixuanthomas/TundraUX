@@ -138,7 +138,11 @@ impl EditorState {
             return;
         };
         self.source_line_changes
-            .push(SourceLineChange::for_edit(&buffer.text, range, replacement));
+            .push(super::source_changes::for_edit(
+                &buffer.text,
+                range,
+                replacement,
+            ));
     }
 
     pub fn is_dirty(&self) -> bool {

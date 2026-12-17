@@ -367,8 +367,9 @@ impl ShellSession {
             }
             if matches!(input, InputEvent::FocusLost) {
                 self.interaction.pointer_position = None;
-                self.pages.launcher.launcher_drag = None;
-                self.pages.editor.editor_cursor_acceleration = None;
+                if let Some(editor) = self.pages.editor.initialized_mut() {
+                    editor.editor_cursor_acceleration = None;
+                }
             }
             if matches!(input, InputEvent::Resize { .. }) {
                 self.button_regions.clear();
@@ -440,7 +441,8 @@ impl ShellSession {
                     let native_release = text_field
                         || region.id.as_str().starts_with("notification.")
                             && region.id.as_str() != "notification.page-help.action.close"
-                        || self.pages.home.editing && region.id.as_str().starts_with("home.entry.")
+                        || self.pages.home.editing()
+                            && region.id.as_str().starts_with("home.entry.")
                         || region.id.as_str().starts_with("launcher.item.")
                         || region.id.as_str().starts_with("editor.video.")
                         || region.id.as_str().starts_with("web.")

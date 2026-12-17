@@ -47,7 +47,7 @@ impl ExplorerFileService {
         if !target.is_absolute() {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-absolute-path-required"),
+                msg!("file-operation-absolute-path-required"),
             )));
         }
         let attributes = platform.file_attributes(&target)?;
@@ -55,7 +55,7 @@ impl ExplorerFileService {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
                 msg!(
-                    "app-explorer-not-directory",
+                    "file-operation-not-directory",
                     path = target.display().to_string()
                 ),
             )));
@@ -143,7 +143,7 @@ impl ExplorerFileService {
         if state.current_location.is_trash() {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-restore-before-open"),
+                msg!("file-operation-restore-before-open"),
             )));
         }
         let mut target = resolver.route(&entry.path, &entry.attributes);
@@ -181,7 +181,7 @@ impl ExplorerFileService {
             FileOpenPolicy::LauncherRequired { kind, reason } => {
                 state.error = Some(
                     msg!(
-                        "app-explorer-launcher-required",
+                        "file-operation-launcher-required",
                         reason = reason.clone(),
                         kind = kind.label()
                     )
@@ -234,7 +234,7 @@ impl ExplorerFileService {
             ))
         })?;
         state.set_success(msg!(
-            "app-explorer-created-folder",
+            "file-operation-created-folder",
             path = path.display().to_string()
         ));
         self.refresh(state, session, platform, storage)
@@ -263,7 +263,7 @@ impl ExplorerFileService {
                 ))
             })?;
         state.set_success(msg!(
-            "app-explorer-created-file",
+            "file-operation-created-file",
             path = path.display().to_string()
         ));
         self.refresh(state, session, platform, storage)
@@ -281,7 +281,7 @@ impl ExplorerFileService {
         let parent = path.parent().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-selected-no-parent"),
+                msg!("file-operation-selected-no-parent"),
             ))
         })?;
         let target = child_path(parent, name)?;
@@ -294,12 +294,15 @@ impl ExplorerFileService {
         let movement = movement.filter(ExplorerUndoMove::target_matches);
         let undoable = movement.is_some();
         self.record_moves(movement.map(|movement| vec![movement]))?;
-        let message: LocalizedText =
-            msg!("app-explorer-renamed", path = target.display().to_string()).into();
+        let message: LocalizedText = msg!(
+            "file-operation-renamed",
+            path = target.display().to_string()
+        )
+        .into();
         state.set_success(if undoable {
             message
         } else {
-            msg!("app-explorer-undo-unavailable", message = message).into()
+            msg!("file-operation-undo-unavailable", message = message).into()
         });
         self.refresh(state, session, platform, storage)
     }
@@ -318,7 +321,7 @@ impl ExplorerFileService {
         state.operation = Some(ExplorerOperationProgress {
             operation: ExplorerTaskOperation::DeleteToTrash,
             phase: ExplorerOperationPhase::Executing,
-            label: msg!("app-explorer-trashing").into(),
+            label: msg!("file-operation-trashing").into(),
             completed_items: 0,
             total_items: Some(paths.len()),
             completed_bytes: 0,
@@ -354,14 +357,14 @@ impl ExplorerFileService {
             state.message = None;
             state.error = Some(
                 msg!(
-                    "app-explorer-trash-refresh-failed",
+                    "file-operation-trash-refresh-failed",
                     count = paths.len() as i64,
                     error = error.to_string()
                 )
                 .into(),
             );
         } else {
-            state.set_success(msg!("app-explorer-trashed", count = paths.len() as i64));
+            state.set_success(msg!("file-operation-trashed", count = paths.len() as i64));
         }
         Ok(())
     }
@@ -378,13 +381,13 @@ impl ExplorerFileService {
         if !target.is_absolute() {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-restore-absolute-required"),
+                msg!("file-operation-restore-absolute-required"),
             )));
         }
         let parent = target.parent().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-restore-no-parent-directory"),
+                msg!("file-operation-restore-no-parent-directory"),
             ))
         })?;
         let parent_attributes = platform.file_attributes(parent)?;
@@ -392,7 +395,7 @@ impl ExplorerFileService {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
                 msg!(
-                    "app-explorer-restore-parent-not-directory",
+                    "file-operation-restore-parent-not-directory",
                     path = parent.display().to_string()
                 ),
             )));
@@ -401,7 +404,7 @@ impl ExplorerFileService {
         let id = entry.trash_id.clone().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-trash-no-identity"),
+                msg!("file-operation-trash-no-identity"),
             ))
         })?;
         if path_exists_no_follow(&target)? {
@@ -431,13 +434,13 @@ impl ExplorerFileService {
         let pending = state.pending_restore.clone().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-no-restore-conflict"),
+                msg!("file-operation-no-restore-conflict"),
             ))
         })?;
         match action {
             ExplorerConflictAction::Cancel | ExplorerConflictAction::Skip => {
                 state.pending_restore = None;
-                state.set_success(msg!("app-explorer-restore-cancelled"));
+                state.set_success(msg!("file-operation-restore-cancelled"));
                 Ok(())
             }
             ExplorerConflictAction::KeepBoth => {
@@ -473,14 +476,14 @@ impl ExplorerFileService {
         let parent = pending.target.parent().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-restore-no-parent"),
+                msg!("file-operation-restore-no-parent"),
             ))
         })?;
         let backup_dir = create_restore_rollback_directory(parent)?;
         let backup = backup_dir.join(pending.target.file_name().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-target-no-name"),
+                msg!("file-operation-target-no-name"),
             ))
         })?);
         if let Err(error) = platform.rename_path(&pending.target, &backup) {
@@ -515,7 +518,7 @@ impl ExplorerFileService {
                     Err(rollback_error) => Err(ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_RESTORE_ROLLBACK",
                         msg!(
-                            "app-explorer-restore-rollback-failed",
+                            "file-operation-restore-rollback-failed",
                             error = error.to_string(),
                             backup = backup.display().to_string(),
                             target = pending.target.display().to_string(),
@@ -534,7 +537,7 @@ impl ExplorerFileService {
                 return Err(ExplorerError::Localized(LocalizedError::new(
                     "EXPLORER_RESTORE_PARK",
                     msg!(
-                        "app-explorer-restore-park-failed",
+                        "file-operation-restore-park-failed",
                         restored = restored.display().to_string(),
                         backup = backup.display().to_string(),
                         error = error.to_string(),
@@ -560,7 +563,7 @@ impl ExplorerFileService {
                 return Err(ExplorerError::Localized(LocalizedError::new(
                     "EXPLORER_RESTORE_RESCUE",
                     msg!(
-                        "app-explorer-restore-rescue-failed",
+                        "file-operation-restore-rescue-failed",
                         error = error.to_string(),
                         backup = backup.display().to_string(),
                         target = pending.target.display().to_string(),
@@ -573,7 +576,7 @@ impl ExplorerFileService {
                 return Err(ExplorerError::Localized(LocalizedError::new(
                     "EXPLORER_RESTORE_RETRASH",
                     msg!(
-                        "app-explorer-restore-retrash-failed",
+                        "file-operation-restore-retrash-failed",
                         target = pending.target.display().to_string(),
                         error = retrash_error.to_string(),
                         preserved = rescued.display().to_string()
@@ -628,7 +631,7 @@ impl ExplorerFileService {
             state.message = None;
             state.error = Some(
                 msg!(
-                    "app-explorer-restore-refresh-failed",
+                    "file-operation-restore-refresh-failed",
                     path = restored.display().to_string(),
                     error = error.to_string()
                 )
@@ -636,7 +639,7 @@ impl ExplorerFileService {
             );
         } else {
             state.set_success(msg!(
-                "app-explorer-restored",
+                "file-operation-restored",
                 path = restored.display().to_string()
             ));
         }
@@ -668,7 +671,7 @@ impl ExplorerFileService {
         if clipboard.paths.is_empty() {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-clipboard-empty"),
+                msg!("file-operation-clipboard-empty"),
             )));
         }
         let mut conflicts = Vec::new();
@@ -676,7 +679,7 @@ impl ExplorerFileService {
             let file_name = source.file_name().ok_or_else(|| {
                 ExplorerError::Localized(LocalizedError::new(
                     "EXPLORER_INVALID_OPERATION",
-                    msg!("app-explorer-clipboard-no-name"),
+                    msg!("file-operation-clipboard-no-name"),
                 ))
             })?;
             let target = destination.join(file_name);
@@ -713,7 +716,7 @@ impl ExplorerFileService {
             state.operation = Some(ExplorerOperationProgress {
                 operation,
                 phase: ExplorerOperationPhase::WaitingForConflict,
-                label: msg!("app-explorer-waiting-conflict").into(),
+                label: msg!("file-operation-waiting-conflict").into(),
                 completed_items: 0,
                 total_items: None,
                 completed_bytes: 0,
@@ -751,14 +754,14 @@ impl ExplorerFileService {
             state.pending_conflict = None;
             state.pending_transfer = None;
             state.operation = None;
-            state.set_success(msg!("app-explorer-transfer-cancelled"));
+            state.set_success(msg!("file-operation-transfer-cancelled"));
             return Ok(());
         }
 
         let Some(pending) = state.pending_transfer.as_mut() else {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_INVALID_OPERATION",
-                msg!("app-explorer-no-transfer-conflict"),
+                msg!("file-operation-no-transfer-conflict"),
             )));
         };
         let (_, target) = pending
@@ -768,7 +771,7 @@ impl ExplorerFileService {
             .ok_or_else(|| {
                 ExplorerError::Localized(LocalizedError::new(
                     "EXPLORER_INVALID_OPERATION",
-                    msg!("app-explorer-invalid-conflict"),
+                    msg!("file-operation-invalid-conflict"),
                 ))
             })?;
         pending.resolutions.insert(target, action);
@@ -821,8 +824,8 @@ impl ExplorerFileService {
             operation: clipboard.mode.into(),
             phase: ExplorerOperationPhase::Executing,
             label: match clipboard.mode {
-                ExplorerClipboardMode::Copy => msg!("app-explorer-copying").into(),
-                ExplorerClipboardMode::Cut => msg!("app-explorer-moving").into(),
+                ExplorerClipboardMode::Copy => msg!("file-operation-copying").into(),
+                ExplorerClipboardMode::Cut => msg!("file-operation-moving").into(),
             },
             completed_items: 0,
             total_items: Some(clipboard.paths.len()),
@@ -840,7 +843,7 @@ impl ExplorerFileService {
                 let file_name = source.file_name().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-clipboard-no-name"),
+                        msg!("file-operation-clipboard-no-name"),
                     ))
                 })?;
                 let original_target = destination.join(file_name);
@@ -915,13 +918,13 @@ impl ExplorerFileService {
         result?;
         state.selected_paths = succeeded.into_iter().collect();
         let message: LocalizedText = msg!(
-            "app-explorer-transferred",
+            "file-operation-transferred",
             count = state.selected_paths.len() as i64,
             skipped = skipped as i64
         )
         .into();
         state.set_success(if undo_unavailable {
-            msg!("app-explorer-undo-unavailable", message = message).into()
+            msg!("file-operation-undo-unavailable", message = message).into()
         } else {
             message
         });

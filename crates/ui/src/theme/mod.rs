@@ -848,34 +848,40 @@ pub struct TundraTheme {
     pub border_shape: BorderShape,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TextRole {
+    Body,
+    MutedItalic,
+    Success,
+    Warning,
+    Emphasis,
+    StrongAccent,
+    Accent,
+    Error,
+    Bold,
+    Italic,
+    Strikethrough,
+    Link,
+}
+
 impl TundraTheme {
-    /// Semantic LSH roles resolve through the active theme on every frame.
-    pub fn syntax_style(&self, kind: app::editor::syntax::HighlightKind) -> Style {
-        use app::editor::syntax::HighlightKind as K;
-        let tokens = self.tokens();
-        match kind {
-            K::Other => self.body_style(),
-            K::Comment => self.muted_style().add_modifier(Modifier::ITALIC),
-            K::String | K::MarkupInserted => Style::default().fg(tokens.success),
-            K::ConstantLanguage | K::ConstantNumeric | K::MarkupChanged => {
-                Style::default().fg(tokens.warning)
-            }
-            K::KeywordControl | K::KeywordOther | K::StorageType => Style::default()
+    pub(crate) fn text_style(&self, role: TextRole) -> Style {
+        use TextRole::*;
+        match role {
+            Body => self.body_style(),
+            MutedItalic => self.muted_style().add_modifier(Modifier::ITALIC),
+            Success => Style::default().fg(self.tokens().success),
+            Warning => Style::default().fg(self.tokens().warning),
+            Emphasis => Style::default()
                 .fg(self.accent_color)
                 .add_modifier(Modifier::BOLD),
-            K::KeywordPreprocessor | K::StorageAnnotation | K::MetaHeader => {
-                Style::default().fg(tokens.accent_strong)
-            }
-            K::Variable => self.body_style(),
-            K::Method | K::MarkupList => Style::default().fg(self.accent_color),
-            K::MarkupDeleted => self.error_style(),
-            K::MarkupHeading => Style::default()
-                .fg(self.accent_color)
-                .add_modifier(Modifier::BOLD),
-            K::MarkupBold => self.body_style().add_modifier(Modifier::BOLD),
-            K::MarkupItalic => self.body_style().add_modifier(Modifier::ITALIC),
-            K::MarkupStrikethrough => self.body_style().add_modifier(Modifier::CROSSED_OUT),
-            K::MarkupLink => Style::default()
+            StrongAccent => Style::default().fg(self.tokens().accent_strong),
+            Accent => Style::default().fg(self.accent_color),
+            Error => self.error_style(),
+            Bold => self.body_style().add_modifier(Modifier::BOLD),
+            Italic => self.body_style().add_modifier(Modifier::ITALIC),
+            Strikethrough => self.body_style().add_modifier(Modifier::CROSSED_OUT),
+            Link => Style::default()
                 .fg(self.accent_color)
                 .add_modifier(Modifier::UNDERLINED),
         }

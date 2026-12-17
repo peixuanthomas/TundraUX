@@ -4,7 +4,9 @@ use super::*;
 use app::browser::BrowserData;
 use app::update::{UpdateCancellation, browser as engine};
 use browser_runtime::{Browser, Command, DownloadState, Event, Region};
+use tundra_sdk::{App, Instance, Launch, web};
 use ui::browser::{BrowserView, Control, Panel};
+use web::{Job, WebTemplate};
 
 mod downloads;
 mod management;
@@ -107,6 +109,55 @@ fn browser_error(error: String) -> String {
     }
 }
 
+pub(super) fn application(slot: &mut Option<Instance<WebTemplate>>) -> &mut Instance<WebTemplate> {
+    slot.get_or_insert_with(|| {
+        let mut app = crate::process_host::registry::browser();
+        app.start(Launch::default());
+        app
+    })
+}
+
+pub(super) fn update_library(
+    slot: &mut Option<Instance<WebTemplate>>,
+    data: &mut Arc<BrowserData>,
+    event: web::Event,
+) -> Option<web::Effect> {
+    let app = application(slot);
+    if !Arc::ptr_eq(data, app.page().library) {
+        app.update(web::Event::Library(data.clone()));
+    }
+    let effect = app.update(event).pop();
+    if effect == Some(web::Effect::Save) {
+        *data = app.page().library.clone();
+    }
+    effect
+}
+
+fn engine_status(view: &ui::browser::EngineView) -> web::Engine {
+    use engine::Phase;
+    web::Engine {
+        installed: view.installed.clone(),
+        available: view
+            .available
+            .as_ref()
+            .map(|release| release.version.clone()),
+        damaged: view.damaged,
+        can_reinstall: view.recovery.can_reinstall,
+        can_rollback: view.recovery.can_rollback,
+        progress: view.progress.map(|progress| match progress.phase {
+            Phase::Checking => web::Progress::Checking,
+            Phase::Downloading => web::Progress::Downloading {
+                downloaded: progress.downloaded,
+                total: progress.total,
+            },
+            Phase::Extracting => web::Progress::Extracting,
+            Phase::Verifying => web::Progress::Verifying,
+        }),
+        busy: view.busy,
+        running: view.running,
+    }
+}
+
 impl BrowserPageState {
     fn prompt_open(&self) -> bool {
         self.view.modal()
@@ -115,15 +166,14 @@ impl BrowserPageState {
     }
 
     fn restore_tabs(&mut self) {
-        if !self.view.data.restore_tabs {
-            return;
-        }
-        // Open links that launched Browser last, so they stay in the foreground.
-        let room = browser_runtime::MAX_TABS.saturating_sub(self.links.len());
-        for url in self.view.data.last_tabs.iter().take(room).rev() {
-            if let Some(url) = app::browser::web_url(url) {
-                self.links.push_front(url);
-            }
+        let event = web::Event::Restore {
+            incoming: self.links.drain(..).collect(),
+            limit: browser_runtime::MAX_TABS,
+        };
+        if let Some(web::Effect::Open(links)) =
+            update_library(&mut self.app, &mut self.view.data, event)
+        {
+            self.links = links.into();
         }
     }
 
@@ -182,7 +232,7 @@ impl BrowserHost {
             match engine::directory(platform) {
                 Ok(directory) => {
                     page.view.engine.directory = directory;
-                    page.job = Some(Control::Engine);
+                    page.job = Some(Job::Start);
                 }
                 Err(error) => failed(&mut page.feedback, error),
             }
@@ -230,7 +280,7 @@ impl BrowserHost {
             }
             changed = true;
         }
-        if page.job == Some(Control::Install) {
+        if page.job == Some(Job::Install) {
             self.settings_error = None;
         }
         if page.job.is_none()
@@ -238,21 +288,17 @@ impl BrowserHost {
             && let Some(action) = page.settings_actions.pop_front()
         {
             self.settings_error = None;
-            let v = &mut page.view;
-            match action {
-                Control::SetSearchEngine(_) | Control::RestoreTabs | Control::ResetPreferences => {
-                    BrowserSettings::change_preference(Arc::make_mut(&mut v.data), action);
-                    page.dirty = true;
+            let event = web::Event::Change {
+                request: action,
+                engine: engine_status(&page.view.engine),
+            };
+            if let Some(effect) = update_library(&mut page.app, &mut page.view.data, event) {
+                match effect {
+                    web::Effect::Save => page.dirty = true,
+                    web::Effect::ClearLiveSites => page.commands.push_back(Command::ClearSiteData),
+                    web::Effect::Manage(job) => page.job = Some(job),
+                    _ => unreachable!("preference operation"),
                 }
-                Control::ClearSites if v.engine.running => {
-                    page.commands.push_back(Command::ClearSiteData)
-                }
-                Control::ClearSites if !v.engine.busy => page.job = Some(action),
-                Control::DeleteData => page.job = Some(action),
-                _ if v.engine.actions().iter().any(|(id, _)| *id == action) => {
-                    page.job = Some(action)
-                }
-                _ => {}
             }
             changed = true;
         }
@@ -260,15 +306,18 @@ impl BrowserHost {
         changed |= self.poll_browser(page, watchdog, &clipboard, main, visible);
         changed |= self.save_data(page, watchdog);
         let view = &mut page.view;
-        let offer_install = can_install
-            && view.panel == Panel::Engine
-            && !view.engine.directory.as_os_str().is_empty()
-            && view.engine.installed.is_none()
-            && !view.engine.damaged
-            && !view.engine.running
-            && self.management.as_ref().is_none_or(|op| {
-                op.requested == Control::Check && !op.worker.cancel.is_cancelled()
-            });
+        let app = application(&mut page.app);
+        let engine = engine_status(&view.engine);
+        app.update(web::Event::FirstRun {
+            engine: engine.clone(),
+            can_install: can_install
+                && view.panel == Panel::Engine
+                && !view.engine.directory.as_os_str().is_empty()
+                && self.management.as_ref().is_none_or(|op| {
+                    op.requested == Job::Check && !op.worker.cancel.is_cancelled()
+                }),
+        });
+        let offer_install = app.page().offer_install;
         if view.offer_install != offer_install {
             view.offer_install = offer_install;
             if view.panel == Panel::Engine {
@@ -289,19 +338,14 @@ impl BrowserHost {
                 .as_deref()
                 .filter(|_| view.panel == Panel::Engine)
         });
-        if self.published.as_ref().is_none_or(|last| {
-            last.engine != view.engine
-                || last.provider != view.data.search_engine
-                || last.restore_tabs != view.data.restore_tabs
-                || last.error.as_deref() != error
-        }) {
-            let status = BrowserSettings {
-                provider: view.data.search_engine,
-                restore_tabs: view.data.restore_tabs,
-                engine: view.engine.clone(),
-                error: error.map(str::to_owned),
-                error_reported: error.is_some(),
-            };
+        let status = BrowserSettings {
+            provider: view.data.search_engine,
+            restore_tabs: view.data.restore_tabs,
+            engine,
+            error: error.map(str::to_owned),
+            error_reported: error.is_some(),
+        };
+        if self.published.as_ref() != Some(&status) {
             self.published = Some(status.clone());
             state
                 .window_launches
@@ -373,9 +417,9 @@ impl BrowserHost {
                 {
                     v.first_tab = v.first_tab.clamp((i + 1).saturating_sub(count), i);
                 }
-                page.visits
-                    .retain(|id, _| tabs.iter().any(|tab| tab.id == *id));
-                v.tabs = tabs;
+                let app = application(&mut page.app);
+                app.update(web::Event::Tabs { active, tabs });
+                v.tabs = app.page().tabs.to_vec();
             }
             Event::Page(next) => {
                 if v.panel == Panel::Dialog
@@ -427,7 +471,8 @@ impl BrowserHost {
                 page.view.engine.running = false;
                 page.view.panel_to(Panel::Engine, Control::Settings);
                 if page.feedback.error.is_none() {
-                    page.feedback.notice(i18n::tr!("web-closed"), true);
+                    page.feedback
+                        .notice(page.view.label(web::Label::Closed), true);
                 }
             }
         }
@@ -523,7 +568,7 @@ impl BrowserHost {
         self.prompts.clear();
         self.viewport = None;
         page.commands.clear();
-        page.visits.clear();
+        application(&mut page.app).update(web::Event::Reset);
         page.picker = None;
         let v = &mut page.view;
         self.cancel_downloads(v);
@@ -544,18 +589,10 @@ impl BrowserHost {
         v.zoom = 100;
     }
 
-    pub(super) fn remember_tabs(&mut self, view: &mut BrowserView) {
-        if !view.data.restore_tabs || view.tabs.is_empty() {
-            return;
-        }
-        let urls: Vec<_> = view
-            .tabs
-            .iter()
-            .filter_map(|tab| app::browser::web_url(&tab.url))
-            .collect();
-        if view.data.last_tabs != urls {
-            Arc::make_mut(&mut view.data).last_tabs = urls;
-            self.pending_save = Some(view.data.clone());
+    pub(super) fn remember_tabs(&mut self, page: &mut BrowserPageState) {
+        let effect = update_library(&mut page.app, &mut page.view.data, web::Event::RememberTabs);
+        if effect == Some(web::Effect::Save) {
+            self.pending_save = Some(page.view.data.clone());
         }
     }
 
@@ -622,30 +659,14 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
                 .clamp((index + 1).saturating_sub(capacity), index);
         }
     }
-    if !next.loading
-        && (moved || old.loading || (old.title.is_empty() && !next.title.is_empty()))
-        && app::browser::web_url(&next.url).is_some()
-    {
-        // Revisiting an open tab must not restore an entry the user explicitly cleared.
-        let same_visit = page
-            .visits
-            .get(&next.tab)
-            .is_some_and(|(doc, url)| *doc == next.document && *url == next.url);
-        if !same_visit {
-            app::browser::record_visit(Arc::make_mut(&mut v.data), &next.url, &next.title);
-            page.visits
-                .insert(next.tab, (next.document, next.url.clone()));
-            page.dirty = true;
-        } else if !next.title.is_empty()
-            && let Some(index) = v
-                .data
-                .history
-                .iter()
-                .position(|item| item.url == next.url && item.title.is_empty())
-        {
-            Arc::make_mut(&mut v.data).history[index]
-                .title
-                .clone_from(&next.title);
+    if !next.loading && (moved || old.loading || (old.title.is_empty() && !next.title.is_empty())) {
+        let visit = web::Event::Visit {
+            tab: next.tab,
+            document: next.document,
+            url: next.url.clone(),
+            title: next.title.clone(),
+        };
+        if update_library(&mut page.app, &mut v.data, visit) == Some(web::Effect::Save) {
             page.dirty = true;
         }
     }

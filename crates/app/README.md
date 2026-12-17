@@ -20,7 +20,7 @@ A request to reveal a hidden download includes that entry in one Explorer listin
 | [`diagnostics/`](src/diagnostics/) | Builds system and storage health reports, runs supervised scans and repair tasks, and checks language resources through `localization`. |
 | [`runtime_logs`](src/runtime_logs.rs) | Coordinates log queries and source visibility; `documents` prepares log content for display and `incidents` merges accessible watchdog reports. |
 | [`system_settings`](src/system_settings.rs) | Defines the OS-settings backend, availability, snapshots and requests so hosts can schedule work without leaking UI state into the backend. |
-| [`browser`](src/browser.rs) | Resolves bare domains such as `x.com` over HTTPS, explicit HTTP and HTTPS addresses or keyword searches (Google by default) and records recent visits in the current account. |
+| [`browser`](src/browser.rs) | Shares the SDK web address check with Editor and Explorer. The [Browser App](../../apps/browser/README.md) resolves searches and maintains the account library. |
 | [`browser_download`](src/browser_download.rs) | Publishes a private download to the directory the user chose. A collision adds a numbered suffix and keeps both files. |
 | [`clock`](src/clock.rs) | Advances scheduled alarms and countdowns from clock snapshots and returns due events. Profile persistence is in storage; Shell presents the reminders. |
 | [`update/`](src/update/) | Orchestrates update checks, stages the Shell executable and Vim runtime, and handles replacement and rollback for protocol 5 updates. `git` reads remote history; `http` fetches update data; `release` handles Linux artifacts; `toolchain` checks source-build prerequisites; `vim` validates or installs the engine; `cancellation` cleans up or preserves transactions safely. |
@@ -57,7 +57,7 @@ Home, Launcher and the text icon editor read the same drawing from a saved execu
 
 Launcher validates an ICO path by reading up to 8 MiB from a regular file and decoding its icon at up to 256 × 256 pixels. An invalid file leaves the previous choice intact. The image and the text drawing are independent.
 
-The host can supply additional built-in descriptors using Fluent keys for the name and description. SDK factories stay outside this crate.
+The [program registry](../shell/src/process_host/registry.rs) supplies built-in descriptors, Fluent keys and factories. This crate keeps shared document, directory, configuration and launch services. Each [application](../../apps) owns its SDK actions. Page instances allocate their fallback state only when accessed. LauncherController::resolve_launch checks the current saved entry and authorization by ID even if no Launcher page is open.
 
 Launcher lists the built-in applications available on the current platform, plus custom Shell commands and approved external programs. Home shows user-selected shortcuts into the same catalog. Built-in application IDs identify their shared theme icons. Custom entries support a name, a 5×2 terminal-cell text icon, arguments, a working directory, and retained output after exit. Each new custom command uses the current Command Line interpreter unless the user selects a separate shell for Launcher. Approved executables still launch directly.
 

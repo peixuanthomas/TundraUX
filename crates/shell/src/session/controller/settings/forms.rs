@@ -60,13 +60,13 @@ impl ShellSession {
                 .iter()
                 .position(|alignment| *alignment == config.top_bar.status_alignment)
                 .unwrap(),
-            ui::SettingsPickerKind::BrowserSearchEngine => BrowserSettings::PROVIDERS
+            ui::SettingsPickerKind::BrowserSearchEngine => tundra_sdk::web::Provider::ALL
                 .iter()
                 .position(|&engine| {
                     self.pages
                         .settings
-                        .browser
-                        .as_ref()
+                        .browser_page()
+                        .and_then(|page| page.browser)
                         .is_some_and(|browser| engine == browser.provider)
                 })
                 .unwrap_or_default(),
@@ -303,8 +303,8 @@ impl ShellSession {
             ui::SettingsPickerKind::BrowserSearchEngine => {
                 let index = option.source_index.unwrap_or(picker.selected_index);
                 self.pages.settings.settings_state.as_mut().unwrap().picker = None;
-                self.apply_browser_setting(ui::browser::Control::SetSearchEngine(
-                    BrowserSettings::PROVIDERS[index],
+                self.handle_settings_event(tundra_sdk::settings::Event::SelectProvider(
+                    tundra_sdk::web::Provider::ALL[index],
                 ));
             }
             ui::SettingsPickerKind::ColorScheme => {

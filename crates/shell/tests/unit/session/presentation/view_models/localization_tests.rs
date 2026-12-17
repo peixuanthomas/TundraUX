@@ -84,22 +84,19 @@ fn translated_explorer_sort_choices_keep_stable_command_ids() {
 
 #[test]
 fn selected_file_menu_keeps_the_actions_moved_from_the_toolbar() {
+    use tundra_sdk::App as _;
+    use tundra_sdk::files::{Event, Listing, MenuRequest};
+    let mut app = crate::process_host::registry::explorer();
+    app.update(Event::Listing(Listing {
+        selected: 1,
+        menu: Some(MenuRequest {
+            more: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }));
     let ui::ExplorerOverlayViewModel::ContextMenu(menu) =
-        explorer_context_menu_view_model(ExplorerContextMenuInput {
-            anchor: (0, 0),
-            centered: true,
-            selected_count: 1,
-            entry_count: 1,
-            clipboard_available: false,
-            undo_available: false,
-            archive_busy: false,
-            selected_archive: false,
-            is_trash: false,
-            trash_has_items: false,
-            focused_index: 0,
-            show_add_to_launcher: false,
-            can_execute_command_line: false,
-        })
+        explorer_context_menu_view_model(app.page().menu.unwrap(), (0, 0), true, 0)
     else {
         panic!("file menu");
     };
@@ -159,8 +156,14 @@ fn localized_status_stays_above_the_command_line_viewport() {
         let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
         terminal
             .draw(|frame| {
-                ui::ScreenContent::CommandLine(&command_line)
-                    .render_content(frame, &layout, &context, None, None);
+                ui::ScreenContent::render_content(
+                    &command_line,
+                    frame,
+                    &layout,
+                    &context,
+                    None,
+                    None,
+                );
                 ui::render_shell_chrome(frame, &layout, &chrome, &context);
             })
             .unwrap();

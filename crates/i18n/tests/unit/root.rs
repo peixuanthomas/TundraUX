@@ -844,13 +844,13 @@ fn generated_catalog_exposes_canonical_ids_and_argument_contracts() {
         &["reason"]
     );
     assert_eq!(
-        message_contract(ids::APP_LAUNCHER_IO).unwrap().args,
+        message_contract(ids::LAUNCHER_SERVICE_IO).unwrap().args,
         &["detail", "path"]
     );
     assert!(message_contract("test-not-a-canonical-message").is_none());
     assert!(MESSAGE_IDS.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(MESSAGE_IDS.len(), MESSAGE_CONTRACTS.len());
-    assert!(MESSAGE_IDS.binary_search(&ids::APP_LAUNCHER_IO).is_ok());
+    assert!(MESSAGE_IDS.binary_search(&ids::LAUNCHER_SERVICE_IO).is_ok());
 }
 
 #[test]

@@ -7,8 +7,11 @@ fn opening_a_managed_log_document_keeps_the_logs_page_and_its_filters() {
     state.window_owner = WindowOwner::App(WindowApplication::Logs);
     let owner = state.active_page_id();
     state.pages.logs.logs_state.selected = 2;
-    state.pages.logs.logs_state.query.module = Some("testing".into());
-    state.pages.logs.logs_state.time_filter = 1;
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        module: Some("testing".into()),
+        ..Default::default()
+    }));
+    state.pages.logs.app_mut().update(Event::NextTime);
     state.pages.logs.logs_state.last_document = Some(LogDocumentSelection::Events);
 
     state.show_logs_document(PathBuf::from("filtered.jsonl"));
@@ -54,6 +57,7 @@ fn compact_log_times_use_the_configured_timezone_and_keep_full_source_timestamps
         .unwrap()
         .with_timezone(&Utc);
     state.pages.logs.logs_state.snapshot.result.events = vec![event];
+    state.update_log_records(0);
     let model = state.to_logs_view_model();
     assert_eq!(model.events[0].time_label, "15:34:56");
     assert!(model.events[0].timestamp.starts_with("2026-10-19T07:34:56"));
@@ -79,6 +83,7 @@ fn log_display_model_prepares_details_only_for_the_selected_event() {
         })
         .collect();
     logs.selected = 500;
+    state.update_log_records(0);
     let display = state.to_logs_display_model();
     assert_eq!(display.events.len(), 1_000);
     assert_eq!(
@@ -202,12 +207,18 @@ fn covered_log_queries_preserve_each_pages_filter_and_result() {
     let mut state = state(UserRole::User);
     state.open_logs();
     let first = state.active_page_id();
-    state.pages.logs.logs_state.query.module = Some("first module".into());
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        module: Some("first module".into()),
+        ..Default::default()
+    }));
     pending_snapshot(&mut state, "first result");
     state.open_logs();
     let second = state.active_page_id();
     assert_ne!(first, second);
-    state.pages.logs.logs_state.query.module = Some("second module".into());
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        module: Some("second module".into()),
+        ..Default::default()
+    }));
     pending_snapshot(&mut state, "second result");
     state.poll_logs_tasks();
     assert_eq!(state.active_page_id(), second);
@@ -217,10 +228,21 @@ fn covered_log_queries_preserve_each_pages_filter_and_result() {
     );
     let hidden = &state.pages.logs.get(first).unwrap().logs_state;
     assert_eq!(hidden.snapshot.result.events[0].message, "first result");
-    assert_eq!(hidden.query.module.as_deref(), Some("first module"));
+    assert_eq!(
+        state
+            .pages
+            .logs
+            .get(first)
+            .unwrap()
+            .model()
+            .filters
+            .module
+            .as_deref(),
+        Some("first module")
+    );
     state.close_page_instance(second);
     assert_eq!(
-        state.pages.logs.logs_state.query.module.as_deref(),
+        state.logs_document_source().query.module.as_deref(),
         Some("first module")
     );
     assert_eq!(
@@ -277,7 +299,8 @@ fn paused_live_capture_keeps_the_view_and_counts_new_records() {
         "old",
     );
     state.pages.logs.logs_state.snapshot.result.events = vec![old.clone()];
-    state.pages.logs.logs_state.paused = true;
+    state.update_log_records(0);
+    state.pause_log_following();
     state.pages.logs.logs_state.explicit_scroll = true;
     let new = runtime_log::RuntimeLogEvent::new(
         runtime_log::LogContext::default(),
@@ -296,7 +319,7 @@ fn paused_live_capture_keeps_the_view_and_counts_new_records() {
     })));
     state.register_logs_job(&state.pages.logs.logs_state.job.clone().unwrap());
     state.poll_logs_tasks();
-    assert_eq!(state.pages.logs.logs_state.new_events, 1);
+    assert_eq!(state.pages.logs.model().unread, 1);
     assert_eq!(state.pages.logs.logs_state.selected, 1);
     assert_eq!(state.pages.logs.logs_state.scroll, 1);
     assert_eq!(
@@ -304,12 +327,12 @@ fn paused_live_capture_keeps_the_view_and_counts_new_records() {
         "old"
     );
     state.logs_follow_control();
-    assert!(!state.pages.logs.logs_state.paused);
+    assert!(state.pages.logs.model().following);
     assert_eq!(
         (
             state.pages.logs.logs_state.selected,
             state.pages.logs.logs_state.scroll,
-            state.pages.logs.logs_state.new_events
+            state.pages.logs.model().unread
         ),
         (0, 0, 0)
     );
@@ -335,11 +358,11 @@ fn visible_filters_button_applies_service_boot_and_file_choices() {
         .value = "-1".into();
     state.logs_apply_filter_form();
     assert_eq!(
-        state.pages.logs.logs_state.query.systemd_unit.as_deref(),
+        state.logs_document_source().query.systemd_unit.as_deref(),
         Some("sshd.service")
     );
     assert_eq!(
-        state.pages.logs.logs_state.query.systemd_boot.as_deref(),
+        state.logs_document_source().query.systemd_boot.as_deref(),
         Some("-1")
     );
     state.pages.logs.logs_state.job = None;
@@ -358,9 +381,9 @@ fn visible_filters_button_applies_service_boot_and_file_choices() {
         .unwrap()
         .value = path.display().to_string();
     state.logs_apply_filter_form();
-    assert_eq!(state.pages.logs.logs_state.query.file_path, Some(path));
-    assert!(state.pages.logs.logs_state.query.systemd_unit.is_none());
-    assert!(state.pages.logs.logs_state.query.systemd_boot.is_none());
+    assert_eq!(state.logs_document_source().query.file_path, Some(path));
+    assert!(state.logs_document_source().query.systemd_unit.is_none());
+    assert!(state.logs_document_source().query.systemd_boot.is_none());
 }
 
 #[test]
@@ -381,7 +404,7 @@ fn more_dialog_navigation_skips_disabled_actions_and_space_closes() {
     state.pages.logs.logs_state.more_selected = Some(4);
     key(&mut state, "Enter");
     assert_eq!(state.pages.logs.logs_state.more_selected, Some(4));
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
     key(&mut state, "End");
     state.handle_logs_key(&KeyInput::new(InputKey::Space));
     assert!(state.pages.logs.logs_state.more_selected.is_none());
@@ -435,14 +458,14 @@ fn more_dialog_waits_for_release_and_cancels_press_on_drag_resize_or_focus_loss(
         .unwrap();
     let point = (control.area.x, control.area.y);
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     assert!(state.pages.logs.logs_state.more_selected.is_some());
     state.apply_input(InputEvent::mouse_drag(
         PointerButton::Left,
         (layout.menu.x, layout.menu.y),
     ));
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     assert!(state.pages.logs.logs_state.more_selected.is_some());
     for cancelled in [
         InputEvent::FocusLost,
@@ -454,13 +477,13 @@ fn more_dialog_waits_for_release_and_cancels_press_on_drag_resize_or_focus_loss(
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
         state.apply_input(cancelled);
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+        assert_eq!(state.logs_document_source().query.min_level, None);
         assert!(state.pages.logs.logs_state.more_selected.is_some());
     }
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
     assert_eq!(
-        state.pages.logs.logs_state.query.min_level,
+        state.logs_document_source().query.min_level,
         Some(LogLevel::Trace)
     );
     assert!(state.pages.logs.logs_state.more_selected.is_none());
@@ -601,7 +624,10 @@ fn press_log_control(state: &mut ShellSession, target: ui::LogsHitTarget) {
 fn log_action_shortcuts_ignore_modifiers_release_and_repeated_presses() {
     let mut state = state(UserRole::User);
     state.open_logs();
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Warning),
+        ..Default::default()
+    }));
     let before = state.pages.logs.logs_state.clone();
     for phase in [InputPhase::Release, InputPhase::Repeat] {
         for key in [
@@ -617,7 +643,7 @@ fn log_action_shortcuts_ignore_modifiers_release_and_repeated_presses() {
     state.handle_logs_key(&KeyInput::from_label("Ctrl+C"));
     assert_eq!(state.pages.logs.logs_state, before);
     state.handle_logs_key(&KeyInput::from_label("C"));
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
 }
 
 #[test]
@@ -630,9 +656,12 @@ fn disabled_log_controls_cannot_be_activated_by_shortcuts() {
         "an empty list cannot be opened"
     );
     state.handle_logs_key(&KeyInput::from_label("I"));
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
 
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Warning),
+        ..Default::default()
+    }));
     state.pages.logs.logs_state.job = Some(LogsJob(Arc::new(LogsJobShared {
         id: PageInstanceId::new().get(),
         cancelled: Arc::new(AtomicBool::new(false)),
@@ -650,7 +679,11 @@ fn disabled_log_controls_cannot_be_activated_by_shortcuts() {
         );
     }
     state.pages.logs.logs_state.job = None;
-    state.pages.logs.logs_state.category = ui::LogsCategory::Linux;
+    state
+        .pages
+        .logs
+        .app_mut()
+        .update(Event::Source(Source::Linux));
     let before = state.pages.logs.logs_state.clone();
     for label in ["C", "L", "F5", "Enter"] {
         state.handle_logs_key(&KeyInput::from_label(label));
@@ -675,12 +708,18 @@ fn f5_refresh_and_clear_filters_match_their_log_buttons() {
     state.notify_status(i18n::msg!("shell-logs"));
     press_log_control(&mut state, ui::LogsHitTarget::Refresh);
     assert_eq!(state.to_shell_chrome_view_model().status.error, feedback);
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Warning),
+        ..Default::default()
+    }));
     press_log_control(&mut state, ui::LogsHitTarget::ClearFilters);
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
+    assert_eq!(state.logs_document_source().query.min_level, None);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Warning),
+        ..Default::default()
+    }));
     state.handle_logs_key(&KeyInput::from_label("C"));
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
 }
 
 #[test]
@@ -716,28 +755,25 @@ fn logs_navigation_restores_covered_filters_and_new_pages_start_clean() {
     state.open_logs();
     key(&mut state, "L");
     key(&mut state, "Tab");
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
     assert_eq!(
-        state.pages.logs.logs_state.query.min_level,
+        state.logs_document_source().query.min_level,
         Some(LogLevel::Trace)
     );
     let first = state.active_page_id();
     state.open_logs();
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     key(&mut state, "Esc");
     assert_eq!(state.active_page_id(), first);
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
     assert_eq!(
-        state.pages.logs.logs_state.query.min_level,
+        state.logs_document_source().query.min_level,
         Some(LogLevel::Trace)
     );
     key(&mut state, "Right");
-    assert_eq!(
-        state.pages.logs.logs_state.category,
-        ui::LogsCategory::Linux
-    );
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Linux);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     assert_eq!(
         state.to_logs_view_model().linux_available,
         cfg!(target_os = "linux")
@@ -747,15 +783,15 @@ fn logs_navigation_restores_covered_filters_and_new_pages_start_clean() {
     assert!(state.back_action().is_none());
     state.return_from_screen(ShellScreen::Logs);
     state.open_logs();
-    assert_eq!(state.pages.logs.logs_state.category, ui::LogsCategory::Ux);
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Ux);
+    assert_eq!(state.logs_document_source().query.min_level, None);
 }
 
 #[test]
 fn level_filter_is_visible_defaults_to_all_and_tab_does_not_switch_views() {
     let mut state = state(UserRole::User);
     state.open_logs();
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     assert_eq!(
         state.to_logs_view_model().level_filter,
         i18n::tr!("shell-all")
@@ -776,11 +812,11 @@ fn level_filter_is_visible_defaults_to_all_and_tab_does_not_switch_views() {
             .find(|control| control.target == ui::LogsHitTarget::FilterLevel)
             .unwrap();
         let point = (control.area.x, control.area.y);
-        let before = state.pages.logs.logs_state.query.min_level;
+        let before = state.logs_document_source().query.min_level;
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert_eq!(state.pages.logs.logs_state.query.min_level, before);
+        assert_eq!(state.logs_document_source().query.min_level, before);
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert_eq!(state.pages.logs.logs_state.query.min_level, Some(level));
+        assert_eq!(state.logs_document_source().query.min_level, Some(level));
         let model = state.to_logs_view_model();
         assert!(model.level_filter.contains(&log_level_label(level)));
         if level != LogLevel::Critical {
@@ -795,7 +831,7 @@ fn level_filter_is_visible_defaults_to_all_and_tab_does_not_switch_views() {
         }
     }
     key(&mut state, "L");
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
 }
 
 #[test]
@@ -821,7 +857,10 @@ fn open_folder_button_and_shortcut_use_the_ux_root_and_restore_the_log_page() {
     let mut state = state(UserRole::Admin);
     state.open_logs();
     state.storage_manager = Some(storage);
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Warning);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Warning),
+        ..Default::default()
+    }));
     state.pages.logs.logs_state.snapshot.result.events = (0..3)
         .map(|_| {
             runtime_log::RuntimeLogEvent::new(
@@ -832,6 +871,7 @@ fn open_folder_button_and_shortcut_use_the_ux_root_and_restore_the_log_page() {
             )
         })
         .collect();
+    state.update_log_records(0);
     state.pages.logs.logs_state.selected = 2;
     let page = state.active_page_id();
     for pointer in [true, false] {
@@ -864,7 +904,7 @@ fn open_folder_button_and_shortcut_use_the_ux_root_and_restore_the_log_page() {
         assert_eq!(state.active_page_id(), page);
         assert_eq!(state.active_screen(), ShellScreen::Logs);
         assert_eq!(
-            state.pages.logs.logs_state.query.min_level,
+            state.logs_document_source().query.min_level,
             Some(LogLevel::Warning)
         );
         assert_eq!(state.pages.logs.logs_state.selected, 2);
@@ -906,6 +946,7 @@ fn opening_an_incident_log_keeps_the_query_readable_without_its_report() {
         .result
         .events
         .push(event);
+    state.update_log_records(0);
     key(&mut state, "Enter");
     assert_eq!(
         state.pages.logs.logs_state.last_document,
@@ -935,6 +976,7 @@ fn log_levels_sort_by_severity_and_keep_the_selected_record() {
         )
     })
     .collect();
+    state.update_log_records(0);
     let selected_id = state.logs_id_at(state.pages.logs.logs_state.selected);
     let sort_key = state.logs_sort_key();
     state.pages.common.table_sorts.insert(
@@ -981,7 +1023,7 @@ fn diagnostics_incidents_tab_opens_logs_with_critical_filter() {
     state.set_diagnostics_tab(ui::DiagnosticsTab::Incidents);
     assert_eq!(state.active_screen(), ShellScreen::Logs);
     assert_eq!(
-        state.pages.logs.logs_state.query.min_level,
+        state.logs_document_source().query.min_level,
         Some(LogLevel::Critical)
     );
     key(&mut state, "Esc");
@@ -1005,6 +1047,7 @@ fn refresh_preserves_selected_event_and_scroll() {
         .result
         .events
         .push(event.clone());
+    state.update_log_records(0);
     state.pages.logs.logs_state.scroll = 4;
     state.pages.logs.logs_state.explicit_scroll = true;
     let mut snapshot = LogsSnapshot::default();
@@ -1030,23 +1073,23 @@ fn service_logs_open_exact_linux_filter_and_return_to_the_previous_screen() {
     let mut state = state(UserRole::Admin);
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
-    state.pages.logs.logs_state.query.min_level = Some(LogLevel::Error);
+    state.pages.logs.app_mut().update(Event::Apply(Filters {
+        minimum: Some(Level::Error),
+        ..Default::default()
+    }));
     state.open_service_logs("example.service", "user");
     assert_eq!(state.active_screen(), ShellScreen::Logs);
+    assert_eq!(state.logs_category(), ui::LogsCategory::Linux);
+    assert_eq!(state.logs_document_source().query.source, LogSource::Linux);
     assert_eq!(
-        state.pages.logs.logs_state.category,
-        ui::LogsCategory::Linux
-    );
-    assert_eq!(state.pages.logs.logs_state.query.source, LogSource::Linux);
-    assert_eq!(
-        state.pages.logs.logs_state.query.systemd_unit.as_deref(),
+        state.logs_document_source().query.systemd_unit.as_deref(),
         Some("example.service")
     );
     assert_eq!(
-        state.pages.logs.logs_state.query.systemd_scope.as_deref(),
+        state.logs_document_source().query.systemd_scope.as_deref(),
         Some("user")
     );
-    assert_eq!(state.pages.logs.logs_state.query.min_level, None);
+    assert_eq!(state.logs_document_source().query.min_level, None);
     assert!(
         state
             .to_logs_view_model()
@@ -1088,6 +1131,7 @@ fn logs_detail_drag_and_cancel_do_not_move_the_event_selection() {
         runtime_log::LogPhase::Succeeded,
         "description\n".repeat(100),
     )];
+    state.update_log_records(0);
     let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
     let bar = layout.detail_scrollbar.unwrap();
     let pointer = |position: (u16, u16), kind| MouseInput {
@@ -1170,6 +1214,7 @@ fn sorting_log_headers_waits_for_release_and_refresh_preserves_selected_event() 
     let selected_id = zulu.event_id.clone();
     let alpha = event("alpha");
     state.pages.logs.logs_state.snapshot.result.events = vec![zulu.clone(), alpha.clone()];
+    state.update_log_records(0);
     let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
     let header = layout
         .content
@@ -1244,13 +1289,25 @@ fn expert_actions_remain_visible_after_filtering_and_changing_selection() {
     let mut state = state(UserRole::Admin);
     state.open_logs();
     state.pages.logs.logs_state.job = None;
-    state.pages.logs.logs_state.known_modules = vec!["alpha".into(), "beta".into()];
+    state.pages.logs.logs_state.snapshot.result.events = ["alpha", "beta"]
+        .map(|module| {
+            let mut event = runtime_log::RuntimeLogEvent::new(
+                runtime_log::LogContext::default(),
+                LogLevel::Info,
+                runtime_log::LogPhase::Observed,
+                "example",
+            );
+            event.context.module = module.into();
+            event
+        })
+        .into();
+    state.update_log_records(0);
     key(&mut state, "F3");
     assert!(state.pages.logs.logs_state.expert_open);
     assert!(!state.logs_has_active_overlay());
     key(&mut state, "m");
     assert_eq!(
-        state.pages.logs.logs_state.query.module.as_deref(),
+        state.logs_document_source().query.module.as_deref(),
         Some("alpha")
     );
     key(&mut state, "Down");

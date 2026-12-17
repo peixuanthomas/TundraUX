@@ -132,12 +132,20 @@ impl ShellSession {
     ) {
         self.language_catalog = catalog;
         self.language = Arc::new(loaded.snapshot);
-        self.pages.setup.setup_selected_language_index = self
+        let language_index = self
             .language_catalog
             .options()
             .iter()
             .position(|option| option.code == self.language.code())
             .unwrap_or(0);
+        if self.window_owner != window_launch::WindowOwner::Shell
+            && self.content_screen() == ShellScreen::FirstRunSetup
+        {
+            self.pages
+                .setup
+                .update(tundra_sdk::wizard::Event::LanguageChanged(language_index));
+            self.configure_setup();
+        }
         let _language = i18n::enter_snapshot(self.language.clone());
         self.notification_pointer_capture = None;
         self.scrollbar_drag = None;

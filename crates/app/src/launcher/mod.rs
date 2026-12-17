@@ -1,4 +1,4 @@
-//! Domain logic for the globally-managed Launcher application.
+//! Storage, authorization and operating system services for Launcher entries.
 //!
 //! After checking that an approved entry still exists at its recorded path,
 //! it returns an effect for the shell to perform the platform operation.
@@ -26,29 +26,7 @@ pub enum LauncherViewMode {
     Details,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LauncherItemStatus {
-    Ready,
-    Checking,
-    Changed,
-    Missing,
-    NeedsApproval,
-    Unsupported,
-}
-
-impl LauncherItemStatus {
-    pub fn localized_label(self) -> LocalizedText {
-        match self {
-            Self::Ready => msg!("app-launcher-ready"),
-            Self::Checking => msg!("app-launcher-checking"),
-            Self::Changed => msg!("app-launcher-changed"),
-            Self::Missing => msg!("app-launcher-missing"),
-            Self::NeedsApproval => msg!("app-launcher-needs-approval"),
-            Self::Unsupported => msg!("app-launcher-unsupported"),
-        }
-        .into()
-    }
-}
+pub use tundra_sdk::grid::Status as LauncherItemStatus;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherItem {
@@ -192,12 +170,15 @@ impl LauncherError {
             Self::Localized(error) => error.clone(),
             Self::PermissionDenied(reason) => LocalizedError::new(
                 "LAUNCHER_PERMISSION_DENIED",
-                msg!("app-launcher-permission-denied", reason = reason.clone()),
+                msg!(
+                    "launcher-service-permission-denied",
+                    reason = reason.clone()
+                ),
             ),
             Self::InvalidPath { path, reason } => LocalizedError::new(
                 "LAUNCHER_INVALID_PATH",
                 msg!(
-                    "app-launcher-invalid-path",
+                    "launcher-service-invalid-path",
                     path = path.display().to_string(),
                     reason = reason.clone()
                 ),
@@ -205,22 +186,22 @@ impl LauncherError {
             Self::Io { path, message } => LocalizedError::new(
                 "LAUNCHER_IO",
                 msg!(
-                    "app-launcher-io",
+                    "launcher-service-io",
                     path = path.display().to_string(),
                     detail = message.clone()
                 ),
             ),
             Self::Platform(detail) => LocalizedError::new(
                 "LAUNCHER_PLATFORM",
-                msg!("app-launcher-platform-error", detail = detail.clone()),
+                msg!("launcher-service-platform-error", detail = detail.clone()),
             ),
             Self::Storage(error) => LocalizedError::new(
                 "LAUNCHER_STORAGE",
-                msg!("app-launcher-storage-error", detail = error.to_string()),
+                msg!("launcher-service-storage-error", detail = error.to_string()),
             ),
             Self::MissingEntry(id) => LocalizedError::new(
                 "LAUNCHER_MISSING_ENTRY",
-                msg!("app-launcher-missing-entry", id = id.clone()),
+                msg!("launcher-service-missing-entry", id = id.clone()),
             ),
         }
     }
@@ -249,7 +230,7 @@ pub fn load_launcher_ico(path: &Path) -> Result<platform::PlatformIcon, Launcher
     let invalid_icon = || {
         LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_INVALID_ICO",
-            msg!("app-launcher-ico-invalid"),
+            msg!("launcher-service-ico-invalid"),
         ))
     };
     if !path.is_absolute()
@@ -353,10 +334,10 @@ impl LauncherController {
                 self.set_terminal_settings(state, &id, settings, session, platform, storage)
             }
             LauncherCommand::RequestLaunch(id) => {
-                self.launch(state, &id, session, platform, storage, false)
+                self.resolve_launch(Some(state), &id, session, platform, storage, false)
             }
             LauncherCommand::ConfirmLaunch(id) => {
-                self.launch(state, &id, session, platform, storage, true)
+                self.resolve_launch(Some(state), &id, session, platform, storage, true)
             }
         };
         match result {
@@ -380,13 +361,13 @@ impl LauncherController {
         if custom.name.trim().is_empty() || custom.command.trim().is_empty() {
             return Err(LauncherError::Localized(LocalizedError::new(
                 "UX_LAUNCH_INVALID_COMMAND",
-                msg!("app-launcher-custom-required"),
+                msg!("launcher-service-custom-required"),
             )));
         }
         if !validate_launcher_icon(&custom.icon) {
             return Err(LauncherError::Localized(LocalizedError::new(
                 "LAUNCHER_INVALID_ICON",
-                msg!("app-launcher-icon-bounds"),
+                msg!("launcher-service-icon-bounds"),
             )));
         }
         let mut config = storage.load_config()?;
@@ -424,7 +405,7 @@ impl LauncherController {
                 if name.trim().is_empty() || name.chars().any(char::is_control) {
                     return Err(LauncherError::Localized(LocalizedError::new(
                         "LAUNCHER_INVALID_NAME",
-                        msg!("app-launcher-custom-required"),
+                        msg!("launcher-service-custom-required"),
                     )));
                 }
                 if let Some(custom) = &mut entry.custom {
@@ -439,7 +420,7 @@ impl LauncherController {
                 if command.trim().is_empty() || command.contains('\0') {
                     return Err(LauncherError::Localized(LocalizedError::new(
                         "LAUNCHER_INVALID_COMMAND",
-                        msg!("app-launcher-custom-required"),
+                        msg!("launcher-service-custom-required"),
                     )));
                 }
                 if entry.custom.is_none() {
@@ -462,7 +443,7 @@ impl LauncherController {
                 if !validate_launcher_icon(&icon) {
                     return Err(LauncherError::Localized(LocalizedError::new(
                         "LAUNCHER_INVALID_ICON",
-                        msg!("app-launcher-icon-bounds"),
+                        msg!("launcher-service-icon-bounds"),
                     )));
                 }
                 if let Some(custom) = &mut entry.custom {
@@ -490,7 +471,7 @@ impl LauncherController {
                 } else {
                     return Err(LauncherError::Localized(LocalizedError::new(
                         "LAUNCHER_TERMINAL_UNSUPPORTED",
-                        msg!("app-launcher-terminal-unsupported"),
+                        msg!("launcher-service-terminal-unsupported"),
                     )));
                 }
             }
@@ -503,7 +484,7 @@ impl LauncherController {
                 item.status = LauncherItemStatus::Ready;
             }
         }
-        state.message = Some(msg!("app-launcher-entry-saved").into());
+        state.message = Some(msg!("launcher-service-entry-saved").into());
         Ok(LauncherEffect::None)
     }
 
@@ -576,7 +557,7 @@ impl LauncherController {
             .iter()
             .filter(|result| matches!(result.outcome, LauncherAddOutcome::Added { .. }))
             .count();
-        state.message = Some(msg!("app-launcher-added", count = count as i64).into());
+        state.message = Some(msg!("launcher-service-added", count = count as i64).into());
         Ok(LauncherEffect::Added(results))
     }
 
@@ -605,7 +586,7 @@ impl LauncherController {
         .min(config.launcher.entries.len().saturating_sub(1));
 
         if destination_index == source_index {
-            state.message = Some(msg!("app-launcher-order-unchanged").into());
+            state.message = Some(msg!("launcher-service-order-unchanged").into());
             return Ok(LauncherEffect::None);
         }
 
@@ -621,7 +602,7 @@ impl LauncherController {
         } else {
             state.reset(&config.launcher);
         }
-        state.message = Some(msg!("app-launcher-moved").into());
+        state.message = Some(msg!("launcher-service-moved").into());
         Ok(LauncherEffect::None)
     }
 
@@ -646,7 +627,7 @@ impl LauncherController {
                 .items
                 .retain(|item| !ids.iter().any(|id| id == &item.record.id));
         }
-        state.message = Some(msg!("app-launcher-removed", count = removed as i64).into());
+        state.message = Some(msg!("launcher-service-removed", count = removed as i64).into());
         Ok(LauncherEffect::None)
     }
 
@@ -678,13 +659,14 @@ impl LauncherController {
         } else {
             state.reset(&config.launcher);
         }
-        state.message = Some(msg!("app-launcher-terminal-settings-saved").into());
+        state.message = Some(msg!("launcher-service-terminal-settings-saved").into());
         Ok(LauncherEffect::None)
     }
 
-    fn launch(
+    /// Recheck a stored entry and the caller's permissions even when Launcher is closed.
+    pub fn resolve_launch(
         &self,
-        state: &mut LauncherState,
+        state: Option<&mut LauncherState>,
         id: &str,
         session: Option<&AuthSession>,
         platform: &dyn Platform,
@@ -719,7 +701,9 @@ impl LauncherController {
             });
         }
         let status = verify(entry, platform)?;
-        state.set_item_status(id, status);
+        if let Some(state) = state {
+            state.set_item_status(id, status);
+        }
         if status != LauncherItemStatus::Ready {
             return Ok(LauncherEffect::None);
         }
@@ -844,7 +828,7 @@ fn validate_terminal_settings(
     if !supported {
         return Err(LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_TERMINAL_UNSUPPORTED",
-            msg!("app-launcher-terminal-unsupported"),
+            msg!("launcher-service-terminal-unsupported"),
         )));
     }
     if let Some(directory) = settings
@@ -856,7 +840,10 @@ fn validate_terminal_settings(
         if !path.is_absolute() || !path.is_dir() {
             return Err(LauncherError::Localized(LocalizedError::new(
                 "LAUNCHER_TERMINAL_INVALID_DIRECTORY",
-                msg!("app-launcher-terminal-directory-invalid", path = directory),
+                msg!(
+                    "launcher-service-terminal-directory-invalid",
+                    path = directory
+                ),
             )));
         }
     }
@@ -873,7 +860,7 @@ fn validate(path: &Path, platform: &dyn Platform) -> Result<Target, LauncherErro
         return Err(LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_INVALID_PATH",
             msg!(
-                "app-launcher-absolute-path-required",
+                "launcher-service-absolute-path-required",
                 path = path.display().to_string()
             ),
         )));
@@ -883,7 +870,7 @@ fn validate(path: &Path, platform: &dyn Platform) -> Result<Target, LauncherErro
         return Err(LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_INVALID_PATH",
             msg!(
-                "app-launcher-symlink-blocked",
+                "launcher-service-symlink-blocked",
                 path = path.display().to_string()
             ),
         )));
@@ -896,7 +883,7 @@ fn validate(path: &Path, platform: &dyn Platform) -> Result<Target, LauncherErro
         return Err(LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_INVALID_PATH",
             msg!(
-                "app-launcher-unsafe-link-blocked",
+                "launcher-service-unsafe-link-blocked",
                 path = path.display().to_string()
             ),
         )));
@@ -907,7 +894,7 @@ fn validate(path: &Path, platform: &dyn Platform) -> Result<Target, LauncherErro
             return Err(LauncherError::Localized(LocalizedError::new(
                 "LAUNCHER_INVALID_PATH",
                 msg!(
-                    "app-launcher-approval-required",
+                    "launcher-service-approval-required",
                     path = path.display().to_string()
                 ),
             )));
@@ -920,7 +907,7 @@ fn validate(path: &Path, platform: &dyn Platform) -> Result<Target, LauncherErro
         return Err(LauncherError::Localized(LocalizedError::new(
             "LAUNCHER_INVALID_PATH",
             msg!(
-                "app-launcher-file-required",
+                "launcher-service-file-required",
                 path = path.display().to_string()
             ),
         )));

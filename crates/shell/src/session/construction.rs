@@ -153,7 +153,7 @@ impl ShellSession {
         }
 
         let ui = UiSessionState {
-            pages: ShellPages::default(),
+            pages: TemplateBindings::default(),
             window_owner: runtime_services.window_owner,
             window_launches: VecDeque::new(),
             editor_file_picker: None,
@@ -225,11 +225,7 @@ impl ShellSession {
             update_apply_manifest: None,
             update_restart_requested: false,
 
-            system_status_history: SystemStatusMetricHistory::default(),
-
-            system_status_storage_alerts: BTreeMap::new(),
-            system_status_network_baseline: None,
-            system_status_disconnected_notified: false,
+            system_status_monitor: None,
 
             launcher_task_runtime: None,
 

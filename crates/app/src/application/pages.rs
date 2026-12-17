@@ -34,7 +34,7 @@ impl Default for PageInstanceId {
 pub struct PageInstances<T> {
     instances: BTreeMap<PageInstanceId, T>,
     selected: Option<PageInstanceId>,
-    empty: T,
+    empty: std::sync::OnceLock<T>,
 }
 
 impl<T: Default> Default for PageInstances<T> {
@@ -42,7 +42,7 @@ impl<T: Default> Default for PageInstances<T> {
         Self {
             instances: BTreeMap::new(),
             selected: None,
-            empty: T::default(),
+            empty: Default::default(),
         }
     }
 }
@@ -68,6 +68,13 @@ impl<T> PageInstances<T> {
     pub fn get(&self, id: PageInstanceId) -> Option<&T> {
         self.instances.get(&id)
     }
+    /// Clear a pending interaction without creating a template that was never used.
+    pub fn initialized_mut(&mut self) -> Option<&mut T> {
+        match self.selected {
+            Some(id) => self.instances.get_mut(&id),
+            None => self.empty.get_mut(),
+        }
+    }
     pub fn get_mut(&mut self, id: PageInstanceId) -> Option<&mut T> {
         self.instances.get_mut(&id)
     }
@@ -92,24 +99,27 @@ impl<T: Default> PageInstances<T> {
     pub fn clear(&mut self) {
         self.instances.clear();
         self.selected = None;
-        self.empty = T::default();
+        self.empty.take();
     }
 }
 
-impl<T> Deref for PageInstances<T> {
+impl<T: Default> Deref for PageInstances<T> {
     type Target = T;
     fn deref(&self) -> &T {
         self.selected
             .and_then(|id| self.instances.get(&id))
-            .unwrap_or(&self.empty)
+            .unwrap_or_else(|| self.empty.get_or_init(T::default))
     }
 }
 
-impl<T> DerefMut for PageInstances<T> {
+impl<T: Default> DerefMut for PageInstances<T> {
     fn deref_mut(&mut self) -> &mut T {
         match self.selected {
             Some(id) => self.instances.get_mut(&id).expect("selected page instance"),
-            None => &mut self.empty,
+            None => {
+                self.empty.get_or_init(T::default);
+                self.empty.get_mut().unwrap()
+            }
         }
     }
 }

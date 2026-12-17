@@ -15,51 +15,8 @@ use ui::{
 };
 
 #[test]
-fn home_and_launcher_share_built_in_application_artwork_and_images() {
-    let assets = ui::RuntimeAsciiAssets::load_default().unwrap();
-    let home = HomeViewModel::user_with_icon_assets("User", "Now", Vec::new(), assets.clone());
-    let items = app::BUILT_IN_APPLICATIONS
-        .iter()
-        .copied()
-        .map(ui::LauncherItemViewModel::built_in)
-        .collect();
-    let launcher = ui::LauncherViewModel::with_ascii_assets(
-        items,
-        None,
-        ui::LauncherViewMode::LargeIcons,
-        false,
-        assets,
-    );
-    for item in &launcher.items {
-        let key = match item.id.as_str() {
-            "builtin.system-status" => "system_status",
-            id => id.strip_prefix("builtin.").unwrap(),
-        };
-        let application_key = match item.id.as_str() {
-            "builtin.script-editor" => "builtin.editor",
-            id => id,
-        };
-        let icon = home.home_icon_for_label(key).unwrap();
-        assert_eq!(icon.key(), application_key);
-        assert!(
-            std::ptr::eq(icon, launcher.item_icon(item).unwrap()),
-            "{key}"
-        );
-        assert_eq!(
-            home.home_icon_image_path_for_label(key),
-            launcher.item_graphic_path(item),
-            "Home image path {key}"
-        );
-        assert_eq!(
-            Some(home.home_icon_image_bytes_for_label(key).unwrap()),
-            launcher.item_graphic_bytes(item),
-            "Home image bytes {key}"
-        );
-    }
-}
-
-#[test]
 fn home_cards_show_only_names_in_compact_and_full_layouts() {
+    let _messages = crate::role_messages::english();
     for labels in [
         [
             "Explorer",
@@ -119,6 +76,7 @@ fn home_cards_show_only_names_in_compact_and_full_layouts() {
 
 #[test]
 fn short_home_cards_show_names_without_clipping_ascii_or_image_icons_after_resize() {
+    let _messages = crate::role_messages::english();
     struct ImageRenderer(std::cell::Cell<usize>);
     impl ui::HomeIconRenderer for ImageRenderer {
         fn render_icon(&self, _: &str, frame: &mut ratatui::Frame<'_>, area: Rect) -> bool {
@@ -228,6 +186,7 @@ fn short_home_cards_show_names_without_clipping_ascii_or_image_icons_after_resiz
 
 #[test]
 fn home_entry_index_at_maps_coordinates_to_entry_tiles() {
+    let _messages = crate::role_messages::english();
     let main = main_rect(100, 30);
     let tile_areas = ui::home_entry_tile_areas(main, 5);
     let first_tile = tile_areas[0];
@@ -260,6 +219,7 @@ fn home_entry_index_at_maps_coordinates_to_entry_tiles() {
 
 #[test]
 fn home_scrolling_keeps_tail_entries_and_uses_the_freed_footer_space() {
+    let _messages = crate::role_messages::english();
     let entries = (0..30)
         .map(|index| ShellEntry::new(format!("App {index}"), "Open this app"))
         .collect();

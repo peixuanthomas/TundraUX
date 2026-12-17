@@ -1,0 +1,9 @@
+sdk-operation-confirm-title = Confirm operation
+sdk-operation-confirm-question = Apply the listed changes?
+sdk-operation-confirm = Confirm
+sdk-operation-session-denied = The session is no longer authorized for this operation.
+sdk-operation-stale-list = The list has changed. Refresh it and review the targets again.
+sdk-operation-operation-privileged = This operation requires system authorization.
+sdk-operation-policy-changed = The AutoAdmin policy changed. Review the operation again.
+sdk-operation-progress = { $percent }% { $message }
+sdk-operation-unknown = The outcome could not be verified. Check the current system state before trying again.

@@ -103,21 +103,7 @@ pub(super) fn inset(area: Rect) -> Rect {
 }
 
 pub(super) fn primary_actions(status: ScriptStatus) -> &'static [ScriptAction] {
-    match status {
-        ScriptStatus::Idle | ScriptStatus::Finished | ScriptStatus::Failed => &[
-            ScriptAction::Run,
-            ScriptAction::Debug,
-            ScriptAction::Settings,
-        ],
-        ScriptStatus::Paused => &[
-            ScriptAction::Continue,
-            ScriptAction::Next,
-            ScriptAction::Step,
-            ScriptAction::Finish,
-            ScriptAction::Stop,
-        ],
-        _ => &[ScriptAction::Stop],
-    }
+    status.primary_actions()
 }
 
 pub(super) fn primary_action_bar(status: ScriptStatus, dirty: bool) -> PageActionBar {

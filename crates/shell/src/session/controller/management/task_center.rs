@@ -3,25 +3,11 @@ use platform::task_history::HistoryStore;
 use std::collections::BTreeSet;
 
 impl ShellSession {
-    pub(in crate::session) fn task_origin(&self) -> String {
-        match self.active_screen() {
-            ShellScreen::Management => self
-                .pages
-                .management
-                .management_state
-                .kind
-                .map(ManagementKind::id)
-                .unwrap_or("management"),
-            ShellScreen::Editor if self.pages.editor.script.enabled => "script",
-            ShellScreen::Editor => "editor",
-            ShellScreen::Explorer => "explorer",
-            ShellScreen::Launcher => "launcher",
-            ShellScreen::CommandLine => "command-line",
-            ShellScreen::Settings => "settings",
-            ShellScreen::Diagnostics => "diagnostics",
-            _ => "home",
+    pub(in crate::session) fn task_origin(&self, operation: &'static str) -> &'static str {
+        match self.window_owner {
+            WindowOwner::App(app) => app.id(),
+            WindowOwner::Local | WindowOwner::Shell => operation,
         }
-        .into()
     }
 
     pub(in crate::session) fn toggle_tasks(&mut self) {
@@ -165,65 +151,12 @@ impl ShellSession {
         }
     }
 
-    pub(super) fn task_center_actions(&self) -> Vec<(ManagementAction, Option<ManagementRow>)> {
-        let all = self.all_management_actions();
-        let preferred = if self.pages.management.management_state.terminal_mode {
-            [
-                "task_output_previous",
-                "task_output_next",
-                "task_return",
-                "task_filter",
-            ]
-        } else {
-            ["task_output", "task_return", "task_cancel", "task_filter"]
-        };
-        let mut result = preferred
-            .into_iter()
-            .filter_map(|id| all.iter().find(|(action, _)| action.id == id).cloned())
-            .collect::<Vec<_>>();
-        let options = self
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .map(|query| &query.options);
-        let offset = options
-            .and_then(|options| options.get("output_offset"))
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(0);
-        let total = options
-            .and_then(|options| options.get("output_total"))
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(0);
-        let end = options
-            .and_then(|options| options.get("output_end"))
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(0);
-        for (action, _) in &mut result {
-            if (action.id == "task_output_previous" && offset == 0)
-                || (action.id == "task_output_next" && end >= total)
-            {
-                action.disabled_reason = Some(i18n::tr!("task-action-unavailable"));
-            }
-        }
-        result.push((
-            ManagementAction {
-                id: "more_actions".into(),
-                label: i18n::tr!("management-more-actions"),
-                ..Default::default()
-            },
-            None,
-        ));
-        result
-    }
-
     pub(super) fn apply_task_output(&mut self, offset: u64, end: u64, total: u64, text: String) {
         let state = &mut self.pages.management.management_state;
         state.output = format!(
             "{}\n{text}",
             i18n::tr!(
-                "task-output-range",
+                "app-tasks-output-range",
                 start = offset,
                 end = end,
                 total = total
@@ -232,31 +165,24 @@ impl ShellSession {
         state.output_scroll = 0;
         state.terminal_mode = true;
         state.parser = None;
-        if let Some(query) = &mut state.query {
-            query.options.insert("output_view".into(), "true".into());
-            query
-                .options
-                .insert("output_offset".into(), offset.to_string());
-            query.options.insert("output_end".into(), end.to_string());
-            query
-                .options
-                .insert("output_total".into(), total.to_string());
-        }
+        state
+            .application
+            .update(AppEvent::Output { offset, end, total });
     }
 
     pub(super) fn perform_task_center_action(
         &mut self,
+        effect: &AppEffect,
         action: &ManagementAction,
         row: Option<&ManagementRow>,
     ) -> bool {
         if self.pages.management.management_state.kind != Some(ManagementKind::Tasks) {
             return false;
         }
-        if !action.id.starts_with("task_output") {
-            self.pages.management.management_state.terminal_mode = false;
-            if let Some(query) = &mut self.pages.management.management_state.query {
-                query.options.remove("output_view");
-            }
+        if !matches!(effect, AppEffect::ReadOutput(_)) {
+            let state = &mut self.pages.management.management_state;
+            state.terminal_mode = false;
+            state.application.update(AppEvent::CloseOutput);
         }
         let mut values = action.values.clone();
         values.extend(
@@ -265,11 +191,11 @@ impl ShellSession {
                 .iter()
                 .map(|field| (field.id.clone(), field.value.clone())),
         );
-        match action.id.as_str() {
-            "task_filter" | "task_next_page" | "task_first_page" => {
+        match effect {
+            AppEffect::FilterTasks | AppEffect::NextTasks | AppEffect::FirstTasks => {
                 if let Some(query) = &mut self.pages.management.management_state.query {
                     query.options.remove("before");
-                    if action.id == "task_filter" {
+                    if *effect == AppEffect::FilterTasks {
                         if let Some(status) = values.get("status") {
                             if let Some(id) = ["all", "active", "attention", "finished"]
                                 .into_iter()
@@ -282,7 +208,7 @@ impl ShellSession {
                             }
                         }
                     }
-                    if action.id == "task_next_page" {
+                    if *effect == AppEffect::NextTasks {
                         if let Some(before) = values.get("before") {
                             query.options.insert("before".into(), before.clone());
                         }
@@ -291,7 +217,7 @@ impl ShellSession {
                 self.refresh_management();
                 true
             }
-            "task_return" => {
+            AppEffect::ReturnToTask => {
                 if let Some(row) = row {
                     let id = row
                         .identity
@@ -307,44 +233,25 @@ impl ShellSession {
                         self.window_task_action = Some((id.to_owned(), false));
                         return true;
                     }
-                    self.notify_status(i18n::msg!("task-page-closed"));
+                    self.notify_status(i18n::msg!("app-tasks-page-closed"));
                     match row.identity.get("origin").map(String::as_str).unwrap_or("") {
-                        "script" => self.open_script_editor(),
-                        "editor" => self.open_editor(),
-                        "explorer" => self.open_explorer(platform::native_platform().as_ref()),
                         "launcher" => self.open_launcher(platform::native_platform().as_ref()),
-                        "command-line" => self.open_command_line(),
-                        "settings" | "update" => self.open_settings(),
-                        origin
-                            if let Some(app) =
-                                crate::process_host::registry::SdkApp::find(origin) =>
-                        {
-                            WindowLaunch::Sdk(app)
-                                .activate(self, platform::native_platform().as_ref());
-                        }
+                        "tasks" => {}
                         origin => {
-                            let kind = match origin {
-                                "services" => Some(ManagementKind::Services),
-                                "processes" => Some(ManagementKind::Processes),
-                                "packages" => Some(ManagementKind::Packages),
-                                "network" => Some(ManagementKind::Network),
-                                "disks" => Some(ManagementKind::Disks),
-                                "users" => Some(ManagementKind::Users),
-                                "backups" => Some(ManagementKind::Backups),
-                                "firewall" => Some(ManagementKind::Firewall),
-                                "ssh" => Some(ManagementKind::Ssh),
-                                "scheduled-tasks" => Some(ManagementKind::ScheduledTasks),
-                                _ => None,
+                            let key = match origin {
+                                "update" => "settings",
+                                "script" => "script-editor",
+                                _ => origin,
                             };
-                            if let Some(kind) = kind {
-                                self.open_management(kind);
+                            if let Some(launch) = WindowLaunch::for_builtin(key) {
+                                launch.activate(self, platform::native_platform().as_ref());
                             }
                         }
                     }
                 }
                 true
             }
-            "task_cancel" => {
+            AppEffect::CancelTask => {
                 if let Some(row) = row {
                     if let Some(id) = row.identity.get("history_id")
                         && self.window_task_ids.contains(id)
@@ -364,37 +271,11 @@ impl ShellSession {
                 }
                 false
             }
-            "task_output" | "task_output_previous" | "task_output_next" => {
+            AppEffect::ReadOutput(offset) => {
                 let Some(row) = row else {
                     return true;
                 };
-                let offset = self
-                    .pages
-                    .management
-                    .management_state
-                    .query
-                    .as_ref()
-                    .and_then(|query| query.options.get("output_offset"))
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(0);
-                let offset = match action.id.as_str() {
-                    "task_output_previous" => offset.saturating_sub(64 * 1024),
-                    "task_output_next" => self
-                        .pages
-                        .management
-                        .management_state
-                        .query
-                        .as_ref()
-                        .and_then(|query| query.options.get("output_end"))
-                        .and_then(|value| value.parse::<u64>().ok())
-                        .unwrap_or(offset.saturating_add(64 * 1024)),
-                    _ => 0,
-                };
-                if let Some(query) = &mut self.pages.management.management_state.query {
-                    query
-                        .options
-                        .insert("output_offset".into(), offset.to_string());
-                }
+                let offset = *offset;
                 if row
                     .identity
                     .get("bucket")
@@ -415,7 +296,7 @@ impl ShellSession {
                         action.privileged,
                         false,
                         None,
-                        Some(i18n::tr!("task-action-output")),
+                        Some(i18n::tr!("app-tasks-action-task-output")),
                     );
                     return true;
                 }
@@ -442,7 +323,7 @@ impl ShellSession {
                 }
                 true
             }
-            "task_cleanup"
+            AppEffect::PreviewTaskCleanup
                 if row.is_some_and(|row| {
                     row.identity
                         .get("bucket")
@@ -468,7 +349,7 @@ impl ShellSession {
                         action.confirm = true;
                         action.dangerous = true;
                         self.pages.management.management_state.form = Some(ManagementEditor {
-                            title: i18n::tr!("task-action-cleanup"),
+                            title: i18n::tr!("app-tasks-action-task-cleanup"),
                             message: text,
                             message_scroll: 0,
                             instance: PageInstanceId::new().get(),
@@ -483,7 +364,7 @@ impl ShellSession {
                 }
                 true
             }
-            "task_cleanup_confirm" => {
+            AppEffect::CleanTask => {
                 let result = values
                     .get("preview")
                     .ok_or_else(|| {

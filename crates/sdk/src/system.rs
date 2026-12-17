@@ -9,6 +9,9 @@ pub enum PackageScope {
     Installed,
     Updates,
     Search,
+    Sources,
+    Conflicts,
+    Status,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +20,42 @@ pub enum PackageOperation {
     Remove,
     Upgrade,
     UpgradeAll,
+    RefreshSources,
+    CheckDatabase,
+    ConfigurePending,
+    RepairDependencies,
+    AddSource,
+    EditSource,
+    EnableSource,
+    DisableSource,
+    RemoveSource,
+    CompareConfig,
+}
+
+impl PackageOperation {
+    pub fn global(self) -> bool {
+        matches!(
+            self,
+            Self::UpgradeAll
+                | Self::RefreshSources
+                | Self::CheckDatabase
+                | Self::ConfigurePending
+                | Self::RepairDependencies
+                | Self::AddSource
+        )
+    }
+
+    pub fn configuration(self) -> bool {
+        matches!(
+            self,
+            Self::AddSource
+                | Self::EditSource
+                | Self::EnableSource
+                | Self::DisableSource
+                | Self::RemoveSource
+                | Self::CompareConfig
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,10 +69,13 @@ pub struct Capability {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PackageList {
+    /// Empty for already normalized records. Native services pass their backend and original fields.
+    pub backend: String,
     pub columns: Vec<String>,
     pub rows: Vec<Record>,
     pub actions: BTreeMap<String, Vec<Capability>>,
     pub global: Vec<Capability>,
+    pub maintenance: Vec<PackageScope>,
     pub installed: Vec<String>,
     pub notices: Vec<Text>,
 }
@@ -65,6 +107,7 @@ pub enum ServiceResult {
     LauncherCommands(Vec<String>),
     Progress(Text),
     Completed(Text),
+    ConfigurationOpened,
     Cancelled,
     Denied(Text),
     Failed(Text),

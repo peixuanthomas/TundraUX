@@ -7,18 +7,17 @@ use workspace_protocol::{
 };
 
 #[test]
-fn packages_are_registered_separately_and_reuse_only_their_own_window() {
+fn package_shortcuts_restore_the_registered_app() {
     let old = WindowLaunch::for_builtin("builtin.packages").unwrap();
     let new = WindowLaunch::for_builtin("builtin.packages-next").unwrap();
     assert_eq!(new, WindowLaunch::for_builtin("packages-next").unwrap());
     assert_eq!(old.id(), "packages");
-    assert_eq!(new.id(), "packages-next");
-    assert!(!new.can_reuse(&old));
-    assert!(!old.can_reuse(&new));
+    assert_eq!(old, new);
+    assert!(new.can_reuse(&old));
     assert!(new.can_reuse(&new.for_new_session()));
     assert!(old.allows_launcher_command() && new.allows_launcher_command());
     assert!(!WindowLaunch::Editor.allows_launcher_command());
-    for (code, label) in [("en-US", "Packages (New)"), ("zh-CN", "软件包（新版）")] {
+    for (code, label) in [("en-US", "Packages"), ("zh-CN", "软件包")] {
         let mut language = i18n::LanguageSnapshotData {
             code: code.into(),
             generation: 1,
@@ -108,6 +107,7 @@ fn with_host(registration: Registration, run: impl FnOnce(&mut SdkHost)) {
             ..Default::default()
         }),
         profile: versioned(SessionProfile::default()),
+        home: Err(workspace_protocol::ServiceError::Forbidden),
         clock_profile: Err(ServiceError::Forbidden),
         clock_time: Err(ServiceError::Forbidden),
         files: Err(ServiceError::Forbidden),
@@ -121,7 +121,7 @@ fn with_host(registration: Registration, run: impl FnOnce(&mut SdkHost)) {
         "catalog": i18n::LanguageCatalog::built_in(),
     });
     let init = WindowInit {
-        launch: serde_json::Value::Null,
+        launch: WindowLaunch::Sdk(SdkApp::Packages),
         profile: Some(serde_json::to_value(auth).unwrap()),
         language: Some(Arc::new(language)),
         size: MIN_CONTENT_SIZE,
@@ -156,7 +156,7 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 
 #[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
-    let mut registration = SdkApp::PackagesNext.registration();
+    let mut registration = SdkApp::Packages.registration();
     registration.factory = Factory::List(|| {
         Box::new(Probe {
             seen: 0,
@@ -254,7 +254,7 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
         let WindowRequest::Open {
             launch: WindowLaunch::ExplorerPicker { request, mode },
             new_session: false,
-        } = serde_json::from_value(request).unwrap()
+        } = request
         else {
             panic!("expected file picker")
         };

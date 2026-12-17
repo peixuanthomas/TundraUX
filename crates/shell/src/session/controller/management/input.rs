@@ -1,10 +1,11 @@
 use super::*;
 use crate::session::*;
+use terminal_runtime::pty::{TerminalInput, encode_terminal_input};
 
 impl ShellSession {
     pub(in crate::session) fn management_native_escape(&self) -> bool {
         let state = &self.pages.management.management_state;
-        state.terminal_mode && state.form.is_none() && state.kind != Some(ManagementKind::Tasks)
+        state.terminal_mode && state.form.is_none() && !state.application.page().output_visible
     }
 
     pub(in crate::session) fn management_local_back(
@@ -15,10 +16,9 @@ impl ShellSession {
         let state = &self.pages.management.management_state;
         let action = if state.filtering {
             BackAction::Cancel
-        } else if state.terminal_mode && state.kind == Some(ManagementKind::Tasks)
+        } else if state.terminal_mode && state.application.page().output_visible
             || state.details_only
-                && (state.kind == Some(ManagementKind::Packages)
-                    || state.snapshot.details_complete
+                && (state.snapshot.details_complete
                     || state.problem.is_some()
                     || state.snapshot.rows.is_empty())
         {
@@ -231,14 +231,19 @@ impl ShellSession {
             return;
         }
         if self.pages.management.management_state.terminal_mode {
-            if self.pages.management.management_state.kind == Some(ManagementKind::Tasks) {
+            if self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .output_visible
+            {
                 match key.key {
                     InputKey::Escape => {
                         let state = &mut self.pages.management.management_state;
                         state.terminal_mode = false;
-                        if let Some(query) = &mut state.query {
-                            query.options.remove("output_view");
-                        }
+                        state.application.update(AppEvent::CloseOutput);
                     }
                     InputKey::Up | InputKey::PageUp => {
                         self.scroll_management_terminal(if key.key == InputKey::PageUp {
@@ -366,14 +371,9 @@ impl ShellSession {
             InputKey::Char(c) => InputKey::Char(c.to_ascii_lowercase()),
             _ => key.key.clone(),
         };
-        let shortcut_actions =
-            if self.pages.management.management_state.kind == Some(ManagementKind::Packages) {
-                self.management_actions()
-            } else {
-                self.all_management_actions()
-            };
+        let shortcut_actions = self.all_management_actions();
         if let Some((action, row)) = shortcut_actions.into_iter().find(|(action, _)| {
-            management_action_shortcut(self.pages.management.management_state.kind, &action.id)
+            management_action_shortcut(&self.pages.management.management_state, &action.id)
                 .is_some_and(|(_, shortcut)| shortcut == action_key)
         }) {
             if key.phase == InputPhase::Press {
@@ -399,14 +399,12 @@ impl ShellSession {
         }
         match key.key {
             InputKey::Escape
-                if (self.pages.management.management_state.kind
-                    == Some(ManagementKind::Packages)
-                    || self
-                        .pages
-                        .management
-                        .management_state
-                        .snapshot
-                        .details_complete
+                if (self
+                    .pages
+                    .management
+                    .management_state
+                    .snapshot
+                    .details_complete
                     || self.pages.management.management_state.problem.is_some()
                     || self
                         .pages
@@ -439,11 +437,6 @@ impl ShellSession {
                         self.pages.management.management_state.selected_action,
                     );
                 } else {
-                    if self.pages.management.management_state.kind == Some(ManagementKind::Packages)
-                    {
-                        self.toggle_management_details();
-                        return;
-                    }
                     if self
                         .management_workspace_model(&self.management_actions())
                         .is_some()
@@ -518,6 +511,10 @@ impl ShellSession {
                     InputKey::End => count.saturating_sub(1),
                     _ => *selected,
                 };
+                let state = &mut self.pages.management.management_state;
+                if !state.actions_focused {
+                    state.sync_selection();
+                }
             }
             _ => {}
         }
@@ -550,7 +547,13 @@ impl ShellSession {
                 },
             );
         }
-        if self.pages.management.management_state.kind == Some(ManagementKind::Backups)
+        if self
+            .pages
+            .management
+            .management_state
+            .application
+            .page()
+            .paged_sort
             && !self.pages.management.management_state.details_only
         {
             if let Some(query) = &mut self.pages.management.management_state.query {
@@ -585,20 +588,8 @@ impl ShellSession {
             .rows
             .get(self.pages.management.management_state.selected)
             .map(|row| row.id.clone());
-        let details_only = self.pages.management.management_state.details_only;
-        let package_view =
-            self.pages.management.management_state.kind == Some(ManagementKind::Packages);
         if let Some(query) = &mut self.pages.management.management_state.query {
-            query.target = if package_view
-                && (!details_only
-                    || !matches!(
-                        query.scope.as_str(),
-                        "" | "installed" | "search" | "updates"
-                    )) {
-                None
-            } else {
-                target
-            };
+            query.target = target;
         }
         self.refresh_management();
     }
@@ -608,15 +599,16 @@ impl ShellSession {
         if column >= state.snapshot.columns.len() {
             return;
         }
+        let key = state.application.page().record_key;
         let selected = state
             .snapshot
             .rows
             .get(state.selected)
-            .map(|row| row.id.clone());
+            .map(|row| selection::row_id(key, row));
         state.sort = Some(ui::TableSort::toggle(state.sort, column));
         state.sort_columns = state.snapshot.columns.clone();
         let sort = state.sort.unwrap();
-        if state.kind == Some(ManagementKind::Backups) {
+        if state.application.page().paged_sort {
             if let Some(query) = &mut state.query {
                 query
                     .options
@@ -643,8 +635,16 @@ impl ShellSession {
             )
         });
         state.selected = selected
-            .and_then(|id| state.snapshot.rows.iter().position(|row| row.id == id))
+            .and_then(|id| {
+                state
+                    .snapshot
+                    .rows
+                    .iter()
+                    .position(|row| selection::row_id(key, row) == id)
+            })
             .unwrap_or(0);
+        state.sync_selection();
+        state.publish_records();
         state.list_scroll_explicit = false;
         state.actions_focused = false;
         state.revision = state.revision.wrapping_add(1);

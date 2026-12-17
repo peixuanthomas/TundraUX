@@ -154,7 +154,7 @@ impl Services {
         model.description = operation.description();
         model.can_stop = operation.job.phase() == JobPhase::Running;
         if model.confirming && operation.policy == AutoAdminPolicy::Automatic {
-            model.status = i18n::tr!("sdk-services-confirm-question");
+            model.status = i18n::tr!("sdk-operation-confirm-question");
         }
         model.add_to_launcher = model.finished && self.launcher_available && operation.can_launch();
         model

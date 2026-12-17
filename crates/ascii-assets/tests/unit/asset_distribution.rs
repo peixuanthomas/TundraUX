@@ -29,6 +29,26 @@ fn a_shared_target_copies_assets_from_the_current_checkout() {
 }
 
 #[test]
+fn renamed_translation_modules_do_not_survive_an_incremental_build() {
+    let root = TempDir::new("renamed-modules");
+    let out_dir = root.path.join("target/debug/build/shell-fixture/out");
+    let modules = root.path.join("target/debug/assets/locales/en-US/modules");
+    fs::create_dir_all(&modules).unwrap();
+    for name in ["app-explorer.ftl", "backup-filters.ftl"] {
+        fs::write(modules.join(name), "old").unwrap();
+    }
+    fs::write(modules.join("custom.ftl"), "custom").unwrap();
+    copy_canonical_assets_to_profile_dir(&out_dir).unwrap();
+    assert!(modules.join("file-operation.ftl").exists());
+    assert!(!modules.join("app-explorer.ftl").exists());
+    assert!(!modules.join("backup-filters.ftl").exists());
+    assert_eq!(
+        fs::read_to_string(modules.join("custom.ftl")).unwrap(),
+        "custom"
+    );
+}
+
+#[test]
 fn runtime_asset_copy_includes_valid_icon_assets() {
     let root = TempDir::new("runtime-icon-assets");
     let out_dir = root

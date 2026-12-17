@@ -29,13 +29,13 @@ pub fn render_browser(
         let line = Rect::new(area.x, area.y, area.width, 1);
         let title = match v.panel {
             Panel::Menu => i18n::tr!("web-more"),
-            Panel::Engine => i18n::tr!("web-engine"),
-            Panel::Bookmark(_) => i18n::tr!("web-star"),
-            Panel::Bookmarks => i18n::tr!("web-bookmarks"),
-            Panel::History => i18n::tr!("web-history"),
-            Panel::Downloads => i18n::tr!("web-downloads"),
-            Panel::Upload => i18n::tr!("web-upload"),
-            Panel::Save(_) => i18n::tr!("web-download"),
+            Panel::Engine => v.label(Label::Engine),
+            Panel::Bookmark(_) => v.label(Label::Star),
+            Panel::Bookmarks => v.label(Label::Bookmarks),
+            Panel::History => v.label(Label::History),
+            Panel::Downloads => v.label(Label::Downloads),
+            Panel::Upload => v.label(Label::Upload),
+            Panel::Save(_) => v.label(Label::Download),
             Panel::Select(_) => i18n::tr!("web-choose-option"),
             Panel::Dialog => i18n::tr!("web-dialog"),
             _ => i18n::tr!("web-confirm"),
@@ -72,14 +72,14 @@ pub fn render_browser(
             3,
         );
         frame.render_widget(
-            Paragraph::new(format!("{}\n\n{}", v.provider(), i18n::tr!("web-ready")))
+            Paragraph::new(format!("{}\n\n{}", v.provider(), v.label(Label::Ready)))
                 .centered()
                 .style(theme.muted_style()),
             welcome,
         );
     } else if !v.new_tab() && v.lines.is_empty() && !v.graphics() && !v.page.loading {
         frame.render_widget(
-            Paragraph::new(i18n::tr!("web-no-text")).style(theme.muted_style()),
+            Paragraph::new(v.label(Label::NoText)).style(theme.muted_style()),
             l.body,
         );
     }
@@ -214,7 +214,7 @@ pub fn render_browser(
     let message = if v.web() && v.page.loading {
         i18n::tr!("web-loading")
     } else if v.web() && v.editing.is_some() {
-        i18n::tr!("web-field-hint")
+        v.label(Label::FieldHint)
     } else if let Some(Control::Shortcut(i)) = v.hover.or(Some(v.focus)).filter(|_| v.new_tab())
         && let Some(bookmark) = v.data.bookmarks.get(i)
     {
@@ -272,7 +272,7 @@ fn panel(
     let mut text = Vec::new();
     match v.panel {
         Panel::Engine => {
-            text.push(i18n::tr!("web-source"));
+            text.push(v.label(Label::Source));
             if v.engine.damaged {
                 text.push(if v.engine.recovery.can_reinstall {
                     i18n::tr!("browser-engine-repair")
@@ -282,7 +282,7 @@ fn panel(
             } else if let Some(version) = &v.engine.installed {
                 text.push(format!("{}  {version}", i18n::tr!("web-installed")));
             } else {
-                text.push(i18n::tr!("web-engine-intro"));
+                text.push(v.label(Label::EngineIntro));
             }
             if let Some(release) = &v.engine.available {
                 text.push(format!(
@@ -299,7 +299,7 @@ fn panel(
             ));
             text.push(v.engine.progress_label());
         }
-        Panel::ConfirmHistory => text.push(i18n::tr!("web-clear-history-prompt")),
+        Panel::ConfirmHistory => text.push(v.label(Label::ClearHistoryPrompt)),
         Panel::Dialog => {
             if let Some(d) = &v.dialog {
                 text.extend([d.origin.clone(), d.message.clone()]);
@@ -322,7 +322,7 @@ fn panel(
                         t.info.total.map_or("—".into(), bytes)
                     ),
                     t.info.url.clone(),
-                    i18n::tr!("web-download-confirm"),
+                    v.label(Label::DownloadConfirm),
                 ]);
             }
         }

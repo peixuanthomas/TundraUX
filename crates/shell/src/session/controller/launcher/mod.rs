@@ -1,9 +1,14 @@
 mod edit;
+mod grid;
 mod input;
 mod settings;
 pub(in crate::session) mod tasks;
-use crate::session::window_launch::WindowOwner;
+use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
+use tundra_sdk::{
+    App as _,
+    grid::{Effect, Event},
+};
 impl ShellSession {
     pub(in crate::session) fn current_launcher_entry(
         &self,
@@ -105,7 +110,7 @@ impl ShellSession {
             .authorize(
                 self.app.auth_session(),
                 PermissionAction::ExecuteCommandLine,
-                Some(app::COMMAND_LINE_APPLICATION.id),
+                Some(app::COMMAND_LINE_ID),
             )
             .allowed
     }
@@ -117,17 +122,12 @@ impl ShellSession {
     pub(in crate::session) fn available_built_in_applications(
         &self,
     ) -> Vec<app::BuiltInApplicationDescriptor> {
-        app::BUILT_IN_APPLICATIONS
-            .iter()
-            .copied()
-            .chain(
-                crate::process_host::registry::SdkApp::ALL
-                    .iter()
-                    .map(|app| app.registration().descriptor),
-            )
-            .filter(|descriptor| descriptor.available_on_platform(self.platform_kind))
-            .filter(|descriptor| !descriptor.admin_only || self.can_execute_command_line())
-            .collect()
+        crate::process_host::registry::available(
+            self.platform_kind,
+            self.can_execute_command_line(),
+        )
+        .map(|app| app.descriptor)
+        .collect()
     }
 
     pub(in crate::session) fn launcher_item_count(&self) -> usize {
@@ -146,6 +146,7 @@ impl ShellSession {
             .checked_sub(self.built_in_launcher_count())
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn selected_built_in_launcher_application(
         &self,
     ) -> Option<app::BuiltInApplicationDescriptor> {
@@ -156,11 +157,26 @@ impl ShellSession {
             .find(|application| application.id == item.id)
     }
 
+    fn launcher_is_remote(&self) -> bool {
+        !matches!(
+            self.window_owner,
+            WindowOwner::Local | WindowOwner::App(WindowApplication::Launcher)
+        )
+    }
+
     pub(in crate::session) fn open_launcher(&mut self, platform: &dyn Platform) {
         if self.is_strict_guest() || self.app.auth_session().is_none() {
             self.pages.common.error_message = Some(i18n::LocalizedText::from(i18n::msg!(
                 "shell-login-required-to-use-launcher"
             )));
+            return;
+        }
+        if self.launcher_is_remote() {
+            self.window_launches
+                .push_back(WindowRequest::ShowLauncher { select: None });
+            return;
+        }
+        if self.active_screen() == ShellScreen::Launcher {
             return;
         }
         let Some(storage) = self.storage_manager.clone() else {
@@ -169,14 +185,6 @@ impl ShellSession {
             )));
             return;
         };
-        if self.window_owner.is_app() {
-            self.window_launches
-                .push_back(WindowRequest::ShowLauncher { select: None });
-            return;
-        }
-        if self.active_screen() == ShellScreen::Launcher {
-            return;
-        }
         match self.launcher_controller().load(&storage) {
             Ok(state) => {
                 self.enter_new_page(ShellScreen::Launcher);
@@ -190,12 +198,13 @@ impl ShellSession {
                 return;
             }
         }
-        self.pages.launcher.organizing = false;
+        self.pages.launcher.app = None;
         self.pages.launcher.order = storage
             .load_config()
             .map(|c| c.launcher.order)
             .unwrap_or_default();
-        self.notify_status(i18n::msg!("shell-launcher"));
+        self.load_launcher_shortcuts();
+        self.notify_status(i18n::msg!("app-launcher-name"));
         self.load_launcher_view_preference();
         self.refresh_launcher(platform);
         self.pages.launcher.launcher_selected_index = self
@@ -249,14 +258,15 @@ impl ShellSession {
         let destination = source
             .saturating_add_signed(delta)
             .min(model.items.len().saturating_sub(1));
-        let mut order = model
-            .items
-            .iter()
-            .map(|item| item.id.clone())
-            .collect::<Vec<_>>();
-        let id = order.remove(source);
-        order.insert(destination, id);
-        self.save_launcher_order(order, platform);
+        self.reorder_launcher_item(model.items[source].id.clone(), destination, platform);
+    }
+
+    fn reorder_launcher_item(&mut self, id: String, destination: usize, platform: &dyn Platform) {
+        if let Some(Effect::SaveOrder(order)) =
+            self.launcher_action(Event::Move { id, destination })
+        {
+            self.save_launcher_order(order, platform);
+        }
     }
 
     fn save_launcher_order(&mut self, order: Vec<String>, platform: &dyn Platform) {
@@ -276,26 +286,23 @@ impl ShellSession {
         if !self.can_manage_launcher() {
             return;
         }
-        self.pages.launcher.organizing = !self.pages.launcher.organizing;
+        self.launcher_action(Event::Organize(!self.pages.launcher.organizing()));
         self.pages.launcher.launcher_drag = None;
         self.interaction.button_capture = None;
         self.pages.common.table_sorts.remove("launcher");
-        if self.pages.launcher.organizing {
+        if self.pages.launcher.organizing() {
             self.pages.launcher.launcher_view_mode = app::launcher::LauncherViewMode::LargeIcons;
             self.pages.launcher.search.set_focused(false);
         }
     }
 
     fn launcher_icons_reorderable(&self) -> bool {
-        self.pages.launcher.organizing
-            && self.pages.launcher.launcher_view_mode == app::launcher::LauncherViewMode::LargeIcons
-            && self.pages.launcher.search.value().is_empty()
-            && !self.pages.common.table_sorts.contains_key("launcher")
-            && self.can_manage_launcher()
+        self.pages.launcher.launcher_view_mode == app::launcher::LauncherViewMode::LargeIcons
+            && self.launcher_grid().page().reorderable
     }
 
     pub(in crate::session) fn toggle_launcher_view(&mut self) {
-        if self.pages.launcher.organizing {
+        if self.pages.launcher.organizing() {
             return;
         }
         self.pages.launcher.launcher_drag = None;
@@ -378,14 +385,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_launcher_index(&mut self, index: usize) {
-        let len = self.launcher_item_count();
-        let model = self.to_launcher_view_model();
-        self.pages.launcher.launcher_selected_index = model
-            .items
-            .get(index)
-            .and_then(|item| self.canonical_launcher_index(&item.id))
-            .unwrap_or(index)
-            .min(len.saturating_sub(1));
+        let grid = self.launcher_grid();
+        if let Some(item) = grid.page().items.get(index) {
+            self.launcher_action(Event::Select(item.id.clone()));
+        }
         self.sync_launcher_viewport();
     }
 
@@ -445,6 +448,28 @@ impl ShellSession {
             )));
             return;
         };
+        if self.window_owner == WindowOwner::Shell
+            && let LauncherCommand::RequestLaunch(id) | LauncherCommand::ConfirmLaunch(id) =
+                &command
+        {
+            match self.launcher_controller().resolve_launch(
+                None,
+                id,
+                self.auth_session(),
+                platform,
+                &storage,
+                matches!(command, LauncherCommand::ConfirmLaunch(_)),
+            ) {
+                Ok(LauncherEffect::None) => {
+                    self.notify_page_error(i18n::msg!("app-launcher-not-approved"));
+                }
+                Ok(effect) => {
+                    self.finish_launcher_effect(effect, Some(id.clone()), new_session, platform)
+                }
+                Err(error) => self.notify_page_error(error.localized().message),
+            }
+            return;
+        }
         if self.app.launcher_state().is_none() {
             match self.launcher_controller().load(&storage) {
                 Ok(state) => {
@@ -752,16 +777,22 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn request_launcher_launch(&mut self, platform: &dyn Platform) {
-        if self.pages.launcher.organizing {
-            return;
-        }
         self.open_selected_launcher_item(platform, false);
     }
 
     fn open_selected_launcher_item(&mut self, platform: &dyn Platform, new_session: bool) {
-        if let Some(application) = self.selected_built_in_launcher_application() {
-            self.open_built_in_application(application.id, platform, new_session);
-        } else if let Some(id) = self.selected_launcher_id() {
+        let grid = self.launcher_grid();
+        let Some(id) = grid.page().selected.map(str::to_owned) else {
+            return;
+        };
+        let Some(Effect::Open { id, new_session }) =
+            self.launcher_action(Event::Open { id, new_session })
+        else {
+            return;
+        };
+        if grid.page().item(&id).is_some_and(|item| item.builtin) {
+            self.open_built_in_application(&id, platform, new_session);
+        } else {
             self.launch_saved_application(id, platform, new_session);
         }
     }
@@ -778,7 +809,7 @@ impl ShellSession {
             WindowLaunch::for_builtin(id)
         };
         if let Some(launch) = launch
-            && (!new_session || !self.route_window_request(launch.clone(), true))
+            && !self.route_window_request(launch.clone(), new_session)
         {
             launch.activate(self, platform);
         }
@@ -791,11 +822,14 @@ impl ShellSession {
         new_session: bool,
     ) {
         if !new_session
-            && self.window_owner == WindowOwner::Shell
-            && self.can_execute_command_line()
-            && self
-                .current_launcher_entry(&id)
-                .is_some_and(|entry| entry.custom.is_some() || entry.terminal.is_some())
+            && (matches!(
+                self.window_owner,
+                WindowOwner::App(WindowApplication::Home | WindowApplication::Launcher)
+            ) || self.window_owner == WindowOwner::Shell
+                && self.can_execute_command_line()
+                && self
+                    .current_launcher_entry(&id)
+                    .is_some_and(|entry| entry.custom.is_some() || entry.terminal.is_some()))
         {
             self.window_launches
                 .push_back(WindowRequest::LauncherEntry { id });
@@ -809,7 +843,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn request_launcher_remove(&mut self) {
-        if !self.pages.launcher.organizing {
+        if !self.pages.launcher.organizing() {
             return;
         }
         if let Some(id) = self.selected_launcher_id() {
@@ -824,17 +858,15 @@ impl ShellSession {
             ));
             return;
         }
-        let Some(item) = self
-            .app
-            .launcher_state()
-            .and_then(|state| state.items.iter().find(|item| item.record.id == id))
+        let Some(Effect::ConfirmRemove { id, name }) =
+            self.launcher_action(Event::Remove(id.to_owned()))
         else {
             return;
         };
         self.pages.launcher.launcher_pending_confirmation =
             Some(LauncherPendingConfirmation::Remove {
-                ids: vec![item.record.id.clone()],
-                label: app::launcher::launcher_entry_name(&item.record).to_owned(),
+                ids: vec![id],
+                label: name,
             });
         self.pages.launcher.launcher_confirm_selected = true;
     }
@@ -878,31 +910,24 @@ impl ShellSession {
         path: std::path::PathBuf,
         platform: &dyn Platform,
     ) {
-        if self.window_owner.is_app() {
+        if self.launcher_is_remote() {
             self.window_launches.push_back(WindowRequest::ShowLauncher {
                 select: Some(path.into_os_string()),
             });
             return;
         }
         self.open_launcher(platform);
-        if let Some(index) = self.app.launcher_state().and_then(|state| {
-            state.items.iter().position(|item| {
-                let approved = std::path::Path::new(&item.record.path);
-                if cfg!(windows) {
-                    approved
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(&path.to_string_lossy())
-                } else {
-                    approved == path
-                }
-            })
+        if self.active_screen() != ShellScreen::Launcher {
+            return;
+        }
+        if let Some(Effect::Invalid(error)) = self.launcher_action(Event::Locate {
+            path,
+            case_insensitive: cfg!(windows),
         }) {
-            self.pages.launcher.launcher_selected_index =
-                index.saturating_add(self.built_in_launcher_count());
+            self.notify_page_error(error);
         } else {
-            self.notify_page_error(i18n::msg!(
-                "shell-this-file-has-not-been-approved-in-launcher"
-            ));
+            self.sync_launcher_viewport();
+            self.refresh_hit_map();
         }
     }
 
@@ -927,7 +952,7 @@ impl ShellSession {
             Some(ui::LauncherHitTarget::Item(index)) => {
                 self.pages.launcher.search.set_focused(false);
                 self.select_launcher_index(index);
-                let organizing = self.pages.launcher.organizing;
+                let organizing = self.pages.launcher.organizing();
                 if let Some(capture) = &mut self.interaction.button_capture {
                     capture.activate_on_release = !organizing;
                 }
@@ -1160,126 +1185,22 @@ impl ShellSession {
         else {
             return;
         };
-        let mut order = model
-            .items
-            .iter()
-            .map(|item| item.id.clone())
-            .collect::<Vec<_>>();
-        let Some(source) = order.iter().position(|id| id == &drag.item_id) else {
+        let Some(source) = model.items.iter().position(|item| item.id == drag.item_id) else {
             return;
         };
-        let boundary = target.insertion_index().min(order.len());
-        let destination = if source < boundary {
-            boundary.saturating_sub(1)
-        } else {
-            boundary
-        };
-        let id = order.remove(source);
-        order.insert(destination.min(order.len()), id);
-        self.save_launcher_order(order, platform);
+        self.reorder_launcher_item(drag.item_id, target.destination(source), platform);
     }
 
     pub fn to_launcher_view_model(&self) -> ui::LauncherViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let built_in_applications = self.available_built_in_applications();
-        let built_in_count = built_in_applications.len();
-        let mut items = built_in_applications
-            .into_iter()
-            .enumerate()
-            .map(|(index, descriptor)| {
-                let mut item = ui::LauncherItemViewModel::built_in(descriptor);
-                item.selected = self.pages.launcher.launcher_selected_index == index;
-                item
-            })
-            .collect::<Vec<_>>();
-        if let Some(state) = self.app.launcher_state() {
-            items.extend(
-                state
-                    .items
-                    .iter()
-                    .enumerate()
-                    .map(|(external_index, item)| {
-                        let name = app::launcher::launcher_entry_name(&item.record);
-                        let type_label = match item.record.executable_kind {
-                            Some(LauncherExecutableKind::NativeBinary) => {
-                                i18n::tr!("shell-application")
-                            }
-                            Some(LauncherExecutableKind::Installer) => i18n::tr!("shell-installer"),
-                            Some(LauncherExecutableKind::Script) => i18n::tr!("shell-script"),
-                            Some(LauncherExecutableKind::Shortcut) => i18n::tr!("shell-shortcut"),
-                            Some(LauncherExecutableKind::ApplicationBundle) => {
-                                i18n::tr!("shell-application-bundle")
-                            }
-                            None => i18n::tr!("shell-unknown"),
-                        };
-                        let mut model = ui::LauncherItemViewModel::new(
-                            item.record.id.clone(),
-                            name,
-                            item.record.path.clone(),
-                            type_label,
-                            item.status,
-                        );
-                        if let Some(custom) = &item.record.custom {
-                            model.path = custom.command.clone();
-                        }
-                        model.custom_icon =
-                            app::launcher::launcher_text_icon(&item.record).map(str::to_owned);
-                        model.ico_path = item.record.ico_path.as_ref().map(PathBuf::from);
-                        model.selected = external_index.saturating_add(built_in_count)
-                            == self.pages.launcher.launcher_selected_index;
-                        model.capabilities.configurable = matches!(
-                            item.record.executable_kind,
-                            Some(LauncherExecutableKind::NativeBinary)
-                        ) || cfg!(unix)
-                            && item.record.executable_kind == Some(LauncherExecutableKind::Script);
-                        model
-                    })
-                    .collect::<Vec<_>>(),
-            );
-        }
-        items.sort_by_key(|item| {
-            self.pages
-                .launcher
-                .order
-                .iter()
-                .position(|id| id == &item.id)
-                .unwrap_or(usize::MAX)
-        });
-        let reorderable = self.launcher_icons_reorderable();
-        for item in &mut items {
-            item.capabilities.reorderable = reorderable;
-        }
-        let sort = self.pages.common.table_sorts.get("launcher").copied();
-        if let Some(sort) = sort {
-            items.sort_by(|a, b| {
-                let field = |i: &ui::LauncherItemViewModel| match sort.column {
-                    0 => i.name.clone(),
-                    1 => i.type_label.clone(),
-                    2 => format!("{:?}", i.status),
-                    _ => i.path.clone(),
-                };
-                sort.compare(&field(a), &field(b))
-            });
-        }
-        let query = self.pages.launcher.search.value().trim().to_lowercase();
-        if !query.is_empty() {
-            items.retain(|item| {
-                item.name.to_lowercase().contains(&query)
-                    || item.path.to_lowercase().contains(&query)
-                    || (!item.is_builtin() && item.type_label.to_lowercase().contains(&query))
-            });
-        }
-        let selected = items.iter().position(|item| item.selected);
-        let mut model = ui::LauncherViewModel::with_ascii_assets(
-            items,
-            selected,
+        let grid = self.launcher_grid();
+        let mut model = ui::LauncherViewModel::from_grid(
+            grid.page(),
             self.pages.launcher.launcher_view_mode,
-            self.can_manage_launcher(),
             self.ascii_assets.clone(),
         );
-        model.set_organizing(self.pages.launcher.organizing, self.can_manage_launcher());
         model.search = self.pages.launcher.search.clone();
-        model.sort = sort;
+        model.sort = self.pages.common.table_sorts.get("launcher").copied();
         model.run_settings = self.launcher_run_settings_form();
         model.context_menu = self
             .pages
@@ -1318,12 +1239,9 @@ impl ShellSession {
                 LauncherPendingConfirmation::Remove { label, .. } => {
                     ui::LauncherConfirmationViewModel {
                         kind: ui::LauncherConfirmationKind::Remove,
-                        title: i18n::tr!("shell-remove-from-launcher"),
-                        message: i18n::tr!(
-                            "shell-remove-label-from-launcher-the-file-will-not-be-deleted",
-                            label = label
-                        ),
-                        confirm_label: i18n::tr!("shell-remove"),
+                        title: i18n::tr!("app-launcher-remove-title"),
+                        message: i18n::tr!("app-launcher-remove-message", name = label),
+                        confirm_label: grid.page().remove.render_current(),
                         cancel_label: i18n::tr!("shell-cancel"),
                         confirm_selected: self.pages.launcher.launcher_confirm_selected,
                     }

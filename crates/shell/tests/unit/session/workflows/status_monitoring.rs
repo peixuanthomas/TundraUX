@@ -43,9 +43,9 @@ fn system_status_history_deduplicates_uptime_rejects_stale_and_caps_queues() {
     let first = system_status_metric_snapshot(10);
     state.apply_system_status_snapshot(first.clone());
     state.apply_system_status_snapshot(first);
-    assert_eq!(state.system_status_history.cpu.len(), 1);
+    assert_eq!(state.system_status_history().cpu.len(), 1);
     state.apply_system_status_snapshot(system_status_metric_snapshot(11));
-    assert_eq!(state.system_status_history.cpu.len(), 2);
+    assert_eq!(state.system_status_history().cpu.len(), 2);
     let mut stale = system_status_metric_snapshot(12);
     stale.metrics.uptime = system_services::MetricState::Stale {
         last_good: system_services::UptimeSnapshot { seconds: 12 },
@@ -53,7 +53,7 @@ fn system_status_history_deduplicates_uptime_rejects_stale_and_caps_queues() {
     };
     state.apply_system_status_snapshot(stale);
     assert_eq!(
-        state.system_status_history.cpu.len(),
+        state.system_status_history().cpu.len(),
         2,
         "stale uptime inserts no fake points"
     );
@@ -61,11 +61,11 @@ fn system_status_history_deduplicates_uptime_rejects_stale_and_caps_queues() {
         state.apply_system_status_snapshot(system_status_metric_snapshot(uptime));
     }
     for len in [
-        state.system_status_history.cpu.len(),
-        state.system_status_history.memory.len(),
-        state.system_status_history.network_received.len(),
-        state.system_status_history.network_transmitted.len(),
-        state.system_status_history.temperature.len(),
+        state.system_status_history().cpu.len(),
+        state.system_status_history().memory.len(),
+        state.system_status_history().network_received.len(),
+        state.system_status_history().network_transmitted.len(),
+        state.system_status_history().temperature.len(),
     ] {
         assert!(len <= 60);
     }
@@ -86,17 +86,22 @@ fn system_status_history_uses_rolling_observation_window() {
         state.apply_system_status_snapshot(sample);
     }
     assert_eq!(
-        state.system_status_history.cpu.len(),
+        state.system_status_history().cpu.len(),
         3,
         "the exactly-60-second boundary remains"
     );
     let mut sample = system_status_metric_snapshot(4);
     sample.metrics.sampled_at = base + chrono::Duration::seconds(61);
     state.apply_system_status_snapshot(sample);
-    assert_eq!(state.system_status_history.cpu.len(), 3);
+    assert_eq!(state.system_status_history().cpu.len(), 3);
     assert_eq!(
-        state.system_status_history.cpu.front().unwrap().observed_at,
-        base + chrono::Duration::seconds(30)
+        state
+            .system_status_history()
+            .cpu
+            .front()
+            .unwrap()
+            .observed_at,
+        std::time::SystemTime::from(base + chrono::Duration::seconds(30))
     );
     let cpu = state
         .to_system_status_view_model()
@@ -146,11 +151,11 @@ fn system_status_history_expires_without_new_ready_insertions() {
         error: "stale".into(),
     };
     state.apply_system_status_snapshot(later);
-    assert!(state.system_status_history.cpu.is_empty());
-    assert!(state.system_status_history.memory.is_empty());
-    assert!(state.system_status_history.network_received.is_empty());
-    assert!(state.system_status_history.network_transmitted.is_empty());
-    assert!(state.system_status_history.temperature.is_empty());
+    assert!(state.system_status_history().cpu.is_empty());
+    assert!(state.system_status_history().memory.is_empty());
+    assert!(state.system_status_history().network_received.is_empty());
+    assert!(state.system_status_history().network_transmitted.is_empty());
+    assert!(state.system_status_history().temperature.is_empty());
     let model = state.to_system_status_view_model().unwrap();
     for kind in [
         ui::SystemStatusWidgetKind::Cpu,
@@ -183,15 +188,9 @@ fn system_status_pending_refresh_is_inert_for_keyboard_mouse_and_direct_call() {
     set_test_auth_role(&mut state, UserRole::Admin);
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
-    state
-        .pages
-        .system_status
-        .system_status_refresh_requested_revision = Some(41);
+    state.dashboard_update(tundra_sdk::dashboard::Event::Refresh(41));
     state.notify_status("keep feedback");
-    let marker = state
-        .pages
-        .system_status
-        .system_status_refresh_requested_revision;
+    let marker = state.system_status_refresh_revision();
     let feedback = state.status();
     let model = state.to_system_status_view_model().unwrap();
     assert!(model.dashboard.actions.refresh_disabled);
@@ -213,13 +212,7 @@ fn system_status_pending_refresh_is_inert_for_keyboard_mouse_and_direct_call() {
         )));
     }
     state.refresh_system_status();
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision,
-        marker
-    );
+    assert_eq!(state.system_status_refresh_revision(), marker);
     assert_eq!(state.status(), feedback);
 }
 
@@ -695,16 +688,21 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
         ShellHomeMode::User,
     );
     set_test_auth_role(&mut state, UserRole::Admin);
+    let _language = i18n::enter_snapshot(state.language.clone());
+    let page = |state: &ShellSession| {
+        let page = tundra_sdk::App::page(state.system_status_monitor.as_ref().unwrap());
+        (
+            page.storage_alerts.get("/sensitive/mount").copied(),
+            page.network,
+        )
+    };
     state.apply_system_status_snapshot(system_status_test_snapshot(
         1,
         system_services::StoragePressure::Low,
         true,
         system_services::SystemVolumeSource::Detected,
     ));
-    assert_eq!(
-        state.system_status_storage_alerts.get("/sensitive/mount"),
-        Some(&SystemStatusAlertLevel::Low)
-    );
+    assert_eq!(page(&state).0, Some(tundra_sdk::dashboard::Pressure::Low));
     assert!(
         state
             .app
@@ -748,10 +746,7 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
     ));
     assert_eq!(state.app.notification_center().alert(), repeated.as_ref());
     assert_eq!(state.app.notification_center().alert_count(), 1);
-    assert_eq!(
-        state.system_status_storage_alerts.get("/sensitive/mount"),
-        Some(&SystemStatusAlertLevel::Low)
-    );
+    assert_eq!(page(&state).0, Some(tundra_sdk::dashboard::Pressure::Low));
     state.apply_system_status_snapshot(system_status_test_snapshot(
         3,
         system_services::StoragePressure::Critical,
@@ -759,23 +754,41 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
         system_services::SystemVolumeSource::Detected,
     ));
     assert_eq!(
-        state.system_status_storage_alerts.get("/sensitive/mount"),
-        Some(&SystemStatusAlertLevel::Critical)
+        page(&state).0,
+        Some(tundra_sdk::dashboard::Pressure::Critical)
     );
     assert_eq!(
         state.app.notification_center().alert_tone(),
         Some(ui::NotificationTone::Critical)
     );
     assert_eq!(state.app.notification_center().alert_count(), 2);
-    assert!(state.system_status_disconnected_notified);
+    assert_eq!(page(&state).1, Some(false));
+    assert!(
+        state
+            .app
+            .notification_center()
+            .alert_message_for_key("system-status.network")
+            .is_some()
+    );
     state.apply_system_status_snapshot(system_status_test_snapshot(
         4,
         system_services::StoragePressure::Normal,
         true,
         system_services::SystemVolumeSource::Detected,
     ));
-    assert!(state.system_status_storage_alerts.is_empty());
-    assert!(!state.system_status_disconnected_notified);
+    assert!(
+        tundra_sdk::App::page(state.system_status_monitor.as_ref().unwrap())
+            .storage_alerts
+            .is_empty()
+    );
+    assert_eq!(page(&state).1, Some(true));
+    assert!(
+        state
+            .app
+            .notification_center()
+            .alert_message_for_key("system-status.network")
+            .is_none()
+    );
     assert!(state.app.notification_center().alert().is_none());
     assert_eq!(state.app.notification_center().alert_count(), 0);
     state.apply_system_status_snapshot(system_status_test_snapshot(
@@ -784,11 +797,15 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
         false,
         system_services::SystemVolumeSource::Detected,
     ));
-    assert_eq!(
-        state.system_status_storage_alerts.get("/sensitive/mount"),
-        Some(&SystemStatusAlertLevel::Low)
+    assert_eq!(page(&state).0, Some(tundra_sdk::dashboard::Pressure::Low));
+    assert_eq!(page(&state).1, Some(false));
+    assert!(
+        state
+            .app
+            .notification_center()
+            .alert_message_for_key("system-status.network")
+            .is_some()
     );
-    assert!(state.system_status_disconnected_notified);
     assert_eq!(state.app.notification_center().alert_count(), 2);
     assert_eq!(
         state.app.notification_center().alert_tone(),
@@ -809,8 +826,7 @@ fn system_status_alert_dedupe_upgrade_recovery_and_network_baseline() {
         },
         storage::UserProfile::default(),
     );
-    assert!(state.system_status_network_baseline.is_none());
-    assert!(state.system_status_storage_alerts.is_empty());
+    assert!(state.system_status_monitor.is_none());
     assert_eq!(state.app.notification_center().alert_count(), 0);
 
     state.open_home_for_session(
@@ -961,10 +977,7 @@ fn system_status_runtime_watch_drain_applies_revision_and_completes_refresh() {
         system_services::SystemVolumeSource::Detected,
     );
     state.apply_system_status_snapshot(initial.clone());
-    state
-        .pages
-        .system_status
-        .system_status_refresh_requested_revision = Some(4);
+    state.dashboard_update(tundra_sdk::dashboard::Event::Refresh(4));
     let system = |snapshot: app::AppSystemStatusSnapshot| system_services::SystemSnapshot {
         revision: snapshot.revision,
         observed_at: snapshot.observed_at,
@@ -987,13 +1000,7 @@ fn system_status_runtime_watch_drain_applies_revision_and_completes_refresh() {
     sender.send(system(updated)).unwrap();
     assert!(drain_system_status_snapshot(&mut receiver, &mut state));
     assert_eq!(state.app.system_status_snapshot().unwrap().revision, 5);
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision
-            .is_none()
-    );
+    assert!(state.system_status_refresh_revision().is_none());
 }
 
 #[test]
@@ -1131,20 +1138,12 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
         .revision;
     state.apply_input(InputEvent::from_key_label("R"));
     assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision,
+        state.system_status_refresh_revision(),
         Some(opened_revision)
     );
     runtime.block_on(async {
         tokio::time::timeout(Duration::from_secs(3), async {
-            while state
-                .pages
-                .system_status
-                .system_status_refresh_requested_revision
-                .is_some()
-            {
+            while state.system_status_refresh_revision().is_some() {
                 receiver.changed().await.unwrap();
                 apply_current_system_status_snapshot(&mut receiver, &mut state);
             }
@@ -1152,13 +1151,7 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
         .await
         .expect("refreshed status sample timed out");
     });
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision
-            .is_none()
-    );
+    assert!(state.system_status_refresh_revision().is_none());
     assert!(state.app.system_status_snapshot().unwrap().revision > opened_revision);
     state.apply_input(InputEvent::from_key_label("Esc"));
     assert_eq!(state.active_screen(), ShellScreen::SystemStatus);
@@ -1326,4 +1319,21 @@ fn unrelated_system_metrics_keep_static_pages_idle_but_alert_changes_invalidate(
             SystemVolumeSource::Detected,
         ))
     );
+}
+
+#[test]
+fn unrelated_app_hosts_do_not_construct_clock_logs_or_dashboard() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    set_test_auth_role(&mut state, UserRole::Admin);
+    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.apply_system_status_snapshot(system_status_metric_snapshot(10));
+    assert!(state.pages.clock.clock_app.is_none());
+    assert!(state.pages.logs.logs_app.get().is_none());
+    assert!(state.pages.system_status.dashboard_app.get().is_none());
+    assert!(state.system_status_monitor.is_none());
 }

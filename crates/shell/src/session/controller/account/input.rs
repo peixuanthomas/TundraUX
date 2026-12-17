@@ -7,7 +7,7 @@ impl ShellSession {
     ) -> (RoutedTarget, ShellCommand) {
         let component = self.setup_active_key_component();
         let target = RoutedTarget::Component(component);
-        if !key.phase.is_press_like() || self.pages.setup.setup_saving {
+        if !key.phase.is_press_like() || self.pages.setup.model().saving {
             return (target, ShellCommand::Noop);
         }
         let pressing = key.phase == InputPhase::Press;

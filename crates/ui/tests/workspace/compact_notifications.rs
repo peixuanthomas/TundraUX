@@ -36,11 +36,7 @@ fn compact_pages_keep_the_highest_priority_notification_above_their_content() {
     let theme = TundraTheme::default_dark();
     let context = RenderContext::from_theme(&theme, Default::default(), Default::default());
     let chrome = chrome();
-    for page in [
-        ScreenContent::Clock(&clock),
-        ScreenContent::Management(&management),
-        ScreenContent::Logs(&logs),
-    ] {
+    for page in [&clock as &dyn ScreenContent, &management, &logs] {
         let mut terminal = Terminal::new(TestBackend::new(49, 11)).unwrap();
         terminal
             .draw(|frame| {

@@ -1,3 +1,4 @@
+use tundra_sdk::settings::Value as PreferenceValue;
 mod animation;
 mod applications;
 mod background;
@@ -11,7 +12,6 @@ pub(in crate::session) use system_time::SystemTimeSettings;
 pub(in crate::session) mod tasks;
 mod view;
 use crate::session::*;
-use devices::*;
 use platform::SystemCommandShell;
 pub(in crate::session) const SETTINGS_RESTORE_NOTIFICATION_KEY: &str = "settings.restore-defaults";
 pub(in crate::session) const SETTINGS_WEATHER_LOCATION_NOTIFICATION_KEY: &str =
@@ -33,47 +33,11 @@ const AUTO_ADMIN_POLICIES: [storage::AutoAdminPolicy; 3] = [
     storage::AutoAdminPolicy::Automatic,
 ];
 
-pub(in crate::session) const APPEARANCE_SETTINGS_FIELDS: &[ui::SettingsField] = &[
-    ui::SettingsField::Theme,
-    ui::SettingsField::BorderShape,
-    ui::SettingsField::ColorMode,
-    ui::SettingsField::ColorScheme,
-    ui::SettingsField::BorderColor,
-    ui::SettingsField::AccentColor,
-    ui::SettingsField::BackgroundColor,
-    ui::SettingsField::MotionPreference,
-    ui::SettingsField::AnimationSpeed,
-    ui::SettingsField::AnimationAdvanced,
-    ui::SettingsField::ResetAnimationSpeed,
-    ui::SettingsField::RestoreDefaults,
-];
-pub(in crate::session) const REGION_SETTINGS_FIELDS: &[ui::SettingsField] = &[
-    ui::SettingsField::Language,
-    ui::SettingsField::Timezone,
-    ui::SettingsField::WeatherLocation,
-    ui::SettingsField::TimeSyncSource,
-    ui::SettingsField::TimeSyncServer,
-    ui::SettingsField::RestoreDefaults,
-];
-pub(in crate::session) const SYSTEM_SETTINGS_FIELDS: &[ui::SettingsField] = &[
-    ui::SettingsField::AutoAdmin,
-    ui::SettingsField::AutomationEnabled,
-    ui::SettingsField::ScreenTimeout,
-    ui::SettingsField::SystemLowAvailable,
-    ui::SettingsField::SystemLowPercentage,
-    ui::SettingsField::SystemCriticalAvailable,
-    ui::SettingsField::SystemCriticalPercentage,
-    ui::SettingsField::TopBarStatusAlignment,
-    ui::SettingsField::TopBarHelp,
-    ui::SettingsField::TopBarTime,
-    ui::SettingsField::TopBarEsc,
-    ui::SettingsField::RestoreDefaults,
-];
-pub(in crate::session) const UPDATE_SETTINGS_FIELDS: &[ui::SettingsField] = &[
-    #[cfg(target_os = "linux")]
-    ui::SettingsField::UpdateMode,
-    ui::SettingsField::InstalledVersion,
-];
+impl page_state::SettingsPageState {
+    pub(in crate::session) fn preferences(&self) -> &[tundra_sdk::settings::Preferences] {
+        self.model().applications
+    }
+}
 
 impl ShellSession {
     pub(in crate::session) fn open_browser_settings(&mut self) {
@@ -568,7 +532,6 @@ impl ShellSession {
             entering_update =
                 category == ui::SettingsCategory::Update && state.category != category;
             state.category = category;
-            state.selected_field = settings_fields(category)[0];
             state.scroll_offset = 0;
             state.animation_editor = None;
             state.number_editor = None;
@@ -578,6 +541,11 @@ impl ShellSession {
             state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
+        }
+        if let Some(&first) = self.settings_visible_fields().first()
+            && let Some(state) = self.pages.settings.settings_state.as_mut()
+        {
+            state.selected_field = first;
         }
         self.notify_settings_selection();
         if category == ui::SettingsCategory::Update {
@@ -733,48 +701,25 @@ impl ShellSession {
         if self.open_settings_number(field) {
             return;
         }
+        let app = self.pages.settings.model();
+        if let Some(picker) = app.sections.picker(field) {
+            if field == ui::SettingsField::Theme
+                && self.ascii_assets.theme_id() != ui::DEFAULT_THEME_ID
+            {
+                self.set_settings_error(i18n::msg!("settings-icon-theme-only"));
+            } else if field != ui::SettingsField::ColorScheme
+                || self.render_capabilities().color == ui::ColorCapability::TrueColor
+            {
+                self.open_settings_picker(picker);
+            }
+            return;
+        }
         match field {
-            ui::SettingsField::Browser(ui::browser::Control::SearchEngine) => {
-                self.open_settings_picker(ui::SettingsPickerKind::BrowserSearchEngine)
-            }
-            ui::SettingsField::Browser(action) => self.request_browser_setting(action),
-            ui::SettingsField::AutoAdmin => {
-                self.open_settings_picker(ui::SettingsPickerKind::AutoAdmin)
-            }
-            ui::SettingsField::ScreenTimeout => {
-                self.open_settings_picker(ui::SettingsPickerKind::ScreenTimeout)
-            }
-            ui::SettingsField::TopBarStatusAlignment => {
-                self.open_settings_picker(ui::SettingsPickerKind::TopBarStatusAlignment)
-            }
-            ui::SettingsField::CommandLineShell => {
-                self.open_settings_picker(ui::SettingsPickerKind::CommandLineShell)
-            }
-            ui::SettingsField::LauncherShell => {
-                self.open_settings_picker(ui::SettingsPickerKind::LauncherShell)
+            ui::SettingsField::Browser(field) => {
+                self.handle_settings_event(tundra_sdk::settings::Event::Activate(field))
             }
             ui::SettingsField::RefreshSystemTime => self.refresh_system_time_settings(),
-            ui::SettingsField::AnimationAdvanced => {
-                self.open_settings_animation();
-            }
-            ui::SettingsField::Theme => {
-                if self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID {
-                    self.open_settings_picker(ui::SettingsPickerKind::Theme)
-                } else {
-                    self.set_settings_error(i18n::msg!("settings-icon-theme-only"))
-                }
-            }
-            ui::SettingsField::ColorScheme => {
-                if self.render_capabilities().color == ui::ColorCapability::TrueColor {
-                    self.open_settings_picker(ui::SettingsPickerKind::ColorScheme)
-                }
-            }
-            ui::SettingsField::Language => {
-                self.open_settings_picker(ui::SettingsPickerKind::Language)
-            }
-            ui::SettingsField::Timezone => {
-                self.open_settings_picker(ui::SettingsPickerKind::Timezone)
-            }
+            ui::SettingsField::AnimationAdvanced => self.open_settings_animation(),
             ui::SettingsField::TimeSyncServer => self.open_settings_time_sync_server(),
             ui::SettingsField::WeatherLocation => self.open_settings_weather_location(),
             ui::SettingsField::ExplorerOpenExtensions => self.open_settings_file_extensions(),
@@ -805,51 +750,34 @@ impl ShellSession {
             .as_ref()
             .unwrap()
             .selected_field;
-        if field == ui::SettingsField::ColorMode {
-            if self.terminal_capabilities.color == ui::ColorCapability::TrueColor
-                && let Some(mut appearance) = self.app.active_appearance().cloned()
-            {
-                appearance.color_mode = match appearance.color_mode {
-                    storage::ColorMode::Full => storage::ColorMode::Classic,
-                    storage::ColorMode::Classic => storage::ColorMode::Full,
-                };
-                self.save_settings_appearance(appearance, settings_saved_field(field));
-            }
-            return;
-        }
-        if field == ui::SettingsField::BorderShape {
-            let Some(mut appearance) = self.app.active_appearance().cloned() else {
-                return;
-            };
-            appearance.border_shape = match appearance.border_shape {
-                storage::BorderShape::Rounded => storage::BorderShape::Square,
-                storage::BorderShape::Square => storage::BorderShape::Rounded,
-            };
-            self.save_settings_appearance(
-                appearance,
-                settings_saved_field(ui::SettingsField::BorderShape),
-            );
-            return;
-        }
-        if field == ui::SettingsField::MotionPreference {
-            let Some(mut appearance) = self.app.active_appearance().cloned() else {
-                return;
-            };
-            appearance.motion_preference = match appearance.motion_preference {
-                storage::MotionPreference::Full => storage::MotionPreference::Reduced,
-                storage::MotionPreference::Reduced => storage::MotionPreference::Full,
-            };
-            self.save_settings_appearance(
-                appearance,
-                settings_saved_field(ui::SettingsField::MotionPreference),
-            );
-            return;
-        }
         if field == ui::SettingsField::TimeSyncSource {
             self.change_time_sync_source(platform);
             return;
         }
-        self.save_global_setting(field);
+        let Some(mut appearance) = self.app.active_appearance().cloned() else {
+            return;
+        };
+        let current = match field {
+            ui::SettingsField::ColorMode
+                if self.terminal_capabilities.color != ui::ColorCapability::TrueColor =>
+            {
+                return;
+            }
+            ui::SettingsField::ColorMode => PreferenceValue::ColorMode(appearance.color_mode),
+            ui::SettingsField::BorderShape => PreferenceValue::BorderShape(appearance.border_shape),
+            ui::SettingsField::MotionPreference => {
+                PreferenceValue::Motion(appearance.motion_preference)
+            }
+            _ => return self.save_global_setting(field),
+        };
+        let app = self.pages.settings.model();
+        match app.sections.change(field, current) {
+            Some(PreferenceValue::ColorMode(mode)) => appearance.color_mode = mode,
+            Some(PreferenceValue::BorderShape(shape)) => appearance.border_shape = shape,
+            Some(PreferenceValue::Motion(motion)) => appearance.motion_preference = motion,
+            _ => return,
+        }
+        self.save_settings_appearance(appearance, settings_saved_field(field));
     }
 
     pub(in crate::session) fn save_global_setting(&mut self, field: ui::SettingsField) {
@@ -871,71 +799,32 @@ impl ShellSession {
                 return;
             }
         };
-        match field {
-            ui::SettingsField::AutomationEnabled => {
-                config.automation.enabled = !config.automation.enabled;
-            }
-            ui::SettingsField::TopBarHelp => config.top_bar.show_help = !config.top_bar.show_help,
-            ui::SettingsField::TopBarTime => config.top_bar.show_time = !config.top_bar.show_time,
-            ui::SettingsField::TopBarEsc => config.top_bar.show_esc = !config.top_bar.show_esc,
-            ui::SettingsField::ReopenLastDirectory => {
-                config.explorer.reopen_last_directory = !config.explorer.reopen_last_directory
-            }
-            ui::SettingsField::ShowHidden => {
-                config.explorer.show_hidden = !config.explorer.show_hidden
-            }
-            ui::SettingsField::ShowSystem => {
-                config.explorer.show_system = !config.explorer.show_system
-            }
-            ui::SettingsField::ShowExtensions => {
-                config.explorer.show_extensions = !config.explorer.show_extensions
-            }
-            ui::SettingsField::FoldersFirst => {
-                config.explorer.folders_first = !config.explorer.folders_first
-            }
-            ui::SettingsField::ShowSidebar => {
-                config.explorer.show_sidebar = !config.explorer.show_sidebar
-            }
-            ui::SettingsField::CaseSensitiveSort => {
-                config.explorer.case_sensitive_sort = !config.explorer.case_sensitive_sort
-            }
-            ui::SettingsField::SizeFormat => {
-                config.explorer.size_format = match config.explorer.size_format {
-                    storage::ExplorerSizeFormat::HumanBinary => storage::ExplorerSizeFormat::Bytes,
-                    storage::ExplorerSizeFormat::Bytes => storage::ExplorerSizeFormat::HumanBinary,
-                }
-            }
-            ui::SettingsField::DateZone => {
-                config.explorer.date_zone = match config.explorer.date_zone {
-                    storage::ExplorerDateZone::ConfiguredTimezone => storage::ExplorerDateZone::Utc,
-                    storage::ExplorerDateZone::Utc => storage::ExplorerDateZone::ConfiguredTimezone,
-                }
-            }
-            ui::SettingsField::SortField => {
-                config.explorer.sort_field =
-                    cycle_explorer_sort_field(config.explorer.sort_field, 1)
-            }
-            ui::SettingsField::SortDirection => {
-                config.explorer.sort_direction = match config.explorer.sort_direction {
-                    storage::ExplorerSortDirection::Ascending => {
-                        storage::ExplorerSortDirection::Descending
-                    }
-                    storage::ExplorerSortDirection::Descending => {
-                        storage::ExplorerSortDirection::Ascending
-                    }
-                }
-            }
-            ui::SettingsField::ConfirmDelete => {
-                config.explorer.confirm_delete = !config.explorer.confirm_delete
-            }
-            ui::SettingsField::ConfirmNameConflicts => {
-                config.explorer.confirm_name_conflicts = !config.explorer.confirm_name_conflicts
-            }
+        let app = self.pages.settings.model();
+        let sections = app.sections;
+        let flag = match field {
+            ui::SettingsField::AutomationEnabled => Some(&mut config.automation.enabled),
+            ui::SettingsField::TopBarHelp => Some(&mut config.top_bar.show_help),
+            ui::SettingsField::TopBarTime => Some(&mut config.top_bar.show_time),
+            ui::SettingsField::TopBarEsc => Some(&mut config.top_bar.show_esc),
             ui::SettingsField::CursorAcceleration => {
-                config.editor.cursor_acceleration_enabled =
-                    !config.editor.cursor_acceleration_enabled
+                Some(&mut config.editor.cursor_acceleration_enabled)
             }
-            _ => return,
+            _ => None,
+        };
+        if let Some(flag) = flag {
+            let Some(PreferenceValue::Flag(value)) =
+                sections.change(field, PreferenceValue::Flag(*flag))
+            else {
+                return;
+            };
+            *flag = value;
+        } else {
+            let Some(PreferenceValue::Explorer(value)) =
+                sections.change(field, PreferenceValue::Explorer(config.explorer))
+            else {
+                return;
+            };
+            config.explorer = value;
         }
         self.save_settings_global_config(config, field);
     }
@@ -1147,12 +1036,16 @@ impl ShellSession {
         }
         let browser = category == ui::SettingsCategory::Applications
             && application == ui::SettingsApplication::Browser;
-        let category_name = if browser {
-            application.label()
-        } else if category == ui::SettingsCategory::Applications {
-            format!("{application:?}")
+        let category_name = if category == ui::SettingsCategory::Applications {
+            self.pages
+                .settings
+                .preferences()
+                .iter()
+                .find(|app| app.owner == application)
+                .map(|app| app.label())
+                .unwrap_or_default()
         } else {
-            format!("{category:?}")
+            category.label()
         };
         if !browser
             && category != ui::SettingsCategory::Appearance
@@ -1197,7 +1090,7 @@ impl ShellSession {
         if category == ui::SettingsCategory::Applications
             && application == ui::SettingsApplication::Browser
         {
-            self.apply_browser_setting(ui::browser::Control::ResetPreferences);
+            self.handle_settings_event(tundra_sdk::settings::Event::ResetBrowser);
             return;
         }
         if category == ui::SettingsCategory::Appearance {
@@ -1334,26 +1227,6 @@ impl ShellSession {
         message: impl Into<i18n::LocalizedText>,
     ) {
         self.notify_page_error(i18n::msg!("settings-status-error", reason = message.into()));
-    }
-}
-
-pub(in crate::session) fn settings_fields(
-    category: ui::SettingsCategory,
-) -> &'static [ui::SettingsField] {
-    match category {
-        ui::SettingsCategory::Appearance => APPEARANCE_SETTINGS_FIELDS,
-        ui::SettingsCategory::RegionTime => REGION_SETTINGS_FIELDS,
-        ui::SettingsCategory::System => SYSTEM_SETTINGS_FIELDS,
-        ui::SettingsCategory::Sound => SOUND_FIELDS,
-        ui::SettingsCategory::Display => DISPLAY_FIELDS,
-        ui::SettingsCategory::Wifi => WIFI_FIELDS,
-        ui::SettingsCategory::Bluetooth => BLUETOOTH_FIELDS,
-        ui::SettingsCategory::Applications => &[ui::SettingsField::ApplicationList],
-        ui::SettingsCategory::Update => UPDATE_SETTINGS_FIELDS,
-        ui::SettingsCategory::Reset => &[
-            ui::SettingsField::ResetAllSettings,
-            ui::SettingsField::ResetUserData,
-        ],
     }
 }
 

@@ -1,4 +1,5 @@
 use super::event_loop;
+use crate::session::{AppToShell, ShellToApp};
 use platform::shell_control::AsyncLocalConnection;
 use serde::{Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -7,9 +8,7 @@ use std::sync::{Arc, Mutex};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
 use workspace_protocol::transport::{encode_message, read_payload};
-use workspace_protocol::{
-    AppToShell, CellFrameCache, ShellToApp, SupervisorToWorker, WindowFrame, WorkerToSupervisor,
-};
+use workspace_protocol::{CellFrameCache, SupervisorToWorker, WindowFrame, WorkerToSupervisor};
 
 pub(crate) const MAX_MESSAGES: usize = 256;
 pub(crate) const MAX_CONTROL_BYTES: usize = 8 * 1024 * 1024;
@@ -63,6 +62,11 @@ pub trait Message: Serialize + DeserializeOwned + Clone + Send + 'static {
     }
 }
 
+// Count the encoded payload and dynamic collection storage against the queue budget.
+fn payload_bytes(value: &impl Serialize) -> usize {
+    serde_json::to_value(value).map_or(MAX_CONTROL_BYTES, |value| value_bytes(&value))
+}
+
 fn value_bytes(value: &serde_json::Value) -> usize {
     size_of_val(value)
         + match value {
@@ -81,6 +85,18 @@ fn value_bytes(value: &serde_json::Value) -> usize {
         }
 }
 
+fn browser_status_bytes(status: &tundra_sdk::web::Status) -> usize {
+    [
+        &status.engine.installed,
+        &status.engine.available,
+        &status.error,
+    ]
+    .into_iter()
+    .flatten()
+    .map(String::capacity)
+    .sum()
+}
+
 impl Message for ShellToApp {
     fn reserved(&self) -> bool {
         matches!(
@@ -93,7 +109,7 @@ impl Message for ShellToApp {
             + match self {
                 Self::Input { event, .. } => value_bytes(event),
                 Self::Init(init) => {
-                    value_bytes(&init.launch)
+                    payload_bytes(&init.launch)
                         + init.profile.as_ref().map_or(0, value_bytes)
                         + init
                             .language
@@ -102,6 +118,7 @@ impl Message for ShellToApp {
                 }
                 Self::TaskAction { id, .. } => id.capacity(),
                 Self::OpenUrl(url) => url.capacity(),
+                Self::BrowserStatus(Some(status)) => browser_status_bytes(status),
                 Self::OpenMusic(paths) | Self::FilePickerResult { paths, .. } => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())
@@ -163,8 +180,10 @@ impl Message for AppToShell {
         size_of_val(self)
             + match self {
                 Self::TaskAction { id, .. } | Self::LaunchFailed(id) => id.capacity(),
-                Self::OpenApp(value) | Self::NotificationReport(value) => value_bytes(value),
+                Self::OpenApp(request) => payload_bytes(request),
+                Self::NotificationReport(report) => payload_bytes(report),
                 Self::MusicPlayback(Some(music)) => music.title.capacity(),
+                Self::BrowserStatus(status) => browser_status_bytes(status),
                 Self::FilesPicked(paths) => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())

@@ -95,117 +95,10 @@ pub enum SettingsFocus {
     Content,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SettingsField {
-    ColorScheme,
-    ApplicationList,
-    Browser(crate::browser::Control),
-    CommandLineShell,
-    LauncherShell,
-    AutoAdmin,
-    AutomationEnabled,
-    ScreenTimeout,
-    TopBarStatusAlignment,
-    TopBarHelp,
-    TopBarTime,
-    TopBarEsc,
-    SoundOutputDevice,
-    SoundOutputVolume,
-    SoundOutputMute,
-    SoundInputDevice,
-    SoundInputVolume,
-    SoundInputMute,
-    DisplayDevice,
-    DisplayBrightness,
-    DisplayAutomaticBrightness,
-    WifiEnabled,
-    WifiConnection,
-    WifiAvailableNetworks,
-    WifiSavedNetworks,
-    WifiRefresh,
-    WifiConnect,
-    WifiDisconnect,
-    WifiForget,
-    BluetoothEnabled,
-    BluetoothDiscoverable,
-    BluetoothConnectedDevices,
-    BluetoothPairedDevices,
-    BluetoothNearbyDevices,
-    BluetoothSearch,
-    BluetoothPair,
-    BluetoothConnect,
-    BluetoothDisconnect,
-    BluetoothUnpair,
-    Theme,
-    BorderShape,
-    BorderColor,
-    AccentColor,
-    BackgroundColor,
-    ColorMode,
-    MotionPreference,
-    AnimationSpeed,
-    AnimationAdvanced,
-    PageAcceleration,
-    PageCruise,
-    PageDeceleration,
-    DialogAcceleration,
-    DialogCruise,
-    DialogDeceleration,
-    MenuAcceleration,
-    MenuCruise,
-    MenuDeceleration,
-    ResetAnimationSpeed,
-    Language,
-    Timezone,
-    TimeSyncSource,
-    TimeSyncServer,
-    RefreshSystemTime,
-    WeatherLocation,
-    SystemLowAvailable,
-    SystemLowPercentage,
-    SystemCriticalAvailable,
-    SystemCriticalPercentage,
-    ReopenLastDirectory,
-    ShowHidden,
-    ShowSystem,
-    ShowExtensions,
-    FoldersFirst,
-    ShowSidebar,
-    CaseSensitiveSort,
-    SizeFormat,
-    DateZone,
-    SortField,
-    SortDirection,
-    ConfirmDelete,
-    ConfirmNameConflicts,
-    ExplorerOpenExtensions,
-    CursorAcceleration,
-    CursorDelay,
-    CursorRamp,
-    CursorHorizontalStep,
-    CursorVerticalStep,
-    RestoreDefaults,
-    ResetAllSettings,
-    ResetUserData,
-    InstalledVersion,
-    RemoteVersion,
-    CheckUpdates,
-    StartUpdate,
-    UpdateMode,
-    UpdateGitTree,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsControlKind {
-    Toggle,
-    Cycle,
-    Slider { selected: usize },
-    Picker,
-    Palette,
-    Stepper,
-    ReadOnly,
-    Action,
-}
+pub use tundra_sdk::settings::{
+    Field as SettingsField, Group as SettingsCardViewModel, Item as SettingsItemViewModel,
+    Kind as SettingsControlKind,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsControl {
@@ -213,94 +106,7 @@ pub enum SettingsControl {
     RestoreDefaults,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsItemViewModel {
-    pub field: SettingsField,
-    pub label: String,
-    pub value: String,
-    pub description: String,
-    pub kind: SettingsControlKind,
-    pub enabled: bool,
-    pub unavailable_reason: Option<String>,
-    pub checked: Option<bool>,
-    pub options: Vec<String>,
-}
-
-impl SettingsItemViewModel {
-    pub fn new(
-        field: SettingsField,
-        label: impl Into<String>,
-        value: impl Into<String>,
-        description: impl Into<String>,
-        kind: SettingsControlKind,
-    ) -> Self {
-        Self {
-            field,
-            label: label.into(),
-            value: value.into(),
-            description: description.into(),
-            kind,
-            enabled: true,
-            unavailable_reason: None,
-            checked: None,
-            options: Vec::new(),
-        }
-    }
-
-    pub fn unavailable(mut self, reason: impl Into<String>) -> Self {
-        self.enabled = false;
-        self.unavailable_reason = Some(reason.into());
-        self
-    }
-
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    pub fn checked(mut self, checked: bool) -> Self {
-        self.checked = Some(checked);
-        self
-    }
-
-    pub fn options(mut self, options: Vec<String>) -> Self {
-        self.options = options;
-        self
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsCardViewModel {
-    pub title: String,
-    pub items: Vec<SettingsItemViewModel>,
-}
-
-impl SettingsCardViewModel {
-    pub fn new(title: impl Into<String>, items: Vec<SettingsItemViewModel>) -> Self {
-        Self {
-            title: title.into(),
-            items,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsPickerKind {
-    ColorScheme,
-    AutoAdmin,
-    ScreenTimeout,
-    TopBarStatusAlignment,
-    CommandLineShell,
-    LauncherShell,
-    BrowserSearchEngine,
-    Theme,
-    DefaultThemeIcons,
-    Language,
-    Timezone,
-    SystemTimeServers,
-    BorderColor,
-    AccentColor,
-}
+pub use tundra_sdk::settings::Picker as SettingsPickerKind;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsPickerOptionViewModel {
@@ -406,6 +212,7 @@ pub struct SettingsViewModel {
     pub focus: SettingsFocus,
     pub form_selected: usize,
     pub form_interaction: crate::components::FormInteraction,
+    pub applications: Vec<(SettingsApplication, String)>,
     pub selected_application: SettingsApplication,
     pub selected_category: SettingsCategory,
     pub selected_field: SettingsField,
@@ -507,7 +314,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
     let category_area = workspace.navigation_area;
     let mut detail_area = workspace.content;
     let applications = (model.selected_category == SettingsCategory::Applications)
-        .then(|| SettingsApplicationsLayout::new(detail_area));
+        .then(|| SettingsApplicationsLayout::new(detail_area, &model.applications));
     if let Some(applications) = &applications {
         detail_area = applications.detail;
     }
@@ -1338,6 +1145,19 @@ pub fn settings_text_input_area(dialog: Rect) -> Rect {
     .intersection(dialog)
 }
 
+fn settings_control_label(item: &SettingsItemViewModel) -> &str {
+    match (item.kind, item.checked) {
+        (SettingsControlKind::Toggle, Some(checked)) if item.value.is_empty() => {
+            if checked {
+                "[x]"
+            } else {
+                "[ ]"
+            }
+        }
+        _ => &item.value,
+    }
+}
+
 fn render_settings_control(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -1375,7 +1195,7 @@ fn render_settings_control(
         {
             format!("{} ↵", item.value)
         }
-        _ => item.value.clone(),
+        _ => settings_control_label(item).to_owned(),
     };
     let mut button = Button::new(
         format!("settings.field.{:?}", item.field).to_ascii_lowercase(),
@@ -1388,9 +1208,9 @@ fn render_settings_control(
         SettingsField::ResetAllSettings
             | SettingsField::ResetUserData
             | SettingsField::Browser(
-                crate::browser::Control::DeleteData
-                    | crate::browser::Control::ClearSites
-                    | crate::browser::Control::Uninstall
+                tundra_sdk::settings::BrowserField::DeleteData
+                    | tundra_sdk::settings::BrowserField::ClearSites
+                    | tundra_sdk::settings::BrowserField::Uninstall
             )
     ) {
         button = button.with_emphasis(ButtonEmphasis::Danger);
@@ -1407,7 +1227,8 @@ fn render_settings_control(
 }
 
 fn settings_control_width(item: &SettingsItemViewModel) -> u16 {
-    let label_width = u16::try_from(terminal_width(&item.value)).unwrap_or(u16::MAX);
+    let label_width =
+        u16::try_from(terminal_width(settings_control_label(item))).unwrap_or(u16::MAX);
     let component_padding = match item.kind {
         SettingsControlKind::Toggle => 2,
         SettingsControlKind::Cycle

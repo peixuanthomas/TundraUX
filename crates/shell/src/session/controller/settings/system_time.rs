@@ -42,20 +42,13 @@ impl SystemTimeSettings {
             .map(String::as_str)
     }
 
-    pub fn configure_item(
-        &self,
-        item: ui::SettingsItemViewModel,
-        action: &str,
-    ) -> ui::SettingsItemViewModel {
+    pub fn unavailable_reason(&self, action: &str) -> Option<String> {
         if self.busy() {
-            return item.unavailable(i18n::tr!("management-working"));
+            return Some(i18n::tr!("management-working"));
         }
         match self.action(action) {
-            Some((_, action)) => match &action.disabled_reason {
-                Some(reason) => item.unavailable(reason.clone()),
-                None => item,
-            },
-            None => item.unavailable(
+            Some((_, action)) => action.disabled_reason.clone(),
+            None => Some(
                 self.error
                     .as_ref()
                     .map(i18n::LocalizedText::render_current)
@@ -263,7 +256,13 @@ impl ShellSession {
             return;
         };
         let (tx, rx) = mpsc::channel();
-        let Some(aa) = self.begin_auto_admin(i18n::tr!("settings-time-sync"), true, tx) else {
+        let Some(aa) = self.begin_auto_admin_with_class(
+            i18n::tr!("settings-time-sync"),
+            true,
+            tx,
+            TaskClass::Operation,
+            "settings",
+        ) else {
             return;
         };
         #[cfg(target_os = "linux")]

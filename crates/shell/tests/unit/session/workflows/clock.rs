@@ -393,3 +393,88 @@ fn clock_button_routes_outside_shell_modal_while_modal_region_stays_highest() {
     );
     assert_eq!(routed.command, ShellCommand::OpenClock);
 }
+
+#[test]
+fn closing_clock_keeps_the_session_scheduler_and_delivers_each_reminder_once() {
+    for (kind, expected) in [
+        (ScheduledClockEntryKind::DailyAlarm, "Alarm reminder"),
+        (ScheduledClockEntryKind::Countdown, "Countdown reminder"),
+    ] {
+        let mut state = ShellSession::new_for_home_mode(
+            ShellLaunchConfig::default(),
+            (120, 40),
+            ShellHomeMode::User,
+        );
+        set_test_auth_role(&mut state, UserRole::User);
+        while state.notification_dismiss_active_modal_without_response() {}
+        let now = Instant::now();
+        let mut snapshot = state.app.clock_snapshot();
+        snapshot.timezone = Some(chrono_tz::UTC);
+        snapshot.time = chrono::NaiveTime::from_hms_opt(8, 0, 0).unwrap();
+        snapshot.utc = snapshot.date.and_time(snapshot.time).and_utc();
+        let mut scheduler = ClockScheduler::default();
+        let id = match kind {
+            ScheduledClockEntryKind::DailyAlarm => {
+                scheduler.create_daily_alarm("08 00 01", &snapshot).unwrap()
+            }
+            ScheduledClockEntryKind::Countdown => scheduler
+                .create_countdown("00 00 01", &snapshot, now)
+                .unwrap(),
+        };
+        assert_eq!(scheduler.toggle_strong(id), Some(true));
+        state.clock_scheduler = Some(scheduler);
+        state.open_clock();
+        assert_eq!(state.clock_selected_entry_id(), Some(id));
+        state.close_clock();
+        assert_ne!(state.active_screen(), ShellScreen::Clock);
+        snapshot.time = chrono::NaiveTime::from_hms_opt(8, 0, 2).unwrap();
+        snapshot.utc = snapshot.date.and_time(snapshot.time).and_utc();
+        assert!(state.advance_clock_background_at(&snapshot, now + Duration::from_secs(2)));
+        let modal = state.to_notification_view_model().unwrap();
+        assert_eq!(modal.title, expected);
+        assert_eq!(
+            modal.actions.iter().any(|action| action.id == "snooze"),
+            kind == ScheduledClockEntryKind::DailyAlarm
+        );
+        state.notification_dismiss_active_modal_without_response();
+        state.advance_clock_background_at(&snapshot, now + Duration::from_secs(3));
+        assert!(state.to_notification_view_model().is_none());
+    }
+}
+
+#[test]
+fn clock_service_updates_hidden_pages_without_changing_the_active_window() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    set_test_auth_role(&mut state, UserRole::User);
+    let snapshot = state.app.clock_snapshot();
+    let now = Instant::now();
+    let mut scheduler = ClockScheduler::default();
+    let alarm = scheduler.create_daily_alarm("12 00 00", &snapshot).unwrap();
+    let timer = scheduler
+        .create_countdown("00 02 00", &snapshot, now)
+        .unwrap();
+    state.clock_scheduler = Some(scheduler);
+    state.open_clock();
+    let first = state.active_page_id();
+    state.select_clock_entry(timer);
+    state.open_clock();
+    let second = state.active_page_id();
+    assert_ne!(first, second);
+    assert_eq!(state.clock_selected_entry_id(), Some(alarm));
+    assert_eq!(
+        state.with_page_context(first, |page| page.clock_selected_entry_id()),
+        Some(Some(timer))
+    );
+    assert!(state.clock_scheduler.as_mut().unwrap().delete(timer));
+    state.sync_clock_selection_at(now);
+    assert_eq!(state.active_page_id(), second);
+    assert_eq!(
+        state.with_page_context(first, |page| page.clock_selected_entry_id()),
+        Some(Some(alarm))
+    );
+    assert_eq!(state.active_page_id(), second);
+}

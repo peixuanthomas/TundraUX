@@ -1,5 +1,6 @@
 use super::source::{source_display_line_ranges, source_horizontal_content_width};
 use super::*;
+pub use app::editor::{EditorToolbarAction, EditorToolbarState};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum EditorFocus {
@@ -28,28 +29,6 @@ pub enum EditorMenu {
     Script,
     Settings,
     Help,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorToolbarAction {
-    New,
-    Open,
-    Save,
-    Undo,
-    Redo,
-    ParagraphStyle,
-    Bold,
-    Italic,
-    Strikethrough,
-    InlineCode,
-    BulletList,
-    OrderedList,
-    Quote,
-    Link,
-    Image,
-    Table,
-    Find,
-    More,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -685,92 +664,6 @@ pub enum EditorImageProtocolStatus {
     #[default]
     Unsupported,
     Available,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorToolbarState {
-    pub can_save: bool,
-    pub can_undo: bool,
-    pub can_redo: bool,
-    pub can_cut: bool,
-    pub can_copy: bool,
-    pub can_paste: bool,
-    pub bold: bool,
-    pub italic: bool,
-    pub strikethrough: bool,
-    pub inline_code: bool,
-    pub bullet_list: bool,
-    pub ordered_list: bool,
-    pub quote: bool,
-}
-
-impl Default for EditorToolbarState {
-    fn default() -> Self {
-        Self {
-            can_save: true,
-            can_undo: false,
-            can_redo: false,
-            can_cut: false,
-            can_copy: false,
-            can_paste: true,
-            bold: false,
-            italic: false,
-            strikethrough: false,
-            inline_code: false,
-            bullet_list: false,
-            ordered_list: false,
-            quote: false,
-        }
-    }
-}
-
-impl EditorToolbarState {
-    pub fn is_active(&self, action: EditorToolbarAction) -> bool {
-        match action {
-            EditorToolbarAction::Bold => self.bold,
-            EditorToolbarAction::Italic => self.italic,
-            EditorToolbarAction::Strikethrough => self.strikethrough,
-            EditorToolbarAction::InlineCode => self.inline_code,
-            EditorToolbarAction::BulletList => self.bullet_list,
-            EditorToolbarAction::OrderedList => self.ordered_list,
-            EditorToolbarAction::Quote => self.quote,
-            _ => false,
-        }
-    }
-
-    pub fn is_enabled(
-        &self,
-        action: EditorToolbarAction,
-        read_only: bool,
-        mode: EditorMode,
-    ) -> bool {
-        if read_only {
-            return matches!(
-                action,
-                EditorToolbarAction::New
-                    | EditorToolbarAction::Open
-                    | EditorToolbarAction::Find
-                    | EditorToolbarAction::More
-            );
-        }
-        match action {
-            EditorToolbarAction::Save => self.can_save,
-            EditorToolbarAction::Undo => self.can_undo,
-            EditorToolbarAction::Redo => self.can_redo,
-            EditorToolbarAction::Bold
-            | EditorToolbarAction::Italic
-            | EditorToolbarAction::Strikethrough
-            | EditorToolbarAction::InlineCode
-            | EditorToolbarAction::BulletList
-            | EditorToolbarAction::OrderedList
-            | EditorToolbarAction::Quote
-            | EditorToolbarAction::Link
-            | EditorToolbarAction::Image
-            | EditorToolbarAction::Table
-            | EditorToolbarAction::ParagraphStyle => !read_only && mode == EditorMode::Rich,
-            _ => true,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

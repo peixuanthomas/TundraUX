@@ -27,7 +27,7 @@ The shared clipboard and move/rename undo state belong to the current workspace 
 
 Launcher stores executable targets and a fixed order, with icon and list views. Records include an absolute, non-symlink target, type, approver, and approval time. Paths and execution approval are checked again before launch; scripts and installation packages retain a second confirmation.
 
-Built-in applications are declared per platform in `BUILT_IN_APPLICATIONS`. Launcher shows every available application. Home stores shortcut IDs separately from custom launcher records. The package entry uses distribution tools on Linux, WinGet on Windows, and Homebrew on macOS.
+The [executable registry](../../shell/src/process_host/registry.rs) declares every built-in application, its platform support and the factory for its [SDK](../../sdk/README.md) template. Launcher shows every available application. Home stores shortcut IDs separately from custom launcher records. The package entry uses distribution tools on Linux, WinGet on Windows, and Homebrew on macOS.
 
 For external programs, **Run settings (F4)** saves the choice of system launch or an embedded terminal, arguments, and working directory. Arguments are parsed into an array without variable expansion. Custom commands can return immediately after exit or retain output until Enter is pressed.
 

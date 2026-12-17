@@ -48,12 +48,10 @@ impl PlayerHost {
                     };
                     window
                         .output
-                        .push_back(AppToShell::OpenApp(serde_json::to_value(
-                            WindowRequest::Open {
-                                launch,
-                                new_session: false,
-                            },
-                        )?));
+                        .push_back(AppToShell::OpenApp(WindowRequest::Open {
+                            launch,
+                            new_session: false,
+                        }));
                 }
                 Effect::Playback(command) => self.commands.push_back(command),
                 Effect::Notify(notification) => notify(notifications, notification),

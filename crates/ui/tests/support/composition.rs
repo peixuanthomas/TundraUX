@@ -8,7 +8,7 @@ fn compose(
     frame: &mut Frame<'_>,
     area: Rect,
     chrome: &ShellChromeViewModel,
-    content: ScreenContent<'_>,
+    content: &dyn ScreenContent,
     context: &RenderContext,
     home_icons: Option<&dyn HomeIconRenderer>,
     launcher_icons: Option<&dyn LauncherIconRenderer>,
@@ -28,7 +28,7 @@ fn compose(
 }
 
 macro_rules! themed_page {
-    ($name:ident, $model:ty, $variant:ident) => {
+    ($name:ident, $model:ty) => {
         pub fn $name(
             frame: &mut Frame<'_>,
             area: Rect,
@@ -37,27 +37,19 @@ macro_rules! themed_page {
             theme: &TundraTheme,
         ) {
             let context = RenderContext::from_theme(theme, Default::default(), Default::default());
-            compose(
-                frame,
-                area,
-                chrome,
-                ScreenContent::$variant(model),
-                &context,
-                None,
-                None,
-            );
+            compose(frame, area, chrome, model, &context, None, None);
         }
     };
 }
 
-themed_page!(render_home, HomeViewModel, Home);
-themed_page!(render_setup, SetupViewModel, Setup);
-themed_page!(render_explorer, ExplorerViewModel, Explorer);
-themed_page!(render_launcher, LauncherViewModel, Launcher);
-themed_page!(render_command_line, CommandLineViewModel, CommandLine);
-themed_page!(render_diagnostics, DiagnosticsViewModel, Diagnostics);
-themed_page!(render_system_status, SystemStatusViewModel, SystemStatus);
-themed_page!(render_clock, ClockViewModel, Clock);
+themed_page!(render_home, HomeViewModel);
+themed_page!(render_setup, SetupViewModel);
+themed_page!(render_explorer, ExplorerViewModel);
+themed_page!(render_launcher, LauncherViewModel);
+themed_page!(render_command_line, CommandLineViewModel);
+themed_page!(render_diagnostics, DiagnosticsViewModel);
+themed_page!(render_system_status, SystemStatusViewModel);
+themed_page!(render_clock, ClockViewModel);
 
 pub fn render_home_with_context(
     frame: &mut Frame<'_>,
@@ -67,15 +59,7 @@ pub fn render_home_with_context(
     context: &RenderContext,
     icons: Option<&dyn HomeIconRenderer>,
 ) {
-    compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Home(model),
-        context,
-        icons,
-        None,
-    );
+    compose(frame, area, chrome, model, context, icons, None);
 }
 
 pub fn render_home_with_icons(
@@ -87,15 +71,7 @@ pub fn render_home_with_icons(
     icons: Option<&dyn HomeIconRenderer>,
 ) {
     let context = RenderContext::from_theme(theme, Default::default(), Default::default());
-    compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Home(model),
-        &context,
-        icons,
-        None,
-    );
+    compose(frame, area, chrome, model, &context, icons, None);
 }
 
 pub fn render_explorer_with_context(
@@ -105,15 +81,7 @@ pub fn render_explorer_with_context(
     model: &ExplorerViewModel,
     context: &RenderContext,
 ) {
-    compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Explorer(model),
-        context,
-        None,
-        None,
-    );
+    compose(frame, area, chrome, model, context, None, None);
 }
 
 pub fn render_launcher_with_icons(
@@ -125,15 +93,7 @@ pub fn render_launcher_with_icons(
     icons: Option<&dyn LauncherIconRenderer>,
 ) {
     let context = RenderContext::from_theme(theme, Default::default(), Default::default());
-    compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Launcher(model),
-        &context,
-        None,
-        icons,
-    );
+    compose(frame, area, chrome, model, &context, None, icons);
 }
 
 pub fn render_settings(
@@ -144,15 +104,7 @@ pub fn render_settings(
     theme: &TundraTheme,
 ) -> SettingsLayout {
     let context = &RenderContext::from_theme(theme, Default::default(), Default::default());
-    let layout = compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Settings(model),
-        context,
-        None,
-        None,
-    );
+    let layout = compose(frame, area, chrome, model, context, None, None);
     settings_layout(layout.main, model)
 }
 
@@ -163,13 +115,5 @@ pub fn render_logs_with_context(
     model: &LogsViewModel,
     context: &RenderContext,
 ) {
-    compose(
-        frame,
-        area,
-        chrome,
-        ScreenContent::Logs(model),
-        context,
-        None,
-        None,
-    );
+    compose(frame, area, chrome, model, context, None, None);
 }

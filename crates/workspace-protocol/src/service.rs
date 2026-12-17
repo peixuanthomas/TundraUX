@@ -41,6 +41,11 @@ pub enum ServiceOperation {
         revision: u64,
         policy: Value,
     },
+    ReadHome,
+    WriteHome {
+        revision: u64,
+        update: HomeUpdate,
+    },
     ReadProfile,
     WriteProfile {
         revision: u64,
@@ -74,12 +79,25 @@ pub enum ServiceOperation {
     ReadSystemStatusRequests,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HomePreferences {
+    pub order: Vec<String>,
+    pub shortcuts: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HomeUpdate {
+    Order(Vec<String>),
+    Shortcuts(Vec<String>),
+}
+
 /// One atomic view of the domains this worker is allowed to read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServiceSessionSnapshot {
     pub authorization: ServiceDomain,
     pub config: ServiceDomain,
     pub profile: ServiceDomain,
+    pub home: ServiceDomain,
     pub clock_profile: ServiceDomain,
     pub clock_time: ServiceDomain,
     pub files: ServiceDomain,

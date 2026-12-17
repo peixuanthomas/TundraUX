@@ -98,13 +98,15 @@ Explorer uses the file count to locate rows and the scrollbar. It formats names,
 
 ## SDK application windows
 
-[The built-in registry](src/process_host/registry.rs) supplies each SDK application's identity, platform availability, reuse policy, launcher capability, own Fluent resources and factory. Launcher and the split chooser list Music and both editions of Packages. Existing shortcuts and the default Home layout are unchanged.
+[The executable registry](src/process_host/registry.rs) lists 21 ordinary entries plus Setup, Home and Launcher. It provides creation functions, localized resources, platform and permission filters, preference providers and split order. Home, Launcher, the split chooser and taskbar use the same stable IDs. Old music-next and packages-next shortcuts open the single current entry in each case.
 
-[AppHost](src/session/app_host.rs) shares the Guardian handshake, IPC loop, input fences and close protocol. [SdkHost](src/session/sdk_host/mod.rs) constructs the registered app with its template and services. The [player host](src/session/sdk_host/player.rs) sends file and folder requests to Explorer and starts its audio worker on the first playback or device command. A hidden window keeps receiving task results and skips drawing. Layout generations reject obsolete input. The host checks the current session and command availability before forwarding effects. The template owns shortcuts, hit testing, dialogs, accessibility controls and the visible part of each list. The same screen keyboard routes input to the focused field or authorization terminal.
+[Workspace layers](src/session/workspace/layers.rs) keep Setup, Home and Launcher in their own AppHost processes. Setup gets the full viewport. Home stays alive behind ordinary windows. Launcher covers the current workspace temporarily without replacing its split tree. Closing Launcher reveals the current live selection. A saved command can be checked and opened by ID without loading the Launcher grid.
 
-[Package services](src/session/sdk_host/services.rs) keep native targets in the originating window. Approvals use the recorded snapshot and current policy. Manual approval defaults to denial and automatic approval still asks for target confirmation. The backend performs its own identity checks. Successful installs can prefill the existing Launcher editor. The user decides whether to save. Advanced maintenance stays in the original application.
+[AppHost](src/session/app_host.rs) owns the guardian connection, viewport, input sequence, frame output and close protocol. [The list and player host](src/session/sdk_host/mod.rs) runs Packages and Music directly. The other hosts use [template bindings](src/session/page_state.rs) and the session controllers for input, native content and service effects. Only terminal and document windows need terminal processes. Browser, Vim and script runtimes are allocated for their respective content. A hidden window continues to receive results and skips drawing. Layout generations reject obsolete input.
 
-Run `cargo test --locked -p shell --lib -- sdk_host:: app_host:: package_workspace:: package_launcher::` for the focused host and compatibility tests.
+[Player services](src/session/sdk_host/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Package services](src/session/sdk_host/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
+
+Run the [application and workspace checks](../../docs/app-host-validation.md) after changing the registry or the window lifecycle.
 
 ## Worker lifecycle and shared state
 

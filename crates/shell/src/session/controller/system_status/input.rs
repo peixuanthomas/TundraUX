@@ -203,12 +203,7 @@ impl ShellSession {
                     ShellCommand::DiagnosticsRescan
                 }
                 InputKey::Char('r' | 'R') | InputKey::F(5) => {
-                    if self
-                        .pages
-                        .system_status
-                        .system_status_refresh_requested_revision
-                        .is_some()
-                    {
+                    if self.system_status_refresh_revision().is_some() {
                         ShellCommand::Noop
                     } else {
                         ShellCommand::SystemStatusRefresh
@@ -282,7 +277,7 @@ impl ShellSession {
             let command = match &key.key {
                 InputKey::Escape => ShellCommand::SystemStatusRequestCancelEdit,
                 InputKey::Char('s' | 'S') if key.modifiers.is_control() => {
-                    if self.system_status_dashboard_is_dirty() {
+                    if self.system_status_save_enabled() {
                         ShellCommand::SystemStatusSaveDashboard
                     } else {
                         ShellCommand::Noop
@@ -334,12 +329,7 @@ impl ShellSession {
         let command = match &key.key {
             InputKey::Escape => ShellCommand::CloseSystemStatus,
             InputKey::Char('r' | 'R') | InputKey::F(5) => {
-                if self
-                    .pages
-                    .system_status
-                    .system_status_refresh_requested_revision
-                    .is_some()
-                {
+                if self.system_status_refresh_revision().is_some() {
                     ShellCommand::Noop
                 } else {
                     ShellCommand::SystemStatusRefresh

@@ -1295,7 +1295,11 @@ mod tests {
         );
         session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
         session.enter_screen(ShellScreen::Management);
-        session.pages.management.management_state.kind = Some(ManagementKind::Services);
+        session
+            .pages
+            .management
+            .management_state
+            .bind(ManagementKind::Services);
         session.pages.management.management_state.query =
             Some(ManagementQuery::new(ManagementKind::Services));
         session

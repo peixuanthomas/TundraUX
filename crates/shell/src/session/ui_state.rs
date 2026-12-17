@@ -178,27 +178,6 @@ pub(super) struct SettingsState {
     pub(super) time_sync_validation_request_id: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SystemStatusAlertLevel {
-    Low,
-    Critical,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(super) struct SystemStatusMetricHistory {
-    pub(super) cpu: VecDeque<SystemStatusHistoryPoint>,
-    pub(super) memory: VecDeque<SystemStatusHistoryPoint>,
-    pub(super) network_received: VecDeque<SystemStatusHistoryPoint>,
-    pub(super) network_transmitted: VecDeque<SystemStatusHistoryPoint>,
-    pub(super) temperature: VecDeque<SystemStatusHistoryPoint>,
-    pub(super) last_uptime_seconds: Option<u64>,
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct SystemStatusHistoryPoint {
-    pub(super) observed_at: chrono::DateTime<chrono::Utc>,
-    pub(super) value: u64,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct SystemStatusAddPickerState {
     pub(super) query: String,
@@ -249,18 +228,6 @@ impl SettingsUpdateState {
                 .and_then(|row| row.commit.as_ref())
                 .map_or(check.head_sha.as_str(), |commit| commit.sha.as_str()),
         )
-    }
-
-    pub(super) fn build_available(&self, identity: &app::update::BuildIdentity) -> bool {
-        let Some(check) = &self.check_result else {
-            return false;
-        };
-        identity.dirty
-            || if check.release.is_some() {
-                check.relation != app::update::UpdateRelation::Identical
-            } else {
-                self.selected_build() != identity.commit_sha.as_deref()
-            }
     }
 
     pub(super) fn append_output(&mut self, text: &str) {
@@ -462,16 +429,7 @@ impl EditorRichRenderCache {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ExplorerInputMode {
-    Browse,
-    Address,
-    Search,
-    NewFolder,
-    NewTextFile,
-    Rename,
-    RestoreDestination,
-}
+pub(super) use tundra_sdk::files::Input as ExplorerInputMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ExplorerOverlayMode {
@@ -575,7 +533,7 @@ pub(super) struct TimedClick {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiSessionState {
-    pub(super) pages: ShellPages,
+    pub(super) pages: TemplateBindings,
     pub(super) window_owner: super::window_launch::WindowOwner,
     pub(super) window_launches: VecDeque<WindowRequest>,
     pub(super) editor_file_picker: Option<EditorFilePicker>,
@@ -639,11 +597,8 @@ pub struct UiSessionState {
     pub(super) update_apply_manifest: Option<std::path::PathBuf>,
     pub(super) update_restart_requested: bool,
 
-    pub(super) system_status_history: SystemStatusMetricHistory,
-
-    pub(super) system_status_storage_alerts: BTreeMap<String, SystemStatusAlertLevel>,
-    pub(super) system_status_network_baseline: Option<bool>,
-    pub(super) system_status_disconnected_notified: bool,
+    pub(super) system_status_monitor:
+        Option<tundra_sdk::Instance<tundra_sdk::dashboard::DashboardTemplate>>,
 
     pub(super) launcher_task_runtime: Option<ShellLauncherTaskRuntime>,
 

@@ -1,55 +1,6 @@
 pub use app::{SetupLanguageOption, SetupTimezoneOption};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SetupStep {
-    LanguageTime,
-    ThemeFrame,
-    IconsMotion,
-}
-
-impl SetupStep {
-    pub(super) const ALL: [Self; 3] = [Self::LanguageTime, Self::ThemeFrame, Self::IconsMotion];
-
-    pub(super) const fn index(self) -> usize {
-        self as usize
-    }
-
-    pub(super) const fn review_field(self) -> Option<SetupField> {
-        match self {
-            Self::LanguageTime => Some(SetupField::ReviewLanguageTime),
-            Self::ThemeFrame => Some(SetupField::ReviewThemeFrame),
-            Self::IconsMotion => None,
-        }
-    }
-
-    pub(super) fn name(self) -> String {
-        match self {
-            Self::LanguageTime => i18n::tr!("ui-auth-language-time"),
-            Self::ThemeFrame => i18n::tr!("ui-auth-theme-frame"),
-            Self::IconsMotion => i18n::tr!("ui-auth-icons-motion"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SetupField {
-    ReviewLanguageTime,
-    ReviewThemeFrame,
-    Language,
-    Timezone,
-    ColorMode,
-    Theme,
-    Border,
-    Icons,
-    Motion,
-    Defaults,
-    Back,
-    Next,
-}
-
-impl SetupField {
-    pub(super) const COUNT: usize = Self::Next as usize + 1;
-}
+pub use tundra_sdk::wizard::{Field as SetupField, Step as SetupStep};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetupColorMode {
@@ -86,6 +37,8 @@ pub struct SetupViewModel {
     pub color_scheme: usize,
     pub theme_window_start: usize,
     pub icon_support: SetupIconSupport,
+    pub actions: tundra_sdk::wizard::Actions,
+    pub icon_samples: [(&'static str, String); 2],
     pub icon_assets: Option<crate::RuntimeAsciiAssets>,
     pub image_icons: bool,
     pub reduced_motion: bool,
@@ -112,53 +65,11 @@ impl SetupViewModel {
     }
 
     pub fn field_enabled(&self, field: SetupField) -> bool {
-        if self.saving || self.field_locked(field) {
-            return false;
-        }
-        match field {
-            SetupField::ReviewLanguageTime => {
-                self.step != SetupStep::LanguageTime && self.step_completed(SetupStep::LanguageTime)
-            }
-            SetupField::ReviewThemeFrame => {
-                self.step != SetupStep::ThemeFrame && self.step_completed(SetupStep::ThemeFrame)
-            }
-            SetupField::Language => {
-                self.step == SetupStep::LanguageTime && !self.languages.is_empty()
-            }
-            SetupField::Timezone => {
-                self.step == SetupStep::LanguageTime
-                    && !self.system_timezone
-                    && !self.timezones.is_empty()
-            }
-            SetupField::ColorMode | SetupField::Border => self.step == SetupStep::ThemeFrame,
-            SetupField::Theme => {
-                self.step == SetupStep::ThemeFrame
-                    && self.color_mode == SetupColorMode::Full
-                    && self.full_color_available
-            }
-            SetupField::Icons | SetupField::Motion => self.step == SetupStep::IconsMotion,
-            SetupField::Defaults | SetupField::Next => true,
-            SetupField::Back => self.step != SetupStep::LanguageTime,
-        }
+        !self.actions[field as usize].is_empty()
     }
 
     pub fn option_enabled(&self, field: SetupField, index: usize) -> bool {
-        self.field_enabled(field)
-            && match field {
-                SetupField::Language => index < self.languages.len(),
-                SetupField::Timezone => index < self.timezones.len(),
-                SetupField::ColorMode => index == 1 || (index == 0 && self.full_color_available),
-                SetupField::Icons => {
-                    index == 1 || (index == 0 && self.icon_support == SetupIconSupport::Available)
-                }
-                SetupField::Border | SetupField::Motion => index < 2,
-                SetupField::Theme => index < ascii_assets::color_schemes().len(),
-                SetupField::ReviewLanguageTime
-                | SetupField::ReviewThemeFrame
-                | SetupField::Defaults
-                | SetupField::Back
-                | SetupField::Next => index == 0,
-            }
+        self.actions[field as usize].contains(&index)
     }
 
     pub fn button_id(&self, field: SetupField, index: usize) -> String {

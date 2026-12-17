@@ -205,9 +205,9 @@ impl ExplorerController {
                 state.invalidate_subfolder_search();
                 state.apply_projection();
                 state.set_success(if state.show_hidden {
-                    msg!("app-explorer-hidden-visible")
+                    msg!("file-operation-hidden-visible")
                 } else {
-                    msg!("app-explorer-hidden-hidden")
+                    msg!("file-operation-hidden-hidden")
                 });
                 ExplorerEffect::PersistConfig(state.to_config())
             }
@@ -282,7 +282,7 @@ impl ExplorerController {
                     .ok_or_else(|| {
                         ExplorerError::Localized(LocalizedError::new(
                             "EXPLORER_INVALID_OPERATION",
-                            msg!("app-explorer-no-parent"),
+                            msg!("file-operation-no-parent"),
                         ))
                     })?
                     .to_path_buf();
@@ -294,7 +294,7 @@ impl ExplorerController {
                 let target = state.back_history.last().cloned().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-no-back-history"),
+                        msg!("file-operation-no-back-history"),
                     ))
                 })?;
                 let previous = state.current_location.clone();
@@ -308,7 +308,7 @@ impl ExplorerController {
                 let target = state.forward_history.last().cloned().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-no-forward-history"),
+                        msg!("file-operation-no-forward-history"),
                     ))
                 })?;
                 let previous = state.current_location.clone();
@@ -376,7 +376,7 @@ impl ExplorerController {
                 if paths.len() != 1 {
                     return Err(ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-rename-selection"),
+                        msg!("file-operation-rename-selection"),
                     )));
                 }
                 self.file_service
@@ -399,13 +399,13 @@ impl ExplorerController {
                 let dialog = state.pending_dialog.clone().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-no-delete-confirmation"),
+                        msg!("file-operation-no-delete-confirmation"),
                     ))
                 })?;
                 if dialog.kind != ExplorerDialogKind::DeleteToTrash || dialog.targets.is_empty() {
                     return Err(ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-wrong-delete-confirmation"),
+                        msg!("file-operation-wrong-delete-confirmation"),
                     )));
                 }
                 self.file_service.delete_many_to_trash(
@@ -427,13 +427,13 @@ impl ExplorerController {
                 let dialog = state.pending_dialog.as_ref().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-no-dump-confirmation"),
+                        msg!("file-operation-no-dump-confirmation"),
                     ))
                 })?;
                 if dialog.kind != ExplorerDialogKind::DumpTrash {
                     return Err(ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-wrong-dump-confirmation"),
+                        msg!("file-operation-wrong-dump-confirmation"),
                     )));
                 }
                 if let Err(error) = platform.empty_trash() {
@@ -454,12 +454,12 @@ impl ExplorerController {
                 }
                 state.pending_dialog = None;
                 match self.file_service.refresh(state, session, platform, storage) {
-                    Ok(()) => state.set_success(msg!("app-explorer-trash-emptied")),
+                    Ok(()) => state.set_success(msg!("file-operation-trash-emptied")),
                     Err(error) => {
                         state.message = None;
                         state.error = Some(
                             msg!(
-                                "app-explorer-dump-refresh-failed",
+                                "file-operation-dump-refresh-failed",
                                 error = error.to_string()
                             )
                             .into(),
@@ -474,7 +474,7 @@ impl ExplorerController {
                 let target = entry.original_path.clone().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-no-original-path"),
+                        msg!("file-operation-no-original-path"),
                     ))
                 })?;
                 self.file_service
@@ -501,7 +501,7 @@ impl ExplorerController {
                         state,
                         ExplorerClipboardMode::Copy,
                     )?))?;
-                state.set_success(msg!("app-explorer-copied-selection"));
+                state.set_success(msg!("file-operation-copied-selection"));
                 ExplorerEffect::None
             }
             ExplorerCommand::Cut => {
@@ -510,7 +510,7 @@ impl ExplorerController {
                         state,
                         ExplorerClipboardMode::Cut,
                     )?))?;
-                state.set_success(msg!("app-explorer-cut-selection"));
+                state.set_success(msg!("file-operation-cut-selection"));
                 ExplorerEffect::None
             }
             ExplorerCommand::Paste => {
@@ -518,7 +518,7 @@ impl ExplorerController {
                 let clipboard = self.file_service.clipboard().ok_or_else(|| {
                     ExplorerError::Localized(LocalizedError::new(
                         "EXPLORER_INVALID_OPERATION",
-                        msg!("app-explorer-clipboard-empty"),
+                        msg!("file-operation-clipboard-empty"),
                     ))
                 })?;
                 self.file_service
@@ -558,7 +558,7 @@ impl ExplorerController {
                     let destination = drag.target.ok_or_else(|| {
                         ExplorerError::Localized(LocalizedError::new(
                             "EXPLORER_INVALID_OPERATION",
-                            msg!("app-explorer-drag-no-destination"),
+                            msg!("file-operation-drag-no-destination"),
                         ))
                     })?;
                     self.file_service.start_transfer(

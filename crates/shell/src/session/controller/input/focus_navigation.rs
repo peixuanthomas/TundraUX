@@ -71,10 +71,11 @@ impl ShellSession {
                 ui::page_help_notification(&self.to_page_help_view_model(), self.help_scroll)
             })
         });
-        if content_screen == ShellScreen::Home {
+        if !self.managed_surface() && content_screen == ShellScreen::Home {
             self.load_home_order();
         }
-        let home_model = (content_screen == ShellScreen::Home).then(|| self.to_home_view_model());
+        let home_model = (!self.managed_surface() && content_screen == ShellScreen::Home)
+            .then(|| self.to_home_view_model());
         let clock_model =
             (content_screen == ShellScreen::Clock).then(|| self.to_clock_view_model());
         let explorer_model = (content_screen == ShellScreen::Explorer
@@ -103,8 +104,11 @@ impl ShellSession {
             ShellScreen::Diagnostics | ShellScreen::SystemStatus
         )
         .then(|| self.to_diagnostics_view_model());
-        let setup_model =
-            (content_screen == ShellScreen::FirstRunSetup).then(|| self.to_setup_view_model());
+        let setup_model = (!self.managed_surface() && content_screen == ShellScreen::FirstRunSetup)
+            .then(|| {
+                self.configure_setup();
+                self.to_setup_view_model()
+            });
         self.hit_map = build_shell_hit_map(
             layout,
             content_screen,
@@ -128,7 +132,9 @@ impl ShellSession {
             overlay_blocks_interaction,
             generic_context_popup_visible,
         );
-        self.sync_home_entry_selection();
+        if !self.managed_surface() {
+            self.sync_home_entry_selection();
+        }
 
         let (focus_manager, focus_order) =
             self.focus_manager(Some(self.pages.common.focused_component));
@@ -150,6 +156,9 @@ impl ShellSession {
             && overlay.target.is_some()
         {
             return overlay.focus_order();
+        }
+        if self.managed_surface() {
+            return Vec::new();
         }
         if self.active_screen() == ShellScreen::SystemStatus {
             if self.overlay_interaction_ready

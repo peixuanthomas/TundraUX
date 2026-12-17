@@ -70,6 +70,9 @@ pub(crate) use compositor::ScreenCompositor;
 #[cfg(test)]
 use compositor::sync_shell_toast;
 use window_launch::{WindowLaunch, WindowRequest};
+pub(crate) type AppToShell = workspace_protocol::AppToShell<WindowRequest, app::NotificationReport>;
+pub(crate) type ShellToApp = workspace_protocol::ShellToApp<WindowLaunch>;
+type WindowInit = workspace_protocol::WindowInit<WindowLaunch>;
 mod construction;
 mod controller;
 mod localization;
@@ -79,7 +82,7 @@ mod notification_history;
 mod panel_motion;
 use navigation::{NavigationCheckpoint, ShellNavigation};
 mod page_state;
-use page_state::ShellPages;
+use page_state::TemplateBindings;
 mod overlay_focus;
 mod overlay_input;
 mod overlays;

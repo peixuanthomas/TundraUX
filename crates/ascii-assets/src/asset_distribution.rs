@@ -18,11 +18,35 @@ pub fn stage_workspace_assets(manifest_dir: &Path, out_dir: &Path) -> Result<Pat
 fn copy_assets_to_profile_dir(source: &Path, out_dir: &Path) -> Result<PathBuf, AssetError> {
     let profile_dir = cargo_profile_dir_from_out_dir(out_dir)?;
     let destination = profile_dir.join("assets");
-    copy_dir_recursive(source, &destination).map_err(|error| AssetError::CopyAssets {
-        from: source.to_path_buf(),
-        destination: destination.clone(),
-        error: error.to_string(),
-    })?;
+    copy_dir_recursive(source, &destination)
+        .and_then(|()| {
+            // Old bundled files can define the same keys as a newly named module.
+            for code in ["en-US", "zh-CN"] {
+                for name in [
+                    "app-explorer",
+                    "app-tasks",
+                    "sdk-services",
+                    "ui-home",
+                    "backup-filters",
+                ] {
+                    let relative = format!("locales/{code}/modules/{name}.ftl");
+                    if !source.join(&relative).exists() {
+                        match fs::remove_file(destination.join(relative)) {
+                            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                                return Err(error);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })
+        .map_err(|error| AssetError::CopyAssets {
+            from: source.to_path_buf(),
+            destination: destination.clone(),
+            error: error.to_string(),
+        })?;
     Ok(destination)
 }
 

@@ -84,7 +84,7 @@ fn welcome_sends_latest_initialization_without_another_workspace_poll() {
     let (mut app, peer, _listener) = connected_window(Size::new(106, 16));
     app.worker = Some(worker);
     app.init = Some(WindowInit {
-        launch: serde_json::Value::Null,
+        launch: WindowLaunch::Clock,
         profile: None,
         language: None,
         size: Size::new(106, 16),
@@ -1212,12 +1212,8 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
             let reports = host.app.take_notification_reports();
             assert_eq!(reports.len(), 1);
             for report in reports {
-                ws.receive(
-                    window,
-                    AppToShell::NotificationReport(serde_json::to_value(report).unwrap()),
-                    desktop,
-                )
-                .unwrap();
+                ws.receive(window, AppToShell::NotificationReport(report), desktop)
+                    .unwrap();
             }
         };
     clock_host.notify_alert_with_tone("Background clock", ui::NotificationTone::Error);
@@ -1330,7 +1326,7 @@ fn notification_panel_drains_the_last_report_when_the_window_exit_arrives_first(
         title: None,
         message: "Last window report".into(),
     };
-    let message = AppToShell::NotificationReport(serde_json::to_value(report).unwrap());
+    let message = AppToShell::NotificationReport(report);
     let bytes = serde_json::to_vec(&message).unwrap();
     let mut peer = peer.into_inner();
     crate::process_host::event_loop::runtime().block_on(async {
@@ -1587,7 +1583,7 @@ fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
 
 #[test]
 fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_page() {
-    use ui::browser::Control;
+    use tundra_sdk::web::Request;
     let mut state = shell_state();
     let mut workspace = Workspace::new(None, false);
     let (web, settings) = (SessionId(1), SessionId(2));
@@ -1611,21 +1607,30 @@ fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_pag
             .pop_front(),
         Some(ShellToApp::ShowBrowserSettings)
     );
-    let request =
-        |message: WindowRequest| AppToShell::OpenApp(serde_json::to_value(message).unwrap());
+    workspace
+        .receive(
+            settings,
+            AppToShell::BrowserStatus(BrowserSettings::default()),
+            &mut state,
+        )
+        .unwrap();
+    assert!(workspace.browser_status.is_none());
+    workspace
+        .receive(
+            web,
+            AppToShell::BrowserAction(Request::DeleteData),
+            &mut state,
+        )
+        .unwrap();
+    assert!(workspace.windows[&web].queued.is_empty());
     let mut status = BrowserSettings::default();
-    status.engine.directory = "private".into();
     for provider in [
         app::browser::SearchEngine::Google,
         app::browser::SearchEngine::Bing,
     ] {
         status.provider = provider;
         workspace
-            .receive(
-                web,
-                request(WindowRequest::BrowserStatus(status.clone())),
-                &mut state,
-            )
+            .receive(web, AppToShell::BrowserStatus(status.clone()), &mut state)
             .unwrap();
     }
     let value = serde_json::to_value(&status).unwrap();
@@ -1633,23 +1638,20 @@ fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_pag
     assert_eq!(workspace.windows[&settings].queued.len(), 1);
     assert_eq!(
         workspace.windows[&settings].queued.front(),
-        Some(&ShellToApp::BrowserStatus(Some(value)))
+        Some(&ShellToApp::BrowserStatus(Some(status.clone())))
     );
     workspace
         .receive(
             settings,
-            request(WindowRequest::BrowserAction(Control::SetSearchEngine(
-                app::browser::SearchEngine::Google,
-            ))),
+            AppToShell::BrowserAction(Request::SetSearchEngine(app::browser::SearchEngine::Google)),
             &mut state,
         )
         .unwrap();
     assert_eq!(
         workspace.windows[&web].queued.back(),
-        Some(&ShellToApp::BrowserAction(
-            serde_json::to_value(Control::SetSearchEngine(app::browser::SearchEngine::Google))
-                .unwrap()
-        ))
+        Some(&ShellToApp::BrowserAction(Request::SetSearchEngine(
+            app::browser::SearchEngine::Google
+        )))
     );
     workspace.finish_window_exit(settings, Some(0), false, &mut state);
     assert_eq!(workspace.selection.focused(), Some(web));
@@ -1681,4 +1683,131 @@ fn browser_launch_restores_the_window_and_forwards_links_to_the_same_engine() {
         workspace.windows[&id].queued.back(),
         Some(&ShellToApp::OpenUrl(url))
     );
+}
+
+#[test]
+fn only_the_desktop_host_allocates_the_home_grid() {
+    use window_launch::{WindowApplication, WindowOwner};
+    for owner in [
+        WindowOwner::Shell,
+        WindowOwner::App(WindowApplication::Clock),
+        WindowOwner::App(WindowApplication::Setup),
+        WindowOwner::App(WindowApplication::Home),
+    ] {
+        let mut state = shell_state();
+        state.window_owner = owner;
+        state.reset_navigation(ShellScreen::Home);
+        assert_eq!(
+            state.pages.home.selected_id().is_some(),
+            owner == WindowOwner::App(WindowApplication::Home),
+        );
+        assert!(state.pages.common.selected_id().is_some());
+    }
+}
+
+#[test]
+fn system_layers_preserve_four_panes_and_restore_only_live_windows() {
+    let mut workspace = Workspace::new(None, false);
+    let bounds = Rect::new(0, 0, 240, 48);
+    let available = Rect::new(0, 1, 240, 45);
+    let insert = |workspace: &mut Workspace, id: u64, launch| {
+        let mut view = window(Size::new(106, 16));
+        view.launch = launch;
+        workspace.windows.insert(SessionId(id), view);
+    };
+    insert(&mut workspace, 1, WindowLaunch::Home);
+    workspace.relayout(bounds, available, false);
+    assert_eq!(workspace.input_focus, Some(SessionId(1)));
+    assert!(!workspace.shows_taskbar());
+    assert_eq!(workspace.layout.panes[0].content, available);
+    assert_eq!(workspace.layout.panes[0].title, None);
+    for (id, split) in [
+        (2, None),
+        (3, Some((2, WorkspaceSplitMode::LeftRight))),
+        (4, Some((2, WorkspaceSplitMode::TopBottom))),
+        (5, Some((3, WorkspaceSplitMode::TopBottom))),
+    ] {
+        insert(&mut workspace, id, WindowLaunch::Clock);
+        if let Some((source, axis)) = split {
+            assert!(workspace.selection.split(SessionId(source), axis));
+        }
+        workspace.taskbar_order.push(SessionId(id));
+        workspace.selection.open(SessionId(id));
+    }
+    workspace.relayout(bounds, available, false);
+    assert_eq!(workspace.layout.panes.len(), 4);
+    let saved = workspace.layout.panes.clone();
+    let focus = workspace.input_focus;
+    let generation = workspace.generation;
+    for close_caller in [false, true] {
+        insert(
+            &mut workspace,
+            6,
+            WindowLaunch::Launcher {
+                select: None,
+                command: None,
+            },
+        );
+        workspace.relayout(bounds, available, false);
+        assert!(workspace.generation.0 > generation.0);
+        assert_eq!(workspace.input_focus, Some(SessionId(6)));
+        assert_eq!(workspace.layout.panes.len(), 1);
+        assert!(!workspace.shows_taskbar());
+        for id in 1..6 {
+            assert!(matches!(
+                workspace.windows[&SessionId(id)].viewport,
+                Some(ShellToApp::Viewport {
+                    visible: false,
+                    focused: false,
+                    ..
+                })
+            ));
+        }
+        if close_caller {
+            workspace.remove(focus.unwrap());
+        }
+        workspace.remove(SessionId(6));
+        workspace.relayout(bounds, available, false);
+        assert!(workspace.shows_taskbar());
+        if !close_caller {
+            assert_eq!(workspace.layout.panes, saved);
+            assert_eq!(workspace.input_focus, focus);
+        } else {
+            assert_ne!(workspace.input_focus, focus);
+            assert_eq!(workspace.layout.panes.len(), 3);
+        }
+    }
+    for id in 2..5 {
+        workspace.remove(SessionId(id));
+    }
+    workspace.relayout(bounds, available, false);
+    assert_eq!(workspace.input_focus, Some(SessionId(1)));
+    assert!(!workspace.shows_taskbar());
+}
+
+#[test]
+fn setup_owns_the_full_terminal_and_only_the_foreground_instance_can_finish_it() {
+    let mut workspace = Workspace::new(None, false);
+    let mut shell = shell_state();
+    let bounds = Rect::new(0, 0, 108, 20);
+    let mut setup = window(Size::new(106, 16));
+    setup.launch = WindowLaunch::Setup;
+    workspace.windows.insert(SessionId(1), setup);
+    workspace
+        .windows
+        .insert(SessionId(2), window(Size::new(106, 16)));
+    workspace.relayout(bounds, Rect::new(0, 1, 108, 18), false);
+    assert_eq!(workspace.layout.panes[0].content, bounds);
+    assert_eq!(workspace.input_focus, Some(SessionId(1)));
+    workspace
+        .receive(
+            SessionId(2),
+            AppToShell::OpenApp(WindowRequest::SetupComplete),
+            &mut shell,
+        )
+        .unwrap();
+    assert_eq!(workspace.windows[&SessionId(1)].close, CloseProgress::Idle);
+    workspace.relayout(bounds, bounds, true);
+    assert_eq!(workspace.input_focus, None);
+    assert!(workspace.selection.visible().is_empty());
 }

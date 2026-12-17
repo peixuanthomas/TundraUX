@@ -1348,9 +1348,9 @@ fn admin_batch_adds_launcher_targets_and_high_risk_launch_requires_confirmation(
         .unwrap()
         .id
         .clone();
-    assert_eq!(launcher.items[0].id, app::COMMAND_LINE_APPLICATION.id);
+    assert_eq!(launcher.items[0].id, app::COMMAND_LINE_ID);
     assert!(launcher.items[0].is_builtin());
-    assert_eq!(launcher.items[1].id, app::EDITOR_APPLICATION.id);
+    assert_eq!(launcher.items[1].id, app::EDITOR_ID);
     assert!(launcher.items[1].is_builtin());
     assert!(
         launcher

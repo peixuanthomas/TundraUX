@@ -631,7 +631,7 @@ fn linux_update_mode_saves_keyboard_and_mouse_choices_across_reopen() {
 #[test]
 fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
     use app::browser::{Bookmark, SearchEngine};
-    use ui::browser::Control;
+    use tundra_sdk::settings::BrowserField;
     let fixture = FixtureRoot::new("browser-settings");
     let platform = mock_platform(fixture.path());
     let manager = initialize_profiles(&platform);
@@ -650,10 +650,10 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
     let model = state.to_settings_view_model().unwrap();
     assert_eq!(
         model.selected_field,
-        SettingsField::Browser(Control::SearchEngine)
+        SettingsField::Browser(BrowserField::SearchEngine)
     );
     assert_eq!(model.cards[0].items[0].value, "Google");
-    let restore = SettingsField::Browser(Control::RestoreTabs);
+    let restore = SettingsField::Browser(BrowserField::RestoreTabs);
     assert_eq!(model.cards[0].items[1].field, restore);
     assert_eq!(model.cards[0].items[1].checked, Some(false));
     assert_eq!(model.cards.len(), 3);
@@ -714,7 +714,7 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
     select_field(
         &mut state,
         &platform,
-        SettingsField::Browser(Control::ClearSites),
+        SettingsField::Browser(BrowserField::ClearSites),
     );
     for key in ["Enter", "Left", "Enter"] {
         press(&mut state, &platform, key);
@@ -725,7 +725,7 @@ fn browser_settings_change_only_the_active_profile_and_confirm_data_removal() {
     select_field(
         &mut state,
         &platform,
-        SettingsField::Browser(Control::DeleteData),
+        SettingsField::Browser(BrowserField::DeleteData),
     );
     press(&mut state, &platform, "Enter");
     press(&mut state, &platform, "Enter");
@@ -789,7 +789,7 @@ fn application_list_switches_with_pointer_without_changing_saved_settings() {
                 SettingsApplication::Editor => SettingsField::ExplorerOpenExtensions,
                 SettingsApplication::CommandLine => SettingsField::CommandLineShell,
                 SettingsApplication::Browser =>
-                    SettingsField::Browser(ui::browser::Control::SearchEngine),
+                    SettingsField::Browser(tundra_sdk::settings::BrowserField::SearchEngine),
             }
         );
         assert_eq!(manager.load_config().unwrap(), original);
@@ -1216,6 +1216,7 @@ fn top_bar_settings_save_alignment_and_apply_checkbox_visibility() {
             .find(|item| item.field == field)
             .unwrap();
         assert_eq!(item.checked, Some(*preference));
+        assert!(item.value.is_empty());
         press(&mut state, &platform, " ");
         *preference = !*preference;
         assert_eq!(

@@ -17,13 +17,13 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         root.join("reports"),
         root.join("fallback"),
         root.join("watchdog"),
-        "sdk-services-test",
+        "sdk-operation-test",
         "test",
     ))
     .unwrap();
     let watchdog = process
         .register_app(AppDescriptor::new(
-            AppId::from_static("sdk-services-test"),
+            AppId::from_static("sdk-operation-test"),
             "SDK services test",
             "test",
             AppCriticality::Optional,
@@ -31,7 +31,7 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         .unwrap();
     let auth = AuthSession {
         source: identity::IdentitySource::SystemCurrentProcess,
-        session_id: "sdk-services-test".into(),
+        session_id: "sdk-operation-test".into(),
         user_id: "fixture".into(),
         username: "fixture".into(),
         role: UserRole::User,
@@ -44,6 +44,7 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         }),
         config,
         profile: Err(ServiceError::Forbidden),
+        home: Err(workspace_protocol::ServiceError::Forbidden),
         clock_profile: Err(ServiceError::Forbidden),
         clock_time: Err(ServiceError::Forbidden),
         files: Err(ServiceError::Forbidden),
@@ -57,7 +58,7 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         Some(auth),
         &storage,
         language,
-        "packages-next",
+        "packages",
     );
     check(&mut services);
     drop(services);
@@ -206,7 +207,7 @@ fn manual_and_automatic_present_one_confirmation_with_a_safe_default() {
             }
             let history = services.history.read(&services.task_ids()[0]).unwrap();
             assert_eq!(history.status, TaskStatus::Cancelled);
-            assert_eq!(history.origin, "packages-next");
+            assert_eq!(history.origin, "packages");
         });
     }
 }
@@ -244,3 +245,57 @@ fn unreadable_policy_is_denial() {
         ));
     });
 }
+
+#[test]
+fn configuration_handoff_requires_a_live_list_and_never_writes_directly() {
+    use platform::management::{ManagementAction, ManagementRow};
+    fixture(config(AutoAdminPolicy::Manual), |services| {
+        let row = ManagementRow {
+            id: "source".into(),
+            identity: BTreeMap::from([("source_digest".into(), "trusted identity".into())]),
+            actions: vec![ManagementAction {
+                id: "source_disable".into(),
+                values: BTreeMap::from([("path".into(), "/etc/trusted.list".into())]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        services.list = Some(TrustedList {
+            id: 1,
+            authorization: 7,
+            scope: PackageScope::Sources,
+            unfiltered: true,
+            installed: Vec::new(),
+            snapshot: ManagementSnapshot {
+                rows: vec![row.clone()],
+                ..Default::default()
+            },
+        });
+        let execute = |list| SystemRequest::Execute {
+            list,
+            operation: PackageOperation::DisableSource,
+            targets: vec!["source".into()],
+        };
+        services.submit(2, execute(0));
+        assert!(services.configuration.is_none());
+        assert!(matches!(
+            services.poll(Instant::now()).as_slice(),
+            [Event::Result(2, ServiceResult::Failed(_))]
+        ));
+        services.submit(3, execute(1));
+        let request = services.configuration.take().unwrap();
+        assert_eq!(request.target, Some(row.id));
+        assert_eq!(request.identity, row.identity);
+        assert_eq!(request.values, row.actions[0].values);
+        assert_eq!(
+            services.poll(Instant::now()),
+            [Event::Result(3, ServiceResult::ConfigurationOpened)]
+        );
+        assert!(!services.running());
+        assert!(services.task_ids().is_empty());
+    });
+}
+
+#[cfg(target_os = "macos")]
+#[path = "package_launcher.rs"]
+mod package_launcher;

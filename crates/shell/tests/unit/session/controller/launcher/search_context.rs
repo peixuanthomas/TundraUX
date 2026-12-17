@@ -6,11 +6,9 @@ fn launcher_starts_in_search_and_prefers_the_current_languages_exact_name() {
     fixture.state.close_launcher();
     fixture.state.platform_kind = PlatformKind::Windows;
     let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
-    fixture.state.language = Arc::new(
-        i18n::LanguageSnapshot::load(assets, "zh-CN", 1)
-            .unwrap()
-            .snapshot,
-    );
+    fixture.state.language =
+        crate::session::localization::PreparedLanguage::load(&assets, "zh-CN").snapshot;
+    let _language = i18n::enter_snapshot(fixture.state.language.clone());
     fixture.state.set_home_shortcut("settings".into(), false);
     assert!(
         fixture
@@ -107,15 +105,15 @@ fn launcher_search_filters_real_targets_and_zero_results_cannot_launch_hidden_it
         .to_launcher_view_model()
         .items
         .iter()
-        .find(|item| item.id == app::EDITOR_APPLICATION.id)
+        .find(|item| item.id == app::EDITOR_ID)
         .unwrap()
         .name
         .clone();
     fixture.input(InputEvent::Paste(editor_name));
     let filtered = fixture.state.to_launcher_view_model();
-    let mut expected_ids = vec![app::EDITOR_APPLICATION.id];
+    let mut expected_ids = vec![app::EDITOR_ID];
     if cfg!(target_os = "linux") {
-        expected_ids.push(app::SCRIPT_EDITOR_APPLICATION.id);
+        expected_ids.push(app::SCRIPT_EDITOR_ID);
     }
     assert_eq!(
         filtered
@@ -130,7 +128,7 @@ fn launcher_search_filters_real_targets_and_zero_results_cannot_launch_hidden_it
             .state
             .selected_built_in_launcher_application()
             .map(|application| application.id),
-        Some(app::EDITOR_APPLICATION.id)
+        Some(app::EDITOR_ID)
     );
     assert!(fixture.state.selected_launcher_id().is_none());
     fixture.input(InputEvent::key(InputKey::Enter));
@@ -206,7 +204,7 @@ fn launcher_filtered_organize_never_overwrites_the_full_order() {
             .reorderable
     );
     fixture.input(InputEvent::key(InputKey::Escape));
-    assert!(!fixture.state.pages.launcher.organizing);
+    assert!(!fixture.state.pages.launcher.organizing());
     assert_eq!(
         fixture.state.to_launcher_view_model().search.value(),
         "program.exe"
@@ -219,7 +217,7 @@ fn launcher_context_move_selects_the_clicked_icon_in_organize_mode() {
     fixture.state.select_launcher_index(0);
     let id = fixture.state.to_launcher_view_model().items[0].id.clone();
     fixture.choose_context_action(ui::LauncherEntryAction::Move, false);
-    assert!(fixture.state.pages.launcher.organizing);
+    assert!(fixture.state.pages.launcher.organizing());
     fixture.input(InputEvent::key_with_modifiers(
         InputKey::Right,
         InputModifiers::SHIFT,
@@ -257,7 +255,7 @@ fn launcher_builtin_context_opens_the_clicked_item_and_blank_context_adds_direct
         .to_launcher_view_model()
         .items
         .iter()
-        .position(|item| item.id == app::EDITOR_APPLICATION.id)
+        .position(|item| item.id == app::EDITOR_ID)
         .unwrap();
     fixture.state.select_launcher_index(index);
     let menu = fixture.open_context_menu();
@@ -330,7 +328,7 @@ fn launcher_search_mouse_focus_and_caret_share_the_rendered_field() {
     let mut fixture = Fixture::new();
     let layout = fixture.draw();
     let prefix =
-        ratatui::text::Line::from(format!("{} ", i18n::tr!("ui-launcher-search"))).width() as u16;
+        ratatui::text::Line::from(format!("{} ", i18n::tr!("app-launcher-search"))).width() as u16;
     let start = (layout.search.x + prefix, layout.search.y);
     fixture.input(InputEvent::mouse_down(PointerButton::Left, start));
     fixture.input(InputEvent::Paste("abcd".into()));

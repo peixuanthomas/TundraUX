@@ -121,40 +121,6 @@ impl BrowserLayout {
     }
 }
 
-impl EngineView {
-    pub fn actions(&self) -> Vec<(Control, String)> {
-        let mut a = vec![];
-        if self.progress.is_some() {
-            a.push((CancelJob, i18n::tr!("web-cancel")));
-        } else if !self.busy {
-            if let Some(release) = self.install_candidate() {
-                a.push((
-                    Install,
-                    match self.installed.as_ref() {
-                        Some(current) if current == &release.version => {
-                            i18n::tr!("web-reinstall")
-                        }
-                        Some(_) => i18n::tr!("web-update"),
-                        None if self.damaged => i18n::tr!("web-reinstall"),
-                        None => i18n::tr!("web-install"),
-                    },
-                ));
-            }
-            a.push((Check, i18n::tr!("web-check")));
-            if self.installed.is_some() {
-                a.push((Restart, i18n::tr!("web-restart")));
-            }
-            if self.recovery.can_rollback {
-                a.push((Rollback, i18n::tr!("web-rollback")));
-            }
-            if self.damaged || self.installed.is_some() {
-                a.push((Uninstall, i18n::tr!("web-uninstall")));
-            }
-        }
-        a
-    }
-}
-
 pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     let row =
         |n: u16| Rect::new(area.x, area.y.saturating_add(n), area.width, 1).intersection(area);
@@ -182,12 +148,12 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 (
                     Star,
                     if v.current_bookmark().is_some() {
-                        i18n::tr!("web-starred")
+                        v.label(Label::Starred)
                     } else {
-                        i18n::tr!("web-star")
+                        v.label(Label::Star)
                     },
                 ),
-                (Downloads, i18n::tr!("web-downloads")),
+                (Downloads, v.label(Label::Downloads)),
                 (More, i18n::tr!("web-more")),
             ],
         );
@@ -212,9 +178,9 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             (
                 Mode,
                 if v.graphics() {
-                    i18n::tr!("web-mode-text")
+                    v.label(Label::ModeText)
                 } else {
-                    i18n::tr!("web-mode-image")
+                    v.label(Label::ModeImage)
                 },
             ),
         ];
@@ -243,22 +209,21 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                         y: y - step,
                         ..button
                     };
-                    l.controls
-                        .push((Install, install, i18n::tr!("web-install")));
+                    l.controls.push((Install, install, v.label(Label::Install)));
                 }
                 l.controls
-                    .push((Settings, button, i18n::tr!("web-settings")));
+                    .push((Settings, button, v.label(Label::Settings)));
                 return l;
             }
             Panel::Menu => {
                 let mut items = vec![
-                    (Bookmarks, i18n::tr!("web-bookmarks")),
-                    (History, i18n::tr!("web-history")),
-                    (Downloads, i18n::tr!("web-downloads")),
-                    (CopyAddress, i18n::tr!("web-copy-address")),
+                    (Bookmarks, v.label(Label::Bookmarks)),
+                    (History, v.label(Label::History)),
+                    (Downloads, v.label(Label::Downloads)),
+                    (CopyAddress, v.label(Label::CopyAddress)),
                 ];
                 if app::browser::web_url(&v.page.url).is_some() {
-                    items.push((SystemBrowser, i18n::tr!("web-system-browser")));
+                    items.push((SystemBrowser, v.label(Label::SystemBrowser)));
                 }
                 items.extend([
                     (
@@ -269,7 +234,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                             i18n::tr!("web-reload")
                         },
                     ),
-                    (Settings, i18n::tr!("web-settings")),
+                    (Settings, v.label(Label::Settings)),
                     close,
                 ]);
                 let width = area.width.min(32);
@@ -295,7 +260,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 top = 2;
                 let mut a = vec![close];
                 if v.panel == Panel::History {
-                    a.push((ClearHistory, i18n::tr!("web-clear-history")));
+                    a.push((ClearHistory, v.label(Label::ClearHistory)));
                 }
                 if v.selected_item().is_some() {
                     if v.panel == Panel::Bookmarks {
@@ -314,7 +279,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 if let Some(t) = v.selected_item().and_then(|i| v.transfers.get(i)) {
                     if t.saved.is_some() {
                         a.extend([
-                            (Folder, i18n::tr!("web-show-folder")),
+                            (Folder, v.label(Label::ShowFolder)),
                             (Open, i18n::tr!("web-open")),
                         ]);
                     } else if !matches!(
@@ -334,7 +299,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 l.bar(row(4), vec![(Url, String::new())]);
                 let mut a = vec![cancel];
                 if index.is_some() {
-                    a.push((Remove, i18n::tr!("web-remove")));
+                    a.push((Remove, v.label(Label::Remove)));
                 }
                 a.push((Apply, i18n::tr!("web-save")));
                 a

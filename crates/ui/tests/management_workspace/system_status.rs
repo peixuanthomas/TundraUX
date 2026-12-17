@@ -16,16 +16,16 @@ fn busy_state_tracks_visible_routes_and_dashboard_cards() {
     cpu.state = SystemStatusWidgetState::Loading;
     model.dashboard.wide_widgets = vec![cpu.clone()];
     model.dashboard.narrow_widgets = vec![cpu];
-    assert!(ScreenContent::SystemStatus(&model).busy_visible(area));
-    assert!(!ScreenContent::SystemStatus(&model).busy_visible(Rect::default()));
+    assert!(model.busy_visible(area));
+    assert!(!model.busy_visible(Rect::default()));
     model.dashboard.wide_widgets[0].row = 500;
     model.dashboard.narrow_widgets[0].row = 500;
-    assert!(!ScreenContent::SystemStatus(&model).busy_visible(area));
+    assert!(!model.busy_visible(area));
     model.route = SystemStatusRoute::Detail(SystemStatusDetail::Thermal);
-    assert!(!ScreenContent::SystemStatus(&model).busy_visible(area));
+    assert!(!model.busy_visible(area));
     model.route = SystemStatusRoute::Detail(SystemStatusDetail::Overview);
     model.dashboard.overview_metrics.clear();
-    assert!(ScreenContent::SystemStatus(&model).busy_visible(area));
+    assert!(model.busy_visible(area));
 }
 
 #[test]

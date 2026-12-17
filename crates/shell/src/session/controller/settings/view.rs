@@ -75,17 +75,19 @@ impl ShellSession {
             self.notify_status(reason.clone());
         } else if category == ui::SettingsCategory::Applications
             && model.selected_application == ui::SettingsApplication::Browser
-            && let Some(browser) = self.pages.settings.browser.as_ref()
+            && let Some(page) = self.pages.settings.browser_page()
+            && let Some(browser) = page.browser
         {
             if let Some(item) = item
                 && browser.error.is_none()
                 && !browser.engine.busy
                 && !browser.engine.damaged
-                && item.field != ui::SettingsField::Browser(ui::browser::Control::Check)
+                && item.field
+                    != ui::SettingsField::Browser(tundra_sdk::settings::BrowserField::Check)
             {
                 self.notify_status(item.description.clone());
             } else {
-                self.notify_status(browser.status());
+                self.notify_status(page.status);
             }
         } else if !self.can_change_global_settings()
             && category != ui::SettingsCategory::Appearance
@@ -97,7 +99,12 @@ impl ShellSession {
         } else if category == ui::SettingsCategory::Applications {
             self.notify_status(i18n::msg!(
                 "settings-category-status",
-                category = model.selected_application.label()
+                category = model
+                    .applications
+                    .iter()
+                    .find(|(owner, _)| *owner == model.selected_application)
+                    .map(|(_, label)| label.clone())
+                    .unwrap_or_default()
             ));
         } else {
             self.notify_status(i18n::msg!(
@@ -113,45 +120,48 @@ impl ShellSession {
         let config = self.app.storage_config();
         let appearance = self.app.active_appearance()?;
         let global_enabled = self.can_change_global_settings();
-        let identity = app::update::current_build_identity();
-        let unavailable_reason = self.system_settings_unavailable_reason(state.category);
-        let browser = self.pages.settings.browser.as_ref().filter(|_| {
-            state.category == ui::SettingsCategory::Applications
-                && state.application == ui::SettingsApplication::Browser
-        });
-        let (mut cards, update) = if let Some(browser) = browser {
-            (browser.cards(), None)
+        let settings = self.pages.settings.model();
+        let (mut cards, update) = if state.category == ui::SettingsCategory::Applications
+            && state.application == ui::SettingsApplication::Browser
+        {
+            (settings.groups, None)
         } else if state.category == ui::SettingsCategory::Update {
-            let update_platform = if cfg!(target_os = "linux") {
-                PlatformKind::Linux
-            } else if cfg!(windows) {
-                PlatformKind::Windows
-            } else {
-                PlatformKind::Unsupported
-            };
-            let (cards, update) = update_settings_view(
-                &identity,
-                &self.settings_update_state,
-                update_platform,
-                self.settings_task_runtime.update_supported(),
-                global_enabled,
-            );
+            let identity = app::update::current_build_identity();
+            let build = self.settings_build(&identity);
+            let (cards, update) =
+                update_settings_view(settings.sections, &self.settings_update_state, &build);
             (cards, Some(update))
         } else {
-            let cards = if let Some(reason) = unavailable_reason.as_deref() {
-                system_device_cards(state.category, reason)
-            } else {
-                settings_cards(
-                    state,
-                    config,
-                    appearance,
-                    global_enabled,
-                    self.ascii_assets.theme_id(),
-                    self.terminal_capabilities,
-                    &self.language_options(),
-                    (self.platform_kind == PlatformKind::Linux).then_some(&state.system_time),
-                )
-            };
+            let cards =
+                if let Some(reason) = self.system_settings_unavailable_reason(state.category) {
+                    use tundra_sdk::settings::{Device, Section};
+                    let device = match state.category {
+                        ui::SettingsCategory::Sound => Device::Sound,
+                        ui::SettingsCategory::Display => Device::Display,
+                        ui::SettingsCategory::Wifi => Device::Wifi,
+                        ui::SettingsCategory::Bluetooth => Device::Bluetooth,
+                        _ => unreachable!(),
+                    };
+                    settings.sections.groups(
+                        Section::Device {
+                            device,
+                            unavailable: reason,
+                        },
+                        global_enabled,
+                    )
+                } else {
+                    settings_cards(
+                        settings.sections,
+                        state,
+                        config,
+                        appearance,
+                        global_enabled,
+                        self.ascii_assets.theme_id(),
+                        self.terminal_capabilities,
+                        &self.language_options(),
+                        (self.platform_kind == PlatformKind::Linux).then_some(&state.system_time),
+                    )
+                };
             (cards, None)
         };
         for item in cards.iter_mut().flat_map(|card| &mut card.items) {
@@ -228,6 +238,11 @@ impl ShellSession {
             focus: state.focus,
             form_selected: state.form_selected,
             form_interaction: state.form_interaction.clone(),
+            applications: settings
+                .applications
+                .iter()
+                .map(|app| (app.owner, app.label()))
+                .collect(),
             selected_application: state.application,
             selected_category: state.category,
             selected_field: state.selected_field,
@@ -261,79 +276,77 @@ impl ShellSession {
     }
 }
 
-pub(super) fn update_settings_view(
-    identity: &app::update::BuildIdentity,
-    update: &SettingsUpdateState,
+impl ShellSession {
+    pub(super) fn settings_build<'a>(
+        &'a self,
+        identity: &'a app::update::BuildIdentity,
+    ) -> tundra_sdk::settings::Build<'a> {
+        settings_build(
+            identity,
+            &self.settings_update_state,
+            if cfg!(target_os = "linux") {
+                PlatformKind::Linux
+            } else if cfg!(windows) {
+                PlatformKind::Windows
+            } else {
+                PlatformKind::Unsupported
+            },
+            self.settings_task_runtime.update_supported(),
+            self.can_change_global_settings(),
+        )
+    }
+}
+
+pub(super) fn settings_build<'a>(
+    identity: &'a app::update::BuildIdentity,
+    update: &'a SettingsUpdateState,
     platform: PlatformKind,
     supported: bool,
     admin: bool,
-) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
+) -> tundra_sdk::settings::Build<'a> {
     use app::update::{UpdatePhase, UpdateRelation};
-    use ui::{
-        SettingsCardViewModel as Card, SettingsControlKind as Kind, SettingsField as Field,
-        SettingsItemViewModel as Item, SettingsUpdatePanel as Panel,
-    };
-    let source = platform == PlatformKind::Windows
-        || platform == PlatformKind::Linux && update.mode == storage::LinuxUpdateMode::Beta;
-    let check = update.check_result.as_ref();
-    let release = check.and_then(|check| check.release.as_ref());
-    let available = update.build_available(identity);
-    let working = update.busy || update.phase == Some(UpdatePhase::WaitingForRestart);
-    let local_sha = identity
-        .commit_sha
-        .as_deref()
-        .map(short_sha)
-        .unwrap_or_else(|| i18n::tr!("settings-unknown"));
-    let mut build = format!("{} ({local_sha})", identity.package_version);
-    if !source
-        && available
-        && let Some((release, check)) = release.zip(check)
-    {
-        build = format!(
-            "{build} → {} ({})",
-            release.version,
-            short_sha(&check.head_sha)
-        );
+    use tundra_sdk::settings::{Build, Channel, RemoteBuild};
+    Build {
+        channel: match platform {
+            PlatformKind::Windows => Channel::Source,
+            PlatformKind::Linux if update.mode == storage::LinuxUpdateMode::Beta => Channel::Beta,
+            PlatformKind::Linux => Channel::Release,
+            _ => Channel::Unsupported,
+        },
+        version: &identity.package_version,
+        revision: identity.commit_sha.as_deref(),
+        remote: update.check_result.as_ref().map(|check| RemoteBuild {
+            branch: &check.default_branch,
+            revision: &check.head_sha,
+            version: check
+                .release
+                .as_ref()
+                .map(|release| release.version.as_str()),
+            identical: check.relation == UpdateRelation::Identical,
+            behind: matches!(check.relation, UpdateRelation::Behind { .. }),
+        }),
+        selected: update.selected_build(),
+        confirmed: update.confirmed_sha.as_deref(),
+        dirty: identity.dirty,
+        busy: update.busy || update.phase == Some(UpdatePhase::WaitingForRestart),
+        supported,
+        admin,
     }
-    let mut items = Vec::new();
-    if matches!(platform, PlatformKind::Linux | PlatformKind::Windows) {
-        let linux = platform == PlatformKind::Linux;
-        items.push(
-            Item::new(
-                Field::UpdateMode,
-                i18n::tr!("settings-update-mode"),
-                if !linux {
-                    i18n::tr!("settings-update-mode-source")
-                } else if source {
-                    i18n::tr!("settings-update-mode-beta")
-                } else {
-                    i18n::tr!("settings-update-mode-release")
-                },
-                i18n::tr!("settings-update-mode-help"),
-                if linux { Kind::Action } else { Kind::ReadOnly },
-            )
-            .enabled(!linux || admin && !working),
-        );
-    }
-    items.push(Item::new(
-        Field::InstalledVersion,
-        i18n::tr!("settings-current-build"),
-        build,
-        "",
-        Kind::ReadOnly,
-    ));
-    if source {
-        items.push(Item::new(
-            Field::RemoteVersion,
-            i18n::tr!("settings-remote-build"),
-            check
-                .map(|check| format!("{} @ {}", check.default_branch, short_sha(&check.head_sha)))
-                .unwrap_or_else(|| i18n::tr!("settings-not-checked")),
-            "",
-            Kind::ReadOnly,
-        ));
-    }
+}
 
+pub(super) fn update_settings_view(
+    sections: &dyn tundra_sdk::settings::Sections,
+    update: &SettingsUpdateState,
+    build: &tundra_sdk::settings::Build<'_>,
+) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
+    use ui::SettingsUpdatePanel as Panel;
+    let check = update.check_result.as_ref();
+    let tundra_sdk::settings::Update {
+        groups,
+        source,
+        action,
+        confirmation,
+    } = sections.update(build);
     let mut activity = update.activity.clone().unwrap_or_default();
     activity.show_build_details = source;
     let panel = if source {
@@ -352,10 +365,10 @@ pub(super) fn update_settings_view(
             message,
             selected: update.git_selected,
             offset: update.git_offset,
-            selectable: !working,
+            selectable: !build.busy,
             activity,
         }
-    } else if available && release.is_some() {
+    } else if action.is_some() {
         Panel::Release {
             notes: check
                 .and_then(|check| check.commits.first())
@@ -366,55 +379,20 @@ pub(super) fn update_settings_view(
     } else {
         Panel::Idle
     };
-    let action = (!matches!(panel, Panel::Idle)).then(|| {
-        Item::new(
-            Field::StartUpdate,
-            if source {
-                i18n::tr!("settings-build-selected")
-            } else {
-                i18n::tr!("settings-start-update")
-            },
-            "",
-            "",
-            Kind::Action,
-        )
-        .enabled(supported && admin && available && !working)
+    let confirmation = confirmation.map(|prompt| ui::SettingsUpdateConfirmationViewModel {
+        title: prompt.title,
+        body: prompt.message,
+        confirm_label: prompt.accept,
+        confirm_selected: update.confirm_selected,
     });
-    let confirmation = update
-        .confirmed_sha
-        .as_ref()
-        .zip(check)
-        .map(|(sha, check)| {
-            let replacement = identity.dirty
-                || !matches!(check.relation, UpdateRelation::Behind { .. })
-                || sha != &check.head_sha;
-            ui::SettingsUpdateConfirmationViewModel {
-                title: if replacement {
-                    i18n::tr!("settings-replace-github")
-                } else {
-                    i18n::tr!("settings-install-update")
-                },
-                body: if release.is_some() {
-                    i18n::tr!("settings-release-install-body")
-                } else {
-                    i18n::tr!("settings-build-selected-body", sha = sha.clone())
-                },
-                confirm_label: i18n::tr!("settings-confirm"),
-                confirm_selected: update.confirm_selected,
-            }
-        });
     (
-        vec![Card::new("", items)],
+        groups,
         ui::SettingsUpdateViewModel {
             panel,
             action,
             confirmation,
         },
     )
-}
-
-pub(super) fn short_sha(value: &str) -> String {
-    value.chars().take(7).collect()
 }
 
 pub(super) fn checked_update_label(
@@ -455,6 +433,7 @@ pub(super) fn update_relation_label(
 }
 
 pub(in crate::session) fn settings_cards(
+    sections: &dyn tundra_sdk::settings::Sections,
     state: &SettingsState,
     config: &storage::StorageConfig,
     appearance: &storage::AppearanceConfig,
@@ -464,704 +443,133 @@ pub(in crate::session) fn settings_cards(
     languages: &[app::SetupLanguageOption],
     native_time: Option<&SystemTimeSettings>,
 ) -> Vec<ui::SettingsCardViewModel> {
-    use ui::{
-        SettingsCardViewModel as Card, SettingsControlKind as Kind, SettingsField as Field,
-        SettingsItemViewModel as Item,
-    };
-    let toggle = |field, label, value: bool, description, enabled| {
-        Item::new(
-            field,
-            label,
-            if value {
-                i18n::tr!("settings-on")
-            } else {
-                i18n::tr!("settings-off")
-            },
-            description,
-            Kind::Toggle,
-        )
-        .checked(value)
-        .enabled(enabled)
-    };
-    let reset = |enabled| {
-        Item::new(
-            Field::RestoreDefaults,
-            i18n::tr!("settings-restore-defaults"),
-            i18n::tr!("settings-restore-defaults"),
-            i18n::tr!("settings-restore-help"),
-            Kind::Action,
-        )
-        .enabled(enabled)
-    };
-    let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
-    let full_color = supports_full_color && appearance.color_mode == storage::ColorMode::Full;
-    let scheme_name = match appearance.color_scheme.as_deref() {
-        None if appearance.border_color != storage::AppearanceConfig::default().border_color
-            || appearance.accent_color != storage::AppearanceConfig::default().accent_color =>
-        {
-            i18n::tr!("settings-legacy-colors")
-        }
-        id => color_scheme_label(id.unwrap_or("tundra")),
-    };
-    match state.category {
-        ui::SettingsCategory::Reset => vec![Card::new(
-            i18n::tr!("settings-reset"),
-            vec![
-                Item::new(
-                    Field::ResetAllSettings,
-                    i18n::tr!("settings-reset-all"),
-                    i18n::tr!("settings-reset"),
-                    i18n::tr!("settings-reset-all-description"),
-                    Kind::Action,
-                )
-                .enabled(global_enabled),
-                Item::new(
-                    Field::ResetUserData,
-                    i18n::tr!("settings-reset-data"),
-                    i18n::tr!("settings-reset"),
-                    i18n::tr!("settings-reset-data-description"),
-                    Kind::Action,
-                )
-                .enabled(global_enabled),
-            ],
-        )],
-        ui::SettingsCategory::Appearance => vec![
-            Card::new(
-                i18n::tr!("settings-theme"),
-                vec![
-                    Item::new(
-                        Field::Theme,
-                        i18n::tr!("settings-theme"),
-                        if asset_theme_id == ui::DEFAULT_THEME_ID {
-                            if full_color
-                                && terminal.image_protocol
-                                && appearance.icon_display_mode == storage::IconDisplayMode::Image
-                            {
-                                i18n::tr!("settings-default-image-icons")
-                            } else {
-                                i18n::tr!("settings-default-ascii-icons")
-                            }
-                        } else {
-                            asset_theme_id.to_string()
-                        },
-                        if asset_theme_id == ui::DEFAULT_THEME_ID {
-                            i18n::tr!("settings-icon-options-help")
-                        } else {
-                            i18n::tr!("settings-icon-switch-help")
-                        },
-                        Kind::Picker,
-                    )
-                    .enabled(asset_theme_id == ui::DEFAULT_THEME_ID),
-                ],
-            ),
-            Card::new(i18n::tr!("settings-visual-style"), {
-                let palette = crate::startup::appearance_theme(appearance)
-                    .tokens()
-                    .for_capability(if full_color {
-                        ui::ColorCapability::TrueColor
-                    } else {
-                        ui::ColorCapability::Ansi
-                    });
-                let color_row = |field, label, color| {
-                    Item::new(
-                        field,
-                        label,
-                        terminal
-                            .terminal_colors
-                            .color_code(color, field != Field::BackgroundColor),
-                        "",
-                        Kind::ReadOnly,
-                    )
-                };
-                vec![
-                    Item::new(
-                        Field::BorderShape,
-                        i18n::tr!("settings-border-shape"),
-                        match appearance.border_shape {
-                            storage::BorderShape::Rounded => i18n::tr!("settings-rounded"),
-                            storage::BorderShape::Square => i18n::tr!("settings-square"),
-                        },
-                        i18n::tr!("settings-border-shape-help"),
-                        Kind::Cycle,
-                    ),
-                    Item::new(
-                        Field::ColorMode,
-                        i18n::tr!("settings-color-mode"),
-                        i18n::tr!(if full_color {
-                            "settings-color-full"
-                        } else {
-                            "settings-color-classic"
-                        }),
-                        i18n::tr!(if supports_full_color {
-                            "settings-color-mode-help"
-                        } else {
-                            "settings-color-mode-unavailable"
-                        }),
-                        Kind::Cycle,
-                    )
-                    .enabled(supports_full_color),
-                    Item::new(
-                        Field::ColorScheme,
-                        i18n::tr!("settings-color-scheme"),
-                        scheme_name,
-                        i18n::tr!("settings-color-scheme-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(full_color),
-                    color_row(
-                        Field::BorderColor,
-                        i18n::tr!("settings-border-color"),
-                        palette.border,
-                    ),
-                    color_row(
-                        Field::AccentColor,
-                        i18n::tr!("settings-accent-color"),
-                        palette.accent,
-                    ),
-                    color_row(
-                        Field::BackgroundColor,
-                        i18n::tr!("settings-background-color"),
-                        palette.canvas,
-                    ),
-                ]
-            }),
-            Card::new(
-                i18n::tr!("settings-animation"),
-                super::animation::items(appearance),
-            ),
-            Card::new(i18n::tr!("settings-reset"), vec![reset(true)]),
-        ],
-        ui::SettingsCategory::RegionTime => vec![
-            Card::new(
-                i18n::tr!("settings-language-timezone"),
-                vec![
-                    Item::new(
-                        Field::Language,
-                        i18n::tr!("settings-language"),
-                        language_label(&config.language, languages),
-                        i18n::tr!("settings-language-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                    if let Some(time) =
-                        native_time.filter(|_| !storage::selected_at_launch("timezone"))
-                    {
-                        time.configure_item(
-                            Item::new(
-                                Field::Timezone,
-                                i18n::tr!("settings-city-timezone"),
-                                time.timezone()
-                                    .map(timezone_label)
-                                    .unwrap_or_else(|| i18n::tr!("settings-operating-system")),
-                                i18n::tr!("settings-system-timezone-help"),
-                                Kind::Picker,
-                            )
-                            .enabled(global_enabled),
-                            "set_system_timezone",
-                        )
-                    } else {
-                        Item::new(
-                            Field::Timezone,
-                            i18n::tr!("settings-city-timezone"),
-                            timezone_label(&config.timezone),
-                            i18n::tr!("settings-timezone-help"),
-                            Kind::Picker,
-                        )
-                        .enabled(global_enabled)
-                    },
-                    Item::new(
-                        Field::WeatherLocation,
-                        i18n::tr!("settings-weather-location"),
-                        config
-                            .weather_location
-                            .clone()
-                            .unwrap_or_else(|| i18n::tr!("settings-same-timezone")),
-                        i18n::tr!("settings-weather-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(
-                i18n::tr!("settings-time-sync"),
-                if let Some(time) =
-                    native_time.filter(|_| !storage::selected_at_launch("time_sync"))
-                {
-                    let automatic = time
-                        .action("set_system_ntp")
-                        .and_then(|(_, action)| {
-                            action.fields.iter().find(|field| field.id == "enabled")
-                        })
-                        .map(|field| {
-                            i18n::tr!(if field.value == "true" {
-                                "settings-on"
-                            } else {
-                                "settings-off"
-                            })
-                        })
-                        .unwrap_or_else(|| {
-                            i18n::tr!(if time.busy()
-                                || (time.snapshot.is_none() && time.error.is_none())
-                            {
-                                "management-loading"
-                            } else {
-                                "settings-device-unavailable"
-                            })
-                        });
-                    let servers = time
-                        .action("set_system_ntp_servers")
-                        .map(|(_, action)| {
-                            action
-                                .fields
-                                .iter()
-                                .filter(|field| {
-                                    field.id.starts_with("source_") && !field.value.is_empty()
-                                })
-                                .map(|field| field.value.clone())
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        })
-                        .filter(|value| !value.is_empty())
-                        .unwrap_or_else(|| i18n::tr!("settings-automatic-servers"));
-                    vec![
-                        time.configure_item(
-                            Item::new(
-                                Field::TimeSyncSource,
-                                i18n::tr!("system-settings-automatic"),
-                                automatic,
-                                i18n::tr!("settings-system-time-help"),
-                                Kind::Toggle,
-                            )
-                            .checked(
-                                time.action("set_system_ntp")
-                                    .and_then(|(_, action)| {
-                                        action.fields.iter().find(|field| field.id == "enabled")
-                                    })
-                                    .is_some_and(|field| field.value == "true"),
-                            )
-                            .enabled(global_enabled),
-                            "set_system_ntp",
-                        ),
-                        time.configure_item(
-                            Item::new(
-                                Field::TimeSyncServer,
-                                i18n::tr!("settings-sync-server"),
-                                servers,
-                                i18n::tr!("settings-system-time-server-help"),
-                                Kind::Picker,
-                            )
-                            .enabled(global_enabled),
-                            if time.action("set_system_ntp_servers").is_some() {
-                                "set_system_ntp_servers"
-                            } else {
-                                "inspect_system_settings"
-                            },
-                        ),
-                        Item::new(
-                            Field::RefreshSystemTime,
-                            i18n::tr!("settings-system-time-refresh"),
-                            i18n::tr!("management-control-refresh"),
-                            i18n::tr!("settings-system-time-refresh-help"),
-                            Kind::Action,
-                        )
-                        .enabled(!time.busy()),
-                    ]
+    use tundra_sdk::settings::{Section, TimeSync};
+    let section = match state.category {
+        ui::SettingsCategory::Reset => Section::Reset,
+        ui::SettingsCategory::Appearance => {
+            let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
+            let full_color =
+                supports_full_color && appearance.color_mode == storage::ColorMode::Full;
+            let palette = crate::startup::appearance_theme(appearance)
+                .tokens()
+                .for_capability(if full_color {
+                    ui::ColorCapability::TrueColor
                 } else {
-                    vec![
-                        Item::new(
-                            Field::TimeSyncSource,
-                            i18n::tr!("settings-time-source"),
-                            time_sync_source_label(config.time_sync.source),
-                            i18n::tr!("settings-time-source-help"),
-                            Kind::Cycle,
-                        )
-                        .enabled(global_enabled),
-                        Item::new(
-                            Field::TimeSyncServer,
-                            i18n::tr!("settings-sync-server"),
-                            config
-                                .time_sync
-                                .server_url
-                                .clone()
-                                .unwrap_or_else(|| i18n::tr!("settings-automatic-servers")),
-                            i18n::tr!("settings-time-server-help"),
-                            Kind::Picker,
-                        )
-                        .enabled(
-                            global_enabled
-                                && config.time_sync.source
-                                    == storage::TimeSyncSource::NetworkServer,
-                        ),
-                    ]
+                    ui::ColorCapability::Ansi
+                });
+            let scheme = match appearance.color_scheme.as_deref() {
+                None if appearance.border_color
+                    != storage::AppearanceConfig::default().border_color
+                    || appearance.accent_color
+                        != storage::AppearanceConfig::default().accent_color =>
+                {
+                    None
+                }
+                id => Some(color_scheme_label(id.unwrap_or("tundra"))),
+            };
+            Section::Appearance {
+                custom_theme: (asset_theme_id != ui::DEFAULT_THEME_ID)
+                    .then(|| asset_theme_id.to_string()),
+                image_icons: terminal.image_protocol
+                    && appearance.icon_display_mode == storage::IconDisplayMode::Image,
+                supports_full_color,
+                full_color,
+                scheme,
+                rounded: appearance.border_shape == storage::BorderShape::Rounded,
+                border: terminal.terminal_colors.color_code(palette.border, true),
+                accent: terminal.terminal_colors.color_code(palette.accent, true),
+                background: terminal.terminal_colors.color_code(palette.canvas, false),
+                motion: !appearance.motion_preference.reduced(),
+                speed: appearance.normalized_animation_speed_percent(),
+            }
+        }
+        ui::SettingsCategory::RegionTime => {
+            let system_zone = native_time.filter(|_| !storage::selected_at_launch("timezone"));
+            let sync = if let Some(time) =
+                native_time.filter(|_| !storage::selected_at_launch("time_sync"))
+            {
+                let automatic = time
+                    .action("set_system_ntp")
+                    .and_then(|(_, action)| {
+                        action.fields.iter().find(|field| field.id == "enabled")
+                    })
+                    .map(|field| field.value == "true");
+                let remote = time.action("set_system_ntp_servers");
+                let servers = remote
+                    .into_iter()
+                    .flat_map(|(_, action)| &action.fields)
+                    .filter(|field| field.id.starts_with("source_") && !field.value.is_empty())
+                    .map(|field| field.value.clone())
+                    .collect();
+                TimeSync::System {
+                    automatic,
+                    loading: time.busy() || (time.snapshot.is_none() && time.error.is_none()),
+                    busy: time.busy(),
+                    servers,
+                    source_unavailable: time.unavailable_reason("set_system_ntp"),
+                    servers_unavailable: time.unavailable_reason(if remote.is_some() {
+                        "set_system_ntp_servers"
+                    } else {
+                        "inspect_system_settings"
+                    }),
+                }
+            } else {
+                TimeSync::Local {
+                    network: config.time_sync.source == storage::TimeSyncSource::NetworkServer,
+                    server: config.time_sync.server_url.clone(),
+                }
+            };
+            Section::RegionTime {
+                language: language_label(&config.language, languages),
+                system_zone: system_zone.is_some(),
+                zone: match system_zone {
+                    Some(time) => time.timezone().map(timezone_label),
+                    None => Some(timezone_label(&config.timezone)),
                 },
-            ),
-            Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
-        ],
-        ui::SettingsCategory::System => vec![
-            Card::new(
-                "AutoAdmin (AA)",
-                vec![
-                    Item::new(
-                        Field::AutoAdmin,
-                        i18n::tr!("aa-policy"),
-                        crate::session::controller::auto_admin::policy_label(config.auto_admin),
-                        i18n::tr!("aa-policy-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(
-                i18n::tr!("ui-control-settings-title"),
-                vec![toggle(
-                    Field::AutomationEnabled,
-                    i18n::tr!("ui-control-settings-enable"),
-                    config.automation.enabled,
-                    i18n::tr!("ui-control-settings-help"),
-                    global_enabled,
-                )],
-            ),
-            Card::new(
-                i18n::tr!("settings-screen-timeout"),
-                vec![
-                    Item::new(
-                        Field::ScreenTimeout,
-                        i18n::tr!("settings-screen-timeout"),
-                        match config.screen_timeout_seconds {
-                            0 => i18n::tr!("settings-screen-timeout-never"),
-                            seconds if seconds % 60 == 0 => {
-                                i18n::tr!("settings-screen-timeout-minutes", value = seconds / 60)
-                            }
-                            seconds => {
-                                i18n::tr!("settings-screen-timeout-seconds", value = seconds)
-                            }
-                        },
-                        i18n::tr!("settings-screen-timeout-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(
-                i18n::tr!("settings-storage-pressure"),
-                vec![
-                    Item::new(
-                        Field::SystemLowAvailable,
-                        i18n::tr!("settings-low-available"),
-                        i18n::tr!(
-                            "settings-value-gib",
-                            value = config.system_status.low_available_gib
-                        ),
-                        i18n::tr!("settings-low-available-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::SystemLowPercentage,
-                        i18n::tr!("settings-low-percentage"),
-                        i18n::tr!(
-                            "settings-value-percent",
-                            value = config.system_status.low_percentage
-                        ),
-                        i18n::tr!("settings-low-percentage-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::SystemCriticalAvailable,
-                        i18n::tr!("settings-critical-available"),
-                        i18n::tr!(
-                            "settings-value-gib",
-                            value = config.system_status.critical_available_gib
-                        ),
-                        i18n::tr!("settings-critical-available-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::SystemCriticalPercentage,
-                        i18n::tr!("settings-critical-percentage"),
-                        i18n::tr!(
-                            "settings-value-percent",
-                            value = config.system_status.critical_percentage
-                        ),
-                        i18n::tr!("settings-critical-percentage-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(i18n::tr!("settings-top-bar"), {
-                let top_bar = config.top_bar;
-                let checkbox = |field, label, checked| {
-                    Item::new(
-                        field,
-                        label,
-                        if checked { "[x]" } else { "[ ]" },
-                        "",
-                        Kind::Toggle,
-                    )
-                    .checked(checked)
-                    .enabled(global_enabled)
-                };
-                vec![
-                    Item::new(
-                        Field::TopBarStatusAlignment,
-                        i18n::tr!("settings-top-bar-status-alignment"),
-                        status_alignment_label(top_bar.status_alignment),
-                        "",
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                    checkbox(
-                        Field::TopBarHelp,
-                        i18n::tr!("settings-top-bar-show-help"),
-                        top_bar.show_help,
-                    ),
-                    checkbox(
-                        Field::TopBarTime,
-                        i18n::tr!("settings-top-bar-show-time"),
-                        top_bar.show_time,
-                    ),
-                    checkbox(
-                        Field::TopBarEsc,
-                        i18n::tr!("settings-top-bar-show-esc"),
-                        top_bar.show_esc,
-                    ),
-                ]
-            }),
-            Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
-        ],
-        ui::SettingsCategory::Applications
-            if state.application == ui::SettingsApplication::FileExplorer =>
-        {
-            vec![
-                Card::new(
-                    i18n::tr!("settings-display"),
-                    vec![
-                        toggle(
-                            Field::ShowHidden,
-                            i18n::tr!("settings-show-hidden"),
-                            config.explorer.show_hidden,
-                            i18n::tr!("settings-show-hidden-help"),
-                            global_enabled,
-                        ),
-                        toggle(
-                            Field::ShowSystem,
-                            i18n::tr!("settings-show-system"),
-                            config.explorer.show_system,
-                            i18n::tr!("settings-show-system-help"),
-                            global_enabled,
-                        ),
-                        toggle(
-                            Field::ShowExtensions,
-                            i18n::tr!("settings-show-extensions"),
-                            config.explorer.show_extensions,
-                            i18n::tr!("settings-show-extensions-help"),
-                            global_enabled,
-                        ),
-                        toggle(
-                            Field::FoldersFirst,
-                            i18n::tr!("settings-folders-first"),
-                            config.explorer.folders_first,
-                            i18n::tr!("settings-folders-first-help"),
-                            global_enabled,
-                        ),
-                        toggle(
-                            Field::ShowSidebar,
-                            i18n::tr!("settings-show-quick-access"),
-                            config.explorer.show_sidebar,
-                            i18n::tr!("settings-quick-access-help"),
-                            global_enabled,
-                        ),
-                    ],
-                ),
-                Card::new(
-                    i18n::tr!("settings-explorer-startup"),
-                    vec![toggle(
-                        Field::ReopenLastDirectory,
-                        i18n::tr!("settings-explorer-reopen-last-directory"),
-                        config.explorer.reopen_last_directory,
-                        i18n::tr!("settings-explorer-reopen-last-directory-help"),
-                        global_enabled,
-                    )],
-                ),
-                Card::new(
-                    i18n::tr!("settings-sorting-format"),
-                    vec![
-                        toggle(
-                            Field::CaseSensitiveSort,
-                            i18n::tr!("settings-case-sensitive"),
-                            config.explorer.case_sensitive_sort,
-                            i18n::tr!("settings-case-sensitive-help"),
-                            global_enabled,
-                        ),
-                        Item::new(
-                            Field::SizeFormat,
-                            i18n::tr!("settings-size-format"),
-                            size_format_label(config.explorer.size_format),
-                            i18n::tr!("settings-size-format-help"),
-                            Kind::Cycle,
-                        )
-                        .enabled(global_enabled),
-                        Item::new(
-                            Field::DateZone,
-                            i18n::tr!("settings-date-timezone"),
-                            date_zone_label(config.explorer.date_zone),
-                            i18n::tr!("settings-date-timezone-help"),
-                            Kind::Cycle,
-                        )
-                        .enabled(global_enabled),
-                        Item::new(
-                            Field::SortField,
-                            i18n::tr!("settings-default-sort-field"),
-                            sort_field_label(config.explorer.sort_field),
-                            i18n::tr!("settings-sort-field-help"),
-                            Kind::Cycle,
-                        )
-                        .enabled(global_enabled),
-                        Item::new(
-                            Field::SortDirection,
-                            i18n::tr!("settings-default-direction"),
-                            sort_direction_label(config.explorer.sort_direction),
-                            i18n::tr!("settings-sort-direction-help"),
-                            Kind::Cycle,
-                        )
-                        .enabled(global_enabled),
-                    ],
-                ),
-                Card::new(
-                    i18n::tr!("settings-safety"),
-                    vec![
-                        toggle(
-                            Field::ConfirmDelete,
-                            i18n::tr!("settings-confirm-delete"),
-                            config.explorer.confirm_delete,
-                            i18n::tr!("settings-confirm-delete-help"),
-                            global_enabled,
-                        ),
-                        toggle(
-                            Field::ConfirmNameConflicts,
-                            i18n::tr!("settings-confirm-conflicts"),
-                            config.explorer.confirm_name_conflicts,
-                            i18n::tr!("settings-confirm-conflicts-help"),
-                            global_enabled,
-                        ),
-                    ],
-                ),
-                Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
-            ]
+                zone_unavailable: system_zone
+                    .and_then(|time| time.unavailable_reason("set_system_timezone")),
+                weather: config.weather_location.clone(),
+                sync,
+            }
         }
-        ui::SettingsCategory::Applications
-            if state.application == ui::SettingsApplication::CommandLine =>
-        {
-            vec![
-                Card::new(
-                    i18n::tr!("settings-command-line-system-commands"),
-                    vec![
-                        Item::new(
-                            Field::CommandLineShell,
-                            i18n::tr!("settings-command-line-shell"),
-                            command_line_shell_label(
-                                config.command_line.shell.for_current_platform(),
-                            ),
-                            i18n::tr!("settings-command-line-shell-help"),
-                            Kind::Picker,
-                        )
-                        .enabled(global_enabled),
-                        Item::new(
-                            Field::LauncherShell,
-                            i18n::tr!("settings-launcher-shell"),
-                            launcher_shell_label(
-                                config.command_line.launcher_shell.for_current_platform(),
-                            ),
-                            i18n::tr!("settings-launcher-shell-help"),
-                            Kind::Picker,
-                        )
-                        .enabled(global_enabled),
-                    ],
+        ui::SettingsCategory::System => Section::System {
+            policy: crate::session::controller::auto_admin::policy_label(config.auto_admin),
+            automation: config.automation.enabled,
+            timeout: config.screen_timeout_seconds,
+            low_available_gib: config.system_status.low_available_gib,
+            low_percentage: config.system_status.low_percentage,
+            critical_available_gib: config.system_status.critical_available_gib,
+            critical_percentage: config.system_status.critical_percentage,
+            alignment: status_alignment_label(config.top_bar.status_alignment),
+            show_help: config.top_bar.show_help,
+            show_time: config.top_bar.show_time,
+            show_esc: config.top_bar.show_esc,
+        },
+        ui::SettingsCategory::Applications => match state.application {
+            ui::SettingsApplication::Browser => return Vec::new(),
+            ui::SettingsApplication::FileExplorer => Section::Explorer(config.explorer.clone()),
+            ui::SettingsApplication::CommandLine => Section::CommandLine {
+                shell: command_line_shell_label(config.command_line.shell.for_current_platform()),
+                launcher: launcher_shell_label(
+                    config.command_line.launcher_shell.for_current_platform(),
                 ),
-                Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
-            ]
-        }
-        ui::SettingsCategory::Applications => vec![
-            Card::new(
-                i18n::tr!("settings-explorer-opening"),
-                vec![
-                    Item::new(
-                        Field::ExplorerOpenExtensions,
-                        i18n::tr!("settings-open-editor"),
-                        editor_extensions_summary(&config.editor.explorer_open_extensions),
-                        i18n::tr!("settings-open-editor-help"),
-                        Kind::Picker,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(
-                i18n::tr!("settings-cursor-acceleration"),
-                vec![
-                    toggle(
-                        Field::CursorAcceleration,
-                        i18n::tr!("settings-cursor-acceleration"),
-                        config.editor.cursor_acceleration_enabled,
-                        i18n::tr!("settings-cursor-acceleration-help"),
-                        global_enabled,
-                    ),
-                    Item::new(
-                        Field::CursorDelay,
-                        i18n::tr!("settings-start-delay"),
-                        i18n::tr!(
-                            "settings-value-ms",
-                            value = config.editor.cursor_acceleration_delay_ms
-                        ),
-                        i18n::tr!("settings-cursor-delay-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::CursorRamp,
-                        i18n::tr!("settings-ramp-maximum"),
-                        i18n::tr!(
-                            "settings-value-ms",
-                            value = config.editor.cursor_acceleration_ramp_ms
-                        ),
-                        i18n::tr!("settings-cursor-ramp-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::CursorHorizontalStep,
-                        i18n::tr!("settings-horizontal-maximum"),
-                        i18n::tr!(
-                            "settings-value-cells",
-                            value = config.editor.cursor_horizontal_max_step
-                        ),
-                        i18n::tr!("settings-horizontal-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::CursorVerticalStep,
-                        i18n::tr!("settings-vertical-maximum"),
-                        i18n::tr!(
-                            "settings-value-lines",
-                            value = config.editor.cursor_vertical_max_step
-                        ),
-                        i18n::tr!("settings-vertical-help"),
-                        Kind::Stepper,
-                    )
-                    .enabled(global_enabled),
-                ],
-            ),
-            Card::new(i18n::tr!("settings-reset"), vec![reset(global_enabled)]),
-        ],
+            },
+            ui::SettingsApplication::Editor => Section::Editor {
+                extensions: config.editor.explorer_open_extensions.clone(),
+                accelerated: config.editor.cursor_acceleration_enabled,
+                delay: config.editor.cursor_acceleration_delay_ms,
+                ramp: config.editor.cursor_acceleration_ramp_ms,
+                horizontal_step: config.editor.cursor_horizontal_max_step,
+                vertical_step: config.editor.cursor_vertical_max_step,
+            },
+        },
         ui::SettingsCategory::Update
         | ui::SettingsCategory::Sound
         | ui::SettingsCategory::Display
         | ui::SettingsCategory::Wifi
-        | ui::SettingsCategory::Bluetooth => Vec::new(),
-    }
+        | ui::SettingsCategory::Bluetooth => return Vec::new(),
+    };
+    sections.groups(section, global_enabled)
 }
 
 pub(in crate::session) fn color_scheme_label(id: &str) -> String {
@@ -1202,14 +610,9 @@ pub(in crate::session) fn settings_picker_options(
                 ui::SettingsPickerOptionViewModel::new(status_alignment_label(alignment), "")
             })
             .collect(),
-        ui::SettingsPickerKind::BrowserSearchEngine => BrowserSettings::PROVIDERS
+        ui::SettingsPickerKind::BrowserSearchEngine => tundra_sdk::web::Provider::ALL
             .into_iter()
-            .map(|provider| {
-                ui::SettingsPickerOptionViewModel::new(
-                    ui::browser::BrowserView::provider_name(provider),
-                    "",
-                )
-            })
+            .map(|provider| ui::SettingsPickerOptionViewModel::new(provider.name(), ""))
             .collect(),
         ui::SettingsPickerKind::CommandLineShell | ui::SettingsPickerKind::LauncherShell => {
             SystemCommandShell::choices()
@@ -1319,7 +722,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
-        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
+        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("app-settings-browser-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-edit-servers"),
@@ -1340,7 +743,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
         ui::SettingsPickerKind::TopBarStatusAlignment => {
             i18n::tr!("settings-top-bar-status-alignment")
         }
-        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("web-search-engine"),
+        ui::SettingsPickerKind::BrowserSearchEngine => i18n::tr!("app-settings-browser-search-engine"),
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
         ui::SettingsPickerKind::SystemTimeServers => i18n::tr!("system-settings-servers"),
@@ -1379,13 +782,6 @@ pub(in crate::session) fn timezone_label(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-pub(in crate::session) fn time_sync_source_label(source: storage::TimeSyncSource) -> String {
-    match source {
-        storage::TimeSyncSource::NetworkServer => i18n::tr!("settings-network-server"),
-        storage::TimeSyncSource::OperatingSystem => i18n::tr!("settings-operating-system"),
-    }
-}
-
 fn launcher_shell_label(shell: SystemCommandShell) -> String {
     match shell {
         SystemCommandShell::Default => i18n::tr!("settings-launcher-shell-follow"),
@@ -1414,20 +810,6 @@ fn status_alignment_label(alignment: storage::StatusTextAlignment) -> String {
         storage::StatusTextAlignment::Center => i18n::tr!("settings-top-bar-align-center"),
         storage::StatusTextAlignment::Right => i18n::tr!("settings-top-bar-align-right"),
     }
-}
-
-pub(in crate::session) fn cycle_explorer_sort_field(
-    value: storage::ExplorerSortField,
-    delta: isize,
-) -> storage::ExplorerSortField {
-    let values = [
-        storage::ExplorerSortField::Name,
-        storage::ExplorerSortField::Type,
-        storage::ExplorerSortField::Size,
-        storage::ExplorerSortField::Modified,
-    ];
-    let index = values.iter().position(|item| *item == value).unwrap_or(0) as isize;
-    values[(index + delta).rem_euclid(values.len() as isize) as usize]
 }
 
 pub(super) fn settings_saved_field(field: ui::SettingsField) -> i18n::LocalizedMessage {
@@ -1497,50 +879,6 @@ pub(in crate::session) fn format_editor_explorer_open_extensions(extensions: &[S
         .map(|extension| format!(".{extension}"))
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-pub(in crate::session) fn editor_extensions_summary(extensions: &[String]) -> String {
-    if extensions.is_empty() {
-        return i18n::tr!("settings-system-default");
-    }
-    if extensions.len() <= 4 {
-        return format_editor_explorer_open_extensions(extensions);
-    }
-    i18n::tr!(
-        "settings-more-suffixes",
-        suffixes = format_editor_explorer_open_extensions(&extensions[..3]),
-        count = extensions.len() - 3
-    )
-}
-
-pub(in crate::session) fn size_format_label(value: storage::ExplorerSizeFormat) -> String {
-    match value {
-        storage::ExplorerSizeFormat::HumanBinary => i18n::tr!("settings-human-binary"),
-        storage::ExplorerSizeFormat::Bytes => i18n::tr!("settings-bytes"),
-    }
-}
-
-pub(in crate::session) fn date_zone_label(value: storage::ExplorerDateZone) -> String {
-    match value {
-        storage::ExplorerDateZone::ConfiguredTimezone => i18n::tr!("settings-configured-timezone"),
-        storage::ExplorerDateZone::Utc => i18n::tr!("settings-utc"),
-    }
-}
-
-pub(in crate::session) fn sort_field_label(value: storage::ExplorerSortField) -> String {
-    match value {
-        storage::ExplorerSortField::Name => i18n::tr!("settings-name"),
-        storage::ExplorerSortField::Type => i18n::tr!("settings-type"),
-        storage::ExplorerSortField::Size => i18n::tr!("settings-size"),
-        storage::ExplorerSortField::Modified => i18n::tr!("settings-modified"),
-    }
-}
-
-pub(in crate::session) fn sort_direction_label(value: storage::ExplorerSortDirection) -> String {
-    match value {
-        storage::ExplorerSortDirection::Ascending => i18n::tr!("settings-ascending"),
-        storage::ExplorerSortDirection::Descending => i18n::tr!("settings-descending"),
-    }
 }
 
 #[cfg(test)]

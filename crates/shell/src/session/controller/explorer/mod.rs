@@ -9,7 +9,126 @@ pub(in crate::session) mod tasks;
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
 use app::explorer::ExplorerClipboardMode;
+use tundra_sdk::App as _;
+use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
+
 impl ShellSession {
+    fn file_listing(&self, state: &ExplorerState) -> Listing {
+        let purpose = match &self.pages.explorer.explorer_purpose {
+            ExplorerPurpose::Browse => Purpose::Browse,
+            ExplorerPurpose::DiagnosticsLogs => Purpose::Diagnostics,
+            ExplorerPurpose::EditorOpen => Purpose::Edit,
+            ExplorerPurpose::EditorSaveAs { .. } => Purpose::Save,
+            ExplorerPurpose::Pick(window_launch::PickMode::Folder) => Purpose::Folder,
+            ExplorerPurpose::Pick(window_launch::PickMode::Files { multiple, .. }) => {
+                Purpose::Files {
+                    multiple: *multiple,
+                }
+            }
+            ExplorerPurpose::Pick(_) => Purpose::Edit,
+        };
+        let selected = state.effective_selected_count();
+        let overlay = self.pages.explorer.explorer_overlay_mode;
+        let menu = matches!(
+            overlay,
+            Some(ExplorerOverlayMode::ContextMenu { .. } | ExplorerOverlayMode::MoreActions)
+        )
+        .then(|| {
+            let entry = state.single_selected_entry();
+            tundra_sdk::files::MenuRequest {
+                more: overlay == Some(ExplorerOverlayMode::MoreActions),
+                archive: entry.is_some_and(|entry| {
+                    entry.attributes.is_file
+                        && app::explorer::archive::is_recognized_archive(&entry.path)
+                }),
+                can_add_launcher: selected > 0
+                    && !state.current_location.is_trash()
+                    && self.can_manage_launcher()
+                    && if selected == 1 {
+                        entry.is_some_and(|entry| entry.open_policy.requires_launcher())
+                    } else {
+                        state.entries.iter().any(|entry| {
+                            entry.open_policy.requires_launcher() && state.is_selected(&entry.path)
+                        })
+                    },
+                can_open_terminal: self.can_execute_command_line(),
+            }
+        });
+        let settings = (overlay == Some(ExplorerOverlayMode::Options)).then(|| {
+            let defaults = storage::ExplorerConfig::default();
+            let binary = storage::ExplorerSizeFormat::HumanBinary;
+            let configured = storage::ExplorerDateZone::ConfiguredTimezone;
+            tundra_sdk::files::Settings {
+                writable: self.can_change_explorer_settings(),
+                hidden: (state.show_hidden, defaults.show_hidden),
+                system: (state.show_system, defaults.show_system),
+                extensions: (state.show_extensions, defaults.show_extensions),
+                folders_first: (state.folders_first, defaults.folders_first),
+                case_sensitive: (state.case_sensitive_sort, defaults.case_sensitive_sort),
+                binary_sizes: (state.size_format == binary, defaults.size_format == binary),
+                configured_zone: (
+                    state.date_zone == configured,
+                    defaults.date_zone == configured,
+                ),
+                confirm_delete: (state.confirm_delete, defaults.confirm_delete),
+                confirm_conflicts: (
+                    state.confirm_name_conflicts,
+                    defaults.confirm_name_conflicts,
+                ),
+                sidebar: (state.show_sidebar, defaults.show_sidebar),
+            }
+        });
+        Listing {
+            menu,
+            settings,
+            input: self.pages.explorer.explorer_input_mode,
+            restore_original: state.current_location.is_trash()
+                && state
+                    .single_selected_entry()
+                    .is_some_and(|entry| entry.original_path.is_some()),
+            purpose,
+            trash: state.current_location.is_trash(),
+            back: !state.back_history.is_empty(),
+            forward: !state.forward_history.is_empty(),
+            parent: state.current_path.parent().is_some(),
+            busy: state.operation.is_some(),
+            empty: state.entries.is_empty(),
+            selected,
+            can_play_selection: selected > 1
+                && purpose == Purpose::Browse
+                && self.app.explorer_controller().can_open_music_queue(state),
+            clipboard: state.clipboard.is_some(),
+            undo: state.can_undo,
+            selection_mode: state.selection_mode,
+            subfolders: state.include_subfolders,
+        }
+    }
+
+    pub(in crate::session) fn file_page(
+        &self,
+        state: &ExplorerState,
+        entries: Option<Vec<tundra_sdk::files::Entry>>,
+    ) -> tundra_sdk::files::Page {
+        let mut application = self.pages.explorer.application().clone();
+        application.update(FileEvent::Listing(self.file_listing(state)));
+        if let Some(entries) = entries {
+            application.update(FileEvent::Records {
+                root: state.current_path.clone(),
+                entries,
+                show_extensions: state.show_extensions,
+                searching: !state.query.is_empty(),
+            });
+        }
+        application.page()
+    }
+
+    fn file_event(&mut self, event: FileEvent) -> Option<FileEffect> {
+        let listing = self.file_listing(self.app.explorer_state()?);
+        let application = self.pages.explorer.application_mut();
+        application.update(FileEvent::Listing(listing));
+        application.update(event).into_iter().next()
+    }
+
     pub(in crate::session) fn handle_explorer_locations_pointer(
         &mut self,
         mouse: MouseInput,
@@ -170,6 +289,9 @@ impl ShellSession {
         &mut self,
         explorer_state: Option<ExplorerState>,
     ) {
+        if explorer_state.is_some() {
+            self.pages.explorer.application();
+        }
         let _ = self.app.dispatch_at(
             app::AppCommand::SetExplorerState(explorer_state),
             Instant::now(),
@@ -341,10 +463,9 @@ impl ShellSession {
         let Some(editor) = self.pages.editor.get_mut(owner) else {
             return;
         };
-        editor.editor_discard_for_open = false;
+        editor.close_document_picker();
         if cancelled_save {
-            let close_after_save = std::mem::take(&mut editor.editor_close_after_save);
-            editor.editor_open_after_save = false;
+            let close_after_save = editor.cancel_document_save();
             if close_after_save
                 && self.window_close == crate::session::app_host::WindowClose::Checking
             {
@@ -514,10 +635,23 @@ impl ShellSession {
 
     fn activate_explorer_breadcrumb(&mut self, index: usize, platform: &dyn Platform) {
         let model = self.to_explorer_layout_view_model();
-        if let Some(crumb) = model.breadcrumbs.get(index).filter(|crumb| crumb.enabled) {
-            let path = std::path::PathBuf::from(&crumb.path);
+        if let Some(path) = self.explorer_breadcrumb_path(&model, index) {
             self.apply_explorer_command(ExplorerCommand::Navigate(path), platform);
         }
+    }
+
+    fn explorer_breadcrumb_path(
+        &self,
+        model: &ui::ExplorerViewModel,
+        index: usize,
+    ) -> Option<PathBuf> {
+        model.breadcrumbs.get(index).filter(|crumb| crumb.enabled)?;
+        self.app
+            .explorer_state()?
+            .current_path
+            .ancestors()
+            .nth(model.breadcrumbs.len() - 1 - index)
+            .map(PathBuf::from)
     }
 
     pub(in crate::session) fn refresh_explorers_containing(
@@ -572,42 +706,36 @@ impl ShellSession {
         command: ExplorerCommand,
         platform: &dyn Platform,
     ) {
-        let purpose = &self.pages.explorer.explorer_purpose;
-        if matches!(
-            purpose,
-            ExplorerPurpose::Pick(_) | ExplorerPurpose::EditorSaveAs { .. }
+        if matches!(command, ExplorerCommand::NavigateTrash)
+            && matches!(
+                self.pages.explorer.explorer_purpose,
+                ExplorerPurpose::Pick(_) | ExplorerPurpose::EditorSaveAs { .. }
+            )
+        {
+            return;
+        }
+        let command = if matches!(
+            command,
+            ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor
         ) {
-            if matches!(command, ExplorerCommand::NavigateTrash) {
-                return;
-            }
-            // Ctrl+arrow moves focus without changing which path Enter will open.
-            if matches!(
-                command,
-                ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor
-            ) && !self
+            let directory = self
                 .app
                 .explorer_state()
                 .and_then(ExplorerState::single_selected_entry)
-                .is_some_and(|entry| entry.attributes.is_dir)
-            {
-                match purpose {
-                    ExplorerPurpose::Pick(window_launch::PickMode::Files { .. }) => {
-                        self.confirm_picker()
-                    }
-                    ExplorerPurpose::EditorSaveAs { .. } => {
-                        self.select_explorer_save_filename(platform);
-                    }
-                    _ => {}
+                .is_some_and(|entry| entry.attributes.is_dir);
+            match self.file_event(FileEvent::OpenSelection {
+                directory,
+                in_editor: matches!(command, ExplorerCommand::OpenSelectedInEditor),
+            }) {
+                Some(FileEffect::ConfirmPicker) => return self.confirm_picker(),
+                Some(FileEffect::SelectFilename) => {
+                    self.select_explorer_save_filename(platform);
+                    return;
                 }
-                return;
+                Some(FileEffect::Open) => ExplorerCommand::OpenSelected,
+                Some(FileEffect::Edit) => ExplorerCommand::OpenSelectedInEditor,
+                _ => return,
             }
-        }
-        let command = if matches!(command, ExplorerCommand::OpenSelected)
-            && matches!(
-                self.pages.explorer.explorer_purpose,
-                ExplorerPurpose::EditorOpen
-            ) {
-            ExplorerCommand::OpenSelectedInEditor
         } else {
             command
         };
@@ -714,9 +842,9 @@ impl ShellSession {
                             Ok(snapshot) => {
                                 state.app.apply_shared_explorer_snapshot(snapshot);
                                 let message = if cut {
-                                    i18n::msg!("app-explorer-cut-selection")
+                                    i18n::msg!("file-operation-cut-selection")
                                 } else {
-                                    i18n::msg!("app-explorer-copied-selection")
+                                    i18n::msg!("file-operation-copied-selection")
                                 };
                                 let _ = state.update_explorer_state(|current| {
                                     current.error = None;
@@ -973,7 +1101,9 @@ impl ShellSession {
         let _ = self.update_explorer_state(|state| {
             state.error = None;
         });
-        self.notify_status(explorer_input_prompt(mode));
+        if let Some(state) = self.app.explorer_state() {
+            self.notify_status(self.file_page(state, None).input_prompt);
+        }
     }
 
     fn prepare_explorer_input(&mut self, mode: ExplorerInputMode) {
@@ -1120,29 +1250,20 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn submit_explorer_input(&mut self, platform: &dyn Platform) {
-        let raw_value = self.pages.explorer.explorer_input.clone();
-        let trimmed_value = raw_value.trim().to_string();
-        let command = match self.pages.explorer.explorer_input_mode {
-            ExplorerInputMode::Browse => return,
-            ExplorerInputMode::Address => {
-                if matches!(
-                    self.pages.explorer.explorer_purpose,
-                    ExplorerPurpose::Browse
-                ) && let Some(url) = app::browser::web_url(&trimmed_value)
-                {
-                    self.cancel_explorer_input();
-                    self.open_browser(Some(url));
-                    return;
-                }
-                ExplorerCommand::Navigate(std::path::PathBuf::from(raw_value))
+        let input = self.pages.explorer.explorer_input.clone();
+        let command = match self.file_event(FileEvent::Submit(input)) {
+            Some(FileEffect::Web(url)) => {
+                self.cancel_explorer_input();
+                self.open_browser(Some(url));
+                return;
             }
-            ExplorerInputMode::Search => ExplorerCommand::Search(trimmed_value),
-            ExplorerInputMode::NewFolder => ExplorerCommand::NewFolder(trimmed_value),
-            ExplorerInputMode::NewTextFile => ExplorerCommand::NewTextFile(trimmed_value),
-            ExplorerInputMode::Rename => ExplorerCommand::Rename(trimmed_value),
-            ExplorerInputMode::RestoreDestination => {
-                ExplorerCommand::RestoreSelectedToDirectory(std::path::PathBuf::from(raw_value))
-            }
+            Some(FileEffect::Navigate(path)) => ExplorerCommand::Navigate(path),
+            Some(FileEffect::Search(text)) => ExplorerCommand::Search(text),
+            Some(FileEffect::CreateFolder(name)) => ExplorerCommand::NewFolder(name),
+            Some(FileEffect::CreateText(name)) => ExplorerCommand::NewTextFile(name),
+            Some(FileEffect::Rename(name)) => ExplorerCommand::Rename(name),
+            Some(FileEffect::RestoreTo(path)) => ExplorerCommand::RestoreSelectedToDirectory(path),
+            _ => return,
         };
 
         self.apply_explorer_command(command, platform);
@@ -1164,17 +1285,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn restore_selected_explorer_item(&mut self, platform: &dyn Platform) {
-        let selected = self.app.explorer_state().and_then(|state| {
-            (state.current_location.is_trash() && state.effective_selected_paths().len() == 1)
-                .then(|| state.single_selected_entry())
-                .flatten()
-                .map(|entry| entry.original_path.is_some())
-        });
-        match selected {
-            Some(true) => self.apply_explorer_command(ExplorerCommand::RestoreSelected, platform),
-            Some(false) => self.begin_explorer_input(ExplorerInputMode::RestoreDestination),
-            None => {}
-        }
+        self.activate_explorer_toolbar(ui::ExplorerToolbarAction::Restore, (0, 0), platform);
     }
 
     pub(in crate::session) fn cancel_explorer_input(&mut self) {
@@ -1360,78 +1471,111 @@ impl ShellSession {
         anchor: CellPosition,
         platform: &dyn Platform,
     ) {
-        use ui::ExplorerToolbarAction;
+        if let Some(effect) = self.file_event(FileEvent::Activate(action)) {
+            self.run_file_action(effect, anchor, platform);
+        }
+    }
 
-        match action {
-            ExplorerToolbarAction::Subfolders => {
-                self.apply_explorer_command(ExplorerCommand::ToggleSubfolders, platform)
+    fn run_file_action(
+        &mut self,
+        effect: FileEffect,
+        anchor: CellPosition,
+        platform: &dyn Platform,
+    ) {
+        use ui::ExplorerToolbarAction;
+        match effect {
+            FileEffect::ConfirmPicker => return self.confirm_picker(),
+            FileEffect::Begin(mode) => self.begin_explorer_input(mode),
+            FileEffect::Restore => {
+                self.apply_explorer_command(ExplorerCommand::RestoreSelected, platform)
             }
-            ExplorerToolbarAction::SelectionMode => {
-                let _ = self.update_explorer_state(|state| {
-                    state.selection_mode = !state.selection_mode;
-                    if state.selection_mode {
-                        state.selection_cleared = state.selected_paths.is_empty();
-                    } else {
-                        state.selected_paths.clear();
-                        state.selection_cleared = false;
-                    }
-                    state.drag = None;
-                });
+            FileEffect::Properties => {
+                self.open_explorer_popup(ExplorerOverlayMode::Properties, anchor)
             }
-            ExplorerToolbarAction::Open
-                if matches!(
-                    self.pages.explorer.explorer_purpose,
-                    ExplorerPurpose::Pick(_)
-                ) =>
-            {
-                self.confirm_picker()
+            FileEffect::Compress => self.open_archive_creation(),
+            FileEffect::AddLauncher => self.add_selected_explorer_to_launcher(platform),
+            FileEffect::Terminal => {
+                if let Some(directory) = self
+                    .app
+                    .explorer_state()
+                    .and_then(|state| state.current_location.path())
+                {
+                    self.open_command_line_at(Some(directory.to_path_buf()));
+                }
             }
-            ExplorerToolbarAction::Open => {
-                self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)
+            FileEffect::SelectAll => {
+                self.apply_explorer_command(ExplorerCommand::SelectAll, platform)
             }
-            ExplorerToolbarAction::Menu => {
-                self.open_explorer_popup(ExplorerOverlayMode::MoreActions, anchor)
+            FileEffect::InvertSelection => {
+                self.apply_explorer_command(ExplorerCommand::InvertSelection, platform)
             }
-            ExplorerToolbarAction::Back => {
-                self.apply_explorer_command(ExplorerCommand::OpenBack, platform)
+            FileEffect::ClearSelection => {
+                self.apply_explorer_command(ExplorerCommand::ClearSelection, platform)
             }
-            ExplorerToolbarAction::Forward => {
-                self.apply_explorer_command(ExplorerCommand::OpenForward, platform)
-            }
-            ExplorerToolbarAction::Up => {
-                self.apply_explorer_command(ExplorerCommand::OpenParent, platform)
-            }
-            ExplorerToolbarAction::Refresh => {
-                self.refresh_explorer_quick_locations(platform);
-                self.apply_explorer_command(ExplorerCommand::Refresh, platform)
-            }
-            ExplorerToolbarAction::New => self.begin_explorer_input(ExplorerInputMode::NewFolder),
-            ExplorerToolbarAction::Cut => {
-                self.apply_explorer_command(ExplorerCommand::Cut, platform)
-            }
-            ExplorerToolbarAction::Copy => {
-                self.apply_explorer_command(ExplorerCommand::Copy, platform)
-            }
-            ExplorerToolbarAction::Paste => {
-                self.apply_explorer_command(ExplorerCommand::Paste, platform)
-            }
-            ExplorerToolbarAction::Rename => self.begin_explorer_input(ExplorerInputMode::Rename),
-            ExplorerToolbarAction::Undo => {
-                self.apply_explorer_command(ExplorerCommand::Undo, platform)
-            }
-            ExplorerToolbarAction::Delete => {
-                self.apply_explorer_command(ExplorerCommand::DeleteToTrash, platform)
-            }
-            ExplorerToolbarAction::Restore => self.restore_selected_explorer_item(platform),
-            ExplorerToolbarAction::DumpTrash => {
-                self.apply_explorer_command(ExplorerCommand::DumpTrash, platform)
-            }
-            ExplorerToolbarAction::Sort => {
-                self.open_explorer_popup(ExplorerOverlayMode::Sort { anchor }, anchor)
-            }
-            ExplorerToolbarAction::Options => {
-                self.open_explorer_popup(ExplorerOverlayMode::Options, anchor)
-            }
+            FileEffect::Perform(action) => match action {
+                ExplorerToolbarAction::Subfolders => {
+                    self.apply_explorer_command(ExplorerCommand::ToggleSubfolders, platform)
+                }
+                ExplorerToolbarAction::SelectionMode => {
+                    let _ = self.update_explorer_state(|state| {
+                        state.selection_mode = !state.selection_mode;
+                        if state.selection_mode {
+                            state.selection_cleared = state.selected_paths.is_empty();
+                        } else {
+                            state.selected_paths.clear();
+                            state.selection_cleared = false;
+                        }
+                        state.drag = None;
+                    });
+                }
+                ExplorerToolbarAction::Open => {
+                    self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)
+                }
+                ExplorerToolbarAction::Menu => {
+                    self.open_explorer_popup(ExplorerOverlayMode::MoreActions, anchor)
+                }
+                ExplorerToolbarAction::Back => {
+                    self.apply_explorer_command(ExplorerCommand::OpenBack, platform)
+                }
+                ExplorerToolbarAction::Forward => {
+                    self.apply_explorer_command(ExplorerCommand::OpenForward, platform)
+                }
+                ExplorerToolbarAction::Up => {
+                    self.apply_explorer_command(ExplorerCommand::OpenParent, platform)
+                }
+                ExplorerToolbarAction::Refresh => {
+                    self.refresh_explorer_quick_locations(platform);
+                    self.apply_explorer_command(ExplorerCommand::Refresh, platform)
+                }
+                ExplorerToolbarAction::New
+                | ExplorerToolbarAction::Rename
+                | ExplorerToolbarAction::Restore => return,
+                ExplorerToolbarAction::Cut => {
+                    self.apply_explorer_command(ExplorerCommand::Cut, platform)
+                }
+                ExplorerToolbarAction::Copy => {
+                    self.apply_explorer_command(ExplorerCommand::Copy, platform)
+                }
+                ExplorerToolbarAction::Paste => {
+                    self.apply_explorer_command(ExplorerCommand::Paste, platform)
+                }
+                ExplorerToolbarAction::Undo => {
+                    self.apply_explorer_command(ExplorerCommand::Undo, platform)
+                }
+                ExplorerToolbarAction::Delete => {
+                    self.apply_explorer_command(ExplorerCommand::DeleteToTrash, platform)
+                }
+                ExplorerToolbarAction::DumpTrash => {
+                    self.apply_explorer_command(ExplorerCommand::DumpTrash, platform)
+                }
+                ExplorerToolbarAction::Sort => {
+                    self.open_explorer_popup(ExplorerOverlayMode::Sort { anchor }, anchor)
+                }
+                ExplorerToolbarAction::Options => {
+                    self.open_explorer_popup(ExplorerOverlayMode::Options, anchor)
+                }
+            },
+            _ => return,
         }
         self.refresh_hit_map();
     }
@@ -1474,58 +1618,13 @@ impl ShellSession {
                     | Some(ExplorerOverlayMode::Properties)
                     | None => (0, 0),
                 };
+                let effect = self.file_event(FileEvent::Menu(item.id.clone()));
                 self.close_explorer_popup();
+                if let Some(effect) = effect {
+                    self.run_file_action(effect, anchor, platform);
+                    return;
+                }
                 match item.id.as_str() {
-                    "open" => self.apply_explorer_command(ExplorerCommand::OpenSelected, platform),
-                    "compress" => self.open_archive_creation(),
-                    "extract" => {
-                        self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)
-                    }
-                    "add-to-launcher" => self.add_selected_explorer_to_launcher(platform),
-                    "cut" => self.apply_explorer_command(ExplorerCommand::Cut, platform),
-                    "copy" => self.apply_explorer_command(ExplorerCommand::Copy, platform),
-                    "rename" => self.begin_explorer_input(ExplorerInputMode::Rename),
-                    "undo" => self.apply_explorer_command(ExplorerCommand::Undo, platform),
-                    "delete" => {
-                        self.apply_explorer_command(ExplorerCommand::DeleteToTrash, platform)
-                    }
-                    "restore" => self.restore_selected_explorer_item(platform),
-                    "dump-trash" => {
-                        self.apply_explorer_command(ExplorerCommand::DumpTrash, platform)
-                    }
-                    "properties" => {
-                        self.open_explorer_popup(ExplorerOverlayMode::Properties, anchor)
-                    }
-                    "new-folder" => self.begin_explorer_input(ExplorerInputMode::NewFolder),
-                    "new-text" => self.begin_explorer_input(ExplorerInputMode::NewTextFile),
-                    "open-terminal" => {
-                        if let Some(directory) = self
-                            .app
-                            .explorer_state()
-                            .and_then(|state| state.current_location.path())
-                            .map(|directory| directory.to_path_buf())
-                        {
-                            self.open_command_line_at(Some(directory));
-                        }
-                    }
-                    "paste" => self.apply_explorer_command(ExplorerCommand::Paste, platform),
-                    "select-all" => {
-                        self.apply_explorer_command(ExplorerCommand::SelectAll, platform)
-                    }
-                    "invert-selection" => {
-                        self.apply_explorer_command(ExplorerCommand::InvertSelection, platform)
-                    }
-                    "clear-selection" => {
-                        self.apply_explorer_command(ExplorerCommand::ClearSelection, platform)
-                    }
-                    "refresh" => {
-                        self.refresh_explorer_quick_locations(platform);
-                        self.apply_explorer_command(ExplorerCommand::Refresh, platform);
-                    }
-                    "sort" => {
-                        self.open_explorer_popup(ExplorerOverlayMode::Sort { anchor }, anchor)
-                    }
-                    "options" => self.open_explorer_popup(ExplorerOverlayMode::Options, anchor),
                     "sort-name" => self.apply_explorer_command(
                         ExplorerCommand::SetSort(app::explorer::ExplorerSortField::Name),
                         platform,
@@ -1581,17 +1680,22 @@ impl ShellSession {
                 let Some(option) = option else {
                     return;
                 };
-                let command = match option.id.as_str() {
-                    "hidden" => ExplorerCommand::ToggleHidden,
-                    "system" => ExplorerCommand::ToggleSystem,
-                    "extensions" => ExplorerCommand::ToggleExtensions,
-                    "folders-first" => ExplorerCommand::ToggleFoldersFirst,
-                    "case-sensitive" => ExplorerCommand::ToggleCaseSensitiveSort,
-                    "size-format" => ExplorerCommand::ToggleSizeFormat,
-                    "date-zone" => ExplorerCommand::ToggleDateZone,
-                    "confirm-delete" => ExplorerCommand::ToggleDeleteConfirmation,
-                    "confirm-conflicts" => ExplorerCommand::ToggleConflictConfirmation,
-                    "sidebar" => ExplorerCommand::ToggleSidebar,
+                let Some(FileEffect::Toggle(field)) = self.file_event(FileEvent::Toggle(option.id))
+                else {
+                    return;
+                };
+                use tundra_sdk::settings::Field;
+                let command = match field {
+                    Field::ShowHidden => ExplorerCommand::ToggleHidden,
+                    Field::ShowSystem => ExplorerCommand::ToggleSystem,
+                    Field::ShowExtensions => ExplorerCommand::ToggleExtensions,
+                    Field::FoldersFirst => ExplorerCommand::ToggleFoldersFirst,
+                    Field::CaseSensitiveSort => ExplorerCommand::ToggleCaseSensitiveSort,
+                    Field::SizeFormat => ExplorerCommand::ToggleSizeFormat,
+                    Field::DateZone => ExplorerCommand::ToggleDateZone,
+                    Field::ConfirmDelete => ExplorerCommand::ToggleDeleteConfirmation,
+                    Field::ConfirmNameConflicts => ExplorerCommand::ToggleConflictConfirmation,
+                    Field::ShowSidebar => ExplorerCommand::ToggleSidebar,
                     _ => return,
                 };
                 self.apply_explorer_command(command, platform);
@@ -2079,12 +2183,11 @@ impl ShellSession {
                     location.enabled
                         && location.kind != app::explorer::ExplorerQuickLocationKind::Trash
                 })
-                .map(|location| std::path::PathBuf::from(&location.path)),
-            ui::ExplorerHitTarget::Breadcrumb(index) => model
-                .breadcrumbs
-                .get(index)
-                .filter(|breadcrumb| breadcrumb.enabled)
-                .map(|breadcrumb| std::path::PathBuf::from(&breadcrumb.path)),
+                .and_then(|_| self.app.explorer_state()?.quick_locations.get(index))
+                .map(|location| location.path.clone()),
+            ui::ExplorerHitTarget::Breadcrumb(index) => {
+                self.explorer_breadcrumb_path(&model, index)
+            }
             ui::ExplorerHitTarget::EmptyTable => self
                 .app
                 .explorer_state()

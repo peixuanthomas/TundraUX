@@ -209,7 +209,13 @@ impl ShellSession {
         privileged: bool,
         responses: mpsc::Sender<OperationInput>,
     ) -> Option<AutoAdminJob> {
-        self.begin_auto_admin_with_class(description, privileged, responses, TaskClass::Operation)
+        self.begin_auto_admin_with_class(
+            description,
+            privileged,
+            responses,
+            TaskClass::Operation,
+            "home",
+        )
     }
 
     pub(in crate::session) fn begin_auto_admin_with_class(
@@ -218,6 +224,7 @@ impl ShellSession {
         privileged: bool,
         responses: mpsc::Sender<OperationInput>,
         task_class: TaskClass,
+        operation: &'static str,
     ) -> Option<AutoAdminJob> {
         self.synchronize_overlay_focus();
         if self
@@ -261,11 +268,11 @@ impl ShellSession {
                     }
                 },
                 move || finished.task_finished(),
-            ),
+            )
+            .with_origin(operation),
         );
         if let Some(history) = self.tasks.recorder(TaskDomain::AutoAdmin, task_request) {
-            let origin = self.task_origin();
-            job.record_history(history, origin);
+            job.record_history(history, self.task_origin(operation).into());
         }
         self.auto_admin = AutoAdminState {
             job: Some(job.clone()),
@@ -466,12 +473,11 @@ impl ShellSession {
     }
     fn auto_admin_model(&self) -> Option<ui::AutoAdminViewModel> {
         let job = self.auto_admin.job.as_ref()?;
-        let mut model = job.view_model(
+        let model = job.view_model(
             self.auto_admin.approve_selected,
             self.auto_admin.button_focus,
             self.auto_admin.scroll,
         );
-        model.add_to_launcher = model.finished && self.has_package_launcher_result(job);
         Some(model)
     }
     #[cfg(test)]
@@ -633,19 +639,6 @@ impl ShellSession {
                         self.auto_admin.scroll = self.auto_admin.scroll.saturating_sub(3)
                     }
                     _ => {}
-                }
-            }
-            InputEvent::Key(key)
-                if job.phase() == FINISHED
-                    && self.has_package_launcher_result(&job)
-                    && matches!(
-                        key.key,
-                        InputKey::Tab | InputKey::BackTab | InputKey::Left | InputKey::Right
-                    ) =>
-            {
-                if key.phase == InputPhase::Press {
-                    self.auto_admin.button_focus =
-                        Some(usize::from(self.auto_admin.button_focus != Some(1)));
                 }
             }
             InputEvent::Key(key)
@@ -880,10 +873,6 @@ impl ShellSession {
         match job.phase() {
             WAITING if index == 0 => job.decide(true),
             WAITING if index == 1 => self.close_auto_admin(),
-            FINISHED if index == 1 && self.has_package_launcher_result(job) => {
-                self.close_auto_admin();
-                self.add_package_to_launcher(true);
-            }
             DENIED | FINISHED => self.close_auto_admin(),
             RUNNING => match index {
                 0 if self.auto_admin_keyboard_job().is_some() => {

@@ -58,9 +58,7 @@ impl Workspace {
             self.cancel_capture();
             return Ok(false);
         }
-        if state.content_screen() == ShellScreen::Launcher
-            || !state.interactive_overlays().is_empty()
-        {
+        if !state.interactive_overlays().is_empty() {
             self.cancel_capture();
             self.prefix.clear();
             return Ok(false);
@@ -127,6 +125,15 @@ impl Workspace {
                 self.split_key(key, state);
                 return Ok(true);
             }
+            if let Some(layer) = self.layer()
+                && self.windows[&layer].launch != WindowLaunch::Home
+            {
+                self.prefix.clear();
+                if self.input_focus == Some(layer) {
+                    self.send_input(layer, input)?;
+                }
+                return Ok(true);
+            }
             if key.modifiers.is_control_only()
                 && matches!(key.key, InputKey::Char('q' | 'Q'))
                 && let Some(id) = self.selection.focused()
@@ -152,7 +159,9 @@ impl Workspace {
                             || {
                                 matches!(
                                     window.launch.application(),
-                                    WindowApplication::Editor | WindowApplication::CommandLine
+                                    WindowApplication::Editor
+                                        | WindowApplication::ScriptEditor
+                                        | WindowApplication::CommandLine
                                 )
                             },
                             |frame| frame.modal || frame.ctrl_w_passthrough,
@@ -511,7 +520,9 @@ impl Workspace {
                 }
                 if let Some(target) = hit {
                     if let PointerTarget::Pane(id) = target {
-                        self.selection.focus(id);
+                        if self.layer().is_none() {
+                            self.selection.focus(id);
+                        }
                         if let Some(layout) = self.chrome_layout {
                             let generation = self.generation;
                             self.relayout(layout.bounds, layout.main, false);
@@ -836,10 +847,11 @@ impl Workspace {
                     .and_then(|panel| {
                         panel.selected.filter(|id| {
                             self.windows.get(id).is_some_and(|window| {
-                                ui::components::selection_matches(
-                                    &panel.query,
-                                    [window.launch.title().as_str()],
-                                )
+                                !window.launch.application().is_layer()
+                                    && ui::components::selection_matches(
+                                        &panel.query,
+                                        [window.launch.title().as_str()],
+                                    )
                             })
                         })
                     })
@@ -868,12 +880,13 @@ impl Workspace {
                 .windows
                 .iter()
                 .filter(|(_, window)| {
-                    self.panel.as_ref().is_some_and(|panel| {
-                        ui::components::selection_matches(
-                            &panel.query,
-                            [window.launch.title().as_str()],
-                        )
-                    })
+                    !window.launch.application().is_layer()
+                        && self.panel.as_ref().is_some_and(|panel| {
+                            ui::components::selection_matches(
+                                &panel.query,
+                                [window.launch.title().as_str()],
+                            )
+                        })
                 })
                 .map(|(&id, _)| id)
                 .collect::<Vec<_>>();

@@ -6554,8 +6554,30 @@ name = "shell"
 version = "3.0.0"
 dependencies = [
  "app",
+ "app-backups",
+ "app-browser",
+ "app-clock",
+ "app-command-line",
+ "app-disks",
+ "app-editor",
+ "app-explorer",
+ "app-firewall",
+ "app-home",
+ "app-launcher",
+ "app-logs",
  "app-music",
+ "app-network",
  "app-packages",
+ "app-processes",
+ "app-scheduled-tasks",
+ "app-script-editor",
+ "app-services",
+ "app-settings",
+ "app-setup",
+ "app-ssh",
+ "app-system-status",
+ "app-tasks",
+ "app-users",
  "ascii-assets",
  "audio-runtime",
  "auto-admin",
@@ -9000,6 +9022,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tundra-sdk",
 ]
 
 [[package]]

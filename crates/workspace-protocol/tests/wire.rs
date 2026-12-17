@@ -6,11 +6,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use workspace_protocol::transport::Framed;
 use workspace_protocol::{
-    AppStartupTimings, AppToShell, Color, Cursor, CursorShape, Heading, Hello, Image, ImageRows,
-    ImageScroll, LayoutGeneration, MIN_CONTENT_SIZE, ProcessGeneration, Rect, RunId, ServiceError,
-    ServiceReply, SessionId, Size, WindowFrame, WorkerId, WorkerRole, WorkerToSupervisor,
+    AppStartupTimings, Color, Cursor, CursorShape, Heading, Hello, Image, ImageRows, ImageScroll,
+    LayoutGeneration, MIN_CONTENT_SIZE, ProcessGeneration, Rect, RunId, ServiceError, ServiceReply,
+    SessionId, Size, WindowFrame, WorkerId, WorkerRole, WorkerToSupervisor,
 };
 
+type AppToShell = workspace_protocol::AppToShell<(), ()>;
+type ShellToApp = workspace_protocol::ShellToApp<()>;
+type WindowInit = workspace_protocol::WindowInit<()>;
 #[test]
 fn the_explicit_debug_panic_is_a_distinct_reliable_control_message() {
     let message = AppToShell::ShellAction(workspace_protocol::ShellAction::DebugPanicRequested);
@@ -28,9 +31,8 @@ fn the_explicit_debug_panic_is_a_distinct_reliable_control_message() {
 
 #[test]
 fn initialization_tracks_the_latest_viewport_before_session_construction() {
-    use workspace_protocol::{ShellToApp, WindowInit};
     let mut init = WindowInit {
-        launch: serde_json::Value::Null,
+        launch: (),
         profile: None,
         language: None,
         size: MIN_CONTENT_SIZE,
@@ -69,13 +71,12 @@ fn initialization_tracks_the_latest_viewport_before_session_construction() {
 #[test]
 fn initialization_shares_language_data_without_changing_its_json_object() {
     use std::sync::Arc;
-    use workspace_protocol::{ShellToApp, WindowInit};
     let language = serde_json::json!({
         "snapshot": { "code": "en-US", "generation": 3, "current": [], "english": ["ok = OK"] },
         "catalog": { "options": [] }
     });
     let init = WindowInit {
-        launch: serde_json::Value::Null,
+        launch: (),
         profile: None,
         language: Some(Arc::new(language.clone())),
         size: MIN_CONTENT_SIZE,

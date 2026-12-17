@@ -10,7 +10,7 @@ This document describes startup, input, page lifecycles, and full-frame composit
 4. `prepare_shell_startup` checks platform permissions, resolves the system username, and opens storage.
 5. Show the startup screen and prefetch weather as needed.
 6. Open Home if the system username has saved preferences. Otherwise, open setup for language and appearance, plus timezone on Windows and macOS.
-7. Activate the Shell session for the system user. Opening an application launches a separate AppHost whose `ShellSession` owns the business controllers, navigation, and task state.
+7. Start the session for the system user. Shell launches the full-screen Setup host for an unconfigured user, or resumes Home. Launcher temporarily covers the current selection. These three roles use the same [window connection](../src/session/workspace/layers.rs) as the ordinary Apps.
 8. AppHosts render window-local frames. The Shell routes input to the selected window and paints those frames with global controls.
 
 ```mermaid
@@ -59,7 +59,7 @@ Unix input messages are assembled by the local Crossterm patch. A standalone Esc
 
 ## Page instances and background tasks
 
-`ShellSession { app, ui }` holds one AppHost's page instances. `PageInstanceId` identifies a page within that opening. `page_state.rs` and `AppPageModels` store its data, selection, scrolling, forms, dialogs, and focus. Shared configuration, profile, clock and file-operation state are accessed through SessionServices.
+Each window has its own AppHost. The [registry](../src/process_host/registry.rs) supplies the factory. The list and player hosts use the SDK lifecycle directly. More complex templates use a window-local ShellSession for control bindings and native services. [TemplateBindings](../src/session/page_state.rs) associates the active controls and any shared document or directory models with a PageInstanceId. Selecting a background owner for a result preserves the visible page and its focus. The managed Shell uses a workspace surface and composites frames from these processes. Shared configuration, profile, desktop order, clock and file operations go through SessionServices.
 
 `navigation.rs` stores the actual opening path. A covered page keeps its original instance, which is restored on return; reopening after closing creates a new instance. The task list can return to the original page if it still exists; if it has closed, it only opens the corresponding feature.
 

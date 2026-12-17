@@ -1,5 +1,8 @@
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
+use tundra_sdk::document::{
+    Content, Effect as DocumentEffect, Event as DocumentEvent, Next, ScriptEvent,
+};
 
 impl ShellSession {
     fn editor_open_reuses_document(&self) -> bool {
@@ -75,10 +78,10 @@ impl ShellSession {
         let script_workspace = matches!(
             navigation,
             EditorLoadNavigation::Editor | EditorLoadNavigation::EditorPicker
-        ) && self.pages.editor.script.enabled;
+        ) && self.pages.editor.script_enabled();
         let rollback =
             self.begin_editor_navigation(navigation == EditorLoadNavigation::EditorPicker);
-        self.pages.editor.script.enabled = script_workspace;
+        self.pages.editor.set_script_workspace(script_workspace);
         let operation = EditorLoadOperation::Open {
             navigation,
             rollback,
@@ -301,15 +304,22 @@ impl ShellSession {
         if self.active_screen() == ShellScreen::Editor
             && self.pages.editor.editor_save_state.is_none()
             && self.pages.editor.editor_load_state.is_none()
-            && self.pages.editor.editor_open_after_save
+            && self.pages.editor.after_save() == Some(Next::Open)
             && self
                 .app
                 .editor_state()
                 .is_some_and(|state| !state.is_dirty())
         {
-            self.pages.editor.editor_open_after_save = false;
-            self.continue_editor_open_after_save(platform);
-            return true;
+            self.sync_document();
+            if self
+                .pages
+                .editor
+                .document_event(DocumentEvent::Resume)
+                .contains(&DocumentEffect::Open)
+            {
+                self.continue_editor_open_after_save(platform);
+                return true;
+            }
         }
         false
     }
@@ -364,7 +374,12 @@ impl ShellSession {
                         };
                         let cancelled = error == "Editor load cancelled";
                         let keep_editor = !cancelled
-                            && self.window_owner == WindowOwner::App(WindowApplication::Editor)
+                            && matches!(
+                                self.window_owner,
+                                WindowOwner::App(
+                                    WindowApplication::Editor | WindowApplication::ScriptEditor
+                                )
+                            )
                             && owner == Some(self.content_page_id())
                             && origin.and_then(|id| self.page_screen(id))
                                 == Some(ShellScreen::Home);
@@ -510,8 +525,6 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         if save.document_generation != self.pages.editor.editor_document_generation {
-            self.pages.editor.editor_close_after_save = false;
-            self.pages.editor.editor_open_after_save = false;
             return;
         }
         let path = save.path;
@@ -544,12 +557,10 @@ impl ShellSession {
                     .editor_state()
                     .and_then(|editor| editor.document.path.clone())
                 {
-                    for breakpoint in &mut self.pages.editor.script.state.breakpoints {
-                        if breakpoint.path == previous {
-                            breakpoint.path = path.clone();
-                            breakpoint.verified = false;
-                        }
-                    }
+                    self.pages.editor.script_event(ScriptEvent::Move {
+                        from: previous,
+                        to: path.clone(),
+                    });
                 }
                 self.app.dispatch_at(
                     app::AppCommand::Editor(app::editor::EditorCommand::MarkSaved {
@@ -568,9 +579,6 @@ impl ShellSession {
                     arg1 = path.display().to_string()
                 ));
                 self.notify_status(message);
-                let close_after_save =
-                    std::mem::take(&mut self.pages.editor.editor_close_after_save);
-                let open_after_save = std::mem::take(&mut self.pages.editor.editor_open_after_save);
                 let clean = self
                     .app
                     .editor_state()
@@ -582,31 +590,31 @@ impl ShellSession {
                     self.pages.editor.editor_recovery_dirty_since = Some(now);
                     let _ = self.persist_editor_recovery_now(now);
                 }
-                if close_after_save && clean {
-                    self.finish_editor_close(false);
-                } else if open_after_save && clean {
-                    if self.pages.editor.selected_id() == Some(self.active_page_id()) {
-                        self.continue_editor_open_after_save(platform);
-                    } else {
-                        self.pages.editor.editor_open_after_save = true;
+                self.sync_document();
+                let active = self.pages.editor.selected_id() == Some(self.active_page_id());
+                for effect in self.pages.editor.document_event(DocumentEvent::Saved {
+                    generation: save.document_generation,
+                    revision: save.revision,
+                    dirty: !clean,
+                    active,
+                }) {
+                    match effect {
+                        DocumentEffect::Close { discard } => self.finish_editor_close(discard),
+                        DocumentEffect::Open => self.continue_editor_open_after_save(platform),
+                        DocumentEffect::Status(message) => self.notify_status(message),
+                        _ => {}
                     }
-                } else if !clean && (close_after_save || open_after_save) {
-                    self.notify_status(i18n::msg!(
-                        "shell-saved-an-earlier-revision-newer-edits-are-still-unsaved"
-                    ));
                 }
             }
             Err(EditorSaveTaskError::ExternalModification) => {
-                self.pages.editor.editor_close_after_save = false;
-                self.pages.editor.editor_open_after_save = false;
+                self.pages.editor.cancel_document_save();
                 let message = i18n::msg!(
                     "shell-the-file-changed-outside-the-editor-use-save-as-or-reload-it-before-saving"
                 );
                 self.report_editor_error(message);
             }
             Err(EditorSaveTaskError::Write(error)) => {
-                self.pages.editor.editor_close_after_save = false;
-                self.pages.editor.editor_open_after_save = false;
+                self.pages.editor.cancel_document_save();
                 let message = i18n::msg!(
                     "shell-could-not-save-arg1-error",
                     arg1 = path.display().to_string(),
@@ -642,20 +650,29 @@ impl ShellSession {
         } = document;
         match load.operation {
             EditorLoadOperation::Open { reload, .. } => {
-                if let Some(video) = video {
+                let content = if let Some(video) = video {
                     self.pages.editor.editor_video =
                         Some(super::video::EditorVideoPreview::new(video));
-                    self.pages.editor.script.enabled = false;
+                    Content::Video
                 } else if let Some(pdf) = pdf {
                     self.pages.editor.editor_pdf = Some(super::pdf::EditorPdfPreview::new(pdf));
-                    self.pages.editor.script.enabled = false;
+                    Content::Pdf
                 } else if app::editor::is_preview_image_path(&path) {
                     self.pages.editor.editor_picture_zoom = Some(ui::EditorPreviewZoom::default());
+                    Content::Image
+                } else if matches!(reload, Some(EditorReloadPolicy::Log { .. })) {
+                    Content::Log
+                } else {
+                    Content::Text
+                };
+                let effects = self
+                    .pages
+                    .editor
+                    .document_event(DocumentEvent::Loaded(content));
+                if effects.contains(&DocumentEffect::UsePreview) {
+                    self.pages.editor.set_script_workspace(false);
                 }
-                let open_at_bottom = reload
-                    .as_ref()
-                    .is_some_and(|reload| matches!(reload, EditorReloadPolicy::Log { .. }));
-                if open_at_bottom {
+                if effects.contains(&DocumentEffect::ScrollToEnd) {
                     let _ = state.apply(app::editor::EditorCommand::MoveCursor {
                         movement: app::editor::CursorMove::DocumentEnd,
                         extend_selection: false,
@@ -676,7 +693,8 @@ impl ShellSession {
                     });
                 self.app
                     .dispatch_at(app::AppCommand::SetEditorState(Some(state)), Instant::now());
-                if self.pages.editor.script.enabled {
+                self.sync_document();
+                if self.pages.editor.script_enabled() {
                     self.app.set_editor_source_change_tracking(true);
                 }
                 self.pages.editor.editor_cursor_acceleration = None;
@@ -689,9 +707,8 @@ impl ShellSession {
                 self.pages.editor.editor_drag_anchor = None;
                 self.pages.editor.editor_table_column_widths.clear();
                 self.pages.editor.editor_table_resize = None;
-                self.pages.editor.editor_close_after_save = false;
-                self.pages.editor.editor_open_after_save = false;
-                self.pages.editor.editor_discard_for_open = false;
+                self.pages.editor.cancel_document_save();
+                self.pages.editor.close_document_picker();
                 self.pages.editor.editor_recovery_dirty_since = None;
                 self.pages.editor.editor_last_recovery_write = None;
                 self.pages.editor.editor_recovery_retry_after = None;
@@ -813,8 +830,10 @@ impl ShellSession {
     }
 
     fn report_editor_open_error(&mut self, message: i18n::LocalizedText) {
-        if self.window_owner == WindowOwner::App(WindowApplication::Editor)
-            && self.active_screen() == ShellScreen::Home
+        if matches!(
+            self.window_owner,
+            WindowOwner::App(WindowApplication::Editor | WindowApplication::ScriptEditor)
+        ) && self.active_screen() == ShellScreen::Home
         {
             self.keep_initial_editor_open();
         }
@@ -847,8 +866,8 @@ impl ShellSession {
         if self.active_screen() == ShellScreen::Explorer {
             self.configure_editor_picker(None, None);
         } else {
-            self.pages.editor.editor_open_after_save = false;
-            self.pages.editor.editor_discard_for_open = false;
+            self.pages.editor.cancel_document_save();
+            self.pages.editor.close_document_picker();
             self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                 "shell-could-not-open-the-file-picker"
             )));
@@ -867,8 +886,7 @@ impl ShellSession {
         }
         self.open_default_explorer(platform, ExplorerPurpose::EditorOpen);
         if self.active_screen() != ShellScreen::Explorer {
-            self.pages.editor.editor_close_after_save = false;
-            self.pages.editor.editor_open_after_save = false;
+            self.pages.editor.cancel_document_save();
             self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                 "shell-could-not-open-the-save-as-picker"
             )));
@@ -943,7 +961,7 @@ impl ShellSession {
             return;
         };
         self.with_page_context(picker.owner, |state| {
-            state.pages.editor.editor_discard_for_open = false;
+            state.pages.editor.close_document_picker();
             if let Some(path) = path
                 && state.pages.editor.editor_document_generation == picker.document_generation
             {
@@ -963,9 +981,8 @@ impl ShellSession {
     }
 
     fn cancel_editor_file_picker(&mut self) {
-        self.pages.editor.editor_discard_for_open = false;
-        self.pages.editor.editor_open_after_save = false;
-        if std::mem::take(&mut self.pages.editor.editor_close_after_save)
+        self.pages.editor.close_document_picker();
+        if self.pages.editor.cancel_document_save()
             && self.window_close == app_host::WindowClose::Checking
         {
             self.window_close = app_host::WindowClose::Cancelled;
@@ -1081,8 +1098,7 @@ impl ShellSession {
             return false;
         }
         if !self.authorize_editor_file(PermissionAction::WriteFile, &path) {
-            self.pages.editor.editor_close_after_save = false;
-            self.pages.editor.editor_open_after_save = false;
+            self.pages.editor.cancel_document_save();
             return false;
         }
         let is_current_path = self
@@ -1109,8 +1125,7 @@ impl ShellSession {
             expected,
             self.app.auth_session().map(|s| s.user_id.clone()),
         ) {
-            self.pages.editor.editor_close_after_save = false;
-            self.pages.editor.editor_open_after_save = false;
+            self.pages.editor.cancel_document_save();
             self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                 "shell-could-not-save-arg1-error",
                 arg1 = path.display().to_string(),
@@ -1131,6 +1146,7 @@ impl ShellSession {
             revision,
             stage: EditorTaskStage::Writing,
         });
+        self.sync_document();
         self.refresh_hit_map();
         if let Some(picker) = picker {
             self.return_from_editor_picker(picker);

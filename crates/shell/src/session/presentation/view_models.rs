@@ -222,11 +222,7 @@ impl ShellSession {
                 .copied(),
             selected_row: self.pages.system_status.system_status_selected_row,
             scroll_offset: self.pages.system_status.system_status_scroll_offset,
-            refreshing: self
-                .pages
-                .system_status
-                .system_status_refresh_requested_revision
-                .is_some(),
+            refreshing: self.system_status_refresh_revision().is_some(),
         };
         self.sort_system_status_view_model(&mut model);
         Some(model)
@@ -266,7 +262,8 @@ impl ShellSession {
             .system_status_add_picker
             .as_ref()
             .map(|picker| {
-                let items = super::super::controller::system_status::SYSTEM_STATUS_WIDGET_KINDS
+                let items = self
+                    .system_status_widget_kinds()
                     .iter()
                     .copied()
                     .map(|kind| {
@@ -302,41 +299,31 @@ impl ShellSession {
             == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Overview)
         {
             use storage::SystemStatusWidgetKind as Kind;
-            [
-                Kind::Cpu,
-                Kind::Memory,
-                Kind::Storage,
-                Kind::Network,
-                Kind::Temperature,
-                Kind::Battery,
-                Kind::UptimeLoad,
-                Kind::TopProcesses,
-            ]
-            .into_iter()
-            .map(|kind| {
-                let mut metric = self.to_system_status_widget_view_model(
-                    role,
-                    &storage::WidgetPlacement {
-                        kind,
-                        size: storage::SystemStatusWidgetSize::Small,
-                        column: 0,
-                        row: 0,
-                    },
-                    snapshot,
-                    storage_snapshot,
-                    diagnostics,
-                    refreshed,
-                );
-                if kind == Kind::Network {
-                    metric.secondary = metric
-                        .secondary
-                        .iter()
-                        .flat_map(|line| line.split(" · ").map(str::to_string))
-                        .collect();
-                }
-                metric
-            })
-            .collect()
+            self.system_status_overview_metrics()
+                .map(|kind| {
+                    let mut metric = self.to_system_status_widget_view_model(
+                        role,
+                        &storage::WidgetPlacement {
+                            kind,
+                            size: storage::SystemStatusWidgetSize::Small,
+                            column: 0,
+                            row: 0,
+                        },
+                        snapshot,
+                        storage_snapshot,
+                        diagnostics,
+                        refreshed,
+                    );
+                    if kind == Kind::Network {
+                        metric.secondary = metric
+                            .secondary
+                            .iter()
+                            .flat_map(|line| line.split(" · ").map(str::to_string))
+                            .collect();
+                    }
+                    metric
+                })
+                .collect()
         } else {
             Vec::new()
         };
@@ -400,11 +387,7 @@ impl ShellSession {
                 }),
             dragging: None,
             actions: ui::SystemStatusActionState {
-                refresh_disabled: self
-                    .pages
-                    .system_status
-                    .system_status_refresh_requested_revision
-                    .is_some(),
+                refresh_disabled: self.system_status_refresh_revision().is_some(),
                 edit_disabled: false,
                 add_disabled: !self.system_status_has_addable_widget(),
                 size_disabled: self
@@ -417,7 +400,7 @@ impl ShellSession {
                     .system_status
                     .system_status_selected_widget
                     .is_none(),
-                save_disabled: !dirty,
+                save_disabled: !self.system_status_save_enabled(),
             },
             updated: refreshed.to_string(),
         }
@@ -467,15 +450,16 @@ impl ShellSession {
                     .checks
                     .iter()
                     .any(|check| check.status == ui::DiagnosticsStatus::Warning);
-                let critical = storage_snapshot.is_some_and(|storage| {
-                    storage.overall_pressure == system_services::StoragePressure::Critical
+                use tundra_sdk::dashboard::{Health, Pressure, Severity};
+                let storage = storage_snapshot.map(|storage| match storage.overall_pressure {
+                    system_services::StoragePressure::Critical => Pressure::Critical,
+                    system_services::StoragePressure::Low => Pressure::Low,
+                    system_services::StoragePressure::Normal => Pressure::Normal,
+                    system_services::StoragePressure::Unknown => Pressure::Unknown,
                 });
-                let low = storage_snapshot.is_some_and(|storage| {
-                    storage.overall_pressure == system_services::StoragePressure::Low
-                });
-                let disconnected = snapshot
+                let connected = snapshot
                     .and_then(successful_network_snapshot)
-                    .is_some_and(|network| !network.has_active_link);
+                    .map(|network| network.has_active_link);
                 let stale = snapshot.is_some_and(|snapshot| {
                     matches!(
                         snapshot.storage,
@@ -510,30 +494,27 @@ impl ShellSession {
                         || matches!(snapshot.metrics.batteries, MetricState::Unavailable { .. })
                         || matches!(snapshot.metrics.processes, MetricState::Unavailable { .. })
                 });
-                if snapshot.is_none() {
-                    model.state = ui::SystemStatusWidgetState::Loading;
-                } else if critical || failed {
-                    model.state = ui::SystemStatusWidgetState::Ready;
-                    model.primary = i18n::tr!("shell-needs-attention");
-                    model.tone = ComponentTone::Danger;
-                } else if low || disconnected || warned {
-                    model.state = ui::SystemStatusWidgetState::Ready;
-                    model.primary = i18n::tr!("shell-needs-attention");
-                    model.tone = ComponentTone::Warning;
-                } else if stale {
-                    model.state = ui::SystemStatusWidgetState::Stale {
-                        message: i18n::tr!("shell-some-system-data-is-stale"),
+                if snapshot.is_some() {
+                    let assessment = (self.dashboard_model().assess)(Health {
+                        storage,
+                        connected,
+                        failed,
+                        warned,
+                        stale,
+                        unavailable,
+                    });
+                    model.state = match assessment.stale {
+                        Some(message) => ui::SystemStatusWidgetState::Stale {
+                            message: message.render_current(),
+                        },
+                        None => ui::SystemStatusWidgetState::Ready,
                     };
-                    model.primary = i18n::tr!("shell-degraded");
-                    model.tone = ComponentTone::Warning;
-                } else if unavailable {
-                    model.state = ui::SystemStatusWidgetState::Ready;
-                    model.primary = i18n::tr!("shell-degraded");
-                    model.tone = ComponentTone::Warning;
-                } else {
-                    model.state = ui::SystemStatusWidgetState::Ready;
-                    model.primary = i18n::tr!("shell-healthy");
-                    model.tone = ComponentTone::Success;
+                    model.primary = assessment.message.render_current();
+                    model.tone = match assessment.severity {
+                        Severity::Critical => ComponentTone::Danger,
+                        Severity::Warning => ComponentTone::Warning,
+                        Severity::Healthy => ComponentTone::Success,
+                    };
                 }
                 if let Some(metrics) = metrics {
                     let mut core = Vec::new();
@@ -702,7 +683,7 @@ impl ShellSession {
                         .collect();
                 }
                 model.trend = Some(
-                    self.system_status_history
+                    self.system_status_history()
                         .cpu
                         .iter()
                         .map(|point| point.value)
@@ -761,7 +742,7 @@ impl ShellSession {
                     ];
                 }
                 model.trend = Some(
-                    self.system_status_history
+                    self.system_status_history()
                         .memory
                         .iter()
                         .map(|point| point.value)
@@ -857,7 +838,7 @@ impl ShellSession {
                     }
                 }
                 model.trend = Some(
-                    self.system_status_history
+                    self.system_status_history()
                         .network_received
                         .iter()
                         .map(|point| point.value)
@@ -908,7 +889,7 @@ impl ShellSession {
                         .collect();
                 }
                 model.trend = Some(
-                    self.system_status_history
+                    self.system_status_history()
                         .temperature
                         .iter()
                         .map(|point| point.value)
@@ -1144,7 +1125,7 @@ impl ShellSession {
             self.ascii_assets.clone(),
         )
         .with_viewport_offset(self.pages.home.home_viewport_offset);
-        model.editing = self.pages.home.editing;
+        model.editing = self.pages.home.editing();
         model.edit_selected = self.pages.common.focused_component == ShellComponent::HomeEdit;
         model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| drag.target);
         match self.home_mode {
@@ -1369,25 +1350,11 @@ impl ShellSession {
         let _language = i18n::enter_snapshot(self.language.clone());
         let mut alarms = Vec::new();
         let mut countdowns = Vec::new();
-        if let Some(scheduler) = &self.clock_scheduler {
-            for entry in scheduler.entries(now) {
-                let label = match entry.kind {
-                    ScheduledClockEntryKind::DailyAlarm => {
-                        if entry.snoozed {
-                            i18n::tr!("shell-arg1-daily-snoozed", arg1 = entry.display_time)
-                        } else {
-                            i18n::tr!("shell-arg1-daily", arg1 = entry.display_time)
-                        }
-                    }
-                    ScheduledClockEntryKind::Countdown => {
-                        i18n::tr!("shell-arg1-left", arg1 = entry.display_time)
-                    }
-                };
-                let view = ui::ClockEntryViewModel::new(entry.id, label, entry.strong);
-                match entry.kind {
-                    ScheduledClockEntryKind::DailyAlarm => alarms.push(view),
-                    ScheduledClockEntryKind::Countdown => countdowns.push(view),
-                }
+        for (entry, label) in self.clock_rows(now) {
+            let view = ui::ClockEntryViewModel::new(entry.id, label.render_current(), entry.strong);
+            match entry.kind {
+                tundra_sdk::clock::Kind::Alarm => alarms.push(view),
+                tundra_sdk::clock::Kind::Countdown => countdowns.push(view),
             }
         }
 
@@ -1412,7 +1379,7 @@ impl ShellSession {
         model.countdowns = countdowns;
         model.selected_entry_id = (self.pages.common.focused_component
             == ShellComponent::ClockEntryList)
-            .then_some(self.pages.clock.clock_selected_entry_id)
+            .then_some(self.clock_selected_entry_id())
             .flatten();
         model.entry_window_start = self.pages.clock.clock_entry_window_start;
         model.create_dialog = self.pages.clock.clock_create_state.as_ref().map(|state| {
@@ -1441,30 +1408,12 @@ impl ShellSession {
         use ui::{SetupField as Field, SetupStep};
 
         let _language = i18n::enter_snapshot(self.language.clone());
-        let setup = &self.pages.setup;
-        let setup_fields: &[(&str, Option<Field>)] = match setup.setup_step {
-            SetupStep::LanguageTime => &[
-                ("language", Some(Field::Language)),
-                ("timezone", Some(Field::Timezone)),
-            ],
-            SetupStep::ThemeFrame => &[
-                ("appearance.color_mode", Some(Field::ColorMode)),
-                ("appearance.color_scheme", Some(Field::Theme)),
-                ("appearance.border_shape", Some(Field::Border)),
-                ("appearance.border_color", None),
-                ("appearance.accent_color", None),
-            ],
-            SetupStep::IconsMotion => &[
-                ("appearance.icon_display_mode", Some(Field::Icons)),
-                ("appearance.motion_preference", Some(Field::Motion)),
-            ],
-        };
-        let locked: Vec<_> = setup_fields
-            .iter()
-            .copied()
-            .filter(|(key, _)| storage::fields::locked(key))
+        let setup = self.pages.setup.model();
+        let draft = setup.draft;
+        let locked: Vec<_> = Self::setup_field_locks()
+            .filter(|(_, field)| setup.fields.contains(field))
             .collect();
-        let locked_fields: Vec<_> = locked.iter().filter_map(|(_, field)| *field).collect();
+        let locked_fields: Vec<_> = locked.iter().map(|(_, field)| *field).collect();
         let system_timezone =
             self.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("timezone");
         let full_color_available = self.setup_full_color_available();
@@ -1475,9 +1424,9 @@ impl ShellSession {
                 timezones
                     .iter()
                     .position(|option| option.id == *id)
-                    .unwrap_or(setup.setup_selected_timezone_index)
+                    .unwrap_or(draft.timezone)
             } else {
-                setup.setup_selected_timezone_index
+                draft.timezone
             };
         let now = Utc::now();
         let local_time = if system_timezone {
@@ -1492,11 +1441,22 @@ impl ShellSession {
             now.with_timezone(&timezone).format("%H:%M").to_string()
         };
 
-        let launch_note = (!locked.is_empty()).then(|| {
-            let keys = locked.iter().map(|(key, _)| *key).collect::<Vec<_>>();
-            format!("{} · {}", i18n::tr!("launch-locked"), keys.join(", "))
+        let mut locked_keys = locked.iter().map(|(key, _)| *key).collect::<Vec<_>>();
+        if setup.step == SetupStep::ThemeFrame {
+            locked_keys.extend(
+                ["appearance.border_color", "appearance.accent_color"]
+                    .into_iter()
+                    .filter(|key| storage::fields::locked(key)),
+            );
+        }
+        let launch_note = (!locked_keys.is_empty()).then(|| {
+            format!(
+                "{} · {}",
+                i18n::tr!("launch-locked"),
+                locked_keys.join(", ")
+            )
         });
-        let color_mode = if setup.setup_color_mode == storage::ColorMode::Full
+        let color_mode = if !draft.classic
             && (full_color_available || locked_fields.contains(&Field::ColorMode))
         {
             ui::SetupColorMode::Full
@@ -1506,18 +1466,15 @@ impl ShellSession {
         ui::SetupViewModel {
             preview_theme: storage::selected_at_launch("appearance").then(|| {
                 let mut appearance = self.app.storage_config().appearance.clone();
-                appearance.color_scheme = Some(
-                    ascii_assets::color_schemes()[self.pages.setup.setup_color_scheme]
-                        .id
-                        .clone(),
-                );
+                appearance.color_scheme =
+                    Some(ascii_assets::color_schemes()[draft.theme].id.clone());
                 crate::startup::appearance_theme(&appearance)
             }),
             launch_note,
             locked_fields,
             scroll_offset: self.pages.common.page_touch.setup_scroll,
-            step: self.pages.setup.setup_step,
-            last_completed_step: setup.setup_last_completed_step,
+            step: setup.step,
+            last_completed_step: setup.completed,
             languages: self.language_options(),
             timezones: timezones
                 .into_iter()
@@ -1527,32 +1484,48 @@ impl ShellSession {
                     option
                 })
                 .collect(),
-            selected_language_index: self.pages.setup.setup_selected_language_index,
+            selected_language_index: draft.language,
             selected_timezone_index,
             timezone_window_start: self.pages.setup.setup_timezone_window_start,
             focused_field: self.pages.setup.setup_focused_field,
 
-            border_shape: match self.pages.setup.setup_border_shape {
-                storage::BorderShape::Rounded => ui::BorderShape::Rounded,
-                storage::BorderShape::Square => ui::BorderShape::Square,
+            border_shape: if draft.square {
+                ui::BorderShape::Square
+            } else {
+                ui::BorderShape::Rounded
             },
-            color_scheme: self.pages.setup.setup_color_scheme,
+            color_scheme: draft.theme,
             theme_window_start: self.pages.setup.setup_theme_window_start,
             full_color_available,
             color_mode,
             icon_support: self.setup_icon_support(),
             image_icons: self.setup_icon_support() == ui::SetupIconSupport::Available
-                && setup.setup_icon_display_mode == storage::IconDisplayMode::Image,
+                && draft.images,
+            actions: setup.actions,
+            icon_samples: {
+                let available = self.available_built_in_applications();
+                setup.samples.map(|id| {
+                    (
+                        id,
+                        available
+                            .iter()
+                            .find(|app| app.id == id)
+                            .map(|app| app.localized_name().render_current())
+                            .unwrap_or_default(),
+                    )
+                })
+            },
             icon_assets: Some(self.ascii_assets.clone()),
-            reduced_motion: setup.setup_motion_preference.reduced(),
+            reduced_motion: draft.reduced_motion,
             system_timezone,
             local_time,
-            saving: setup.setup_saving,
+            saving: setup.saving,
             error: self
                 .pages
                 .common
                 .error_message
                 .as_ref()
+                .or(setup.error)
                 .map(i18n::LocalizedText::render_current),
         }
     }
@@ -1590,65 +1563,70 @@ impl ShellSession {
         };
         let _language = i18n::enter_snapshot(self.language.clone());
         let timezone = self.app.snapshot().clock_timezone_id;
-        let rows = state
+        let entries = state
             .entries
             .iter()
             .skip(offset)
             .take(capacity)
-            .enumerate()
-            .map(|(index, entry)| {
+            .map(|entry| {
                 #[cfg(test)]
                 EXPLORER_FORMATTED_ROWS.with(|count| count.set(count.get() + 1));
-                let name = explorer_display_name(entry, state.show_extensions);
-                let name = if state.include_subfolders
-                    && !state.query.is_empty()
-                    && let Some(parent) = entry
-                        .path
-                        .strip_prefix(&state.current_path)
-                        .ok()
-                        .and_then(std::path::Path::parent)
-                {
-                    parent.join(name).display().to_string()
-                } else {
-                    name
-                };
-                let selected = state.is_selected(&entry.path);
-                let row = ui::ExplorerEntryViewModel {
-                    name,
-                    kind: entry.localized_type_label().render_current(),
+                tundra_sdk::files::Entry {
+                    path: entry.path.clone(),
+                    name: entry.name.clone(),
+                    kind: entry.localized_type_label(),
                     size: (entry.kind == app::explorer::ExplorerEntryKind::File)
-                        .then(|| explorer_size_label(entry.size, state.size_format)),
-                    modified: entry.modified.map(|modified| {
-                        explorer_system_time_label(modified, state.date_zone, timezone)
-                    }),
+                        .then_some(entry.size),
+                    modified: entry.modified,
                     attributes: explorer_attribute_labels(&entry.attributes),
-                    selected,
-                };
-                let path = entry.path.display().to_string();
-                let mut presentation = ui::ExplorerEntryPresentationViewModel::new(
-                    path.clone(),
-                    path,
-                    entry.icon_key.clone(),
-                    entry.kind == app::explorer::ExplorerEntryKind::Directory,
-                );
-                presentation.selected = selected;
-                presentation.focused = offset + index == state.selected_index;
-                presentation.cut = state.clipboard.as_ref().is_some_and(|clipboard| {
-                    clipboard.mode == app::explorer::ExplorerClipboardMode::Cut
-                        && clipboard.paths.contains(&entry.path)
-                });
-                presentation.drop_target = state
-                    .drag
-                    .as_ref()
-                    .and_then(|drag| drag.target.as_ref())
-                    .is_some_and(|target| target == &entry.path);
-                presentation.metadata_warning = entry.metadata_warning.clone();
-                presentation.original_path = entry
-                    .original_path
-                    .as_ref()
-                    .map(|path| path.display().to_string());
-                (row, presentation)
-            });
+                    icon: entry.icon_key.clone(),
+                    directory: entry.kind == app::explorer::ExplorerEntryKind::Directory,
+                    selected: state.is_selected(&entry.path),
+                    cut: state.clipboard.as_ref().is_some_and(|clipboard| {
+                        clipboard.mode == app::explorer::ExplorerClipboardMode::Cut
+                            && clipboard.paths.contains(&entry.path)
+                    }),
+                    metadata_warning: entry.metadata_warning.clone(),
+                    original: entry.original_path.clone(),
+                }
+            })
+            .collect();
+        let page = self.file_page(state, Some(entries));
+        let rows = page.records.iter().enumerate().map(|(index, entry)| {
+            let row = ui::ExplorerEntryViewModel {
+                name: entry.name.clone(),
+                kind: entry.kind.render_current(),
+                size: entry
+                    .size
+                    .map(|size| explorer_size_label(size, state.size_format)),
+                modified: entry.modified.map(|modified| {
+                    explorer_system_time_label(modified, state.date_zone, timezone)
+                }),
+                attributes: entry.attributes.clone(),
+                selected: entry.selected,
+            };
+            let path = entry.path.display().to_string();
+            let mut presentation = ui::ExplorerEntryPresentationViewModel::new(
+                path.clone(),
+                path,
+                entry.icon.clone(),
+                entry.directory,
+            );
+            presentation.selected = entry.selected;
+            presentation.focused = offset + index == state.selected_index;
+            presentation.cut = entry.cut;
+            presentation.drop_target = state
+                .drag
+                .as_ref()
+                .and_then(|drag| drag.target.as_ref())
+                .is_some_and(|target| target == &entry.path);
+            presentation.metadata_warning = entry.metadata_warning.clone();
+            presentation.original_path = entry
+                .original
+                .as_ref()
+                .map(|path| path.display().to_string());
+            (row, presentation)
+        });
         model.set_entry_window(offset, state.entries.len(), rows);
     }
 
@@ -1673,6 +1651,7 @@ impl ShellSession {
             model.browse_title_id = browse_title_id;
             return model;
         };
+        let page = self.file_page(state, None);
         let is_trash = state.current_location.is_trash();
         let display_path = if is_trash {
             i18n::tr!("shell-trash")
@@ -1724,12 +1703,7 @@ impl ShellSession {
                 } else {
                     !is_trash && location.path == state.current_path
                 };
-                model.enabled = location.enabled
-                    && !(location.is_trash()
-                        && matches!(
-                            self.pages.explorer.explorer_purpose,
-                            ExplorerPurpose::EditorSaveAs { .. }
-                        ));
+                model.enabled = location.enabled && (!location.is_trash() || page.trash_available);
                 model.drop_target = !location.is_trash()
                     && state
                         .drag
@@ -1776,79 +1750,9 @@ impl ShellSession {
         model.selected_count = state.effective_selected_count();
         model.selection_mode = state.selection_mode;
         model.listing_warning_count = state.listing_warning_count;
-        model.set_history_availability(
-            !state.back_history.is_empty(),
-            !state.forward_history.is_empty(),
-        );
-        let busy = state.operation.is_some();
-        if is_trash {
-            model.toolbar = ui::ExplorerToolbarViewModel::trash(
-                !state.back_history.is_empty(),
-                !state.forward_history.is_empty(),
-                model.selected_count == 1 && !busy,
-                !state.entries.is_empty() && !busy,
-            );
-        }
-        for button in &mut model.toolbar.buttons {
-            if button.action == ui::ExplorerToolbarAction::SelectionMode {
-                if state.selection_mode {
-                    button.label = i18n::tr!("ui-explorer-select-done");
-                }
-                button.active = state.selection_mode;
-            }
-            if button.action == ui::ExplorerToolbarAction::Subfolders {
-                button.active = state.include_subfolders;
-            }
-            button.enabled = match button.action {
-                ui::ExplorerToolbarAction::Back => !state.back_history.is_empty(),
-                ui::ExplorerToolbarAction::Forward => !state.forward_history.is_empty(),
-                ui::ExplorerToolbarAction::Up => !is_trash && state.current_path.parent().is_some(),
-                ui::ExplorerToolbarAction::Open => match model.selected_count {
-                    0 => false,
-                    1 => !is_trash,
-                    _ => {
-                        matches!(
-                            purpose,
-                            ExplorerPurpose::Browse | ExplorerPurpose::DiagnosticsLogs
-                        ) && self.app.explorer_controller().can_open_music_queue(state)
-                    }
-                },
-                ui::ExplorerToolbarAction::New => !is_trash && !busy,
-                ui::ExplorerToolbarAction::Cut
-                | ui::ExplorerToolbarAction::Copy
-                | ui::ExplorerToolbarAction::Delete => model.selected_count > 0 && !busy,
-                ui::ExplorerToolbarAction::Paste => state.clipboard.is_some() && !busy,
-                ui::ExplorerToolbarAction::Undo => state.can_undo && !busy,
-                ui::ExplorerToolbarAction::Rename => {
-                    !is_trash && model.selected_count == 1 && !busy
-                }
-                ui::ExplorerToolbarAction::Restore => {
-                    is_trash && model.selected_count == 1 && !busy
-                }
-                ui::ExplorerToolbarAction::DumpTrash => {
-                    is_trash && !state.entries.is_empty() && !busy
-                }
-                _ => true,
-            };
-        }
-        if let ExplorerPurpose::Pick(mode) = purpose {
-            use ui::ExplorerToolbarAction::*;
-            use window_launch::PickMode;
-            model.toolbar.buttons.retain(|b| {
-                matches!(b.action, Back | Forward | Up | Open)
-                    || (b.action == SelectionMode
-                        && matches!(mode, PickMode::Files { multiple: true, .. }))
-            });
-            if let Some(button) = model.toolbar.buttons.iter_mut().find(|b| b.action == Open) {
-                button.label = if *mode == PickMode::Folder {
-                    i18n::tr!("picker-use-folder")
-                } else {
-                    i18n::tr!("picker-use-files")
-                };
-                button.enabled =
-                    !is_trash && (*mode == PickMode::Folder || model.selected_count > 0);
-            }
-        }
+        model.can_go_back = !state.back_history.is_empty();
+        model.can_go_forward = !state.forward_history.is_empty();
+        model.toolbar = ui::ExplorerToolbarViewModel::from(&page);
         model.operation = state.operation.as_ref().map(|operation| {
             let phase = match operation.phase {
                 app::explorer::ExplorerOperationPhase::Scanning => {
@@ -1974,48 +1878,12 @@ impl ShellSession {
             ))
         } else if let Some(dialog) = &self.pages.explorer.archive_dialog {
             Some(ui::ExplorerOverlayViewModel::Archive(dialog.form.clone()))
-        } else if matches!(
-            self.pages.explorer.explorer_input_mode,
-            ExplorerInputMode::NewFolder
-                | ExplorerInputMode::NewTextFile
-                | ExplorerInputMode::Rename
-                | ExplorerInputMode::RestoreDestination
-        ) {
-            let (kind, title, prompt, confirm_label) = match self.pages.explorer.explorer_input_mode
-            {
-                ExplorerInputMode::NewFolder => (
-                    ui::ExplorerNameDialogKind::NewFolder,
-                    i18n::tr!("shell-new-folder"),
-                    i18n::tr!("shell-folder-name"),
-                    i18n::tr!("shell-create"),
-                ),
-                ExplorerInputMode::NewTextFile => (
-                    ui::ExplorerNameDialogKind::NewTextFile,
-                    i18n::tr!("shell-new-text-file"),
-                    i18n::tr!("shell-file-name"),
-                    i18n::tr!("shell-create"),
-                ),
-                ExplorerInputMode::Rename => (
-                    ui::ExplorerNameDialogKind::Rename,
-                    i18n::tr!("shell-rename"),
-                    i18n::tr!("shell-new-name"),
-                    i18n::tr!("shell-rename"),
-                ),
-                ExplorerInputMode::RestoreDestination => (
-                    ui::ExplorerNameDialogKind::RestoreDestination,
-                    i18n::tr!("shell-restore-item"),
-                    i18n::tr!("shell-absolute-destination-directory"),
-                    i18n::tr!("shell-restore"),
-                ),
-                ExplorerInputMode::Browse
-                | ExplorerInputMode::Address
-                | ExplorerInputMode::Search => unreachable!(),
-            };
+        } else if let Some(form) = page.form {
             Some(ui::ExplorerOverlayViewModel::Name(
                 ui::ExplorerNameDialogViewModel {
-                    kind,
-                    title: title.to_string(),
-                    prompt: prompt.to_string(),
+                    kind: form.kind,
+                    title: form.title.render_current(),
+                    prompt: form.prompt.render_current(),
                     value: self.pages.explorer.explorer_input.clone(),
                     cursor: self.pages.explorer.explorer_address_cursor,
                     selection_anchor: self.pages.explorer.explorer_address_selection_anchor,
@@ -2023,8 +1891,8 @@ impl ShellSession {
                         .error
                         .as_ref()
                         .map(i18n::LocalizedText::render_current),
-                    confirm_label: confirm_label.to_string(),
-                    cancel_label: i18n::tr!("shell-cancel"),
+                    confirm_label: form.submit.render_current(),
+                    cancel_label: form.cancel.render_current(),
                 },
             ))
         } else if let Some(overlay_mode) = self.pages.explorer.explorer_overlay_mode {
@@ -2036,36 +1904,12 @@ impl ShellSession {
                         } else {
                             ((0, 0), true)
                         };
-                    let selected_entry = state.single_selected_entry();
-                    explorer_context_menu_view_model(ExplorerContextMenuInput {
+                    explorer_context_menu_view_model(
+                        page.menu.expect("file menu requested"),
                         anchor,
                         centered,
-                        selected_count: model.selected_count,
-                        entry_count: state.entries.len(),
-                        clipboard_available: state.clipboard.is_some(),
-                        undo_available: state.can_undo && !busy,
-                        archive_busy: busy,
-                        selected_archive: selected_entry.is_some_and(|entry| {
-                            entry.attributes.is_file
-                                && app::explorer::archive::is_recognized_archive(&entry.path)
-                        }),
-                        is_trash,
-                        trash_has_items: !state.entries.is_empty(),
-                        focused_index: self.pages.explorer.explorer_overlay_selection,
-                        show_add_to_launcher: model.selected_count > 0
-                            && !is_trash
-                            && self.can_manage_launcher()
-                            && if model.selected_count == 1 {
-                                selected_entry
-                                    .is_some_and(|entry| entry.open_policy.requires_launcher())
-                            } else {
-                                state.entries.iter().any(|entry| {
-                                    entry.open_policy.requires_launcher()
-                                        && state.is_selected(&entry.path)
-                                })
-                            },
-                        can_execute_command_line: self.can_execute_command_line(),
-                    })
+                        self.pages.explorer.explorer_overlay_selection,
+                    )
                 }
                 ExplorerOverlayMode::Sort { anchor } => explorer_sort_menu_view_model(
                     anchor,
@@ -2073,9 +1917,8 @@ impl ShellSession {
                     self.pages.explorer.explorer_overlay_selection,
                 ),
                 ExplorerOverlayMode::Options => explorer_options_view_model(
-                    state,
+                    page.options.expect("file options requested"),
                     self.pages.explorer.explorer_overlay_selection,
-                    self.can_change_explorer_settings(),
                 ),
                 ExplorerOverlayMode::Properties => {
                     explorer_properties_view_model(state, self.app.snapshot().clock_timezone_id)

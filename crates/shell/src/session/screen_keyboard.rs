@@ -84,7 +84,7 @@ impl ShellSession {
         {
             Some(KeyboardOwner::Setup(self.active_page_id()))
         } else if self.active_screen() == ShellScreen::Editor
-            && self.pages.editor.script.enabled
+            && self.pages.editor.script_enabled()
             && self.interactive_overlays().is_empty()
         {
             Some(KeyboardOwner::Script(self.active_page_id()))

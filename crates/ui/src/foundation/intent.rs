@@ -11,11 +11,10 @@ pub enum FocusIntent {
     Restore,
 }
 
-/// High-level UI intents. Application commands stay UI-independent inside
-/// [`Self::App`]; all other variants are handled by the UI session or Shell.
-#[derive(Debug, Clone, PartialEq)]
+/// The host resolves a page-local command ID against the current page.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UiIntent {
-    App(Box<app::AppCommand>),
+    Command(UiId),
     Focus(FocusIntent),
     OpenOverlay(UiId),
     CloseOverlay,
@@ -23,10 +22,4 @@ pub enum UiIntent {
     Hit(UiId),
     LayoutChanged { width: u16, height: u16 },
     Redraw,
-}
-
-impl From<app::AppCommand> for UiIntent {
-    fn from(command: app::AppCommand) -> Self {
-        Self::App(Box::new(command))
-    }
 }

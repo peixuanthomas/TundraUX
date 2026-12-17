@@ -463,7 +463,7 @@ impl ShellSession {
             InputKey::PageUp | InputKey::PageDown => {
                 let layout = self.editor_current_layout();
                 let capacity = layout.visible_capacity.saturating_sub(2).max(1);
-                let source_layout = (!self.pages.editor.script.enabled
+                let source_layout = (!self.pages.editor.script_enabled()
                     && self.editor_vim_terminal.is_none()
                     && layout.mode == app::editor::EditorMode::Source)
                     .then_some(&layout);
@@ -1177,85 +1177,41 @@ impl ShellSession {
             self.notify_toast(i18n::msg!("config-editor-finish-document"));
             return;
         }
-        use app::editor::{EditorCommand, FormatCommand};
-        if self.app.editor_state().is_some_and(|state| {
-            state.is_read_only() && !(state.can_save() && action == ui::EditorToolbarAction::Save)
-        }) && !matches!(
-            action,
-            ui::EditorToolbarAction::New
-                | ui::EditorToolbarAction::Open
-                | ui::EditorToolbarAction::Find
-                | ui::EditorToolbarAction::More
-        ) {
-            self.notify_status(i18n::msg!("shell-this-document-is-read-only"));
-            return;
-        }
-        let command = match action {
-            ui::EditorToolbarAction::New => {
-                self.new_edit_document();
-                return;
-            }
-            ui::EditorToolbarAction::Open => EditorCommand::RequestOpen,
-            ui::EditorToolbarAction::Save => EditorCommand::RequestSave,
-            ui::EditorToolbarAction::Undo => EditorCommand::Undo,
-            ui::EditorToolbarAction::Redo => EditorCommand::Redo,
-            ui::EditorToolbarAction::ParagraphStyle => {
-                EditorCommand::ApplyFormat(FormatCommand::Paragraph)
-            }
-            ui::EditorToolbarAction::Bold => EditorCommand::ApplyFormat(FormatCommand::Bold),
-            ui::EditorToolbarAction::Italic => EditorCommand::ApplyFormat(FormatCommand::Italic),
-            ui::EditorToolbarAction::Strikethrough => {
-                EditorCommand::ApplyFormat(FormatCommand::Strikethrough)
-            }
-            ui::EditorToolbarAction::InlineCode => {
-                EditorCommand::ApplyFormat(FormatCommand::InlineCode)
-            }
-            ui::EditorToolbarAction::BulletList => {
-                EditorCommand::ApplyFormat(FormatCommand::BulletList)
-            }
-            ui::EditorToolbarAction::OrderedList => {
-                EditorCommand::ApplyFormat(FormatCommand::OrderedList)
-            }
-            ui::EditorToolbarAction::Quote => EditorCommand::ApplyFormat(FormatCommand::Quote),
-            ui::EditorToolbarAction::Table => EditorCommand::ApplyFormat(FormatCommand::Table {
-                columns: 3,
-                rows: 2,
-            }),
-            ui::EditorToolbarAction::Link => {
-                self.notify_status(i18n::msg!(
-                    "shell-inserted-a-link-placeholder-edit-its-url-in-source-mode"
-                ));
-                EditorCommand::ApplyFormat(FormatCommand::Link {
-                    url: "https://".to_string(),
-                    title: None,
-                })
-            }
-            ui::EditorToolbarAction::Image => {
-                let alt = self
-                    .app
-                    .editor_state()
-                    .and_then(EditorState::selected_text)
-                    .filter(|text| !text.is_empty())
-                    .unwrap_or_else(|| "image".to_string());
-                self.notify_status(i18n::msg!(
-                    "shell-inserted-an-image-placeholder-edit-its-path-in-source-mode"
-                ));
-                EditorCommand::ApplyFormat(FormatCommand::Image {
-                    url: "path/to/image.png".to_string(),
-                    alt,
-                    title: None,
-                })
-            }
-            ui::EditorToolbarAction::Find => {
-                self.open_editor_find();
-                return;
-            }
-            ui::EditorToolbarAction::More => {
-                self.notify_status(i18n::msg!("shell-use-source-mode-for-this-operation"));
-                return;
-            }
+        use app::editor::EditorCommand;
+        use tundra_sdk::document::{Effect, Event};
+        self.sync_document();
+        let selection = if action == ui::EditorToolbarAction::Image {
+            self.app.editor_state().and_then(EditorState::selected_text)
+        } else {
+            None
         };
-        self.apply_editor_command(command, platform);
+        for effect in self
+            .pages
+            .editor
+            .document_event(Event::Toolbar { action, selection })
+        {
+            let command = match effect {
+                Effect::New => {
+                    self.new_edit_document();
+                    return;
+                }
+                Effect::Find => {
+                    self.open_editor_find();
+                    return;
+                }
+                Effect::Save => EditorCommand::RequestSave,
+                Effect::Open => EditorCommand::RequestOpen,
+                Effect::Undo => EditorCommand::Undo,
+                Effect::Redo => EditorCommand::Redo,
+                Effect::ApplyFormat(format) => EditorCommand::ApplyFormat(format),
+                Effect::Status(message) => {
+                    self.notify_status(message);
+                    continue;
+                }
+                _ => continue,
+            };
+            self.apply_editor_command(command, platform);
+        }
     }
 
     pub(in crate::session) fn editor_hit_targets_at(
@@ -1270,7 +1226,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn editor_current_layout(&self) -> ui::EditorLayout {
-        if self.pages.editor.script.enabled {
+        if self.pages.editor.script_enabled() {
             return self.script_layout().editor;
         }
         ui::editor_layout(self.editor_content_rect(), &self.to_editor_view_model())

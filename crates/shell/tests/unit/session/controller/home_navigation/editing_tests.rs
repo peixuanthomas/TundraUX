@@ -31,9 +31,9 @@ fn home_edit_keyboard_moves_preserve_selection_and_escape_finishes() {
         InputKey::F(2),
         InputModifiers::ALT,
     ));
-    assert!(!state.pages.home.editing);
+    assert!(!state.pages.home.editing());
     state.apply_input(InputEvent::from_key_label("F2"));
-    assert!(state.pages.home.editing);
+    assert!(state.pages.home.editing());
     for key in ["Enter", " ", "a", "s", "e", "m"] {
         state.apply_input(InputEvent::from_key_label(key));
         assert_eq!(state.active_screen(), ShellScreen::Home);
@@ -53,14 +53,14 @@ fn home_edit_keyboard_moves_preserve_selection_and_escape_finishes() {
     ));
     assert_eq!(order(&state), original);
     state.apply_input(InputEvent::from_key_label("Esc"));
-    assert!(!state.pages.home.editing);
+    assert!(!state.pages.home.editing());
     assert_eq!(state.active_screen(), ShellScreen::Home);
     state.apply_input(InputEvent::from_key_label("Tab"));
     assert_eq!(state.focused_component(), ShellComponent::HomeEdit);
     state.apply_input(InputEvent::from_key_label("Enter"));
-    assert!(state.pages.home.editing);
+    assert!(state.pages.home.editing());
     state.apply_input(InputEvent::from_key_label(" "));
-    assert!(!state.pages.home.editing);
+    assert!(!state.pages.home.editing());
 }
 
 #[test]
@@ -70,6 +70,7 @@ fn home_mouse_and_touch_edit_reorder_only_on_release_and_open_after_done() {
         .flat_map(|size| [false, true].map(|hover| (size, hover)))
     {
         let mut state = state(size);
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.set_home_shortcut("tasks".into(), true);
         let original = order(&state);
         draw_buttons(&mut state);
@@ -88,9 +89,9 @@ fn home_mouse_and_touch_edit_reorder_only_on_release_and_open_after_done() {
             PointerButton::Left,
             (edit.x, edit.y),
         ));
-        assert!(!state.pages.home.editing);
+        assert!(!state.pages.home.editing());
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, (edit.x, edit.y)));
-        assert!(state.pages.home.editing);
+        assert!(state.pages.home.editing());
         draw_buttons(&mut state);
         click(&mut state, start);
         assert_eq!(state.active_screen(), ShellScreen::Home);
@@ -108,7 +109,7 @@ fn home_mouse_and_touch_edit_reorder_only_on_release_and_open_after_done() {
         draw_buttons(&mut state);
         let done = ui::home_edit_area(main_area(&state), &state.to_home_view_model()).unwrap();
         click(&mut state, (done.x, done.y));
-        assert!(!state.pages.home.editing);
+        assert!(!state.pages.home.editing());
         draw_buttons(&mut state);
         let tasks = order(&state).iter().position(|id| id == "tasks").unwrap();
         let tile = state.home_content_layout().unwrap().items[tasks].area;
@@ -146,7 +147,7 @@ fn home_drag_cancellation_never_reorders_or_opens_an_entry() {
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, end));
         assert_eq!(order(&state), original);
         assert!(state.pages.home.drag.is_none());
-        assert!(state.pages.home.editing);
+        assert!(state.pages.home.editing());
         assert_eq!(state.active_screen(), ShellScreen::Home);
     }
     let mut state = state((120, 40));
@@ -301,7 +302,7 @@ fn home_order_survives_reopening_and_is_private_to_each_user() {
     reopened.storage_manager = Some(fixture.storage.clone());
     reopened.refresh_hit_map();
     assert_eq!(order(&reopened), expected);
-    assert!(!reopened.pages.home.editing);
+    assert!(!reopened.pages.home.editing());
     let mut account = reopened.app.auth_session().unwrap().clone();
     account.user_id = "another-user".into();
     reopened.app.dispatch_at(

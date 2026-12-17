@@ -1,4 +1,5 @@
 use super::*;
+use ui::ExplorerActionStyle as _;
 
 fn shared_picker_fixture(
     save: bool,
@@ -626,11 +627,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
             );
             let assets =
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
-            state.language = std::sync::Arc::new(
-                i18n::LanguageSnapshot::load(&assets, language, 1)
-                    .unwrap()
-                    .snapshot,
-            );
+            state.language = PreparedLanguage::load(&assets, language).snapshot;
             let _language = i18n::enter_snapshot(state.language.clone());
             state.apply_input_with_platform(
                 InputEvent::Resize {
@@ -930,11 +927,8 @@ fn explorer_blank_context_opens_terminal_at_directory_and_returns_without_reusin
         (false, "zh-CN", "在此处打开终端"),
     ] {
         let (mut state, platform, guard) = explorer_terminal_test_fixture();
-        state.language = Arc::new(
-            i18n::LanguageSnapshot::load(&guard.0, locale, 1)
-                .unwrap()
-                .snapshot,
-        );
+        state.language = PreparedLanguage::load(&guard.0, locale).snapshot;
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.refresh_hit_map();
         let selected = state
             .app
@@ -1031,7 +1025,7 @@ fn explorer_blank_context_opens_terminal_at_directory_and_returns_without_reusin
         state.pages.launcher.launcher_selected_index = state
             .available_built_in_applications()
             .iter()
-            .position(|application| application.id == app::COMMAND_LINE_APPLICATION.id)
+            .position(|application| application.id == app::COMMAND_LINE_ID)
             .unwrap();
         state.refresh_hit_map();
         state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
@@ -1489,11 +1483,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
 #[test]
 fn archive_dialog_discards_password_when_switching_to_tar_gz() {
     let (mut state, platform, guard) = explorer_terminal_test_fixture();
-    state.language = Arc::new(
-        i18n::LanguageSnapshot::load(&guard.0, "zh-CN", 1)
-            .unwrap()
-            .snapshot,
-    );
+    state.language = PreparedLanguage::load(&guard.0, "zh-CN").snapshot;
     let _language = i18n::enter_snapshot(state.language.clone());
     state.terminal_size = (108, 20);
     state.refresh_hit_map();

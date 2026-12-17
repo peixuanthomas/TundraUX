@@ -418,14 +418,9 @@ impl ShellSession {
             .then_some(ui::EditorVimMode::Normal);
         model.scroll_line = viewport.top_line;
         model.horizontal_scroll = viewport.left_column;
-        model.toolbar.can_save = state.can_save()
-            && !saving
-            && (state.is_dirty() || (!reading && state.document.path.is_some()));
-        model.toolbar.can_undo = !state.is_read_only() && !saving && state.can_undo();
-        model.toolbar.can_redo = !state.is_read_only() && !saving && state.can_redo();
-        model.toolbar.can_cut = !state.is_read_only() && !saving && has_selection;
-        model.toolbar.can_copy = has_selection;
-        model.toolbar.can_paste = !state.is_read_only() && !saving;
+        let mut document = self.document_snapshot(state);
+        document.selected = has_selection;
+        model.toolbar = document.actions();
         model.word_count = state.word_count();
         model.encoding = state
             .document
@@ -487,12 +482,11 @@ impl ShellSession {
                 )
             });
         }
-        if self.pages.editor.script.enabled {
+        if self.pages.editor.script_enabled() {
             model.script_breakpoints = Some(
                 self.pages
                     .editor
-                    .script
-                    .state
+                    .script_state()
                     .breakpoints
                     .iter()
                     .filter(|bp| state.document.path.as_ref() == Some(&bp.path))
@@ -508,8 +502,7 @@ impl ShellSession {
             model.script_execution_line = self
                 .pages
                 .editor
-                .script
-                .state
+                .script_state()
                 .location
                 .as_ref()
                 .filter(|location| state.document.path.as_ref() == Some(&location.path))

@@ -113,6 +113,13 @@ fn application_list_stays_left_of_settings_and_uses_the_same_hit_areas() {
     for (width, height) in [(40, 12), (50, 16), (108, 20), (140, 40)] {
         let mut model = sample_model();
         model.selected_category = SettingsCategory::Applications;
+        model.applications = vec![
+            (
+                ui::SettingsApplication::FileExplorer,
+                "File Explorer".to_string(),
+            ),
+            (ui::SettingsApplication::Editor, "Editor".to_string()),
+        ];
         model.selected_application = ui::SettingsApplication::Editor;
         model.selected_field = SettingsField::ApplicationList;
         let area = Rect::new(0, 0, width, height);
@@ -714,6 +721,7 @@ fn sample_model() -> SettingsViewModel {
         focus: Default::default(),
         form_selected: 0,
         form_interaction: Default::default(),
+        applications: Vec::new(),
         selected_application: Default::default(),
         selected_category: SettingsCategory::Appearance,
         selected_field: SettingsField::BorderColor,

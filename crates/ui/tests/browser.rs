@@ -5,6 +5,7 @@ use app::{
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Item, Kind, Page, Tab, Upload};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Modifier};
 use std::{path::Path, sync::Arc};
+use tundra_sdk::web::Label;
 use ui::{
     ColorCapability, EditorGraphicsProtocol, MouseButton, MouseInput, RenderCapabilities,
     RenderContext, TerminalGraphicsProbe, TerminalImageCache, TundraTheme,
@@ -120,6 +121,35 @@ fn render(area: Rect, view: &BrowserView, context: &RenderContext) -> Snapshot {
     snapshot
 }
 
+fn labels() -> tundra_sdk::web::Labels {
+    Arc::new(std::collections::HashMap::from([
+        (Label::Star, "收藏".into()),
+        (Label::Starred, "编辑收藏".into()),
+        (Label::Bookmarks, "Saved".into()),
+        (Label::Downloads, "文档 Downloads".into()),
+        (Label::History, "Recent".into()),
+        (Label::Settings, "Settings".into()),
+        (Label::Engine, "内核 Engine".into()),
+        (Label::Ready, "请添加条目 · Café".into()),
+        (Label::NoText, "No text".into()),
+        (Label::ModeImage, "Original".into()),
+        (Label::ModeText, "Text".into()),
+        (Label::Remove, "Remove".into()),
+        (Label::ClearHistory, "Clear".into()),
+        (Label::ClearHistoryPrompt, "Clear all?".into()),
+        (Label::EngineIntro, "Choose a source".into()),
+        (Label::Source, "安装源 Source".into()),
+        (Label::Install, "安装 Install".into()),
+        (Label::Upload, "Upload".into()),
+        (Label::Download, "Save a file".into()),
+        (Label::ShowFolder, "Folder".into()),
+        (Label::DownloadConfirm, "选择目录 Destination".into()),
+        (Label::CopyAddress, "Copy URL".into()),
+        (Label::SystemBrowser, "Open externally".into()),
+        (Label::FieldHint, "Type here".into()),
+    ]))
+}
+
 fn page(area: Rect) -> BrowserView {
     let items = [
         (Kind::Heading, "冬日 Café", ""),
@@ -157,6 +187,7 @@ fn page(area: Rect) -> BrowserView {
     })
     .collect();
     let mut view = BrowserView {
+        labels: labels(),
         panel: Panel::Web,
         focus: Control::Row(3),
         editing: Some(4),
@@ -263,7 +294,7 @@ fn tab_pairs_and_new_tab_shortcuts_share_their_pointer_and_capture_bounds() {
         v.image_support = true;
         Arc::make_mut(&mut v.data).graphics = Some(true);
         let empty = render(area, &v, ctx);
-        assert!(empty.lines.join("\n").contains(&i18n::tr!("web-ready")));
+        assert!(empty.lines.join("\n").contains(&v.label(Label::Ready)));
         Arc::make_mut(&mut v.data).bookmarks = (0..53)
             .map(|i| Bookmark {
                 title: format!("{i} 北海 Café 冬日景色"),
@@ -326,7 +357,10 @@ fn selection_includes_whole_graphemes_and_uses_wrapped_row_offsets() {
 #[test]
 fn startup_offers_direct_install_and_keeps_settings_available() {
     matrix(|area, ctx| {
-        let mut view = BrowserView::default();
+        let mut view = BrowserView {
+            labels: labels(),
+            ..Default::default()
+        };
         view.engine.directory = "内核/Brave".into();
         view.offer_install = true;
         view.focus = Control::Install;
@@ -335,7 +369,7 @@ fn startup_offers_direct_install_and_keeps_settings_available() {
         assert!(
             node(&first, "install")
                 .text
-                .contains(&i18n::tr!("web-install"))
+                .contains(&view.label(Label::Install))
         );
         assert!(!node(&first, "settings").focused);
         view.engine.available = Some(Release {
@@ -344,15 +378,16 @@ fn startup_offers_direct_install_and_keeps_settings_available() {
         });
         let snap = render(area, &view, ctx);
         let text = snap.lines.join("\n");
-        for part in ["内核/Brave", "1.2.3", "20.0 MiB", &i18n::tr!("web-source")] {
+        for part in [
+            "内核/Brave",
+            "1.2.3",
+            "20.0 MiB",
+            &view.label(Label::Source),
+        ] {
             assert!(text.contains(part));
         }
         assert_eq!(node(&snap, "install").rect, node(&first, "install").rect);
         assert_eq!(node(&snap, "settings").rect, node(&first, "settings").rect);
-        assert_eq!(
-            view.engine.actions()[0],
-            (Control::Install, i18n::tr!("web-install"))
-        );
         view.offer_install = false;
         view.focus = Control::Settings;
         view.engine.progress = Some(Progress {
@@ -362,7 +397,7 @@ fn startup_offers_direct_install_and_keeps_settings_available() {
         });
         let snap = render(area, &view, ctx);
         assert!(snap.lines.join("\n").contains("2.0 MiB / 20.0 MiB"));
-        let title = i18n::tr!("web-engine");
+        let title = view.label(Label::Engine);
         let row = first
             .lines
             .iter()
@@ -371,30 +406,7 @@ fn startup_offers_direct_install_and_keeps_settings_available() {
         assert_eq!(snap.lines[row], first.lines[row]);
         assert!(layout(area, &view).rect(Control::Install).is_none());
         assert_eq!(node(&snap, "settings").rect, node(&first, "settings").rect);
-        assert_eq!(
-            view.engine.actions(),
-            vec![(Control::CancelJob, i18n::tr!("web-cancel"))]
-        );
         view.engine.progress = None;
-        view.engine.installed = Some("1.2.2".into());
-        assert_eq!(view.engine.actions()[0].1, i18n::tr!("web-update"));
-        assert!(
-            !view
-                .engine
-                .actions()
-                .iter()
-                .any(|(a, _)| *a == Control::Rollback)
-        );
-        view.engine.recovery.can_rollback = true;
-        assert!(
-            view.engine
-                .actions()
-                .iter()
-                .any(|(a, _)| *a == Control::Rollback)
-        );
-        view.engine.installed = Some("1.2.3".into());
-        assert_eq!(view.engine.actions()[0].1, i18n::tr!("web-reinstall"));
-        view.engine.installed = None;
         view.engine.damaged = true;
         view.engine.recovery.can_reinstall = true;
         assert!(
@@ -423,13 +435,13 @@ fn startup_offers_direct_install_and_keeps_settings_available() {
         ] {
             assert_eq!(node(&snap, id).rect.x, node(&snap, "settings").rect.x);
         }
-        for control in [
-            Control::SearchEngine,
-            Control::ClearSites,
-            Control::DeleteData,
-            Control::Engine,
-        ] {
-            assert!(layout(area, &view).rect(control).is_none());
+        for id in ["searchengine", "clearsites", "deletedata", "engine"] {
+            assert!(
+                !snap
+                    .nodes
+                    .iter()
+                    .any(|n| n.id.ends_with(&format!("web.{id}")))
+            );
         }
         view.panel_to(Panel::ConfirmHistory, Control::Cancel);
         let snap = render(area, &view, ctx);
@@ -527,7 +539,7 @@ fn download_list_keeps_its_heading_and_actions_match_the_selected_transfer() {
     matrix(|area, ctx| {
         let mut view = page(area);
         view.panel_to(Panel::Downloads, Control::Close);
-        let heading = i18n::tr!("web-downloads");
+        let heading = view.label(Label::Downloads);
         let empty = render(area, &view, ctx);
         assert!(empty.lines[area.y as usize].contains(&heading));
         assert!(empty.lines.join("\n").contains(&i18n::tr!("web-empty")));
@@ -554,7 +566,7 @@ fn download_list_keeps_its_heading_and_actions_match_the_selected_transfer() {
             "音乐.wav",
             "4.0 KiB",
             "https://example.test/song",
-            &i18n::tr!("web-download-confirm"),
+            &view.label(Label::DownloadConfirm),
         ] {
             assert!(text.contains(part));
         }

@@ -25,6 +25,21 @@ pub struct WorkspacePaneLayout {
 }
 
 impl WorkspacePaneLayout {
+    /// Special layers occupy the supplied region without a window frame.
+    pub fn layer(id: SessionId, area: Rect) -> Self {
+        Self {
+            id,
+            area,
+            title: None,
+            content: area,
+            controls: WorkspaceWindowControls {
+                minimize: Rect::default(),
+                split: Rect::default(),
+                close: Rect::default(),
+            },
+        }
+    }
+
     /// Provides window controls and space for a resize notice while app rendering is blocked.
     pub fn for_blocked_window(id: SessionId, area: Rect) -> Option<Self> {
         (area.width >= WorkspaceWindowControls::MIN_WIDTH + PANE_FRAME && area.height > PANE_FRAME)

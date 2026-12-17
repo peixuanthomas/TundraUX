@@ -498,3 +498,162 @@ fn empty_updates_cannot_submit_a_global_operation() {
     assert!(!enabled(&*app, "upgrade-all"));
     assert!(command(&mut *app, "upgrade-all").is_empty());
 }
+
+#[test]
+fn native_fields_become_package_rows_with_distinct_homebrew_types() {
+    RESOURCES
+        .with_language("en-US", || {
+            let mut app = create();
+            let (id, _) = request(app.start(Launch::default()));
+            let mut list = fixture(&[(FORMULA, &[Remove], true), (CASK, &[Remove], true)]);
+            list.backend = "brew".into();
+            for (record, kind) in list.rows.iter_mut().zip(["Formula", "Cask"]) {
+                record.cells = ["Demo", kind, "1", "2", "Longer description"]
+                    .map(str::to_owned)
+                    .to_vec();
+                record.details = vec![
+                    ("Description".into(), "Longer description".into()),
+                    ("Homepage".into(), "".into()),
+                    ("Source".into(), "core".into()),
+                    ("Source".into(), "core".into()),
+                ];
+            }
+            bind(&mut *app, id, list);
+            let page = app.page();
+            assert_eq!(page.columns, ["Package", "Installed", "Available", "Type"]);
+            assert_eq!(page.rows[0].cells, ["Demo", "1", "2", "Formula"]);
+            assert_eq!(page.rows[1].cells, ["Demo", "1", "2", "Cask"]);
+            assert_eq!(page.rows[0].summary, "Longer description");
+            assert_eq!(page.rows[0].details, [("Source".into(), "core".into())]);
+        })
+        .unwrap();
+}
+
+fn maintenance_list(entries: &[(&str, &[PackageOperation], bool)]) -> PackageList {
+    let mut list = fixture(entries);
+    list.maintenance = vec![Sources, Conflicts, Status];
+    list.global = [
+        AddSource,
+        CheckDatabase,
+        ConfigurePending,
+        RepairDependencies,
+    ]
+    .map(capability)
+    .into();
+    list
+}
+
+#[test]
+fn maintenance_shortcut_follows_the_current_package_category() {
+    let mut app = create();
+    let (installed, _) = request(app.start(Launch::default()));
+    for (category, target) in [
+        ("installed", "conflicts"),
+        ("updates", "status"),
+        ("search", "sources"),
+    ] {
+        let id = if category == "installed" {
+            installed
+        } else {
+            request(command(&mut *app, category)).0
+        };
+        let mut list = maintenance_list(&[]);
+        list.global.push(capability(RefreshSources));
+        bind(&mut *app, id, list);
+        let page = app.page();
+        let shortcuts = page
+            .categories
+            .iter()
+            .filter(|c| c.shortcut == Some(Shortcut::Function(3)))
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(shortcuts, [target]);
+        assert!(
+            page.actions
+                .iter()
+                .any(|command| command.id == "refresh-sources"
+                    && command.shortcut == Some(Shortcut::Letter('e')))
+        );
+    }
+}
+
+#[test]
+fn sources_and_conflicts_preserve_the_target_and_open_only_reviewed_drafts() {
+    let mut app = create();
+    let (installed, _) = request(app.start(Launch::default()));
+    assert!(command(&mut *app, "sources").is_empty());
+    bind(&mut *app, installed, maintenance_list(&[]));
+    assert_eq!(app.page().categories.len(), 6);
+    assert!(!enabled(&*app, "add-source"));
+    for (category, scope, operation, id) in [
+        ("sources", Sources, DisableSource, "disable-source"),
+        ("conflicts", Conflicts, CompareConfig, "compare-config"),
+    ] {
+        let (list, query) = request(command(&mut *app, category));
+        assert_eq!(
+            query,
+            SystemRequest::List {
+                scope,
+                filter: String::new()
+            }
+        );
+        assert_eq!(app.page().categories.len(), 6);
+        let target = "/etc/packages.list";
+        bind(
+            &mut *app,
+            list,
+            maintenance_list(&[(target, &[operation], false)]),
+        );
+        select(&mut *app, target, Some(&[]));
+        assert!(!app.page().multi && !app.page().selection.mode);
+        assert!(app.update(Event::Details(target.into())).is_empty());
+        assert!(!enabled(&*app, "check-database"));
+        assert_eq!(enabled(&*app, "add-source"), scope == Sources);
+        let (request_id, execute) = request(command(&mut *app, id));
+        assert_eq!(
+            execute,
+            SystemRequest::Execute {
+                list,
+                operation,
+                targets: vec![target.into()]
+            }
+        );
+        assert_eq!(app.request_close(), Close::Wait);
+        assert!(
+            app.update(Event::Result(
+                request_id,
+                ServiceResult::ConfigurationOpened
+            ))
+            .is_empty()
+        );
+        assert_eq!(app.request_close(), Close::Allow);
+        assert_eq!(app.page().selection.current.as_deref(), Some(target));
+    }
+}
+
+#[test]
+fn repair_actions_require_status_and_a_current_enabled_capability() {
+    let mut app = create();
+    let (installed, _) = request(app.start(Launch::default()));
+    bind(&mut *app, installed, maintenance_list(&[]));
+    assert!(command(&mut *app, "repair-dependencies").is_empty());
+    let (list, _) = request(command(&mut *app, "status"));
+    let mut status = maintenance_list(&[]);
+    status.global[2].disabled = Some("Unavailable".into());
+    bind(&mut *app, list, status);
+    assert!(command(&mut *app, "configure-pending").is_empty());
+    assert!(command(&mut *app, "add-source").is_empty());
+    assert!(enabled(&*app, "check-database"));
+    let (id, execute) = request(command(&mut *app, "repair-dependencies"));
+    assert_eq!(
+        execute,
+        SystemRequest::Execute {
+            list,
+            operation: RepairDependencies,
+            targets: vec![]
+        }
+    );
+    assert!(!enabled(&*app, "check-database"));
+    app.update(Event::Result(id, ServiceResult::Cancelled));
+    assert!(enabled(&*app, "check-database"));
+}

@@ -1,9 +1,0 @@
-sdk-services-confirm-title = 确认操作
-sdk-services-confirm-question = 应用上述更改吗？
-sdk-services-confirm = 确认
-sdk-services-session-denied = 当前会话已无权执行此操作。
-sdk-services-stale-list = 列表已变化，请刷新后重新核对操作目标。
-sdk-services-operation-privileged = 此操作需要系统授权。
-sdk-services-policy-changed = AutoAdmin 策略已变化，请重新核对操作。
-sdk-services-progress = { $percent }% { $message }
-sdk-services-unknown = 无法确认操作结果。再次尝试前请核对当前系统状态。

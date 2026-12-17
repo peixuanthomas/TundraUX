@@ -1,5 +1,7 @@
 use crate::session::{page_state::BrowserPageState, window_launch::PickMode, *};
+use browser_host::{application, update_library};
 use browser_runtime::{Command, Kind};
+use tundra_sdk::{App, web};
 use ui::browser::{BrowserView, Control, Panel, input, layout};
 use ui::components::TextInput;
 
@@ -20,7 +22,7 @@ impl ShellSession {
             if error {
                 self.notify_page_error(text);
             } else if text.is_empty() {
-                self.notify_status(i18n::msg!("browser-title"));
+                self.notify_status(i18n::msg!("app-browser-name"));
             } else {
                 self.notify_status(text);
             }
@@ -76,10 +78,9 @@ impl ShellSession {
                     )
                     .allowed;
                 if !allowed || platform::native_platform().open_uri(&url).is_err() {
-                    self.pages
-                        .browser
-                        .feedback
-                        .notice(i18n::tr!("web-external-failed"), true);
+                    let page = &mut *self.pages.browser;
+                    page.feedback
+                        .notice(page.view.label(web::Label::ExternalFailed), true);
                 }
             }
             Some(FileAction::Settings) => {
@@ -167,17 +168,32 @@ impl BrowserPageState {
         match panel {
             Panel::Upload => {
                 if let Some(upload) = v.upload.take() {
-                    self.commands.push_back(Command::Upload {
+                    let event = web::Event::Upload {
                         id: upload.id,
-                        paths,
-                    });
+                        multiple: upload.multiple,
+                        files: paths,
+                    };
+                    if let Some(web::Effect::Upload { id, files }) =
+                        application(&mut self.app).update(event).pop()
+                    {
+                        self.commands
+                            .push_back(Command::Upload { id, paths: files });
+                    }
                 }
                 v.panel_to(Panel::Web, v.resume_focus());
             }
             Panel::Save(i) => {
                 if let Some(t) = v.transfers.get_mut(i).filter(|t| t.can_choose_path()) {
-                    let id = t.info.id.clone();
-                    if let Some(target) = paths.into_iter().next() {
+                    let event = web::Event::Download {
+                        id: t.info.id.clone(),
+                        files: paths,
+                    };
+                    let Some(web::Effect::Download { id, destination }) =
+                        application(&mut self.app).update(event).pop()
+                    else {
+                        return;
+                    };
+                    if let Some(target) = destination {
                         t.target = Some(target);
                         self.commands.push_back(Command::AcceptDownload(id));
                         v.panel_to(Panel::Downloads, Control::Row(0));

@@ -25,7 +25,7 @@ fn workspace(width: u16, height: u16) -> (Workspace, SessionId) {
 }
 
 #[test]
-fn focused_package_window_opens_an_editable_draft_in_the_shell() {
+fn focused_package_window_requests_a_draft_in_the_launcher_host() {
     let (mut workspace, id) = workspace(108, 20);
     let mut shell = shell_state();
     shell.app.dispatch_at(
@@ -47,20 +47,40 @@ fn focused_package_window_opens_an_editable_draft_in_the_shell() {
     );
     let mut package = shell.clone();
     package.window_owner = super::super::window_launch::WindowOwner::App(
-        super::super::window_launch::WindowApplication::Management(ManagementKind::Packages),
+        WindowLaunch::for_builtin("packages").unwrap().application(),
     );
     package.open_package_launcher_form("Demo".into(), "/usr/bin/demo".into());
-    let request = serde_json::to_value(package.window_launches.pop_front().unwrap()).unwrap();
+    let request = package.window_launches.pop_front().unwrap();
     workspace
         .receive(id, AppToShell::OpenApp(request.clone()), &mut shell)
         .unwrap();
     assert!(shell.pages.launcher.launcher_run_settings.is_none());
-    workspace.windows.get_mut(&id).unwrap().launch =
-        WindowLaunch::Management(WindowLaunch::management_query(ManagementKind::Packages));
+    workspace.windows.get_mut(&id).unwrap().launch = WindowLaunch::for_builtin("packages").unwrap();
     workspace
         .receive(id, AppToShell::OpenApp(request), &mut shell)
         .unwrap();
-    let form = shell.pages.launcher.launcher_run_settings.as_ref().unwrap();
+    assert!(shell.pages.launcher.launcher_run_settings.is_none());
+    let Some(WindowRequest::AddLauncherCommand { name, command }) =
+        shell.window_launches.pop_front()
+    else {
+        panic!("missing launcher request")
+    };
+    assert!(shell.window_launches.is_empty());
+    let mut launcher = shell.clone();
+    launcher.window_owner = super::super::window_launch::WindowOwner::App(
+        super::super::window_launch::WindowApplication::Launcher,
+    );
+    WindowLaunch::Launcher {
+        select: None,
+        command: Some((name, command)),
+    }
+    .activate(&mut launcher, platform::native_platform().as_ref());
+    let form = launcher
+        .pages
+        .launcher
+        .launcher_run_settings
+        .as_ref()
+        .unwrap();
     assert_eq!(form.name.value(), "Demo");
     assert_eq!(form.arguments.value(), "/usr/bin/demo");
     assert!(

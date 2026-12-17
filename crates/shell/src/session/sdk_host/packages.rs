@@ -6,8 +6,8 @@ use platform::management::{
 use std::collections::{BTreeMap, BTreeSet};
 use tundra_sdk::{Capability, PackageList, PackageOperation, PackageScope, Record, Text};
 
-use PackageOperation::{Install, Remove, Upgrade, UpgradeAll};
-use PackageScope::{Installed, Search, Updates};
+use PackageOperation::*;
+use PackageScope::*;
 
 pub(super) struct Prepared {
     pub command: ManagementCommand,
@@ -30,6 +30,9 @@ pub(super) fn query(
             Installed => "installed",
             Updates => "updates",
             Search => "search",
+            Sources => "sources",
+            Conflicts => "conflicts",
+            Status => "status",
         }
         .into(),
         target,
@@ -37,28 +40,29 @@ pub(super) fn query(
     }
 }
 
-pub(super) fn sdk_list(snapshot: &ManagementSnapshot) -> PackageList {
-    let mut columns = vec![
-        i18n::tr!("app-packages-column-package"),
-        i18n::tr!("app-packages-column-installed"),
-        i18n::tr!("app-packages-column-available"),
-    ];
-    if snapshot.backend == "brew" {
-        columns.push(i18n::tr!("app-packages-column-type"));
-    }
+pub(super) fn sdk_list(scope: PackageScope, snapshot: &ManagementSnapshot) -> PackageList {
     let mut list = PackageList {
-        columns,
+        backend: snapshot.backend.clone(),
+        columns: snapshot.columns.clone(),
+        maintenance: snapshot
+            .actions
+            .iter()
+            .filter_map(|action| match action.id.as_str() {
+                "scope_sources" => Some(Sources),
+                "scope_status" => Some(Status),
+                "scope_conflicts" => Some(Conflicts),
+                _ => None,
+            })
+            .collect(),
         global: snapshot
             .actions
             .iter()
             .filter_map(capability)
-            .filter(|capability| capability.operation == UpgradeAll)
+            .filter(|capability| {
+                capability.operation.global() && in_scope(capability.operation, scope)
+            })
             .collect(),
-        notices: if snapshot.backend == "pacman" {
-            vec![i18n::msg!("app-packages-pacman-cache").into()]
-        } else {
-            snapshot.notices.iter().cloned().map(Text::from).collect()
-        },
+        notices: snapshot.notices.iter().cloned().map(Text::from).collect(),
         ..Default::default()
     };
     let mut seen = BTreeSet::new();
@@ -77,9 +81,15 @@ pub(super) fn sdk_list(snapshot: &ManagementSnapshot) -> PackageList {
         }
         list.actions.insert(
             row.id.clone(),
-            row.actions.iter().filter_map(capability).collect(),
+            row.actions
+                .iter()
+                .filter_map(capability)
+                .filter(|capability| {
+                    !capability.operation.global() && in_scope(capability.operation, scope)
+                })
+                .collect(),
         );
-        list.rows.push(record(row, &snapshot.backend));
+        list.rows.push(record(row));
     }
     list
 }
@@ -88,88 +98,28 @@ pub(super) fn sdk_detail(snapshot: &ManagementSnapshot, target: &str) -> Result<
     let Some(row) = unique_row(snapshot, target) else {
         return Err(i18n::msg!("app-packages-details-missing").into());
     };
-    Ok(record(row, &snapshot.backend))
+    Ok(record(row))
 }
 
-fn record(row: &ManagementRow, backend: &str) -> Record {
-    let summary = match backend {
-        "brew" => row.cells.get(4),
-        "winget" => None,
-        _ => row.cells.get(3),
-    }
-    .cloned()
-    .unwrap_or_default();
-    let linux = matches!(backend, "apt/dpkg" | "dnf4" | "dnf5" | "pacman");
-    let mut details = Vec::new();
-    for (key, value) in &row.detail {
-        let trimmed = value.trim();
-        if trimmed.is_empty() || trimmed == "—" || trimmed == summary.trim() {
-            continue;
-        }
-        let field = if linux {
-            linux_detail(key, value)
-        } else {
-            (key.clone(), value.clone())
-        };
-        if !details.contains(&field) {
-            details.push(field);
-        }
-    }
-    let name = row.cells.first().unwrap_or(&row.id).clone();
-    let (installed, available) = if backend == "brew" { (2, 3) } else { (1, 2) };
-    let cell = |index| row.cells.get(index).cloned().unwrap_or_default();
-    let mut cells = vec![name, cell(installed), cell(available)];
-    if backend == "brew" {
-        cells.push(cell(1));
-    }
+fn record(row: &ManagementRow) -> Record {
     Record {
         id: row.id.clone(),
-        cells,
-        summary,
-        details,
+        cells: row.cells.clone(),
+        details: row.detail.clone(),
+        ..Default::default()
     }
 }
 
-fn linux_detail(key: &str, value: &str) -> (String, String) {
-    let label = match key {
-        "Package" => "app-packages-detail-package",
-        "Architecture" => "app-packages-detail-architecture",
-        "Installed" => "app-packages-detail-installed",
-        "Available" => "app-packages-detail-available",
-        "Description" => "app-packages-detail-description",
-        "Repository" => "app-packages-detail-source",
-        "Package status" => "app-packages-detail-package-status",
-        "Homepage" => "app-packages-detail-homepage",
-        "Cached repository version" => "app-packages-detail-cached-version",
-        "Installed architecture" => "app-packages-detail-installed-arch",
-        "Repository architecture" => "app-packages-detail-repository-arch",
-        "Installed versions" => "app-packages-detail-installed-versions",
-        "Removal scope" => "app-packages-detail-removal-scope",
-        "Depends" | "Depends On" => "app-packages-detail-depends",
-        "Pre-Depends" => "app-packages-detail-pre-depends",
-        "Recommends" => "app-packages-detail-recommends",
-        "Suggests" => "app-packages-detail-suggests",
-        "Conflicts" | "Conflicts With" => "app-packages-detail-conflicts",
-        "Breaks" => "app-packages-detail-breaks",
-        "Replaces" => "app-packages-detail-replaces",
-        "Essential" => "app-packages-detail-essential",
-        "Priority" => "app-packages-detail-priority",
-        "Section" => "app-packages-detail-section",
-        "Size" | "Download Size" => "app-packages-detail-size",
-        "Installed-Size" | "Installed Size" => "app-packages-detail-installed-size",
-        "Licenses" => "app-packages-detail-licenses",
-        "URL" => "app-packages-detail-url",
-        "Provides" => "app-packages-detail-provides",
-        "Optional Deps" => "app-packages-detail-optional-deps",
-        "Install Reason" => "app-packages-detail-install-reason",
-        _ => return (key.into(), value.into()),
-    };
-    let value = if key == "Removal scope" {
-        i18n::tr!("app-packages-removal-versions")
-    } else {
-        value.into()
-    };
-    (i18n::tr!(label), value)
+fn in_scope(operation: PackageOperation, scope: PackageScope) -> bool {
+    match operation {
+        Install => scope == Search,
+        Remove => matches!(scope, Installed | Search),
+        Upgrade | RefreshSources => matches!(scope, Installed | Search | Updates),
+        UpgradeAll => scope == Updates,
+        CheckDatabase | ConfigurePending | RepairDependencies => scope == Status,
+        CompareConfig => scope == Conflicts,
+        AddSource | EditSource | EnableSource | DisableSource | RemoveSource => scope == Sources,
+    }
 }
 
 fn operation(id: &str) -> Option<PackageOperation> {
@@ -178,12 +128,22 @@ fn operation(id: &str) -> Option<PackageOperation> {
         "remove" => Some(Remove),
         "upgrade" | "pacman_upgrade" => Some(Upgrade),
         "upgrade_all" | "pacman_upgrade_all" => Some(UpgradeAll),
+        "refresh" => Some(RefreshSources),
+        "check_database" => Some(CheckDatabase),
+        "repair_configure" => Some(ConfigurePending),
+        "repair_dependencies" => Some(RepairDependencies),
+        "source_add" => Some(AddSource),
+        "edit_package_source" => Some(EditSource),
+        "source_enable" => Some(EnableSource),
+        "source_disable" => Some(DisableSource),
+        "source_remove" => Some(RemoveSource),
+        "compare_package_config" => Some(CompareConfig),
         _ => None,
     }
 }
 
 fn capability(action: &ManagementAction) -> Option<Capability> {
-    if !action.fields.is_empty() {
+    if !action.fields.is_empty() && action.id != "source_add" {
         return None;
     }
     let operation = operation(&action.id)?;
@@ -196,6 +156,16 @@ fn capability(action: &ManagementAction) -> Option<Capability> {
             Remove => "app-packages-remove",
             Upgrade => "app-packages-upgrade",
             UpgradeAll => "app-packages-upgrade-all",
+            RefreshSources => "app-packages-refresh-sources",
+            CheckDatabase => "app-packages-check-database",
+            ConfigurePending => "app-packages-configure-pending",
+            RepairDependencies => "app-packages-repair-dependencies",
+            AddSource => "app-packages-add-source",
+            EditSource => "app-packages-edit-source",
+            EnableSource => "app-packages-enable-source",
+            DisableSource => "app-packages-disable-source",
+            RemoveSource => "app-packages-remove-source",
+            CompareConfig => "app-packages-compare-config",
         },
     };
     Some(Capability {
@@ -236,16 +206,20 @@ pub(super) fn prepare(
 ) -> Result<Prepared, Text> {
     let invalid = || Text::from(i18n::msg!("app-packages-selection-invalid"));
     let unavailable = || Text::from(i18n::msg!("app-packages-operation-unavailable"));
+    if !in_scope(requested, scope) {
+        return Err(invalid());
+    }
     let action_for = |actions: &[ManagementAction]| {
-        actions
-            .iter()
-            .position(|action| operation(&action.id) == Some(requested) && action.fields.is_empty())
+        actions.iter().position(|action| {
+            operation(&action.id) == Some(requested)
+                && (action.fields.is_empty() || requested == AddSource)
+        })
     };
-    if requested == UpgradeAll {
-        if scope != Updates || !targets.is_empty() {
+    if requested.global() {
+        if !targets.is_empty() {
             return Err(invalid());
         }
-        if snapshot.rows.is_empty() {
+        if requested == UpgradeAll && snapshot.rows.is_empty() {
             return Err(i18n::msg!("app-packages-no-updates").into());
         }
         let action = &snapshot.actions[action_for(&snapshot.actions).ok_or_else(unavailable)?];
@@ -254,10 +228,11 @@ pub(super) fn prepare(
             return Err(disabled);
         }
         let mut seen = BTreeSet::new();
-        if snapshot
-            .rows
-            .iter()
-            .any(|row| row.id.is_empty() || !seen.insert(&row.id))
+        if requested == UpgradeAll
+            && snapshot
+                .rows
+                .iter()
+                .any(|row| row.id.is_empty() || !seen.insert(&row.id))
         {
             return Err(invalid());
         }
@@ -270,16 +245,17 @@ pub(super) fn prepare(
                 identity: BTreeMap::new(),
             },
             label: capability.label,
-            targets: snapshot.rows.iter().map(target_label).collect(),
+            targets: if requested == UpgradeAll {
+                snapshot.rows.iter().map(target_label).collect()
+            } else {
+                vec![snapshot.backend.clone()]
+            },
             dangerous: capability.dangerous,
             privileged: action.privileged,
             launch_targets: Vec::new(),
         });
     }
-    if targets.is_empty()
-        || (requested == Install && scope != Search)
-        || (requested == Remove && scope == Updates)
-    {
+    if targets.is_empty() || (requested.configuration() && targets.len() != 1) {
         return Err(invalid());
     }
     let mut rows = BTreeMap::new();
@@ -389,8 +365,9 @@ mod tests {
             ],
             ..Default::default()
         };
-        let list = sdk_list(&snapshot);
-        assert!(list.global.is_empty());
+        let list = sdk_list(Installed, &snapshot);
+        assert_eq!(list.global.len(), 1);
+        assert_eq!(list.global[0].operation, RefreshSources);
         assert!(list.installed.is_empty());
         assert_eq!(list.rows[0].cells, list.rows[1].cells);
         let targets = list
@@ -398,7 +375,7 @@ mod tests {
             .iter()
             .map(|row| row.id.clone())
             .collect::<Vec<_>>();
-        let prepared = app_packages::RESOURCES
+        let prepared = crate::process_host::registry::PACKAGE_RESOURCES
             .with_language("en-US", || {
                 prepare(&snapshot, Search, Install, &targets).unwrap()
             })
@@ -412,36 +389,6 @@ mod tests {
             assert_eq!(command.action, "install");
         }
         assert_ne!(prepared.targets[0], prepared.targets[1]);
-    }
-
-    #[test]
-    fn list_keeps_core_cells_and_distinguishes_homebrew_types_without_description_columns() {
-        let mut formula = row("formula:demo", "1", &["remove"]);
-        formula.cells = ["Demo", "Formula", "1", "2", "Longer description"]
-            .map(str::to_owned)
-            .to_vec();
-        formula.detail = vec![
-            ("Description".into(), "Longer description".into()),
-            ("Homepage".into(), "".into()),
-            ("Source".into(), "core".into()),
-            ("Source".into(), "core".into()),
-        ];
-        let mut cask = formula.clone();
-        cask.id = "cask:demo".into();
-        cask.cells[1] = "Cask".into();
-        let snapshot = ManagementSnapshot {
-            backend: "brew".into(),
-            rows: vec![formula, cask],
-            ..Default::default()
-        };
-        let list = app_packages::RESOURCES
-            .with_language("en-US", || sdk_list(&snapshot))
-            .unwrap();
-        assert_eq!(list.columns, ["Package", "Installed", "Available", "Type"]);
-        assert_eq!(list.rows[0].cells, ["Demo", "1", "2", "Formula"]);
-        assert_eq!(list.rows[1].cells, ["Demo", "1", "2", "Cask"]);
-        assert_eq!(list.rows[0].summary, "Longer description");
-        assert_eq!(list.rows[0].details, [("Source".into(), "core".into())]);
     }
 
     #[test]
@@ -475,7 +422,11 @@ mod tests {
         assert!(removal.dangerous);
         assert!(removal.launch_targets.is_empty());
         snapshot.rows.push(snapshot.rows[0].clone());
-        assert!(!sdk_list(&snapshot).actions.contains_key(&targets[0]));
+        assert!(
+            !sdk_list(Installed, &snapshot)
+                .actions
+                .contains_key(&targets[0])
+        );
         assert!(sdk_detail(&snapshot, &targets[0]).is_err());
         assert!(prepare(&snapshot, Installed, Remove, &targets).is_err());
     }
@@ -502,7 +453,7 @@ mod tests {
             rows: vec![row("demo", "", &["pacman_install"])],
             ..Default::default()
         };
-        let sdk = sdk_list(&snapshot);
+        let sdk = sdk_list(Search, &snapshot);
         let prepared = prepare(&snapshot, Search, Install, &["demo".into()]).unwrap();
         assert_eq!(prepared.command.action, "pacman_install");
         assert!(prepared.privileged);
@@ -511,5 +462,197 @@ mod tests {
             i18n::msg!("app-packages-system-install").into()
         );
         assert_eq!(sdk.actions["demo"][0].label, prepared.label);
+    }
+
+    #[test]
+    fn maintenance_uses_native_source_identity_and_rejects_untrusted_operations() {
+        let mut source = row("source", "", &["source_disable", "edit_package_source"]);
+        source.identity = BTreeMap::from([("source_digest".into(), "original".into())]);
+        source.actions[0]
+            .values
+            .insert("path".into(), "/etc/sources.list".into());
+        let mut repair = action("repair_dependencies");
+        repair.privileged = true;
+        let mut snapshot = ManagementSnapshot {
+            backend: "apt/dpkg".into(),
+            rows: vec![source.clone()],
+            actions: vec![
+                action("scope_sources"),
+                action("scope_conflicts"),
+                action("scope_status"),
+                action("source_add"),
+                repair,
+            ],
+            ..Default::default()
+        };
+        let list = sdk_list(Sources, &snapshot);
+        assert_eq!(list.maintenance, [Sources, Conflicts, Status]);
+        assert_eq!(list.global.len(), 1);
+        assert_eq!(list.global[0].operation, AddSource);
+        let target = [source.id.clone()];
+        let draft = prepare(&snapshot, Sources, DisableSource, &target).unwrap();
+        assert_eq!(draft.command.identity, source.identity);
+        assert_eq!(draft.command.values, source.actions[0].values);
+        assert!(prepare(&snapshot, Conflicts, DisableSource, &target).is_err());
+        assert!(prepare(&snapshot, Sources, RepairDependencies, &[]).is_err());
+        assert!(prepare(&snapshot, Status, RepairDependencies, &target).is_err());
+        assert!(
+            prepare(&snapshot, Status, RepairDependencies, &[])
+                .unwrap()
+                .privileged
+        );
+        snapshot.rows.push(source);
+        assert!(prepare(&snapshot, Sources, EditSource, &target).is_err());
+    }
+
+    #[test]
+    fn registered_list_handles_keys_pointer_and_language_changes_with_or_without_rows() {
+        use ratatui::{Terminal, backend::TestBackend, layout::Rect};
+        use tundra_sdk::{Effect, Event, Launch, ServiceResult, SystemRequest};
+        use ui::{
+            InputEvent, Key, MouseButton, MouseEvent, RenderContext,
+            list_detail::ListDetailController,
+        };
+        for code in ["en-US", "zh-CN"] {
+            crate::process_host::registry::PACKAGE_RESOURCES
+                .with_language(code, || {
+                    let mut app = crate::process_host::registry::packages();
+                    let mut controller = ListDetailController::new();
+                    let mut effects = app.start(Launch::default());
+                    let area = Rect::new(0, 0, 106, 16);
+                    let mut terminal =
+                        Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+                    for (scope, current, next) in [
+                        (Installed, "installed", "sources"),
+                        (Sources, "sources", "conflicts"),
+                        (Conflicts, "conflicts", "status"),
+                        (Status, "status", "updates"),
+                    ] {
+                        let [
+                            Effect::Request(
+                                request,
+                                SystemRequest::List {
+                                    scope: requested, ..
+                                },
+                            ),
+                        ] = effects.as_slice()
+                        else {
+                            panic!("expected one list request")
+                        };
+                        assert_eq!(*requested, scope);
+                        let snapshot = ManagementSnapshot {
+                            backend: "apt/dpkg".into(),
+                            actions: ["scope_sources", "scope_conflicts", "scope_status"]
+                                .map(action)
+                                .into(),
+                            ..Default::default()
+                        };
+                        app.update(Event::Result(
+                            *request,
+                            ServiceResult::List(sdk_list(scope, &snapshot)),
+                        ));
+                        let page = app.page();
+                        assert_eq!(page.active, current);
+                        let capture = ui::automation::FrameCapture::begin(area, "packages");
+                        terminal
+                            .draw(|frame| {
+                                controller.render(&page, frame, area, &RenderContext::default())
+                            })
+                            .unwrap();
+                        let controls = capture.finish_controls();
+                        let rect = controls
+                            .nodes
+                            .iter()
+                            .find(|node| node.id.ends_with(&format!("packages.category.{next}")))
+                            .unwrap_or_else(|| panic!("missing {next}"))
+                            .rect;
+                        let (x, y) = (rect.x + rect.width / 2, rect.y + rect.height / 2);
+                        assert_eq!(
+                            controller.handle_event(
+                                &page,
+                                InputEvent::mouse(MouseEvent::down(x, y, MouseButton::Left)),
+                                area
+                            ),
+                            None
+                        );
+                        let event = controller
+                            .handle_event(
+                                &page,
+                                InputEvent::mouse(MouseEvent::up(x, y, MouseButton::Left)),
+                                area,
+                            )
+                            .unwrap();
+                        assert_eq!(event, Event::Command(next.into()));
+                        effects = app.update(event);
+                    }
+                    for (key, id) in [(6, "search"), (7, "installed"), (8, "updates")] {
+                        let event = controller
+                            .handle_event(&app.page(), InputEvent::key(Key::F(key)), area)
+                            .unwrap();
+                        assert_eq!(event, Event::Command(id.into()));
+                        app.update(event);
+                        assert_eq!(app.page().active, id);
+                    }
+                })
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn package_keys_require_live_actions_and_a_completion_refreshes_the_same_view() {
+        use tundra_sdk::{Effect, Event, Launch, ServiceResult, SystemRequest};
+        use ui::{InputEvent, Key, list_detail::ListDetailController};
+        let mut app = crate::process_host::registry::packages();
+        let mut controller = ListDetailController::new();
+        app.start(Launch::default());
+        let snapshot = ManagementSnapshot {
+            backend: "winget".into(),
+            rows: vec![row("org.demo", "1", &["remove"])],
+            ..Default::default()
+        };
+        let area = ratatui::layout::Rect::new(0, 0, 106, 16);
+        let mut list = sdk_list(Installed, &snapshot);
+        list.actions.get_mut("org.demo").unwrap()[0].disabled = Some("Unavailable".into());
+        app.update(Event::Result(1, ServiceResult::List(list)));
+        assert!(app.update(Event::Command("remove".into())).is_empty());
+        assert!(
+            controller
+                .handle_event(&app.page(), InputEvent::key(Key::F(3)), area)
+                .is_none()
+        );
+        app.update(Event::Command("refresh".into()));
+        app.update(Event::Result(
+            2,
+            ServiceResult::List(sdk_list(Installed, &snapshot)),
+        ));
+        let action = controller
+            .handle_event(&app.page(), InputEvent::key(Key::Char('x')), area)
+            .unwrap();
+        let effects = app.update(action);
+        let [
+            Effect::Request(
+                id,
+                SystemRequest::Execute {
+                    list: 2,
+                    operation: Remove,
+                    targets,
+                },
+            ),
+        ] = effects.as_slice()
+        else {
+            panic!("expected a removal request")
+        };
+        assert_eq!(targets, &["org.demo"]);
+        assert!(matches!(
+            app.update(Event::Result(*id, ServiceResult::Completed("OK".into())))
+                .first(),
+            Some(Effect::Request(
+                _,
+                SystemRequest::List {
+                    scope: Installed,
+                    ..
+                }
+            ))
+        ));
     }
 }

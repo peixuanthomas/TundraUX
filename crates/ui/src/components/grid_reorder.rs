@@ -29,6 +29,15 @@ impl GridDropTarget {
         }
     }
 
+    pub const fn destination(self, source: usize) -> usize {
+        let boundary = self.insertion_index();
+        if source < boundary {
+            boundary - 1
+        } else {
+            boundary
+        }
+    }
+
     pub fn indicator(self, area: Rect) -> Rect {
         let x = match self.side {
             GridDropSide::Before => area.x,

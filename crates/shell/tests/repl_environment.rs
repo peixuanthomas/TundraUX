@@ -21,7 +21,9 @@ fn run_child_if_requested() {
 fn run_repl(test: &str, input: &str, embedded: bool) -> Output {
     let mut command = Command::new(std::env::current_exe().unwrap());
     #[cfg(target_os = "linux")]
-    command.env("SHELL", "/bin/bash");
+    command
+        .env("SHELL", "/bin/bash")
+        .env("TERM", "xterm-256color");
     let mut child = command
         .args(["--exact", test, "--nocapture"])
         .env(CHILD, if embedded { "embedded" } else { "standalone" })

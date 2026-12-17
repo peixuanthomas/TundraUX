@@ -494,12 +494,7 @@ impl ShellSession {
             self.capture_modal_focus_context();
         }
         if let Some(owner) = owner {
-            for action in &mut notification.actions {
-                action.follow_up = action
-                    .follow_up
-                    .take()
-                    .map(|command| ShellCommand::PageAction(owner, Box::new(command)));
-            }
+            notification.map_replies(|command| ShellCommand::PageAction(owner, Box::new(command)));
         }
         let mut app_notification = notification.to_app_notification();
         app_notification.page = owner;

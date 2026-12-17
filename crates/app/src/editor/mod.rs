@@ -78,6 +78,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use ropey::{Rope, RopeSlice};
+pub use tundra_sdk::document::text::{
+    EditorMode, EditorToolbarAction, EditorToolbarState, FormatCommand,
+};
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
 use unicode_width::UnicodeWidthStr;
 
@@ -91,13 +94,6 @@ use self::rich_edit::{RichEditor, RichSelection};
 
 const UTF8_BOM: &[u8; 3] = b"\xEF\xBB\xBF";
 const DEFAULT_HISTORY_LIMIT: usize = 256;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum EditorMode {
-    #[default]
-    Rich,
-    Source,
-}
 
 /// Controls whether an editor document may be changed through domain commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -422,33 +418,6 @@ pub enum CursorMove {
     LineEnd,
     DocumentStart,
     DocumentEnd,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FormatCommand {
-    Bold,
-    Italic,
-    Strikethrough,
-    InlineCode,
-    Heading(u8),
-    Paragraph,
-    Quote,
-    BulletList,
-    OrderedList,
-    TaskList,
-    Link {
-        url: String,
-        title: Option<String>,
-    },
-    Image {
-        url: String,
-        alt: String,
-        title: Option<String>,
-    },
-    Table {
-        columns: usize,
-        rows: usize,
-    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

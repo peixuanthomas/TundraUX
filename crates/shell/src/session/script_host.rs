@@ -1,8 +1,9 @@
 //! Owns script processes independently of the cloneable page/UI state.
 use super::*;
-use app::script::{ScriptEvent, ScriptEventKind as Event, ScriptStatus};
+use app::script::{ScriptEvent, ScriptEventKind as Event};
 use script_runtime::{RuntimeCommand, RuntimeEvent, ScriptSession};
 use std::sync::atomic::{AtomicBool, Ordering};
+use tundra_sdk::document::{Effect as DocumentEffect, ScriptEvent as Input};
 
 struct RunningScript {
     session: ScriptSession,
@@ -47,11 +48,11 @@ impl ScriptHosts {
         let mut changed = false;
         for id in state.pages.editor.ids() {
             state.with_page_context(id, |state| {
-                if !state.pages.editor.script.enabled {
+                if !state.pages.editor.script_enabled() {
                     return;
                 }
                 if !state.pages.editor.script.process_running
-                    && !state.pages.editor.script.state.status.is_active()
+                    && !state.pages.editor.script_state().status.is_active()
                     && state.editor_vim_terminal.is_none()
                 {
                     changed |= state.pages.editor.script.vim_suspended
@@ -65,13 +66,13 @@ impl ScriptHosts {
                     .editor_state()
                     .and_then(|editor| editor.document.path.clone())
                 {
-                    changed |= !changes.is_empty();
-                    state
-                        .pages
-                        .editor
-                        .script
-                        .state
-                        .remap_breakpoints(&path, &changes);
+                    if !changes.is_empty() {
+                        changed = true;
+                        state
+                            .pages
+                            .editor
+                            .script_event(Input::Remap { path, changes });
+                    }
                 }
                 changed |= state.poll_script_launch(platform);
             });
@@ -115,7 +116,7 @@ impl ScriptHosts {
                         let _ = session.terminal().set_cell_size(cell_size.0, cell_size.1);
                         let breakpoints = state
                             .with_page_context(page, |state| {
-                                state.pages.editor.script.state.breakpoints.clone()
+                                state.pages.editor.script_state().breakpoints.clone()
                             })
                             .unwrap_or_default();
                         if debug {
@@ -191,7 +192,11 @@ impl ScriptHosts {
                 }
             } else if command == RuntimeCommand::Stop {
                 state.with_page_context(page, |state| {
-                    state.pages.editor.script.state.status = ScriptStatus::Finished;
+                    let session_id = state.pages.editor.script_state().session_id;
+                    state
+                        .pages
+                        .editor
+                        .script_event(Input::Terminated { session_id });
                     state.pages.editor.script.vim_suspended = false;
                     state.app.dispatch_at(
                         app::AppCommand::Editor(app::editor::EditorCommand::SetExecutionReadOnly(
@@ -212,7 +217,7 @@ impl ScriptHosts {
                 .pages
                 .editor
                 .get(page)
-                .is_some_and(|page| page.script.state.debugging)
+                .is_some_and(|page| page.script_state().debugging)
                 && host.last_check.elapsed() >= Duration::from_millis(250)
             {
                 host.last_check = Instant::now();
@@ -231,9 +236,9 @@ impl ScriptHosts {
                 match host.session.stop() {
                     Ok(()) => {
                         state.with_page_context(page, |state| {
-                            if state.pages.editor.script.state.status != ScriptStatus::Failed {
-                                state.pages.editor.script.state.status = ScriptStatus::Finished;
-                            }
+                            state.pages.editor.script_event(Input::Terminated {
+                                session_id: host.session.session_id(),
+                            });
                         });
                     }
                     Err(error) => {
@@ -298,7 +303,7 @@ impl ScriptHosts {
                     _ => {}
                 }
                 state.with_page_context(page, |state| {
-                    let script = &mut state.pages.editor.script.state;
+                    let script = state.pages.editor.script_state();
                     if script.session_id != session_id {
                         return;
                     }
@@ -312,23 +317,26 @@ impl ScriptHosts {
                             stack,
                             breakpoints,
                         } => {
-                            let navigate = script.stop_id != stop_id
-                                || script.location.as_ref() != Some(&location);
-                            if !script.apply(ScriptEvent {
+                            let effects =
+                                state.pages.editor.script_event(Input::Result(ScriptEvent {
+                                    session_id,
+                                    stop_id,
+                                    kind: Event::Stopped(location),
+                                }));
+                            state.pages.editor.script_event(Input::Breakpoints {
                                 session_id,
                                 stop_id,
-                                kind: Event::Stopped(location.clone()),
-                            }) {
-                                return;
-                            }
-                            script.breakpoints = breakpoints;
-                            script.apply(ScriptEvent {
+                                values: breakpoints,
+                            });
+                            state.pages.editor.script_event(Input::Result(ScriptEvent {
                                 session_id,
                                 stop_id,
                                 kind: Event::Inspected { variables, stack },
-                            });
-                            if navigate {
-                                state.locate_script_source(&location.path, location.line);
+                            }));
+                            for effect in effects {
+                                if let DocumentEffect::Locate(location) = effect {
+                                    state.locate_script_source(&location.path, location.line);
+                                }
                             }
                             return;
                         }
@@ -336,12 +344,7 @@ impl ScriptHosts {
                             stop_id,
                             input,
                             output,
-                        } => {
-                            if script.stop_id == stop_id {
-                                script.status = ScriptStatus::Paused;
-                            }
-                            (stop_id, Event::Expression(format!("> {input}\n{output}")))
-                        }
+                        } => (stop_id, Event::Expression(format!("> {input}\n{output}"))),
                         RuntimeEvent::Exited { code } => (script.stop_id, Event::Finished(code)),
                         RuntimeEvent::Failed(reason) => (
                             script.stop_id,
@@ -350,19 +353,19 @@ impl ScriptHosts {
                             ),
                         ),
                     };
-                    let failed = matches!(kind, Event::Failed(_));
-                    if script.apply(ScriptEvent {
+                    let effects = state.pages.editor.script_event(Input::Result(ScriptEvent {
                         session_id,
                         stop_id,
                         kind,
-                    }) && failed
-                        && let Some(error) = script.error.clone()
-                    {
-                        state.notify_page_alert_with_key(
-                            "script.failure",
-                            error,
-                            ui::NotificationTone::Error,
-                        );
+                    }));
+                    for effect in effects {
+                        if let DocumentEffect::Error(error) = effect {
+                            state.notify_page_alert_with_key(
+                                "script.failure",
+                                error,
+                                ui::NotificationTone::Error,
+                            );
+                        }
                     }
                 });
                 if stopped && state.active_page_id() != page {
@@ -444,7 +447,7 @@ impl ScriptHosts {
                     .pages
                     .editor
                     .get(page)
-                    .and_then(|page| page.script.state.error.clone());
+                    .and_then(|page| page.script_state().error.clone());
                 if let Some(failure) = failure {
                     state.tasks.finish_history(
                         TaskDomain::Script,
@@ -509,7 +512,7 @@ impl ScriptHosts {
     fn sync_focus(&self, state: &ShellSession) {
         let visible = (self.window_focused
             && state.active_screen() == ShellScreen::Editor
-            && state.pages.editor.script.enabled
+            && state.pages.editor.script_enabled()
             && state.pages.editor.script.focus == ui::ScriptPane::Output
             && state.interactive_overlays().is_empty()
             && !state.auto_admin_visible())
@@ -521,7 +524,7 @@ impl ScriptHosts {
 
     pub(super) fn captures_terminal_input(&self, state: &ShellSession) -> bool {
         state.active_screen() == ShellScreen::Editor
-            && state.pages.editor.script.enabled
+            && state.pages.editor.script_enabled()
             && state.pages.editor.script.focus == ui::ScriptPane::Output
             && state.interactive_overlays().is_empty()
             && self.hosts.contains_key(&state.content_page_id())
@@ -529,7 +532,7 @@ impl ScriptHosts {
 
     pub(super) fn handle_input(&mut self, state: &mut ShellSession, input: &InputEvent) -> bool {
         if state.active_screen() != ShellScreen::Editor
-            || !state.pages.editor.script.enabled
+            || !state.pages.editor.script_enabled()
             || !state.interactive_overlays().is_empty()
         {
             return false;
@@ -640,7 +643,7 @@ mod tests {
             ShellHomeMode::User,
         );
         state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Editor]);
-        state.pages.editor.script.enabled = true;
+        state.pages.editor.set_script_workspace(true);
         let mut hosts = ScriptHosts::new(default_editor_watchdog().unwrap());
         let area = state.script_layout().output_area;
         let mut output = CommandLineTerminalSnapshot::blank(area.width, area.height);

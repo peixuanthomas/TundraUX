@@ -1,3 +1,8 @@
+mod document;
+use tundra_sdk::{
+    App, Launch,
+    document::{Effect as DocumentEffect, Event as DocumentEvent},
+};
 mod files;
 mod input;
 mod markdown_reading;
@@ -120,6 +125,10 @@ impl ShellSession {
             .editor_document_generation
             .wrapping_add(1)
             .max(1);
+        let generation = self.pages.editor.editor_document_generation;
+        self.pages
+            .editor
+            .document_event(DocumentEvent::Replaced(generation));
     }
 
     pub(in crate::session) fn open_editor(&mut self) {
@@ -131,26 +140,28 @@ impl ShellSession {
             self.notify_toast(i18n::msg!("config-editor-finish-document"));
             return;
         }
-        if self.active_screen() == ShellScreen::Editor
-            && self.app.editor_state().is_some_and(EditorState::is_dirty)
-        {
-            self.report_editor_error(i18n::msg!("shell-save-or-close-the-current-document-first"));
-            return;
-        }
-        if self.active_screen() == ShellScreen::Editor
-            && (self.pages.editor.editor_load_state.is_some()
-                || self.pages.editor.editor_save_state.is_some())
-        {
-            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-finish-or-cancel-the-active-editor-file-operation-before-creating-a-document"
-            )));
-            return;
+        if self.active_screen() == ShellScreen::Editor {
+            self.sync_document();
+            let loading = self.pages.editor.editor_load_state.is_some();
+            for effect in self
+                .pages
+                .editor
+                .document_event(DocumentEvent::CheckNew { loading })
+            {
+                if let DocumentEffect::Error(message) = effect {
+                    self.report_editor_error(message);
+                    return;
+                }
+            }
         }
         self.enter_screen(ShellScreen::Editor);
         if !self.reset_editor_recovery_identity() {
             return;
         }
         self.pages.editor.editor_read_session = None;
+        let mut document = crate::process_host::registry::editor();
+        let effects = document.start(Launch::default());
+        self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(
             app::AppCommand::SetEditorState(Some(EditorState::new())),
@@ -166,11 +177,13 @@ impl ShellSession {
         self.pages.editor.editor_table_column_widths.clear();
         self.pages.editor.editor_table_resize = None;
         self.pages.editor.editor_fingerprint = None;
-        self.pages.editor.editor_close_after_save = false;
-        self.pages.editor.editor_open_after_save = false;
-        self.pages.editor.editor_discard_for_open = false;
-        self.notify_status(i18n::msg!("shell-new-text-document"));
+        for effect in effects {
+            if let DocumentEffect::Status(message) = effect {
+                self.notify_status(message);
+            }
+        }
         self.restore_editor_recovery_if_present();
+        self.sync_document();
         self.rebuild_editor_rich_render_cache();
         self.pages.common.active_popup = None;
         self.refresh_hit_map();
@@ -217,17 +230,6 @@ pub(in crate::session) fn editor_load_status(load: &EditorLoadState) -> String {
             arg1 = load.stage.label()
         ),
     }
-}
-
-pub(in crate::session) fn editor_format_requires_selection(
-    format: &app::editor::FormatCommand,
-) -> bool {
-    matches!(
-        format,
-        app::editor::FormatCommand::Bold
-            | app::editor::FormatCommand::Italic
-            | app::editor::FormatCommand::Strikethrough
-    )
 }
 
 pub(in crate::session) fn editor_line_ending_label(metadata: app::editor::TextMetadata) -> String {
@@ -403,21 +405,19 @@ impl ShellSession {
             let Some(state) = self.app.editor_state() else {
                 return;
             };
-            if state.is_read_only() {
-                return;
-            }
-            if state.mode != app::editor::EditorMode::Rich
-                || state.document.kind != app::editor::DocumentKind::Markdown
-            {
-                self.notify_status(i18n::msg!(
-                    "shell-markdown-formatting-is-available-in-rich-mode"
-                ));
-                return;
-            }
-            if editor_format_requires_selection(format) && !state.has_selection() {
-                self.notify_status(i18n::msg!(
-                    "shell-select-text-before-applying-inline-formatting"
-                ));
+            let event = DocumentEvent::Format {
+                rich_markdown: state.mode == app::editor::EditorMode::Rich
+                    && state.document.kind == app::editor::DocumentKind::Markdown,
+                command: format.clone(),
+            };
+            self.sync_document();
+            let effects = self.pages.editor.document_event(event);
+            if !effects.contains(&DocumentEffect::Format) {
+                for effect in effects {
+                    if let DocumentEffect::Status(message) = effect {
+                        self.notify_status(message);
+                    }
+                }
                 return;
             }
         }
@@ -473,6 +473,7 @@ impl ShellSession {
         else {
             return;
         };
+        self.sync_document();
         let mode_changed = mode_after != mode_before;
         let projection_changed = mode_changed || revision_after != revision_before;
         if revision_after != revision_before {
@@ -630,14 +631,14 @@ impl ShellSession {
                 suggested_name,
                 snapshot,
             } => {
-                let suggested_name = if self.pages.editor.script.enabled
+                let suggested_name = if let Some(tools) = self.pages.editor.script_tools()
                     && self
                         .app
                         .editor_state()
                         .is_some_and(|editor| editor.document.path.is_none())
                 {
                     PathBuf::from(suggested_name)
-                        .with_extension("sh")
+                        .with_extension(tools.extension)
                         .to_string_lossy()
                         .into_owned()
                 } else {
@@ -651,12 +652,11 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn confirm_editor_close(&mut self) {
+        let labels = self.pages.editor.document_mut().page().labels;
         self.notify_modal_with_options(
             ShellNotification::modal(
-                i18n::LocalizedText::from(i18n::msg!("shell-unsaved-document")),
-                i18n::LocalizedText::from(i18n::msg!(
-                    "shell-save-your-changes-before-closing-the-editor"
-                )),
+                i18n::msg!(labels.unsaved),
+                i18n::msg!(labels.confirm_close),
                 ui::NotificationTone::Warning,
                 vec![
                     ShellNotificationAction::new(

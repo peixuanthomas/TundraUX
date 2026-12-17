@@ -36,6 +36,11 @@ fn sample_model(step: SetupStep) -> SetupViewModel {
         color_scheme: 0,
         theme_window_start: 0,
         icon_support: SetupIconSupport::Available,
+        icon_samples: [
+            ("builtin.explorer", "Explorer".into()),
+            ("builtin.settings", "Settings".into()),
+        ],
+        actions: std::array::from_fn(|_| 0..usize::MAX),
         icon_assets: None,
         image_icons: true,
         reduced_motion: false,
@@ -52,6 +57,7 @@ fn draw(terminal: &mut Terminal<TestBackend>, area: Rect, model: &SetupViewModel
 
 #[test]
 fn setup_rail_automation_shares_the_visible_row_above_the_keyboard() {
+    let _messages = crate::role_messages::english();
     let mut model = sample_model(SetupStep::LanguageTime);
     model.last_completed_step = Some(SetupStep::ThemeFrame);
     model.focused_field = SetupField::ReviewThemeFrame;
@@ -87,6 +93,7 @@ fn setup_rail_automation_shares_the_visible_row_above_the_keyboard() {
 
 #[test]
 fn wide_installed_language_names_use_scrollable_rows_at_minimum_size() {
+    let _messages = crate::role_messages::english();
     let mut model = sample_model(SetupStep::LanguageTime);
     let layout = setup_layout(WINDOW, &model);
     let bundled = layout.options(SetupField::Language);
@@ -140,6 +147,7 @@ fn wide_installed_language_names_use_scrollable_rows_at_minimum_size() {
 
 #[test]
 fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
+    let _messages = crate::role_messages::english();
     let mut model = sample_model(SetupStep::LanguageTime);
     let layout = setup_layout(WINDOW, &model);
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
@@ -172,6 +180,7 @@ fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
     );
 
     model.system_timezone = true;
+    model.actions[SetupField::Timezone as usize] = 0..0;
     assert!(!model.field_enabled(SetupField::Timezone));
     assert!(
         setup_layout(WINDOW, &model)
@@ -180,12 +189,13 @@ fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
     );
     draw(&mut terminal, WINDOW, &model);
     let output = terminal_output(&terminal);
-    assert!(output.contains(&i18n::tr!("ui-auth-system-timezone")));
+    assert!(output.contains(&i18n::tr!("app-setup-system-timezone")));
     assert!(!output.contains("Asia/Tokyo"));
 }
 
 #[test]
 fn theme_and_footer_controls_fit_above_the_open_keyboard() {
+    let _messages = crate::role_messages::english();
     let area = Rect::new(0, 1, 108, 9);
     let mut model = sample_model(SetupStep::ThemeFrame);
     let count = ascii_assets::color_schemes().len();
@@ -234,12 +244,14 @@ fn theme_and_footer_controls_fit_above_the_open_keyboard() {
 
 #[test]
 fn window_sample_uses_selected_border_and_classic_colors() {
+    let _messages = crate::role_messages::english();
     let mut model = sample_model(SetupStep::ThemeFrame);
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains('╭'));
     model.border_shape = BorderShape::Square;
     model.color_mode = SetupColorMode::Classic;
+    model.actions[SetupField::Theme as usize] = 0..0;
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains('┌'));
     assert!(!model.field_enabled(SetupField::Theme));
@@ -254,6 +266,7 @@ fn window_sample_uses_selected_border_and_classic_colors() {
 
 #[test]
 fn setup_preview_displays_the_session_colors_and_lock_note() {
+    let _messages = crate::role_messages::english();
     let mut model = sample_model(SetupStep::ThemeFrame);
     model.preview_theme = Some(
         ui::TundraTheme::default_dark()
@@ -273,6 +286,7 @@ fn setup_preview_displays_the_session_colors_and_lock_note() {
 
 #[test]
 fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_classic_colors() {
+    let _messages = crate::role_messages::english();
     let assets = RuntimeAsciiAssets::load_default().unwrap();
     let mut model = sample_model(SetupStep::IconsMotion);
     model.icon_assets = Some(assets);
@@ -282,6 +296,7 @@ fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_c
     assert!(!terminal_output(&terminal).contains('▀'));
     assert!(terminal_output(&terminal).contains("|_____|"));
     model.color_mode = SetupColorMode::Classic;
+    model.actions[SetupField::Theme as usize] = 0..0;
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains("|_____|"));
     assert!(!model.native_icon_previews_enabled());
@@ -290,14 +305,15 @@ fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_c
     for (support, message) in [
         (
             SetupIconSupport::Unsupported,
-            i18n::tr!("ui-auth-images-unsupported"),
+            i18n::tr!("app-setup-images-unsupported"),
         ),
         (
             SetupIconSupport::Unresponsive,
-            i18n::tr!("ui-auth-images-unresponsive"),
+            i18n::tr!("app-setup-images-unresponsive"),
         ),
     ] {
         model.icon_support = support;
+        model.actions[SetupField::Icons as usize] = 1..2;
         assert!(!model.native_icon_previews_enabled());
         let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
         draw(&mut terminal, WINDOW, &model);

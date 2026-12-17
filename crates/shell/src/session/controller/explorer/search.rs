@@ -16,7 +16,7 @@ impl ShellSession {
             return;
         };
         let Some(group) = self.settings_task_runtime.shared.task_group.as_ref() else {
-            self.report_explorer_task_error(i18n::tr!("app-tasks-worker-stopped"));
+            self.report_explorer_task_error(i18n::tr!("file-task-worker-stopped"));
             return;
         };
         let platform = self

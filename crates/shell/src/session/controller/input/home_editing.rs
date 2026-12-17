@@ -1,54 +1,76 @@
 use crate::session::*;
+use tundra_sdk::{
+    App as _,
+    grid::{Effect, Event},
+};
 use ui::components::{ComponentEvent, ContextMenu, ContextMenuItem};
 
 impl ShellSession {
     pub(in crate::session) fn load_home_order(&mut self) {
+        if !self.owns_home() {
+            return;
+        }
         let Some(session) = self.app.auth_session() else {
             return;
         };
-        if self.pages.home.order_user_id.as_deref() == Some(&session.user_id) {
+        if self.storage_manager.is_some()
+            && self.pages.home.order_user_id.as_ref() != Some(&session.user_id)
+        {
+            self.refresh_home_preferences();
+        }
+    }
+
+    pub(in crate::session) fn refresh_home_preferences(&mut self) {
+        if self.window_owner
+            == window_launch::WindowOwner::App(window_launch::WindowApplication::Launcher)
+        {
+            if self.app.launcher_state().is_some() {
+                self.load_launcher_shortcuts();
+            }
             return;
         }
-        let Some(storage) = self.storage_manager.as_ref() else {
+        if !self.owns_home() {
+            return;
+        }
+        let Some(session) = self.app.auth_session() else {
             return;
         };
         let user_id = session.user_id.clone();
-        let preferences = storage.load_state().ok();
-        let load = |name| {
-            preferences
-                .as_ref()?
-                .values
-                .get(&format!("home.{name}.{user_id}"))
-                .and_then(|value| serde_json::from_str::<Vec<String>>(value).ok())
-                .map(|entries| {
-                    entries
-                        .iter()
-                        .map(|key| {
-                            crate::process_host::registry::SdkApp::canonical_key(key).to_owned()
-                        })
-                        .collect()
-                })
+        let changed_user = self.pages.home.order_user_id.as_ref() != Some(&user_id);
+        if changed_user {
+            self.pages.home.app = None;
+            self.pages.home.order_user_id = None;
+            self.pages.home.revision = 0;
+        }
+        let Ok((revision, order, shortcuts)) = self.read_home_preferences() else {
+            return;
         };
-        self.pages.home.order = load("order").unwrap_or_default();
-        self.pages.home.shortcuts = load("shortcuts");
+        if !changed_user
+            && revision < self.pages.home.revision
+            && self.window_owner != window_launch::WindowOwner::Local
+        {
+            return;
+        }
         self.pages.home.order_user_id = Some(user_id);
-        self.pages.home.editing = false;
+        self.pages.home.revision = revision;
         self.pages.home.drag = None;
+        self.home_action(Event::Preferences { order, shortcuts });
+        self.sync_home_entry_selection();
+    }
+
+    pub(in crate::session) fn home_requests_power_menu(&self) -> bool {
+        self.home_grid()
+            .update(Event::Back)
+            .contains(&Effect::PowerMenu)
     }
 
     pub(in crate::session) fn toggle_home_editing(&mut self) {
-        if self.user_home_entries().is_empty() {
-            return;
-        }
-        self.pages.home.editing = !self.pages.home.editing;
+        self.home_action(Event::Organize(!self.pages.home.editing()));
         self.pages.home.drag = None;
         self.interaction.button_capture = None;
     }
 
     pub(in crate::session) fn move_home_entry(&mut self, delta: isize) {
-        if !self.pages.home.editing {
-            return;
-        }
         let source = self.selected_home_entry_index();
         let destination = source
             .saturating_add_signed(delta)
@@ -57,63 +79,50 @@ impl ShellSession {
     }
 
     fn reorder_home_entry(&mut self, source: usize, destination: usize) {
-        if source == destination {
+        let grid = self.home_grid();
+        let Some(item) = grid.page().items.get(source) else {
             return;
-        }
-        let mut order = self
-            .user_home_entries()
-            .iter()
-            .map(|entry| entry.icon_identity().to_owned())
-            .collect::<Vec<_>>();
-        let entry = order.remove(source);
-        order.insert(destination, entry);
+        };
+        let Some(Effect::SaveOrder(order)) = self.home_action(Event::Move {
+            id: item.id.clone(),
+            destination,
+        }) else {
+            return;
+        };
         if self.save_home_preference("order", &order) {
-            self.pages.home.order = order;
+            self.home_action(Event::OrderSaved(order));
             self.select_home_entry(destination);
         }
     }
 
     fn save_home_preference(&mut self, name: &str, entries: &[String]) -> bool {
-        if let Some(storage) = self.storage_manager.as_ref()
-            && let Some(session) = self.app.auth_session()
-        {
-            let result = storage.load_state().and_then(|mut state| {
-                state.values.insert(
-                    format!("home.{name}.{}", session.user_id),
-                    serde_json::to_string(entries).expect("home icon IDs serialize"),
-                );
-                storage.save_state(&state)
-            });
-            if let Err(error) = result {
+        match self.write_home_preference(self.pages.home.revision, name, entries) {
+            Ok(revision) => {
+                self.pages.home.revision = revision;
+                true
+            }
+            Err(error) => {
                 self.notify_alert_with_tone(
                     i18n::msg!(
                         "shell-could-not-save-arg1-error",
-                        arg1 = i18n::tr!("ui-home-home"),
+                        arg1 = i18n::tr!("app-home-name"),
                         error = error.to_string()
                     ),
                     ui::NotificationTone::Error,
                 );
-                return false;
+                false
             }
         }
-        true
     }
 
     pub(in crate::session) fn set_home_shortcut(&mut self, key: String, show: bool) {
         self.load_home_order();
-        let mut shortcuts = self.pages.home.shortcuts.clone().unwrap_or_else(|| {
-            self.user_home_entries()
-                .iter()
-                .map(|entry| entry.icon_identity().to_owned())
-                .collect()
-        });
-        if show && !shortcuts.contains(&key) {
-            shortcuts.push(key);
-        } else if !show {
-            shortcuts.retain(|entry| entry != &key);
-        }
+        let Some(Effect::SaveShortcuts(shortcuts)) = self.home_action(Event::Pin { id: key, show })
+        else {
+            return;
+        };
         if self.save_home_preference("shortcuts", &shortcuts) {
-            self.pages.home.shortcuts = Some(shortcuts);
+            self.home_action(Event::ShortcutsSaved(shortcuts));
             self.sync_home_entry_selection();
             self.refresh_hit_map();
         }
@@ -127,14 +136,19 @@ impl ShellSession {
         }) else {
             return;
         };
-        if key == "launcher" {
+        let grid = self.home_grid();
+        if !grid
+            .page()
+            .item(&key)
+            .is_some_and(|entry| entry.actions.remove)
+        {
             return;
         }
         let mut menu = ContextMenu::new(
             "home.menu",
             vec![ContextMenuItem::new(
                 "remove",
-                i18n::tr!("ui-home-remove-shortcut"),
+                grid.page().remove.render_current(),
             )],
         );
         menu.open();
@@ -208,7 +222,7 @@ impl ShellSession {
         let Some(drag) = self.pages.home.drag.take() else {
             return;
         };
-        if !self.pages.home.editing || drag.target.is_none() {
+        if !self.pages.home.editing() || drag.target.is_none() {
             return;
         }
         let Some(target) = self
@@ -224,8 +238,6 @@ impl ShellSession {
         else {
             return;
         };
-        let boundary = target.insertion_index();
-        let destination = boundary - usize::from(source < boundary);
-        self.reorder_home_entry(source, destination);
+        self.reorder_home_entry(source, target.destination(source));
     }
 }

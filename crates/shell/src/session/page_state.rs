@@ -4,6 +4,7 @@ use app::PageInstances;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CommonPageState {
+    pub(super) first_run_guide: bool,
     pub(super) workspace_draft: u64,
     pub(super) notification_message_scroll: usize,
     pub(super) overlay_manager: ShellOverlayManager,
@@ -16,6 +17,7 @@ pub(super) struct CommonPageState {
 impl Default for CommonPageState {
     fn default() -> Self {
         Self {
+            first_run_guide: false,
             workspace_draft: 0,
             notification_message_scroll: 0,
             overlay_manager: ShellOverlayManager::default(),
@@ -30,24 +32,27 @@ impl Default for CommonPageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct HomePageState {
-    pub(super) first_run_guide: bool,
-    pub(super) editing: bool,
-    pub(super) order: Vec<String>,
+    pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::grid::GridTemplate>>,
+    pub(super) revision: u64,
     pub(super) order_user_id: Option<String>,
-    pub(super) shortcuts: Option<Vec<String>>,
     pub(super) context_menu: Option<(String, ui::components::ContextMenu)>,
     pub(super) drag: Option<HomeDragState>,
     pub(super) selected_home_entry_index: usize,
     pub(super) home_viewport_offset: usize,
 }
+impl HomePageState {
+    pub(super) fn editing(&self) -> bool {
+        use tundra_sdk::App;
+        self.app.as_ref().is_some_and(|app| app.page().organizing)
+    }
+}
+
 impl Default for HomePageState {
     fn default() -> Self {
         Self {
-            first_run_guide: false,
-            editing: false,
-            order: Vec::new(),
+            app: None,
+            revision: 0,
             order_user_id: None,
-            shortcuts: None,
             context_menu: None,
             drag: None,
             selected_home_entry_index: 0,
@@ -71,27 +76,27 @@ impl BrowserFeedback {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct BrowserPageState {
+    pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::web::WebTemplate>>,
     pub(super) view: ui::browser::BrowserView,
     pub(super) feedback: BrowserFeedback,
     pub(super) commands: VecDeque<browser_runtime::Command>,
-    pub(super) job: Option<ui::browser::Control>,
-    pub(super) settings_actions: VecDeque<ui::browser::Control>,
+    pub(super) job: Option<tundra_sdk::web::Job>,
+    pub(super) settings_actions: VecDeque<tundra_sdk::web::Request>,
     pub(super) dirty: bool,
     pub(super) picker: Option<(u64, ui::browser::Panel)>,
     pub(super) links: VecDeque<String>,
-    pub(super) visits: HashMap<u64, (u64, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ClockPageState {
-    pub(super) clock_selected_entry_id: Option<u64>,
+    pub(super) clock_app: Option<tundra_sdk::Instance<tundra_sdk::clock::ClockTemplate>>,
     pub(super) clock_entry_window_start: usize,
     pub(super) clock_create_state: Option<ClockCreateState>,
 }
 impl Default for ClockPageState {
     fn default() -> Self {
         Self {
-            clock_selected_entry_id: None,
+            clock_app: None,
             clock_entry_window_start: 0,
             clock_create_state: None,
         }
@@ -100,65 +105,109 @@ impl Default for ClockPageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SetupPageState {
-    pub(super) setup_step: ui::SetupStep,
-    pub(super) setup_last_completed_step: Option<ui::SetupStep>,
-    pub(super) setup_selected_language_index: usize,
-    pub(super) setup_selected_timezone_index: usize,
+    app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::wizard::WizardTemplate>>,
     pub(super) setup_focused_field: ui::SetupField,
     pub(super) setup_timezone_window_start: usize,
-    pub(super) setup_border_shape: storage::BorderShape,
-    pub(super) setup_color_scheme: usize,
     pub(super) setup_theme_window_start: usize,
-    pub(super) setup_color_mode: storage::ColorMode,
-    pub(super) setup_icon_display_mode: storage::IconDisplayMode,
-    pub(super) setup_motion_preference: storage::MotionPreference,
-    pub(super) setup_saving: bool,
 }
 impl Default for SetupPageState {
     fn default() -> Self {
         Self {
-            setup_step: ui::SetupStep::LanguageTime,
-            setup_last_completed_step: None,
-            setup_selected_language_index: 0,
-            setup_selected_timezone_index: 0,
+            app: Default::default(),
             setup_focused_field: ui::SetupField::Language,
             setup_timezone_window_start: 0,
-            setup_border_shape: storage::AppearanceConfig::default().border_shape,
-            setup_color_scheme: 0,
             setup_theme_window_start: 0,
-            setup_color_mode: storage::ColorMode::default(),
-            setup_icon_display_mode: storage::IconDisplayMode::default(),
-            setup_motion_preference: storage::MotionPreference::default(),
-            setup_saving: false,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl SetupPageState {
+    pub(super) fn model(&self) -> tundra_sdk::wizard::Page<'_> {
+        use tundra_sdk::App;
+        self.app
+            .get_or_init(|| {
+                let mut app = crate::process_host::registry::setup();
+                app.start(Default::default());
+                app
+            })
+            .page()
+    }
+
+    pub(super) fn update(
+        &mut self,
+        event: tundra_sdk::wizard::Event,
+    ) -> Vec<tundra_sdk::wizard::Effect> {
+        use tundra_sdk::App;
+        if self.app.get().is_none() {
+            self.model();
+        }
+        self.app
+            .get_mut()
+            .expect("initialized wizard")
+            .update(event)
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_step(&mut self, step: ui::SetupStep) {
+        use tundra_sdk::wizard::Event;
+        let draft = self.model().draft;
+        self.update(Event::Initialize(draft));
+        for _ in 0..step.index() {
+            self.update(Event::Choose {
+                field: ui::SetupField::Next,
+                index: 0,
+            });
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SettingsPageState {
-    pub(super) browser: Option<BrowserSettings>,
+    app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::settings::SettingsTemplate>>,
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
 }
-impl Default for SettingsPageState {
-    fn default() -> Self {
-        Self {
-            browser: None,
-            settings_state: None,
-            profile_draft_revision: None,
+
+impl SettingsPageState {
+    pub(super) fn model(&self) -> tundra_sdk::settings::Page<'_> {
+        use tundra_sdk::App;
+        self.app
+            .get_or_init(|| {
+                let mut app = crate::process_host::registry::settings();
+                app.start(Default::default());
+                app.update(tundra_sdk::settings::Event::Register(
+                    crate::process_host::registry::preferences().collect(),
+                ));
+                app
+            })
+            .page()
+    }
+
+    pub(super) fn update(
+        &mut self,
+        event: tundra_sdk::settings::Event,
+    ) -> Vec<tundra_sdk::settings::Effect> {
+        use tundra_sdk::App;
+        if self.app.get().is_none() {
+            self.model();
         }
+        self.app
+            .get_mut()
+            .expect("initialized settings")
+            .update(event)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SystemStatusPageState {
+    pub(super) dashboard_app:
+        std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::dashboard::DashboardTemplate>>,
     pub(super) system_status_route: ui::SystemStatusRoute,
     pub(super) system_status_tab: ui::SystemStatusTab,
     pub(super) system_status_selected_widget: Option<storage::SystemStatusWidgetKind>,
     pub(super) system_status_dashboard_focus: ui::SystemStatusDashboardFocus,
     pub(super) system_status_dashboard_scroll_row: u16,
     pub(super) system_status_dashboard_draft: Option<storage::SystemStatusDashboardConfig>,
-    pub(super) profile_draft_revision: Option<u64>,
     pub(super) system_status_picker_window_start: Option<usize>,
     pub(super) system_status_add_picker: Option<SystemStatusAddPickerState>,
     pub(super) system_status_size_picker: Option<SystemStatusSizePickerState>,
@@ -168,18 +217,17 @@ pub(super) struct SystemStatusPageState {
     pub(super) system_status_process_sort: ui::SystemStatusProcessSort,
     pub(super) system_status_selected_row: usize,
     pub(super) system_status_scroll_offset: usize,
-    pub(super) system_status_refresh_requested_revision: Option<u64>,
 }
 impl Default for SystemStatusPageState {
     fn default() -> Self {
         Self {
+            dashboard_app: Default::default(),
             system_status_route: ui::SystemStatusRoute::Dashboard,
             system_status_tab: ui::SystemStatusTab::Overview,
             system_status_selected_widget: None,
             system_status_dashboard_focus: ui::SystemStatusDashboardFocus::default(),
             system_status_dashboard_scroll_row: 0,
             system_status_dashboard_draft: None,
-            profile_draft_revision: None,
             system_status_picker_window_start: None,
             system_status_add_picker: None,
             system_status_size_picker: None,
@@ -189,7 +237,6 @@ impl Default for SystemStatusPageState {
             system_status_process_sort: ui::SystemStatusProcessSort::default(),
             system_status_selected_row: 0,
             system_status_scroll_offset: 0,
-            system_status_refresh_requested_revision: None,
         }
     }
 }
@@ -221,8 +268,9 @@ pub(super) struct LauncherPageState {
     pub(super) search: ui::components::TextInput,
     pub(super) context_menu: Option<LauncherContextMenuState>,
     pub(super) entry_editor: Option<ui::LauncherEntryEditor>,
-    pub(super) organizing: bool,
+    pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::grid::GridTemplate>>,
     pub(super) order: Vec<String>,
+    pub(super) home_revision: u64,
     pub(super) launcher_selected_index: usize,
     pub(super) launcher_view_mode: app::launcher::LauncherViewMode,
     pub(super) launcher_viewport_offset: usize,
@@ -232,6 +280,13 @@ pub(super) struct LauncherPageState {
     pub(super) launcher_refresh_request: Option<u64>,
     pub(super) launcher_run_settings: Option<LauncherRunSettingsState>,
 }
+impl LauncherPageState {
+    pub(super) fn organizing(&self) -> bool {
+        use tundra_sdk::App;
+        self.app.as_ref().is_some_and(|app| app.page().organizing)
+    }
+}
+
 impl Default for LauncherPageState {
     fn default() -> Self {
         let mut search =
@@ -241,8 +296,9 @@ impl Default for LauncherPageState {
             search,
             context_menu: None,
             entry_editor: None,
-            organizing: false,
+            app: None,
             order: Vec::new(),
+            home_revision: 0,
             launcher_selected_index: 0,
             launcher_view_mode: app::launcher::LauncherViewMode::LargeIcons,
             launcher_viewport_offset: 0,
@@ -271,6 +327,7 @@ impl Default for CommandLinePageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ExplorerPageState {
+    application: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::files::FileTemplate>>,
     pub(super) search_task: app::background::Latest<app::explorer::ExplorerSearchResults>,
     pub(super) search_request:
         Option<(app::explorer::ExplorerSearchRequest, identity::AuthSession)>,
@@ -290,9 +347,27 @@ pub(super) struct ExplorerPageState {
     pub(super) editor_picker_save_submitted: bool,
     pub(super) explorer_locations_scroll: Option<usize>,
 }
+impl ExplorerPageState {
+    pub(super) fn application(&self) -> &tundra_sdk::Instance<tundra_sdk::files::FileTemplate> {
+        use tundra_sdk::App;
+        self.application.get_or_init(|| {
+            let mut application = crate::process_host::registry::explorer();
+            application.start(tundra_sdk::Launch::default());
+            application
+        })
+    }
+
+    pub(super) fn application_mut(
+        &mut self,
+    ) -> &mut tundra_sdk::Instance<tundra_sdk::files::FileTemplate> {
+        self.application();
+        self.application.get_mut().expect("initialized explorer")
+    }
+}
 impl Default for ExplorerPageState {
     fn default() -> Self {
         Self {
+            application: Default::default(),
             search_task: Default::default(),
             search_request: None,
             explorer_focus: ui::ExplorerFocus::Files,
@@ -350,9 +425,7 @@ pub(super) struct EditorPageState {
     pub(super) editor_table_column_widths: std::collections::BTreeMap<ui::NodeId, Vec<usize>>,
     pub(super) editor_table_resize: Option<EditorTableResizeState>,
     pub(super) editor_fingerprint: Option<DocumentFingerprint>,
-    pub(super) editor_close_after_save: bool,
-    pub(super) editor_open_after_save: bool,
-    pub(super) editor_discard_for_open: bool,
+    pub(super) document: Option<tundra_sdk::Instance<tundra_sdk::document::DocumentTemplate>>,
     pub(super) editor_recovery_dirty_since: Option<Instant>,
     pub(super) editor_last_recovery_write: Option<Instant>,
     pub(super) editor_recovery_retry_after: Option<Instant>,
@@ -404,9 +477,7 @@ impl Default for EditorPageState {
             editor_table_column_widths: std::collections::BTreeMap::new(),
             editor_table_resize: None,
             editor_fingerprint: None,
-            editor_close_after_save: false,
-            editor_open_after_save: false,
-            editor_discard_for_open: false,
+            document: None,
             editor_recovery_dirty_since: None,
             editor_last_recovery_write: None,
             editor_recovery_retry_after: None,
@@ -467,11 +538,13 @@ impl Default for DiagnosticsPageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct LogsPageState {
+    pub(super) logs_app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::logs::LogTemplate>>,
     pub(super) logs_state: LogsUiState,
 }
 impl Default for LogsPageState {
     fn default() -> Self {
         Self {
+            logs_app: Default::default(),
             logs_state: LogsUiState::default(),
         }
     }
@@ -489,223 +562,104 @@ impl Default for ManagementPageState {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct ShellPages {
-    pub(super) screens: BTreeMap<PageInstanceId, ShellScreen>,
-    pub(super) common: PageInstances<CommonPageState>,
-    pub(super) home: PageInstances<HomePageState>,
-    pub(super) browser: PageInstances<BrowserPageState>,
-    pub(super) clock: PageInstances<ClockPageState>,
-    pub(super) setup: PageInstances<SetupPageState>,
-    pub(super) settings: PageInstances<SettingsPageState>,
-    pub(super) system_status: PageInstances<SystemStatusPageState>,
-    pub(super) launcher: PageInstances<LauncherPageState>,
-    pub(super) command_line: PageInstances<CommandLinePageState>,
-    pub(super) explorer: PageInstances<ExplorerPageState>,
-    pub(super) editor: PageInstances<EditorPageState>,
-    pub(super) diagnostics: PageInstances<DiagnosticsPageState>,
-    pub(super) logs: PageInstances<LogsPageState>,
-    pub(super) management: PageInstances<ManagementPageState>,
+// A binding owns its controls and may use a document or directory model.
+// Background delivery selects the same bindings as the foreground page.
+macro_rules! template_bindings {
+    ($($field:ident: $state:ty => $($screen:ident)|+ $(, $model:ident)?;)+) => {
+        #[derive(Debug, Clone, Default, PartialEq, Eq)]
+        pub(super) struct TemplateBindings {
+            pub(super) screens: BTreeMap<PageInstanceId, ShellScreen>,
+            pub(super) common: PageInstances<CommonPageState>,
+            $(pub(super) $field: PageInstances<$state>,)+
+        }
+
+        #[derive(Clone, Copy)]
+        pub(super) struct Selection {
+            common: Option<PageInstanceId>,
+            $($field: Option<PageInstanceId>,)+
+        }
+
+        impl TemplateBindings {
+            pub(super) fn remove(&mut self, id: PageInstanceId) {
+                self.screens.remove(&id);
+                self.common.remove(id);
+                $(self.$field.remove(id);)+
+            }
+
+            pub(super) fn selection(&self) -> Selection {
+                Selection {
+                    common: self.common.selected_id(),
+                    $($field: self.$field.selected_id(),)+
+                }
+            }
+
+            pub(super) fn nearest(&self, path: impl DoubleEndedIterator<Item=PageInstanceId> + Clone) -> Selection {
+                Selection {
+                    common: path.clone().next_back(),
+                    $($field: path.clone().rev().find(|&id| self.$field.get(id).is_some()),)+
+                }
+            }
+        }
+
+        impl ShellSession {
+            pub(super) fn bind_page(&mut self, id: PageInstanceId, screen: ShellScreen) {
+                use ShellScreen::*;
+                let pages = &mut self.ui.pages;
+                pages.screens.insert(id, screen);
+                pages.common.create(id);
+                pages.common.select(Some(id));
+                pages.common.focused_component = super::navigation::screen_focus(screen);
+                self.app.select_notification_page(id);
+                // An ordinary host only uses Home as the return point for window close.
+                if (screen == Home && !self.owns_home())
+                    || (screen == FirstRunSetup && self.ui.window_owner == window_launch::WindowOwner::Shell)
+                {
+                    return;
+                }
+                $(
+                    if matches!(screen, $(ShellScreen::$screen)|+) {
+                        self.ui.pages.$field.create(id);
+                        self.ui.pages.$field.select(Some(id));
+                        $(self.app.register_page(id, app::AppPageKind::$model);)?
+                    }
+                )+
+            }
+
+            pub(super) fn select_owner(&mut self, id: PageInstanceId) {
+                let pages = &mut self.ui.pages;
+                pages.common.select(Some(id));
+                $(
+                    if pages.$field.get(id).is_some() {
+                        pages.$field.select(Some(id));
+                        $(self.app.select_page(Some(id), app::AppPageKind::$model);)?
+                    }
+                )+
+            }
+
+            pub(super) fn restore_bindings(&mut self, selected: Selection) {
+                let pages = &mut self.ui.pages;
+                pages.common.select(selected.common.filter(|id| pages.common.get(*id).is_some()));
+                $(
+                    pages.$field.select(selected.$field.filter(|id| pages.$field.get(*id).is_some()));
+                    $(self.app.select_page(pages.$field.selected_id(), app::AppPageKind::$model);)?
+                )+
+            }
+        }
+    };
 }
 
-impl ShellPages {
-    pub(super) fn create(&mut self, id: PageInstanceId, screen: ShellScreen) {
-        self.screens.insert(id, screen);
-        self.common.create(id);
-        self.common.select(Some(id));
-        self.common.focused_component = super::navigation::screen_focus(screen);
-        match screen {
-            ShellScreen::FirstRunSetup => {
-                self.setup.create(id);
-                self.setup.select(Some(id));
-            }
-            ShellScreen::Home => {
-                self.home.create(id);
-                self.home.select(Some(id));
-            }
-            ShellScreen::Browser => {
-                self.browser.create(id);
-                self.browser.select(Some(id));
-            }
-            ShellScreen::Clock => {
-                self.clock.create(id);
-                self.clock.select(Some(id));
-            }
-            ShellScreen::Diagnostics => {
-                self.diagnostics.create(id);
-                self.diagnostics.select(Some(id));
-            }
-            ShellScreen::Logs => {
-                self.logs.create(id);
-                self.logs.select(Some(id));
-            }
-            ShellScreen::Management => {
-                self.management.create(id);
-                self.management.select(Some(id));
-            }
-            ShellScreen::SystemStatus => {
-                self.system_status.create(id);
-                self.system_status.select(Some(id));
-                self.diagnostics.create(id);
-                self.diagnostics.select(Some(id));
-            }
-            ShellScreen::Explorer => {
-                self.explorer.create(id);
-                self.explorer.select(Some(id));
-            }
-            ShellScreen::Launcher => {
-                self.launcher.create(id);
-                self.launcher.select(Some(id));
-            }
-            ShellScreen::CommandLine => {
-                self.command_line.create(id);
-                self.command_line.select(Some(id));
-            }
-            ShellScreen::Editor => {
-                self.editor.create(id);
-                self.editor.select(Some(id));
-                self.management.create(id);
-                self.management.select(Some(id));
-                self.logs.create(id);
-                self.logs.select(Some(id));
-            }
-            ShellScreen::Settings => {
-                self.settings.create(id);
-                self.settings.select(Some(id));
-            }
-            ShellScreen::ExitConfirm => {}
-        }
-    }
-    pub(super) fn select(&mut self, id: Option<PageInstanceId>, screen: ShellScreen) {
-        match screen {
-            ShellScreen::FirstRunSetup => self.setup.select(id),
-            ShellScreen::Home => self.home.select(id),
-            ShellScreen::Browser => self.browser.select(id),
-            ShellScreen::Clock => self.clock.select(id),
-            ShellScreen::Diagnostics => self.diagnostics.select(id),
-            ShellScreen::Logs => self.logs.select(id),
-            ShellScreen::Management => self.management.select(id),
-            ShellScreen::SystemStatus => self.system_status.select(id),
-            ShellScreen::Explorer => self.explorer.select(id),
-            ShellScreen::Launcher => self.launcher.select(id),
-            ShellScreen::CommandLine => self.command_line.select(id),
-            ShellScreen::Editor => {
-                self.editor.select(id);
-                self.management.select(id);
-                self.logs.select(id);
-            }
-            ShellScreen::Settings => self.settings.select(id),
-            ShellScreen::ExitConfirm => {}
-        }
-    }
-    pub(super) fn remove(&mut self, id: PageInstanceId) {
-        self.screens.remove(&id);
-        self.common.remove(id);
-        self.home.remove(id);
-        self.browser.remove(id);
-        self.clock.remove(id);
-        self.setup.remove(id);
-        self.settings.remove(id);
-        self.system_status.remove(id);
-        self.launcher.remove(id);
-        self.command_line.remove(id);
-        self.explorer.remove(id);
-        self.editor.remove(id);
-        self.diagnostics.remove(id);
-        self.logs.remove(id);
-        self.management.remove(id);
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct PageSelection {
-    pub(super) common: Option<PageInstanceId>,
-    pub(super) home: Option<PageInstanceId>,
-    pub(super) browser: Option<PageInstanceId>,
-    pub(super) clock: Option<PageInstanceId>,
-    pub(super) setup: Option<PageInstanceId>,
-    pub(super) settings: Option<PageInstanceId>,
-    pub(super) system_status: Option<PageInstanceId>,
-    pub(super) launcher: Option<PageInstanceId>,
-    pub(super) command_line: Option<PageInstanceId>,
-    pub(super) explorer: Option<PageInstanceId>,
-    pub(super) editor: Option<PageInstanceId>,
-    pub(super) diagnostics: Option<PageInstanceId>,
-    pub(super) logs: Option<PageInstanceId>,
-    pub(super) management: Option<PageInstanceId>,
-}
-
-impl ShellPages {
-    pub(super) fn selection(&self) -> PageSelection {
-        PageSelection {
-            common: self.common.selected_id(),
-            home: self.home.selected_id(),
-            browser: self.browser.selected_id(),
-            clock: self.clock.selected_id(),
-            setup: self.setup.selected_id(),
-            settings: self.settings.selected_id(),
-            system_status: self.system_status.selected_id(),
-            launcher: self.launcher.selected_id(),
-            command_line: self.command_line.selected_id(),
-            explorer: self.explorer.selected_id(),
-            editor: self.editor.selected_id(),
-            diagnostics: self.diagnostics.selected_id(),
-            logs: self.logs.selected_id(),
-            management: self.management.selected_id(),
-        }
-    }
-    pub(super) fn restore_selection(&mut self, selected: PageSelection) {
-        self.common
-            .select(selected.common.filter(|id| self.common.get(*id).is_some()));
-        self.home
-            .select(selected.home.filter(|id| self.home.get(*id).is_some()));
-        self.browser.select(
-            selected
-                .browser
-                .filter(|id| self.browser.get(*id).is_some()),
-        );
-        self.clock
-            .select(selected.clock.filter(|id| self.clock.get(*id).is_some()));
-        self.setup
-            .select(selected.setup.filter(|id| self.setup.get(*id).is_some()));
-        self.settings.select(
-            selected
-                .settings
-                .filter(|id| self.settings.get(*id).is_some()),
-        );
-        self.system_status.select(
-            selected
-                .system_status
-                .filter(|id| self.system_status.get(*id).is_some()),
-        );
-        self.launcher.select(
-            selected
-                .launcher
-                .filter(|id| self.launcher.get(*id).is_some()),
-        );
-        self.command_line.select(
-            selected
-                .command_line
-                .filter(|id| self.command_line.get(*id).is_some()),
-        );
-        self.explorer.select(
-            selected
-                .explorer
-                .filter(|id| self.explorer.get(*id).is_some()),
-        );
-        self.editor
-            .select(selected.editor.filter(|id| self.editor.get(*id).is_some()));
-        self.diagnostics.select(
-            selected
-                .diagnostics
-                .filter(|id| self.diagnostics.get(*id).is_some()),
-        );
-        self.logs
-            .select(selected.logs.filter(|id| self.logs.get(*id).is_some()));
-        self.management.select(
-            selected
-                .management
-                .filter(|id| self.management.get(*id).is_some()),
-        );
-    }
+template_bindings! {
+    home: HomePageState => Home;
+    setup: SetupPageState => FirstRunSetup;
+    launcher: LauncherPageState => Launcher, Launcher;
+    browser: BrowserPageState => Browser;
+    clock: ClockPageState => Clock;
+    settings: SettingsPageState => Settings;
+    system_status: SystemStatusPageState => SystemStatus;
+    command_line: CommandLinePageState => CommandLine;
+    explorer: ExplorerPageState => Explorer, Explorer;
+    editor: EditorPageState => Editor, Editor;
+    diagnostics: DiagnosticsPageState => Diagnostics | SystemStatus, Diagnostics;
+    logs: LogsPageState => Logs | Editor;
+    management: ManagementPageState => Management | Editor;
 }

@@ -1,4 +1,8 @@
 use crate::session::*;
+use tundra_sdk::{
+    App as _,
+    grid::{Effect, Event},
+};
 use ui::components::{FormAction, FormEvent, TextInput};
 
 #[cfg(test)]
@@ -10,25 +14,27 @@ impl ShellSession {
         if !self.can_manage_launcher() || !self.can_execute_command_line() {
             return;
         }
-        if self.window_owner.is_app() {
+        if self.launcher_is_remote() {
             self.window_launches
                 .push_back(WindowRequest::AddLauncherCommand { name, command });
             return;
         }
         self.open_launcher(platform::native_platform().as_ref());
         if self.active_screen() == ShellScreen::Launcher {
-            self.open_launcher_add();
-            if let Some(form) = &mut self.pages.launcher.launcher_run_settings {
-                form.name.set_value(name);
-                form.arguments.set_value(command);
-            }
+            self.launcher_add_form(name, command);
         }
     }
 
     pub(in crate::session) fn open_launcher_add(&mut self) {
-        if !self.can_manage_launcher() {
+        self.launcher_add_form(String::new(), String::new());
+    }
+
+    fn launcher_add_form(&mut self, name: String, command: String) {
+        let Some(Effect::Form { name, command }) =
+            self.launcher_action(Event::Prefill { name, command })
+        else {
             return;
-        }
+        };
         self.begin_workspace_draft();
         self.pages.launcher.launcher_run_settings = Some(page_state::LauncherRunSettingsState {
             custom: true,
@@ -44,6 +50,10 @@ impl ShellSession {
             message_scroll: 0,
             interaction: Default::default(),
         });
+        if let Some(form) = &mut self.pages.launcher.launcher_run_settings {
+            form.name.set_value(name);
+            form.arguments.set_value(command);
+        }
         self.pages.launcher.launcher_drag = None;
     }
 
@@ -61,10 +71,11 @@ impl ShellSession {
         else {
             return;
         };
-        if !matches!(
-            item.record.executable_kind,
-            Some(LauncherExecutableKind::NativeBinary)
-        ) && !(cfg!(unix) && item.record.executable_kind == Some(LauncherExecutableKind::Script))
+        if !self
+            .launcher_grid()
+            .page()
+            .item(&item.record.id)
+            .is_some_and(|item| item.actions.configure)
         {
             return;
         }
@@ -97,75 +108,45 @@ impl ShellSession {
 
     pub(in crate::session) fn launcher_run_settings_form(&self) -> Option<ui::ManagementForm> {
         let state = self.pages.launcher.launcher_run_settings.as_ref()?;
-        let mut fields = vec![ui::ManagementFormField {
-            id: "mode".into(),
-            label: i18n::tr!("shell-launcher-run-terminal"),
-            value: state.embedded.to_string(),
-            control: ui::ManagementFormControl::Toggle,
-            ..Default::default()
-        }];
-        if state.embedded {
-            fields.extend([
-                ui::ManagementFormField {
-                    id: "arguments".into(),
-                    label: i18n::tr!("shell-launcher-run-arguments"),
-                    value: state.arguments.value().to_owned(),
-                    input: Some(state.arguments.clone()),
-                    ..Default::default()
-                },
-                ui::ManagementFormField {
-                    id: "directory".into(),
-                    label: i18n::tr!("shell-launcher-run-directory"),
-                    value: state.directory.value().to_owned(),
-                    input: Some(state.directory.clone()),
-                    ..Default::default()
-                },
-            ]);
-        }
-        if state.custom {
-            fields = [
-                ("name", i18n::tr!("shell-launcher-custom-name"), &state.name),
-                (
-                    "command",
-                    i18n::tr!("shell-launcher-custom-command"),
-                    &state.arguments,
-                ),
-            ]
+        let description = self.launcher_grid().page().form?;
+        let fields = description
+            .fields
             .into_iter()
-            .map(|(id, label, input)| ui::ManagementFormField {
-                id: id.into(),
-                label,
-                value: input.value().to_owned(),
-                input: Some(input.clone()),
-                ..Default::default()
+            .map(|(id, label)| {
+                let input = match id {
+                    "name" => Some(&state.name),
+                    "command" | "arguments" => Some(&state.arguments),
+                    "directory" => Some(&state.directory),
+                    _ => None,
+                };
+                let mut field = ui::ManagementFormField {
+                    id: id.into(),
+                    label: label.render_current(),
+                    input: input.cloned(),
+                    ..Default::default()
+                };
+                if let Some(input) = input {
+                    field.value = input.value().to_owned();
+                } else {
+                    field.control = ui::ManagementFormControl::Toggle;
+                    field.value = if id == "exit" {
+                        state.wait_for_enter
+                    } else {
+                        state.embedded
+                    }
+                    .to_string();
+                }
+                field
             })
             .collect();
-            fields.push(ui::ManagementFormField {
-                id: "exit".into(),
-                label: i18n::tr!("ui-launcher-keep-screen"),
-                value: state.wait_for_enter.to_string(),
-                control: ui::ManagementFormControl::Toggle,
-                ..Default::default()
-            });
-        }
         Some(ui::ManagementForm {
             identity: format!("launcher-run:{}", state.id),
-            title: if state.custom {
-                i18n::tr!("ui-launcher-add")
-            } else {
-                i18n::tr!("shell-launcher-run-settings-title")
-            },
+            title: description.title.render_current(),
             message: state
                 .error
                 .as_ref()
-                .map(i18n::LocalizedText::render_current)
-                .unwrap_or_else(|| {
-                    if state.custom {
-                        i18n::tr!("shell-launcher-custom-help")
-                    } else {
-                        i18n::tr!("shell-launcher-run-help")
-                    }
-                }),
+                .unwrap_or(&description.help)
+                .render_current(),
             fields,
             selected: state.selected,
             field_scroll: state.field_scroll,
@@ -280,70 +261,51 @@ impl ShellSession {
         let Some(state) = self.pages.launcher.launcher_run_settings.as_ref() else {
             return;
         };
-        if state.custom {
-            let custom = storage::LauncherCustomCommand {
+        let event = if state.custom {
+            Event::Add {
                 name: state.name.value().to_owned(),
                 command: state.arguments.value().to_owned(),
-                icon: String::new(),
                 wait_for_enter: state.wait_for_enter,
-            };
-            self.apply_launcher_command(LauncherCommand::AddCustom(custom), platform);
-            if crate::session_services::SessionServicesClient::current().is_some() {
-                return;
             }
-            if let Some(error) = self
-                .app
-                .launcher_state()
-                .and_then(|state| state.error.clone())
-            {
+        } else {
+            Event::RunSettings {
+                id: state.id.clone(),
+                embedded: state.embedded,
+                arguments: shell_words::split(state.arguments.value()).ok(),
+                directory: state.directory.value().to_owned(),
+            }
+        };
+        let command = match self.launcher_action(event) {
+            Some(Effect::Invalid(error)) => {
                 self.pages
                     .launcher
                     .launcher_run_settings
                     .as_mut()
                     .unwrap()
                     .error = Some(error);
-            } else {
-                self.pages.launcher.launcher_run_settings = None;
+                return;
             }
-            return;
-        }
-        let settings = if state.embedded {
-            let arguments = match shell_words::split(state.arguments.value()) {
-                Ok(arguments) => arguments,
-                Err(_) => {
-                    self.pages
-                        .launcher
-                        .launcher_run_settings
-                        .as_mut()
-                        .unwrap()
-                        .error = Some(i18n::msg!("shell-launcher-run-invalid-arguments").into());
-                    return;
-                }
-            };
-            Some(storage::LauncherTerminalSettings {
-                arguments,
-                working_directory: (!state.directory.value().is_empty())
-                    .then(|| state.directory.value().to_owned()),
-                wait_for_enter: self
-                    .app
-                    .launcher_state()
-                    .and_then(|launcher| {
-                        launcher
-                            .items
-                            .iter()
-                            .find(|item| item.record.id == state.id)
-                    })
-                    .and_then(|item| item.record.terminal.as_ref())
-                    .is_some_and(|settings| settings.wait_for_enter),
-            })
-        } else {
-            None
+            Some(Effect::Add {
+                name,
+                command,
+                wait_for_enter,
+            }) => LauncherCommand::AddCustom(storage::LauncherCustomCommand {
+                name,
+                command,
+                icon: String::new(),
+                wait_for_enter,
+            }),
+            Some(Effect::SetTerminal { id, settings }) => LauncherCommand::SetTerminalSettings {
+                id,
+                settings: settings.map(|settings| storage::LauncherTerminalSettings {
+                    arguments: settings.arguments,
+                    working_directory: settings.working_directory,
+                    wait_for_enter: settings.wait_for_enter,
+                }),
+            },
+            _ => return,
         };
-        let id = state.id.clone();
-        self.apply_launcher_command(
-            LauncherCommand::SetTerminalSettings { id, settings },
-            platform,
-        );
+        self.apply_launcher_command(command, platform);
         if crate::session_services::SessionServicesClient::current().is_some() {
             return;
         }

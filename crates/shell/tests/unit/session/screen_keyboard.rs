@@ -734,7 +734,13 @@ fn keyboard_closes_for_an_overlay_and_never_reappears_for_a_different_page() {
     let mut state = session();
     state.toggle_input_keyboard();
     state.advance_input_keyboard(ui::MotionFrame::reduced(std::time::Duration::ZERO));
-    state.show_command_line_close_confirmation(state.active_page_id());
+    use tundra_sdk::App;
+    let mut command = crate::process_host::registry::command_line();
+    command.request_close();
+    state.show_command_line_close_confirmation(
+        state.active_page_id(),
+        command.page().close.unwrap().clone(),
+    );
     state.sync_input_keyboard();
     assert!(!state.input_keyboard_open());
     while state.notification_dismiss_active_modal_without_response() {}

@@ -137,8 +137,15 @@ fn stale_save_completion_does_not_mark_a_replacement_document_saved() {
         app::AppCommand::SetEditorState(Some(replacement)),
         Instant::now(),
     );
-    state.pages.editor.editor_close_after_save = true;
-    state.pages.editor.editor_open_after_save = true;
+    use tundra_sdk::document::{Choice, Event as DocumentInput, Next};
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
+    state
+        .pages
+        .editor
+        .document_event(DocumentInput::Replaced(9));
 
     state.finish_editor_save(
         EditorSaveState {
@@ -158,8 +165,7 @@ fn stale_save_completion_does_not_mark_a_replacement_document_saved() {
 
     assert_eq!(state.app.editor_state(), Some(&expected));
     assert_eq!(state.pages.editor.editor_fingerprint, None);
-    assert!(!state.pages.editor.editor_close_after_save);
-    assert!(!state.pages.editor.editor_open_after_save);
+    assert_eq!(state.pages.editor.after_save(), None);
 }
 
 #[test]

@@ -56,7 +56,7 @@ fn undo_error(path: &Path) -> ExplorerError {
     ExplorerError::Localized(LocalizedError::new(
         "EXPLORER_UNDO_CHANGED",
         msg!(
-            "app-explorer-undo-changed",
+            "file-operation-undo-changed",
             path = path.display().to_string()
         ),
     ))
@@ -154,7 +154,7 @@ impl ExplorerFileService {
         } else {
             self.undo_batch(session, platform)?
         };
-        state.set_success(msg!("app-explorer-undone", count = count as i64));
+        state.set_success(msg!("file-operation-undone", count = count as i64));
         self.refresh(state, session, platform, storage)
     }
 
@@ -170,13 +170,13 @@ impl ExplorerFileService {
         if operations.busy {
             return Err(ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_UNDO_BUSY",
-                msg!("app-explorer-undo-busy"),
+                msg!("file-operation-undo-busy"),
             )));
         }
         let batch = operations.history.last_mut().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_UNDO_EMPTY",
-                msg!("app-explorer-undo-empty"),
+                msg!("file-operation-undo-empty"),
             ))
         })?;
         for movement in batch.iter() {

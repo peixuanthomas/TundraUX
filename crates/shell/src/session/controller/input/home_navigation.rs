@@ -1,110 +1,97 @@
 use crate::session::*;
+use tundra_sdk::grid::{Catalog, Effect, Entry, Event, GridTemplate};
+use tundra_sdk::{App as _, Instance};
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/session/controller/home_navigation/touch_tests.rs"]
 mod touch_tests;
 
-const DEFAULT_HOME_APPLICATIONS: &[&str] = &[
-    "builtin.explorer",
-    "launcher",
-    "builtin.browser",
-    "builtin.settings",
-    "builtin.packages",
-];
-
-fn home_application_entry(application: app::BuiltInApplicationDescriptor) -> ui::ShellEntry {
-    ui::ShellEntry::new(
-        application.localized_name().render_current(),
-        application.localized_description().render_current(),
-    )
-    .with_icon_key(ShellSession::home_shortcut_key(application.id))
-}
-
 impl ShellSession {
-    pub(in crate::session) fn user_home_entries(&self) -> Vec<ui::ShellEntry> {
+    pub(in crate::session) fn home_grid(&self) -> Instance<GridTemplate> {
         let _language = i18n::enter_snapshot(self.language.clone());
-        if self.is_strict_guest() {
+        let mut grid = self.pages.home.app.clone().unwrap_or_else(|| {
+            let mut app = crate::process_host::registry::home();
+            app.start(Default::default());
+            app
+        });
+        let mut catalog = Catalog::default();
+        if !self.is_strict_guest() {
+            catalog.entries = self
+                .available_built_in_applications()
+                .into_iter()
+                .map(|app| Entry {
+                    id: Self::home_shortcut_key(app.id),
+                    name: app.localized_name().render_current(),
+                    description: app.localized_description().render_current(),
+                    builtin: true,
+                    ..Default::default()
+                })
+                .collect();
+            catalog.entries.push(Entry {
+                id: "launcher".into(),
+                name: i18n::tr!("shell-launcher"),
+                description: i18n::tr!("shell-open-apps-and-commands"),
+                builtin: true,
+                ..Default::default()
+            });
+            catalog
+                .entries
+                .extend(
+                    self.app
+                        .storage_config()
+                        .launcher
+                        .entries
+                        .iter()
+                        .map(|record| Entry {
+                            id: Self::home_shortcut_key(&record.id),
+                            name: app::launcher::launcher_entry_name(record).to_owned(),
+                            description: record.path.clone(),
+                            custom_icon: app::launcher::launcher_text_icon(record)
+                                .map(str::to_owned),
+                            icon_path: record.ico_path.clone(),
+                            ..Default::default()
+                        }),
+                );
+        }
+        grid.update(Event::Catalog(catalog));
+        grid
+    }
+
+    pub(in crate::session) fn home_action(&mut self, event: Event) -> Option<Effect> {
+        let mut grid = self.home_grid();
+        let effect = grid.update(event).into_iter().next();
+        self.pages.home.app = Some(grid);
+        effect
+    }
+
+    pub(in crate::session) fn owns_home(&self) -> bool {
+        matches!(
+            self.window_owner,
+            window_launch::WindowOwner::Local
+                | window_launch::WindowOwner::App(window_launch::WindowApplication::Home)
+        )
+    }
+
+    pub(in crate::session) fn user_home_entries(&self) -> Vec<ui::ShellEntry> {
+        if !self.owns_home() {
             return Vec::new();
         }
-        let mut entries = self.application_entries(DEFAULT_HOME_APPLICATIONS);
-        if let Some(shortcuts) = &self.pages.home.shortcuts {
-            entries.retain(|entry| {
-                entry.icon_identity() == "launcher"
-                    || shortcuts.iter().any(|key| key == entry.icon_identity())
-            });
-            for application in self.available_built_in_applications() {
-                let key = Self::home_shortcut_key(application.id);
-                if shortcuts.contains(&key)
-                    && !entries.iter().any(|entry| entry.icon_identity() == key)
-                {
-                    entries.push(home_application_entry(application));
-                }
-            }
-            for record in &self.app.storage_config().launcher.entries {
-                let key = Self::home_shortcut_key(&record.id);
-                if shortcuts.contains(&key) {
-                    let mut entry = ui::ShellEntry::new(
-                        app::launcher::launcher_entry_name(record),
-                        &record.path,
-                    )
-                    .with_icon_key(key);
-                    entry.custom_icon =
-                        app::launcher::launcher_text_icon(record).map(str::to_owned);
-                    entry.ico_path = record.ico_path.as_ref().map(PathBuf::from);
-                    entries.push(entry);
-                }
-            }
-        }
-        entries.sort_by_key(|entry| {
-            let key = entry.icon_identity();
-            (
-                self.pages
-                    .home
-                    .order
-                    .iter()
-                    .position(|id| id == key)
-                    .unwrap_or(usize::MAX),
-                self.pages
-                    .home
-                    .shortcuts
-                    .as_ref()
-                    .and_then(|shortcuts| shortcuts.iter().position(|id| id == key))
-                    .unwrap_or(usize::MAX),
-            )
-        });
-        entries
+        self.home_grid()
+            .page()
+            .items
+            .iter()
+            .map(|item| {
+                let mut entry =
+                    ui::ShellEntry::new(&item.name, &item.description).with_icon_key(&item.id);
+                entry.custom_icon = item.custom_icon.clone();
+                entry.ico_path = item.icon_path.as_ref().map(PathBuf::from);
+                entry
+            })
+            .collect()
     }
 
     pub(in crate::session) fn home_shortcut_key(id: &str) -> String {
-        match id.strip_prefix("builtin.") {
-            Some("system-status") => "system_status".into(),
-            Some(key) => key.into(),
-            None => format!("launcher.{id}"),
-        }
-    }
-
-    pub(in crate::session) fn application_entries(&self, ids: &[&str]) -> Vec<ui::ShellEntry> {
-        let _language = i18n::enter_snapshot(self.language.clone());
-        let applications = self.available_built_in_applications();
-        ids.iter()
-            .filter_map(|&id| {
-                if id == "launcher" {
-                    Some(
-                        ui::ShellEntry::new(
-                            i18n::tr!("shell-launcher"),
-                            i18n::tr!("shell-open-apps-and-commands"),
-                        )
-                        .with_icon_key(id),
-                    )
-                } else {
-                    applications
-                        .iter()
-                        .copied()
-                        .find(|application| application.id == id)
-                        .map(home_application_entry)
-                }
-            })
-            .collect()
+        tundra_sdk::grid::shortcut_key(id)
     }
 
     pub(in crate::session) fn is_strict_guest(&self) -> bool {
@@ -131,10 +118,15 @@ impl ShellSession {
         }
 
         self.pages.home.selected_home_entry_index = index.min(entries.len() - 1);
+        self.home_action(Event::Select(
+            entries[self.pages.home.selected_home_entry_index]
+                .icon_identity()
+                .to_owned(),
+        ));
         self.sync_home_viewport();
         self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-home-arg1",
-            arg1 = entries[self.pages.home.selected_home_entry_index]
+            "app-home-selected",
+            name = entries[self.pages.home.selected_home_entry_index]
                 .label
                 .clone()
         )));
@@ -166,16 +158,18 @@ impl ShellSession {
         index: usize,
         platform: &dyn Platform,
     ) {
-        if self.pages.home.editing {
-            return;
-        }
         let entries = self.user_home_entries();
         let Some(entry) = entries.get(index) else {
             return;
         };
 
+        let Some(Effect::Open { id: key, .. }) = self.home_action(Event::Open {
+            id: entry.icon_identity().to_owned(),
+            new_session: false,
+        }) else {
+            return;
+        };
         self.pages.home.selected_home_entry_index = index;
-        let key = entry.icon_identity();
         if key == "launcher" {
             self.open_launcher(platform);
         } else if let Some(id) = key.strip_prefix("launcher.") {

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use ui::{
     HomeViewModel, ShellEntry,
@@ -18,6 +16,7 @@ fn model(count: usize) -> HomeViewModel {
 
 #[test]
 fn home_drop_targets_cover_halves_row_gaps_and_empty_tail_slots() {
+    let _messages = crate::role_messages::english();
     let home = model(5);
     let main = Rect::new(3, 2, 110, 25);
     let layout = ui::home_layout(main, &home);
@@ -59,6 +58,7 @@ fn home_drop_targets_cover_halves_row_gaps_and_empty_tail_slots() {
 
 #[test]
 fn home_scrolled_drop_targets_use_absolute_indices_and_exclude_scrollbar() {
+    let _messages = crate::role_messages::english();
     let home = HomeViewModel::user_with_selection("User", "Now", model(30).entries().to_vec(), 29)
         .with_viewport_offset(25);
     let layout = ui::home_layout(Rect::new(3, 2, 56, 16), &home);
@@ -79,10 +79,11 @@ fn home_scrolled_drop_targets_use_absolute_indices_and_exclude_scrollbar() {
 
 #[test]
 fn home_edit_controls_and_indicator_render_in_both_languages_without_covering_icons() {
+    let _messages = crate::role_messages::english();
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     for language in ["en-US", "zh-CN"] {
         let load = i18n::LanguageSnapshot::load(&assets, language, 1).unwrap();
-        let _language = i18n::enter_snapshot(Arc::new(load.snapshot));
+        let _language = crate::role_messages::enter(load.snapshot);
         for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {
             for editing in [false, true] {
                 let mut home = model(4);
@@ -116,9 +117,9 @@ fn home_edit_controls_and_indicator_render_in_both_languages_without_covering_ic
                     .map(|cell| cell.symbol())
                     .collect::<String>();
                 let label = if editing {
-                    i18n::tr!("ui-home-edit-done")
+                    i18n::tr!("app-home-edit-done")
                 } else {
-                    i18n::tr!("ui-home-edit")
+                    i18n::tr!("app-home-edit")
                 };
                 let compact = |text: &str| {
                     text.chars()
@@ -161,6 +162,7 @@ fn home_edit_controls_and_indicator_render_in_both_languages_without_covering_ic
 
 #[test]
 fn home_icon_buttons_share_full_tile_geometry_with_pointer_targets() {
+    let _messages = crate::role_messages::english();
     let home = model(8);
     let main = Rect::new(3, 2, 108, 18);
     let layout = ui::home_layout(main, &home);
@@ -195,13 +197,14 @@ fn home_icon_buttons_share_full_tile_geometry_with_pointer_targets() {
 
 #[test]
 fn home_tiles_stand_out_from_the_static_account_summary() {
+    let _messages = crate::role_messages::english();
     let asset_root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     for language in ["en-US", "zh-CN"] {
         let snapshot = i18n::LanguageSnapshot::load(&asset_root, language, 1)
             .unwrap()
             .snapshot;
-        let _language = i18n::enter_snapshot(Arc::new(snapshot));
+        let _language = crate::role_messages::enter(snapshot);
         for (width, height) in [(108, 20), (120, 36), (180, 50)] {
             for capabilities in [
                 ui::RenderCapabilities::default(),

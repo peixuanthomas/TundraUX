@@ -1,3 +1,6 @@
+#[path = "../screens/role_messages.rs"]
+mod role_messages;
+
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, widgets::Paragraph};
 use ui::*;
 
@@ -156,7 +159,7 @@ fn editor_screen_content_uses_the_shared_main_without_erasing_shell_chrome() {
     let model = chrome(80, 24);
     let context = RenderContext::default();
     let editor = EditorViewModel::source("sample.txt", "editor content marker");
-    let content = ScreenContent::Editor(&editor);
+    let content = &editor;
     let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("09:30"), &context);
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal
@@ -174,23 +177,8 @@ fn editor_screen_content_uses_the_shared_main_without_erasing_shell_chrome() {
     );
 }
 
-fn assert_page_leaves_shell_chrome_untouched(content: ScreenContent<'_>) {
-    let name = match content {
-        ScreenContent::Home(_) => "Home",
-        ScreenContent::Setup(_) => "Setup",
-        ScreenContent::Explorer(_) => "Explorer",
-        ScreenContent::Launcher(_) => "Launcher",
-        ScreenContent::CommandLine(_) => "CommandLine",
-        ScreenContent::Editor(_) => "Editor",
-        ScreenContent::Script(_) => "Script",
-        ScreenContent::Settings(_) => "Settings",
-        ScreenContent::Logs(_) => "Logs",
-        ScreenContent::Management(_) => "Management",
-        ScreenContent::Diagnostics(_) => "Diagnostics",
-        ScreenContent::SystemStatus(_) => "SystemStatus",
-        ScreenContent::Clock(_) => "Clock",
-        ScreenContent::Browser(_) => "Browser",
-    };
+fn assert_page_leaves_shell_chrome_untouched(content: &dyn ScreenContent) {
+    let name = std::any::type_name_of_val(content);
     for (width, height) in [(120, 40), (80, 24), (50, 12), (49, 11)] {
         for shape in [BorderShape::Rounded, BorderShape::Square] {
             let theme = TundraTheme::default().with_border_shape(shape);
@@ -230,6 +218,7 @@ fn assert_page_leaves_shell_chrome_untouched(content: ScreenContent<'_>) {
 
 #[test]
 fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
+    let _messages = role_messages::english();
     let home = HomeViewModel::user(
         "User",
         "09:30",
@@ -256,6 +245,11 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         color_scheme: 0,
         theme_window_start: 0,
         icon_support: SetupIconSupport::Available,
+        icon_samples: [
+            ("builtin.explorer", "Explorer".into()),
+            ("builtin.settings", "Settings".into()),
+        ],
+        actions: std::array::from_fn(|_| 0..usize::MAX),
         icon_assets: None,
         image_icons: true,
         reduced_motion: false,
@@ -270,6 +264,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         focus: Default::default(),
         form_selected: 0,
         form_interaction: Default::default(),
+        applications: Vec::new(),
         selected_application: Default::default(),
         selected_category: SettingsCategory::Appearance,
         selected_field: SettingsField::BorderColor,
@@ -318,25 +313,25 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
     };
     let mut clock = ClockViewModel::new("09:30");
     for content in [
-        ScreenContent::Home(&home),
-        ScreenContent::Setup(&setup),
-        ScreenContent::Explorer(&explorer),
-        ScreenContent::Launcher(&launcher),
-        ScreenContent::CommandLine(&command_line),
-        ScreenContent::Editor(&editor),
-        ScreenContent::Settings(&settings),
-        ScreenContent::Logs(&logs),
-        ScreenContent::Management(&management),
-        ScreenContent::Diagnostics(&diagnostics),
-        ScreenContent::SystemStatus(&system_status),
-        ScreenContent::Clock(&clock),
-        ScreenContent::Browser(&Default::default()),
+        &home as &dyn ScreenContent,
+        &setup,
+        &explorer,
+        &launcher,
+        &command_line,
+        &editor,
+        &settings,
+        &logs,
+        &management,
+        &diagnostics,
+        &system_status,
+        &clock,
+        &ui::browser::BrowserView::default(),
     ] {
         assert_page_leaves_shell_chrome_untouched(content);
     }
     for step in [SetupStep::ThemeFrame, SetupStep::IconsMotion] {
         setup.step = step;
-        assert_page_leaves_shell_chrome_untouched(ScreenContent::Setup(&setup));
+        assert_page_leaves_shell_chrome_untouched(&setup);
     }
     explorer.overlay = Some(ExplorerOverlayViewModel::Properties(
         ExplorerPropertiesViewModel {
@@ -345,7 +340,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
             close_label: "Close".into(),
         },
     ));
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Explorer(&explorer));
+    assert_page_leaves_shell_chrome_untouched(&explorer);
     launcher.confirmation = Some(LauncherConfirmationViewModel {
         kind: LauncherConfirmationKind::Remove,
         title: "Remove entry".into(),
@@ -354,10 +349,10 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         cancel_label: "Cancel".into(),
         confirm_selected: false,
     });
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Launcher(&launcher));
+    assert_page_leaves_shell_chrome_untouched(&launcher);
     for menu in [EditorMenu::File, EditorMenu::Edit, EditorMenu::View] {
         editor.open_menu = Some(menu);
-        assert_page_leaves_shell_chrome_untouched(ScreenContent::Editor(&editor));
+        assert_page_leaves_shell_chrome_untouched(&editor);
     }
     settings.color_editor = Some(SettingsColorEditorViewModel {
         editing: Default::default(),
@@ -365,22 +360,22 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         value: "#123456".into(),
         error: None,
     });
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Settings(&settings));
+    assert_page_leaves_shell_chrome_untouched(&settings);
     management.form = Some(ManagementForm {
         title: "Action".into(),
         message: "Confirm action".into(),
         ..Default::default()
     });
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Management(&management));
+    assert_page_leaves_shell_chrome_untouched(&management);
     for tab in DiagnosticsTab::ALL {
         diagnostics.tab = tab;
-        assert_page_leaves_shell_chrome_untouched(ScreenContent::Diagnostics(&diagnostics));
+        assert_page_leaves_shell_chrome_untouched(&diagnostics);
     }
     diagnostics.repair_dialog = Some(DiagnosticsRepairDialogViewModel::default());
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Diagnostics(&diagnostics));
+    assert_page_leaves_shell_chrome_untouched(&diagnostics);
     for kind in SystemStatusWidgetKind::ALL {
         system_status.route = SystemStatusRoute::Detail(kind.detail());
-        assert_page_leaves_shell_chrome_untouched(ScreenContent::SystemStatus(&system_status));
+        assert_page_leaves_shell_chrome_untouched(&system_status);
     }
     system_status.route = SystemStatusRoute::Dashboard;
     system_status.dashboard.dialog = Some(SystemStatusDialogViewModel {
@@ -390,16 +385,16 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         cancel_label: "Cancel".into(),
         selected_action: 1,
     });
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::SystemStatus(&system_status));
+    assert_page_leaves_shell_chrome_untouched(&system_status);
     clock.create_dialog = Some(ClockCreateDialogViewModel::default());
-    assert_page_leaves_shell_chrome_untouched(ScreenContent::Clock(&clock));
+    assert_page_leaves_shell_chrome_untouched(&clock);
 }
 
 #[test]
 fn header_navigation_stays_separate_from_keyboard_content() {
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let pack = i18n::LanguageSnapshot::load(&assets, "zh-CN", 1).unwrap();
-    let _language = i18n::enter_snapshot(std::sync::Arc::new(pack.snapshot));
+    let _language = role_messages::enter(pack.snapshot);
     for size in [(108, 20), (140, 40)] {
         let model = chrome(size.0, size.1);
         let context = RenderContext::default();

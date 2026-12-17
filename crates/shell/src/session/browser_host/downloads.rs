@@ -105,7 +105,11 @@ impl BrowserHost {
                 transfer.saving = false;
                 match result {
                     Ok(path) => {
-                        Arc::make_mut(&mut v.data).record_download(&path);
+                        update_library(
+                            &mut page.app,
+                            &mut v.data,
+                            web::Event::Published(path.clone()),
+                        );
                         page.dirty = true;
                         transfer.saved = Some(path);
                         continue;

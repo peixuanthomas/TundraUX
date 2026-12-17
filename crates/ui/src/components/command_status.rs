@@ -4,15 +4,14 @@ use ratatui::text::Span;
 
 use crate::TundraTheme;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CommandStatus {
-    Pending,
-    Succeeded,
-    Failed,
+pub use terminal_types::CommandStatus;
+
+pub trait CommandStatusSpan {
+    fn span(self, theme: &TundraTheme) -> Span<'static>;
 }
 
-impl CommandStatus {
-    pub fn span(self, theme: &TundraTheme) -> Span<'static> {
+impl CommandStatusSpan for CommandStatus {
+    fn span(self, theme: &TundraTheme) -> Span<'static> {
         let (symbol, style) = match self {
             Self::Pending => ("○", theme.muted_style()),
             Self::Succeeded => (

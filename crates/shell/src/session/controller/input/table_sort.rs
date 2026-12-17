@@ -33,7 +33,7 @@ pub(super) fn reorder<T>(
 
 impl ShellSession {
     pub(in crate::session) fn logs_sort_key(&self) -> String {
-        format!("logs.{:?}", self.pages.logs.logs_state.category)
+        format!("logs.{:?}", self.logs_category())
     }
 
     fn active_table_sort(&self) -> Option<(String, usize)> {
@@ -271,7 +271,7 @@ impl ShellSession {
                 self.pages.system_status.system_status_scroll_offset = 0;
             }
             ShellScreen::Logs => {
-                self.pages.logs.logs_state.paused = true;
+                self.pause_log_following();
                 self.apply_logs_sort();
                 self.pages.logs.logs_state.scroll = self.pages.logs.logs_state.selected;
                 self.pages.logs.logs_state.explicit_scroll = false;
@@ -372,6 +372,7 @@ impl ShellSession {
             &mut state.selected,
         );
         state.revision = state.revision.wrapping_add(1);
+        self.update_log_records(0);
     }
 
     pub(in crate::session) fn apply_diagnostics_table_sorts(&mut self) {

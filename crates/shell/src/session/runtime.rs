@@ -742,6 +742,10 @@ impl UserThemeReloader {
         theme: &mut ui::TundraTheme,
         state: &mut ShellSession,
     ) -> bool {
+        // Setup has an authenticated worker before its first profile exists.
+        if state.pending_personalization_session.is_some() {
+            return false;
+        }
         let active_username = state.auth_session().map(|session| session.username.clone());
         let user_changed = self.active_username != active_username;
         if !user_changed && now < self.next_check {
@@ -1264,8 +1268,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     ui::ShellLayout::Full { .. }
                 );
             let setup_clock_visible = desktop_visible
+                && state.window_owner != WindowOwner::Shell
                 && state.content_screen() == ShellScreen::FirstRunSetup
-                && state.pages.setup.setup_step == ui::SetupStep::LanguageTime;
+                && state.pages.setup.model().step == ui::SetupStep::LanguageTime;
             redraw.observe_header_clock(
                 frame_now,
                 header_clock_visible || setup_clock_visible,
@@ -1619,7 +1624,6 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     }
                     let input = crossterm_event_to_input(terminal_event);
                     if !state.screen_saver_active()
-                        && state.shell_chrome_visible()
                         && let Some(windows) = workspace.as_mut()
                     {
                         let same_pane_hover = windows.is_same_pane_hover(&input);
@@ -1876,9 +1880,9 @@ fn finish_session_execution<T>(
     }
 }
 
-pub(super) fn stop_fullscreen_session_tasks(
+pub(super) fn stop_fullscreen_session_tasks<'a>(
     state: &mut ShellSession,
-    command_line_hosts: &mut CommandLineHosts,
+    command_line_hosts: impl Into<Option<&'a mut CommandLineHosts>>,
     platform: &dyn Platform,
     shell_watchdog: &AppWatchdog,
     preserve_prepared_update: bool,
@@ -1892,12 +1896,14 @@ pub(super) fn stop_fullscreen_session_tasks(
         .settings_task_runtime
         .update_cancel_error()
         .map(|error| io::Error::other(error.render_current()));
-    if let Err(error) = command_line_hosts.terminate_all() {
+    if let Some(terminal) = command_line_hosts.into()
+        && let Err(error) = terminal.terminate_all()
+    {
         cleanup_error.get_or_insert(error);
     }
     for id in state.pages.editor.ids() {
         if let Some(page) = state.pages.editor.get_mut(id) {
-            page.editor_open_after_save = false;
+            page.cancel_document_save();
         }
     }
     loop {

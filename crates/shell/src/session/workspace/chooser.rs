@@ -1,25 +1,6 @@
 use super::*;
 use ui::components::{ComponentEvent, SelectionList, SelectionListItem};
 
-// Keep the split chooser's order and control IDs independent of Home shortcuts.
-const SPLIT_APPLICATIONS: &[&str] = &[
-    "builtin.explorer",
-    "builtin.packages",
-    "builtin.services",
-    "builtin.processes",
-    "builtin.network",
-    "builtin.disks",
-    "builtin.firewall",
-    "builtin.ssh",
-    "builtin.users",
-    "builtin.scheduled-tasks",
-    "builtin.tasks",
-    "builtin.logs",
-    "builtin.backups",
-    "builtin.settings",
-    "builtin.system-status",
-];
-
 #[derive(Clone)]
 enum Choice {
     Window(SessionId),
@@ -64,7 +45,8 @@ impl Workspace {
         let mut items = Vec::new();
         let mut choices = HashMap::new();
         for (&id, window) in &self.windows {
-            if id == source || self.selection.includes(id) {
+            if window.launch.application().is_layer() || id == source || self.selection.includes(id)
+            {
                 continue;
             }
             let key = format!("window.{id}");
@@ -85,39 +67,35 @@ impl Workspace {
                         .is_some_and(|window| launch.can_reuse(&window.launch))
                 })
         };
-        for entry in state.application_entries(SPLIT_APPLICATIONS) {
-            let Some(launch) = WindowLaunch::for_builtin(entry.icon_identity()) else {
+        let mut apps = crate::process_host::registry::available(
+            state.platform_kind,
+            state.can_execute_command_line(),
+        )
+        .collect::<Vec<_>>();
+        apps.sort_by_key(|app| app.split_order.unwrap_or(u8::MAX));
+        for app in apps {
+            let descriptor = app.descriptor;
+            let Some(launch) = WindowLaunch::for_builtin(descriptor.id) else {
                 continue;
             };
             if already_visible(&launch) {
                 continue;
             }
-            let key = format!("application.{}", entry.icon_identity());
+            // Keep published control IDs stable for the original split shortcuts.
+            let key = if app.split_order.is_some() {
+                format!(
+                    "application.{}",
+                    ShellSession::home_shortcut_key(descriptor.id)
+                )
+            } else {
+                descriptor.id.to_owned()
+            };
             items.push(
-                SelectionListItem::new(key.as_str(), entry.label)
-                    .with_keywords([entry.description])
+                SelectionListItem::new(key.as_str(), descriptor.localized_name().render_current())
+                    .with_keywords([descriptor.localized_description().render_current()])
                     .with_group(&group),
             );
             choices.insert(key, Choice::Application(launch));
-        }
-        for app in state.available_built_in_applications() {
-            let Some(launch) = WindowLaunch::for_builtin(app.id.trim_start_matches("builtin."))
-            else {
-                continue;
-            };
-            if already_visible(&launch)
-                || choices.values().any(
-                    |choice| matches!(choice, Choice::Application(existing) if *existing == launch),
-                )
-            {
-                continue;
-            }
-            items.push(
-                SelectionListItem::new(app.id, app.localized_name().render_current())
-                    .with_keywords([app.localized_description().render_current()])
-                    .with_group(&group),
-            );
-            choices.insert(app.id.to_owned(), Choice::Application(launch));
         }
         for entry in &state.app.storage_config().launcher.entries {
             let managed = entry.custom.is_some() || entry.terminal.is_some();

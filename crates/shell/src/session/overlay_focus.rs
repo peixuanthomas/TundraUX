@@ -128,42 +128,55 @@ impl ShellSession {
         self.notification_scrollbar_drag = None;
         self.notification_history.pressed = None;
         self.help_scrollbar_drag = None;
-        self.pages.diagnostics.diagnostics_detail_drag = None;
-        self.pages.system_status.system_status_widget_drag = None;
         self.scrollbar_drag = None;
-        self.pages.home.drag = None;
-        self.pages.launcher.launcher_drag = None;
-        if let Some(settings) = &mut self.pages.launcher.launcher_run_settings {
-            settings.interaction.cancel_pointer();
+        self.drag_tracker = None;
+        let pages = &mut self.pages;
+        if let Some(diagnostics) = pages.diagnostics.initialized_mut() {
+            diagnostics.diagnostics_detail_drag = None;
         }
-        if let Some(settings) = &mut self.pages.settings.settings_state {
+        if let Some(dashboard) = pages.system_status.initialized_mut() {
+            dashboard.system_status_widget_drag = None;
+        }
+        if let Some(home) = pages.home.initialized_mut() {
+            home.drag = None;
+        }
+        if let Some(launcher) = pages.launcher.initialized_mut() {
+            launcher.launcher_drag = None;
+            if let Some(settings) = &mut launcher.launcher_run_settings {
+                settings.interaction.cancel_pointer();
+            }
+        }
+        if let Some(settings) = pages
+            .settings
+            .initialized_mut()
+            .and_then(|page| page.settings_state.as_mut())
+        {
             settings.form_interaction.cancel_pointer();
         }
-        if let Some(form) = &mut self.pages.editor.editor_settings_dialog {
-            form.interaction.cancel_pointer();
+        if let Some(editor) = pages.editor.initialized_mut() {
+            if let Some(form) = &mut editor.editor_settings_dialog {
+                form.interaction.cancel_pointer();
+            }
+            if let Some(form) = editor.editor_pdf.as_mut().and_then(|pdf| pdf.jump.as_mut()) {
+                form.interaction.cancel_pointer();
+            }
+            editor.editor_table_resize = None;
+            editor.editor_drag_anchor = None;
+            if let Some(video) = &mut editor.editor_video {
+                video.cancel_pointer();
+            }
+            editor.script.pointer = None;
+            editor.script.drag = None;
         }
-        if let Some(form) = self
-            .pages
-            .editor
-            .editor_pdf
-            .as_mut()
-            .and_then(|pdf| pdf.jump.as_mut())
+        if let Some(form) = pages
+            .clock
+            .initialized_mut()
+            .and_then(|page| page.clock_create_state.as_mut())
         {
             form.interaction.cancel_pointer();
         }
-        if let Some(form) = &mut self.pages.clock.clock_create_state {
-            form.interaction.cancel_pointer();
-        }
-        self.drag_tracker = None;
-        self.pages.editor.editor_table_resize = None;
-        self.pages.editor.editor_drag_anchor = None;
-        if let Some(video) = &mut self.pages.editor.editor_video {
-            video.cancel_pointer();
-        }
-        self.pages.editor.script.pointer = None;
-        self.pages.editor.script.drag = None;
-        if self.pages.browser.selected_id().is_some() {
-            self.pages.browser.cancel_press();
+        if let Some(browser) = pages.browser.initialized_mut() {
+            browser.cancel_press();
         }
         self.cancel_auto_admin_pointer();
         self.cancel_touch_pages_pointer();

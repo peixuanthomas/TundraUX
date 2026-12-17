@@ -83,7 +83,7 @@ impl EditorMarkdownReadingJob {
 
 impl ShellSession {
     pub(super) fn editor_markdown_reading_toggle(&self) -> Option<bool> {
-        if self.pages.editor.script.enabled
+        if self.pages.editor.script_enabled()
             || self.config_editor_active()
             || self.pages.editor.editor_load_state.is_some()
             || self.editor_vim_terminal.is_some()

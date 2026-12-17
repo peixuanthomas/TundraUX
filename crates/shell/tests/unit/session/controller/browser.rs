@@ -104,6 +104,8 @@ fn background_tab_close_keeps_the_active_address_and_uses_the_clicked_id() {
         .collect();
     v.address.set_value("unfinished query");
     v.focus = Control::Address;
+    let tabs = v.tabs.clone();
+    application(&mut s.pages.browser.app).update(web::Event::Tabs { active: 1, tabs });
     click(&mut s, Control::CloseTab(2));
     assert_eq!(
         s.pages.browser.commands.pop_front(),
@@ -269,8 +271,17 @@ fn search_bookmark_and_history_actions_stay_in_this_window() {
     click(&mut s, Control::Star);
     click(&mut s, Control::Remove);
     assert!(s.pages.browser.view.data.bookmarks.is_empty());
-    let data = Arc::make_mut(&mut s.pages.browser.view.data);
-    app::browser::record_visit(data, "https://example.org/", "visit");
+    let page = &mut *s.pages.browser;
+    update_library(
+        &mut page.app,
+        &mut page.view.data,
+        web::Event::Visit {
+            tab: 1,
+            document: 1,
+            url: "https://example.org/".into(),
+            title: "visit".into(),
+        },
+    );
     click(&mut s, Control::More);
     click(&mut s, Control::History);
     click(&mut s, Control::ClearHistory);
@@ -711,8 +722,14 @@ fn browser_installs_from_startup_with_enter_or_a_completed_click() {
         s.open_browser(None);
         s.window_owner = WindowOwner::App(WindowApplication::Browser);
         let bounds = area(&s);
+        let app = application(&mut s.pages.browser.app);
+        app.update(web::Event::FirstRun {
+            engine: Default::default(),
+            can_install: true,
+        });
+        let offer = app.page().offer_install;
         let view = &mut s.pages.browser.view;
-        view.offer_install = true;
+        view.offer_install = offer;
         view.focus = Control::Install;
         let button = layout(bounds, view).rect(Control::Install).unwrap();
         let point = (button.x, button.y);
@@ -731,7 +748,7 @@ fn browser_installs_from_startup_with_enter_or_a_completed_click() {
         } else {
             click(&mut s, Control::Install);
         }
-        assert_eq!(s.pages.browser.job, Some(Control::Install));
+        assert_eq!(s.pages.browser.job, Some(web::Job::Install));
         assert!(s.window_launches.is_empty());
         assert_eq!(s.pages.browser.view.panel, Panel::Engine);
     }

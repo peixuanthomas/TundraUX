@@ -129,7 +129,7 @@ fn managed_services_share_window_state_and_reject_stale_writes_over_real_connect
         panic!("expected a localized error, received {error:?}");
     };
     let message: i18n::LocalizedMessage = serde_json::from_value(message).unwrap();
-    assert_eq!(message.id, "app-explorer-undo-empty");
+    assert_eq!(message.id, "file-operation-undo-empty");
 
     control.queue(&SupervisorToWorker::Exit).unwrap();
     assert!(fixture.wait(&mut control).success());

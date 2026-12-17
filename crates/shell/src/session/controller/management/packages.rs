@@ -1,141 +1,155 @@
 use super::*;
 
-fn root_scope(scope: &str) -> &str {
-    match scope {
-        "search" | "sources" => "search",
-        "updates" | "status" => "updates",
-        _ => "installed",
-    }
-}
-
-fn advanced_action(id: &str) -> bool {
-    matches!(
-        id,
-        "scope_sources"
-            | "scope_status"
-            | "scope_conflicts"
-            | "refresh"
-            | "check_database"
-            | "repair_configure"
-            | "repair_dependencies"
-    )
-}
-
 impl ShellSession {
-    fn package_scope(&self) -> &str {
-        self.pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .map_or("installed", |query| query.scope.as_str())
-    }
-
-    pub(super) fn package_advanced_label(&self) -> String {
-        if self.pages.management.management_state.snapshot.backend == "brew" {
-            return i18n::tr!("management-brew-advanced");
-        }
-        match root_scope(self.package_scope()) {
-            "search" => i18n::tr!("management-package-advanced-sources"),
-            "updates" => i18n::tr!("management-package-advanced-status"),
-            _ => i18n::tr!("management-package-advanced-config"),
-        }
-    }
-
-    pub(super) fn package_actions(&self) -> Vec<(ManagementAction, Option<ManagementRow>)> {
-        let all = self.all_management_actions();
-        let mut actions = ["scope_installed", "scope_updates", "scope_search"]
-            .into_iter()
-            .filter_map(|id| all.iter().find(|(action, _)| action.id == id).cloned())
-            .collect::<Vec<_>>();
-        let root = root_scope(self.package_scope());
-        let advanced_scope = match root {
-            "search" => "scope_sources",
-            "updates" => "scope_status",
-            _ => "scope_conflicts",
+    pub(in crate::session) fn open_package_configuration(
+        &mut self,
+        request: window_launch::PackageConfiguration,
+    ) {
+        let Some(scope) = request.scope() else {
+            return;
         };
-        actions.extend(
-            all.iter()
-                .filter(|(action, _)| action.id == advanced_scope)
-                .cloned(),
-        );
-        actions.extend(self.package_launcher_actions());
-        actions.extend(all.into_iter().filter(|(action, _)| {
-            !management_view_action(action)
-                && (!matches!(action.id.as_str(), "upgrade_all" | "pacman_upgrade_all")
-                    || root == "updates")
-                && (action.id != "refresh"
-                    || root != "installed"
-                    || self.pages.management.management_state.snapshot.backend == "brew")
-                && (action.id != "remove" || self.package_scope() != "updates")
-        }));
-        if actions
-            .iter()
-            .any(|(action, _)| advanced_action(&action.id))
+        if self.platform_kind != PlatformKind::Linux
+            || self.is_strict_guest()
+            || self.auth_session().is_none()
         {
-            actions.insert(
-                3,
-                (
-                    ManagementAction {
-                        id: "package_advanced".into(),
-                        label: self.package_advanced_label(),
-                        ..Default::default()
-                    },
-                    None,
-                ),
-            );
+            return;
         }
-        let state = &self.pages.management.management_state;
-        if state.can_show_details() {
-            actions.push((
-                ManagementAction {
-                    id: "query_details".into(),
-                    ..Default::default()
-                },
-                None,
-            ));
-        }
-        if state.auto_admin_job.is_some() {
-            actions.push((
-                ManagementAction {
-                    id: "current_task".into(),
-                    ..Default::default()
-                },
-                None,
-            ));
-        }
-        actions
+        let mut query = ManagementQuery::new(ManagementKind::Packages);
+        query.scope = scope.to_owned();
+        self.open_management_query(query);
+        let state = &mut self.pages.management.management_state;
+        state.pending_package_configuration = Some(request);
     }
 
-    pub(super) fn package_workspace_model(
-        &self,
-        actions: &[(ManagementAction, Option<ManagementRow>)],
-    ) -> ui::ManagementWorkspace {
-        ui::ManagementWorkspace {
-            navigation_actions: vec![0, 1, 2],
-            active_navigation: match root_scope(self.package_scope()) {
-                "search" => 2,
-                "updates" => 1,
-                _ => 0,
-            },
-            primary_actions: actions
-                .iter()
-                .enumerate()
-                .filter_map(|(index, (action, _))| {
-                    (index >= 3 && action.id != "package_advanced" && !advanced_action(&action.id))
-                        .then_some(index)
-                })
-                .collect(),
-            advanced_toggle: actions
-                .iter()
-                .position(|(action, _)| action.id == "package_advanced"),
-            advanced_actions: actions
-                .iter()
-                .enumerate()
-                .filter_map(|(index, (action, _))| advanced_action(&action.id).then_some(index))
-                .collect(),
-            advanced_open: self.pages.management.management_state.package_advanced_open,
-            focus: self.pages.management.management_state.workspace_focus,
+    pub(super) fn open_pending_package_configuration(&mut self) {
+        let state = &mut self.pages.management.management_state;
+        let Some(request) = state.pending_package_configuration.take() else {
+            return;
+        };
+        // Only the new process's fresh action can supply file paths, form defaults and privileges.
+        let Some((action, index)) = configuration_action(&state.snapshot, &request) else {
+            self.notify_page_error(i18n::msg!("sdk-operation-stale-list"));
+            return;
+        };
+        let row = index.map(|index| {
+            state.selected = index;
+            state.sync_selection();
+            state.snapshot.rows[index].clone()
+        });
+        self.activate_management_item(action, row);
+    }
+}
+
+fn configuration_action(
+    snapshot: &ManagementSnapshot,
+    request: &window_launch::PackageConfiguration,
+) -> Option<(ManagementAction, Option<usize>)> {
+    request.scope()?;
+    let row = if let Some(target) = &request.target {
+        let mut rows = snapshot
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| &row.id == target);
+        let (index, row) = rows.next()?;
+        if rows.next().is_some() || row.identity != request.identity {
+            return None;
         }
+        Some(index)
+    } else {
+        None
+    };
+    let actions = row.map_or(&snapshot.actions, |index| &snapshot.rows[index].actions);
+    let mut candidates = actions.iter().filter(|action| action.id == request.action);
+    let action = candidates.next()?;
+    if candidates.next().is_some()
+        || action.values != request.values
+        || action.disabled_reason.is_some()
+    {
+        return None;
+    }
+    Some((action.clone(), row))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_the_second_source_selects_and_confirms_only_that_row() {
+        let mut shell = ShellSession::new_for_home_mode(
+            ShellLaunchConfig::default(),
+            (108, 20),
+            ShellHomeMode::User,
+        );
+        let state = &mut shell.pages.management.management_state;
+        state.bind(ManagementKind::Packages);
+        state.replace_snapshot(ManagementSnapshot {
+            rows: ["first", "second"]
+                .map(|id| ManagementRow {
+                    id: id.into(),
+                    actions: vec![ManagementAction {
+                        id: "source_disable".into(),
+                        confirm: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        });
+        state.pending_package_configuration = Some(window_launch::PackageConfiguration {
+            action: "source_disable".into(),
+            target: Some("second".into()),
+            identity: BTreeMap::new(),
+            values: BTreeMap::new(),
+        });
+        shell.open_pending_package_configuration();
+        let state = &shell.pages.management.management_state;
+        assert_eq!(state.selected, 1);
+        assert!(matches!(&state.form.as_ref().unwrap().purpose,
+            FormPurpose::Action(action, Some(row))
+            if action.id == "source_disable" && row.id == "second"));
+        assert!(state.pending_package_configuration.is_none());
+        assert!(state.operation_job.is_none());
+    }
+
+    #[test]
+    fn only_the_same_enabled_configuration_target_can_reopen_in_a_new_process() {
+        let action = ManagementAction {
+            id: "source_disable".into(),
+            values: BTreeMap::from([("path".into(), "/etc/list".into())]),
+            ..Default::default()
+        };
+        let row = ManagementRow {
+            id: "source".into(),
+            actions: vec![action.clone()],
+            identity: BTreeMap::from([("source_digest".into(), "unchanged".into())]),
+            ..Default::default()
+        };
+        let mut snapshot = ManagementSnapshot {
+            rows: vec![row.clone()],
+            ..Default::default()
+        };
+        let mut request = window_launch::PackageConfiguration {
+            action: action.id,
+            target: Some(row.id.clone()),
+            identity: row.identity.clone(),
+            values: action.values,
+        };
+        assert!(configuration_action(&snapshot, &request).is_some());
+        request.action = "remove".into();
+        assert!(configuration_action(&snapshot, &request).is_none());
+        request.action = "source_disable".into();
+        request.values.clear();
+        assert!(configuration_action(&snapshot, &request).is_none());
+        request.values = row.actions[0].values.clone();
+        snapshot.rows[0].identity.clear();
+        assert!(configuration_action(&snapshot, &request).is_none());
+        snapshot.rows[0] = row.clone();
+        snapshot.rows[0].actions[0].disabled_reason = Some("unavailable".into());
+        assert!(configuration_action(&snapshot, &request).is_none());
+        snapshot.rows = vec![row.clone(), row];
+        assert!(configuration_action(&snapshot, &request).is_none());
     }
 }

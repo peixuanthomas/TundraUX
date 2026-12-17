@@ -41,7 +41,7 @@ mod tests {
     fn setup_scrollbar_drag_reaches_hidden_fields_without_activating_them() {
         let mut state = state(ShellScreen::FirstRunSetup);
         state.terminal_size.1 = 7;
-        state.pages.setup.setup_step = ui::SetupStep::ThemeFrame;
+        state.pages.setup.set_step(ui::SetupStep::ThemeFrame);
         state.refresh_hit_map();
         let region = state
             .touch_regions()
@@ -59,7 +59,7 @@ mod tests {
             ui::MouseEventKind::Drag(PointerButton::Left),
         ));
         assert!(state.pages.common.page_touch.setup_scroll > 0);
-        assert_eq!(state.pages.setup.setup_step, ui::SetupStep::ThemeFrame);
+        assert_eq!(state.pages.setup.model().step, ui::SetupStep::ThemeFrame);
         state.handle_touch_pages_pointer(MouseInput::new(
             0,
             0,
@@ -93,7 +93,7 @@ mod tests {
         );
         clock.cancel_touch_pages_pointer();
         let mut setup = state(ShellScreen::FirstRunSetup);
-        setup.pages.setup.setup_step = ui::SetupStep::ThemeFrame;
+        setup.pages.setup.set_step(ui::SetupStep::ThemeFrame);
         setup.pages.common.page_touch.setup_scroll = u16::MAX;
         setup.refresh_hit_map();
         let view = setup.to_setup_view_model();
@@ -107,7 +107,7 @@ mod tests {
             )));
         }
         assert_eq!(setup.active_screen(), ShellScreen::FirstRunSetup);
-        assert_eq!(setup.pages.setup.setup_step, ui::SetupStep::LanguageTime);
+        assert_eq!(setup.pages.setup.model().step, ui::SetupStep::LanguageTime);
 
         setup.apply_input(InputEvent::from_key_label("F10"));
         for _ in 0..setup.focus_order().len() {
@@ -118,7 +118,7 @@ mod tests {
         }
         assert_eq!(setup.focused_component(), ShellComponent::SetupBack);
         setup.apply_input(InputEvent::from_key_label("Enter"));
-        assert_eq!(setup.pages.setup.setup_step, ui::SetupStep::LanguageTime);
+        assert_eq!(setup.pages.setup.model().step, ui::SetupStep::LanguageTime);
     }
 
     #[test]
@@ -341,7 +341,7 @@ impl ShellSession {
                     );
                 }
             }
-            ShellScreen::FirstRunSetup if !self.pages.setup.setup_saving => {
+            ShellScreen::FirstRunSetup if !self.pages.setup.model().saving => {
                 let model = self.to_setup_view_model();
                 let layout = ui::setup_layout(self.touch_main(), &model);
                 let page = layout.viewport;
@@ -476,9 +476,7 @@ impl ShellSession {
                 }
                 if rect_contains(layout.manage_button, point) {
                     return self
-                        .pages
-                        .clock
-                        .clock_selected_entry_id
+                        .clock_selected_entry_id()
                         .map(ShellCommand::ClockManageEntry);
                 }
                 if let Some(row) = layout

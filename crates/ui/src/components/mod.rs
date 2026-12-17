@@ -42,7 +42,7 @@ mod update_activity;
 pub use busy_indicator::BusyIndicator;
 pub use button::{Button, ButtonEmphasis, ButtonFrame, ButtonRegion, fill_button_gaps};
 pub use command_palette::{CommandPalette, CommandPaletteCommand};
-pub use command_status::CommandStatus;
+pub use command_status::{CommandStatus, CommandStatusSpan};
 pub use context_menu::{ContextMenu, ContextMenuItem};
 pub use data_table::DataTable;
 pub use dialog::{Dialog, DialogAction, DialogLayout};

@@ -44,14 +44,19 @@ impl ShellSession {
             ShellScreen::Editor if self.pages.editor.editor_pdf.is_some() => {
                 ui::PageHelpScreen::Pdf
             }
-            ShellScreen::Editor if self.pages.editor.script.enabled => ui::PageHelpScreen::Script,
+            ShellScreen::Editor if self.pages.editor.script_enabled() => ui::PageHelpScreen::Script,
             ShellScreen::Editor => ui::PageHelpScreen::Editor,
             ShellScreen::Settings => ui::PageHelpScreen::Settings,
             ShellScreen::Logs => ui::PageHelpScreen::Logs,
             ShellScreen::Management => self.management_help_screen(),
             ShellScreen::Diagnostics => ui::PageHelpScreen::Diagnostics,
             ShellScreen::SystemStatus => ui::PageHelpScreen::SystemStatus,
-            ShellScreen::Browser => ui::PageHelpScreen::Browser,
+            ShellScreen::Browser => {
+                return ui::PageHelpViewModel::application(
+                    i18n::tr!("app-browser-name"),
+                    self.pages.browser.view.label(tundra_sdk::web::Label::Help),
+                );
+            }
             ShellScreen::Clock => ui::PageHelpScreen::Clock,
         };
         ui::page_help(screen)

@@ -53,63 +53,7 @@ impl ScriptPane {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScriptAction {
-    Run,
-    Debug,
-    Continue,
-    Next,
-    Step,
-    Finish,
-    Stop,
-    Settings,
-    Examine,
-    Evaluate,
-    ToggleBreakpoint,
-    DeleteBreakpoint,
-    LocateBreakpoint,
-    InspectVariable,
-}
-
-impl ScriptAction {
-    pub fn label(self, dirty: bool) -> String {
-        let key = match self {
-            Self::Run if dirty => "script-save-run",
-            Self::Run => "script-run",
-            Self::Debug if dirty => "script-save-debug",
-            Self::Debug => "script-debug",
-            Self::Continue => "script-continue",
-            Self::Next => "script-next",
-            Self::Step => "script-step",
-            Self::Finish => "script-finish",
-            Self::Stop => "script-stop",
-            Self::Settings => "script-settings",
-            Self::Examine => "script-examine",
-            Self::Evaluate => "script-evaluate",
-            Self::ToggleBreakpoint => "script-toggle-breakpoint",
-            Self::DeleteBreakpoint => "script-delete-breakpoint",
-            Self::LocateBreakpoint => "script-locate-breakpoint",
-            Self::InspectVariable => "script-inspect-variable",
-        };
-        let label = i18n::tr!(key);
-        let shortcut = match self {
-            Self::Run => "Ctrl+F5",
-            Self::Debug | Self::Continue => "F5",
-            Self::Next => "F7",
-            Self::Step => "F11",
-            Self::Finish => "Shift+F11",
-            Self::Stop => "Shift+F5",
-            Self::Examine => "Enter",
-            Self::Evaluate => "Ctrl+Enter",
-            _ => "",
-        };
-        if shortcut.is_empty() {
-            label
-        } else {
-            format!("{label} {shortcut}")
-        }
-    }
-}
+pub use app::script::ScriptAction;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptVariableRow {
@@ -188,30 +132,7 @@ impl ScriptViewModel {
     }
 
     pub fn action_enabled(&self, action: ScriptAction) -> bool {
-        let active = matches!(
-            self.state.status,
-            ScriptStatus::Saving
-                | ScriptStatus::Starting
-                | ScriptStatus::Running
-                | ScriptStatus::Paused
-                | ScriptStatus::Stopping
-        );
-        let paused = self.state.status == ScriptStatus::Paused;
-        match action {
-            ScriptAction::Run | ScriptAction::Debug | ScriptAction::Settings => !active,
-            ScriptAction::Continue
-            | ScriptAction::Next
-            | ScriptAction::Step
-            | ScriptAction::Finish => paused,
-            ScriptAction::Examine | ScriptAction::Evaluate => {
-                paused && !self.expression.value().trim().is_empty()
-            }
-            ScriptAction::Stop => active && self.state.status != ScriptStatus::Stopping,
-            ScriptAction::InspectVariable => !self.state.variables.is_empty(),
-            ScriptAction::ToggleBreakpoint
-            | ScriptAction::DeleteBreakpoint
-            | ScriptAction::LocateBreakpoint => !self.state.breakpoints.is_empty(),
-        }
+        self.state.action_enabled(action, self.expression.value())
     }
 
     pub fn decorated_editor(&self) -> EditorViewModel {

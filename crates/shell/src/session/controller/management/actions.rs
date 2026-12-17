@@ -10,13 +10,18 @@ impl ShellSession {
                 .management_state
                 .operation_job
                 .is_none()
-                || management_view_action(action)
+                || self
+                    .pages
+                    .management
+                    .management_state
+                    .application
+                    .page()
+                    .view_action(&action.id)
                 || matches!(
                     action.id.as_str(),
                     "cancel_operation"
                         | "more_actions"
                         | "current_task"
-                        | "package_advanced"
                         | "expert_mode"
                         | "query_details"
                         | "selection_mode"
@@ -50,21 +55,15 @@ impl ShellSession {
                 .cloned()
                 .map(|a| (a, None)),
         );
-        if self.pages.management.management_state.selection_mode {
-            for (action, _) in &mut actions {
-                if matches!(action.id.as_str(), "upgrade_all" | "pacman_upgrade_all") {
-                    action.disabled_reason = Some(i18n::tr!("selection-all-action"));
-                }
-            }
-        }
-        if self.pages.management.management_state.kind == Some(ManagementKind::Backups) {
-            actions.push((self.backup_filter_action(), None));
+        let page = self.pages.management.management_state.application.page();
+        if let Some(filter) = self.backup_filter_action() {
+            actions.push((filter, None));
         }
         if self.management_multiselect_available() {
             actions.push((
                 ManagementAction {
                     id: "selection_mode".into(),
-                    label: i18n::tr!(if self.pages.management.management_state.selection_mode {
+                    label: i18n::tr!(if self.pages.management.management_state.selection().mode {
                         "selection-finish"
                     } else {
                         "selection-start"
@@ -73,45 +72,6 @@ impl ShellSession {
                 },
                 None,
             ));
-        }
-        if self.pages.management.management_state.kind == Some(ManagementKind::Packages) {
-            // Navigation must also remain available after a failed query or
-            // when a subview has no rows.
-            let backend = &self.pages.management.management_state.snapshot.backend;
-            let homebrew = backend == "brew" || (cfg!(target_os = "macos") && backend.is_empty());
-            for scope in [
-                "search",
-                "installed",
-                "updates",
-                "sources",
-                "conflicts",
-                "status",
-            ] {
-                if (homebrew || cfg!(windows))
-                    && matches!(scope, "sources" | "conflicts" | "status")
-                {
-                    continue;
-                }
-                let id = format!("scope_{scope}");
-                if !actions.iter().any(|(action, _)| {
-                    action.id == id
-                        || (action.id == "set_view"
-                            && action
-                                .values
-                                .get("scope")
-                                .is_some_and(|value| value == scope))
-                }) {
-                    actions.push((
-                        ManagementAction {
-                            id,
-                            label: management_label(&format!("scope-{scope}"), scope),
-                            group: "view".into(),
-                            ..Default::default()
-                        },
-                        None,
-                    ));
-                }
-            }
         }
         if self
             .pages
@@ -131,147 +91,39 @@ impl ShellSession {
                 None,
             ));
         }
+        for (id, reason) in page.disabled {
+            for (action, _) in &mut actions {
+                if action.id == id {
+                    action.disabled_reason = Some(reason.render_current());
+                }
+            }
+        }
         actions
     }
 
     pub(in crate::session) fn management_actions(
         &self,
     ) -> Vec<(ManagementAction, Option<ManagementRow>)> {
-        if self.pages.management.management_state.kind == Some(ManagementKind::Tasks) {
-            return self.task_center_actions();
-        }
-        if self.pages.management.management_state.kind == Some(ManagementKind::Packages) {
-            return self.package_actions();
-        }
-        let all = self.all_management_actions();
-        let kind = self.pages.management.management_state.kind;
-        let preferred: &[&str] = match kind {
-            Some(ManagementKind::Users) => &["user_create", "group_create", "set_view"],
-            Some(ManagementKind::Services) => &["start", "stop", "restart", "view_logs"],
-            Some(ManagementKind::Processes) => &["term", "cont"],
-            Some(ManagementKind::Network) => &[
-                "wifi-connect",
-                "configure",
-                "check",
-                "wifi-scan",
-                "check-again",
-                "network-list",
-            ],
-            Some(ManagementKind::Disks) => {
-                &["open_path", "open_directory", "mount", "unmount", "scan"]
-            }
-            Some(ManagementKind::Firewall) => &[
-                "show_listening_ports",
-                "show_firewall_rules",
-                "add_rule",
-                "remove_rule",
-                "inspect_firewall",
-            ],
-            Some(ManagementKind::Ssh) => &[
-                "inspect_ssh",
-                "set_view",
-                "ssh_configure",
-                "user_ssh_add",
-                "user_ssh_remove",
-            ],
-            Some(ManagementKind::Backups)
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .query
-                    .as_ref()
-                    .is_some_and(|query| query.scope == "cleanup-preview") =>
-            {
-                &[
-                    "cleanup_backups",
-                    "cancel_cleanup_preview",
-                    "backups_next_page",
-                    "filter_backups",
-                ]
-            }
-            Some(ManagementKind::Backups) => &[
-                "preview_restore",
-                "restore",
-                "inspect_backups",
-                "filter_backups",
-                "backups_next_page",
-                "backups_first_page",
-            ],
-            Some(ManagementKind::ScheduledTasks) => {
-                &["create_task", "preview_task", "pause", "resume", "run_now"]
-            }
-            _ => &[],
-        };
-        let mut primary = preferred
-            .iter()
-            .filter_map(|id| all.iter().find(|(action, _)| action.id == *id).cloned())
-            .collect::<Vec<_>>();
-        if primary.is_empty()
-            && !matches!(kind, Some(ManagementKind::Packages | ManagementKind::Users))
-        {
-            primary = all
-                .iter()
-                .filter(|(a, _)| a.primary)
-                .cloned()
-                .collect::<Vec<_>>();
-        }
-        if primary.is_empty()
-            && !matches!(kind, Some(ManagementKind::Packages | ManagementKind::Users))
-        {
-            primary.extend(
-                all.iter()
-                    .filter(|(a, _)| {
-                        a.disabled_reason.is_none()
-                            && matches!(
-                                a.id.as_str(),
-                                "start"
-                                    | "stop"
-                                    | "view_logs"
-                                    | "terminate"
-                                    | "install"
-                                    | "upgrade"
-                                    | "wifi-connect"
-                                    | "mount"
-                                    | "open_path"
-                                    | "open_directory"
-                            )
-                    })
-                    .cloned(),
-            );
-        }
-        if kind == Some(ManagementKind::Services)
-            && self
-                .pages
-                .management
-                .management_state
-                .selection
-                .as_ref()
-                .is_none_or(|selection| selection.len() <= 1)
-            && primary
-                .iter()
-                .any(|(action, _)| matches!(action.id.as_str(), "start" | "stop") && action.primary)
-        {
-            primary.retain(|(action, _)| {
-                !matches!(action.id.as_str(), "start" | "stop") || action.primary
-            });
-        }
-        if kind == Some(ManagementKind::ScheduledTasks) {
-            let available_toggle = primary
-                .iter()
-                .find(|(action, _)| {
-                    matches!(action.id.as_str(), "pause" | "resume")
-                        && action.disabled_reason.is_none()
-                })
-                .map(|(action, _)| action.id.clone());
-            if let Some(toggle) = available_toggle {
-                primary.retain(|(action, _)| {
-                    !matches!(action.id.as_str(), "pause" | "resume") || action.id == toggle
-                });
-            }
-        }
         let state = &self.pages.management.management_state;
-        if state.can_show_details() && (state.snapshot.rows.is_empty() || state.problem.is_some()) {
+        let all = self.all_management_actions();
+        let page = state.application.page();
+        let available = all
+            .iter()
+            .map(|(action, _)| tundra_sdk::management::Available {
+                id: &action.id,
+                enabled: action.disabled_reason.is_none(),
+                primary: action.primary,
+            })
+            .collect::<Vec<_>>();
+        let mut primary = page
+            .primary_indices(&available)
+            .into_iter()
+            .map(|index| all[index].clone())
+            .collect::<Vec<_>>();
+        if !page.menu_only
+            && state.can_show_details()
+            && (state.snapshot.rows.is_empty() || state.problem.is_some())
+        {
             primary.push((
                 ManagementAction {
                     id: "query_details".into(),
@@ -280,7 +132,7 @@ impl ShellSession {
                 None,
             ));
         }
-        if all.iter().any(|(action, _)| action.id != "selection_mode") {
+        if page.menu_only || all.iter().any(|(action, _)| action.id != "selection_mode") {
             primary.push((
                 ManagementAction {
                     id: "more_actions".into(),
@@ -290,13 +142,10 @@ impl ShellSession {
                 None,
             ));
         }
-        if self
-            .pages
-            .management
-            .management_state
-            .auto_admin_job
-            .is_some()
-        {
+        if page.menu_only {
+            return primary;
+        }
+        if state.auto_admin_job.is_some() {
             primary.push((
                 ManagementAction {
                     id: "current_task".into(),
@@ -306,30 +155,15 @@ impl ShellSession {
                 None,
             ));
         }
-        let detail_actions: &[&[&str]] = match kind {
-            Some(ManagementKind::Users)
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .query
-                    .as_ref()
-                    .is_some_and(|query| query.scope == "groups") =>
-            {
-                &[&["group_members"], &["group_rename"]]
-            }
-            Some(ManagementKind::Users) => &[&["user_info"], &["user_password"], &["user_groups"]],
-            _ => &[],
-        };
-        for ids in detail_actions {
+        for &id in page.details {
             primary.push(
                 all.iter()
-                    .find(|(action, _)| ids.contains(&action.id.as_str()))
+                    .find(|(action, _)| action.id == id)
                     .cloned()
                     .unwrap_or_else(|| {
                         (
                             ManagementAction {
-                                id: ids[0].into(),
+                                id: id.into(),
                                 disabled_reason: Some(i18n::tr!("management-action-not-available")),
                                 ..Default::default()
                             },
@@ -349,7 +183,7 @@ impl ShellSession {
                     .any(|(shown, _)| shown.id == action.id && shown.values == action.values)
             })
             .map(|(mut action, row)| {
-                if kind == Some(ManagementKind::ScheduledTasks) && action.id == "edit_task" {
+                if page.advanced_form == Some(action.id.as_str()) {
                     action.values.insert("__advanced".into(), "true".into());
                 }
                 (action, row)
@@ -374,10 +208,7 @@ impl ShellSession {
         actions: &[(ManagementAction, Option<ManagementRow>)],
     ) -> Option<ui::ManagementWorkspace> {
         let state = &self.pages.management.management_state;
-        if state.kind == Some(ManagementKind::Packages) {
-            return Some(self.package_workspace_model(actions));
-        }
-        if state.kind == Some(ManagementKind::Tasks) {
+        if state.application.page().menu_only {
             return None;
         }
         let toggle = actions
@@ -390,7 +221,7 @@ impl ShellSession {
             advanced_actions: toggle
                 .map(|index| (index + 1..actions.len()).collect())
                 .unwrap_or_default(),
-            advanced_open: state.expert_open,
+            advanced_open: state.application.page().state.expert_open,
             focus: state.workspace_focus,
             ..Default::default()
         })
@@ -428,14 +259,14 @@ impl ShellSession {
         let choices = items
             .iter()
             .map(|(a, _)| {
-                let label = action_label(a);
+                let label = self.pages.management.management_state.action_label(a);
                 let group = if a.group.is_empty() {
                     String::new()
                 } else {
                     format!("{} · ", management_text("group", &a.group, &a.group))
                 };
                 let shortcut =
-                    management_action_shortcut(self.pages.management.management_state.kind, &a.id)
+                    management_action_shortcut(&self.pages.management.management_state, &a.id)
                         .map(|(key, _)| format!("    {key}"))
                         .unwrap_or_default();
                 format!("{group}{label}{shortcut}")
@@ -467,11 +298,14 @@ impl ShellSession {
             self.toggle_management_selection_mode();
             return;
         }
-        if self.pages.management.management_state.kind == Some(ManagementKind::ScheduledTasks)
-            && matches!(
-                action.id.as_str(),
-                "create_task" | "preview_task" | "edit_task"
-            )
+        if self
+            .pages
+            .management
+            .management_state
+            .application
+            .page()
+            .wizard
+            .contains(&action.id.as_str())
             && action.values.get("__advanced").map(String::as_str) != Some("true")
             && self.management_action_enabled(&action)
         {
@@ -479,22 +313,11 @@ impl ShellSession {
             return;
         }
         if action.id == "expert_mode" {
-            self.pages.management.management_state.expert_open =
-                !self.pages.management.management_state.expert_open;
-            return;
-        }
-        if matches!(
-            action.id.as_str(),
-            "package_launcher" | "installed_result_launcher"
-        ) {
-            if self.management_action_enabled(&action) {
-                self.add_package_to_launcher(action.id == "installed_result_launcher");
-            }
-            return;
-        }
-        if action.id == "package_advanced" {
-            self.pages.management.management_state.package_advanced_open =
-                !self.pages.management.management_state.package_advanced_open;
+            self.pages
+                .management
+                .management_state
+                .application
+                .update(AppEvent::ToggleExpert);
             return;
         }
         if action.id == "query_refresh" {
@@ -528,7 +351,13 @@ impl ShellSession {
             .is_some()
             || self.pages.management.management_state.draft_job.is_some())
             && action.id != "cancel_operation"
-            && !management_view_action(&action)
+            && !self
+                .pages
+                .management
+                .management_state
+                .application
+                .page()
+                .view_action(&action.id)
         {
             self.notify_status(i18n::msg!("management-operation-running"));
             return;
@@ -539,7 +368,7 @@ impl ShellSession {
             .unwrap_or_default();
         if let Some(selection) = action.values.get(platform::management::selection::KEY) {
             let targets: Vec<platform::management::selection::Target> =
-                serde_json::from_str(selection).expect("selected package targets");
+                serde_json::from_str(selection).expect("selected targets");
             message = targets
                 .into_iter()
                 .map(|target| self.management_target_label(&target.id, &target.identity))
@@ -568,10 +397,19 @@ impl ShellSession {
                 }
             );
         }
-        if action.id == "task_cancel" {
-            message = format!("{}\n{message}", i18n::tr!("task-cancel-description"));
+        let confirmation = self
+            .pages
+            .management
+            .management_state
+            .application
+            .page()
+            .action(&action.id)
+            .and_then(|binding| binding.confirmation);
+        if let Some(key) = confirmation {
+            message = format!("{}\n{message}", i18n::tr!(key));
         }
-        if (action.confirm && (!action.privileged || action.id == "task_cancel"))
+        if confirmation.is_some()
+            || (action.confirm && !action.privileged)
             || !action.fields.is_empty()
         {
             self.reset_management_form_view();
@@ -579,7 +417,7 @@ impl ShellSession {
                 instance: next_management_form_instance(),
                 input_states: Default::default(),
                 message_scroll: 0,
-                title: management_label(&action.id, &action.label),
+                title: self.pages.management.management_state.action_label(&action),
                 message,
                 fields: action.fields.clone(),
                 selected: usize::from(action.fields.is_empty()),
@@ -595,10 +433,25 @@ impl ShellSession {
         action: ManagementAction,
         row: Option<ManagementRow>,
     ) {
-        if self.perform_task_center_action(&action, row.as_ref()) {
+        let Some(effect) = self
+            .pages
+            .management
+            .management_state
+            .application
+            .update(AppEvent::Submit(action.id.clone()))
+            .into_iter()
+            .next()
+        else {
+            return;
+        };
+        if effect == AppEffect::Unavailable {
+            self.notify_status(i18n::msg!("management-problem-unavailable"));
             return;
         }
-        if self.handle_backup_view_action(&action) {
+        if self.perform_task_center_action(&effect, &action, row.as_ref()) {
+            return;
+        }
+        if self.handle_backup_view_action(&effect, &action) {
             return;
         }
         let mut values = action.values.clone();
@@ -608,7 +461,7 @@ impl ShellSession {
                 .iter()
                 .map(|f| (f.id.clone(), f.value.clone())),
         );
-        if action.id == "open_path" {
+        if effect == AppEffect::LocateFile {
             if let Some(path) = values
                 .get("path")
                 .or_else(|| row.as_ref().and_then(|r| r.identity.get("path")))
@@ -645,7 +498,7 @@ impl ShellSession {
             }
             return;
         }
-        if action.id == "open_service" {
+        if effect == AppEffect::OpenService {
             if let Some(unit) = values.get("unit").cloned() {
                 let mut query = ManagementQuery::new(ManagementKind::Services);
                 query.target = Some(unit);
@@ -657,7 +510,7 @@ impl ShellSession {
             }
             return;
         }
-        if action.id == "show_dependencies" {
+        if effect == AppEffect::Dependencies {
             if let Some(query) = &mut self.pages.management.management_state.query {
                 query.target = row.as_ref().map(|r| r.id.clone());
             }
@@ -665,7 +518,7 @@ impl ShellSession {
             return;
         }
         #[cfg(target_os = "linux")]
-        if action.id == "sort_scan" {
+        if effect == AppEffect::SortScan {
             if let Some(sort) = values.get("sort") {
                 if let Err(error) = platform::management::disks::sort_scan_results(
                     &mut self.pages.management.management_state.snapshot,
@@ -675,14 +528,13 @@ impl ShellSession {
                         problem::OperationProblem::from_error(&error).summary_key
                     ));
                     self.pages.management.management_state.output = error.to_string();
+                } else {
+                    self.pages.management.management_state.publish_records();
                 }
             }
             return;
         }
-        if matches!(
-            action.id.as_str(),
-            "edit_system_config" | "edit_package_source" | "compare_package_config"
-        ) {
+        if effect == AppEffect::EditConfiguration {
             if let Some(path) = values.get("path") {
                 let path = PathBuf::from(path);
                 let draft = values.get("content").map(|content| ConfigDraft {
@@ -714,16 +566,7 @@ impl ShellSession {
             return;
         }
         #[cfg(target_os = "linux")]
-        if matches!(
-            action.id.as_str(),
-            "create_service"
-                | "create_instance"
-                | "source_add"
-                | "source_enable"
-                | "source_disable"
-                | "source_remove"
-                | "auto_mount"
-        ) {
+        if effect == AppEffect::PrepareDraft {
             let command = ManagementCommand {
                 kind: self
                     .pages
@@ -739,7 +582,7 @@ impl ShellSession {
             self.prepare_management_draft(command);
             return;
         }
-        if action.id == "open_directory" {
+        if effect == AppEffect::OpenDirectory {
             self.pages.management.management_state.pending_directory =
                 values.get("directory").map(PathBuf::from).or_else(|| {
                     row.as_ref()
@@ -747,33 +590,10 @@ impl ShellSession {
                 });
             return;
         }
-        if management_view_action(&action) {
-            self.pages.management.management_state.selection_mode = false;
-            self.pages.management.management_state.selection = None;
-            self.pages.management.management_state.selection_anchor = None;
-            let package_view =
-                self.pages.management.management_state.kind == Some(ManagementKind::Packages);
-            let previous_scope = self
-                .pages
-                .management
-                .management_state
-                .query
-                .as_ref()
-                .map(|query| query.scope.clone());
-            let mut keep_package_filter = false;
+        if let AppEffect::ChangeView(scope) = &effect {
             if let Some(query) = &mut self.pages.management.management_state.query {
-                if action.id == "show_listening_ports" {
-                    query.scope = "listeners".into();
-                }
-                if action.id == "show_firewall_rules" {
-                    query.scope.clear();
-                }
-                let old_package_list = matches!(
-                    query.scope.as_str(),
-                    "" | "search" | "installed" | "updates"
-                );
-                if let Some(scope) = action.id.strip_prefix("scope_") {
-                    query.scope = scope.into();
+                if let Some(scope) = scope {
+                    query.scope = scope.clone();
                 }
                 for (key, value) in values {
                     if key == "scope" {
@@ -782,92 +602,18 @@ impl ShellSession {
                         query.options.insert(key, value);
                     }
                 }
-                if package_view {
-                    keep_package_filter = old_package_list
-                        && matches!(
-                            query.scope.as_str(),
-                            "" | "search" | "installed" | "updates"
-                        );
-                    query.target = None;
-                    if !keep_package_filter {
-                        query.filter.clear();
-                    }
-                    query.options.clear();
-                }
             }
-            if package_view {
-                if previous_scope.as_deref()
-                    != self
-                        .pages
-                        .management
-                        .management_state
-                        .query
-                        .as_ref()
-                        .map(|query| query.scope.as_str())
-                {
-                    let backend = std::mem::take(
-                        &mut self.pages.management.management_state.snapshot.backend,
-                    );
-                    self.pages.management.management_state.snapshot = ManagementSnapshot {
-                        backend,
-                        ..Default::default()
-                    };
-                    self.pages.management.management_state.problem = None;
-                }
-                if !keep_package_filter {
-                    self.pages.management.management_state.filter_input.clear();
-                }
-                self.pages.management.management_state.filtering = self
-                    .pages
-                    .management
-                    .management_state
-                    .query
-                    .as_ref()
-                    .is_some_and(|query| query.scope == "search");
-                self.pages.management.management_state.details_only = false;
-                self.pages.management.management_state.terminal_mode = false;
-                self.pages.management.management_state.details_scroll = 0;
-                self.pages
-                    .management
-                    .management_state
-                    .details_horizontal_scroll = 0;
-                self.pages.management.management_state.selected = 0;
-                self.pages.management.management_state.scroll = 0;
-                self.pages.management.management_state.table_scroll = 0;
-                self.pages.management.management_state.action_scroll = None;
-                self.pages.management.management_state.selected_action = 0;
-                self.pages.management.management_state.actions_focused = false;
-                self.pages.management.management_state.list_scroll_explicit = false;
-                self.pages.management.management_state.outcome = None;
-                if matches!(
-                    self.pages
-                        .management
-                        .management_state
-                        .query
-                        .as_ref()
-                        .map(|query| query.scope.as_str()),
-                    Some("search" | "updates" | "installed")
-                ) {
-                    self.pages.management.management_state.package_advanced_open = false;
-                }
-                let focus = if self
-                    .pages
-                    .management
-                    .management_state
-                    .query
-                    .as_ref()
-                    .is_some_and(|query| query.scope == "search")
-                {
-                    ui::components::WorkspaceFocus::Search
-                } else {
-                    ui::components::WorkspaceFocus::List
-                };
-                self.focus_management_workspace(focus);
-            }
+            let state = &mut self.pages.management.management_state;
+            let scope = state
+                .query
+                .as_ref()
+                .map(|q| q.scope.clone())
+                .unwrap_or_default();
+            state.application.update(AppEvent::Scope(scope));
             self.refresh_management();
             return;
         }
-        if action.id == "view_logs" {
+        if effect == AppEffect::OpenLogs {
             if let Some(row) = row {
                 let unit = values.get("unit").unwrap_or(&row.id);
                 let scope = values
@@ -904,13 +650,13 @@ impl ShellSession {
         let Some(kind) = self.pages.management.management_state.kind else {
             return;
         };
-        if action.id == "inspect_firewall" {
-            if let Some(query) = &self.pages.management.management_state.query {
-                values.insert("scope".into(), query.scope.clone());
-            }
+        if let AppEffect::InspectScope(scope) = effect {
+            values.insert("scope".into(), scope);
         }
         let mut description = std::iter::once(management_title(kind))
-            .chain(std::iter::once(management_label(&action.id, &action.label)))
+            .chain(std::iter::once(
+                self.pages.management.management_state.action_label(&action),
+            ))
             .chain(row.as_ref().map(|r| {
                 if kind == ManagementKind::Tasks {
                     r.cells.first().cloned().unwrap_or_else(|| r.id.clone())
@@ -927,7 +673,7 @@ impl ShellSession {
                         serde_json::from_str::<Vec<platform::management::selection::Target>>(
                             selection,
                         )
-                        .expect("selected package targets")
+                        .expect("selected targets")
                         .into_iter()
                         .map(|target| self.management_target_label(&target.id, &target.identity))
                     }),
@@ -942,7 +688,10 @@ impl ShellSession {
             .collect::<Vec<_>>()
             .join("\n");
         if action.id == "task_cancel" {
-            description = format!("{}\n{description}", i18n::tr!("task-cancel-description"));
+            description = format!(
+                "{}\n{description}",
+                i18n::tr!("app-tasks-cancel-description")
+            );
         }
         let command = ManagementCommand {
             kind,
@@ -1025,7 +774,7 @@ impl ShellSession {
 
     pub(in crate::session) fn start_management_operation(
         &mut self,
-        mut command: Option<ManagementCommand>,
+        command: Option<ManagementCommand>,
         privileged: bool,
         requires_approval: bool,
         socket: Option<PathBuf>,
@@ -1040,7 +789,6 @@ impl ShellSession {
                 .as_ref()
                 .is_some_and(|action| action.id == command.action)
         });
-        let installing = self.package_install_targets(command.as_ref());
         let configuration_operation = command
             .as_ref()
             .is_some_and(|c| c.kind == ManagementKind::SystemConfig);
@@ -1078,13 +826,16 @@ impl ShellSession {
             requires_approval,
             job.0.responses.clone(),
             task_class,
+            command
+                .as_ref()
+                .map_or("management", |command| command.kind.id()),
         ) else {
             return;
         };
         let state = &mut self.pages.management.management_state;
-        state.installing.clear();
-        state.just_installed.clear();
         state.auto_admin_job = Some(aa.clone());
+        #[cfg(target_os = "linux")]
+        let mut command = command;
         #[cfg(target_os = "linux")]
         if let Some(command) = &mut command {
             if let Some(id) = aa.history_id() {
@@ -1190,7 +941,6 @@ impl ShellSession {
                 self.pages.management.management_state.problem = None;
                 *job.0.worker.lock().unwrap_or_else(|e| e.into_inner()) = Some(worker);
                 self.register_management_job(&job, TaskDomain::ManagementOperation, task_class);
-                self.pages.management.management_state.installing = installing;
                 self.pages.management.management_state.operation_job = Some(job);
                 self.pages.management.management_state.outcome = None;
                 if !configuration_operation {
@@ -1239,14 +989,6 @@ impl ShellSession {
             return;
         }
         match form.purpose {
-            FormPurpose::PackageLookup(_) => {
-                self.pages.management.management_state.form = Some(form)
-            }
-            FormPurpose::PackageChoice(choice) => {
-                let value = &form.fields[0].value;
-                self.reset_management_form_view();
-                self.submit_package_choice(choice, value);
-            }
             FormPurpose::Scheduled(wizard) => self.submit_scheduled_step(wizard, form.fields),
             FormPurpose::Configuration(action) => self.submit_config_form(&action, form.fields),
             FormPurpose::Menu(items) => {
@@ -1296,13 +1038,6 @@ impl ShellSession {
         }
         if let Some(mut form) = self.pages.management.management_state.form.take() {
             use zeroize::Zeroize;
-            if matches!(form.purpose, FormPurpose::PackageLookup(_)) {
-                self.pages
-                    .management
-                    .management_state
-                    .package_lookup
-                    .cancel();
-            }
             for field in &mut form.fields {
                 if field.secret {
                     field.value.zeroize();
@@ -1313,7 +1048,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn confirm_management_discard(&mut self, close: bool) -> bool {
-        let state = &self.pages.management.management_state;
+        let state = &mut self.pages.management.management_state;
+        if close && state.application.request_close() != tundra_sdk::Close::Allow {
+            return true;
+        }
         if !matches!(
             state.kind,
             Some(ManagementKind::FilePermissions | ManagementKind::SystemSettings)

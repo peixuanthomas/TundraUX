@@ -12,8 +12,8 @@ use tundra_sdk::{App, Close, Effect, Event, Launch, Notification};
 use ui::components::{FormAction, FormDialog, FormEvent};
 use ui::list_detail::ListDetailController;
 use workspace_protocol::{
-    AppStartupTimings, AppToShell, BackAction, Cursor, CursorShape, LayoutGeneration, ShellToApp,
-    Size, WindowFrame, WindowInit, WindowStatus,
+    AppStartupTimings, BackAction, Cursor, CursorShape, LayoutGeneration, Size, WindowFrame,
+    WindowStatus,
 };
 
 mod input;
@@ -130,7 +130,7 @@ impl SdkHost {
                 .authorize(
                     Some(&auth),
                     PermissionAction::ExecuteCommandLine,
-                    Some(app::COMMAND_LINE_APPLICATION.id),
+                    Some(app::COMMAND_LINE_ID),
                 )
                 .allowed;
         let (config_revision, config) =
@@ -345,9 +345,7 @@ impl HostSession for SdkHost {
         for report in self.notifications.take_reports() {
             self.window
                 .output
-                .push_back(AppToShell::NotificationReport(serde_json::to_value(
-                    report,
-                )?));
+                .push_back(AppToShell::NotificationReport(report));
         }
         Ok(())
     }

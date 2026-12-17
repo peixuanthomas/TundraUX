@@ -11,14 +11,15 @@ use ui::{
     WorkspaceWindowViewModel,
 };
 use workspace_protocol::{
-    AppStartupTimings, AppToShell, BackAction, CursorShape, LayoutGeneration, NativePath,
-    ProcessState, SessionId, ShellAction as HostAction, ShellToApp, Size, SupervisorToWorker,
-    WindowFrame, WindowInit, WindowStatus, WorkerId, WorkerRole, WorkerToSupervisor,
+    AppStartupTimings, BackAction, CursorShape, LayoutGeneration, NativePath, ProcessState,
+    SessionId, ShellAction as HostAction, Size, SupervisorToWorker, WindowFrame, WindowStatus,
+    WorkerId, WorkerRole, WorkerToSupervisor,
 };
 
 mod chooser;
 mod images;
 mod input;
+mod layers;
 mod performance;
 mod render;
 mod taskbar;
@@ -137,7 +138,6 @@ pub(super) struct Workspace {
     windows: BTreeMap<SessionId, Window>,
     selection: WindowSelection,
     browser_status: Option<BrowserSettings>,
-    pub(super) launcher_visible: bool,
     chooser: Option<chooser::WindowChooser>,
     split_launch: Option<(SessionId, SessionId)>,
     generation: LayoutGeneration,
@@ -195,7 +195,6 @@ impl Workspace {
             windows: BTreeMap::new(),
             selection: Default::default(),
             browser_status: None,
-            launcher_visible: false,
             chooser: None,
             split_launch: None,
             generation: LayoutGeneration(0),
@@ -409,27 +408,26 @@ impl Workspace {
 
     pub(super) fn external_snapshot_ready(&self) -> bool {
         self.input_fences.is_empty()
-            && (self.launcher_visible
-                || self
-                    .layout
-                    .panes
-                    .iter()
-                    .filter_map(|pane| self.windows.get(&pane.id))
-                    .all(|window| {
-                        window
-                            .frame
-                            .as_ref()
-                            .is_some_and(|frame| frame.layout == self.generation)
-                            || window.state == ProcessState::Unresponsive
-                            || matches!(window.state, ProcessState::ForceStopping)
-                            || matches!(
-                                window.close,
-                                CloseProgress::Cleaning(_)
-                                    | CloseProgress::Waiting
-                                    | CloseProgress::Exiting
-                            )
-                            || window.status.unresponsive
-                    }))
+            && self
+                .layout
+                .panes
+                .iter()
+                .filter_map(|pane| self.windows.get(&pane.id))
+                .all(|window| {
+                    window
+                        .frame
+                        .as_ref()
+                        .is_some_and(|frame| frame.layout == self.generation)
+                        || window.state == ProcessState::Unresponsive
+                        || matches!(window.state, ProcessState::ForceStopping)
+                        || matches!(
+                            window.close,
+                            CloseProgress::Cleaning(_)
+                                | CloseProgress::Waiting
+                                | CloseProgress::Exiting
+                        )
+                        || window.status.unresponsive
+                })
     }
 
     pub(super) fn take_input_rejection(&mut self) -> (bool, bool) {
@@ -446,7 +444,7 @@ impl Workspace {
         if self.layout.panes.is_empty() {
             return None;
         }
-        let window = self.windows.get(&self.selection.focused()?)?;
+        let window = self.windows.get(&self.foreground()?)?;
         window.frame.as_ref().map(|frame| frame.page.as_str())
     }
 
@@ -454,7 +452,7 @@ impl Workspace {
         if self.layout.blocked || self.layout.panes.is_empty() {
             return None;
         }
-        let id = self.selection.focused()?;
+        let id = self.foreground()?;
         let frame = self.windows.get(&id)?.frame.as_deref()?;
         (!frame.status.is_empty() || frame.status_report.is_some()).then_some((id, frame))
     }
@@ -463,8 +461,7 @@ impl Workspace {
         !self.layout.blocked
             && !self.layout.panes.is_empty()
             && self
-                .selection
-                .focused()
+                .foreground()
                 .and_then(|id| self.windows.get(&id)?.frame.as_ref())
                 .is_some_and(|frame| frame.size.width > 0 && frame.keyboard_available)
     }
@@ -509,9 +506,10 @@ impl Workspace {
         let minimums = self
             .windows
             .iter()
+            .filter(|(_, window)| !window.launch.application().is_layer())
             .map(|(&id, window)| (id, window.status.minimum))
             .collect::<Vec<_>>();
-        let focused = self.selection.focused();
+        let focused = self.foreground();
         let visible = self.selection.visible();
         let mut layout = WorkspaceLayout::new(
             bounds,
@@ -531,6 +529,17 @@ impl Workspace {
                 self.selection.focused(),
                 self.selection.tree.as_ref(),
             );
+        }
+        if let Some(id) = self.layer() {
+            let area = if self.windows[&id].launch == WindowLaunch::Setup {
+                bounds
+            } else {
+                available
+            };
+            if !area.is_empty() {
+                layout.blocked = false;
+                layout.panes = vec![WorkspacePaneLayout::layer(id, area)];
+            }
         }
         let dimensions_changed = self.width != bounds.width
             || self.height != bounds.height
@@ -573,7 +582,6 @@ impl Workspace {
         }
         let input_focus = focused.filter(|id| {
             !modal
-                && !self.launcher_visible
                 && self.terminal_focused
                 && !self.has_overlay()
                 && layout.panes.iter().any(|pane| pane.id == *id)
@@ -609,7 +617,7 @@ impl Workspace {
             let message = ShellToApp::Viewport {
                 layout: self.generation,
                 size,
-                visible: pane.is_some() && !self.launcher_visible,
+                visible: pane.is_some(),
                 focused: self.input_focus == Some(id),
             };
             if window.viewport.as_ref() != Some(&message) {

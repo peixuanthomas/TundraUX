@@ -189,6 +189,7 @@ fn focus_navigation_cycles_the_dynamic_home_order_in_both_directions() {
         );
         state.set_navigation_path(vec![ShellScreen::Home]);
         state.pages.common.focused_component = ShellComponent::Home;
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.refresh_hit_map();
 
         let expected = [

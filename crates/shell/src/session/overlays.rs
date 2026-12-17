@@ -150,7 +150,7 @@ impl ShellSession {
             overlays.push(page);
         }
         let dialog = ShellOverlayDescriptor::dialog;
-        if self.content_screen() == ShellScreen::Home && self.pages.home.first_run_guide {
+        if self.content_screen() == ShellScreen::Home && self.pages.common.first_run_guide {
             overlays.push(ShellOverlayDescriptor {
                 immediate: true,
                 ..dialog(

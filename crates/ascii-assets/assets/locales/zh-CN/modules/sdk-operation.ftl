@@ -1,0 +1,9 @@
+sdk-operation-confirm-title = 确认操作
+sdk-operation-confirm-question = 应用上述更改吗？
+sdk-operation-confirm = 确认
+sdk-operation-session-denied = 当前会话已无权执行此操作。
+sdk-operation-stale-list = 列表已变化，请刷新后重新核对操作目标。
+sdk-operation-operation-privileged = 此操作需要系统授权。
+sdk-operation-policy-changed = AutoAdmin 策略已变化，请重新核对操作。
+sdk-operation-progress = { $percent }% { $message }
+sdk-operation-unknown = 无法确认操作结果。再次尝试前请核对当前系统状态。

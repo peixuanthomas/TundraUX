@@ -6,9 +6,18 @@ use ratatui::layout::Rect;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-pub(super) use terminal_runtime::pty::*;
+use std::sync::{Arc, LazyLock};
+use terminal_runtime::pty::{
+    DEFAULT_COLUMNS, DEFAULT_ROWS, PtyConfig, PtyProcess, TaskRecorder, TerminalOutput,
+};
+use tundra_sdk::{
+    App, Close, Instance, Launch,
+    terminal::{
+        Effect as TerminalEffect, Event as TerminalEvent, Status as TerminalStatus,
+        TerminalTemplate,
+    },
+};
 use ui::components::ScrollbarOrientation;
 use watchdog::{AppWatchdog, ComponentId, ManagedTaskGroup};
 mod startup;
@@ -18,7 +27,7 @@ const SCROLL_LINES_PER_NOTCH: usize = 3;
 const EMBEDDED_RESET_EXIT_CODE: u32 = 75;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) struct ExternalTerminalLaunch {
+pub(crate) struct ExternalTerminalLaunch {
     #[serde(with = "workspace_protocol::native_path")]
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -49,15 +58,14 @@ enum CommandLineHostState {
     Inactive,
     Starting(PendingStart),
     Running(PtyProcess),
-    Exited { code: i32 },
-    Failed { pending_error: Option<String> },
+    Stopped { pending_error: Option<String> },
 }
 
 /// Owns one page instance's PTY, including while another page covers it. The ordinary
 /// Shell state remains cloneable and deterministic for controller tests.
 pub struct CommandLineHost {
     state: CommandLineHostState,
-    launch: Option<ExternalTerminalLaunch>,
+    app: LazyLock<Instance<TerminalTemplate>>,
     output: Option<TerminalOutput>,
     focused: bool,
     snapshot_revision: u64,
@@ -70,11 +78,15 @@ pub struct CommandLineHost {
 }
 
 impl CommandLineHost {
+    fn app_mut(&mut self) -> &mut Instance<TerminalTemplate> {
+        LazyLock::force_mut(&mut self.app)
+    }
+
     pub fn new(watchdog: AppWatchdog) -> Self {
         let ui_snapshot = Arc::new(blank_terminal_snapshot());
         Self {
             state: CommandLineHostState::Inactive,
-            launch: None,
+            app: LazyLock::new(crate::process_host::registry::command_line),
             output: None,
             focused: false,
             snapshot_revision: 0,
@@ -102,7 +114,13 @@ impl CommandLineHost {
         if !matches!(self.state, CommandLineHostState::Inactive) {
             return;
         }
-        self.launch = external.cloned();
+        self.app_mut().start(Launch::default());
+        if let Some(launch) = external {
+            self.app_mut().update(TerminalEvent::Program {
+                title: launch.title(),
+                wait_for_enter: launch.wait_for_enter,
+            });
+        }
         self.history = None;
         self.output = None;
         self.child_mouse_buttons.clear();
@@ -112,7 +130,7 @@ impl CommandLineHost {
         let platform = Arc::clone(platform);
         let username = username.to_owned();
         let directory = directory.map(Path::to_owned);
-        let launch = self.launch.clone();
+        let launch = external.cloned();
         match PendingStart::spawn(&self.reader_tasks, history, external, move || {
             startup::pty_config(
                 platform.as_ref(),
@@ -130,17 +148,15 @@ impl CommandLineHost {
     }
 
     fn start_failed(&mut self, error: io::Error) {
-        let program = self
-            .launch
-            .as_ref()
-            .map_or_else(|| "tundra-shell".to_string(), ExternalTerminalLaunch::title);
+        self.app_mut().update(TerminalEvent::Failed);
+        let program = self.app.page().program.unwrap_or("tundra-shell").to_owned();
         if let Some(history) = &self.history {
             history.finish(
                 platform::task_history::TaskStatus::Failed,
                 error.to_string(),
             );
         }
-        self.state = CommandLineHostState::Failed {
+        self.state = CommandLineHostState::Stopped {
             pending_error: Some(i18n::tr!(
                 "shell-terminal-start-failed",
                 program = program,
@@ -254,7 +270,7 @@ impl CommandLineHost {
             }
         }
 
-        if self.launch.is_none() && status.code == EMBEDDED_RESET_EXIT_CODE {
+        if self.app.page().program.is_none() && status.code == EMBEDDED_RESET_EXIT_CODE {
             if let Some(history) = &self.history {
                 history.finish(
                     platform::task_history::TaskStatus::Succeeded,
@@ -263,7 +279,7 @@ impl CommandLineHost {
             }
             return CommandLineHostEvent::ResetRequested;
         }
-        if self.launch.is_none() && status.code == crate::COMMAND_LINE_PANIC_EXIT_CODE {
+        if self.app.page().program.is_none() && status.code == crate::COMMAND_LINE_PANIC_EXIT_CODE {
             if let Some(history) = &self.history {
                 history.finish(
                     platform::task_history::TaskStatus::Failed,
@@ -282,18 +298,21 @@ impl CommandLineHost {
                 i18n::tr!("task-exit-code", code = status.code),
             );
         }
-        let wait_for_enter = self
-            .launch
-            .as_ref()
-            .and_then(|launch| launch.wait_for_enter);
-        if wait_for_enter == Some(false) || status.success && wait_for_enter != Some(true) {
+        if self
+            .app_mut()
+            .update(TerminalEvent::Exited {
+                code: status.code,
+                success: status.success,
+            })
+            .contains(&TerminalEffect::Return)
+        {
             self.install_blank_snapshot();
             self.output = None;
             return CommandLineHostEvent::ExitToCaller;
         }
 
-        self.state = CommandLineHostState::Exited {
-            code: i32::try_from(status.code).unwrap_or(i32::MAX),
+        self.state = CommandLineHostState::Stopped {
+            pending_error: None,
         };
         CommandLineHostEvent::None
     }
@@ -309,44 +328,37 @@ impl CommandLineHost {
             self.handle_mouse(*mouse, terminal_area);
             return CommandLineHostEvent::None;
         }
-        match &self.state {
-            CommandLineHostState::Exited { .. } | CommandLineHostState::Failed { .. } => {
-                if let InputEvent::Key(key) = input
-                    && key.phase.is_press_like()
-                {
-                    match key.key {
-                        InputKey::F(12)
-                            if self.launch.is_some()
-                                && key.phase == ui::InputPhase::Press
-                                && key.modifiers == ui::KeyModifiers::NONE =>
-                        {
-                            return CommandLineHostEvent::ExitToCaller;
-                        }
-                        InputKey::Enter
-                            if matches!(self.state, CommandLineHostState::Exited { .. })
-                                && self
-                                    .launch
-                                    .as_ref()
-                                    .and_then(|launch| launch.wait_for_enter)
-                                    == Some(true) =>
-                        {
-                            if key.phase == ui::InputPhase::Press {
-                                return CommandLineHostEvent::ExitToCaller;
-                            }
-                        }
-                        InputKey::Enter => {
+        if matches!(self.state, CommandLineHostState::Stopped { .. }) {
+            if let InputEvent::Key(key) = input
+                && key.phase.is_press_like()
+            {
+                let event = match key.key {
+                    InputKey::Enter
+                        if key.phase == ui::InputPhase::Press
+                            || self.app.page().primary == Some(TerminalEffect::Restart) =>
+                    {
+                        TerminalEvent::Confirm
+                    }
+                    InputKey::F(12)
+                        if key.modifiers == ui::KeyModifiers::NONE
+                            && key.phase == ui::InputPhase::Press =>
+                    {
+                        TerminalEvent::Return
+                    }
+                    _ => return CommandLineHostEvent::None,
+                };
+                for effect in self.app_mut().update(event) {
+                    match effect {
+                        TerminalEffect::Return => return CommandLineHostEvent::ExitToCaller,
+                        TerminalEffect::Restart => {
                             self.install_blank_snapshot();
                             self.output = None;
                             self.state = CommandLineHostState::Inactive;
                         }
-                        _ => {}
                     }
                 }
-                return CommandLineHostEvent::None;
             }
-            CommandLineHostState::Inactive
-            | CommandLineHostState::Starting(_)
-            | CommandLineHostState::Running(_) => {}
+            return CommandLineHostEvent::None;
         }
 
         let Some(_) = terminal_area else {
@@ -387,31 +399,21 @@ impl CommandLineHost {
     }
 
     pub fn view_model(&self) -> ui::CommandLineViewModel {
-        let process_state = match &self.state {
-            CommandLineHostState::Inactive
-            | CommandLineHostState::Starting(_)
-            | CommandLineHostState::Running(_) => ui::CommandLineProcessState::Running,
-            CommandLineHostState::Exited { code } => {
-                ui::CommandLineProcessState::Exited { code: *code }
-            }
-            CommandLineHostState::Failed { .. } => ui::CommandLineProcessState::Failed,
+        let page = self.app.page();
+        let process_state = match page.status {
+            TerminalStatus::Running => ui::CommandLineProcessState::Running,
+            TerminalStatus::Exited(code) => ui::CommandLineProcessState::Exited { code },
+            TerminalStatus::Failed => ui::CommandLineProcessState::Failed,
         };
         ui::CommandLineViewModel {
-            title: self.launch.as_ref().map(ExternalTerminalLaunch::title),
+            title: page.program.map(str::to_owned),
             terminal: Arc::clone(&self.ui_snapshot),
             process_state,
             clipboard: self.clipboard.view(),
-            message: match (
-                &self.state,
-                self.launch
-                    .as_ref()
-                    .and_then(|launch| launch.wait_for_enter),
-            ) {
-                (CommandLineHostState::Starting(_), _) => Some(i18n::tr!("ui-workspace-starting")),
-                (CommandLineHostState::Exited { code }, Some(true)) => {
-                    Some(i18n::tr!("shell-terminal-wait-for-enter", code = *code))
-                }
-                _ => None,
+            message: if matches!(self.state, CommandLineHostState::Starting(_)) {
+                Some(i18n::tr!("ui-workspace-starting"))
+            } else {
+                page.message.map(|message| message.render_current())
             },
         }
     }
@@ -583,6 +585,7 @@ impl CommandLineHost {
     }
 
     fn fail_running(&mut self, message: String) {
+        self.app_mut().update(TerminalEvent::Failed);
         self.child_mouse_buttons.clear();
         self.clipboard.reset_pointer();
         if let Some(history) = &self.history {
@@ -590,7 +593,7 @@ impl CommandLineHost {
         }
         let previous = std::mem::replace(
             &mut self.state,
-            CommandLineHostState::Failed {
+            CommandLineHostState::Stopped {
                 pending_error: Some(message),
             },
         );
@@ -663,7 +666,7 @@ impl Drop for CommandLineHost {
 pub(super) struct CommandLineHosts {
     hosts: HashMap<PageInstanceId, CommandLineHost>,
     tasks: HashMap<PageInstanceId, CommandLineTask>,
-    empty: CommandLineHost,
+    empty: std::sync::OnceLock<CommandLineHost>,
     watchdog: AppWatchdog,
     window_focused: bool,
     cell_size: (u16, u16),
@@ -686,7 +689,7 @@ impl CommandLineHosts {
         Self {
             hosts: HashMap::new(),
             tasks: HashMap::new(),
-            empty: CommandLineHost::new(watchdog.clone()),
+            empty: std::sync::OnceLock::new(),
             watchdog,
             window_focused: true,
             cell_size: (8, 16),
@@ -694,9 +697,10 @@ impl CommandLineHosts {
     }
 
     pub(super) fn visible_host(&self, state: &super::ShellSession) -> &CommandLineHost {
-        self.hosts
-            .get(&state.content_page_id())
-            .unwrap_or(&self.empty)
+        self.hosts.get(&state.content_page_id()).unwrap_or_else(|| {
+            self.empty
+                .get_or_init(|| CommandLineHost::new(self.watchdog.clone()))
+        })
     }
 
     pub(super) fn has_running_processes(&self) -> bool {
@@ -876,7 +880,7 @@ impl CommandLineHosts {
             changed |= host.poll_start();
             let was_running = host.is_running();
             let event = host.poll();
-            if let CommandLineHostState::Failed { pending_error } = &mut host.state
+            if let CommandLineHostState::Stopped { pending_error } = &mut host.state
                 && let Some(error) = pending_error.take()
             {
                 state.with_page_context(*id, |state| {
@@ -941,9 +945,14 @@ impl CommandLineHosts {
         {
             return false;
         }
-        let running = self.hosts.get(&id).is_some_and(CommandLineHost::is_running);
-        if running && !confirmed {
-            state.show_command_line_close_confirmation(id);
+        if !confirmed
+            && let Some(host) = self.hosts.get_mut(&id)
+            && host.is_running()
+            && host.app_mut().request_close() == Close::Wait
+        {
+            if let Some(prompt) = host.app.page().close {
+                state.show_command_line_close_confirmation(id, prompt.clone());
+            }
             return true;
         }
         if let Some(host) = self.hosts.get_mut(&id)
@@ -1008,11 +1017,7 @@ impl CommandLineHosts {
 }
 
 fn blank_terminal_snapshot() -> ui::CommandLineTerminalSnapshot {
-    terminal_runtime::snapshot::ui_snapshot_from_parser(&mut vt100::Parser::new(
-        DEFAULT_ROWS,
-        DEFAULT_COLUMNS,
-        0,
-    ))
+    ui::CommandLineTerminalSnapshot::blank(DEFAULT_COLUMNS, DEFAULT_ROWS)
 }
 
 fn rect_contains(area: Rect, column: u16, row: u16) -> bool {

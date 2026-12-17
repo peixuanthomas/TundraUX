@@ -1,4 +1,24 @@
 use super::*;
+use app::script::{ScriptEvent, ScriptEventKind};
+
+fn deliver(state: &mut ShellSession, kind: ScriptEventKind) {
+    let session_id = state.pages.editor.script_state().session_id;
+    state.pages.editor.script_event(Input::Result(ScriptEvent {
+        session_id,
+        stop_id: 1,
+        kind,
+    }));
+}
+
+fn pause(state: &mut ShellSession) {
+    deliver(
+        state,
+        ScriptEventKind::Stopped(ScriptLocation {
+            path: "/tmp/test.sh".into(),
+            line: 1,
+        }),
+    );
+}
 
 #[test]
 fn unavailable_source_reports_an_error_without_replacing_the_document() {
@@ -6,14 +26,13 @@ fn unavailable_source_reports_an_error_without_replacing_the_document() {
     saved_script(&mut state);
     let before = state.app.editor_state().unwrap().source().into_owned();
     state.locate_script_source(std::path::Path::new("/"), 1);
-    assert!(state.pages.editor.script.state.error.is_some());
+    assert!(state.pages.editor.script_state().error.is_some());
     assert_eq!(
         state.to_shell_chrome_view_model().status.error,
         state
             .pages
             .editor
-            .script
-            .state
+            .script_state()
             .error
             .as_ref()
             .map(i18n::LocalizedText::render_current)
@@ -28,7 +47,7 @@ fn finished_output_and_readonly_source_views_do_not_edit_the_main_document() {
     saved_script(&mut state);
     let platform = platform::mock::UnsupportedPlatform;
     let before = state.app.editor_state().unwrap().source().into_owned();
-    state.pages.editor.script.state.status = ScriptStatus::Finished;
+    deliver(&mut state, ScriptEventKind::Finished(0));
     state.pages.editor.script.focus = Pane::Output;
     state.handle_editor_key_at(
         KeyInput::new(InputKey::Char('x')),
@@ -62,8 +81,7 @@ fn sourced_file_breakpoints_follow_the_displayed_cursor_and_f8_returns_to_main()
         state
             .pages
             .editor
-            .script
-            .state
+            .script_state()
             .breakpoints
             .iter()
             .any(|bp| bp.path == std::path::Path::new("/tmp/library.sh") && bp.line == 4)
@@ -227,13 +245,21 @@ fn compact_list_navigation_keeps_selection_visible_and_ignores_key_release() {
     state.terminal_size = (108, 24);
     state.pages.editor.script.focus = Pane::Variables;
     state.pages.editor.script.detail = Pane::Variables;
-    state.pages.editor.script.state.variables = (0..10)
+    let variables = (0..10)
         .map(|index| app::script::ScriptVariable {
             name: format!("var{index}"),
             value: index.to_string(),
             children: vec![],
         })
         .collect();
+    pause(&mut state);
+    deliver(
+        &mut state,
+        ScriptEventKind::Inspected {
+            variables,
+            stack: Vec::new(),
+        },
+    );
     let platform = platform::mock::UnsupportedPlatform;
     for _ in 0..3 {
         state.handle_script_key(&KeyInput::from_label("Down"), &platform);
@@ -263,7 +289,7 @@ fn compact_list_navigation_keeps_selection_visible_and_ignores_key_release() {
 fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_stays_still() {
     let mut state = session();
     saved_script(&mut state);
-    state.pages.editor.script.state.status = ScriptStatus::Paused;
+    pause(&mut state);
     state.pages.editor.script.focus = Pane::Expression;
     state.pages.editor.script.detail = Pane::Expression;
     state.advance_script_details(ui::MotionFrame::default());
@@ -279,7 +305,7 @@ fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_
     }
     state.handle_script_key(&KeyInput::new(InputKey::Char('x')), &platform);
     assert_eq!(state.pages.editor.script.expression.value(), "valuex");
-    state.pages.editor.script.state.status = ScriptStatus::Finished;
+    deliver(&mut state, ScriptEventKind::Finished(0));
     state.handle_script_key(&KeyInput::new(InputKey::Char('y')), &platform);
     assert!(state.script_paste("hidden paste".into()));
     assert_eq!(state.pages.editor.script.expression.value(), "valuex");
@@ -398,16 +424,23 @@ fn deleting_last_selected_breakpoint_selects_the_remaining_row() {
         .path
         .clone()
         .unwrap();
-    state.pages.editor.script.state.toggle_breakpoint(&path, 2);
-    state.pages.editor.script.state.toggle_breakpoint(&path, 3);
+    for line in [2, 3] {
+        state
+            .pages
+            .editor
+            .script_event(Input::ToggleLine(ScriptLocation {
+                path: path.clone(),
+                line,
+            }));
+    }
     state.pages.editor.script.selected_breakpoint = 1;
     let platform = platform::mock::UnsupportedPlatform;
     state.activate_script_action(Action::DeleteBreakpoint, &platform);
     assert_eq!(state.pages.editor.script.selected_breakpoint, 0);
     state.activate_script_action(Action::ToggleBreakpoint, &platform);
-    assert!(!state.pages.editor.script.state.breakpoints[0].enabled);
+    assert!(!state.pages.editor.script_state().breakpoints[0].enabled);
     state.activate_script_action(Action::DeleteBreakpoint, &platform);
-    assert!(state.pages.editor.script.state.breakpoints.is_empty());
+    assert!(state.pages.editor.script_state().breakpoints.is_empty());
     assert_eq!(state.pages.editor.script.selected_breakpoint, 0);
 }
 
@@ -450,10 +483,10 @@ fn saved_script(state: &mut ShellSession) {
 fn launcher_entry_reuses_editor_and_f6_reaches_every_workspace_pane() {
     let mut state = session();
     assert_eq!(state.active_screen(), ShellScreen::Editor);
-    assert!(state.pages.editor.script.enabled);
+    assert!(state.pages.editor.script_enabled());
     assert_eq!(
         state.app.editor_state().unwrap().source(),
-        app::script::NEW_SCRIPT
+        "#!/usr/bin/env bash\n"
     );
     assert_eq!(
         state.to_page_help_view_model(),
@@ -478,7 +511,7 @@ fn launcher_entry_reuses_editor_and_f6_reaches_every_workspace_pane() {
     assert_eq!(state.pages.editor.script.focus, Pane::Breakpoints);
     assert_eq!(
         state.app.editor_state().unwrap().source(),
-        app::script::NEW_SCRIPT
+        "#!/usr/bin/env bash\n"
     );
 }
 
@@ -490,7 +523,7 @@ fn launching_a_saved_script_queues_one_task_and_locks_source_until_failure_or_ex
     let source = state.app.editor_state().unwrap().source().into_owned();
     state.request_script_launch(false, &platform);
     assert_eq!(
-        state.pages.editor.script.state.status,
+        state.pages.editor.script_state().status,
         ScriptStatus::Starting
     );
     assert!(state.app.editor_state().unwrap().is_read_only());
@@ -515,10 +548,16 @@ fn unsaved_launch_waits_for_the_original_documents_save_picker() {
     let owner = state.active_page_id();
     state.request_script_launch(true, &platform::mock::UnsupportedPlatform);
     assert!(state.script_requests.is_empty());
-    let script = &state.pages.editor.get(owner).unwrap().script;
+    let script = state
+        .pages
+        .editor
+        .get(owner)
+        .unwrap()
+        .script_tools()
+        .unwrap();
     assert_eq!(script.state.status, ScriptStatus::Saving);
-    assert_eq!(script.pending_launch, Some(true));
-    assert!(script.save_requested);
+    assert_eq!(script.pending.map(|run| run.debug), Some(true));
+    assert!(script.pending.unwrap().save_requested);
     assert!(state.app.editor_state_for_page(owner).unwrap().is_dirty());
 }
 
@@ -533,7 +572,7 @@ fn managed_first_save_waits_for_the_picker_and_only_launches_after_a_successful_
 
     state.finish_editor_file_picker(request, None, platform);
     assert!(state.poll_script_launch(platform));
-    assert_eq!(state.pages.editor.script.state.status, ScriptStatus::Idle);
+    assert_eq!(state.pages.editor.script_state().status, ScriptStatus::Idle);
     assert!(state.script_requests.is_empty());
 
     state.request_script_launch(false, platform);
@@ -566,18 +605,20 @@ fn script_poll_requests_redraw_for_export_cleanup_and_cancelled_save_launch() {
     let platform = platform::mock::UnsupportedPlatform;
     state.pages.editor.script.vim_pending = true;
     state.pages.editor.script.vim_suspended = true;
-    state.pages.editor.script.state.status = ScriptStatus::Finished;
+    deliver(&mut state, ScriptEventKind::Finished(0));
     assert!(hosts.poll(&mut state, &platform));
     assert!(!state.pages.editor.script.vim_pending);
     assert!(!state.pages.editor.script.vim_suspended);
     assert!(!hosts.poll(&mut state, &platform));
 
-    state.pages.editor.script.pending_launch = Some(false);
-    state.pages.editor.script.save_requested = true;
-    state.pages.editor.script.state.status = ScriptStatus::Saving;
+    state.pages.editor.script_event(Input::Run { debug: false });
+    state.pages.editor.script_event(Input::Ready {
+        needs_save: true,
+        active: true,
+    });
     assert!(hosts.poll(&mut state, &platform));
-    assert!(state.pages.editor.script.pending_launch.is_none());
-    assert_eq!(state.pages.editor.script.state.status, ScriptStatus::Idle);
+    assert!(state.pages.editor.script_tools().unwrap().pending.is_none());
+    assert_eq!(state.pages.editor.script_state().status, ScriptStatus::Idle);
     assert!(!hosts.poll(&mut state, &platform));
 }
 
@@ -586,7 +627,7 @@ fn expression_is_sent_only_after_explicit_execution_and_tracks_current_page() {
     let mut state = session();
     saved_script(&mut state);
     let owner = state.active_page_id();
-    state.pages.editor.script.state.status = ScriptStatus::Paused;
+    pause(&mut state);
     state.pages.editor.script.focus = Pane::Expression;
     state.script_paste("value = 5".into());
     assert!(state.script_requests.is_empty());
@@ -606,7 +647,7 @@ fn expression_is_sent_only_after_explicit_execution_and_tracks_current_page() {
     );
     state.activate_script_action(Action::Evaluate, &platform::mock::UnsupportedPlatform);
     assert!(state.script_requests.is_empty());
-    state.pages.editor.script.state.status = ScriptStatus::Paused;
+    pause(&mut state);
     state.activate_script_action(Action::Evaluate, &platform::mock::UnsupportedPlatform);
     assert_eq!(
         state.script_requests.pop_front(),
@@ -668,8 +709,15 @@ fn background_and_return_preserve_the_same_document_and_debugger_state() {
     let mut state = session();
     saved_script(&mut state);
     let owner = state.active_page_id();
-    state.pages.editor.script.state.status = ScriptStatus::Paused;
-    state.pages.editor.script.state.session_id = 7;
+    for _ in 0..7 {
+        state.pages.editor.script_event(Input::Run { debug: true });
+        let session_id = state.pages.editor.script_state().session_id;
+        state
+            .pages
+            .editor
+            .script_event(Input::Terminated { session_id });
+    }
+    pause(&mut state);
     state.pages.editor.script.expression.set_value("value + 2");
     let source = state.app.editor_state().unwrap().source().into_owned();
     state.continue_page_tasks_in_background(owner);
@@ -678,8 +726,11 @@ fn background_and_return_preserve_the_same_document_and_debugger_state() {
     while state.notification_dismiss_active_modal_without_response() {}
     state.restore_script_page(owner);
     assert_eq!(state.active_page_id(), owner);
-    assert_eq!(state.pages.editor.script.state.session_id, 7);
-    assert_eq!(state.pages.editor.script.state.status, ScriptStatus::Paused);
+    assert_eq!(state.pages.editor.script_state().session_id, 7);
+    assert_eq!(
+        state.pages.editor.script_state().status,
+        ScriptStatus::Paused
+    );
     assert_eq!(state.pages.editor.script.expression.value(), "value + 2");
     assert_eq!(state.app.editor_state().unwrap().source(), source);
 }

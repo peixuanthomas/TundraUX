@@ -520,8 +520,9 @@ fn replace_matches(
         .filter(|edit| edit.original != edit.replacement)
     {
         let change =
-            SourceLineChange::for_edit(&mapping_source, edit.range.clone(), &edit.replacement);
-        inverse_changes.push(change.inverse(
+            super::source_changes::for_edit(&mapping_source, edit.range.clone(), &edit.replacement);
+        inverse_changes.push(super::source_changes::inverse(
+            change,
             &mapping_source,
             edit.range.clone(),
             &edit.replacement,

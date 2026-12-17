@@ -55,15 +55,16 @@ impl ShellSession {
         self.pages.editor.editor_table_resize = None;
         self.pages.editor.editor_fingerprint = fingerprint;
         self.pages.editor.editor_recovery_dirty_since = Some(Instant::now());
-        self.notify_status(if let Some(warning) = warning {
-            warning
-        } else if unbound {
-            i18n::LocalizedText::from(i18n::msg!(
-                "shell-recovered-as-an-unbound-draft-because-the-original-file-changed-use-save-as"
-            ))
-        } else {
-            i18n::LocalizedText::from(i18n::msg!("shell-recovered-an-unsaved-document"))
-        });
+        self.sync_document();
+        for effect in self
+            .pages
+            .editor
+            .document_event(DocumentEvent::Recovered { unbound, warning })
+        {
+            if let DocumentEffect::Status(message) = effect {
+                self.notify_status(message);
+            }
+        }
     }
 
     pub(in crate::session) fn persist_editor_recovery_if_due(&mut self, now: Instant) -> bool {

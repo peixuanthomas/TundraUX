@@ -181,13 +181,18 @@ fn failed_terminal_keeps_the_bottom_scrollbar_thumb_visible_and_draggable() {
         Default::default(),
         Default::default(),
     );
-    for state in [
-        CommandLineHostState::Exited { code: 17 },
-        CommandLineHostState::Failed {
-            pending_error: Some("test failure".into()),
+    for event in [
+        TerminalEvent::Exited {
+            code: 17,
+            success: false,
         },
+        TerminalEvent::Failed,
     ] {
-        host.state = state;
+        host.app_mut().start(Launch::default());
+        host.app_mut().update(event);
+        host.state = CommandLineHostState::Stopped {
+            pending_error: None,
+        };
         let mut snapshot = ui::CommandLineTerminalSnapshot::blank(29, 9);
         snapshot.scrollback_rows = 2_000;
         host.install_snapshot(snapshot, 0);
@@ -237,13 +242,18 @@ fn failed_terminal_keeps_the_bottom_scrollbar_thumb_visible_and_draggable() {
 fn failed_and_exited_terminals_ignore_escape_and_old_emergency_shortcut() {
     let fixture = PtyFixture::new("failed-input");
     let mut host = CommandLineHost::new(fixture.app.clone());
-    for state in [
-        CommandLineHostState::Failed {
-            pending_error: Some("test failure".into()),
+    for event in [
+        TerminalEvent::Exited {
+            code: 3,
+            success: false,
         },
-        CommandLineHostState::Exited { code: 3 },
+        TerminalEvent::Failed,
     ] {
-        host.state = state;
+        host.app_mut().start(Launch::default());
+        host.app_mut().update(event);
+        host.state = CommandLineHostState::Stopped {
+            pending_error: None,
+        };
         for input in [
             InputEvent::key(InputKey::Escape),
             InputEvent::Key(KeyInput::with_modifiers(
@@ -317,7 +327,7 @@ fn windows_conpty_receives_initial_and_typed_output() {
     let ui_snapshot = Arc::new(snapshot);
     let mut host = CommandLineHost {
         state: CommandLineHostState::Running(pty),
-        launch: None,
+        app: LazyLock::new(crate::process_host::registry::command_line),
         output: None,
         focused: false,
         snapshot_revision,
@@ -789,7 +799,8 @@ fn nonrunning_terminal_returns_without_confirmation_and_stale_confirmation_is_ig
     ]);
     let first_id = state.active_page_id();
     let mut failed = CommandLineHost::new(fixture.app.clone());
-    failed.state = CommandLineHostState::Failed {
+    failed.app_mut().update(TerminalEvent::Failed);
+    failed.state = CommandLineHostState::Stopped {
         pending_error: Some("could not start test child".into()),
     };
     hosts.hosts.insert(first_id, failed);
@@ -1284,3 +1295,14 @@ fn wait_until_stopped(pid: u32) {
 #[path = "external_tui.rs"]
 #[cfg(feature = "native-tests")]
 mod external_tui;
+
+#[test]
+fn preparing_an_unrelated_page_does_not_start_a_terminal_app_or_pty() {
+    let fixture = PtyFixture::new("lazy-app");
+    let state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
+    let hosts = CommandLineHosts::new(fixture.app.clone());
+    let empty = hosts.visible_host(&state);
+    assert!(LazyLock::get(&empty.app).is_none());
+    assert!(!empty.is_running());
+    assert!(hosts.hosts.is_empty());
+}

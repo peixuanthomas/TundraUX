@@ -1,20 +1,24 @@
 use super::*;
-use crate::process_host::registry::{Factory, SdkApp};
+use crate::process_host::registry::{self, Entry, Factory, SdkApp};
 use platform::management::{ManagementKind, ManagementQuery};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum WindowRequest {
+pub(crate) enum WindowRequest {
+    SetupComplete,
+    ShowPowerMenu,
     OpenAudio(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     ShowPlayer(workspace_protocol::SessionId),
     ControlMusic {
         window: workspace_protocol::SessionId,
         command: workspace_protocol::MusicCommand,
     },
+    #[serde(skip)]
     BrowserStatus(BrowserSettings),
-    BrowserAction(ui::browser::Control),
+    #[serde(skip)]
+    BrowserAction(tundra_sdk::web::Request),
     Open {
         launch: WindowLaunch,
         new_session: bool,
@@ -45,22 +49,10 @@ impl WindowOwner {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum WindowApplication {
-    Sdk(SdkApp),
-    Browser,
-    Clock,
-    CommandLine,
-    Editor,
-    Explorer,
-    Logs,
-    Management(ManagementKind),
-    Settings,
-    SystemStatus,
-}
+pub(super) use crate::process_host::registry::Entry as WindowApplication;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum PickMode {
+pub(crate) enum PickMode {
     Editor(Option<String>),
     Files { multiple: bool, accept: String },
     Folder,
@@ -68,7 +60,36 @@ pub(super) enum PickMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum WindowLaunch {
+pub(crate) struct PackageConfiguration {
+    pub action: String,
+    pub target: Option<String>,
+    pub identity: std::collections::BTreeMap<String, String>,
+    pub values: std::collections::BTreeMap<String, String>,
+}
+
+impl PackageConfiguration {
+    pub(super) fn scope(&self) -> Option<&'static str> {
+        match self.action.as_str() {
+            "source_add" if self.target.is_none() => Some("sources"),
+            "edit_package_source" | "source_enable" | "source_disable" | "source_remove"
+                if self.target.is_some() =>
+            {
+                Some("sources")
+            }
+            "compare_package_config" if self.target.is_some() => Some("conflicts"),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum WindowLaunch {
+    Setup,
+    Home,
+    Launcher {
+        select: Option<OsString>,
+        command: Option<(String, String)>,
+    },
     Sdk(SdkApp),
     Browser {
         url: Option<String>,
@@ -106,6 +127,7 @@ pub(super) enum WindowLaunch {
         invocation_id: Option<String>,
         since_usec: Option<u64>,
     },
+    PackageConfig(PackageConfiguration),
     Management(ManagementQuery),
     Script,
     Settings,
@@ -132,7 +154,7 @@ impl WindowLaunch {
     }
 
     pub(super) fn single_instance(&self) -> bool {
-        self.is_player() || matches!(self, Self::Browser { .. })
+        self.application().single_instance()
     }
 
     pub(super) fn command_line() -> Self {
@@ -144,42 +166,24 @@ impl WindowLaunch {
     }
 
     pub(super) fn for_builtin(key: &str) -> Option<Self> {
-        let key = key.strip_prefix("builtin.").unwrap_or(key);
-        if let Some(app) = SdkApp::find(key) {
-            return Some(Self::Sdk(app));
-        }
-        Some(match key {
-            "explorer" => Self::Explorer,
-            "settings" => Self::Settings,
-            "system-status" | "system_status" => Self::SystemStatus,
-            "logs" => Self::Logs,
-            "browser" => Self::Browser { url: None },
-            "clock" => Self::Clock,
-            "command-line" => Self::command_line(),
-            "editor" => Self::Editor,
-            "script-editor" => Self::Script,
-            key => Self::Management(Self::management_query(match key {
-                "packages" => ManagementKind::Packages,
-                "services" => ManagementKind::Services,
-                "processes" => ManagementKind::Processes,
-                "network" => ManagementKind::Network,
-                "disks" => ManagementKind::Disks,
-                "firewall" => ManagementKind::Firewall,
-                "ssh" => ManagementKind::Ssh,
-                "users" => ManagementKind::Users,
-                "backups" => ManagementKind::Backups,
-                "scheduled-tasks" => ManagementKind::ScheduledTasks,
-                "tasks" => ManagementKind::Tasks,
-                _ => return None,
-            })),
+        Some(match registry::find(key)?.entry {
+            Entry::Sdk(app) => Self::Sdk(app),
+            Entry::Explorer => Self::Explorer,
+            Entry::Settings => Self::Settings,
+            Entry::SystemStatus => Self::SystemStatus,
+            Entry::Logs => Self::Logs,
+            Entry::Browser => Self::Browser { url: None },
+            Entry::Clock => Self::Clock,
+            Entry::CommandLine => Self::command_line(),
+            Entry::Editor => Self::Editor,
+            Entry::ScriptEditor => Self::Script,
+            Entry::Management(kind) => Self::Management(Self::management_query(kind)),
+            Entry::Setup | Entry::Home | Entry::Launcher => return None,
         })
     }
 
     pub(super) fn management_query(kind: ManagementKind) -> ManagementQuery {
         let mut query = ManagementQuery::new(kind);
-        if kind == ManagementKind::Packages {
-            query.scope = "installed".into();
-        }
         if kind == ManagementKind::Backups {
             query.options.insert("page_size".into(), "50".into());
         }
@@ -198,7 +202,7 @@ impl WindowLaunch {
             return running.launcher_id() == Some(id);
         }
         let regular_open = match self {
-            Self::Sdk(app) => app.registration().reuse,
+            Self::Sdk(_) => true,
             Self::BrowserSettings => return matches!(running, Self::BrowserSettings),
             Self::CommandLine {
                 directory,
@@ -209,7 +213,8 @@ impl WindowLaunch {
             | Self::EditorReport { .. }
             | Self::ExplorerPicker { .. }
             | Self::ExplorerPath { .. }
-            | Self::ServiceLogs { .. } => false,
+            | Self::ServiceLogs { .. }
+            | Self::PackageConfig(_) => false,
             Self::Management(query) => *query == Self::management_query(query.kind),
             _ => true,
         };
@@ -224,6 +229,9 @@ impl WindowLaunch {
             Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
             Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::Explorer,
             Self::ServiceLogs { .. } => Self::Logs,
+            Self::PackageConfig(_) => {
+                Self::for_builtin("packages").expect("registered Packages app")
+            }
             Self::Management(query) if query.kind != ManagementKind::Tasks => {
                 Self::Management(Self::management_query(query.kind))
             }
@@ -233,17 +241,22 @@ impl WindowLaunch {
 
     pub(super) fn application(&self) -> WindowApplication {
         match self {
+            Self::Setup => WindowApplication::Setup,
+            Self::Home => WindowApplication::Home,
+            Self::Launcher { .. } => WindowApplication::Launcher,
             Self::Sdk(app) => WindowApplication::Sdk(*app),
             Self::Browser { .. } => WindowApplication::Browser,
             Self::Clock => WindowApplication::Clock,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
-            Self::Editor | Self::EditorPath(_) | Self::EditorReport { .. } | Self::Script => {
+            Self::Editor | Self::EditorPath(_) | Self::EditorReport { .. } => {
                 WindowApplication::Editor
             }
+            Self::Script => WindowApplication::ScriptEditor,
             Self::Explorer | Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => {
                 WindowApplication::Explorer
             }
             Self::Logs | Self::ServiceLogs { .. } => WindowApplication::Logs,
+            Self::PackageConfig(_) => WindowApplication::Management(ManagementKind::Packages),
             Self::Management(query) => WindowApplication::Management(query.kind),
             Self::Settings | Self::BrowserSettings => WindowApplication::Settings,
             Self::SystemStatus => WindowApplication::SystemStatus,
@@ -252,28 +265,17 @@ impl WindowLaunch {
 
     pub(super) fn id(&self) -> &'static str {
         match self {
+            Self::PackageConfig(_) => "package-configuration",
             Self::Script => "script",
             Self::CommandLine {
                 external: Some(_), ..
             } => "terminal",
-            _ => match self.application() {
-                WindowApplication::Sdk(app) => app.key(),
-                WindowApplication::Browser => "browser",
-                WindowApplication::Clock => "clock",
-                WindowApplication::CommandLine => "command-line",
-                WindowApplication::Editor => "editor",
-                WindowApplication::Explorer => "explorer",
-                WindowApplication::Logs => "logs",
-                WindowApplication::Management(kind) => kind.id(),
-                WindowApplication::Settings => "settings",
-                WindowApplication::SystemStatus => "system-status",
-            },
+            _ => self.application().id(),
         }
     }
 
     pub(super) fn allows_launcher_command(&self) -> bool {
         match self {
-            Self::Management(query) => query.kind == ManagementKind::Packages,
             Self::Sdk(app) => app.registration().launcher_commands,
             _ => false,
         }
@@ -285,28 +287,44 @@ impl WindowLaunch {
 
     pub(super) fn localized_title(&self) -> i18n::LocalizedText {
         match self {
-            Self::Script => app::SCRIPT_EDITOR_APPLICATION.localized_name(),
+            Self::PackageConfig(_) => i18n::msg!("app-packages-configuration").into(),
             Self::CommandLine {
                 external: Some(external),
                 ..
             } => external.title().into(),
-            _ => match self.application() {
-                WindowApplication::Sdk(app) => app.registration().descriptor.localized_name(),
-                WindowApplication::Browser => i18n::msg!("browser-title").into(),
-                WindowApplication::Clock => i18n::msg!("shell-clock").into(),
-                WindowApplication::CommandLine => i18n::msg!("shell-command-line").into(),
-                WindowApplication::Editor => i18n::msg!("shell-editor").into(),
-                WindowApplication::Explorer => i18n::msg!("shell-explorer").into(),
-                WindowApplication::Logs => i18n::msg!("shell-logs").into(),
-                WindowApplication::Management(kind) => management_title_text(kind),
-                WindowApplication::Settings => i18n::msg!("settings-title").into(),
-                WindowApplication::SystemStatus => i18n::msg!("shell-system-status").into(),
-            },
+            _ => {
+                if let Some(app) = self.application().registration() {
+                    return app.descriptor.localized_name();
+                }
+                match self.application() {
+                    WindowApplication::Management(kind) => management_title_text(kind),
+                    _ => unreachable!("all applications must be registered"),
+                }
+            }
         }
     }
 
     pub(super) fn activate(self, state: &mut ShellSession, platform: &dyn Platform) {
         match self {
+            Self::Setup => {
+                if let Some(auth) = state.auth_session().cloned() {
+                    state.attach_system_session(auth);
+                }
+            }
+            Self::Home => {
+                state.load_home_order();
+                state.sync_home_entry_selection();
+                state.refresh_hit_map();
+            }
+            Self::Launcher { select, command } => {
+                if let Some((name, command)) = command {
+                    state.open_package_launcher_form(name, command);
+                } else if let Some(path) = select {
+                    state.open_launcher_for_path(path.into(), platform);
+                } else {
+                    state.open_launcher(platform);
+                }
+            }
             Self::Sdk(app) => {
                 if !state.is_strict_guest() && state.auth_session().is_some() {
                     state.route_window_launch(Self::Sdk(app));
@@ -384,6 +402,7 @@ impl WindowLaunch {
                     since_usec,
                 );
             }
+            Self::PackageConfig(request) => state.open_package_configuration(request),
             Self::Management(query) => state.open_management_query(query),
             Self::Script => state.open_script_editor(),
             Self::Settings => state.open_settings(),
@@ -412,7 +431,12 @@ impl ShellSession {
                 return;
             }
             self.enter_new_page(ShellScreen::Browser);
-            self.notify_status(i18n::msg!("browser-title"));
+            let page = &mut *self.pages.browser;
+            let browser = browser_host::application(&mut page.app);
+            let model = tundra_sdk::App::page(browser);
+            page.view.labels = model.labels.clone();
+            let title = model.title;
+            self.notify_status(title);
             self.refresh_hit_map();
         }
         if let Some(url) = url {

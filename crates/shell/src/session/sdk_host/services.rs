@@ -23,6 +23,7 @@ use watchdog::{AppWatchdog, ManagedTaskGroup, TaskId};
 use workspace_protocol::ServiceSessionSnapshot;
 
 use super::packages;
+use crate::session::window_launch::PackageConfiguration;
 
 mod dialog;
 mod operation;
@@ -39,7 +40,7 @@ struct Authority {
 
 impl Authority {
     fn snapshot(&self) -> Result<(u64, Arc<ServiceSessionSnapshot>), Text> {
-        let denied = || Text::from(i18n::msg!("sdk-services-session-denied"));
+        let denied = || Text::from(i18n::msg!("sdk-operation-session-denied"));
         let (_, failed, snapshot) = self.session.snapshot().map_err(|_| denied())?;
         let (revision, auth): (_, Option<AuthSession>) =
             SessionServicesClient::decode(&snapshot.authorization).map_err(|_| denied())?;
@@ -93,6 +94,7 @@ pub(super) struct Services {
     reads: BTreeMap<RequestId, Read>,
     ready: Vec<Event>,
     list: Option<TrustedList>,
+    pub(super) configuration: Option<PackageConfiguration>,
     recent_install: Option<(u64, Vec<String>)>,
     operation: Option<Operation>,
     task_ids: Vec<String>,
@@ -125,6 +127,7 @@ impl Services {
             reads: BTreeMap::new(),
             ready: Vec::new(),
             list: None,
+            configuration: None,
             recent_install: None,
             operation: None,
             task_ids: Vec::new(),
@@ -166,7 +169,7 @@ impl Services {
                 self.start_read(id, ReadKind::List, authorization, move |cancelled| {
                     match management::query(&query, cancelled) {
                         Ok(snapshot) => {
-                            let list = packages::sdk_list(&snapshot);
+                            let list = packages::sdk_list(scope, &snapshot);
                             ReadReply::List(
                                 TrustedList {
                                     id,
@@ -242,6 +245,16 @@ impl Services {
                     return;
                 };
                 match packages::prepare(&trusted.snapshot, trusted.scope, operation, &targets) {
+                    Ok(prepared) if operation.configuration() => {
+                        let command = prepared.command;
+                        self.configuration = Some(PackageConfiguration {
+                            action: command.action,
+                            target: command.target,
+                            identity: command.identity,
+                            values: command.values,
+                        });
+                        self.reply(id, ServiceResult::ConfigurationOpened);
+                    }
                     Ok(prepared) => {
                         self.start_operation(
                             id,
@@ -286,7 +299,7 @@ impl Services {
                 read(&worker_cancelled)
             } else {
                 ReadReply::Result(ServiceResult::Denied(
-                    i18n::msg!("sdk-services-session-denied").into(),
+                    i18n::msg!("sdk-operation-session-denied").into(),
                 ))
             };
             if !worker_cancelled.load(Ordering::Acquire) {
@@ -321,7 +334,7 @@ impl Services {
     fn stale(&mut self, id: RequestId) {
         self.reply(
             id,
-            ServiceResult::Failed(i18n::msg!("sdk-services-stale-list").into()),
+            ServiceResult::Failed(i18n::msg!("sdk-operation-stale-list").into()),
         );
     }
 
@@ -355,7 +368,7 @@ impl Services {
             let result = if authorization != Some(read.authorization) {
                 read.cancelled.store(true, Ordering::Release);
                 ReadReply::Result(ServiceResult::Denied(
-                    i18n::msg!("sdk-services-session-denied").into(),
+                    i18n::msg!("sdk-operation-session-denied").into(),
                 ))
             } else {
                 match read.result.try_recv() {

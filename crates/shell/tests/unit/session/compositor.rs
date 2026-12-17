@@ -15,7 +15,7 @@ fn session() -> ShellSession {
 
 fn home_frame(state: &ShellSession, millis: u64, reduced: bool) -> PreparedFrame {
     PreparedFrame {
-        page: ScreenViewModel::Home(Box::new(state.to_home_view_model())),
+        page: Box::new(state.to_home_view_model()),
         chrome: state.to_shell_chrome_view_model(),
         context: ui::RenderContext::from_theme(
             &ui::TundraTheme::default_dark(),
@@ -67,9 +67,16 @@ fn text(buffer: &Buffer, area: Rect) -> String {
 fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
     let mut state = session();
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    state.pages.setup.setup_step = ui::SetupStep::IconsMotion;
-    state.pages.setup.setup_color_mode = storage::ColorMode::Full;
-    state.pages.setup.setup_icon_display_mode = storage::IconDisplayMode::Image;
+    state
+        .pages
+        .setup
+        .update(tundra_sdk::wizard::Event::Initialize(
+            tundra_sdk::wizard::Draft {
+                images: true,
+                ..Default::default()
+            },
+        ));
+    state.pages.setup.set_step(ui::SetupStep::IconsMotion);
     state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
     let probe = ui::TerminalGraphicsProbe::from_terminal_capabilities(
         ui::EditorGraphicsProtocol::Kitty,
@@ -129,7 +136,10 @@ fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
     state.help_open = false;
     assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 2);
 
-    state.pages.setup.setup_icon_display_mode = storage::IconDisplayMode::Ascii;
+    state.pages.setup.update(tundra_sdk::wizard::Event::Choose {
+        field: ui::SetupField::Icons,
+        index: 1,
+    });
     assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 0);
     assert_eq!(removals(&mut compositor), 2);
     assert!(text(terminal.backend().buffer(), Rect::new(0, 0, 132, 40)).contains("|_____|"));
@@ -144,9 +154,9 @@ fn settled_frames_do_not_schedule_themselves_when_hit_maps_refresh() {
         let mut compositor = ScreenCompositor::default();
         let mut prepared = home_frame(&state, 0, true);
         if screen == ShellScreen::CommandLine {
-            prepared.page = ScreenViewModel::CommandLine(Box::new(ui::CommandLineViewModel::new(
+            prepared.page = Box::new(ui::CommandLineViewModel::new(
                 ui::CommandLineTerminalSnapshot::blank(116, 30),
-            )));
+            ));
         }
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
 
@@ -180,7 +190,7 @@ fn vim_buttons_keep_pointer_presses_during_document_synchronization() {
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         let mut prepared = home_frame(&state, 0, true);
-        prepared.page = ScreenViewModel::Editor(Box::new(state.to_editor_view_model()));
+        prepared.page = Box::new(state.to_editor_view_model());
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let id = if installing {
             "editor.vim-install.cancel"
@@ -297,7 +307,7 @@ fn settings_number_dialog_captures_only_its_buttons_and_waits_for_release() {
     let mut compositor = ScreenCompositor::default();
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     let mut prepared = home_frame(&state, 0, true);
-    prepared.page = ScreenViewModel::Settings(Box::new(state.to_settings_view_model().unwrap()));
+    prepared.page = Box::new(state.to_settings_view_model().unwrap());
     draw(&mut compositor, &mut terminal, &mut state, &prepared);
     let point = (1, 1);
     open_test_number_editor(&mut state);
@@ -305,7 +315,7 @@ fn settings_number_dialog_captures_only_its_buttons_and_waits_for_release() {
     let number = layout.number_editor.unwrap();
     assert!(!rect_contains(number.dialog, point));
     assert!(state.button_at(point).is_none());
-    prepared.page = ScreenViewModel::Settings(Box::new(state.to_settings_view_model().unwrap()));
+    prepared.page = Box::new(state.to_settings_view_model().unwrap());
     draw(&mut compositor, &mut terminal, &mut state, &prepared);
     assert!(state.button_at(point).is_none());
     let point = (number.increase.x, number.increase.y);
@@ -376,8 +386,7 @@ fn settings_nested_dialogs_keep_parents_visible_when_opening_and_closing() {
             millis += delta;
             let mut prepared = home_frame(state, millis, false);
             prepared.context.motion.delta = Duration::from_millis(delta);
-            prepared.page =
-                ScreenViewModel::Settings(Box::new(state.to_settings_view_model().unwrap()));
+            prepared.page = Box::new(state.to_settings_view_model().unwrap());
             prepared.help = state.help_open.then(|| state.to_page_help_view_model());
             draw(compositor, terminal, state, &prepared)
         };
@@ -585,8 +594,7 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
                 .begin_auto_admin("Keyboard layout".into(), false, tx)
                 .unwrap();
             let mut prepared = home_frame(&state, 0, true);
-            prepared.page =
-                ScreenViewModel::from_session(&state, &host, Instant::now(), Default::default());
+            prepared.page = bind_template(&state, &host, Instant::now(), Default::default());
             let mut compositor = ScreenCompositor::default();
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             draw(&mut compositor, &mut terminal, &mut state, &prepared);
@@ -766,7 +774,7 @@ fn floating_toast_blocks_covered_buttons_until_its_exit_finishes() {
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     let frame = |state: &ShellSession, millis| {
         let mut prepared = home_frame(state, millis, false);
-        prepared.page = ScreenViewModel::Launcher(Box::new(state.to_launcher_view_model()));
+        prepared.page = Box::new(state.to_launcher_view_model());
         prepared
     };
     let initial = frame(&state, 0);
@@ -994,9 +1002,9 @@ fn command_line_keyboard_render_and_pty_viewport_agree_and_restore() {
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     let mut compositor = ScreenCompositor::default();
     let mut prepared = home_frame(&state, 0, true);
-    prepared.page = ScreenViewModel::CommandLine(Box::new(ui::CommandLineViewModel::new(
+    prepared.page = Box::new(ui::CommandLineViewModel::new(
         ui::CommandLineTerminalSnapshot::blank(120, 40),
-    )));
+    ));
     draw(&mut compositor, &mut terminal, &mut state, &prepared);
     let original = state.command_line_input_area().unwrap();
     assert!(
@@ -1055,8 +1063,8 @@ fn live_keyboard_animation_keeps_aa_and_cli_content_above_visible_keys() {
             }
             let mut prepared = home_frame(&state, millis, false);
             if !aa {
-                prepared.page = ScreenViewModel::CommandLine(Box::new(
-                    ui::CommandLineViewModel::new(ui::CommandLineTerminalSnapshot::blank(120, 40)),
+                prepared.page = Box::new(ui::CommandLineViewModel::new(
+                    ui::CommandLineTerminalSnapshot::blank(120, 40),
                 ));
             }
             draw(&mut compositor, &mut terminal, &mut state, &prepared);
@@ -1218,7 +1226,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
                       terminal: &mut Terminal<TestBackend>| {
             let mut prepared = home_frame(state, 0, true);
             if launcher {
-                prepared.page = ScreenViewModel::Launcher(Box::new(state.to_launcher_view_model()));
+                prepared.page = Box::new(state.to_launcher_view_model());
             }
             draw(compositor, terminal, state, &prepared);
         };
@@ -1450,7 +1458,7 @@ fn first_run_setup_uses_full_terminal_then_restores_desktop_chrome() {
     let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
     let mut setup = home_frame(&state, 0, true);
-    setup.page = ScreenViewModel::Setup(Box::new(state.to_setup_view_model()));
+    setup.page = Box::new(state.to_setup_view_model());
     draw(&mut compositor, &mut terminal, &mut state, &setup);
 
     let layout = state.frame_layout.unwrap();
@@ -1506,7 +1514,7 @@ fn first_run_guide_opens_each_top_bar_action_on_release() {
         ("chrome/shell.status.time", ShellScreen::Clock),
     ] {
         let mut state = session();
-        state.pages.home.first_run_guide = true;
+        state.pages.common.first_run_guide = true;
         let mut compositor = ScreenCompositor {
             capture_enabled: true,
             ..Default::default()
@@ -1519,9 +1527,9 @@ fn first_run_guide_opens_each_top_bar_action_on_release() {
         assert!(node.actionable, "{id}");
         let point = (node.rect.x + node.rect.width / 2, node.rect.y);
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert!(state.pages.home.first_run_guide, "{id}");
+        assert!(state.pages.common.first_run_guide, "{id}");
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert!(!state.pages.home.first_run_guide, "{id}");
+        assert!(!state.pages.common.first_run_guide, "{id}");
         assert_eq!(state.active_screen(), screen);
         assert_eq!(state.status_details_visible(), id == "chrome/shell.status");
         if screen == ShellScreen::Clock {
@@ -1555,7 +1563,7 @@ fn first_run_guide_follows_the_header_and_dims_only_home() {
         for color in [TrueColor, Ansi] {
             for (width, height) in [(108, 20), (120, 36), (180, 50)] {
                 terminal.backend_mut().resize(width, height);
-                state.pages.home.first_run_guide = true;
+                state.pages.common.first_run_guide = true;
                 let mut frame = home_frame(&state, 0, true);
                 frame.context = ui::RenderContext::from_theme(
                     &ui::TundraTheme::default_dark(),
@@ -1635,8 +1643,7 @@ fn show_back_button_controls_the_visible_escape_key_at_the_settings_root() {
         config.top_bar.show_esc = visible;
         state.replace_storage_config(config);
         let mut prepared = home_frame(&state, 0, true);
-        prepared.page =
-            ScreenViewModel::Settings(Box::new(state.to_settings_view_model().unwrap()));
+        prepared.page = Box::new(state.to_settings_view_model().unwrap());
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let back = compositor
             .snapshot
@@ -1976,7 +1983,7 @@ fn button_click_allows_short_presses_but_rejects_holds_over_500_ms() {
                 let editor = model
                     .items
                     .iter()
-                    .position(|item| item.id == app::EDITOR_APPLICATION.id)
+                    .position(|item| item.id == app::EDITOR_ID)
                     .unwrap();
                 let area = layout
                     .items
@@ -1984,7 +1991,7 @@ fn button_click_allows_short_presses_but_rejects_holds_over_500_ms() {
                     .find(|item| item.index == editor)
                     .unwrap()
                     .area;
-                prepared.page = ScreenViewModel::Launcher(Box::new(model));
+                prepared.page = Box::new(model);
                 draw(&mut compositor, &mut terminal, &mut state, &prepared);
                 (area.x + 1, area.y)
             } else {
@@ -2042,7 +2049,7 @@ fn clock_create_cancel_closes_on_release_with_or_without_hover() {
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         let mut prepared = home_frame(&state, 0, true);
-        prepared.page = ScreenViewModel::Clock(Box::new(state.to_clock_view_model()));
+        prepared.page = Box::new(state.to_clock_view_model());
         draw(&mut compositor, &mut terminal, &mut state, &prepared);
         let cancel = state
             .button_regions
@@ -2088,7 +2095,7 @@ fn launcher_click_launches_only_after_matching_release_in_both_views() {
             let editor = model
                 .items
                 .iter()
-                .position(|item| item.id == app::EDITOR_APPLICATION.id)
+                .position(|item| item.id == app::EDITOR_ID)
                 .unwrap();
             let area = layout
                 .items
@@ -2097,7 +2104,7 @@ fn launcher_click_launches_only_after_matching_release_in_both_views() {
                 .unwrap()
                 .area;
             let point = (area.x + 1, area.y);
-            prepared.page = ScreenViewModel::Launcher(Box::new(model));
+            prepared.page = Box::new(model);
             draw(&mut compositor, &mut terminal, &mut state, &prepared);
             state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
             assert_eq!(state.active_screen(), ShellScreen::Launcher);
@@ -2240,7 +2247,7 @@ fn home_entry_single_click_shows_complete_page_immediately_and_returns_without_m
         assert!(state.pages.common.error_message.is_none());
         assert_eq!(state.content_opening_button(), Some(area));
         let mut prepared = home_frame(&state, 1, false);
-        prepared.page = ScreenViewModel::Launcher(Box::new(state.to_launcher_view_model()));
+        prepared.page = Box::new(state.to_launcher_view_model());
         assert!(draw(&mut compositor, &mut terminal, &mut state, &prepared));
         let first_main = state.frame_layout.unwrap().main;
         let first_text = text(terminal.backend().buffer(), first_main);
@@ -2462,7 +2469,7 @@ fn closing_modal_keeps_next_text_input_and_ignores_the_old_mouse_release() {
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         let mut frame = home_frame(&state, 0, false);
-        frame.page = ScreenViewModel::Launcher(Box::new(state.to_launcher_view_model()));
+        frame.page = Box::new(state.to_launcher_view_model());
         draw(&mut compositor, &mut terminal, &mut state, &frame);
         state.notify_modal("Review", "Body", ui::NotificationTone::Info, Vec::new());
         state.refresh_hit_map();
@@ -2513,7 +2520,7 @@ fn visible_busy_state_requests_only_its_shared_interval_and_reduced_motion_is_st
         let mut frame = home_frame(&state, 0, reduced);
         let mut diagnostics = state.to_diagnostics_view_model();
         diagnostics.scanning = true;
-        frame.page = ScreenViewModel::Diagnostics(Box::new(diagnostics));
+        frame.page = Box::new(diagnostics);
         assert_eq!(
             draw(&mut compositor, &mut terminal, &mut state, &frame),
             !reduced
@@ -2522,9 +2529,7 @@ fn visible_busy_state_requests_only_its_shared_interval_and_reduced_motion_is_st
             compositor.next_redraw_in(),
             (!reduced).then_some(Duration::from_millis(50))
         );
-        if let ScreenViewModel::Diagnostics(model) = &mut frame.page {
-            model.scanning = false;
-        }
+        frame.page = Box::new(state.to_diagnostics_view_model());
         assert!(!draw(&mut compositor, &mut terminal, &mut state, &frame));
         assert_eq!(compositor.next_redraw_in(), None);
     }

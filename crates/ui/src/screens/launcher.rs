@@ -17,7 +17,7 @@ const GRID_TILE_MIN_WIDTH: u16 = 20;
 const GRID_TILE_HEIGHT: u16 = 7;
 const GRID_TILE_GAP: u16 = 1;
 fn empty_message() -> String {
-    i18n::tr!("ui-launcher-empty")
+    i18n::tr!("app-launcher-empty")
 }
 
 pub use app::launcher::{LauncherItemStatus, LauncherViewMode};
@@ -109,10 +109,6 @@ impl LauncherItemViewModel {
         }
     }
 
-    pub fn command_line() -> Self {
-        Self::built_in(app::COMMAND_LINE_APPLICATION)
-    }
-
     pub fn is_builtin(&self) -> bool {
         self.source == LauncherItemSource::BuiltIn
     }
@@ -132,13 +128,13 @@ pub enum LauncherToolbarAction {
 impl LauncherToolbarAction {
     pub fn label(self) -> String {
         match self {
-            Self::Organize => i18n::tr!("ui-launcher-organize"),
-            Self::Add => i18n::tr!("ui-launcher-add"),
-            Self::Open => i18n::tr!("ui-launcher-open"),
-            Self::Remove => i18n::tr!("ui-launcher-remove"),
-            Self::Refresh => i18n::tr!("ui-launcher-refresh"),
-            Self::ToggleView => i18n::tr!("ui-launcher-view"),
-            Self::RunSettings => i18n::tr!("ui-launcher-run-settings"),
+            Self::Organize => i18n::tr!("app-launcher-organize"),
+            Self::Add => i18n::tr!("app-launcher-add"),
+            Self::Open => i18n::tr!("app-launcher-open"),
+            Self::Remove => i18n::tr!("app-launcher-remove"),
+            Self::Refresh => i18n::tr!("app-launcher-refresh"),
+            Self::ToggleView => i18n::tr!("app-launcher-view"),
+            Self::RunSettings => i18n::tr!("app-launcher-run-settings"),
         }
     }
 
@@ -156,13 +152,13 @@ impl LauncherToolbarAction {
 
     pub fn description(self) -> String {
         match self {
-            Self::Organize => i18n::tr!("ui-launcher-organize"),
-            Self::Add => i18n::tr!("ui-launcher-add"),
-            Self::Open => i18n::tr!("ui-launcher-open-description"),
-            Self::Remove => i18n::tr!("ui-launcher-remove-description"),
-            Self::Refresh => i18n::tr!("ui-launcher-refresh-description"),
-            Self::ToggleView => i18n::tr!("ui-launcher-view-description"),
-            Self::RunSettings => i18n::tr!("ui-launcher-run-settings-description"),
+            Self::Organize => i18n::tr!("app-launcher-organize"),
+            Self::Add => i18n::tr!("app-launcher-add"),
+            Self::Open => i18n::tr!("app-launcher-open-description"),
+            Self::Remove => i18n::tr!("app-launcher-remove-description"),
+            Self::Refresh => i18n::tr!("app-launcher-refresh-description"),
+            Self::ToggleView => i18n::tr!("app-launcher-view-description"),
+            Self::RunSettings => i18n::tr!("app-launcher-run-settings-description"),
         }
     }
 }
@@ -225,6 +221,82 @@ pub struct LauncherViewModel {
 }
 
 impl LauncherViewModel {
+    pub fn from_grid(
+        page: tundra_sdk::grid::Page<'_>,
+        view_mode: LauncherViewMode,
+        ascii_assets: RuntimeAsciiAssets,
+    ) -> Self {
+        use tundra_sdk::grid::Action;
+        let selected_index = page
+            .items
+            .iter()
+            .position(|item| Some(item.id.as_str()) == page.selected);
+        let items = page
+            .items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| LauncherItemViewModel {
+                id: item.id.clone(),
+                name: item.name.clone(),
+                path: item.description.clone(),
+                type_label: item.category.clone(),
+                status: item.status,
+                custom_icon: item.custom_icon.clone(),
+                ico_path: item.icon_path.as_ref().map(Into::into),
+                source: if item.builtin {
+                    LauncherItemSource::BuiltIn
+                } else {
+                    LauncherItemSource::External
+                },
+                capabilities: LauncherItemCapabilities {
+                    configurable: item.actions.configure,
+                    removable: item.actions.remove,
+                    reorderable: page.reorderable,
+                },
+                selected: selected_index == Some(index),
+            })
+            .collect();
+        let toolbar = page
+            .toolbar
+            .into_iter()
+            .map(|(action, enabled)| {
+                let mut button = LauncherToolbarButtonViewModel::new(
+                    match action {
+                        Action::Open => LauncherToolbarAction::Open,
+                        Action::Add => LauncherToolbarAction::Add,
+                        Action::Refresh => LauncherToolbarAction::Refresh,
+                        Action::Remove => LauncherToolbarAction::Remove,
+                        Action::ToggleView => LauncherToolbarAction::ToggleView,
+                        Action::Organize => LauncherToolbarAction::Organize,
+                        Action::RunSettings => LauncherToolbarAction::RunSettings,
+                    },
+                    enabled,
+                );
+                if action == Action::Organize && page.organizing {
+                    button.label = i18n::tr!("app-launcher-organize-done");
+                }
+                button
+            })
+            .collect();
+        Self {
+            search: crate::components::TextInput::new("launcher.search")
+                .with_horizontal_scroll(true),
+            items,
+            selected_index,
+            view_mode,
+            toolbar,
+            ascii_assets,
+            organizing: page.organizing,
+            viewport_offset: 0,
+            sort: None,
+            confirmation: None,
+            run_settings: None,
+            context_menu: None,
+            entry_editor: None,
+            drop_target: None,
+        }
+    }
+
     pub fn new(
         items: Vec<LauncherItemViewModel>,
         selected_index: Option<usize>,
@@ -339,7 +411,7 @@ impl LauncherViewModel {
             let mut button =
                 LauncherToolbarButtonViewModel::new(LauncherToolbarAction::Organize, true);
             if organizing {
-                button.label = i18n::tr!("ui-launcher-organize-done");
+                button.label = i18n::tr!("app-launcher-organize-done");
             }
             self.toolbar.push(button);
         }
@@ -654,7 +726,7 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
         actions.push(
             PageAction::new(
                 "empty.explorer",
-                i18n::tr!("ui-launcher-empty-open-explorer"),
+                i18n::tr!("app-launcher-empty-open-explorer"),
             )
             .primary(),
         );
@@ -670,7 +742,7 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
         if let Some(button) = model.toolbar.iter().find(|button| button.action == action) {
             let mode_label = (action == LauncherToolbarAction::ToggleView).then(|| {
                 i18n::tr!(
-                    "ui-launcher-view-mode",
+                    "app-launcher-view-mode",
                     mode = launcher_view_mode_label(model.view_mode)
                 )
             });
@@ -689,9 +761,9 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
     }
     let mut status = vec![PageActionStatus {
         text: if model.organizing {
-            i18n::tr!("ui-launcher-organizing-count", count = model.items.len())
+            i18n::tr!("app-launcher-organizing-count", count = model.items.len())
         } else {
-            i18n::tr!("ui-launcher-item-count", count = model.items.len())
+            i18n::tr!("app-launcher-item-count", count = model.items.len())
         },
         tone: ComponentTone::Muted,
     }];
@@ -923,7 +995,7 @@ pub fn render_launcher_content(
         frame,
         layout.search,
         &input_theme,
-        &format!("{} ", i18n::tr!("ui-launcher-search")),
+        &format!("{} ", i18n::tr!("app-launcher-search")),
     );
     match model.view_mode {
         LauncherViewMode::LargeIcons => render_launcher_grid(frame, &layout, model, context, icons),
@@ -990,7 +1062,7 @@ fn render_launcher_grid(
             Paragraph::new(if model.search.value().is_empty() {
                 empty_message()
             } else {
-                i18n::tr!("ui-launcher-no-matches")
+                i18n::tr!("app-launcher-no-matches")
             })
             .style(theme.muted_style())
             .alignment(HorizontalAlignment::Center)
@@ -1098,7 +1170,7 @@ fn render_launcher_details(
             Paragraph::new(if model.search.value().is_empty() {
                 empty_message()
             } else {
-                i18n::tr!("ui-launcher-no-matches")
+                i18n::tr!("app-launcher-no-matches")
             })
             .style(theme.muted_style())
             .alignment(HorizontalAlignment::Center)
@@ -1114,10 +1186,10 @@ fn render_launcher_details(
     }
     let widths = detail_widths(width);
     let header = [
-        fit_text(&i18n::tr!("ui-launcher-name"), widths[0]),
-        fit_text(&i18n::tr!("ui-launcher-type"), widths[1]),
-        fit_text(&i18n::tr!("ui-launcher-integrity"), widths[2]),
-        fit_text(&i18n::tr!("ui-launcher-path"), widths[3]),
+        fit_text(&i18n::tr!("app-launcher-column-name"), widths[0]),
+        fit_text(&i18n::tr!("app-launcher-type"), widths[1]),
+        fit_text(&i18n::tr!("app-launcher-integrity"), widths[2]),
+        fit_text(&i18n::tr!("app-launcher-path"), widths[3]),
     ];
     let rows = model.items.iter().map(|item| {
         vec![
@@ -1168,10 +1240,10 @@ fn render_launcher_details(
         frame,
         &launcher_sort_headers(layout, model),
         &vec![
-            i18n::tr!("ui-launcher-name"),
-            i18n::tr!("ui-launcher-type"),
-            i18n::tr!("ui-launcher-integrity"),
-            i18n::tr!("ui-launcher-path"),
+            i18n::tr!("app-launcher-column-name"),
+            i18n::tr!("app-launcher-type"),
+            i18n::tr!("app-launcher-integrity"),
+            i18n::tr!("app-launcher-path"),
         ],
         model.sort,
         "launcher",
@@ -1243,19 +1315,19 @@ fn render_launcher_confirmation(
 
 fn launcher_view_mode_label(mode: LauncherViewMode) -> String {
     match mode {
-        LauncherViewMode::LargeIcons => i18n::tr!("ui-launcher-large-icons"),
-        LauncherViewMode::Details => i18n::tr!("ui-launcher-details"),
+        LauncherViewMode::LargeIcons => i18n::tr!("app-launcher-large-icons"),
+        LauncherViewMode::Details => i18n::tr!("app-launcher-details"),
     }
 }
 
 fn launcher_status_label(status: LauncherItemStatus) -> String {
     match status {
-        LauncherItemStatus::Ready => i18n::tr!("ui-launcher-ready"),
-        LauncherItemStatus::Checking => i18n::tr!("ui-launcher-checking"),
-        LauncherItemStatus::Changed => i18n::tr!("ui-launcher-changed"),
-        LauncherItemStatus::Missing => i18n::tr!("ui-launcher-missing"),
-        LauncherItemStatus::NeedsApproval => i18n::tr!("ui-launcher-needs-approval"),
-        LauncherItemStatus::Unsupported => i18n::tr!("ui-launcher-unsupported"),
+        LauncherItemStatus::Ready => i18n::tr!("app-launcher-ready"),
+        LauncherItemStatus::Checking => i18n::tr!("app-launcher-checking"),
+        LauncherItemStatus::Changed => i18n::tr!("app-launcher-changed"),
+        LauncherItemStatus::Missing => i18n::tr!("app-launcher-missing"),
+        LauncherItemStatus::NeedsApproval => i18n::tr!("app-launcher-needs-approval"),
+        LauncherItemStatus::Unsupported => i18n::tr!("app-launcher-unsupported"),
     }
 }
 

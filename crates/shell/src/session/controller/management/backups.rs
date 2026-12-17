@@ -1,33 +1,6 @@
 use super::*;
 use chrono::{Days, Local, NaiveDate, TimeZone};
 
-const SOURCES: &[&str] = &[
-    "",
-    "system-config",
-    "system-settings",
-    "users",
-    "network",
-    "firewall",
-    "ssh",
-    "scheduled-tasks",
-    "restore",
-];
-
-fn source_label(source: &str) -> String {
-    match source {
-        "" => i18n::tr!("backup-filter-all-sources"),
-        "system-config" => i18n::tr!("platform-backups-source-config"),
-        "system-settings" => i18n::tr!("system-settings-title"),
-        "users" => i18n::tr!("platform-backups-source-users"),
-        "network" => i18n::tr!("platform-backups-source-network"),
-        "firewall" => i18n::tr!("platform-backups-source-firewall"),
-        "ssh" => i18n::tr!("platform-backups-source-ssh"),
-        "scheduled-tasks" => i18n::tr!("platform-backups-source-scheduled"),
-        "restore" => i18n::tr!("platform-backups-source-restore"),
-        _ => source.into(),
-    }
-}
-
 fn date_option(query: Option<&ManagementQuery>, key: &str) -> String {
     query
         .and_then(|query| query.options.get(key))
@@ -61,46 +34,52 @@ impl ShellSession {
         *snapshot = list;
     }
 
-    pub(super) fn backup_filter_action(&self) -> ManagementAction {
-        let query = self.pages.management.management_state.query.as_ref();
-        let source = query
-            .and_then(|query| query.options.get("source"))
-            .map_or("", String::as_str);
-        ManagementAction {
-            id: "filter_backups".into(),
-            label: i18n::tr!("backup-filter-title"),
-            fields: vec![
-                ManagementField {
-                    id: "from_date".into(),
-                    label: i18n::tr!("backup-filter-from"),
-                    value: date_option(query, "from_timestamp"),
+    pub(super) fn backup_filter_action(&self) -> Option<ManagementAction> {
+        let state = &self.pages.management.management_state;
+        let page = state.application.page();
+        let filter = page.action("filter_backups")?;
+        let query = state.query.as_ref();
+        Some(ManagementAction {
+            id: filter.id.into(),
+            label: i18n::tr!(filter.label),
+            fields: page
+                .fields
+                .iter()
+                .map(|&(id, label)| ManagementField {
+                    id: id.into(),
+                    label: i18n::tr!(label),
+                    value: match id {
+                        "from_date" => date_option(query, "from_timestamp"),
+                        "to_date" => date_option(query, "to_timestamp"),
+                        _ => query
+                            .and_then(|query| query.options.get(id))
+                            .cloned()
+                            .unwrap_or_default(),
+                    },
+                    choices: page
+                        .options
+                        .iter()
+                        .filter(|&&(action, field, _, _)| action == filter.id && field == id)
+                        .map(|&(_, _, value, _)| value.to_owned())
+                        .collect(),
                     ..Default::default()
-                },
-                ManagementField {
-                    id: "to_date".into(),
-                    label: i18n::tr!("backup-filter-to"),
-                    value: date_option(query, "to_timestamp"),
-                    ..Default::default()
-                },
-                ManagementField {
-                    id: "source".into(),
-                    label: i18n::tr!("backup-filter-source"),
-                    value: source_label(source),
-                    choices: SOURCES.iter().map(|source| source_label(source)).collect(),
-                    ..Default::default()
-                },
-            ],
+                })
+                .collect(),
             ..Default::default()
-        }
+        })
     }
 
-    pub(super) fn handle_backup_view_action(&mut self, action: &ManagementAction) -> bool {
+    pub(super) fn handle_backup_view_action(
+        &mut self,
+        effect: &AppEffect,
+        action: &ManagementAction,
+    ) -> bool {
         if self.pages.management.management_state.kind != Some(ManagementKind::Backups) {
             return false;
         }
         let state = &mut self.pages.management.management_state;
-        match action.id.as_str() {
-            "backups_next_page" | "backups_first_page" => {
+        match effect {
+            AppEffect::BackupPage => {
                 state.query = Some(ManagementQuery::from_inspection(&ManagementCommand {
                     kind: ManagementKind::Backups,
                     action: action.id.clone(),
@@ -109,9 +88,9 @@ impl ShellSession {
                     identity: Default::default(),
                 }));
             }
-            "preview_cleanup" | "cancel_cleanup_preview" => {
+            AppEffect::PreviewCleanup(preview) => {
                 if let Some(query) = &mut state.query {
-                    query.scope = if action.id == "preview_cleanup" {
+                    query.scope = if *preview {
                         "cleanup-preview".into()
                     } else {
                         String::new()
@@ -121,7 +100,7 @@ impl ShellSession {
                     query.options.remove("anchor");
                 }
             }
-            "filter_backups" => {
+            AppEffect::FilterBackups => {
                 let value = |id: &str| {
                     action
                         .fields
@@ -158,7 +137,7 @@ impl ShellSession {
                         instance: next_management_form_instance(),
                         input_states: Default::default(),
                         title: action.label.clone(),
-                        message: i18n::tr!("backup-filter-invalid-date"),
+                        message: i18n::tr!("app-backups-invalid-date"),
                         message_scroll: 0,
                         fields: action.fields.clone(),
                         selected: 0,
@@ -174,14 +153,15 @@ impl ShellSession {
                             query.options.remove(key);
                         }
                     }
-                    let source = SOURCES
-                        .iter()
-                        .find(|source| source_label(source) == value("source"))
-                        .copied()
-                        .unwrap_or("");
+                    let source = value("source");
                     if source.is_empty() {
                         query.options.remove("source");
-                    } else {
+                    } else if state
+                        .application
+                        .page()
+                        .option(&action.id, "source", source)
+                        .is_some()
+                    {
                         query.options.insert("source".into(), source.into());
                     }
                     query.options.remove("cursor");

@@ -180,22 +180,6 @@ pub(in crate::session) fn explorer_size_label(
     }
 }
 
-pub(in crate::session) fn explorer_display_name(
-    entry: &app::explorer::ExplorerEntry,
-    show_extensions: bool,
-) -> String {
-    if show_extensions || entry.kind != app::explorer::ExplorerEntryKind::File {
-        return entry.name.clone();
-    }
-    entry
-        .path
-        .file_stem()
-        .and_then(std::ffi::OsStr::to_str)
-        .filter(|stem| !stem.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| entry.name.clone())
-}
-
 pub(in crate::session) fn explorer_breadcrumb_view_models(
     path: &std::path::Path,
     state: &ExplorerState,
@@ -227,200 +211,23 @@ pub(in crate::session) fn explorer_breadcrumb_view_models(
         .collect()
 }
 
-pub(in crate::session) struct ExplorerContextMenuInput {
-    pub(in crate::session) anchor: CellPosition,
-    pub(in crate::session) centered: bool,
-    pub(in crate::session) selected_count: usize,
-    pub(in crate::session) entry_count: usize,
-    pub(in crate::session) clipboard_available: bool,
-    pub(in crate::session) undo_available: bool,
-    pub(in crate::session) archive_busy: bool,
-    pub(in crate::session) selected_archive: bool,
-    pub(in crate::session) is_trash: bool,
-    pub(in crate::session) trash_has_items: bool,
-    pub(in crate::session) focused_index: usize,
-    pub(in crate::session) show_add_to_launcher: bool,
-    pub(in crate::session) can_execute_command_line: bool,
-}
-
 pub(in crate::session) fn explorer_context_menu_view_model(
-    input: ExplorerContextMenuInput,
+    menu: tundra_sdk::files::Menu,
+    anchor: CellPosition,
+    centered: bool,
+    focused_index: usize,
 ) -> ui::ExplorerOverlayViewModel {
-    let ExplorerContextMenuInput {
-        anchor,
-        centered,
-        selected_count,
-        entry_count,
-        clipboard_available,
-        undo_available,
-        archive_busy,
-        selected_archive,
-        is_trash,
-        trash_has_items,
-        focused_index,
-        show_add_to_launcher,
-        can_execute_command_line,
-    } = input;
-    let item = |id: &str, label: String, enabled: bool, dangerous: bool| {
-        ui::ExplorerContextMenuItemViewModel {
-            id: id.to_string(),
-            label: label.to_string(),
+    let items = menu
+        .items
+        .into_iter()
+        .map(|item| ui::ExplorerContextMenuItemViewModel {
+            id: item.id,
+            label: item.label.render_current(),
             shortcut: None,
-            enabled,
-            dangerous,
-        }
-    };
-    let mut items = if is_trash && selected_count > 0 {
-        vec![
-            item(
-                "restore",
-                i18n::tr!("shell-restore"),
-                selected_count == 1,
-                false,
-            ),
-            item(
-                "properties",
-                i18n::tr!("shell-properties"),
-                selected_count > 0,
-                false,
-            ),
-        ]
-    } else if is_trash {
-        vec![
-            item("refresh", i18n::tr!("shell-refresh"), true, false),
-            item(
-                "dump-trash",
-                i18n::tr!("shell-dump-trash"),
-                trash_has_items,
-                true,
-            ),
-            item("sort", i18n::tr!("shell-sort"), true, false),
-            item("options", i18n::tr!("shell-advanced-options"), true, false),
-        ]
-    } else if selected_count > 0 {
-        let mut items = vec![item(
-            "open",
-            i18n::tr!("shell-open"),
-            selected_count == 1,
-            false,
-        )];
-        if show_add_to_launcher {
-            items.push(item(
-                "add-to-launcher",
-                i18n::tr!("shell-add-to-launcher"),
-                true,
-                false,
-            ));
-        }
-        items.extend([
-            item("cut", i18n::tr!("shell-cut"), true, false),
-            item("copy", i18n::tr!("shell-copy"), true, false),
-            item(
-                "rename",
-                i18n::tr!("shell-rename"),
-                selected_count == 1,
-                false,
-            ),
-            item("delete", i18n::tr!("shell-delete"), true, true),
-            item(
-                "properties",
-                i18n::tr!("shell-properties"),
-                selected_count > 0,
-                false,
-            ),
-        ]);
-        if selected_archive {
-            items.push(item(
-                "extract",
-                i18n::tr!("explorer-archive-extract-menu"),
-                !archive_busy,
-                false,
-            ));
-        }
-        items.push(item(
-            "compress",
-            i18n::tr!("explorer-archive-create-menu"),
-            !archive_busy,
-            false,
-        ));
-        items
-    } else {
-        vec![
-            item("new-folder", i18n::tr!("shell-new-folder"), true, false),
-            item("new-text", i18n::tr!("shell-new-text-file"), true, false),
-            item(
-                "paste",
-                i18n::tr!("shell-paste"),
-                clipboard_available,
-                false,
-            ),
-            item(
-                "open-terminal",
-                i18n::tr!("ui-explorer-open-terminal-here"),
-                can_execute_command_line,
-                false,
-            ),
-            item("refresh", i18n::tr!("shell-refresh"), true, false),
-            item("sort", i18n::tr!("shell-sort"), true, false),
-            item("options", i18n::tr!("shell-advanced-options"), true, false),
-        ]
-    };
-    if !is_trash && selected_count > 0 {
-        items.push(item(
-            "paste",
-            i18n::tr!("shell-paste"),
-            clipboard_available,
-            false,
-        ));
-    }
-    items.push(item(
-        "undo",
-        i18n::tr!("ui-explorer-undo-move"),
-        undo_available,
-        false,
-    ));
-    if selected_count > 0 {
-        items.extend([
-            item("sort", i18n::tr!("shell-sort"), true, false),
-            item("options", i18n::tr!("shell-advanced-options"), true, false),
-        ]);
-    }
-    if centered {
-        if selected_count == 0 {
-            items.push(item(
-                "properties",
-                i18n::tr!("shell-properties"),
-                false,
-                false,
-            ));
-        }
-        items.sort_by_key(|item| match item.id.as_str() {
-            "sort" => 0,
-            "properties" => 1,
-            "options" => 2,
-            _ => 3,
-        });
-    }
-    items.extend([
-        item(
-            "select-all",
-            i18n::tr!("shell-select-all"),
-            entry_count > 0,
-            false,
-        ),
-        item(
-            "invert-selection",
-            i18n::tr!("ui-explorer-invert-selection"),
-            entry_count > 0,
-            false,
-        ),
-        item(
-            "clear-selection",
-            i18n::tr!("ui-explorer-clear-selection"),
-            selected_count > 0,
-            false,
-        ),
-    ]);
+            enabled: item.disabled.is_none(),
+            dangerous: item.role == tundra_sdk::Role::Danger,
+        })
+        .collect::<Vec<_>>();
     let selected_index = if items.get(focused_index).is_some_and(|item| item.enabled) {
         Some(focused_index)
     } else {
@@ -430,13 +237,7 @@ pub(in crate::session) fn explorer_context_menu_view_model(
         x: anchor.0,
         y: anchor.1,
         centered,
-        title: if centered {
-            i18n::tr!("ui-explorer-actions-menu")
-        } else if selected_count > 0 {
-            i18n::tr!("shell-selection")
-        } else {
-            i18n::tr!("shell-explorer")
-        },
+        title: menu.title.render_current(),
         items,
         selected_index,
     })
@@ -478,106 +279,25 @@ pub(in crate::session) fn explorer_sort_menu_view_model(
 }
 
 pub(in crate::session) fn explorer_options_view_model(
-    state: &ExplorerState,
+    options: tundra_sdk::files::Options,
     focused_index: usize,
-    enabled: bool,
 ) -> ui::ExplorerOverlayViewModel {
-    let defaults = storage::ExplorerConfig::default();
-    let toggle =
-        |id: &str, label: String, value: bool, default: bool| ui::ExplorerOptionViewModel {
-            id: id.to_string(),
-            label: label.to_string(),
-            value: if value {
-                i18n::tr!("shell-on")
-            } else {
-                i18n::tr!("shell-off")
-            }
-            .to_string(),
-            enabled,
-            modified: value != default,
-            focused: false,
-        };
-    let mut options = vec![
-        toggle(
-            "hidden",
-            i18n::tr!("shell-show-hidden-files"),
-            state.show_hidden,
-            defaults.show_hidden,
-        ),
-        toggle(
-            "system",
-            i18n::tr!("shell-show-system-files"),
-            state.show_system,
-            defaults.show_system,
-        ),
-        toggle(
-            "extensions",
-            i18n::tr!("shell-show-file-extensions"),
-            state.show_extensions,
-            defaults.show_extensions,
-        ),
-        toggle(
-            "folders-first",
-            i18n::tr!("shell-folders-first"),
-            state.folders_first,
-            defaults.folders_first,
-        ),
-        toggle(
-            "case-sensitive",
-            i18n::tr!("shell-case-sensitive-sort"),
-            state.case_sensitive_sort,
-            defaults.case_sensitive_sort,
-        ),
-        ui::ExplorerOptionViewModel {
-            id: "size-format".to_string(),
-            label: i18n::tr!("shell-size-format"),
-            value: match state.size_format {
-                storage::ExplorerSizeFormat::HumanBinary => i18n::tr!("shell-human-binary"),
-                storage::ExplorerSizeFormat::Bytes => i18n::tr!("shell-bytes"),
-            }
-            .to_string(),
-            enabled,
-            modified: state.size_format != defaults.size_format,
-            focused: false,
-        },
-        ui::ExplorerOptionViewModel {
-            id: "date-zone".to_string(),
-            label: i18n::tr!("shell-date-zone"),
-            value: match state.date_zone {
-                storage::ExplorerDateZone::ConfiguredTimezone => i18n::tr!("shell-configured"),
-                storage::ExplorerDateZone::Utc => "UTC".to_string(),
-            }
-            .to_string(),
-            enabled,
-            modified: state.date_zone != defaults.date_zone,
-            focused: false,
-        },
-        toggle(
-            "confirm-delete",
-            i18n::tr!("shell-confirm-delete"),
-            state.confirm_delete,
-            defaults.confirm_delete,
-        ),
-        toggle(
-            "confirm-conflicts",
-            i18n::tr!("shell-confirm-name-conflicts"),
-            state.confirm_name_conflicts,
-            defaults.confirm_name_conflicts,
-        ),
-        toggle(
-            "sidebar",
-            i18n::tr!("shell-show-quick-access"),
-            state.show_sidebar,
-            defaults.show_sidebar,
-        ),
-    ];
-    if let Some(option) = options.get_mut(focused_index) {
-        option.focused = true;
-    }
     ui::ExplorerOverlayViewModel::Options(ui::ExplorerOptionsViewModel {
-        title: i18n::tr!("shell-advanced-options"),
-        options,
-        close_label: i18n::tr!("shell-close"),
+        title: options.title.render_current(),
+        options: options
+            .preferences
+            .into_iter()
+            .enumerate()
+            .map(|(index, setting)| ui::ExplorerOptionViewModel {
+                id: setting.id.to_owned(),
+                label: setting.label.render_current(),
+                value: setting.value.render_current(),
+                enabled: setting.enabled,
+                modified: setting.modified,
+                focused: index == focused_index,
+            })
+            .collect(),
+        close_label: options.close.render_current(),
     })
 }
 
@@ -696,18 +416,6 @@ pub(in crate::session) fn explorer_attribute_labels(attributes: &FileAttributes)
     labels
 }
 
-pub(in crate::session) fn explorer_input_prompt(mode: ExplorerInputMode) -> String {
-    match mode {
-        ExplorerInputMode::Browse => i18n::tr!("shell-explorer"),
-        ExplorerInputMode::Address => i18n::tr!("shell-absolute-path"),
-        ExplorerInputMode::Search => i18n::tr!("shell-search"),
-        ExplorerInputMode::NewFolder => i18n::tr!("shell-new-folder-name"),
-        ExplorerInputMode::NewTextFile => i18n::tr!("shell-new-text-file-name"),
-        ExplorerInputMode::Rename => i18n::tr!("shell-rename-to"),
-        ExplorerInputMode::RestoreDestination => i18n::tr!("shell-restore-destination-directory"),
-    }
-}
-
 pub(in crate::session) fn terminal_flag_labels(flags: ShellTerminalFlags) -> Vec<String> {
     let mut labels = Vec::new();
 
@@ -790,7 +498,7 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::FirstRunGuide => i18n::msg!("ui-shell-guide-title"),
         ShellComponent::Home => i18n::msg!("shell-component-home"),
         ShellComponent::ClockButton => i18n::msg!("shell-component-clock-button"),
-        ShellComponent::Browser => i18n::msg!("browser-title"),
+        ShellComponent::Browser => i18n::msg!("app-browser-name"),
         ShellComponent::Clock => i18n::msg!("shell-component-clock"),
         ShellComponent::ClockNewButton => i18n::msg!("shell-component-clock-new-button"),
         ShellComponent::ClockEntryList => i18n::msg!("shell-component-clock-entry-list"),
@@ -810,9 +518,9 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::DiagnosticsRepairDialog => {
             i18n::msg!("shell-component-diagnostics-repair-dialog")
         }
-        ShellComponent::HomeEdit => i18n::msg!("ui-home-edit"),
-        ShellComponent::SetupReviewLanguageTime => i18n::msg!("ui-auth-language-time"),
-        ShellComponent::SetupReviewThemeFrame => i18n::msg!("ui-auth-theme-frame"),
+        ShellComponent::HomeEdit => i18n::msg!("app-home-edit"),
+        ShellComponent::SetupReviewLanguageTime => i18n::msg!("app-setup-language-time"),
+        ShellComponent::SetupReviewThemeFrame => i18n::msg!("app-setup-theme-frame"),
         ShellComponent::SetupLanguage => i18n::msg!("shell-component-setup-language"),
         ShellComponent::SetupTimezone => i18n::msg!("shell-component-setup-timezone"),
         ShellComponent::SetupColorMode => i18n::msg!("settings-color-mode"),
@@ -820,8 +528,8 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::SetupBorder => i18n::msg!("settings-border-shape"),
         ShellComponent::SetupIcons => i18n::msg!("settings-default-icon-mode"),
         ShellComponent::SetupMotion => i18n::msg!("settings-motion"),
-        ShellComponent::SetupDefaults => i18n::msg!("ui-auth-use-defaults"),
-        ShellComponent::SetupBack => i18n::msg!("ui-auth-touch-back"),
+        ShellComponent::SetupDefaults => i18n::msg!("app-setup-use-defaults"),
+        ShellComponent::SetupBack => i18n::msg!("app-setup-touch-back"),
         ShellComponent::SetupNext => i18n::msg!("regression-setup-next"),
         ShellComponent::Explorer => i18n::msg!("shell-component-explorer"),
         ShellComponent::Launcher => i18n::msg!("shell-component-launcher"),

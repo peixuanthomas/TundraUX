@@ -142,7 +142,7 @@ impl ShellSession {
                 )
             }
             ShellScreen::Home
-                if self.pages.home.editing
+                if self.pages.home.editing()
                     && key.modifiers.shift
                     && matches!(key.key, InputKey::Left | InputKey::Right) =>
             {
@@ -349,7 +349,9 @@ impl ShellSession {
                 return (target_route(hit_target), command);
             }
             let coordinates = mouse.coordinates();
-            if self.pages.system_status.system_status_widget_drag.is_some() {
+            if self.active_screen() == ShellScreen::SystemStatus
+                && self.pages.system_status.system_status_widget_drag.is_some()
+            {
                 match mouse.kind {
                     ui::MouseEventKind::Drag(PointerButton::Left) => {
                         return (
@@ -383,7 +385,9 @@ impl ShellSession {
                     _ => {}
                 }
             }
-            if self.pages.launcher.launcher_drag.is_some() {
+            if self.active_screen() == ShellScreen::Launcher
+                && self.pages.launcher.launcher_drag.is_some()
+            {
                 match mouse.kind {
                     ui::MouseEventKind::Drag(PointerButton::Left) => {
                         return (

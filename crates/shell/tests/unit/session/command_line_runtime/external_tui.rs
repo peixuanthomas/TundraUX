@@ -108,8 +108,8 @@ fn custom_terminal_retains_success_and_failure_output_until_a_new_enter_press() 
             CommandLineHostEvent::ExitToCaller
         );
         assert!(matches!(
-            host.state,
-            CommandLineHostState::Exited { code: actual } if actual.to_string() == code
+            host.app.page().status,
+            TerminalStatus::Exited(actual) if actual.to_string() == code
         ));
     }
 }
@@ -122,8 +122,8 @@ fn external_exit_codes_75_and_76_keep_output_without_shell_control_effects() {
         let mut host = start_external(&fixture, &launch, &fixture.root);
         assert_eq!(wait_for_exit(&mut host), CommandLineHostEvent::None);
         assert!(matches!(
-            host.state,
-            CommandLineHostState::Exited { code: actual } if actual.to_string() == code
+            host.app.page().status,
+            TerminalStatus::Exited(actual) if actual.to_string() == code
         ));
         assert!(host.output.is_some());
         assert!(snapshot_text(&host.ui_snapshot).contains(&format!("FINAL-OUTPUT-{code}")));
@@ -164,7 +164,7 @@ fn external_spawn_failure_can_return_with_the_keyboard() {
         None,
     );
     wait_for_start(&mut host);
-    assert!(matches!(host.state, CommandLineHostState::Failed { .. }));
+    assert!(matches!(host.app.page().status, TerminalStatus::Failed));
     assert!(!host.is_running());
     assert_eq!(
         host.handle_input(&InputEvent::key(InputKey::Escape), None),
@@ -223,10 +223,7 @@ fn failed_external_output_retains_history_and_can_be_resized() {
     assert_eq!((host.ui_snapshot.columns, host.ui_snapshot.rows), (87, 11));
     host.set_scrollback(0);
     assert!(snapshot_text(&host.ui_snapshot).contains("LINE-069"));
-    assert!(matches!(
-        host.state,
-        CommandLineHostState::Exited { code: 9 }
-    ));
+    assert!(matches!(host.app.page().status, TerminalStatus::Exited(9)));
 }
 
 #[test]
@@ -252,8 +249,8 @@ fn retry_uses_the_same_external_program_arguments_and_directory() {
             let (_, event) = hosts.poll(&mut state, &platform, ratatui::style::Color::Cyan);
             assert_eq!(event, CommandLineHostEvent::None);
             if matches!(
-                hosts.hosts[&id].state,
-                CommandLineHostState::Exited { code: 9 }
+                hosts.hosts[&id].app.page().status,
+                TerminalStatus::Exited(9)
             ) {
                 break;
             }
@@ -263,7 +260,16 @@ fn retry_uses_the_same_external_program_arguments_and_directory() {
             );
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(hosts.hosts[&id].launch.as_ref(), Some(&launch));
+        assert_eq!(
+            state
+                .pages
+                .command_line
+                .get(id)
+                .unwrap()
+                .command_line_external
+                .as_ref(),
+            Some(&launch)
+        );
         assert_eq!(
             std::fs::read_to_string(fixture.root.join("runs.txt"))
                 .unwrap()
@@ -318,10 +324,7 @@ fn failed_external_exit_releases_unfinished_synchronized_output() {
     );
     let mut host = start_external(&fixture, &launch, &fixture.root);
     assert_eq!(wait_for_exit(&mut host), CommandLineHostEvent::None);
-    assert!(matches!(
-        host.state,
-        CommandLineHostState::Exited { code: 9 }
-    ));
+    assert!(matches!(host.app.page().status, TerminalStatus::Exited(9)));
     assert!(snapshot_text(&host.ui_snapshot).contains("FINAL_SYNCHRONIZED_OUTPUT"));
 }
 

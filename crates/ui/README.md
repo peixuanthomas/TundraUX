@@ -1,5 +1,9 @@
 # ui
 
+[ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
+
+Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
+
 `ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions; renderers read state without executing file or system operations.
 
 The [player template](src/player/mod.rs) handles focus, keyboard and media keys, scrolling, slider previews and release inside a control for the SDK player page. The template has no audio runtime dependency. Rendering, input and automation use the same layout. Changing tracks, editing the queue and refreshing output devices cancel stale gestures. Music and the notification panel use the same timeline and seek calculation.

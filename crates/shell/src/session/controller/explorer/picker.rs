@@ -1,3 +1,4 @@
+use super::{FileEffect, FileEvent};
 use crate::session::*;
 use app::explorer::PickerFilter;
 use window_launch::PickMode;
@@ -46,61 +47,69 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn confirm_picker(&mut self) {
-        let ExplorerPurpose::Pick(mode) = &self.pages.explorer.explorer_purpose else {
-            return;
-        };
         let Some(state) = self.app.explorer_state() else {
             return;
         };
-        if state.current_location.is_trash() {
+        let request = FileEvent::Choose {
+            current: state.current_path.clone(),
+            selected: state.effective_selected_paths(),
+        };
+        let paths = match self.file_event(request) {
+            Some(FileEffect::ReturnPaths(paths)) => paths,
+            Some(FileEffect::InvalidSelection(message)) => return self.notify_toast(message),
+            _ => return,
+        };
+        // Recheck the current selection and native file identity before replying to another window.
+        let Some(state) = self.app.explorer_state() else {
             return;
-        }
-        let paths = match mode {
-            PickMode::Folder => vec![state.current_path.clone()],
-            PickMode::Files { multiple, .. } => {
-                let selected = state.effective_selected_paths();
-                if selected.is_empty()
-                    || (!*multiple && selected.len() != 1)
-                    || selected.iter().any(|path| {
-                        !state
+        };
+        let valid = match &self.pages.explorer.explorer_purpose {
+            ExplorerPurpose::Pick(PickMode::Folder) => {
+                paths.as_slice() == [state.current_path.as_path()]
+                    && platform::validate_no_follow_path(&state.current_path, true).is_ok()
+                    && state.current_path.is_dir()
+            }
+            ExplorerPurpose::Pick(PickMode::Files { multiple, .. }) => {
+                !paths.is_empty()
+                    && (*multiple || paths.len() == 1)
+                    && paths == state.effective_selected_paths()
+                    && paths.iter().all(|path| {
+                        state
                             .picker_filter
                             .as_ref()
                             .is_some_and(|filter| filter.accepts(path))
-                            || platform::validate_no_follow_path(path, true).is_err()
-                            || !path
+                            && platform::validate_no_follow_path(path, true).is_ok()
+                            && path
                                 .symlink_metadata()
                                 .is_ok_and(|metadata| metadata.is_file())
                     })
-                    || state
+                    && state
                         .entries
                         .iter()
-                        .filter(|e| state.is_selected(&e.path))
-                        .any(|entry| {
-                            !entry.attributes.is_file
-                                || entry.attributes.symlink
-                                || entry.attributes.junction
-                                || matches!(
+                        .filter(|entry| state.is_selected(&entry.path))
+                        .all(|entry| {
+                            entry.attributes.is_file
+                                && !entry.attributes.symlink
+                                && !entry.attributes.junction
+                                && !matches!(
                                     entry.open_policy,
                                     platform::FileOpenPolicy::Blocked { .. }
                                 )
                         })
-                {
-                    self.notify_toast(i18n::msg!("picker-invalid-files"));
-                    return;
-                }
-                selected
             }
-            _ => return,
+            _ => false,
         };
-        if paths.iter().all(|p| {
-            PermissionService::new(self.debug_policy)
-                .authorize(
-                    self.auth_session(),
-                    PermissionAction::ReadFile,
-                    Some(&p.to_string_lossy()),
-                )
-                .allowed
-        }) {
+        if valid
+            && paths.iter().all(|p| {
+                PermissionService::new(self.debug_policy)
+                    .authorize(
+                        self.auth_session(),
+                        PermissionAction::ReadFile,
+                        Some(&p.to_string_lossy()),
+                    )
+                    .allowed
+            })
+        {
             self.window_picked_files = paths;
         } else {
             self.notify_toast(i18n::msg!("picker-invalid-files"));

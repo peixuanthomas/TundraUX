@@ -71,21 +71,11 @@ impl ShellSession {
             self.focus_management_workspace(next);
             return true;
         }
-        if !key.modifiers.shift
-            && (key.key == InputKey::F(3)
-                || (self.pages.management.management_state.kind == Some(ManagementKind::Packages)
-                    && matches!(key.key, InputKey::F(6..=8))))
-        {
-            if key.phase == InputPhase::Press {
-                let index = match key.key {
-                    InputKey::F(6) => Some(2),
-                    InputKey::F(8) => Some(1),
-                    InputKey::F(7) => Some(0),
-                    _ => workspace.advanced_toggle,
-                };
-                if let Some(index) = index {
-                    self.activate_management_action(index);
-                }
+        if !key.modifiers.shift && key.key == InputKey::F(3) {
+            if key.phase == InputPhase::Press
+                && let Some(index) = workspace.advanced_toggle
+            {
+                self.activate_management_action(index);
             }
             return true;
         }

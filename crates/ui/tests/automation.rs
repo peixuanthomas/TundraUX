@@ -652,6 +652,7 @@ fn settings_checkbox_reports_the_saved_value_separately_from_focus() {
             focus: Default::default(),
             form_selected: 0,
             form_interaction: Default::default(),
+            applications: Vec::new(),
             selected_application: Default::default(),
             selected_category: ui::SettingsCategory::System,
             selected_field: ui::SettingsField::AutomationEnabled,

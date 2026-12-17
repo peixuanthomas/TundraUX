@@ -1,13 +1,15 @@
+use crate::session::page_state::LogsPageState;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use app::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use tundra_sdk::logs::{Effect, Event, Filters, Level, Record, Source};
+use tundra_sdk::{App, Launch};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::session) struct LogsUiState {
-    pub(super) category: ui::LogsCategory,
-    query: LogQuery,
+    editor_source: Option<LogsDocumentSource>,
     pub(super) snapshot: LogsSnapshot,
     pub(super) selected: usize,
     pub(super) scroll: usize,
@@ -17,15 +19,11 @@ pub(in crate::session) struct LogsUiState {
     last_notice: Option<String>,
     job: Option<LogsJob>,
     pub(super) revision: u64,
-    time_filter: u8,
-    known_modules: Vec<String>,
     pub(super) scrollbar_grab: Option<u16>,
     last_document: Option<LogDocumentSelection>,
     editor_snapshot: Option<PathBuf>,
     pending_document: Option<PathBuf>,
     refreshing_editor: bool,
-    pub(super) paused: bool,
-    new_events: usize,
     last_refresh: Option<Instant>,
     background_refresh: bool,
     expert_open: bool,
@@ -36,7 +34,7 @@ pub(in crate::session) struct LogsUiState {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(in crate::session) struct LogsDocumentSource {
+pub(crate) struct LogsDocumentSource {
     query: LogQuery,
     time_filter: u8,
     selection: Option<LogDocumentSelection>,
@@ -85,7 +83,172 @@ impl Drop for LogsJobShared {
     }
 }
 
+impl LogsPageState {
+    fn model(&self) -> tundra_sdk::logs::Page<'_> {
+        self.logs_app
+            .get_or_init(crate::process_host::registry::logs)
+            .page()
+    }
+
+    fn app_mut(&mut self) -> &mut tundra_sdk::Instance<tundra_sdk::logs::LogTemplate> {
+        self.logs_app
+            .get_or_init(crate::process_host::registry::logs);
+        self.logs_app.get_mut().unwrap()
+    }
+}
+
 impl ShellSession {
+    pub(in crate::session) fn logs_category(&self) -> ui::LogsCategory {
+        match self.pages.logs.model().filters.source {
+            Source::Ux => ui::LogsCategory::Ux,
+            Source::Linux => ui::LogsCategory::Linux,
+        }
+    }
+
+    fn logs_document_source(&self) -> LogsDocumentSource {
+        if let Some(source) = &self.pages.logs.logs_state.editor_source {
+            return source.clone();
+        }
+        let filters = self.pages.logs.model().filters;
+        let query = LogQuery {
+            source: match filters.source {
+                Source::Ux => LogSource::Ux,
+                Source::Linux => LogSource::Linux,
+            },
+            min_level: filters.minimum.map(|level| match level {
+                Level::Trace => LogLevel::Trace,
+                Level::Debug => LogLevel::Debug,
+                Level::Info => LogLevel::Info,
+                Level::Warning => LogLevel::Warning,
+                Level::Error => LogLevel::Error,
+                Level::Critical => LogLevel::Critical,
+            }),
+            module: filters.module.clone(),
+            since: filters
+                .since_usec
+                .and_then(|value| i64::try_from(value).ok())
+                .and_then(chrono::DateTime::from_timestamp_micros),
+            incident_id: filters.incident.clone(),
+            file_path: filters.file.clone(),
+            systemd_unit: filters.unit.clone(),
+            systemd_scope: filters.scope.clone(),
+            systemd_boot: filters.boot.clone(),
+            systemd_invocation: filters.invocation.clone(),
+            ..Default::default()
+        };
+        LogsDocumentSource {
+            query,
+            time_filter: match filters.hours {
+                Some(1) => 1,
+                Some(24) => 2,
+                Some(168) => 3,
+                _ => 0,
+            },
+            selection: self.pages.logs.logs_state.last_document.clone(),
+        }
+    }
+
+    pub(in crate::session) fn pause_log_following(&mut self) {
+        self.logs_event(Event::Follow(false));
+    }
+
+    fn logs_event(&mut self, event: Event) {
+        let effects = self.pages.logs.app_mut().update(event);
+        self.apply_log_effects(effects);
+    }
+
+    fn apply_log_effects(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match effect {
+                Effect::Query { reset } => {
+                    if reset {
+                        let state = &mut self.pages.logs.logs_state;
+                        state.editor_source = None;
+                        state.selected = 0;
+                        state.scroll = 0;
+                        state.explicit_scroll = false;
+                        state.detail_scroll = 0;
+                        state.snapshot = LogsSnapshot::default();
+                        state.filter_form = None;
+                    }
+                    self.request_logs_job(None);
+                }
+                Effect::Invalid(message) => {
+                    let message = self.language.render_text(&message);
+                    if let Some(form) = &mut self.pages.logs.logs_state.filter_form {
+                        form.message = message;
+                    } else {
+                        self.notify_page_error(message);
+                    }
+                }
+                Effect::FollowLatest => {
+                    self.logs_restore_event_order();
+                    self.pages.logs.logs_state.selected = 0;
+                    self.pages.logs.logs_state.scroll = 0;
+                    self.pages.logs.logs_state.explicit_scroll = false;
+                }
+                Effect::OpenDocument { incident } => {
+                    let selection = incident
+                        .map_or(LogDocumentSelection::Events, LogDocumentSelection::Incident);
+                    self.pages.logs.logs_state.last_document = Some(selection.clone());
+                    self.request_logs_job(Some(selection));
+                }
+                Effect::EditFilters { title, fields } => {
+                    self.pages.logs.logs_state.more_selected = None;
+                    let form = ui::ManagementForm {
+                        identity: "logs.filters".into(),
+                        title: self.language.render_text(&title),
+                        fields: fields
+                            .into_iter()
+                            .map(|field| ui::ManagementFormField {
+                                id: field.id.into(),
+                                label: self.language.render_text(&field.label),
+                                value: field.value,
+                                choices: field
+                                    .choices
+                                    .iter()
+                                    .map(|choice| choice.to_string())
+                                    .collect(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    };
+                    self.pages.logs.logs_state.filter_form = Some(form);
+                }
+            }
+        }
+    }
+
+    pub(in crate::session) fn update_log_records(&mut self, added: usize) {
+        let records = self
+            .pages
+            .logs
+            .logs_state
+            .snapshot
+            .result
+            .events
+            .iter()
+            .map(|event| Record {
+                id: event.event_id.clone(),
+                level: match event.level {
+                    LogLevel::Trace => Level::Trace,
+                    LogLevel::Debug => Level::Debug,
+                    LogLevel::Info => Level::Info,
+                    LogLevel::Warning => Level::Warning,
+                    LogLevel::Error => Level::Error,
+                    LogLevel::Critical => Level::Critical,
+                },
+                timestamp_usec: event.timestamp.timestamp_micros(),
+                module: event.context.module.clone(),
+                operation: event.context.operation.clone(),
+                summary: event.message.clone(),
+                incident: event.incident_id.clone(),
+            })
+            .collect();
+        self.logs_event(Event::Records { records, added });
+    }
+
     pub(in crate::session) fn open_logs(&mut self) {
         if self
             .app
@@ -98,8 +261,9 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);
-        self.notify_status(i18n::msg!("shell-logs"));
-        self.request_logs_job(None);
+        self.notify_status(i18n::msg!("app-logs-name"));
+        let effects = self.pages.logs.app_mut().start(Launch::default());
+        self.apply_log_effects(effects);
         self.refresh_hit_map();
     }
 
@@ -122,6 +286,20 @@ impl ShellSession {
         {
             return;
         }
+        let mut app = crate::process_host::registry::logs();
+        app.start(Launch::default());
+        let effects = app.update(Event::Apply(Filters {
+            source: Source::Linux,
+            unit: Some(unit.to_owned()),
+            scope: Some(scope.to_owned()),
+            boot: Some(boot_id.unwrap_or("0").into()),
+            invocation: invocation_id.map(String::from),
+            since_usec,
+            ..Default::default()
+        }));
+        if !matches!(effects.as_slice(), [Effect::Query { .. }]) {
+            return;
+        }
         if self.route_window_launch(WindowLaunch::ServiceLogs {
             unit: unit.to_owned(),
             scope: scope.to_owned(),
@@ -131,33 +309,15 @@ impl ShellSession {
         }) {
             return;
         }
-        let Some(mut query) = service_log_query(unit, scope) else {
-            return;
-        };
-        query.systemd_boot = Some(boot_id.unwrap_or("0").into());
-        query.systemd_invocation = invocation_id.map(String::from);
-        query.since = since_usec
-            .and_then(|micros| i64::try_from(micros).ok())
-            .and_then(chrono::DateTime::from_timestamp_micros);
         self.enter_new_page(ShellScreen::Logs);
-        self.pages.logs.logs_state.query = query;
-        self.pages.logs.logs_state.category = ui::LogsCategory::Linux;
-        self.pages.logs.logs_state.time_filter = 0;
-        self.pages.logs.logs_state.known_modules.clear();
-        self.pages.logs.logs_state.selected = 0;
-        self.pages.logs.logs_state.scroll = 0;
-        self.pages.logs.logs_state.explicit_scroll = false;
-        self.pages.logs.logs_state.snapshot = LogsSnapshot::default();
-        self.pages.logs.logs_state.paused = false;
-        self.pages.logs.logs_state.new_events = 0;
-        self.notify_status(i18n::msg!("shell-logs"));
-        self.request_logs_job(None);
+        self.pages.logs.logs_app = app.into();
+        self.notify_status(i18n::msg!("app-logs-name"));
+        self.apply_log_effects(effects);
         self.refresh_hit_map();
     }
 
     pub(in crate::session) fn logs_filter_incidents(&mut self, incidents: bool) {
-        self.pages.logs.logs_state.query.min_level = incidents.then_some(LogLevel::Critical);
-        self.request_logs_job(None);
+        self.logs_event(Event::Incidents(incidents));
     }
 
     fn logs_access(&self) -> Option<LogAccess> {
@@ -189,17 +349,13 @@ impl ShellSession {
             self.tasks.cancel(TaskDomain::Logs, previous.0.id);
             self.tasks.complete(TaskDomain::Logs, previous.0.id);
         }
-        let mut query = self.pages.logs.logs_state.query.clone();
-        query.source = if self.pages.logs.logs_state.category == ui::LogsCategory::Linux {
-            LogSource::Linux
-        } else {
-            LogSource::Ux
-        };
-        query.since = match self.pages.logs.logs_state.time_filter {
+        let source = self.logs_document_source();
+        let mut query = source.query;
+        query.since = match source.time_filter {
             1 => Some(Utc::now() - chrono::Duration::hours(1)),
             2 => Some(Utc::now() - chrono::Duration::days(1)),
             3 => Some(Utc::now() - chrono::Duration::days(7)),
-            _ => self.pages.logs.logs_state.query.since,
+            _ => query.since,
         };
         let job_context = group.new_log_context(
             "ux.logs",
@@ -373,7 +529,7 @@ impl ShellSession {
             LogsJobResult::Snapshot(mut snapshot) => {
                 let selected_id = self.logs_id_at(self.pages.logs.logs_state.selected);
                 let top_id = self.logs_id_at(self.pages.logs.logs_state.scroll);
-                if background {
+                let added = if background {
                     let old_status = self
                         .pages
                         .logs
@@ -392,33 +548,14 @@ impl ShellSession {
                             .push(i18n::tr!("ui-logs-file-replaced"));
                         self.pages.logs.logs_state.snapshot.result.events.clear();
                     }
-                    let new =
-                        merge_live_events(&mut snapshot, &self.pages.logs.logs_state.snapshot);
-                    if self.pages.logs.logs_state.paused {
-                        self.pages.logs.logs_state.new_events =
-                            self.pages.logs.logs_state.new_events.saturating_add(new);
-                    }
-                }
-                for event in &snapshot.result.events {
-                    if self.pages.logs.logs_state.known_modules.len() < 128
-                        && !self
-                            .pages
-                            .logs
-                            .logs_state
-                            .known_modules
-                            .contains(&event.context.module)
-                    {
-                        self.pages
-                            .logs
-                            .logs_state
-                            .known_modules
-                            .push(event.context.module.clone());
-                    }
-                }
-                self.pages.logs.logs_state.known_modules.sort();
+                    merge_live_events(&mut snapshot, &self.pages.logs.logs_state.snapshot)
+                } else {
+                    0
+                };
                 self.pages.logs.logs_state.snapshot = snapshot;
+                self.update_log_records(added);
                 self.apply_logs_sort();
-                if background && !self.pages.logs.logs_state.paused {
+                if background && self.pages.logs.model().following {
                     self.pages.logs.logs_state.selected = 0;
                     self.pages.logs.logs_state.scroll = 0;
                     self.pages.logs.logs_state.explicit_scroll = false;
@@ -488,7 +625,7 @@ impl ShellSession {
                     match notice {
                         Some(message) if failed => self.notify_page_error(message),
                         Some(message) => self.notify_status(message),
-                        None => self.notify_status(i18n::msg!("shell-logs")),
+                        None => self.notify_status(i18n::msg!("app-logs-name")),
                     }
                 }
             }
@@ -513,17 +650,7 @@ impl ShellSession {
 
     fn show_logs_document(&mut self, path: PathBuf) {
         if self.active_screen() == ShellScreen::Logs {
-            let mut source = LogsDocumentSource {
-                query: self.pages.logs.logs_state.query.clone(),
-                time_filter: self.pages.logs.logs_state.time_filter,
-                selection: self.pages.logs.logs_state.last_document.clone(),
-            };
-            source.query.source = if self.pages.logs.logs_state.category == ui::LogsCategory::Linux
-            {
-                LogSource::Linux
-            } else {
-                LogSource::Ux
-            };
+            let source = self.logs_document_source();
             if self.route_window_launch(WindowLaunch::EditorReport {
                 path: path.as_os_str().to_owned(),
                 log: true,
@@ -553,14 +680,8 @@ impl ShellSession {
         source: LogsDocumentSource,
     ) {
         self.pages.logs.logs_state = LogsUiState {
-            category: if source.query.source == LogSource::Linux {
-                ui::LogsCategory::Linux
-            } else {
-                ui::LogsCategory::Ux
-            },
-            query: source.query,
-            time_filter: source.time_filter,
-            last_document: source.selection,
+            last_document: source.selection.clone(),
+            editor_source: Some(source),
             editor_snapshot: Some(path),
             ..LogsUiState::default()
         };
@@ -585,7 +706,7 @@ impl ShellSession {
         }
     }
     fn logs_move(&mut self, delta: isize) {
-        self.pages.logs.logs_state.paused = true;
+        self.pause_log_following();
         self.pages.logs.logs_state.selected = self
             .pages
             .logs
@@ -596,12 +717,7 @@ impl ShellSession {
         self.pages.logs.logs_state.explicit_scroll = false;
     }
     fn logs_open_selected(&mut self) {
-        if self.logs_count() == 0 {
-            return;
-        }
-        let selection = LogDocumentSelection::Events;
-        self.pages.logs.logs_state.last_document = Some(selection.clone());
-        self.request_logs_job(Some(selection));
+        self.logs_event(Event::OpenEvents);
     }
     fn logs_open_folder(&mut self) {
         let platform = self
@@ -635,48 +751,54 @@ impl ShellSession {
         true
     }
     fn logs_set_category(&mut self, category: ui::LogsCategory) {
-        self.pages.logs.logs_state.category = category;
-        self.pages.logs.logs_state.query = LogQuery::default();
-        self.pages.logs.logs_state.known_modules.clear();
-        self.pages.logs.logs_state.selected = 0;
-        self.pages.logs.logs_state.scroll = 0;
-        self.pages.logs.logs_state.snapshot = LogsSnapshot::default();
-        self.pages.logs.logs_state.paused = false;
-        self.pages.logs.logs_state.new_events = 0;
-        self.request_logs_job(None);
+        self.logs_event(Event::Source(match category {
+            ui::LogsCategory::Linux => Source::Linux,
+            ui::LogsCategory::Ux => Source::Ux,
+        }));
     }
-    fn logs_filter_level(&mut self) {
-        self.pages.logs.logs_state.query.min_level =
-            match self.pages.logs.logs_state.query.min_level {
-                None => Some(LogLevel::Trace),
-                Some(LogLevel::Trace) => Some(LogLevel::Debug),
-                Some(LogLevel::Debug) => Some(LogLevel::Info),
-                Some(LogLevel::Info) => Some(LogLevel::Warning),
-                Some(LogLevel::Warning) => Some(LogLevel::Error),
-                Some(LogLevel::Error) => Some(LogLevel::Critical),
-                Some(LogLevel::Critical) => None,
-            };
-        self.pages.logs.logs_state.selected = 0;
-        self.request_logs_job(None);
-    }
-    fn logs_filter_module(&mut self) {
-        let modules = &self.pages.logs.logs_state.known_modules;
-        self.pages.logs.logs_state.query.module =
-            match self.pages.logs.logs_state.query.module.as_ref() {
-                None => modules.first().cloned(),
-                Some(current) => modules
-                    .iter()
-                    .position(|module| module == current)
-                    .and_then(|index| modules.get(index + 1))
-                    .cloned(),
-            };
-        self.pages.logs.logs_state.selected = 0;
-        self.request_logs_job(None);
-    }
-    fn logs_filter_time(&mut self) {
-        self.pages.logs.logs_state.time_filter = (self.pages.logs.logs_state.time_filter + 1) % 4;
-        self.pages.logs.logs_state.selected = 0;
-        self.request_logs_job(None);
+    fn activate_logs_control(&mut self, target: ui::LogsHitTarget) {
+        match target {
+            ui::LogsHitTarget::Category(category) => {
+                self.pages.logs.logs_state.detail_scroll = 0;
+                self.logs_set_category(category);
+            }
+            ui::LogsHitTarget::Refresh => self.logs_event(Event::Refresh),
+            ui::LogsHitTarget::Open => self.logs_open_selected(),
+            ui::LogsHitTarget::OpenFolder => self.logs_open_folder(),
+            ui::LogsHitTarget::FilterLevel => self.logs_event(Event::NextLevel),
+            ui::LogsHitTarget::FilterModule => self.logs_event(Event::NextModule),
+            ui::LogsHitTarget::FilterTime => self.logs_event(Event::NextTime),
+            ui::LogsHitTarget::Follow => self.logs_follow_control(),
+            ui::LogsHitTarget::Expert => {
+                self.pages.logs.logs_state.expert_open = !self.pages.logs.logs_state.expert_open;
+                self.pages.logs.logs_state.expert_focus = None;
+            }
+            ui::LogsHitTarget::More => {
+                self.cancel_logs_pointer_gesture();
+                self.pages.logs.logs_state.more_selected = Some(0);
+            }
+            ui::LogsHitTarget::CloseMore => self.pages.logs.logs_state.more_selected = None,
+            ui::LogsHitTarget::Filters => self.logs_open_filter_form(),
+            ui::LogsHitTarget::FormApply => self.logs_apply_filter_form(),
+            ui::LogsHitTarget::FormCancel => self.pages.logs.logs_state.filter_form = None,
+            ui::LogsHitTarget::FormField(index) => {
+                if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
+                    form.selected = index;
+                    form.activate_field(index);
+                }
+            }
+            ui::LogsHitTarget::ClearFilters => self.logs_event(Event::Clear),
+            ui::LogsHitTarget::RelatedIncident | ui::LogsHitTarget::RelatedEvents => {
+                if let Some(id) = self.logs_id_at(self.pages.logs.logs_state.selected) {
+                    self.logs_event(if target == ui::LogsHitTarget::RelatedIncident {
+                        Event::OpenIncident(id)
+                    } else {
+                        Event::Related(id)
+                    });
+                }
+            }
+            _ => {}
+        }
     }
 
     fn poll_live_logs(&mut self) -> bool {
@@ -707,76 +829,18 @@ impl ShellSession {
             .result
             .events
             .sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        self.update_log_records(0);
     }
     fn logs_follow_control(&mut self) {
-        self.pages.logs.logs_state.paused = !self.pages.logs.logs_state.paused;
-        if !self.pages.logs.logs_state.paused {
-            self.logs_restore_event_order();
-            self.pages.logs.logs_state.selected = 0;
-            self.pages.logs.logs_state.scroll = 0;
-            self.pages.logs.logs_state.explicit_scroll = false;
-            self.pages.logs.logs_state.new_events = 0;
-        }
+        self.logs_event(Event::Follow(!self.pages.logs.model().following));
     }
+
     fn logs_open_filter_form(&mut self) {
-        let query = &self.pages.logs.logs_state.query;
-        let fields = [
-            (
-                "unit",
-                "ui-logs-unit",
-                query.systemd_unit.clone().unwrap_or_default(),
-            ),
-            (
-                "scope",
-                "ui-logs-scope",
-                query
-                    .systemd_scope
-                    .clone()
-                    .unwrap_or_else(|| "system".into()),
-            ),
-            (
-                "boot",
-                "ui-logs-boot",
-                query.systemd_boot.clone().unwrap_or_else(|| "0".into()),
-            ),
-            (
-                "invocation",
-                "ui-logs-invocation",
-                query.systemd_invocation.clone().unwrap_or_default(),
-            ),
-            (
-                "file",
-                "ui-logs-file",
-                query
-                    .file_path
-                    .as_ref()
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_default(),
-            ),
-        ]
-        .into_iter()
-        .map(|(id, label, value)| ui::ManagementFormField {
-            id: id.into(),
-            label: i18n::tr!(label),
-            value,
-            choices: if id == "scope" {
-                vec!["system".into(), "user".into()]
-            } else {
-                vec![]
-            },
-            ..Default::default()
-        })
-        .collect();
-        self.pages.logs.logs_state.more_selected = None;
-        self.pages.logs.logs_state.filter_form = Some(ui::ManagementForm {
-            identity: "logs.filters".into(),
-            title: i18n::tr!("ui-logs-source-filters"),
-            fields,
-            ..Default::default()
-        });
+        self.logs_event(Event::EditFilters);
     }
+
     fn logs_apply_filter_form(&mut self) {
-        let Some(form) = self.pages.logs.logs_state.filter_form.clone() else {
+        let Some(form) = self.pages.logs.logs_state.filter_form.as_ref() else {
             return;
         };
         let value = |id: &str| {
@@ -784,70 +848,21 @@ impl ShellSession {
                 .iter()
                 .find(|field| field.id == id)
                 .map(|field| field.value.trim())
-                .unwrap_or("")
+                .filter(|text| !text.is_empty())
+                .map(String::from)
         };
-        let mut query = LogQuery {
-            source: LogSource::Linux,
+        let filters = Filters {
+            source: Source::Linux,
+            unit: value("unit"),
+            scope: Some(value("scope").unwrap_or_default()),
+            boot: value("boot"),
+            invocation: value("invocation"),
+            file: value("file").map(PathBuf::from),
             ..Default::default()
         };
-        if !value("file").is_empty() {
-            let path = PathBuf::from(value("file"));
-            if !path.is_absolute() {
-                if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
-                    form.message = i18n::tr!("ui-logs-file-absolute");
-                }
-                return;
-            }
-            query.file_path = Some(path);
-        } else {
-            if !value("unit").is_empty() {
-                let Some(service) = service_log_query(value("unit"), value("scope")) else {
-                    if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
-                        form.message = i18n::tr!("ui-logs-invalid-service");
-                    }
-                    return;
-                };
-                query = service;
-            } else if !matches!(value("scope"), "system" | "user") {
-                return;
-            }
-            query.systemd_scope = Some(value("scope").into());
-            let valid_id =
-                |id: &str| id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit());
-            if !value("boot").is_empty() {
-                if !valid_id(value("boot"))
-                    && !value("boot").parse::<i32>().is_ok_and(|number| {
-                        (-10_000..=0).contains(&number) && number.to_string() == value("boot")
-                    })
-                {
-                    if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
-                        form.message = i18n::tr!("ui-logs-invalid-boot");
-                    }
-                    return;
-                }
-                query.systemd_boot = Some(value("boot").into());
-            }
-            if !value("invocation").is_empty() {
-                if !valid_id(value("invocation")) {
-                    if let Some(form) = self.pages.logs.logs_state.filter_form.as_mut() {
-                        form.message = i18n::tr!("ui-logs-invalid-invocation");
-                    }
-                    return;
-                }
-                query.systemd_invocation = Some(value("invocation").into());
-            }
-        }
-        self.pages.logs.logs_state.query = query;
-        self.pages.logs.logs_state.category = ui::LogsCategory::Linux;
-        self.pages.logs.logs_state.time_filter = 0;
-        self.pages.logs.logs_state.filter_form = None;
-        self.pages.logs.logs_state.snapshot = LogsSnapshot::default();
-        self.pages.logs.logs_state.selected = 0;
-        self.pages.logs.logs_state.scroll = 0;
-        self.pages.logs.logs_state.paused = false;
-        self.pages.logs.logs_state.new_events = 0;
-        self.request_logs_job(None);
+        self.logs_event(Event::Apply(filters));
     }
+
     fn logs_handle_filter_key(&mut self, key: &KeyInput) {
         self.handle_logs_form_input(InputEvent::Key(key.clone()));
     }
@@ -925,7 +940,7 @@ impl ShellSession {
                     {
                         let target = *target;
                         self.pages.logs.logs_state.more_selected = None;
-                        self.logs_touch_action(target);
+                        self.activate_logs_control(target);
                     }
                 }
                 _ => {}
@@ -965,7 +980,7 @@ impl ShellSession {
                         if key.phase == InputPhase::Press
                             && ui::logs_control_enabled(&self.to_logs_view_model(), target)
                         {
-                            self.logs_touch_action(target);
+                            self.activate_logs_control(target);
                         }
                         return;
                     }
@@ -998,10 +1013,12 @@ impl ShellSession {
             InputKey::Char('g' | 'G') => Some(ui::LogsHitTarget::OpenFolder),
             _ => None,
         };
-        if control.is_some_and(|control| {
-            key.phase != InputPhase::Press
-                || !ui::logs_control_enabled(&self.to_logs_view_model(), control)
-        }) {
+        if let Some(control) = control {
+            if key.phase == InputPhase::Press
+                && ui::logs_control_enabled(&self.to_logs_display_model(), control)
+            {
+                self.activate_logs_control(control);
+            }
             return;
         }
         if key.phase != InputPhase::Press && key.key == InputKey::Escape {
@@ -1036,78 +1053,22 @@ impl ShellSession {
                 self.pages.logs.logs_state.scrollbar_grab = None;
                 self.return_from_screen(ShellScreen::Logs);
             }
-            InputKey::Left | InputKey::Right => self.logs_set_category(
-                if self.pages.logs.logs_state.category == ui::LogsCategory::Ux {
+            InputKey::Left | InputKey::Right => {
+                self.logs_set_category(if self.logs_category() == ui::LogsCategory::Ux {
                     ui::LogsCategory::Linux
                 } else {
                     ui::LogsCategory::Ux
-                },
-            ),
+                })
+            }
             InputKey::Up => self.logs_move(-1),
             InputKey::Down => self.logs_move(1),
             InputKey::PageUp => self.logs_move(-10),
             InputKey::PageDown => self.logs_move(10),
-            InputKey::Home => {
-                self.logs_restore_event_order();
-                self.pages.logs.logs_state.selected = 0;
-                self.pages.logs.logs_state.explicit_scroll = false;
-                self.pages.logs.logs_state.paused = false;
-                self.pages.logs.logs_state.new_events = 0;
-            }
+            InputKey::Home => self.logs_event(Event::Follow(true)),
             InputKey::End => {
                 self.pages.logs.logs_state.selected = self.logs_count().saturating_sub(1);
                 self.pages.logs.logs_state.explicit_scroll = false;
-                self.pages.logs.logs_state.paused = true;
-            }
-            InputKey::Enter | InputKey::Char('o' | 'O') => self.logs_open_selected(),
-            InputKey::Char('r' | 'R') | InputKey::F(5) => self.request_logs_job(None),
-            InputKey::Char('l' | 'L') => self.logs_filter_level(),
-            InputKey::Char('m' | 'M') => self.logs_filter_module(),
-            InputKey::Char('t' | 'T') => self.logs_filter_time(),
-            InputKey::Char('p' | 'P') => self.logs_follow_control(),
-            InputKey::F(3) => self.logs_touch_action(ui::LogsHitTarget::Expert),
-            InputKey::F(10) => self.pages.logs.logs_state.more_selected = Some(0),
-            InputKey::Char('f' | 'F') => self.logs_open_filter_form(),
-            InputKey::Char('g' | 'G') => self.logs_open_folder(),
-            InputKey::Char('i' | 'I') => {
-                if let Some(id) = self
-                    .pages
-                    .logs
-                    .logs_state
-                    .snapshot
-                    .result
-                    .events
-                    .get(self.pages.logs.logs_state.selected)
-                    .and_then(|event| event.incident_id.clone())
-                {
-                    let selection = LogDocumentSelection::Incident(id);
-                    self.pages.logs.logs_state.last_document = Some(selection.clone());
-                    self.request_logs_job(Some(selection));
-                }
-            }
-            InputKey::Char('e' | 'E') => {
-                let id = self
-                    .pages
-                    .logs
-                    .logs_state
-                    .snapshot
-                    .result
-                    .events
-                    .get(self.pages.logs.logs_state.selected)
-                    .and_then(|event| event.incident_id.clone());
-                self.pages.logs.logs_state.query = LogQuery {
-                    incident_id: id,
-                    ..Default::default()
-                };
-                self.pages.logs.logs_state.time_filter = 0;
-                self.pages.logs.logs_state.selected = 0;
-                self.pages.logs.logs_state.scroll = 0;
-                self.request_logs_job(None);
-            }
-            InputKey::Char('c' | 'C') => {
-                self.pages.logs.logs_state.query = LogQuery::default();
-                self.pages.logs.logs_state.time_filter = 0;
-                self.request_logs_job(None);
+                self.pause_log_following();
             }
             _ => {}
         }
@@ -1128,6 +1089,7 @@ impl ShellSession {
             .clock_timezone_id
             .and_then(|timezone| timezone.parse::<chrono_tz::Tz>().ok());
         let state = &self.pages.logs.logs_state;
+        let page = self.pages.logs.model();
         let system = matches!(
             self.logs_access(),
             Some(LogAccess::Admin | LogAccess::OsUser)
@@ -1141,7 +1103,7 @@ impl ShellSession {
         };
         ui::LogsViewModel {
             show_title: self.window_owner != WindowOwner::App(WindowApplication::Logs),
-            category: state.category,
+            category: self.logs_category(),
             sort: self
                 .pages
                 .common
@@ -1149,16 +1111,15 @@ impl ShellSession {
                 .get(&self.logs_sort_key())
                 .copied(),
             diagnostics,
-            events: state
-                .snapshot
-                .result
-                .events
+            events: page
+                .records
                 .iter()
+                .zip(&state.snapshot.result.events)
                 .enumerate()
-                .map(|(index, event)| {
+                .map(|(index, (record, event))| {
                     let include_detail = all_details || index == state.selected;
                     ui::LogsEventViewModel {
-                        id: event.event_id.clone(),
+                        id: record.id.clone(),
                         timestamp: if include_detail {
                             event.timestamp.to_rfc3339()
                         } else {
@@ -1180,20 +1141,20 @@ impl ShellSession {
                                     .to_string()
                             }),
                         level: log_level_label(event.level),
-                        status: match event.level {
-                            LogLevel::Critical | LogLevel::Error => ui::DiagnosticsStatus::Fail,
-                            LogLevel::Warning => ui::DiagnosticsStatus::Warning,
+                        status: match record.level {
+                            Level::Critical | Level::Error => ui::DiagnosticsStatus::Fail,
+                            Level::Warning => ui::DiagnosticsStatus::Warning,
                             _ => ui::DiagnosticsStatus::Pass,
                         },
-                        module: event.context.module.clone(),
-                        operation: event.context.operation.clone(),
-                        summary: event.message.clone(),
+                        module: record.module.clone(),
+                        operation: record.operation.clone(),
+                        summary: record.summary.clone(),
                         detail: if include_detail {
                             serde_event_detail(event)
                         } else {
                             String::new()
                         },
-                        incident_id: event.incident_id.clone(),
+                        incident_id: record.incident.clone(),
                     }
                 })
                 .collect(),
@@ -1203,65 +1164,15 @@ impl ShellSession {
             linux_available: cfg!(target_os = "linux"),
             can_view_system: system,
             loading: state.job.as_ref().is_some_and(|job| !job.0.background),
-            following: !state.paused,
-            new_events: state.new_events,
+            following: page.following,
+            new_events: page.unread,
             expert_open: state.expert_open,
             expert_focus: state.expert_focus,
             more_selected: state.more_selected,
             filter_form: state.filter_form.clone(),
-            selected_file: state.query.file_path.is_some(),
-            level_filter: state
-                .query
-                .min_level
-                .map(|level| {
-                    if level == LogLevel::Critical {
-                        log_level_label(level)
-                    } else {
-                        i18n::tr!("ui-logs-level-or-higher", level = log_level_label(level))
-                    }
-                })
-                .unwrap_or_else(|| i18n::tr!("shell-all")),
-            filter_summary: i18n::tr!(
-                "ui-logs-filter-summary",
-                module = state
-                    .query
-                    .module
-                    .clone()
-                    .unwrap_or_else(|| i18n::tr!("shell-all")),
-                time = [
-                    i18n::tr!("shell-all"),
-                    i18n::tr!("shell-1-hour"),
-                    i18n::tr!("shell-24-hours"),
-                    i18n::tr!("shell-7-days")
-                ][usize::from(state.time_filter)]
-                .clone(),
-                context = if let Some(file) = &state.query.file_path {
-                    file.display().to_string()
-                } else if let Some(unit) = &state.query.systemd_unit {
-                    format!(
-                        "{}: {} · boot={}{}",
-                        state.query.systemd_scope.as_deref().unwrap_or("system"),
-                        unit,
-                        state.query.systemd_boot.as_deref().unwrap_or("all"),
-                        state
-                            .query
-                            .systemd_invocation
-                            .as_ref()
-                            .map(|id| format!(" · run={}", &id[..id.len().min(8)]))
-                            .unwrap_or_default()
-                    )
-                } else if let Some(boot) = &state.query.systemd_boot {
-                    format!("boot={boot}")
-                } else {
-                    state
-                        .query
-                        .incident_id
-                        .as_ref()
-                        .map(|id| i18n::tr!("shell-incident-id", id = id))
-                        .unwrap_or_else(|| i18n::tr!("shell-c-clear-filters"))
-                }
-            )
-            .into(),
+            selected_file: page.filters.file.is_some(),
+            level_filter: self.language.render_text(&page.level_filter),
+            filter_summary: self.language.render_text(&page.summary),
         }
     }
 }
@@ -1362,26 +1273,6 @@ fn merge_live_events(new: &mut LogsSnapshot, old: &LogsSnapshot) -> usize {
         new.result.notices.push(i18n::tr!("ui-logs-buffer-limited"));
     }
     added
-}
-
-fn service_log_query(unit: &str, scope: &str) -> Option<LogQuery> {
-    if !matches!(scope, "system" | "user")
-        || !unit.ends_with(".service")
-        || unit.len() <= ".service".len()
-        || unit.len() > 255
-        || unit.starts_with('-')
-        || !unit.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_' | b'.' | b'@' | b'-' | b'\\')
-        })
-    {
-        return None;
-    }
-    Some(LogQuery {
-        source: LogSource::Linux,
-        systemd_unit: Some(unit.into()),
-        systemd_scope: Some(scope.into()),
-        ..Default::default()
-    })
 }
 
 fn serde_event_detail(event: &runtime_log::RuntimeLogEvent) -> String {

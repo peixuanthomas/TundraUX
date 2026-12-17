@@ -213,7 +213,11 @@ impl ShellSession {
             return;
         };
         let identity = app::update::current_build_identity();
-        if !self.settings_update_state.build_available(&identity) {
+        let app = self.pages.settings.model();
+        if !app
+            .sections
+            .update_available(&self.settings_build(&identity))
+        {
             self.notify_update_status(i18n::msg!("settings-update-current-build"));
             return;
         }

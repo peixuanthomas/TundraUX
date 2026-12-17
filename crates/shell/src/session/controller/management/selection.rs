@@ -1,15 +1,16 @@
 use super::*;
 
-pub(super) fn row_id(kind: Option<ManagementKind>, row: &ManagementRow) -> String {
-    if kind == Some(ManagementKind::Processes) {
-        format!("{}:{:?}", row.id, row.identity)
-    } else if kind == Some(ManagementKind::ScheduledTasks)
-        && let Some(key) = row.identity.get("result_key")
-    {
-        format!("{}:{key}", row.id)
-    } else {
-        row.id.clone()
+pub(super) fn row_id(key: RecordKey, row: &ManagementRow) -> String {
+    let mut fingerprint = std::hash::DefaultHasher::new();
+    match key {
+        RecordKey::Id => return row.id.clone(),
+        RecordKey::Identity => row.identity.hash(&mut fingerprint),
+        RecordKey::Field(field) => match row.identity.get(field) {
+            Some(value) => value.hash(&mut fingerprint),
+            None => return row.id.clone(),
+        },
     }
+    format!("{}:{:x}", row.id, fingerprint.finish())
 }
 
 impl ShellSession {
@@ -19,7 +20,7 @@ impl ShellSession {
         identity: &BTreeMap<String, String>,
     ) -> String {
         let state = &self.pages.management.management_state;
-        if state.kind == Some(ManagementKind::Processes)
+        if state.application.page().record_key == RecordKey::Identity
             && let Some(name) = state
                 .snapshot
                 .rows
@@ -27,7 +28,7 @@ impl ShellSession {
                 .find(|row| row.id == id && &row.identity == identity)
                 .and_then(|row| row.cells.first())
         {
-            return i18n::tr!("management-process-target", name = name.trim(), pid = id);
+            return i18n::tr!("app-processes-target", name = name.trim(), pid = id);
         }
         id.to_owned()
     }
@@ -44,33 +45,14 @@ impl ShellSession {
 
     pub(super) fn toggle_management_selection_mode(&mut self) {
         let state = &mut self.pages.management.management_state;
-        state.selection_mode = !state.selection_mode;
-        state.selection_anchor = None;
-        if state.selection_mode {
-            state.selection.get_or_insert_with(Default::default);
-        } else {
-            state.selection = None;
-        }
+        state.application.update(AppEvent::ToggleSelection);
         state.actions_focused = false;
         state.revision = state.revision.wrapping_add(1);
     }
 
     pub(super) fn management_multiselect_available(&self) -> bool {
         let state = &self.pages.management.management_state;
-        match state.kind {
-            Some(ManagementKind::Packages) => state.query.as_ref().is_none_or(|query| {
-                matches!(
-                    query.scope.as_str(),
-                    "" | "installed" | "updates" | "search"
-                )
-            }),
-            Some(
-                ManagementKind::Services
-                | ManagementKind::Processes
-                | ManagementKind::ScheduledTasks,
-            ) => true,
-            _ => false,
-        }
+        state.application.page().multi()
     }
 
     pub(super) fn select_management_row(&mut self, index: usize, toggle: bool) {
@@ -78,24 +60,16 @@ impl ShellSession {
         let Some(row) = state.snapshot.rows.get(index) else {
             return;
         };
-        if toggle || state.selection_mode {
-            let selection = state.selection.get_or_insert_with(|| {
-                state
-                    .snapshot
-                    .rows
-                    .get(state.selected)
-                    .map(|row| row_id(state.kind, row))
-                    .into_iter()
-                    .collect()
-            });
-            let id = row_id(state.kind, row);
-            if !selection.remove(&id) {
-                selection.insert(id);
-            }
-        } else {
-            state.selection = None;
-        }
-        state.selection_anchor = Some(row_id(state.kind, row));
+        let key = state.application.page().record_key;
+        state.application.update(AppEvent::Select {
+            id: row_id(key, row),
+            previous: state
+                .snapshot
+                .rows
+                .get(state.selected)
+                .map(|row| row_id(key, row)),
+            toggle,
+        });
         state.selected = index;
         state.revision = state.revision.wrapping_add(1);
     }
@@ -105,42 +79,43 @@ impl ShellSession {
         if index >= state.snapshot.rows.len() {
             return;
         }
-        let anchor = state
-            .selection_anchor
+        let page = state.application.page();
+        let key = page.record_key;
+        let rows = &state.snapshot.rows;
+        let anchor = page
+            .state
+            .anchor
             .as_ref()
-            .and_then(|id| {
-                state
-                    .snapshot
-                    .rows
-                    .iter()
-                    .position(|row| row_id(state.kind, row) == *id)
-            })
-            .unwrap_or(state.selected.min(state.snapshot.rows.len() - 1));
-        state.selection_anchor = Some(row_id(state.kind, &state.snapshot.rows[anchor]));
-        let selection = state.selection.get_or_insert_with(Default::default);
-        if !additive && !state.selection_mode {
-            selection.clear();
-        }
-        for row in &state.snapshot.rows[anchor.min(index)..=anchor.max(index)] {
-            selection.insert(row_id(state.kind, row));
-        }
+            .and_then(|id| rows.iter().position(|row| row_id(key, row) == *id))
+            .unwrap_or(state.selected.min(rows.len() - 1));
+        state.application.update(AppEvent::Range {
+            id: row_id(key, &rows[index]),
+            anchor: row_id(key, &rows[anchor]),
+            records: rows[anchor.min(index)..=anchor.max(index)]
+                .iter()
+                .map(|row| row_id(key, row))
+                .collect(),
+            additive,
+        });
         state.selected = index;
         state.revision = state.revision.wrapping_add(1);
     }
 
     pub(super) fn selected_management_rows(&self) -> Vec<&ManagementRow> {
         let state = &self.pages.management.management_state;
+        let page = state.application.page();
         state
             .snapshot
             .rows
             .iter()
             .enumerate()
             .filter(|(index, row)| {
-                state
+                page.state
                     .selection
+                    .batch
                     .as_ref()
                     .map_or(*index == state.selected, |selection| {
-                        selection.contains(&row_id(state.kind, row))
+                        selection.contains(&row_id(page.record_key, row))
                     })
             })
             .map(|(_, row)| row)
@@ -170,13 +145,15 @@ impl ShellSession {
                 identity: row.identity.clone(),
             })
             .collect::<Vec<_>>();
-        let selection = serde_json::to_string(&targets).expect("package targets serialize");
+        let selection = serde_json::to_string(&targets).expect("targets serialize");
         let mut actions = Vec::new();
+        let page = state.application.page();
         for row in &rows {
             for action in &row.actions {
-                if !state
-                    .kind
-                    .is_some_and(|kind| platform::management::selection::supports(kind, &action.id))
+                if !page.action(&action.id).is_some_and(|action| action.batch)
+                    || !state.kind.is_some_and(|kind| {
+                        platform::management::selection::supports(kind, &action.id)
+                    })
                     || actions.iter().any(
                         |(existing, _): &(ManagementAction, Option<ManagementRow>)| {
                             existing.id == action.id
@@ -217,7 +194,7 @@ impl ShellSession {
 
     pub(super) fn handle_management_selection_key(&mut self, key: &KeyInput) -> bool {
         let state = &self.pages.management.management_state;
-        let direct = state.selection_mode
+        let direct = state.selection().mode
             && state.workspace_focus == ui::components::WorkspaceFocus::List
             && !state.actions_focused
             && !key.modifiers.shift

@@ -30,6 +30,10 @@ impl ShellSession {
         self.app.auth_session().is_some() && !self.is_strict_guest()
     }
 
+    pub(in crate::session) fn managed_surface(&self) -> bool {
+        self.window_owner == window_launch::WindowOwner::Shell && self.auth_session().is_some()
+    }
+
     pub(in crate::session) fn shell_chrome_visible(&self) -> bool {
         self.content_screen() != ShellScreen::FirstRunSetup
     }

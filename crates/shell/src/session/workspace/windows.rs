@@ -236,7 +236,8 @@ impl Workspace {
         let mut launches = std::mem::take(&mut state.window_launches);
         let toggle_tasks = std::mem::take(&mut state.window_tasks_requested);
         let delete = state.window_delete_launcher.take();
-        let redraw = !launches.is_empty() || toggle_tasks || delete.is_some();
+        let redraw =
+            self.ensure_desktop(state)? || !launches.is_empty() || toggle_tasks || delete.is_some();
         if self.pending_reset.is_some() {
             return Ok(redraw);
         }
@@ -254,7 +255,6 @@ impl Workspace {
         }
         if toggle_tasks && self.pending_global.is_none() {
             self.toggle_tasks(state)?;
-            state.close_launcher();
         }
         for request in launches.drain(..) {
             if self.pending_global.is_some() {
@@ -286,22 +286,25 @@ impl Workspace {
                     new_session,
                 } => {
                     self.open_requested(launch, new_session, state.auth_session(), None)?;
-                    state.close_launcher();
                 }
                 WindowRequest::LauncherEntry { id } => {
-                    if self
+                    if !self
                         .restore_running_window(|launch| launch.launcher_id() == Some(id.as_str()))
                     {
-                        state.close_launcher();
-                    } else {
                         state.apply_launcher_command(
                             LauncherCommand::RequestLaunch(id),
                             platform::native_platform().as_ref(),
                         );
                     }
                 }
-                WindowRequest::ShowLauncher { .. }
-                | WindowRequest::AddLauncherCommand { .. }
+                WindowRequest::ShowLauncher { select } => {
+                    self.show_launcher(state, select, None)?
+                }
+                WindowRequest::AddLauncherCommand { name, command } => {
+                    self.show_launcher(state, None, Some((name, command)))?
+                }
+                WindowRequest::SetupComplete
+                | WindowRequest::ShowPowerMenu
                 | WindowRequest::BrowserStatus(_)
                 | WindowRequest::BrowserAction(_) => {}
             }
@@ -325,7 +328,7 @@ impl Workspace {
         Ok(redraw)
     }
 
-    fn send_browser_status(&mut self, status: Option<serde_json::Value>) {
+    fn send_browser_status(&mut self, status: Option<BrowserSettings>) {
         for window in self
             .windows
             .values_mut()
@@ -343,24 +346,22 @@ impl Workspace {
     fn route_browser_setting(
         &mut self,
         state: &ShellSession,
-        action: ui::browser::Control,
+        action: tundra_sdk::web::Request,
     ) -> io::Result<()> {
-        use ui::browser::Control;
+        use tundra_sdk::web::Request;
         if let Some(browser) = self
             .windows
             .values_mut()
             .find(|w| matches!(w.launch, WindowLaunch::Browser { .. }))
         {
             if browser.close == CloseProgress::Idle {
-                browser
-                    .queued
-                    .push_back(ShellToApp::BrowserAction(serde_json::to_value(action)?));
+                browser.queued.push_back(ShellToApp::BrowserAction(action));
             }
-        } else if let Some(status) = BrowserSettings::change_offline(state, action) {
-            self.send_browser_status(Some(serde_json::to_value(status)?));
+        } else if let Some(status) = browser_settings::change_offline(state, action) {
+            self.send_browser_status(Some(status));
         } else if matches!(
             action,
-            Control::Check | Control::Restart | Control::Rollback | Control::Uninstall
+            Request::Check | Request::Restart | Request::Rollback | Request::Uninstall
         ) {
             // The browser owns installation and profile locks even when opened from Settings.
             let previous = std::mem::take(&mut self.selection);
@@ -371,10 +372,8 @@ impl Workspace {
             );
             self.selection = previous;
             let browser = self.windows.get_mut(&result?).unwrap();
-            if action != Control::Restart && action != Control::Check {
-                browser
-                    .queued
-                    .push_back(ShellToApp::BrowserAction(serde_json::to_value(action)?));
+            if action != Request::Restart && action != Request::Check {
+                browser.queued.push_back(ShellToApp::BrowserAction(action));
             }
         }
         Ok(())
@@ -505,7 +504,7 @@ impl Workspace {
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
         let id = SessionId(NEXT_SESSION.fetch_add(1, Ordering::Relaxed));
         let init = WindowInit {
-            launch: serde_json::to_value(&launch)?,
+            launch: launch.clone(),
             profile: auth.map(serde_json::to_value).transpose()?,
             language: None,
             size: workspace_protocol::MIN_CONTENT_SIZE,
@@ -523,28 +522,28 @@ impl Workspace {
                 application: launch.id().into(),
             })?;
         self.cancel_capture();
-        if let Some(source) = source {
-            self.cancel_chooser();
-            if launch == WindowLaunch::BrowserSettings {
-                self.selection.open_below(source, id, &self.layout);
+        if !launch.application().is_layer() {
+            self.taskbar_order.push(id);
+            if let Some(source) = source {
+                self.cancel_chooser();
+                if launch == WindowLaunch::BrowserSettings {
+                    self.selection.open_below(source, id, &self.layout);
+                } else {
+                    self.selection.open_from(source, id, &self.layout);
+                }
             } else {
-                self.selection.open_from(source, id, &self.layout);
+                if let Some(chooser) = self.chooser.take() {
+                    self.split_launch = Some((chooser.source, id));
+                }
+                self.selection.open(id);
             }
-        } else {
-            if let Some(chooser) = self.chooser.take() {
-                self.split_launch = Some((chooser.source, id));
-            }
-            self.selection.open(id);
         }
         let mut queued = VecDeque::new();
         if launch.application() == window_launch::WindowApplication::Settings
             && let Some(status) = &self.browser_status
         {
-            queued.push_back(ShellToApp::BrowserStatus(Some(serde_json::to_value(
-                status,
-            )?)));
+            queued.push_back(ShellToApp::BrowserStatus(Some(status.clone())));
         }
-        self.taskbar_order.push(id);
         self.windows.insert(
             id,
             Window {
@@ -600,11 +599,11 @@ impl Workspace {
         self.input_recipients.remove(&id);
         self.task_catalogs.remove(&id);
         self.deleting_launcher.remove(&id);
-        if self
-            .windows
-            .remove(&id)
-            .is_some_and(|w| matches!(w.launch, WindowLaunch::Browser { .. }))
-        {
+        let removed = self.windows.remove(&id);
+        let layer = removed
+            .as_ref()
+            .is_some_and(|w| w.launch.application().is_layer());
+        if removed.is_some_and(|w| matches!(w.launch, WindowLaunch::Browser { .. })) {
             self.browser_status = None;
             self.send_browser_status(None);
         }
@@ -641,7 +640,9 @@ impl Workspace {
         if let Some(menu) = &mut self.split_menu {
             menu.hits.retain(|(action, _)| *action != Action::Show(id));
         }
-        self.selection.remove(id);
+        if !layer {
+            self.selection.remove(id);
+        }
         if let Some((source, launch)) = self.split_launch
             && launch == id
         {
@@ -768,6 +769,7 @@ impl Workspace {
         message: AppToShell,
         state: &mut ShellSession,
     ) -> io::Result<bool> {
+        let foreground = self.foreground();
         let Some(window) = self.windows.get_mut(&id) else {
             return Ok(false);
         };
@@ -852,14 +854,12 @@ impl Workspace {
                 state.notification_history.update_music(id, playback);
                 return Ok(state.status_details_visible());
             }
-            AppToShell::NotificationReport(value) => {
-                let report = serde_json::from_value::<app::NotificationReport>(value)?;
+            AppToShell::NotificationReport(report) => {
                 if report.tone.is_warning_or_higher() {
                     if report.tone == ui::NotificationTone::Critical
                         && report.title.is_some()
-                        && self.selection.focused() == Some(id)
+                        && foreground == Some(id)
                         && !matches!(window.state, ProcessState::Exited { .. })
-                        && !self.launcher_visible
                         && state.status_details_visible()
                     {
                         state.activate_panel_action(ui::NotificationPanelAction::Close);
@@ -873,7 +873,7 @@ impl Workspace {
                 }
             }
             AppToShell::InputFence { serial } => {
-                if (self.launcher_visible || !self.layout.panes.iter().any(|pane| pane.id == id))
+                if !self.layout.panes.iter().any(|pane| pane.id == id)
                     && self
                         .input_fences
                         .get(&id)
@@ -897,8 +897,12 @@ impl Workspace {
                 }
             }
             AppToShell::ToggleTasks => {
-                if self.selection.focused() == Some(id) {
+                if foreground == Some(id) {
+                    let launcher = matches!(window.launch, WindowLaunch::Launcher { .. });
                     self.toggle_tasks(state)?;
+                    if launcher {
+                        self.request_close(id);
+                    }
                 }
             }
             AppToShell::Status(status) => {
@@ -907,54 +911,99 @@ impl Workspace {
                 }
                 window.update_status(status);
             }
-            AppToShell::OpenApp(launch) => {
-                let request = serde_json::from_value(launch)?;
-                if let WindowRequest::BrowserStatus(status) = request {
-                    if matches!(window.launch, WindowLaunch::Browser { .. }) {
-                        self.send_browser_status(Some(serde_json::to_value(&status)?));
-                        self.browser_status = Some(status);
-                    }
-                    return Ok(false);
+            AppToShell::BrowserStatus(status) => {
+                if matches!(window.launch, WindowLaunch::Browser { .. })
+                    && window.close == CloseProgress::Idle
+                {
+                    self.send_browser_status(Some(status.clone()));
+                    self.browser_status = Some(status);
                 }
-                if state.content_screen() != ShellScreen::Launcher
-                    && self.selection.focused() == Some(id)
+            }
+            AppToShell::BrowserAction(action) => {
+                if window.launch.application() == window_launch::WindowApplication::Settings
+                    && window.close == CloseProgress::Idle
+                    && !state.is_strict_guest()
+                    && foreground == Some(id)
                     && self.pending_global.is_none()
                     && self.pending_reset.is_none()
                 {
+                    self.route_browser_setting(state, action)?;
+                }
+            }
+            AppToShell::OpenApp(request) => {
+                if foreground == Some(id)
+                    && window.close == CloseProgress::Idle
+                    && self.pending_global.is_none()
+                    && self.pending_reset.is_none()
+                {
+                    let launcher = matches!(window.launch, WindowLaunch::Launcher { .. });
+                    let source = (!window.launch.application().is_layer()).then_some(id);
                     match request {
+                        WindowRequest::SetupComplete if window.launch == WindowLaunch::Setup => {
+                            self.finish_setup(state, id)
+                        }
+                        WindowRequest::ShowPowerMenu if window.launch == WindowLaunch::Home => {
+                            state.apply_routed_event(
+                                RoutedEvent {
+                                    input: InputEvent::Tick,
+                                    target: RoutedTarget::Global,
+                                    command: ShellCommand::RequestExit,
+                                },
+                                platform::native_platform().as_ref(),
+                                Instant::now(),
+                            );
+                        }
+                        WindowRequest::LauncherEntry { id: entry }
+                            if window.launch.application().is_layer() =>
+                        {
+                            state
+                                .window_launches
+                                .push_back(WindowRequest::LauncherEntry { id: entry });
+                            if launcher {
+                                self.request_close(id);
+                            }
+                        }
                         WindowRequest::Open {
                             launch,
                             new_session,
                         } => {
-                            self.open_requested(
-                                launch,
-                                new_session,
-                                state.auth_session(),
-                                Some(id),
-                            )?;
+                            if launch.application().is_layer() {
+                                return Ok(false);
+                            }
+                            if matches!(&launch, WindowLaunch::Management(query) if query.kind == platform::management::ManagementKind::Packages)
+                            {
+                                return Ok(false);
+                            }
+                            if let WindowLaunch::PackageConfig(request) = &launch
+                                && (!matches!(window.launch, WindowLaunch::Sdk(app) if app.key() == "packages")
+                                    || request.scope().is_none()
+                                    || window.close != CloseProgress::Idle
+                                    || state.is_strict_guest())
+                            {
+                                return Ok(false);
+                            }
+                            self.open_requested(launch, new_session, state.auth_session(), source)?;
+                            if launcher {
+                                self.request_close(id);
+                            }
                         }
                         WindowRequest::OpenAudio(paths) => {
-                            self.open_audio(paths, state.auth_session(), Some(id))?;
-                        }
-                        WindowRequest::BrowserAction(action)
-                            if window.launch.application()
-                                == window_launch::WindowApplication::Settings
-                                && !state.is_strict_guest() =>
-                        {
-                            self.route_browser_setting(state, action)?;
+                            self.open_audio(paths, state.auth_session(), source)?;
+                            if launcher {
+                                self.request_close(id);
+                            }
                         }
                         WindowRequest::AddLauncherCommand { name, command }
                             if window.launch.allows_launcher_command() =>
                         {
-                            state.open_package_launcher_form(name, command);
+                            state
+                                .window_launches
+                                .push_back(WindowRequest::AddLauncherCommand { name, command });
                         }
                         WindowRequest::ShowLauncher { select } => {
-                            let platform = platform::native_platform();
-                            if let Some(path) = select {
-                                state.open_launcher_for_path(path.into(), platform.as_ref());
-                            } else {
-                                state.open_launcher(platform.as_ref());
-                            }
+                            state
+                                .window_launches
+                                .push_back(WindowRequest::ShowLauncher { select });
                         }
                         _ => {}
                     }
@@ -985,7 +1034,8 @@ impl Workspace {
                     size_notice_dismissed: false,
                 };
                 if (self.pending_global.is_some() || self.pending_reset.is_some())
-                    && self.selection.focused() != Some(id)
+                    && foreground != Some(id)
+                    && !window.launch.application().is_layer()
                 {
                     self.selection.switch(id);
                 }
@@ -1030,7 +1080,7 @@ impl Workspace {
                 self.pending_global = Some(ShellCommand::Restart);
             }
             AppToShell::ShellAction(HostAction::Exit) => {
-                if self.selection.focused() == Some(id) {
+                if foreground == Some(id) {
                     state.apply_routed_event(
                         RoutedEvent {
                             input: InputEvent::Tick,
@@ -1126,7 +1176,7 @@ impl Workspace {
         }
         window.close = CloseProgress::Requested(Instant::now());
         window.queued.push_back(ShellToApp::RequestClose);
-        if self.selection.focused() != Some(id) {
+        if !window.launch.application().is_layer() && self.selection.focused() != Some(id) {
             self.selection.activate(id, &self.layout);
         }
         self.panel = None;

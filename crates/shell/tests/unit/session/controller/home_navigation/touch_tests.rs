@@ -36,6 +36,7 @@ fn main_area(state: &ShellSession) -> Rect {
 }
 
 fn draw_buttons(state: &mut ShellSession) {
+    let _language = i18n::enter_snapshot(state.language.clone());
     let theme = ui::TundraTheme::default_dark();
     let buttons = ui::components::ButtonFrame::new(None, None, &theme);
     let mut context = ui::RenderContext::from_theme(&theme, Default::default(), Default::default());
@@ -76,11 +77,8 @@ fn default_home_shows_five_shortcuts_in_order_and_opens_browser() {
     }) {
         let mut state = state(size);
         let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
-        state.language = Arc::new(
-            i18n::LanguageSnapshot::load(&assets, language, 1)
-                .unwrap()
-                .snapshot,
-        );
+        state.language =
+            crate::session::localization::PreparedLanguage::load(&assets, language).snapshot;
         let _language = i18n::enter_snapshot(state.language.clone());
         draw_buttons(&mut state);
         let model = state.to_home_view_model();
@@ -321,6 +319,7 @@ fn launcher_scrollbars_reach_tail_in_both_views_without_launch_or_reorder() {
     ] {
         for offset in [-1, 0, 1] {
             let mut state = state((72, 20));
+            let _language = i18n::enter_snapshot(state.language.clone());
             state.enter_screen(ShellScreen::Launcher);
             state.app.dispatch_at(
                 app::AppCommand::SetLauncherState(Some(LauncherState {
@@ -387,7 +386,7 @@ fn launcher_open_button_waits_for_release_and_drag_cancels_activation() {
     state.pages.launcher.launcher_selected_index = state
         .available_built_in_applications()
         .iter()
-        .position(|app| app.id == app::EDITOR_APPLICATION.id)
+        .position(|app| app.id == app::EDITOR_ID)
         .unwrap();
     state.refresh_hit_map();
     draw_buttons(&mut state);
@@ -423,6 +422,7 @@ fn power_menu_actions(state: &mut ShellSession) -> ui::NotificationViewModel {
 fn tasks_in_power_menu_opens_tasks_from_a_tool() {
     for size in [(108, 20), (140, 40)] {
         let mut state = state(size);
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.enter_screen(ShellScreen::Settings);
         state.refresh_hit_map();
         let original_page = state.active_page_id();
@@ -451,7 +451,7 @@ fn tasks_in_power_menu_opens_tasks_from_a_tool() {
             state
                 .to_management_view_model()
                 .title
-                .starts_with(&i18n::tr!("tasks-title"))
+                .starts_with(&i18n::tr!("app-tasks-title"))
         );
         assert_eq!(
             state.screen_stack(),

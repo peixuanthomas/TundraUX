@@ -51,9 +51,9 @@ pub enum ExplorerTaskOperation {
 impl ExplorerTaskOperation {
     pub fn localized_label(self) -> LocalizedText {
         match self {
-            Self::Copy => msg!("app-explorer-copying"),
-            Self::Move => msg!("app-explorer-moving"),
-            Self::DeleteToTrash => msg!("app-explorer-trashing"),
+            Self::Copy => msg!("file-operation-copying"),
+            Self::Move => msg!("file-operation-moving"),
+            Self::DeleteToTrash => msg!("file-operation-trashing"),
             Self::Compress => msg!("explorer-archive-compressing"),
             Self::Extract => msg!("explorer-archive-extracting"),
         }
@@ -411,7 +411,7 @@ impl ExplorerTaskError {
                 match message {
                     LocalizedText::Message(message) => message.clone(),
                     LocalizedText::Raw(detail) => {
-                        msg!("app-tasks-invalid-plan", detail = detail.clone())
+                        msg!("file-task-invalid-plan", detail = detail.clone())
                     }
                 },
             ),
@@ -428,7 +428,7 @@ impl ExplorerTaskError {
             } => (
                 "EXPLORER_IO",
                 msg!(
-                    "app-tasks-io",
+                    "file-task-io",
                     operation = *operation,
                     path = path.display().to_string(),
                     detail = message.clone()
@@ -436,53 +436,53 @@ impl ExplorerTaskError {
             ),
             Self::Platform(error) => (
                 "EXPLORER_PLATFORM",
-                msg!("app-tasks-platform", detail = error.to_string()),
+                msg!("file-task-platform", detail = error.to_string()),
             ),
             Self::UnsafeLink { path } => (
                 "EXPLORER_UNSAFE_LINK",
-                msg!("app-tasks-unsafe-link", path = path.display().to_string()),
+                msg!("file-task-unsafe-link", path = path.display().to_string()),
             ),
             Self::UnsupportedCopySource { path } => (
                 "EXPLORER_UNSUPPORTED_COPY_SOURCE",
                 msg!(
-                    "app-tasks-unsupported-copy-source",
+                    "file-task-unsupported-copy-source",
                     path = path.display().to_string()
                 ),
             ),
             Self::TrashUnavailable { path } => (
                 "EXPLORER_TRASH_UNAVAILABLE",
                 msg!(
-                    "app-tasks-trash-unavailable",
+                    "file-task-trash-unavailable",
                     path = path.display().to_string()
                 ),
             ),
             Self::CollisionCancelled { path } => (
                 "EXPLORER_COLLISION_CANCELLED",
                 msg!(
-                    "app-tasks-collision-cancelled",
+                    "file-task-collision-cancelled",
                     path = path.display().to_string()
                 ),
             ),
             Self::DestinationChanged { path } => (
                 "EXPLORER_DESTINATION_CHANGED",
                 msg!(
-                    "app-tasks-destination-changed",
+                    "file-task-destination-changed",
                     path = path.display().to_string()
                 ),
             ),
             Self::PartialMove { path } => (
                 "EXPLORER_PARTIAL_MOVE",
-                msg!("app-tasks-partial-move", path = path.display().to_string()),
+                msg!("file-task-partial-move", path = path.display().to_string()),
             ),
-            Self::Cancelled => ("EXPLORER_CANCELLED", msg!("app-tasks-cancelled")),
-            Self::WorkerStopped => ("EXPLORER_WORKER_STOPPED", msg!("app-tasks-worker-stopped")),
+            Self::Cancelled => ("EXPLORER_CANCELLED", msg!("file-task-cancelled")),
+            Self::WorkerStopped => ("EXPLORER_WORKER_STOPPED", msg!("file-task-worker-stopped")),
             Self::Journal { message } | Self::DetailedJournal { message, .. } => (
                 "EXPLORER_JOURNAL",
-                msg!("app-tasks-journal", detail = message.clone()),
+                msg!("file-task-journal", detail = message.clone()),
             ),
             Self::RecoveryRequired { message } => (
                 "EXPLORER_RECOVERY",
-                msg!("app-tasks-recovery", detail = message.clone()),
+                msg!("file-task-recovery", detail = message.clone()),
             ),
         };
         LocalizedError::new(code, message)
@@ -525,12 +525,12 @@ impl ExplorerTaskSubmitError {
         let (code, message) = match self {
             Self::Busy { active } => (
                 "EXPLORER_BUSY",
-                msg!("app-tasks-busy", task = active.0.to_string()),
+                msg!("file-task-busy", task = active.0.to_string()),
             ),
-            Self::WorkerStopped => ("EXPLORER_WORKER_STOPPED", msg!("app-tasks-worker-stopped")),
+            Self::WorkerStopped => ("EXPLORER_WORKER_STOPPED", msg!("file-task-worker-stopped")),
             Self::RecoveryRequired => (
                 "EXPLORER_RECOVERY_REQUIRED",
-                msg!("app-tasks-recovery-required"),
+                msg!("file-task-recovery-required"),
             ),
         };
         LocalizedError::new(code, message)
@@ -1621,12 +1621,12 @@ fn prepare_transfer(
 ) -> Result<PreparedTransfer, ExplorerTaskError> {
     if plan.sources.is_empty() {
         return Err(ExplorerTaskError::InvalidPlan {
-            message: msg!("app-tasks-source-required").into(),
+            message: msg!("file-task-source-required").into(),
         });
     }
     if plan.chunk_size == 0 {
         return Err(ExplorerTaskError::InvalidPlan {
-            message: msg!("app-tasks-invalid-chunk-size").into(),
+            message: msg!("file-task-invalid-chunk-size").into(),
         });
     }
 
@@ -1636,7 +1636,7 @@ fn prepare_transfer(
     if !destination_attributes.is_dir || is_unsafe_link(&destination_attributes) {
         return Err(ExplorerTaskError::InvalidPlan {
             message: msg!(
-                "app-tasks-unsafe-destination",
+                "file-task-unsafe-destination",
                 path = destination.display().to_string()
             )
             .into(),
@@ -1645,7 +1645,7 @@ fn prepare_transfer(
     if destination_attributes.readonly {
         return Err(ExplorerTaskError::InvalidPlan {
             message: msg!(
-                "app-tasks-read-only-destination",
+                "file-task-read-only-destination",
                 path = destination.display().to_string()
             )
             .into(),
@@ -1681,7 +1681,7 @@ fn prepare_transfer(
             .file_name()
             .ok_or_else(|| ExplorerTaskError::InvalidPlan {
                 message: msg!(
-                    "app-tasks-no-file-name",
+                    "file-task-no-file-name",
                     path = source.display().to_string()
                 )
                 .into(),
@@ -1692,7 +1692,7 @@ fn prepare_transfer(
         {
             return Err(ExplorerTaskError::InvalidPlan {
                 message: msg!(
-                    "app-tasks-already-in-destination",
+                    "file-task-already-in-destination",
                     path = source.display().to_string()
                 )
                 .into(),
@@ -1785,7 +1785,7 @@ impl PlanningContext<'_> {
                 ExplorerCollisionResolution::Replace if self_target => {
                     return Err(ExplorerTaskError::InvalidPlan {
                         message: msg!(
-                            "app-tasks-cannot-replace-self",
+                            "file-task-cannot-replace-self",
                             path = source.display().to_string()
                         )
                         .into(),
@@ -1794,7 +1794,7 @@ impl PlanningContext<'_> {
                 ExplorerCollisionResolution::Replace if already_reserved => {
                     return Err(ExplorerTaskError::InvalidPlan {
                         message: msg!(
-                            "app-tasks-duplicate-target",
+                            "file-task-duplicate-target",
                             path = requested_target.display().to_string()
                         )
                         .into(),
@@ -1832,7 +1832,7 @@ impl PlanningContext<'_> {
             if !listing.warnings.is_empty() {
                 return Err(ExplorerTaskError::InvalidPlan {
                     message: msg!(
-                        "app-tasks-incomplete-scan",
+                        "file-task-incomplete-scan",
                         path = source.display().to_string(),
                         detail = listing.warnings[0].message.clone()
                     )
@@ -1848,7 +1848,7 @@ impl PlanningContext<'_> {
                         .attributes
                         .ok_or_else(|| ExplorerTaskError::InvalidPlan {
                             message: msg!(
-                                "app-tasks-metadata-unavailable",
+                                "file-task-metadata-unavailable",
                                 path = entry.path.display().to_string()
                             )
                             .into(),
@@ -1896,7 +1896,7 @@ fn prepare_delete(
 ) -> Result<Vec<(PathBuf, FileAttributes)>, ExplorerTaskError> {
     if plan.paths.is_empty() {
         return Err(ExplorerTaskError::InvalidPlan {
-            message: msg!("app-tasks-delete-path-required").into(),
+            message: msg!("file-task-delete-path-required").into(),
         });
     }
     let windows_paths = platform.kind() == PlatformKind::Windows;
@@ -1930,7 +1930,7 @@ fn prepare_delete(
                 || path_is_within(&paths[right].0, &paths[left].0, windows_paths)
             {
                 return Err(ExplorerTaskError::InvalidPlan {
-                    message: msg!("app-tasks-overlapping-delete-paths").into(),
+                    message: msg!("file-task-overlapping-delete-paths").into(),
                 });
             }
         }
@@ -1947,7 +1947,7 @@ fn validate_source_set(
         if paths_equal(source, destination, windows_paths) {
             return Err(ExplorerTaskError::InvalidPlan {
                 message: msg!(
-                    "app-tasks-cannot-transfer-self",
+                    "file-task-cannot-transfer-self",
                     path = source.display().to_string()
                 )
                 .into(),
@@ -1959,7 +1959,7 @@ fn validate_source_set(
         {
             return Err(ExplorerTaskError::InvalidPlan {
                 message: msg!(
-                    "app-tasks-cannot-transfer-descendant",
+                    "file-task-cannot-transfer-descendant",
                     source = source.display().to_string(),
                     destination = destination.display().to_string()
                 )
@@ -1973,7 +1973,7 @@ fn validate_source_set(
                 || path_is_within(&sources[right].0, &sources[left].0, windows_paths)
             {
                 return Err(ExplorerTaskError::InvalidPlan {
-                    message: msg!("app-tasks-overlapping-sources").into(),
+                    message: msg!("file-task-overlapping-sources").into(),
                 });
             }
         }
@@ -2668,7 +2668,7 @@ impl<'a> ExecutionContext<'a> {
             .parent()
             .ok_or_else(|| ExplorerTaskError::InvalidPlan {
                 message: msg!(
-                    "app-tasks-no-destination-parent",
+                    "file-task-no-destination-parent",
                     path = target.display().to_string()
                 )
                 .into(),

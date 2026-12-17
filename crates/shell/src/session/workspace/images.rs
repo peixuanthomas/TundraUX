@@ -13,7 +13,7 @@ impl Workspace {
             .layout
             .panes
             .iter()
-            .find(|pane| Some(pane.id) == self.selection.focused())?;
+            .find(|pane| Some(pane.id) == self.foreground())?;
         // Terminal scrolling moves whole rows, including any pane alongside this one.
         if pane.content.width.checked_add(2)? != self.width || self.has_overlay() {
             return None;

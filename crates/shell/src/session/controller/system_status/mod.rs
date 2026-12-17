@@ -1,22 +1,90 @@
 pub(in crate::session) mod details;
 mod input;
+use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
+use tundra_sdk::dashboard::{
+    DashboardTemplate, Effect, Event, History, Metric, Pressure, Reading, Volume,
+};
+use tundra_sdk::{App, Instance, Launch, RequestId};
 
-pub(in crate::session) const SYSTEM_STATUS_WIDGET_KINDS: [storage::SystemStatusWidgetKind; 10] = [
-    storage::SystemStatusWidgetKind::SystemOverview,
-    storage::SystemStatusWidgetKind::Cpu,
-    storage::SystemStatusWidgetKind::Memory,
-    storage::SystemStatusWidgetKind::Storage,
-    storage::SystemStatusWidgetKind::Network,
-    storage::SystemStatusWidgetKind::Temperature,
-    storage::SystemStatusWidgetKind::Battery,
-    storage::SystemStatusWidgetKind::UptimeLoad,
-    storage::SystemStatusWidgetKind::TopProcesses,
-    storage::SystemStatusWidgetKind::Diagnostics,
-];
+fn new_dashboard() -> Instance<DashboardTemplate> {
+    let mut app = crate::process_host::registry::system_status();
+    app.start(Launch::default());
+    app
+}
 
 impl ShellSession {
+    pub(in crate::session) fn dashboard_model(&self) -> tundra_sdk::dashboard::Page<'_> {
+        self.pages
+            .system_status
+            .dashboard_app
+            .get_or_init(new_dashboard)
+            .page()
+    }
+
+    pub(in crate::session) fn system_status_widget_kinds(
+        &self,
+    ) -> Vec<storage::SystemStatusWidgetKind> {
+        self.dashboard_model()
+            .metrics
+            .iter()
+            .copied()
+            .map(metric_kind)
+            .collect()
+    }
+
+    pub(in crate::session) fn system_status_history(&self) -> &History {
+        static EMPTY: std::sync::LazyLock<History> = std::sync::LazyLock::new(History::default);
+        self.system_status_monitor
+            .as_ref()
+            .map(|app| app.page().history)
+            .unwrap_or(&EMPTY)
+    }
+
+    pub(in crate::session) fn system_status_refresh_revision(&self) -> Option<u64> {
+        self.pages
+            .system_status
+            .dashboard_app
+            .get()?
+            .page()
+            .refresh_revision
+    }
+
+    pub(in crate::session) fn system_status_overview_metrics(
+        &self,
+    ) -> impl Iterator<Item = storage::SystemStatusWidgetKind> + '_ {
+        self.dashboard_model()
+            .overview
+            .iter()
+            .copied()
+            .map(metric_kind)
+    }
+
+    pub(in crate::session) fn dashboard_update(&mut self, event: Event) -> Option<Effect> {
+        let app = &mut self.pages.system_status.dashboard_app;
+        app.get_or_init(new_dashboard);
+        app.get_mut().unwrap().update(event).pop()
+    }
+
+    fn navigate_dashboard(&mut self, detail: Option<Metric>) {
+        self.dashboard_update(detail.map_or(Event::Back, Event::Open));
+        let kind = self.dashboard_model().detail.map(metric_kind);
+        self.pages.system_status.system_status_route = match kind {
+            Some(kind) => ui::SystemStatusRoute::Detail(ui_widget_kind(kind).detail()),
+            None => ui::SystemStatusRoute::Dashboard,
+        };
+        self.pages.system_status.system_status_tab = match kind {
+            Some(storage::SystemStatusWidgetKind::Storage) => ui::SystemStatusTab::Storage,
+            Some(storage::SystemStatusWidgetKind::Network) => ui::SystemStatusTab::Network,
+            Some(storage::SystemStatusWidgetKind::Diagnostics) => ui::SystemStatusTab::Health,
+            _ => ui::SystemStatusTab::Overview,
+        };
+        self.pages.system_status.system_status_selected_row = 0;
+        self.pages.system_status.system_status_scroll_offset = 0;
+        self.clear_system_status_scrollbar_drag();
+    }
+
     pub(in crate::session) fn open_system_status(&mut self) {
         let Some(session) = self.app.auth_session() else {
             return;
@@ -38,8 +106,7 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::SystemStatus);
-        self.pages.system_status.system_status_route = ui::SystemStatusRoute::Dashboard;
-        self.pages.system_status.system_status_tab = ui::SystemStatusTab::Overview;
+        self.navigate_dashboard(None);
         self.pages.system_status.system_status_dashboard_scroll_row = 0;
         self.pages.system_status.system_status_dashboard_draft = None;
         self.pages.system_status.system_status_add_picker = None;
@@ -71,26 +138,15 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn refresh_system_status(&mut self) {
-        if self
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision
-            .is_some()
+        let revision = self
+            .app
+            .system_status_snapshot()
+            .map(|s| s.revision)
+            .unwrap_or(0);
+        if let Some(Effect::Refresh) = self.dashboard_update(Event::Refresh(revision))
+            && self.settings_task_runtime.refresh_system_status().is_err()
         {
-            return;
-        }
-        if self.settings_task_runtime.refresh_system_status().is_ok() {
-            self.pages
-                .system_status
-                .system_status_refresh_requested_revision = self
-                .app
-                .system_status_snapshot()
-                .map(|s| s.revision)
-                .or(Some(0));
-        } else {
-            self.pages
-                .system_status
-                .system_status_refresh_requested_revision = None;
+            self.dashboard_update(Event::RefreshFailed);
             self.notify_status(i18n::LocalizedText::from(i18n::msg!(
                 "shell-system-status-service-unavailable"
             )));
@@ -111,17 +167,12 @@ impl ShellSession {
         } else {
             None
         };
-        if self
-            .pages
-            .system_status
-            .system_status_refresh_requested_revision
-            .is_some_and(|revision| snapshot.revision > revision)
-        {
-            self.pages
-                .system_status
-                .system_status_refresh_requested_revision = None;
+        if self.system_status_refresh_revision().is_some() {
+            self.dashboard_update(Event::Refreshed(snapshot.revision));
         }
-        self.record_system_status_history(&snapshot);
+        if self.system_status_monitor_enabled() {
+            self.record_system_status_history(&snapshot);
+        }
         self.app.dispatch_at(
             app::AppCommand::SetSystemStatusSnapshot(Some(snapshot.clone())),
             Instant::now(),
@@ -141,124 +192,81 @@ impl ShellSession {
             || self.active_screen() == ShellScreen::SystemStatus
     }
 
+    fn system_status_monitor_enabled(&self) -> bool {
+        matches!(
+            self.window_owner,
+            WindowOwner::Local
+                | WindowOwner::Shell
+                | WindowOwner::App(WindowApplication::SystemStatus)
+        ) && self
+            .app
+            .auth_session()
+            .is_some_and(|session| session.role != UserRole::Guest)
+    }
+
     pub(in crate::session) fn evaluate_system_status_alerts(
         &mut self,
         snapshot: &app::AppSystemStatusSnapshot,
     ) -> bool {
-        let Some(role) = self.app.auth_session().map(|s| s.role) else {
-            return false;
-        };
-        if role == UserRole::Guest {
+        if !self.system_status_monitor_enabled() {
             return false;
         }
-        let mut changed = false;
         let volumes = match &snapshot.storage {
             StorageState::Ready(value) => Some(&value.volumes),
             StorageState::Stale { last_good, .. } => Some(&last_good.volumes),
             _ => None,
-        };
-        if let Some(volumes) = volumes {
-            let present = volumes
-                .iter()
-                .map(|v| v.identifier.clone())
-                .collect::<HashSet<_>>();
-            for missing in self
-                .system_status_storage_alerts
-                .keys()
-                .filter(|id| !present.contains(*id))
-                .cloned()
-                .collect::<Vec<_>>()
-            {
-                let key = format!("system-status.storage:{missing}");
-                changed |= self
-                    .app
-                    .notification_center()
-                    .alert_message_for_key(&key)
-                    .is_some();
-                self.resolve_notification_alert(&key);
-                self.system_status_storage_alerts.remove(&missing);
-            }
-            for volume in volumes {
-                let key = format!("system-status.storage:{}", volume.identifier);
-                match volume.pressure {
-                    StoragePressure::Normal => {
-                        changed |= self
-                            .app
-                            .notification_center()
-                            .alert_message_for_key(&key)
-                            .is_some();
-                        self.system_status_storage_alerts.remove(&volume.identifier);
-                        self.resolve_notification_alert(&key);
-                    }
-                    StoragePressure::Unknown => {}
-                    StoragePressure::Low | StoragePressure::Critical => {
-                        let next = if volume.pressure == StoragePressure::Critical {
-                            SystemStatusAlertLevel::Critical
-                        } else {
-                            SystemStatusAlertLevel::Low
-                        };
-                        let notify = match self.system_status_storage_alerts.get(&volume.identifier)
-                        {
-                            None => true,
-                            Some(SystemStatusAlertLevel::Low)
-                                if next == SystemStatusAlertLevel::Critical =>
-                            {
-                                true
-                            }
-                            _ => false,
-                        };
-                        if notify {
-                            changed = true;
-                            let available = volume
-                                .available_bytes
-                                .map(format_bytes)
-                                .unwrap_or_else(|| "unknown".into());
-                            let message = i18n::LocalizedText::from(i18n::msg!(
-                                "shell-storage-arg1-has-available-available",
-                                arg1 = &volume.identifier,
-                                available = available
-                            ));
-                            let tone = if next == SystemStatusAlertLevel::Critical {
-                                ui::NotificationTone::Critical
-                            } else {
-                                ui::NotificationTone::Warning
-                            };
-                            self.notify_alert_with_key(&key, message, tone);
-                            self.system_status_storage_alerts
-                                .insert(volume.identifier.clone(), next);
-                        }
-                    }
-                }
-            }
         }
-        let link = match &snapshot.network {
-            NetworkState::Ready(v) => Some(v.has_active_link),
+        .map(|volumes| {
+            volumes
+                .iter()
+                .map(|volume| Volume {
+                    id: volume.identifier.clone(),
+                    pressure: match volume.pressure {
+                        StoragePressure::Low => Pressure::Low,
+                        StoragePressure::Critical => Pressure::Critical,
+                        StoragePressure::Normal => Pressure::Normal,
+                        StoragePressure::Unknown => Pressure::Unknown,
+                    },
+                    available: volume.available_bytes.map(format_bytes),
+                })
+                .collect()
+        });
+        let connected = match &snapshot.network {
+            NetworkState::Ready(value) => Some(value.has_active_link),
             NetworkState::Stale { last_good, .. } => Some(last_good.has_active_link),
             _ => None,
         };
-        if let Some(link) = link {
-            match self.system_status_network_baseline.replace(link) {
-                Some(true) if !link => {
-                    if !self.system_status_disconnected_notified {
-                        changed = true;
-                        self.notify_alert_with_key(
-                            "system-status.network",
-                            i18n::LocalizedText::from(i18n::msg!(
-                                "shell-network-connection-was-lost"
-                            )),
-                            ui::NotificationTone::Warning,
-                        );
-                        self.system_status_disconnected_notified = true;
-                    }
+        let effects = self
+            .system_status_monitor
+            .get_or_insert_with(new_dashboard)
+            .update(Event::Sample { volumes, connected });
+        self.apply_system_status_alerts(effects)
+    }
+
+    fn apply_system_status_alerts(&mut self, effects: Vec<Effect>) -> bool {
+        let mut changed = false;
+        for effect in effects {
+            match effect {
+                Effect::Alert {
+                    key,
+                    message,
+                    critical,
+                } => {
+                    let tone = if critical {
+                        ui::NotificationTone::Critical
+                    } else {
+                        ui::NotificationTone::Warning
+                    };
+                    self.notify_alert_with_key(&key, message, tone);
+                    changed = true;
                 }
-                Some(false) if link => {
+                Effect::Resolve(key) => {
                     changed |= self
                         .app
                         .notification_center()
-                        .alert_message_for_key("system-status.network")
+                        .alert_message_for_key(&key)
                         .is_some();
-                    self.resolve_notification_alert("system-status.network");
-                    self.system_status_disconnected_notified = false;
+                    self.resolve_notification_alert(&key);
                 }
                 _ => {}
             }
@@ -267,21 +275,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn reset_system_status_trackers(&mut self) {
-        for key in self
-            .system_status_storage_alerts
-            .keys()
-            .map(|id| format!("system-status.storage:{id}"))
-            .collect::<Vec<_>>()
-        {
-            self.resolve_notification_alert(&key);
+        if let Some(mut monitor) = self.system_status_monitor.take() {
+            self.apply_system_status_alerts(monitor.update(Event::Reset));
         }
-        self.resolve_notification_alert("system-status.network");
-        self.system_status_storage_alerts.clear();
-        self.system_status_network_baseline = None;
-        self.system_status_disconnected_notified = false;
-        self.pages
-            .system_status
-            .system_status_refresh_requested_revision = None;
+        self.pages.system_status.dashboard_app.take();
         self.pages.system_status.system_status_route = ui::SystemStatusRoute::Dashboard;
         self.pages.system_status.system_status_selected_widget = None;
         self.pages.system_status.system_status_dashboard_focus =
@@ -295,27 +292,16 @@ impl ShellSession {
             .system_status
             .system_status_discard_confirm_selected = true;
         self.pages.system_status.system_status_widget_drag = None;
-        self.system_status_history = SystemStatusMetricHistory::default();
         self.clear_system_status_scrollbar_drag();
     }
 
     pub(in crate::session) fn set_system_status_tab(&mut self, tab: ui::SystemStatusTab) {
-        self.pages.system_status.system_status_tab = tab;
-        self.pages.system_status.system_status_route = match tab {
-            ui::SystemStatusTab::Overview => ui::SystemStatusRoute::Dashboard,
-            ui::SystemStatusTab::Storage => {
-                ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Storage)
-            }
-            ui::SystemStatusTab::Network => {
-                ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Network)
-            }
-            ui::SystemStatusTab::Health => {
-                ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Diagnostics)
-            }
-        };
-        self.pages.system_status.system_status_selected_row = 0;
-        self.pages.system_status.system_status_scroll_offset = 0;
-        self.clear_system_status_scrollbar_drag();
+        self.navigate_dashboard(match tab {
+            ui::SystemStatusTab::Overview => None,
+            ui::SystemStatusTab::Storage => Some(Metric::Storage),
+            ui::SystemStatusTab::Network => Some(Metric::Network),
+            ui::SystemStatusTab::Health => Some(Metric::Diagnostics),
+        });
         self.clear_diagnostics_scrollbar_drag();
         if let Some(diagnostics_tab) = tab.diagnostics_tab() {
             self.pages.diagnostics.diagnostics_tab = diagnostics_tab;
@@ -347,25 +333,9 @@ impl ShellSession {
             return;
         }
         self.pages.system_status.system_status_selected_widget = Some(kind);
-        self.pages.system_status.system_status_route =
-            ui::SystemStatusRoute::Detail(ui_widget_kind(kind).detail());
-        self.pages.system_status.system_status_selected_row = 0;
-        self.pages.system_status.system_status_scroll_offset = 0;
-        self.clear_system_status_scrollbar_drag();
-        match kind {
-            storage::SystemStatusWidgetKind::Diagnostics => {
-                self.pages.system_status.system_status_tab = ui::SystemStatusTab::Health;
-                self.pages.diagnostics.diagnostics_tab = ui::DiagnosticsTab::Health;
-            }
-            storage::SystemStatusWidgetKind::Storage => {
-                self.pages.system_status.system_status_tab = ui::SystemStatusTab::Storage;
-            }
-            storage::SystemStatusWidgetKind::Network => {
-                self.pages.system_status.system_status_tab = ui::SystemStatusTab::Network;
-            }
-            _ => self.pages.system_status.system_status_tab = ui::SystemStatusTab::Overview,
-        }
-        if ui_widget_kind(kind).detail().diagnostics_tab().is_some() {
+        self.navigate_dashboard(Some(metric(kind)));
+        if let Some(tab) = ui_widget_kind(kind).detail().diagnostics_tab() {
+            self.pages.diagnostics.diagnostics_tab = tab;
             self.clear_diagnostics_scrollbar_drag();
             self.pages.diagnostics.diagnostics_list_window_start = 0;
             self.pages.diagnostics.diagnostics_list_window_is_explicit = false;
@@ -374,11 +344,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn back_from_system_status_detail(&mut self) {
-        self.pages.system_status.system_status_route = ui::SystemStatusRoute::Dashboard;
-        self.pages.system_status.system_status_tab = ui::SystemStatusTab::Overview;
-        self.pages.system_status.system_status_selected_row = 0;
-        self.pages.system_status.system_status_scroll_offset = 0;
-        self.clear_system_status_scrollbar_drag();
+        self.navigate_dashboard(None);
         self.clear_diagnostics_scrollbar_drag();
     }
 
@@ -394,41 +360,45 @@ impl ShellSession {
         {
             return;
         }
+        let dashboard = self.system_status_dashboard_config();
+        let Some(Effect::Status(message)) = self.dashboard_update(Event::Edit {
+            revision: self.workspace_profile_revision(),
+            metrics: dashboard.widgets.iter().copied().map(metric).collect(),
+        }) else {
+            return;
+        };
         self.begin_workspace_draft();
-        self.pages.system_status.profile_draft_revision = self.workspace_profile_revision();
-        self.pages.system_status.system_status_dashboard_draft =
-            Some(self.system_status_dashboard_config());
+        self.pages.system_status.system_status_dashboard_draft = Some(dashboard);
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
         self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
-        self.notify_status(i18n::msg!("shell-editing-dashboard"));
+        self.notify_status(message);
         self.ensure_system_status_widget_selection();
         self.restore_system_status_widget_focus();
     }
 
     pub(in crate::session) fn request_cancel_system_status_dashboard_edit(&mut self) {
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
-            return;
-        }
-        if self.system_status_dashboard_is_dirty() {
+        let changed = self.system_status_dashboard_is_dirty();
+        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Cancel { changed }) {
+            self.end_system_status_dashboard_edit(message);
+        } else if self.dashboard_model().confirm_discard {
             self.pages.system_status.system_status_discard_dialog = true;
             self.pages
                 .system_status
                 .system_status_discard_confirm_selected = true;
-        } else {
-            self.finish_cancel_system_status_dashboard_edit();
         }
     }
 
     pub(in crate::session) fn finish_cancel_system_status_dashboard_edit(&mut self) {
+        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Discard) {
+            self.end_system_status_dashboard_edit(message);
+        }
+    }
+
+    fn end_system_status_dashboard_edit(&mut self, message: i18n::LocalizedText) {
         self.pages.system_status.system_status_dashboard_draft = None;
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
@@ -437,13 +407,14 @@ impl ShellSession {
             .system_status
             .system_status_discard_confirm_selected = true;
         self.pages.system_status.system_status_widget_drag = None;
-        self.notify_status(i18n::msg!("shell-dashboard-changes-cancelled"));
+        self.notify_status(message);
         self.ensure_system_status_widget_selection();
         self.restore_system_status_widget_focus();
         self.clamp_system_status_dashboard_scroll();
     }
 
     pub(in crate::session) fn continue_system_status_dashboard_edit(&mut self) {
+        self.dashboard_update(Event::Continue);
         self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
@@ -459,7 +430,7 @@ impl ShellSession {
         else {
             return;
         };
-        if !self.system_status_dashboard_is_dirty() {
+        if !self.system_status_save_enabled() {
             return;
         }
         let Some(storage) = self.storage_manager.clone() else {
@@ -470,12 +441,14 @@ impl ShellSession {
             self.notify_page_error(i18n::msg!("shell-login-required"));
             return;
         };
+        let Some(Effect::Save { request, revision }) =
+            self.dashboard_update(Event::Save { changed: true })
+        else {
+            return;
+        };
         if crate::session_services::SessionServicesClient::current().is_some() {
             let queued = (|| -> io::Result<()> {
-                let revision = self
-                    .pages
-                    .system_status
-                    .profile_draft_revision
+                let revision = revision
                     .ok_or_else(|| io::Error::other(i18n::tr!("workspace-services-unavailable")))?;
                 let patch = crate::session_services::SessionProfile {
                     appearance: None,
@@ -513,14 +486,21 @@ impl ShellSession {
                             .clone(),
                     ) == draft
                     {
-                        state.finish_system_status_dashboard_save(result);
-                    } else if let Err(error) = result {
-                        state.notify_page_error(error);
+                        state.finish_system_status_dashboard_save(request, result);
+                    } else if state.pages.common.workspace_draft == draft.0 {
+                        let revision = result
+                            .is_ok()
+                            .then(|| state.workspace_profile_revision())
+                            .flatten();
+                        state.dashboard_update(Event::Superseded(request, revision));
+                        if let Err(error) = result {
+                            state.notify_page_error(error);
+                        }
                     }
                 })
             })();
             if let Err(error) = queued {
-                self.finish_system_status_dashboard_save(Err(error.to_string().into()));
+                self.finish_system_status_dashboard_save(request, Err(error.to_string().into()));
             }
             return;
         }
@@ -538,31 +518,18 @@ impl ShellSession {
             })
             .map(|_| ())
             .map_err(|error| error.to_string().into());
-        self.finish_system_status_dashboard_save(saved);
+        self.finish_system_status_dashboard_save(request, saved);
     }
 
-    fn finish_system_status_dashboard_save(&mut self, saved: Result<(), i18n::LocalizedText>) {
-        match saved {
-            Ok(()) => {
-                self.pages.system_status.system_status_dashboard_draft = None;
-                self.pages.system_status.system_status_add_picker = None;
-                self.pages.system_status.system_status_size_picker = None;
-                self.pages.system_status.system_status_discard_dialog = false;
-                self.pages
-                    .system_status
-                    .system_status_discard_confirm_selected = true;
-                self.pages.system_status.system_status_widget_drag = None;
-                self.notify_status(i18n::msg!("shell-saved-dashboard"));
-                self.ensure_system_status_widget_selection();
-                self.restore_system_status_widget_focus();
-                self.clamp_system_status_dashboard_scroll();
-            }
-            Err(error) => {
-                self.notify_page_error(i18n::msg!(
-                    "shell-could-not-save-dashboard-arg1",
-                    arg1 = error
-                ));
-            }
+    fn finish_system_status_dashboard_save(
+        &mut self,
+        request: RequestId,
+        saved: Result<(), i18n::LocalizedText>,
+    ) {
+        match self.dashboard_update(Event::Saved(request, saved)) {
+            Some(Effect::Status(message)) => self.end_system_status_dashboard_edit(message),
+            Some(Effect::Error(error)) => self.notify_page_error(error),
+            _ => {}
         }
     }
 
@@ -588,7 +555,8 @@ impl ShellSession {
                 ui::SystemStatusDashboardFocus::Add;
         }
         self.pages.system_status.system_status_size_picker = None;
-        let selected = SYSTEM_STATUS_WIDGET_KINDS
+        let selected = self
+            .system_status_widget_kinds()
             .iter()
             .position(|kind| self.system_status_picker_kind_enabled(*kind))
             .expect("addable widget checked");
@@ -665,11 +633,12 @@ impl ShellSession {
         else {
             return;
         };
-        let count = SYSTEM_STATUS_WIDGET_KINDS.len();
+        let kinds = self.system_status_widget_kinds();
+        let count = kinds.len();
         for step in 1..=count {
             let next =
                 (current as isize + delta * step as isize).rem_euclid(count as isize) as usize;
-            if self.system_status_picker_kind_enabled(SYSTEM_STATUS_WIDGET_KINDS[next])
+            if self.system_status_picker_kind_enabled(kinds[next])
                 && self
                     .to_system_status_view_model()
                     .and_then(|model| model.dashboard.picker)
@@ -684,7 +653,8 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_system_status_picker_item(&mut self, index: usize) {
-        if SYSTEM_STATUS_WIDGET_KINDS
+        if self
+            .system_status_widget_kinds()
             .get(index)
             .is_some_and(|kind| self.system_status_picker_kind_enabled(*kind))
         {
@@ -695,7 +665,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn activate_system_status_picker_item(&mut self, index: usize) {
-        let Some(kind) = SYSTEM_STATUS_WIDGET_KINDS.get(index).copied() else {
+        let Some(kind) = self.system_status_widget_kinds().get(index).copied() else {
             return;
         };
         if !self.system_status_picker_kind_enabled(kind) {
@@ -717,7 +687,7 @@ impl ShellSession {
         else {
             return;
         };
-        let Some(kind) = SYSTEM_STATUS_WIDGET_KINDS.get(index).copied() else {
+        let Some(kind) = self.system_status_widget_kinds().get(index).copied() else {
             return;
         };
         if !self.system_status_picker_kind_enabled(kind)
@@ -736,20 +706,19 @@ impl ShellSession {
         {
             self.begin_system_status_dashboard_edit();
         }
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_mut()
-            .is_some_and(|dashboard| dashboard.add_widget(kind))
+        if let Some(Effect::Include(target, message)) =
+            self.dashboard_update(Event::Include(metric(kind)))
+            && let Some(dashboard) = self
+                .pages
+                .system_status
+                .system_status_dashboard_draft
+                .as_mut()
+            && dashboard.add_widget(metric_kind(target))
         {
             self.pages.system_status.system_status_selected_widget = Some(kind);
             self.pages.system_status.system_status_dashboard_focus =
                 ui::SystemStatusDashboardFocus::Widget(ui_widget_kind(kind));
-            self.notify_status(i18n::msg!(
-                "shell-added-arg1",
-                arg1 = system_status_widget_message(kind)
-            ));
+            self.notify_status(message);
             self.scroll_system_status_focused_widget_into_view(ui_widget_kind(kind));
         }
         self.pages.system_status.system_status_add_picker = None;
@@ -760,17 +729,16 @@ impl ShellSession {
         let Some(kind) = self.pages.system_status.system_status_selected_widget else {
             return;
         };
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_mut()
-            .is_some_and(|dashboard| dashboard.remove_widget(kind))
+        if let Some(Effect::Exclude(target, message)) =
+            self.dashboard_update(Event::Exclude(metric(kind)))
+            && let Some(dashboard) = self
+                .pages
+                .system_status
+                .system_status_dashboard_draft
+                .as_mut()
+            && dashboard.remove_widget(metric_kind(target))
         {
-            self.notify_status(i18n::msg!(
-                "shell-removed-arg1",
-                arg1 = system_status_widget_message(kind)
-            ));
+            self.notify_status(message);
             self.pages.system_status.system_status_selected_widget = None;
             self.ensure_system_status_widget_selection();
             self.pages.system_status.system_status_dashboard_focus = self
@@ -1339,6 +1307,15 @@ impl ShellSession {
         self.clamp_system_status_dashboard_scroll();
     }
 
+    pub(in crate::session) fn system_status_save_enabled(&self) -> bool {
+        self.pages
+            .system_status
+            .dashboard_app
+            .get()
+            .is_some_and(|app| app.page().can_save)
+            && self.system_status_dashboard_is_dirty()
+    }
+
     pub(in crate::session) fn system_status_dashboard_is_dirty(&self) -> bool {
         self.pages
             .system_status
@@ -1360,7 +1337,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn system_status_has_addable_widget(&self) -> bool {
-        SYSTEM_STATUS_WIDGET_KINDS
+        self.system_status_widget_kinds()
             .iter()
             .copied()
             .any(|kind| self.system_status_picker_kind_enabled(kind))
@@ -1467,70 +1444,38 @@ impl ShellSession {
     }
 
     fn record_system_status_history(&mut self, snapshot: &app::AppSystemStatusSnapshot) {
-        let observed_at = snapshot.metrics.sampled_at;
-        expire_system_status_history(&mut self.system_status_history.cpu, observed_at);
-        expire_system_status_history(&mut self.system_status_history.memory, observed_at);
-        expire_system_status_history(
-            &mut self.system_status_history.network_received,
-            observed_at,
-        );
-        expire_system_status_history(
-            &mut self.system_status_history.network_transmitted,
-            observed_at,
-        );
-        expire_system_status_history(&mut self.system_status_history.temperature, observed_at);
-        let MetricState::Ready(uptime) = &snapshot.metrics.uptime else {
-            return;
-        };
-        if self.system_status_history.last_uptime_seconds == Some(uptime.seconds) {
-            return;
-        }
-        self.system_status_history.last_uptime_seconds = Some(uptime.seconds);
-        if let MetricState::Ready(cpu) = &snapshot.metrics.cpu {
-            push_system_status_history(
-                &mut self.system_status_history.cpu,
-                observed_at,
-                cpu.usage_percent.round().clamp(0.0, 100.0) as u64,
-            );
-        }
-        if let MetricState::Ready(memory) = &snapshot.metrics.memory {
-            let percentage = if memory.total_bytes == 0 {
-                0
-            } else {
-                memory.used_bytes.saturating_mul(100) / memory.total_bytes
-            };
-            push_system_status_history(
-                &mut self.system_status_history.memory,
-                observed_at,
-                percentage,
-            );
-        }
-        if let MetricState::Ready(network) = &snapshot.metrics.network_io {
-            push_system_status_history(
-                &mut self.system_status_history.network_received,
-                observed_at,
-                network.total_received_bytes_per_second.max(0.0).round() as u64,
-            );
-            push_system_status_history(
-                &mut self.system_status_history.network_transmitted,
-                observed_at,
-                network.total_transmitted_bytes_per_second.max(0.0).round() as u64,
-            );
-        }
-        if let MetricState::Ready(sensors) = &snapshot.metrics.thermal {
-            if let Some(hottest) = sensors
-                .iter()
-                .map(|sensor| sensor.temperature_celsius)
-                .filter(|temperature| temperature.is_finite())
-                .max_by(f32::total_cmp)
-            {
-                push_system_status_history(
-                    &mut self.system_status_history.temperature,
-                    observed_at,
-                    (hottest.max(0.0) * 10.0).round() as u64,
-                );
-            }
-        }
+        let metrics = &snapshot.metrics;
+        self.system_status_monitor
+            .get_or_insert_with(new_dashboard)
+            .update(Event::Record(Reading {
+                observed_at: metrics.sampled_at.into(),
+                uptime_seconds: match &metrics.uptime {
+                    MetricState::Ready(value) => Some(value.seconds),
+                    _ => None,
+                },
+                cpu_percent: match &metrics.cpu {
+                    MetricState::Ready(value) => Some(value.usage_percent),
+                    _ => None,
+                },
+                memory_used_total: match &metrics.memory {
+                    MetricState::Ready(value) => Some((value.used_bytes, value.total_bytes)),
+                    _ => None,
+                },
+                bytes_per_second: match &metrics.network_io {
+                    MetricState::Ready(value) => Some((
+                        value.total_received_bytes_per_second,
+                        value.total_transmitted_bytes_per_second,
+                    )),
+                    _ => None,
+                },
+                temperatures_celsius: match &metrics.thermal {
+                    MetricState::Ready(values) => values
+                        .iter()
+                        .map(|value| value.temperature_celsius)
+                        .collect(),
+                    _ => Vec::new(),
+                },
+            }));
     }
 
     pub(in crate::session) fn system_status_layout(
@@ -1729,28 +1674,33 @@ impl ShellSession {
     }
 }
 
-fn push_system_status_history(
-    history: &mut VecDeque<SystemStatusHistoryPoint>,
-    observed_at: chrono::DateTime<chrono::Utc>,
-    value: u64,
-) {
-    expire_system_status_history(history, observed_at);
-    while history.len() >= 60 {
-        history.pop_front();
+fn metric(kind: storage::SystemStatusWidgetKind) -> Metric {
+    match kind {
+        storage::SystemStatusWidgetKind::SystemOverview => Metric::Overview,
+        storage::SystemStatusWidgetKind::Cpu => Metric::Cpu,
+        storage::SystemStatusWidgetKind::Memory => Metric::Memory,
+        storage::SystemStatusWidgetKind::Storage => Metric::Storage,
+        storage::SystemStatusWidgetKind::Network => Metric::Network,
+        storage::SystemStatusWidgetKind::Temperature => Metric::Temperature,
+        storage::SystemStatusWidgetKind::Battery => Metric::Battery,
+        storage::SystemStatusWidgetKind::UptimeLoad => Metric::UptimeLoad,
+        storage::SystemStatusWidgetKind::TopProcesses => Metric::TopProcesses,
+        storage::SystemStatusWidgetKind::Diagnostics => Metric::Diagnostics,
     }
-    history.push_back(SystemStatusHistoryPoint { observed_at, value });
 }
 
-fn expire_system_status_history(
-    history: &mut VecDeque<SystemStatusHistoryPoint>,
-    observed_at: chrono::DateTime<chrono::Utc>,
-) {
-    let cutoff = observed_at - chrono::Duration::seconds(60);
-    while history
-        .front()
-        .is_some_and(|point| point.observed_at < cutoff)
-    {
-        history.pop_front();
+fn metric_kind(metric: Metric) -> storage::SystemStatusWidgetKind {
+    match metric {
+        Metric::Overview => storage::SystemStatusWidgetKind::SystemOverview,
+        Metric::Cpu => storage::SystemStatusWidgetKind::Cpu,
+        Metric::Memory => storage::SystemStatusWidgetKind::Memory,
+        Metric::Storage => storage::SystemStatusWidgetKind::Storage,
+        Metric::Network => storage::SystemStatusWidgetKind::Network,
+        Metric::Temperature => storage::SystemStatusWidgetKind::Temperature,
+        Metric::Battery => storage::SystemStatusWidgetKind::Battery,
+        Metric::UptimeLoad => storage::SystemStatusWidgetKind::UptimeLoad,
+        Metric::TopProcesses => storage::SystemStatusWidgetKind::TopProcesses,
+        Metric::Diagnostics => storage::SystemStatusWidgetKind::Diagnostics,
     }
 }
 
@@ -1823,22 +1773,5 @@ pub(in crate::session) fn format_bytes(bytes: u64) -> String {
         format!("{bytes} B")
     } else {
         format!("{value:.1} {}", UNITS[unit])
-    }
-}
-
-fn system_status_widget_message(kind: storage::SystemStatusWidgetKind) -> i18n::LocalizedMessage {
-    match kind {
-        storage::SystemStatusWidgetKind::SystemOverview => {
-            i18n::msg!("shell-widget-systemoverview")
-        }
-        storage::SystemStatusWidgetKind::Cpu => i18n::msg!("shell-widget-cpu"),
-        storage::SystemStatusWidgetKind::Memory => i18n::msg!("shell-widget-memory"),
-        storage::SystemStatusWidgetKind::Storage => i18n::msg!("shell-widget-storage"),
-        storage::SystemStatusWidgetKind::Network => i18n::msg!("shell-widget-network"),
-        storage::SystemStatusWidgetKind::Temperature => i18n::msg!("shell-widget-temperature"),
-        storage::SystemStatusWidgetKind::Battery => i18n::msg!("shell-widget-battery"),
-        storage::SystemStatusWidgetKind::UptimeLoad => i18n::msg!("shell-widget-uptimeload"),
-        storage::SystemStatusWidgetKind::TopProcesses => i18n::msg!("shell-widget-topprocesses"),
-        storage::SystemStatusWidgetKind::Diagnostics => i18n::msg!("shell-widget-diagnostics"),
     }
 }

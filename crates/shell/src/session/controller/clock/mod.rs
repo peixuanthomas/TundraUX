@@ -2,6 +2,21 @@ mod input;
 pub(in crate::session) mod sync;
 use crate::session::*;
 use crate::session_services::SessionServicesClient;
+use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation};
+use tundra_sdk::{App, Instance, Launch};
+
+fn new_clock() -> Instance<ClockTemplate> {
+    let mut app = crate::process_host::registry::clock();
+    app.start(Launch::default());
+    app
+}
+
+fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
+    match kind {
+        ScheduledClockEntryKind::DailyAlarm => Kind::Alarm,
+        ScheduledClockEntryKind::Countdown => Kind::Countdown,
+    }
+}
 
 impl ShellSession {
     pub(in crate::session) fn open_clock(&mut self) {
@@ -17,7 +32,7 @@ impl ShellSession {
             ShellComponent::ClockNewButton
         };
         self.sync_clock_selection();
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-clock")));
+        self.notify_status(i18n::msg!("app-clock-name"));
         self.refresh_hit_map();
     }
 
@@ -27,7 +42,7 @@ impl ShellSession {
 
     pub(in crate::session) fn load_clock_for_session(&mut self, session: &AuthSession) {
         self.clock_scheduler = None;
-        self.pages.clock.clock_selected_entry_id = None;
+        self.pages.clock.clock_app = None;
         self.pages.clock.clock_entry_window_start = 0;
         self.pages.clock.clock_create_state = None;
         self.clock_persist_pending = false;
@@ -203,6 +218,8 @@ impl ShellSession {
                 ) == draft
                 {
                     complete(state, result);
+                } else if let Some(app) = &mut state.pages.clock.clock_app {
+                    app.update(Event::Cancel);
                 }
             });
         };
@@ -275,87 +292,74 @@ impl ShellSession {
         &mut self,
         due: Vec<DueEvent>,
     ) -> Option<i18n::LocalizedText> {
-        let mut ordinary = Vec::new();
-        for event in due {
-            let message = match event.kind {
-                ScheduledClockEntryKind::DailyAlarm => i18n::LocalizedText::from(i18n::msg!(
-                    "shell-alarm-arg1-is-due",
-                    arg1 = event.display_time
-                )),
-                ScheduledClockEntryKind::Countdown => {
-                    i18n::LocalizedText::from(i18n::msg!("shell-countdown-finished"))
+        if due.is_empty() {
+            return None;
+        }
+        let entries = due
+            .into_iter()
+            .map(|event| Entry {
+                id: event.id,
+                kind: entry_kind(event.kind),
+                time: event.display_time,
+                strong: event.strong,
+                snoozed: false,
+            })
+            .collect();
+        let mut ordinary = None;
+        for effect in new_clock().update(Event::Due(entries)) {
+            match effect {
+                Effect::Remind {
+                    id,
+                    title,
+                    message,
+                    snooze,
+                    dismiss,
+                } => {
+                    let username = self
+                        .app
+                        .auth_session()
+                        .map(|session| session.username.as_str())
+                        .unwrap_or("unknown");
+                    let key = format!("{CLOCK_DUE_NOTIFICATION_KEY_PREFIX}.{username}.{id}");
+                    let mut actions = Vec::new();
+                    if let Some(label) = snooze {
+                        actions.push(
+                            ShellNotificationAction::new("snooze", label)
+                                .with_shortcut(InputKey::Char('s'))
+                                .with_follow_up(ShellCommand::ClockSnoozeFiveMinutes(id)),
+                        );
+                    }
+                    actions.push(
+                        ShellNotificationAction::new("dismiss", dismiss)
+                            .with_shortcut(InputKey::Escape)
+                            .cancel(),
+                    );
+                    self.notify_modal_with_options(
+                        ShellNotification::modal(
+                            title,
+                            message,
+                            ui::NotificationTone::Info,
+                            actions,
+                        )
+                        .for_session()
+                        .with_key(key)
+                        .with_component(ShellComponent::NotificationDialog),
+                    );
                 }
-            };
-            if !event.strong {
-                ordinary.push(message);
-                continue;
+                Effect::Toast(message) => {
+                    self.notify_toast(message.clone());
+                    ordinary = Some(message);
+                }
+                _ => {}
             }
-
-            let username = self
-                .app
-                .auth_session()
-                .map(|session| session.username.as_str())
-                .unwrap_or("unknown");
-            let key = format!(
-                "{CLOCK_DUE_NOTIFICATION_KEY_PREFIX}.{username}.{}",
-                event.id
-            );
-            let (title, actions) = match event.kind {
-                ScheduledClockEntryKind::DailyAlarm => (
-                    i18n::LocalizedText::from(i18n::msg!("regression-clock-alarm-reminder")),
-                    vec![
-                        ShellNotificationAction::new(
-                            "snooze",
-                            i18n::LocalizedText::from(i18n::msg!("shell-snooze-5-min")),
-                        )
-                        .with_shortcut(InputKey::Char('s'))
-                        .with_follow_up(ShellCommand::ClockSnoozeFiveMinutes(event.id)),
-                        ShellNotificationAction::new(
-                            "dismiss",
-                            i18n::LocalizedText::from(i18n::msg!("shell-dismiss")),
-                        )
-                        .with_shortcut(InputKey::Escape)
-                        .cancel(),
-                    ],
-                ),
-                ScheduledClockEntryKind::Countdown => (
-                    i18n::LocalizedText::from(i18n::msg!("regression-clock-countdown-reminder")),
-                    vec![
-                        ShellNotificationAction::new(
-                            "dismiss",
-                            i18n::LocalizedText::from(i18n::msg!("shell-dismiss")),
-                        )
-                        .with_shortcut(InputKey::Escape)
-                        .cancel(),
-                    ],
-                ),
-            };
-            self.notify_modal_with_options(
-                ShellNotification::modal(title, message, ui::NotificationTone::Info, actions)
-                    .for_session()
-                    .with_key(key)
-                    .with_component(ShellComponent::NotificationDialog),
-            );
         }
-
-        let message = match ordinary.len() {
-            0 => None,
-            1 => ordinary.pop(),
-            count => Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-count-reminders-are-due",
-                count = count
-            ))),
-        };
-        if let Some(message) = &message {
-            self.notify_toast(message.clone());
-        }
-        message
+        ordinary
     }
 
     pub(in crate::session) fn open_clock_create_dialog(&mut self) {
         if self.is_strict_guest() {
             self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                "shell-guest-clock-is-read-only"
+                "app-clock-guest-clock-is-read-only"
             )));
             return;
         }
@@ -378,6 +382,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn close_clock_create_dialog(&mut self) {
+        if let Some(app) = &mut self.pages.clock.clock_app {
+            app.update(Event::Cancel);
+        }
         self.pages.clock.clock_create_state = None;
         self.refresh_hit_map();
     }
@@ -475,8 +482,8 @@ impl ShellSession {
             return;
         }
         self.select_clock_create_field(field);
+        let limit = i16::from(self.clock_app().page().field_limits[field]) + 1;
         if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-            let limit = if field == 0 { 24 } else { 60 };
             state.values[field] =
                 (i16::from(state.values[field]) + i16::from(delta)).rem_euclid(limit) as u8;
             state.error = None;
@@ -484,6 +491,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn append_clock_create_char(&mut self, character: char) {
+        let limits = self.clock_app().page().field_limits;
         let Some(state) = self.pages.clock.clock_create_state.as_mut() else {
             return;
         };
@@ -492,7 +500,7 @@ impl ShellSession {
         }
         let field = state.active_field;
         let digit = character as u8 - b'0';
-        let limit = if field == 0 { 23 } else { 59 };
+        let limit = limits[field];
         let value = if state.cursor < 2 {
             if state.cursor == 0 {
                 digit * 10 + state.values[field] % 10
@@ -540,66 +548,155 @@ impl ShellSession {
         }
     }
 
+    fn clock_app(&mut self) -> &mut Instance<ClockTemplate> {
+        self.pages.clock.clock_app.get_or_insert_with(new_clock)
+    }
+
+    fn clock_entries(&self, now: Instant) -> Vec<Entry> {
+        self.clock_scheduler
+            .as_ref()
+            .map(|clock| clock.entries(now))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|entry| Entry {
+                id: entry.id,
+                kind: entry_kind(entry.kind),
+                time: entry.display_time,
+                strong: entry.strong,
+                snoozed: entry.snoozed,
+            })
+            .collect()
+    }
+
+    fn update_clock_entries(&mut self, now: Instant) {
+        let writable = self.clock_scheduler.is_some() && !self.is_strict_guest();
+        let entries = self.clock_entries(now);
+        self.clock_app()
+            .update(Event::Snapshot { entries, writable });
+    }
+
+    pub(in crate::session) fn clock_rows(&self, now: Instant) -> Vec<(Entry, i18n::LocalizedText)> {
+        if self.clock_scheduler.is_none() {
+            return Vec::new();
+        }
+        let label = self
+            .pages
+            .clock
+            .clock_app
+            .as_ref()
+            .map(|app| app.page().label)
+            .unwrap_or_else(|| new_clock().page().label);
+        self.clock_entries(now)
+            .into_iter()
+            .map(|entry| {
+                let text = label(&entry);
+                (entry, text)
+            })
+            .collect()
+    }
+
+    pub(in crate::session) fn clock_selected_entry_id(&self) -> Option<u64> {
+        self.pages.clock.clock_app.as_ref()?.page().selected
+    }
+
     pub(in crate::session) fn create_clock_entry(&mut self, kind: ScheduledClockEntryKind) {
-        let Some(input) = self.pages.clock.clock_create_state.as_ref().map(|state| {
-            format!(
-                "{:02} {:02} {:02}",
-                state.values[0], state.values[1], state.values[2]
-            )
-        }) else {
+        let Some(dialog) = &self.pages.clock.clock_create_state else {
             return;
         };
-        let snapshot = self.app.snapshot().clock;
+        self.submit_clock_change(Mutation::Create(entry_kind(kind), dialog.values));
+    }
+
+    fn submit_clock_change(&mut self, mutation: Mutation) {
         let now = Instant::now();
         let Some(previous) = self.clock_scheduler.clone() else {
             if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-                state.error = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-sign-in-to-create-clock-entries"
-                )));
+                state.error = Some(i18n::msg!("shell-sign-in-to-create-clock-entries").into());
             }
             return;
         };
-        let result = match (kind, self.clock_scheduler.as_mut()) {
-            (ScheduledClockEntryKind::DailyAlarm, Some(scheduler)) => {
-                scheduler.create_daily_alarm(&input, &snapshot)
+        self.update_clock_entries(now);
+        let (request, mutation) = match self.clock_app().update(Event::Submit(mutation)).pop() {
+            Some(Effect::Write(request, mutation)) => (request, mutation),
+            Some(Effect::Invalid(error)) => {
+                self.clock_change_failed(error);
+                return;
             }
-            (ScheduledClockEntryKind::Countdown, Some(scheduler)) => {
-                scheduler.create_countdown(&input, &snapshot, now)
-            }
-            (_, None) => Err(ClockSchedulerError::EntryNotFound),
+            _ => return,
         };
-        let id = match result {
-            Ok(id) => id,
-            Err(error) => {
-                if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-                    state.error = Some(clock_scheduler_error_message(&error));
+        let snapshot = self.app.snapshot().clock;
+        let clock = self.clock_scheduler.as_mut().unwrap();
+        let result = match mutation {
+            Mutation::Create(kind, [hour, minute, second]) => {
+                let input = crate::clock_scheduler::ClockTimeInput {
+                    hour,
+                    minute,
+                    second,
+                };
+                match kind {
+                    Kind::Alarm => clock.add_daily_alarm(input, &snapshot),
+                    Kind::Countdown => clock.add_countdown(input, &snapshot, now),
                 }
+                .map(Some)
+            }
+            Mutation::Delete(id) => clock
+                .delete(id)
+                .then_some(None)
+                .ok_or(ClockSchedulerError::EntryNotFound),
+            Mutation::ToggleStrong(id) => clock
+                .toggle_strong(id)
+                .map(|_| None)
+                .ok_or(ClockSchedulerError::EntryNotFound),
+        };
+        let selected = match result {
+            Ok(selected) => selected,
+            Err(error) => {
+                self.clock_app().update(Event::Cancel);
+                self.clock_change_failed(clock_scheduler_error_message(&error));
                 return;
             }
         };
         self.commit_clock_mutation(previous, &snapshot, now, move |state, result| {
-            if let Err(error) = result {
-                if let Some(dialog) = state.pages.clock.clock_create_state.as_mut() {
-                    dialog.error =
-                        Some(i18n::msg!("shell-could-not-save-error", error = error).into());
+            let effect = state
+                .clock_app()
+                .update(Event::Saved(request, result.map(|()| selected)))
+                .pop();
+            match effect {
+                Some(Effect::Saved(message)) => {
+                    match mutation {
+                        Mutation::Create(..) => {
+                            state.pages.clock.clock_create_state = None;
+                            state.synchronize_overlay_focus();
+                            state.pages.common.focused_component = ShellComponent::ClockEntryList;
+                        }
+                        Mutation::Delete(id) => {
+                            if let Some(username) = state
+                                .app
+                                .auth_session()
+                                .map(|session| session.username.clone())
+                            {
+                                state.notification_dismiss_modal_by_key(&format!(
+                                    "{CLOCK_DUE_NOTIFICATION_KEY_PREFIX}.{username}.{id}"
+                                ));
+                            }
+                        }
+                        Mutation::ToggleStrong(_) => {}
+                    }
+                    state.sync_clock_selection_at(now);
+                    state.notify_toast(message);
+                    state.refresh_hit_map();
                 }
-                return;
+                Some(Effect::Invalid(error)) => state.clock_change_failed(error),
+                _ => {}
             }
-            state.pages.clock.clock_create_state = None;
-            state.synchronize_overlay_focus();
-            state.pages.clock.clock_selected_entry_id = Some(id);
-            state.pages.common.focused_component = ShellComponent::ClockEntryList;
-            state.sync_clock_window_at(now);
-            state.notify_toast(match kind {
-                ScheduledClockEntryKind::DailyAlarm => {
-                    i18n::LocalizedText::from(i18n::msg!("shell-daily-alarm-created"))
-                }
-                ScheduledClockEntryKind::Countdown => {
-                    i18n::LocalizedText::from(i18n::msg!("shell-countdown-created"))
-                }
-            });
-            state.refresh_hit_map();
         });
+    }
+
+    fn clock_change_failed(&mut self, error: i18n::LocalizedText) {
+        if let Some(dialog) = self.pages.clock.clock_create_state.as_mut() {
+            dialog.error = Some(error);
+        } else {
+            self.notify_toast(error);
+        }
     }
 
     pub(in crate::session) fn ordered_clock_entry_ids_at(&self, now: Instant) -> Vec<u64> {
@@ -617,14 +714,24 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn sync_clock_selection_at(&mut self, now: Instant) {
-        let ids = self.ordered_clock_entry_ids_at(now);
-        if !self
-            .pages
-            .clock
-            .clock_selected_entry_id
-            .is_some_and(|selected| ids.contains(&selected))
+        let selected = self.pages.clock.selected_id();
+        for id in self.pages.clock.ids() {
+            if Some(id) != selected {
+                self.with_page_context(id, |state| state.sync_current_clock(now));
+            }
+        }
+        if selected.is_some() || self.pages.clock.clock_app.is_some() {
+            self.sync_current_clock(now);
+        }
+    }
+
+    fn sync_current_clock(&mut self, now: Instant) {
+        let previous = self.clock_selected_entry_id();
+        self.update_clock_entries(now);
+        if self.clock_selected_entry_id() != previous
+            && let Some(&id) = self.ordered_clock_entry_ids_at(now).first()
         {
-            self.pages.clock.clock_selected_entry_id = ids.first().copied();
+            self.clock_app().update(Event::Select(id));
         }
         self.sync_clock_window_at(now);
     }
@@ -648,9 +755,7 @@ impl ShellSession {
         self.pages.clock.clock_entry_window_start =
             self.pages.clock.clock_entry_window_start.min(max_start);
         let Some(index) = self
-            .pages
-            .clock
-            .clock_selected_entry_id
+            .clock_selected_entry_id()
             .and_then(|selected| ids.iter().position(|id| *id == selected))
         else {
             self.pages.clock.clock_entry_window_start = 0;
@@ -672,77 +777,64 @@ impl ShellSession {
 
     pub(in crate::session) fn select_clock_entry_delta(&mut self, delta: isize) {
         let now = Instant::now();
+        self.update_clock_entries(now);
         let ids = self.ordered_clock_entry_ids_at(now);
         if ids.is_empty() {
-            self.pages.clock.clock_selected_entry_id = None;
             self.pages.common.focused_component = ShellComponent::ClockNewButton;
             return;
         }
         let current = self
-            .pages
-            .clock
-            .clock_selected_entry_id
+            .clock_selected_entry_id()
             .and_then(|selected| ids.iter().position(|id| *id == selected))
             .unwrap_or(0);
         let next =
             (current as isize + delta).clamp(0, ids.len().saturating_sub(1) as isize) as usize;
-        self.pages.clock.clock_selected_entry_id = Some(ids[next]);
+        self.clock_app().update(Event::Select(ids[next]));
         self.pages.common.focused_component = ShellComponent::ClockEntryList;
         self.sync_clock_window_at(now);
     }
 
     pub(in crate::session) fn select_clock_entry_edge(&mut self, last: bool) {
         let now = Instant::now();
+        self.update_clock_entries(now);
         let ids = self.ordered_clock_entry_ids_at(now);
-        self.pages.clock.clock_selected_entry_id = if last {
-            ids.last().copied()
-        } else {
-            ids.first().copied()
-        };
-        if self.pages.clock.clock_selected_entry_id.is_some() {
+        if let Some(&id) = if last { ids.last() } else { ids.first() } {
+            self.clock_app().update(Event::Select(id));
             self.pages.common.focused_component = ShellComponent::ClockEntryList;
         }
         self.sync_clock_window_at(now);
     }
 
     pub(in crate::session) fn select_clock_entry(&mut self, id: u64) {
+        self.update_clock_entries(Instant::now());
         if self
-            .ordered_clock_entry_ids_at(Instant::now())
-            .contains(&id)
+            .clock_app()
+            .page()
+            .entries
+            .iter()
+            .any(|entry| entry.id == id)
         {
-            self.pages.clock.clock_selected_entry_id = Some(id);
+            self.clock_app().update(Event::Select(id));
             self.pages.common.focused_component = ShellComponent::ClockEntryList;
             self.sync_clock_window_at(Instant::now());
         }
     }
 
     pub(in crate::session) fn show_clock_manage_dialog(&mut self, id: u64) {
-        let Some(entry) = self.clock_scheduler.as_ref().and_then(|scheduler| {
-            scheduler
-                .entries(Instant::now())
-                .into_iter()
-                .find(|entry| entry.id == id)
-        }) else {
-            self.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                "shell-clock-entry-no-longer-exists"
-            )));
-            return;
-        };
-        self.pages.clock.clock_selected_entry_id = Some(id);
-        let (title, kind_label) = match entry.kind {
-            ScheduledClockEntryKind::DailyAlarm => (
-                i18n::LocalizedText::from(i18n::msg!("shell-manage-alarm")),
-                i18n::LocalizedText::from(i18n::msg!("shell-daily-alarm")),
-            ),
-            ScheduledClockEntryKind::Countdown => (
-                i18n::LocalizedText::from(i18n::msg!("shell-manage-countdown")),
-                i18n::LocalizedText::from(i18n::msg!("shell-countdown")),
-            ),
-        };
-        let toggle_label = if entry.strong {
-            i18n::LocalizedText::from(i18n::msg!("shell-turn-strong-off"))
-        } else {
-            i18n::LocalizedText::from(i18n::msg!("shell-turn-strong-on"))
+        self.update_clock_entries(Instant::now());
+        let (title, message, toggle_label) = match self.clock_app().update(Event::Manage(id)).pop()
+        {
+            Some(Effect::Manage {
+                title,
+                message,
+                toggle,
+                ..
+            }) => (title, message, toggle),
+            Some(Effect::Invalid(error)) => {
+                self.notify_toast(error);
+                return;
+            }
+            _ => return,
         };
         let username = self
             .app
@@ -752,11 +844,7 @@ impl ShellSession {
         self.notify_modal_with_options(
             ShellNotification::modal(
                 title,
-                i18n::LocalizedText::from(i18n::msg!(
-                    "shell-kind-label-arg1",
-                    kind_label = kind_label,
-                    arg1 = entry.display_time
-                )),
+                message,
                 ui::NotificationTone::Info,
                 vec![
                     ShellNotificationAction::new(
@@ -785,69 +873,11 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn delete_clock_entry(&mut self, id: u64) {
-        let snapshot = self.app.snapshot().clock;
-        let now = Instant::now();
-        let Some(previous) = self.clock_scheduler.clone() else {
-            return;
-        };
-        if !self
-            .clock_scheduler
-            .as_mut()
-            .is_some_and(|scheduler| scheduler.delete(id))
-        {
-            self.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                "shell-clock-entry-no-longer-exists"
-            )));
-            return;
-        }
-        self.commit_clock_mutation(previous, &snapshot, now, move |state, result| {
-            if result.is_err() {
-                return;
-            }
-            if let Some(username) = state
-                .app
-                .auth_session()
-                .map(|session| session.username.clone())
-            {
-                state.notification_dismiss_modal_by_key(&format!(
-                    "{CLOCK_DUE_NOTIFICATION_KEY_PREFIX}.{username}.{id}"
-                ));
-            }
-            state.sync_clock_selection_at(now);
-            state.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                "shell-clock-entry-deleted"
-            )));
-            state.refresh_hit_map();
-        });
+        self.submit_clock_change(Mutation::Delete(id));
     }
 
     pub(in crate::session) fn toggle_clock_entry_strong(&mut self, id: u64) {
-        let snapshot = self.app.snapshot().clock;
-        let now = Instant::now();
-        let Some(previous) = self.clock_scheduler.clone() else {
-            return;
-        };
-        let Some(enabled) = self
-            .clock_scheduler
-            .as_mut()
-            .and_then(|scheduler| scheduler.toggle_strong(id))
-        else {
-            self.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                "shell-clock-entry-no-longer-exists"
-            )));
-            return;
-        };
-        self.commit_clock_mutation(previous, &snapshot, now, move |state, result| {
-            if result.is_err() {
-                return;
-            }
-            state.notify_toast(if enabled {
-                i18n::LocalizedText::from(i18n::msg!("shell-strong-notification-enabled"))
-            } else {
-                i18n::LocalizedText::from(i18n::msg!("shell-strong-notification-disabled"))
-            });
-            state.refresh_hit_map();
-        });
+        self.submit_clock_change(Mutation::ToggleStrong(id));
     }
 
     pub(in crate::session) fn snooze_clock_alarm(&mut self, id: u64) {
@@ -899,16 +929,16 @@ fn clock_scheduler_error_message(error: &ClockSchedulerError) -> i18n::Localized
             i18n::msg!("shell-clock-input-format").into()
         }
         ClockSchedulerError::InvalidInput(ClockInputError::HourOutOfRange) => {
-            i18n::msg!("shell-clock-input-hour").into()
+            i18n::msg!("app-clock-input-hour").into()
         }
         ClockSchedulerError::InvalidInput(ClockInputError::MinuteOutOfRange) => {
-            i18n::msg!("shell-clock-input-minute").into()
+            i18n::msg!("app-clock-input-minute").into()
         }
         ClockSchedulerError::InvalidInput(ClockInputError::SecondOutOfRange) => {
-            i18n::msg!("shell-clock-input-second").into()
+            i18n::msg!("app-clock-input-second").into()
         }
         ClockSchedulerError::InvalidInput(ClockInputError::ZeroCountdown) => {
-            i18n::msg!("shell-clock-input-zero").into()
+            i18n::msg!("app-clock-input-zero").into()
         }
         ClockSchedulerError::IdSpaceExhausted => i18n::msg!("shell-clock-input-exhausted").into(),
         ClockSchedulerError::EntryNotFound => i18n::msg!("shell-clock-input-missing").into(),

@@ -1,6 +1,6 @@
 use std::{
     borrow::Cow,
-    io::Write,
+    io::{IsTerminal, Write},
     sync::{Arc, Mutex},
 };
 
@@ -492,7 +492,16 @@ fn is_safe_prompt_username(username: &str) -> bool {
 }
 
 fn confirm_reset(editor: &mut Editor<PromptDisplay, MemHistory>) -> bool {
-    match editor.readline(&i18n::tr!("startup-brand-reset-prompt")) {
+    let mut prompt = i18n::tr!("startup-brand-reset-prompt");
+    // Rustyline can skip prompts on piped input, depending on TERM.
+    if !std::io::stdin().is_terminal() {
+        let mut out = std::io::stdout().lock();
+        if write!(out, "{prompt}").and_then(|_| out.flush()).is_err() {
+            return false;
+        }
+        prompt.clear();
+    }
+    match editor.readline(&prompt) {
         Ok(answer) => is_reset_confirmation(&answer),
         Err(ReadlineError::Interrupted | ReadlineError::Eof) => false,
         Err(error) => {

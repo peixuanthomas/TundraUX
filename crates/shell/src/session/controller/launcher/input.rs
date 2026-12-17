@@ -1,4 +1,8 @@
 use crate::session::*;
+use tundra_sdk::{
+    App as _,
+    grid::{Back, Event},
+};
 
 impl ShellSession {
     pub(in crate::session) fn launcher_back(
@@ -20,12 +24,12 @@ impl ShellSession {
             )
         {
             ShellCommand::LauncherCancelDrag
-        } else if launcher.organizing {
-            ShellCommand::LauncherOrganize
-        } else if !launcher.search.value().is_empty() {
-            ShellCommand::LauncherSearchInput(InputEvent::Key(key))
         } else {
-            return None;
+            match self.launcher_grid().page().back {
+                Back::FinishOrganizing => ShellCommand::LauncherOrganize,
+                Back::ClearQuery => ShellCommand::LauncherSearchInput(InputEvent::Key(key)),
+                Back::Return | Back::PowerMenu => return None,
+            }
         };
         Some((workspace_protocol::BackAction::Cancel, (target, command)))
     }
@@ -98,10 +102,10 @@ impl ShellSession {
             return (target, ShellCommand::RecordInput);
         }
         match key.key {
-            InputKey::Left if self.pages.launcher.organizing && key.modifiers.shift => {
+            InputKey::Left if self.pages.launcher.organizing() && key.modifiers.shift => {
                 (target, ShellCommand::LauncherMove(-1))
             }
-            InputKey::Right if self.pages.launcher.organizing && key.modifiers.shift => {
+            InputKey::Right if self.pages.launcher.organizing() && key.modifiers.shift => {
                 (target, ShellCommand::LauncherMove(1))
             }
             InputKey::Left => (target, ShellCommand::LauncherPrevious),
@@ -252,7 +256,7 @@ impl ShellSession {
                         return;
                     }
                     InputKey::Escape => {
-                        self.pages.launcher.search.set_value("");
+                        self.launcher_action(Event::Back);
                         self.pages.launcher.search.set_focused(true);
                         self.pages.launcher.launcher_viewport_offset = 0;
                         return;
@@ -266,7 +270,7 @@ impl ShellSession {
         };
         let before = self.pages.launcher.search.value().to_owned();
         self.pages.launcher.search.set_focused(true);
-        let prefix = ratatui::text::Line::from(format!("{} ", i18n::tr!("ui-launcher-search")))
+        let prefix = ratatui::text::Line::from(format!("{} ", i18n::tr!("app-launcher-search")))
             .width() as u16;
         let area = Rect::new(
             layout
@@ -284,20 +288,8 @@ impl ShellSession {
         if before != self.pages.launcher.search.value() {
             self.pages.launcher.launcher_viewport_offset = 0;
             self.pages.launcher.launcher_drag = None;
-            let model = self.to_launcher_view_model();
-            let query = model.search.value().trim().to_lowercase();
-            let index = if query.is_empty() {
-                model.selected_index
-            } else {
-                model
-                    .items
-                    .iter()
-                    .position(|item| item.name.to_lowercase() == query)
-                    .or_else(|| (!model.items.is_empty()).then_some(0))
-            };
-            if let Some(index) = index {
-                self.select_launcher_index(index);
-            }
+            self.launcher_action(Event::Filter(self.pages.launcher.search.value().to_owned()));
+            self.sync_launcher_viewport();
         }
     }
 }

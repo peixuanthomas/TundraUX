@@ -12,43 +12,6 @@ pub(super) const PHASE_FIELDS: [ui::SettingsField; 9] = [
     ui::SettingsField::MenuDeceleration,
 ];
 
-pub(super) fn items(appearance: &storage::AppearanceConfig) -> Vec<ui::SettingsItemViewModel> {
-    use ui::{SettingsControlKind as Kind, SettingsField as Field, SettingsItemViewModel as Item};
-    let enabled = !appearance.motion_preference.reduced();
-    vec![
-        Item::new(
-            Field::MotionPreference,
-            i18n::tr!("settings-motion"),
-            if enabled {
-                i18n::tr!("settings-full")
-            } else {
-                i18n::tr!("settings-reduced")
-            },
-            i18n::tr!("settings-motion-help"),
-            Kind::Cycle,
-        ),
-        Item::new(
-            Field::AnimationSpeed,
-            i18n::tr!("settings-animation-speed"),
-            i18n::tr!(
-                "settings-value-percent",
-                value = appearance.normalized_animation_speed_percent()
-            ),
-            i18n::tr!("settings-animation-speed-help"),
-            Kind::Stepper,
-        )
-        .enabled(enabled),
-        Item::new(
-            Field::AnimationAdvanced,
-            i18n::tr!("settings-animation-advanced"),
-            i18n::tr!("settings-animation-open"),
-            i18n::tr!("settings-animation-advanced-help"),
-            Kind::Action,
-        ),
-        reset_item(),
-    ]
-}
-
 pub(super) fn phase_items(
     appearance: &storage::AppearanceConfig,
 ) -> Vec<ui::SettingsItemViewModel> {

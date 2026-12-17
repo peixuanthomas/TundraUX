@@ -1,6 +1,58 @@
 use super::*;
 
 #[test]
+fn history_uses_the_submitting_window_or_operation_even_with_another_page_visible() {
+    for (window, operation, expected) in [
+        (WindowOwner::Local, "settings", Some("settings")),
+        (WindowOwner::Shell, "network", Some("network")),
+        (
+            WindowOwner::App(WindowApplication::Management(ManagementKind::Ssh)),
+            "system-config",
+            Some("ssh"),
+        ),
+        (
+            WindowOwner::App(WindowApplication::Management(ManagementKind::Tasks)),
+            "system-config",
+            None,
+        ),
+        (WindowOwner::Local, "tasks", None),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut session = state();
+        session.window_owner = window;
+        session.tasks =
+            crate::session::tasks::ShellTasks::with_history(Some(temp.path().to_owned()));
+        let page = session.active_page_id();
+        let (responses, _inputs) = mpsc::channel();
+        let job = session
+            .begin_auto_admin_with_class(
+                "Operation".into(),
+                false,
+                responses,
+                TaskClass::Operation,
+                operation,
+            )
+            .unwrap();
+        let id = job.history_id();
+        job.finish(Ok(String::new()));
+        assert_eq!(id.is_some(), expected.is_some());
+        if let (Some(id), Some(expected)) = (id, expected) {
+            assert_eq!(
+                session
+                    .tasks
+                    .history_store()
+                    .unwrap()
+                    .read(&id)
+                    .unwrap()
+                    .origin,
+                expected
+            );
+            assert_eq!(session.tasks.history_task(&id).unwrap().2, Some(page));
+        }
+    }
+}
+
+#[test]
 fn process_confirmation_enter_cancels_without_starting_an_operation() {
     for id in ["term", "kill"] {
         let mut session = shortcut_action_state(ManagementKind::Processes, id);
@@ -28,16 +80,12 @@ fn process_confirmation_enter_cancels_without_starting_an_operation() {
     }
 }
 
-#[cfg(target_os = "macos")]
-#[path = "package_launcher.rs"]
-mod package_launcher;
-
-#[path = "package_workspace.rs"]
-mod package_workspace;
 #[path = "selection.rs"]
 mod selection;
 #[path = "visible_actions.rs"]
 mod visible_actions;
+#[path = "workspace.rs"]
+mod workspace;
 
 #[test]
 fn management_form_click_navigation_and_editing_keep_the_same_input_position() {
@@ -257,7 +305,7 @@ fn backup_filters_keep_valid_dates_and_reject_reversed_ranges_without_querying()
     query.options.insert("cursor".into(), "old-page".into());
     query.options.insert("page_size".into(), "50".into());
     session.pages.management.management_state.query = Some(query);
-    let mut action = session.backup_filter_action();
+    let mut action = session.backup_filter_action().unwrap();
     action.fields[0].value = "2026-10-26".into();
     action.fields[1].value = "2026-10-01".into();
     session.perform_management_action(action.clone(), None);
@@ -278,6 +326,13 @@ fn backup_filters_keep_valid_dates_and_reject_reversed_ranges_without_querying()
     session.pages.management.management_state.form = None;
     action.fields[0].value = "2026-10-01".into();
     action.fields[1].value = "2026-10-26".into();
+    assert!(
+        action.fields[2]
+            .choices
+            .iter()
+            .any(|source| source == "ssh")
+    );
+    action.fields[2].value = "ssh".into();
     session.perform_management_action(action, None);
     let query = session
         .pages
@@ -292,6 +347,7 @@ fn backup_filters_keep_valid_dates_and_reject_reversed_ranges_without_querying()
             < query.options["to_timestamp"].parse::<i64>().unwrap()
     );
     assert_eq!(query.options["page_size"], "50");
+    assert_eq!(query.options["source"], "ssh");
 }
 
 #[test]
@@ -329,6 +385,7 @@ fn management_details_animate_all_input_methods_without_requery() {
     ] {
         for (pointer, reduced) in [(false, false), (true, false), (true, true)] {
             let mut session = shortcut_action_state(kind, "inspect");
+            let _language = i18n::enter_snapshot(session.language.clone());
             session.interaction.pointer_motion = pointer;
             session
                 .pages
@@ -400,6 +457,7 @@ fn failed_empty_management_queries_expose_complete_details_without_retry_or_auth
     ] {
         for pointer in [false, true] {
             let mut session = shortcut_action_state(kind, "inspect");
+            let _language = i18n::enter_snapshot(session.language.clone());
             session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
             session.pages.management.management_state.snapshot = ManagementSnapshot::default();
             let (job, _) = session.management_job();
@@ -449,6 +507,7 @@ fn empty_management_information_keeps_full_requirements_and_backup_guidance_reac
         ManagementKind::ScheduledTasks,
     ] {
         let mut session = shortcut_action_state(kind, "inspect");
+        let _language = i18n::enter_snapshot(session.language.clone());
         session.pages.management.management_state.snapshot = ManagementSnapshot {
             notices: vec!["Short explanation".into()],
             details: vec![(
@@ -815,6 +874,8 @@ fn language_refresh_sort_retention_requires_the_same_view() {
 
 #[test]
 fn new_management_choices_translate_only_defined_option_fields() {
+    let language = state().language.clone();
+    let _language = i18n::enter_snapshot(language);
     for (action, field_id, raw, key) in [
         (
             "add_rule",
@@ -879,14 +940,24 @@ fn new_management_choices_translate_only_defined_option_fields() {
             choices: vec![raw.into()],
             ..Default::default()
         };
-        assert_eq!(form_value_text(&purpose, &field, raw), i18n::tr!(key));
+        let kind = if action == "add_rule" {
+            ManagementKind::Firewall
+        } else {
+            ManagementKind::Ssh
+        };
+        let app = crate::process_host::registry::management(kind).unwrap();
+        let page = app.page();
+        assert_eq!(
+            form_value_text(&page, &purpose, &field, raw),
+            i18n::tr!(key)
+        );
         assert_eq!(field.value, raw);
         assert_eq!(field.choices, vec![raw]);
         let account_field = ManagementField {
             id: "username".into(),
             ..field.clone()
         };
-        assert_eq!(form_value_text(&purpose, &account_field, raw), raw);
+        assert_eq!(form_value_text(&page, &purpose, &account_field, raw), raw);
         let unrelated = FormPurpose::Action(
             ManagementAction {
                 id: "user_info".into(),
@@ -894,7 +965,7 @@ fn new_management_choices_translate_only_defined_option_fields() {
             },
             None,
         );
-        assert_eq!(form_value_text(&unrelated, &field, raw), raw);
+        assert_eq!(form_value_text(&page, &unrelated, &field, raw), raw);
     }
 }
 
@@ -1008,7 +1079,11 @@ fn same_kind_operations_finish_without_replacing_each_others_snapshot() {
     session.pages.management.management_state.operation_job = Some(first_job.clone());
     session.enter_new_page(ShellScreen::Management);
     let second = session.active_page_id();
-    session.pages.management.management_state.kind = Some(ManagementKind::Services);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::Services);
     let (second_job, _) = session.management_job();
     session.register_management_job(
         &second_job,
@@ -1064,14 +1139,22 @@ fn same_kind_operations_finish_without_replacing_each_others_snapshot() {
 #[test]
 fn same_kind_queries_deliver_to_their_own_covered_page() {
     let mut session = state();
-    session.pages.management.management_state.kind = Some(ManagementKind::Packages);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::Packages);
     let first = session.active_page_id();
     let (first_job, _) = session.management_job();
     session.register_management_job(&first_job, TaskDomain::ManagementQuery, TaskClass::Query);
     session.pages.management.management_state.query_job = Some(first_job.clone());
     session.enter_new_page(ShellScreen::Management);
     let second = session.active_page_id();
-    session.pages.management.management_state.kind = Some(ManagementKind::Packages);
+    session
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::Packages);
     let (second_job, _) = session.management_job();
     session.register_management_job(&second_job, TaskDomain::ManagementQuery, TaskClass::Query);
     session.pages.management.management_state.query_job = Some(second_job.clone());
@@ -1185,7 +1268,10 @@ fn detached_management_operation_does_not_keep_or_update_its_page() {
 
 #[test]
 fn account_state_translations_preserve_names_and_native_output() {
-    let users = Some(ManagementKind::Users);
+    let language = state().language.clone();
+    let _language = i18n::enter_snapshot(language);
+    let user_app = crate::process_host::registry::management(ManagementKind::Users).unwrap();
+    let users = &user_app.page();
     assert_eq!(
         management_detail_value(users, "Source", "remote"),
         i18n::tr!("management-account-source-remote")
@@ -1204,24 +1290,28 @@ fn account_state_translations_preserve_names_and_native_output() {
     );
     for (key, value) in [
         ("Groups", "remote"),
+        ("Groups", "true"),
         ("Home", "/home/local"),
         ("Account expiry", "2030-01-01"),
     ] {
         assert_eq!(management_detail_value(users, key, value), value);
     }
     assert_eq!(
-        management_detail_value(Some(ManagementKind::Services), "Source", "remote"),
+        management_detail_value(
+            &crate::process_host::registry::management(ManagementKind::Services)
+                .unwrap()
+                .page(),
+            "Source",
+            "remote"
+        ),
         "remote"
     );
 }
 
 fn shortcut_action_state(kind: ManagementKind, id: &str) -> ShellSession {
     let mut session = state();
-    session.pages.management.management_state.kind = Some(kind);
+    session.pages.management.management_state.bind(kind);
     session.pages.management.management_state.query = Some(ManagementQuery::new(kind));
-    if kind == ManagementKind::Packages {
-        session.pages.management.management_state.snapshot.backend = "apt/dpkg".into();
-    }
     session
         .pages
         .management
@@ -1247,81 +1337,6 @@ fn shortcut_action_state(kind: ManagementKind, id: &str) -> ShellSession {
             ..Default::default()
         });
     session
-}
-
-#[test]
-fn package_navigation_stays_separate_and_disabled_actions_do_not_execute() {
-    for id in [
-        "remove",
-        "install",
-        "upgrade",
-        "pacman_install",
-        "pacman_upgrade",
-    ] {
-        let mut session = shortcut_action_state(ManagementKind::Packages, id);
-        let actions = session.management_actions();
-        assert_eq!(
-            actions
-                .iter()
-                .take(3)
-                .map(|(action, _)| action.id.as_str())
-                .collect::<Vec<_>>(),
-            ["scope_installed", "scope_updates", "scope_search"]
-        );
-        let index = actions
-            .iter()
-            .position(|(action, _)| action.id == id)
-            .unwrap();
-        let model = session.to_management_view_model();
-        assert!(model.workspace.unwrap().primary_actions.contains(&index));
-        assert!(model.actions[index].1);
-        session.pages.management.management_state.snapshot.rows[0].actions[0].disabled_reason =
-            Some("Unavailable".into());
-        assert!(!session.to_management_view_model().actions[index].1);
-        session.activate_management_action(index);
-        assert!(session.pages.management.management_state.form.is_none());
-        assert!(
-            session
-                .pages
-                .management
-                .management_state
-                .draft_job
-                .is_none()
-        );
-        assert!(
-            session
-                .pages
-                .management
-                .management_state
-                .operation_job
-                .is_none()
-        );
-    }
-}
-
-#[test]
-fn package_detail_buttons_use_the_same_target_for_pointer_and_keyboard() {
-    for by_touch in [false, true] {
-        let mut session = shortcut_action_state(ManagementKind::Packages, "install");
-        session.terminal_size = (120, 30);
-        let model = session.to_management_view_model();
-        let layout = ui::management_layout(session.management_main(), &model);
-        let index = session
-            .management_actions()
-            .iter()
-            .position(|(action, _)| action.id == "install")
-            .unwrap();
-        let install = layout.actions[index];
-        assert_eq!(install.intersection(layout.detail_actions_panel), install);
-        if by_touch {
-            click_management_point(&mut session, (install.x, install.y));
-        } else {
-            session.handle_management_key(&KeyInput::new(InputKey::Char('i')));
-        }
-        assert!(
-            matches!(session.pages.management.management_state.form.as_ref().map(|form| &form.purpose), Some(FormPurpose::Action(action, Some(row))) if action.id == "install" && row.id == "mock-selected-item")
-        );
-    }
 }
 
 #[test]
@@ -1413,16 +1428,16 @@ fn account_view_field_keeps_its_meaning_in_both_languages() {
             "范围（system 系统 / user 当前用户）",
         ),
     ] {
-        let language = Arc::new(
-            i18n::LanguageSnapshotData {
-                code: code.into(),
-                generation: 1,
-                current: resources.map(String::from).to_vec(),
-                english: vec![],
-            }
-            .restore()
-            .unwrap(),
-        );
+        let mut language = i18n::LanguageSnapshotData {
+            code: code.into(),
+            generation: 1,
+            current: resources.map(String::from).to_vec(),
+            english: vec![],
+        }
+        .restore()
+        .unwrap();
+        crate::process_host::registry::add_resources(&mut language).unwrap();
+        let language = Arc::new(language);
         i18n::with_snapshot(&language, || {
             for (kind, label, choices) in [
                 (ManagementKind::Users, account_label, ["users", "groups"]),
@@ -1533,7 +1548,7 @@ fn click_management_point(session: &mut ShellSession, point: (u16, u16)) {
 #[test]
 fn clearing_management_search_and_refreshing_restores_the_full_list() {
     for refresh_with_key in [false, true] {
-        let mut session = shortcut_action_state(ManagementKind::Packages, "install");
+        let mut session = shortcut_action_state(ManagementKind::Services, "start");
         session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
         session.pages.management.management_state.filter_input = "bash".into();
         session.apply_management_filter();
@@ -1657,7 +1672,7 @@ fn clearing_management_search_and_refreshing_restores_the_full_list() {
 
 #[test]
 fn refreshing_management_discards_pending_results_even_without_a_worker() {
-    let mut session = shortcut_action_state(ManagementKind::Packages, "install");
+    let mut session = shortcut_action_state(ManagementKind::Services, "start");
     session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
     session.pages.management.management_state.filter_input = "bash".into();
     session.apply_management_filter();
@@ -1711,7 +1726,7 @@ fn refreshing_management_discards_pending_results_even_without_a_worker() {
 
 #[test]
 fn management_refresh_updates_drafts_but_retains_an_unchanged_detail_target() {
-    let mut session = shortcut_action_state(ManagementKind::Packages, "install");
+    let mut session = shortcut_action_state(ManagementKind::Services, "start");
     session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
     session.pages.management.management_state.filter_input = "bash".into();
     session.apply_management_filter();
@@ -1769,22 +1784,6 @@ fn management_action_shortcuts_match_clicks_and_preserve_fields_and_identity() {
             vec!["term", "kill", "stop", "cont", "nice", "set_view"],
         ),
         (
-            ManagementKind::Packages,
-            vec![
-                "install",
-                "remove",
-                "upgrade",
-                "upgrade_all",
-                "pacman_install",
-                "pacman_upgrade",
-                "pacman_upgrade_all",
-                "refresh",
-                "scope_search",
-                "scope_installed",
-                "scope_updates",
-            ],
-        ),
-        (
             ManagementKind::Network,
             vec![
                 "inspect_network",
@@ -1804,32 +1803,9 @@ fn management_action_shortcuts_match_clicks_and_preserve_fields_and_identity() {
         for id in ids {
             let mut keyed = shortcut_action_state(kind, id);
             let mut clicked = shortcut_action_state(kind, id);
-            if kind == ManagementKind::Packages {
-                for session in [&mut keyed, &mut clicked] {
-                    let scope = match id {
-                        "upgrade_all" | "pacman_upgrade_all" => Some("updates"),
-                        "refresh" => Some("search"),
-                        _ => None,
-                    };
-                    if let Some(scope) = scope {
-                        session
-                            .pages
-                            .management
-                            .management_state
-                            .query
-                            .as_mut()
-                            .unwrap()
-                            .scope = scope.into();
-                    }
-                    session
-                        .pages
-                        .management
-                        .management_state
-                        .package_advanced_open = id == "refresh";
-                }
-            }
-            let (shortcut, key) = management_action_shortcut(Some(kind), id)
-                .expect("each current action has a shortcut");
+            let (shortcut, key) =
+                management_action_shortcut(&keyed.pages.management.management_state, id)
+                    .expect("each current action has a shortcut");
             keyed.handle_management_key(&KeyInput::new(key));
             let visible = clicked
                 .management_actions()
@@ -1841,19 +1817,9 @@ fn management_action_shortcuts_match_clicks_and_preserve_fields_and_identity() {
                     model.actions[index].0,
                     format!(
                         "{shortcut} {}",
-                        if kind == ManagementKind::Packages
-                            && matches!(id, "scope_search" | "scope_installed" | "scope_updates")
-                        {
-                            i18n::tr!(format!(
-                                "management-package-nav-{}",
-                                id.strip_prefix("scope_").unwrap()
-                            ))
-                        } else {
-                            action_label(
-                                &clicked.pages.management.management_state.snapshot.rows[0].actions
-                                    [0],
-                            )
-                        }
+                        clicked.pages.management.management_state.action_label(
+                            &clicked.pages.management.management_state.snapshot.rows[0].actions[0],
+                        )
                     )
                 );
                 ui::management_layout(clicked.management_main(), &model).actions[index]
@@ -2450,10 +2416,10 @@ fn switching_applications_keeps_background_questions_and_operation() {
     let (job, _) = state.management_job();
     state.register_management_job(&job, TaskDomain::ManagementOperation, TaskClass::Operation);
     state.pages.management.management_state.operation_job = Some(job.clone());
-    state.open_management(ManagementKind::Packages);
+    state.open_management(ManagementKind::Processes);
     assert_eq!(
         state.pages.management.management_state.kind,
-        Some(ManagementKind::Packages)
+        Some(ManagementKind::Processes)
     );
     job.0
         .events
@@ -2573,7 +2539,11 @@ fn state() -> ShellSession {
         Instant::now(),
     );
     state.enter_screen(ShellScreen::Management);
-    state.pages.management.management_state.kind = Some(ManagementKind::Services);
+    state
+        .pages
+        .management
+        .management_state
+        .bind(ManagementKind::Services);
     state.pages.management.management_state.query =
         Some(ManagementQuery::new(ManagementKind::Services));
     state
@@ -2784,7 +2754,7 @@ fn launcher_management_entries_follow_platform_support_and_guest_is_blocked() {
         Instant::now(),
     );
     state.set_navigation_path(vec![ShellScreen::Home]);
-    state.open_management(ManagementKind::Packages);
+    state.open_management(ManagementKind::Services);
     assert_eq!(state.active_screen(), ShellScreen::Home);
 }
 
@@ -3304,57 +3274,10 @@ fn more_menu_shortcuts_open_the_named_action_and_held_keys_do_not_type_into_its_
     );
 }
 
-fn package_list_state() -> ShellSession {
-    let mut session = state();
-    session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
-    session.pages.management.management_state.kind = Some(ManagementKind::Packages);
-    session.pages.management.management_state.query =
-        Some(ManagementQuery::new(ManagementKind::Packages));
-    session.pages.management.management_state.snapshot = ManagementSnapshot {
-        backend: "apt/dpkg".into(),
-        columns: vec![
-            "Package".into(),
-            "Installed".into(),
-            "Available".into(),
-            "Description".into(),
-        ],
-        rows: ["alpha:amd64", "bash:amd64", "omega:amd64"]
-            .into_iter()
-            .map(|id| ManagementRow {
-                id: id.into(),
-                cells: vec![id.into(), "1".into(), String::new(), "Summary".into()],
-                actions: vec![ManagementAction {
-                    id: "remove".into(),
-                    label: "Remove".into(),
-                    privileged: true,
-                    confirm: true,
-                    primary: true,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    };
-    session.pages.management.management_state.selected = 1;
-    session
-}
-
 #[test]
-fn all_package_subviews_keep_navigation_after_empty_or_failed_queries() {
-    for scope in [
-        "installed",
-        "search",
-        "updates",
-        "sources",
-        "conflicts",
-        "status",
-    ] {
-        let mut session = package_list_state();
-        session.pages.management.management_state.snapshot = ManagementSnapshot {
-            backend: "apt/dpkg".into(),
-            ..Default::default()
-        };
+fn configuration_snapshots_and_completion_preserve_the_package_page() {
+    for action in ["history", "read"] {
+        let mut session = shortcut_action_state(ManagementKind::Packages, "edit_package_source");
         session
             .pages
             .management
@@ -3362,371 +3285,7 @@ fn all_package_subviews_keep_navigation_after_empty_or_failed_queries() {
             .query
             .as_mut()
             .unwrap()
-            .scope = scope.into();
-        let actions = session.all_management_actions();
-        for destination in [
-            "search",
-            "installed",
-            "updates",
-            "sources",
-            "conflicts",
-            "status",
-        ] {
-            assert_eq!(
-                actions
-                    .iter()
-                    .filter(|(action, _)| action.id == format!("scope_{destination}"))
-                    .count(),
-                usize::from(
-                    !cfg!(windows) || !matches!(destination, "sources" | "conflicts" | "status")
-                )
-            );
-        }
-        assert!(
-            session
-                .to_management_view_model()
-                .heading
-                .contains(&management_label(&format!("scope-{scope}"), scope))
-        );
-        session.handle_management_key(&KeyInput::new(InputKey::F(7)));
-        assert_eq!(
-            session
-                .pages
-                .management
-                .management_state
-                .query
-                .as_ref()
-                .unwrap()
-                .scope,
-            "installed"
-        );
-        assert!(
-            session
-                .pages
-                .management
-                .management_state
-                .operation_job
-                .is_none()
-        );
-    }
-}
-
-#[test]
-fn switching_package_subviews_clears_old_file_target_filter_and_focus() {
-    let mut session = package_list_state();
-    let query = session
-        .pages
-        .management
-        .management_state
-        .query
-        .as_mut()
-        .unwrap();
-    query.scope = "conflicts".into();
-    query.target = Some("/etc/demo.conf.dpkg-dist".into());
-    query.filter = "demo.conf".into();
-    query.options.insert("scope-only".into(), "old".into());
-    session.pages.management.management_state.filter_input = "demo.conf".into();
-    session.pages.management.management_state.filtering = true;
-    session.pages.management.management_state.details_only = true;
-    session.pages.management.management_state.terminal_mode = true;
-    session.pages.management.management_state.selected_action = 3;
-    session.pages.management.management_state.actions_focused = true;
-    session.perform_management_action(
-        ManagementAction {
-            id: "scope_installed".into(),
-            ..Default::default()
-        },
-        None,
-    );
-    let query = session
-        .pages
-        .management
-        .management_state
-        .query
-        .as_ref()
-        .unwrap();
-    assert_eq!(query.scope, "installed");
-    assert!(query.target.is_none() && query.filter.is_empty() && query.options.is_empty());
-    assert!(
-        session
-            .pages
-            .management
-            .management_state
-            .filter_input
-            .is_empty()
-    );
-    assert!(
-        !session.pages.management.management_state.filtering
-            && !session.pages.management.management_state.details_only
-            && !session.pages.management.management_state.terminal_mode
-    );
-    assert_eq!(session.pages.management.management_state.selected_action, 0);
-    assert!(!session.pages.management.management_state.actions_focused);
-    assert!(
-        session
-            .pages
-            .management
-            .management_state
-            .operation_job
-            .is_none()
-    );
-}
-
-#[test]
-fn package_details_keep_all_rows_and_escape_returns_to_the_list() {
-    for open_key in [InputKey::Enter, InputKey::F(4)] {
-        let mut session = package_list_state();
-        let before = session.pages.management.management_state.snapshot.clone();
-        session.handle_management_key(&KeyInput::new(open_key));
-        assert!(session.pages.management.management_state.details_only);
-        assert_eq!(
-            session
-                .pages
-                .management
-                .management_state
-                .query
-                .as_ref()
-                .unwrap()
-                .target
-                .as_deref(),
-            Some("bash:amd64")
-        );
-        let mut snapshot = before.clone();
-        let mut detailed = snapshot.rows[1].clone();
-        detailed.detail = vec![("Description".into(), "A useful shell".into())];
-        merge_package_details(
-            &mut snapshot,
-            "bash:amd64",
-            Ok(ManagementSnapshot {
-                rows: vec![detailed.clone()],
-                ..Default::default()
-            }),
-        )
-        .unwrap();
-        assert_eq!(snapshot.rows.len(), before.rows.len());
-        assert_eq!(snapshot.rows[0], before.rows[0]);
-        assert_eq!(snapshot.rows[1], detailed);
-        assert_eq!(snapshot.rows[2], before.rows[2]);
-        let (job, _) = session.management_job();
-        *job.0.snapshot.lock().unwrap() = Some(Ok(snapshot));
-        session.register_management_job(&job, TaskDomain::ManagementQuery, TaskClass::Query);
-        session.pages.management.management_state.query_job = Some(job);
-        session.poll_management();
-        assert_eq!(session.pages.management.management_state.selected, 1);
-        assert!(
-            session
-                .to_management_view_model()
-                .details
-                .contains("A useful shell")
-        );
-        session.handle_management_key(&KeyInput::new(InputKey::Escape));
-        assert!(!session.pages.management.management_state.details_only);
-        assert!(
-            session
-                .pages
-                .management
-                .management_state
-                .query
-                .as_ref()
-                .unwrap()
-                .target
-                .is_none()
-        );
-        assert_eq!(session.active_screen(), ShellScreen::Management);
-        assert_eq!(
-            session
-                .pages
-                .management
-                .management_state
-                .snapshot
-                .rows
-                .len(),
-            3
-        );
-        assert!(!session.pages.management.management_state.actions_focused);
-    }
-}
-
-#[test]
-fn package_detail_scrolling_keeps_the_selection_and_list_views_keep_search_text() {
-    let mut session = package_list_state();
-    let search_result = session.pages.management.management_state.snapshot.clone();
-    session.pages.management.management_state.filter_input = "shell".into();
-    session
-        .pages
-        .management
-        .management_state
-        .query
-        .as_mut()
-        .unwrap()
-        .filter = "shell".into();
-    session.perform_management_action(
-        ManagementAction {
-            id: "scope_search".into(),
-            ..Default::default()
-        },
-        None,
-    );
-    assert_eq!(
-        session.pages.management.management_state.filter_input,
-        "shell"
-    );
-    assert!(session.pages.management.management_state.filtering);
-    assert!(
-        session
-            .pages
-            .management
-            .management_state
-            .snapshot
-            .rows
-            .is_empty()
-    );
-    session.pages.management.management_state.snapshot = search_result;
-    session.handle_management_key(&KeyInput::new(InputKey::Escape));
-    assert!(!session.pages.management.management_state.filtering);
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .unwrap()
-            .filter,
-        "shell"
-    );
-    session.pages.management.management_state.selected = 1;
-    session.handle_management_key(&KeyInput::new(InputKey::F(4)));
-    session.handle_management_key(&KeyInput::new(InputKey::Down));
-    assert_eq!(session.pages.management.management_state.selected, 1);
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .unwrap()
-            .target
-            .as_deref(),
-        Some("bash:amd64")
-    );
-    session.handle_management_key(&KeyInput::new(InputKey::Escape));
-    assert!(
-        session
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .unwrap()
-            .target
-            .is_none()
-    );
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .unwrap()
-            .filter,
-        "shell"
-    );
-}
-
-#[test]
-fn unavailable_package_detail_keeps_local_rows_and_exposes_the_error() {
-    let mut session = package_list_state();
-    merge_package_details(
-        &mut session.pages.management.management_state.snapshot,
-        "bash:amd64",
-        Err(ManagementError::Unavailable(
-            "Repository cache is missing".into(),
-        )),
-    )
-    .unwrap();
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .snapshot
-            .rows
-            .len(),
-        3
-    );
-    assert_eq!(
-        session.pages.management.management_state.snapshot.rows[1].actions[0].id,
-        "remove"
-    );
-    assert!(
-        session
-            .to_management_view_model()
-            .details
-            .contains("Repository cache is missing")
-    );
-    assert_eq!(
-        merge_package_details(
-            &mut session.pages.management.management_state.snapshot,
-            "bash:amd64",
-            Err(ManagementError::Cancelled)
-        ),
-        Err(ManagementError::Cancelled)
-    );
-}
-
-#[test]
-fn package_navigation_remains_enabled_during_a_background_operation() {
-    let mut session = package_list_state();
-    let (job, _) = session.management_job();
-    session.register_management_job(&job, TaskDomain::ManagementOperation, TaskClass::Operation);
-    session.pages.management.management_state.operation_job = Some(job.clone());
-    session.handle_management_key(&KeyInput::new(InputKey::F(3)));
-    let model = session.to_management_view_model();
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .package_advanced_open,
-        !cfg!(windows)
-    );
-    assert!(session.pages.management.management_state.form.is_none());
-    let items = session.management_actions();
-    let installed = items
-        .iter()
-        .position(|(action, _)| action.id == "scope_installed")
-        .unwrap();
-    assert!(model.actions[installed].1);
-    let remove = items
-        .iter()
-        .position(|(action, _)| action.id == "remove")
-        .unwrap();
-    assert!(!model.actions[remove].1);
-    session.handle_management_key(&KeyInput::new(InputKey::F(7)));
-    assert_eq!(
-        session
-            .pages
-            .management
-            .management_state
-            .query
-            .as_ref()
-            .unwrap()
-            .scope,
-        "installed"
-    );
-    assert_eq!(
-        session.pages.management.management_state.operation_job,
-        Some(job)
-    );
-}
-
-#[test]
-fn configuration_snapshots_and_completion_preserve_the_package_page() {
-    for action in ["history", "read"] {
-        let mut session = package_list_state();
+            .scope = "sources".into();
         let before = session.pages.management.management_state.snapshot.clone();
         session
             .pages
@@ -3797,6 +3356,7 @@ fn all_management_modules_sort_headers_and_keep_action_target_after_refresh() {
         ManagementKind::ScheduledTasks,
     ] {
         let mut session = shortcut_action_state(kind, "inspect");
+        let _language = i18n::enter_snapshot(session.language.clone());
         session.terminal_size = (120, 32);
         let mut row = session.pages.management.management_state.snapshot.rows[0].clone();
         row.cells = vec!["Zulu".into(), "2".into()];
@@ -3906,6 +3466,7 @@ fn complete_details_toggle_preserves_authorized_rows_and_query() {
         ManagementKind::ScheduledTasks,
     ] {
         let mut session = shortcut_action_state(kind, "inspect");
+        let _language = i18n::enter_snapshot(session.language.clone());
         session.settings_task_runtime = ShellSettingsTaskRuntime::unavailable();
         let state = &mut session.pages.management.management_state;
         state.snapshot.details_complete = true;
@@ -4032,7 +3593,7 @@ fn failed_authorized_refresh_does_not_repeat_authorization() {
 
 #[test]
 fn scheduled_task_name_and_account_source_keep_their_context_in_chinese() {
-    let language = i18n::LanguageSnapshotData {
+    let mut language = i18n::LanguageSnapshotData {
         code: "zh-CN".into(),
         generation: 1,
         current: vec![
@@ -4056,6 +3617,7 @@ fn scheduled_task_name_and_account_source_keep_their_context_in_chinese() {
     }
     .restore()
     .unwrap();
+    crate::process_host::registry::add_resources(&mut language).unwrap();
     i18n::with_snapshot(&Arc::new(language), || {
         let mut session = shortcut_action_state(ManagementKind::ScheduledTasks, "create_task");
         session.pages.management.management_state.form = Some(ManagementEditor {
@@ -4082,7 +3644,11 @@ fn scheduled_task_name_and_account_source_keep_their_context_in_chinese() {
             session.to_management_view_model().form.unwrap().fields[0].label,
             "任务名称"
         );
-        session.pages.management.management_state.kind = Some(ManagementKind::Users);
+        session
+            .pages
+            .management
+            .management_state
+            .bind(ManagementKind::Users);
         session.pages.management.management_state.snapshot.columns = vec!["Source".into()];
         session.pages.management.management_state.snapshot.rows[0].detail =
             vec![("Source".into(), "local".into())];
@@ -4347,4 +3913,88 @@ fn management_background_results_and_operation_completion_invalidate_without_inp
         "background operation completed"
     );
     assert!(!session.tasks.has_running_operations());
+}
+
+#[test]
+fn management_apps_bind_the_same_records_actions_and_targets_at_all_sizes() {
+    use ManagementKind::*;
+    let mut session = state();
+    for code in ["en-US", "zh-CN"] {
+        let mut language = i18n::LanguageSnapshotData {
+            code: code.into(),
+            generation: 1,
+            current: vec![],
+            english: vec![],
+        }
+        .restore()
+        .unwrap();
+        crate::process_host::registry::add_resources(&mut language).unwrap();
+        let _language = i18n::enter_snapshot(Arc::new(language));
+        for (kind, operation) in [
+            (Tasks, "task_output"),
+            (Services, "start"),
+            (Processes, "term"),
+            (Network, "configure"),
+            (Disks, "mount"),
+            (Users, "user_info"),
+            (Firewall, "remove_rule"),
+            (Ssh, "ssh_configure"),
+            (Backups, "restore"),
+            (ScheduledTasks, "run_now"),
+        ] {
+            let instance = &mut session.pages.management.management_state;
+            assert!(instance.bind(kind));
+            instance.query = Some(ManagementQuery::new(kind));
+            let row = ManagementRow {
+                id: "42".into(),
+                cells: vec!["记录 e\u{301}".into()],
+                identity: BTreeMap::from([("token".into(), "native-only".into())]),
+                actions: vec![ManagementAction {
+                    id: operation.into(),
+                    requires_approval: true,
+                    confirm: true,
+                    dangerous: matches!(kind, Firewall | Backups),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            instance.replace_snapshot(ManagementSnapshot {
+                columns: vec!["Name".into()],
+                rows: vec![row],
+                ..Default::default()
+            });
+            let page = session.pages.management.management_state.application.page();
+            assert_eq!(page.id, kind.id());
+            let list = page.list();
+            assert_eq!(list.rows[0].cells, ["记录 e\u{301}"]);
+            assert_eq!(list.selection.current.as_ref(), Some(&list.rows[0].id));
+            assert!(!list.rows[0].id.contains("native-only"));
+            let (_, target) = session
+                .management_actions()
+                .into_iter()
+                .find(|(action, _)| {
+                    action.id == operation && action.confirm && action.requires_approval
+                })
+                .unwrap();
+            assert_eq!(target.unwrap().identity["token"], "native-only");
+            let action = list
+                .actions
+                .iter()
+                .find(|command| command.id == operation)
+                .unwrap();
+            let label = action.label.render_current();
+            assert!(!label.starts_with('['), "{label}");
+            let model = session.to_management_view_model();
+            assert_eq!(model.rows[0], list.rows[0].cells);
+            assert!(
+                model.actions.iter().any(|(text, _)| text.ends_with(&label)),
+                "{kind:?}: {label}"
+            );
+            for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+                let layout = ui::management_layout(Rect::new(0, 0, width, height), &model);
+                assert!(layout.list_capacity > 0, "{kind:?} at {width}x{height}");
+                assert!(layout.actions.iter().any(|button| !button.is_empty()));
+            }
+        }
+    }
 }

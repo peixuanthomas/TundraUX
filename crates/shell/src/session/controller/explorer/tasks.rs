@@ -1045,7 +1045,7 @@ impl ShellSession {
                 }) && summary.undo_moves.is_none()
                 {
                     i18n::msg!(
-                        "app-explorer-undo-unavailable",
+                        "file-operation-undo-unavailable",
                         message = i18n::LocalizedText::from(message)
                     )
                     .into()
@@ -1231,7 +1231,7 @@ impl ShellSession {
                     && summary.undo_moves.is_none()
                 {
                     i18n::LocalizedText::from(i18n::msg!(
-                        "app-explorer-undo-unavailable",
+                        "file-operation-undo-unavailable",
                         message = message
                     ))
                 } else {

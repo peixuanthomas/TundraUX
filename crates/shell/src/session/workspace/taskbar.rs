@@ -20,7 +20,7 @@ impl Workspace {
         let entry = window.launch.launcher_id();
         let stored = entry.and_then(|id| state.current_launcher_entry(id));
         let mut items = vec![
-            ContextMenuItem::new("open", i18n::tr!("ui-launcher-open")),
+            ContextMenuItem::new("open", i18n::tr!("shell-open")),
             ContextMenuItem::new("new-session", i18n::tr!("ui-workspace-new-session")).disabled(
                 entry.is_some()
                     && (!state.can_execute_command_line()

@@ -255,16 +255,7 @@ pub fn render_script_contextual_with_terminal_images(
             "> ",
         );
     }
-    let mut status = i18n::tr!(match model.state.status {
-        ScriptStatus::Idle => "script-status-idle",
-        ScriptStatus::Saving => "script-status-saving",
-        ScriptStatus::Starting => "script-status-starting",
-        ScriptStatus::Running => "script-status-running",
-        ScriptStatus::Paused => "script-status-paused",
-        ScriptStatus::Stopping => "script-status-stopping",
-        ScriptStatus::Finished => "script-status-finished",
-        ScriptStatus::Failed => "script-status-failed",
-    });
+    let mut status = model.state.status.label().render_current();
     if let Some(location) = &model.state.location {
         status.push_str(&format!("  {}:{}", location.path.display(), location.line));
     }

@@ -30,11 +30,11 @@ impl LocaleFixture {
             "format_version = 1\ncode = \"zh-CN\"\nnative_name = \"简体中文\"\n",
         )
         .unwrap();
-        for module in ["explorer", "launcher", "tasks", "catalog"] {
+        for module in ["file-operation", "app-launcher", "file-task", "app-catalog"] {
             let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-                "../ascii-assets/assets/locales/zh-CN/modules/app-{module}.ftl"
+                "../ascii-assets/assets/locales/zh-CN/modules/{module}.ftl"
             ));
-            fs::copy(source, zh.join(format!("modules/app-{module}.ftl"))).unwrap();
+            fs::copy(source, zh.join(format!("modules/{module}.ftl"))).unwrap();
         }
         Self(root)
     }
@@ -135,44 +135,20 @@ fn structured_task_errors_keep_identity_across_languages() {
     assert!(english.render(&error.message).contains("partially moved"));
     assert!(chinese.render(&error.message).contains("只移动了一部分"));
     let plan = ExplorerTaskError::InvalidPlan {
-        message: msg!("app-tasks-source-required").into(),
+        message: msg!("file-task-source-required").into(),
     }
     .localized();
-    assert_eq!(plan.message.id, "app-tasks-source-required");
+    assert_eq!(plan.message.id, "file-task-source-required");
     assert_eq!(chinese.render(&plan.message), "传输至少需要一个源项目");
     let submit = ExplorerTaskSubmitError::RecoveryRequired.localized();
     assert!(chinese.render(&submit.message).contains("中断操作"));
 }
 
 #[test]
-fn catalog_localizes_presentation_without_changing_application_or_timezone_ids() {
+fn catalog_localizes_presentation_without_changing_timezone_ids() {
     let fixture = LocaleFixture::new();
     let english = LanguageSnapshot::embedded(1);
     let chinese = fixture.chinese();
-    for application in app::BUILT_IN_APPLICATIONS {
-        let original = *application;
-        assert_eq!(
-            english.render_text(&application.localized_name()),
-            application.name
-        );
-        assert_eq!(
-            english.render_text(&application.localized_description()),
-            application.description
-        );
-        assert_eq!(
-            english.render_text(&application.localized_type_label()),
-            application.type_label
-        );
-        assert_ne!(
-            chinese.render_text(&application.localized_name()),
-            application.name
-        );
-        assert_eq!(
-            chinese.render_text(&application.localized_type_label()),
-            "内置应用"
-        );
-        assert_eq!(*application, original);
-    }
     let timezones = app::setup_timezone_options();
     for timezone in &timezones {
         assert_eq!(
@@ -312,17 +288,17 @@ fn diagnostic_display_ignores_current_language_and_custom_english_resources() {
     let chinese = Arc::new(fixture.chinese());
     let explorer = app::explorer::ExplorerError::Localized(i18n::LocalizedError::new(
         "EXPLORER_INVALID_OPERATION",
-        msg!("app-explorer-nothing-selected"),
+        msg!("file-operation-nothing-selected"),
     ));
     let launcher = app::launcher::LauncherError::Localized(i18n::LocalizedError::new(
         "LAUNCHER_INVALID_PATH",
         msg!(
-            "app-launcher-absolute-path-required",
+            "launcher-service-absolute-path-required",
             path = "/tmp/{raw}.exe"
         ),
     ));
     let task = ExplorerTaskError::InvalidPlan {
-        message: msg!("app-tasks-source-required").into(),
+        message: msg!("file-task-source-required").into(),
     };
     let errors: [&dyn std::fmt::Display; 3] = [&explorer, &launcher, &task];
     let expected = errors.iter().map(ToString::to_string).collect::<Vec<_>>();
@@ -341,22 +317,22 @@ fn diagnostic_display_ignores_current_language_and_custom_english_resources() {
     });
     for (module, text) in [
         (
-            "explorer",
-            "app-explorer-nothing-selected = Customized selection error\n",
+            "file-operation",
+            "file-operation-nothing-selected = Customized selection error\n",
         ),
         (
-            "launcher",
-            "app-launcher-absolute-path-required = Customized path { $path }\n",
+            "app-launcher",
+            "launcher-service-absolute-path-required = Customized path { $path }\n",
         ),
         (
-            "tasks",
-            "app-tasks-source-required = Customized source error\n",
+            "file-task",
+            "file-task-source-required = Customized source error\n",
         ),
     ] {
         fs::write(
             fixture
                 .0
-                .join(format!("locales/en-US/modules/app-{module}.ftl")),
+                .join(format!("locales/en-US/modules/{module}.ftl")),
             text,
         )
         .unwrap();

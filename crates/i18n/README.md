@@ -29,7 +29,7 @@ Keep message IDs and argument names in sync between the bundled Chinese and Engl
 
 ## Application resources
 
-SDK Apps compile their own Fluent sources from `apps/<name>/locales/{en-US,zh-CN}/`. Each App tests `ApplicationResources::validate` for matching keys, arguments and self-contained references. The host attaches the selected source with `LanguageSnapshot::add_application` before sharing the snapshot. The exported snapshot includes these messages. The base language pack and its repair process remain independent of App files.
+SDK Apps compile their own Fluent sources from `apps/<name>/locales/{en-US,zh-CN}/`. Each App tests `ApplicationResources::validate` for matching keys, arguments and self-contained references. The [host registry](../shell/src/process_host/registry.rs) attaches the selected sources for all registered Apps with `LanguageSnapshot::add_application` before sharing the snapshot. The exported snapshot includes these messages. Tests can create an isolated language snapshot with their own application resources. The base language pack and its repair process remain independent of App files.
 
 ## Snapshots and messages
 

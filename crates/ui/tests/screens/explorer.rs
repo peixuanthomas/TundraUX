@@ -904,7 +904,7 @@ fn file_actions_keep_the_same_positions_in_empty_and_nonempty_directories() {
 
 #[test]
 fn minimum_explorer_frame_keeps_both_languages_on_one_action_row() {
-    use ui::ExplorerToolbarAction as Action;
+    use ui::{ExplorerActionStyle, ExplorerToolbarAction as Action};
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let area = Rect::new(1, 2, 106, 16);
     let bounds = Rect::new(0, 0, 108, 20);

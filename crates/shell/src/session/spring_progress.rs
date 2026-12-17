@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use std::time::Duration;
+use ui::MotionFrame;
 use ui::animate::{Time, Tween};
-use ui::{MotionFrame, SettingsUpdatePanel, SettingsViewModel, SystemStatusViewModel};
 
 /// Frame-persistent visual state, kept out of AppState and persisted preferences.
 #[derive(Default)]
@@ -24,44 +24,11 @@ mod tests;
 impl SpringProgress {
     pub(super) fn update(
         &mut self,
-        settings: Option<&mut SettingsViewModel>,
-        status: Option<&mut SystemStatusViewModel>,
+        content: &mut dyn ui::ScreenContent,
         frame: MotionFrame,
     ) -> bool {
         let mut seen = HashSet::new();
-        if let Some(activity) =
-            settings
-                .and_then(|model| model.update.as_mut())
-                .and_then(|update| match &mut update.panel {
-                    SettingsUpdatePanel::Idle => None,
-                    SettingsUpdatePanel::Release { activity, .. }
-                    | SettingsUpdatePanel::Source { activity, .. } => Some(activity),
-                })
-        {
-            for (key, meter) in [
-                ("update.download", &mut activity.download),
-                ("update.compilation", &mut activity.compilation),
-            ] {
-                meter.display_basis_points =
-                    self.present(key.into(), meter.percent, frame, &mut seen);
-            }
-        }
-        if let Some(status) = status {
-            for widget in status
-                .dashboard
-                .wide_widgets
-                .iter_mut()
-                .chain(&mut status.dashboard.narrow_widgets)
-                .chain(&mut status.dashboard.overview_metrics)
-            {
-                widget.display_basis_points = self.present(
-                    format!("status.{:?}", widget.kind),
-                    widget.progress_percent,
-                    frame,
-                    &mut seen,
-                );
-            }
-        }
+        content.progress(&mut |key, percent| self.present(key, percent, frame, &mut seen));
         // Leaving a screen or losing a sample cancels its animations and timer demand.
         self.values.retain(|key, _| seen.contains(key));
         self.values.values().any(|value| value.tween.is_running())

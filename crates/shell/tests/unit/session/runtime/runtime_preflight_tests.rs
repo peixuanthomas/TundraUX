@@ -498,7 +498,7 @@ fn batched_input_installs_settled_hit_map_before_the_next_event() {
             .any(|region| region.component == ShellComponent::ExitDialog),
         "the next batched event must see the immediately rendered dialog"
     );
-    state.apply_input(InputEvent::from_key_label("Enter"));
+    state.apply_input(InputEvent::from_key_label("y"));
     assert!(state.shutdown_requested());
     assert_eq!(state.last_command(), Some(&ShellCommand::ConfirmExit));
 }
