@@ -8,6 +8,8 @@ Opening a saved Launcher entry reads the current configuration asynchronously fr
 
 The [application registry](src/process_host/registry.rs) lists the services needed by each entry. For example, both editors use the document service, and only Script Editor needs a script worker. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
 
+Home and Launcher prepare the visible icon pixels inside their AppHost. Setup uses the same path for previews. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
+
 AppHost prepares a [template layout](../ui/src/screens/shell/geometry.rs) for each frame. The icon loader, hit regions and renderer share the measured controls. A resized panel or a change to the current page creates a fresh layout. F1 reads localized descriptions from the active App. The host caches action IDs and keys separately so changing the language can refresh the text. Shared document and diagnostic views can show their own shortcuts while active. AppHost resolves editor search actions, Launcher buttons and management shortcuts from the SDK. The clock uses the same field limits for keyboard and pointer adjustments. The log viewer checks whether a record can be opened before accepting a double click. Shell completes overlay transitions even while a separate desktop process provides the underlying frame.
 
 Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.

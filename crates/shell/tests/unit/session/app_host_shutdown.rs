@@ -66,6 +66,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
             )
         },
         compositor: ScreenCompositor::default(),
+        icons: None,
         terminal: Terminal::new(TestBackend::new(120, 40)).unwrap(),
         theme: ui::TundraTheme::default_dark(),
         theme_reloader: UserThemeReloader::new(storage, now),
@@ -189,6 +190,44 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
                 .iter()
                 .any(|(action, _)| { action.id == "change_permissions" && action.privileged })
         );
+    });
+}
+
+#[test]
+fn app_host_draws_grid_images_only_when_supported_and_selected() {
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowApplication::Home);
+        host.state.reset_navigation(ShellScreen::Home);
+        host.state.ascii_assets = ui::RuntimeAsciiAssets::load_default().unwrap();
+        host.state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
+        host.state.set_terminal_image_support(true);
+        host.enable_workspace_images(WindowApplication::Home, 8, 16);
+        for (mode, supported, expected) in [
+            (storage::IconDisplayMode::Image, true, true),
+            (storage::IconDisplayMode::Ascii, true, false),
+            (storage::IconDisplayMode::Image, false, false),
+            (storage::IconDisplayMode::Image, true, true),
+        ] {
+            host.state.set_terminal_image_support(supported);
+            let appearance = storage::AppearanceConfig {
+                icon_display_mode: mode,
+                ..Default::default()
+            };
+            host.state.app.dispatch_at(
+                app::AppCommand::SetActiveAppearance(Some(appearance)),
+                Instant::now(),
+            );
+            host.redraw.request_input_redraw();
+            let frame = host
+                .frame(Instant::now() + Duration::from_secs(1))
+                .unwrap()
+                .unwrap();
+            assert_eq!(!frame.images.is_empty(), expected, "{mode:?} {supported}");
+            for image in frame.images {
+                assert_eq!(image.cell_size, [8, 16]);
+                assert!(!image.rgba.is_empty() && !image.visible.is_empty());
+            }
+        }
     });
 }
 

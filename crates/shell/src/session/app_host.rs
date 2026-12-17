@@ -122,6 +122,7 @@ struct AppHostSession {
     platform: Arc<dyn Platform>,
     watchdog: AppWatchdog,
     compositor: ScreenCompositor,
+    icons: Option<LauncherIconRuntime>,
     command_lines: Option<CommandLineHosts>,
     vim: Option<vim_host::EditorVimHost>,
     scripts: Option<script_host::ScriptHosts>,
@@ -328,6 +329,7 @@ impl AppHostSession {
             platform,
             window: HostWindow::new(services, now),
             compositor: ScreenCompositor::default(),
+            icons: None,
             command_lines: application
                 .needs(HostService::Terminal)
                 .then(|| CommandLineHosts::new(watchdog.clone())),
@@ -363,13 +365,27 @@ impl AppHostSession {
             if let Some(runtime) = &mut host.scripts {
                 runtime.set_cell_size(width, height);
             }
-            host.compositor.capture_workspace_images = true;
+            host.enable_workspace_images(application, width, height);
         }
         host.compositor.capture_enabled = true;
         if !init.focused {
             host.set_focused(false);
         }
         Ok(host)
+    }
+
+    fn enable_workspace_images(&mut self, application: WindowApplication, width: u16, height: u16) {
+        self.compositor.capture_workspace_images = true;
+        // AppHosts send pixels to Shell. Only Shell may write terminal graphics commands.
+        let picker = ui::EditorImagePicker::for_workspace(width, height);
+        match application {
+            WindowApplication::Home | WindowApplication::Launcher => {
+                self.icons =
+                    LauncherIconRuntime::spawn(self.platform.clone(), picker, &self.watchdog).ok();
+            }
+            WindowApplication::Setup => self.compositor.set_terminal_image_picker(Some(picker)),
+            _ => {}
+        }
     }
 
     fn set_focused(&mut self, focused: bool) {
@@ -879,6 +895,10 @@ impl HostSession for AppHostSession {
         if let Some(scripts) = &mut self.scripts {
             changed |= scripts.poll(&mut self.state, self.platform.as_ref());
         }
+        changed |= self
+            .icons
+            .as_mut()
+            .is_some_and(LauncherIconRuntime::poll_results);
         if let Some(routed) = self.compositor.take_deferred_close(&self.state) {
             let action = self
                 .state
@@ -1113,7 +1133,7 @@ impl HostSession for AppHostSession {
             now,
             ui::TerminalCellAspectRatio::default(),
             context,
-            None,
+            self.icons.as_mut(),
         );
         let content = Rect::new(0, self.content_top(), self.size.width, self.size.height);
         let headings = ui::components::WorkspaceHeadingCapture::begin(content);
@@ -1122,9 +1142,13 @@ impl HostSession for AppHostSession {
         let rendered = self
             .terminal
             .draw(|frame| {
-                animating = self
-                    .compositor
-                    .render(frame, &mut self.state, &prepared, None, None);
+                animating = self.compositor.render(
+                    frame,
+                    &mut self.state,
+                    &prepared,
+                    self.icons.as_ref(),
+                    None,
+                );
             })
             .map_err(io::Error::other)?;
         let completed = Instant::now();
@@ -1271,6 +1295,7 @@ impl HostSession for AppHostSession {
                     .with_page_context(id, ShellSession::clear_editor_recovery);
             }
         }
+        self.icons = None;
         let preserve_update = self.state.update_apply_manifest().is_some();
         stop_fullscreen_session_tasks(
             &mut self.state,

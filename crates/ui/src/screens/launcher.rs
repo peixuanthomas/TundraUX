@@ -930,7 +930,7 @@ pub fn render_launcher_content_with_layout(
             if let Some(icons) = icons {
                 for item_layout in &layout.items {
                     if let Some(item) = model.items.get(item_layout.index)
-                        && item.ico_path.is_some()
+                        && (item.ico_path.is_some() || item.custom_icon.is_none())
                     {
                         icons.render_icon(&item.id, frame, item_layout.icon_area);
                     }

@@ -544,9 +544,6 @@ impl LauncherIconRuntime {
                 );
                 continue;
             }
-            if model.view_mode == app::launcher::LauncherViewMode::Details {
-                continue;
-            }
             let needs_prepare = self
                 .prepared
                 .get(&item.id)
@@ -579,11 +576,13 @@ impl LauncherIconRuntime {
                 }
                 continue;
             }
-            self.sync_external(
-                &item.id,
-                LauncherIconSource::Native(item.path.clone().into()),
-                item_layout.icon_area,
-            );
+            if item.custom_icon.is_none() {
+                self.sync_external(
+                    &item.id,
+                    LauncherIconSource::Native(item.path.clone().into()),
+                    item_layout.icon_area,
+                );
+            }
         }
     }
 
@@ -930,6 +929,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     }
     let mut launcher_icons = terminal_graphics_probe
         .picker()
+        .filter(|_| workspace.is_none())
         .cloned()
         .and_then(|picker| {
             LauncherIconRuntime::spawn(std::sync::Arc::clone(&platform), picker, shell_watchdog)

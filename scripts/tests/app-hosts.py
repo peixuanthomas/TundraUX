@@ -5,6 +5,7 @@ import importlib.util
 import os
 from pathlib import Path
 import pty
+import re
 import signal
 import struct
 import subprocess
@@ -76,14 +77,21 @@ def main():
     if sys.platform != "linux":
         raise SystemExit("This test requires Linux.")
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
+    image_icons = "--image-icons" in sys.argv[2:]
     with tempfile.TemporaryDirectory(prefix="tundra-app-hosts-") as temporary:
         env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8", HOME=temporary)
+        if image_icons:
+            env["COLORTERM"] = "truecolor"
+            env["TERM_PROGRAM"] = ""
+            for key in ("LC_TERMINAL", "TMUX", "STY", "ITERM_SESSION_ID", "WEZTERM_PANE", "WEZTERM_EXECUTABLE",
+                        "WEZTERM_EXECUTABLE_DIR", "WEZTERM_UNIX_SOCKET"):
+                env.pop(key, None)
         for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
             folder = Path(temporary) / key.lower()
             folder.mkdir(mode=0o700)
             env[key] = str(folder)
         for key, value in [("automation.enabled", "true"), ("language", "en-US"),
-                           ("motion", "reduced"), ("icon-mode", "ascii")]:
+                           ("motion", "reduced"), ("icon-mode", "image" if image_icons else "ascii")]:
             subprocess.run([binary, "config", "set", key, value], env=env, check=True,
                            stdout=subprocess.DEVNULL, timeout=15)
         master, slave = pty.openpty()
@@ -113,6 +121,13 @@ def main():
             x, y = smoke.control_position(frame, node["id"])
             send(f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode())
 
+        def require_image(page):
+            deadline = time.monotonic() + 5
+            while not re.search(rb"\x1b_G[^;]*;[A-Za-z0-9+/]{16}", output):
+                assert time.monotonic() < deadline, f"{page} did not send any Kitty image pixels"
+                smoke.read_available(master, output, 0.03)
+            print(f"PASS: {page} sent native image pixels", flush=True)
+
         def check_help(app, ready):
             def close_button(node):
                 key = node["id"]
@@ -131,6 +146,9 @@ def main():
             if os.geteuid() == 0:
                 assert smoke.wait_for_output(master, output, b"any other key cancels: ", child, 5)
                 send(b"y")
+            if image_icons:
+                assert smoke.wait_for_output(master, output, b"\x1b[5n", child, 10)
+                send(b"\x1b[6;16;8t\x1b_Gi=31;OK\x1b\\\x1b[0n")
             frame = until("initial setup", lambda f: control(f, ".action.continue") or control(f, "setup.continue"))
             if control(frame, ".action.continue"):
                 tap(frame, ".action.continue")
@@ -139,11 +157,24 @@ def main():
                 if step == "language.0":
                     setup_pid, = hosts(child.pid).values()
                 assert list(hosts(child.pid).values()) == [setup_pid]
+                if image_icons and step == "icons.ascii":
+                    tap(frame, "setup.icons.image")
+                    smoke.wait_for_output_quiet(master, output, child)
+                    output.clear()
                 tap(frame, f"setup.{action}")
             frame = until("first-run guide", lambda f: control(f, "first-run-guide.close") or home_ready(f))
             if control(frame, "first-run-guide.close"):
                 tap(frame, "first-run-guide.close")
             frame = until("Home", lambda f: home_ready(f) and not Path(f"/proc/{setup_pid}").exists())
+            if image_icons:
+                require_image("Home")
+                launcher = next(n["id"] for n in frame["nodes"] if "home.entry." in n["id"] and n["name"] == "Launcher")
+                smoke.wait_for_output_quiet(master, output, child)
+                output.clear()
+                tap(frame, launcher)
+                until("Launcher", lambda f: f["page"] == "Launcher" and control(f, "launcher.item.builtin.editor"))
+                require_image("Launcher")
+                return
             frame = check_help("home", home_ready)
             home = hosts(child.pid)
             home_pid, = home.values()
