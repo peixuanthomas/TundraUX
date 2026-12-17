@@ -337,6 +337,32 @@ fn custom_launcher_entry_can_be_added_to_home_without_changing_its_definition() 
 }
 
 #[test]
+fn shell_resolves_the_saved_command_from_the_reply_even_if_its_snapshot_is_stale() {
+    let mut fixture = Fixture::new();
+    fixture.make_custom();
+    fixture.state.window_owner = crate::session::window_launch::WindowOwner::Shell;
+    fixture.state.reset_navigation(ShellScreen::Home);
+    let storage = fixture.state.storage_manager.clone().unwrap();
+    let mut latest = storage.load_config().unwrap();
+    latest.launcher.entries[0].custom.as_mut().unwrap().command = "printf just-saved".into();
+    fixture
+        .state
+        .resolve_saved_launch("tui".into(), false, false, &latest, &fixture.platform);
+    assert!(matches!(
+        fixture.state.window_launches.pop_front(),
+        Some(WindowRequest::Open {
+            launch: WindowLaunch::CommandLine { external: Some(launch), .. },
+            new_session: false,
+        }) if launch.args.last().is_some_and(|arg| arg == "printf just-saved")
+    ));
+    latest.launcher.entries.clear();
+    fixture
+        .state
+        .resolve_saved_launch("tui".into(), false, false, &latest, &fixture.platform);
+    assert!(fixture.state.window_launches.is_empty());
+}
+
+#[test]
 fn new_terminal_session_reads_the_current_launcher_command() {
     let mut fixture = Fixture::new();
     fixture.make_custom();

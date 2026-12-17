@@ -2,6 +2,8 @@
 
 `app` owns application state and domain commands. Shell turns keys, clicks, and focus changes into domain actions, then reads an application snapshot to prepare the UI. This crate has no dependency on UI, Ratatui, or Crossterm. Native I/O uses `platform`; structured application documents use `storage`.
 
+For a saved Launcher entry, the host supplies the configuration returned by the storage service. The launcher controller checks the current account permissions and the saved target before returning a launch request.
+
 Each warning, error, or critical alert gets a report ID and keeps its original localizable message. A dialog produces a report when its caller marks it as a problem. Hosts drain these reports independently of the currently visible page. Dismissing an ID clears its matching live alert. A later occurrence under the same key has its own ID.
 
 Explorer and browser uploads use the same file type filter from `platform`. The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback. The host resolves audio requests through the registered player.

@@ -452,21 +452,32 @@ impl ShellSession {
             && let LauncherCommand::RequestLaunch(id) | LauncherCommand::ConfirmLaunch(id) =
                 &command
         {
-            match self.launcher_controller().resolve_launch(
-                None,
-                id,
-                self.auth_session(),
-                platform,
-                &storage,
-                matches!(command, LauncherCommand::ConfirmLaunch(_)),
-            ) {
-                Ok(LauncherEffect::None) => {
-                    self.notify_page_error(i18n::msg!("app-launcher-not-approved"));
+            let confirmed = matches!(command, LauncherCommand::ConfirmLaunch(_));
+            let id = id.clone();
+            if crate::session_services::SessionServicesClient::current().is_some() {
+                // Another host can save a command and open it before the next snapshot.
+                if let Err(error) = self.read_launch_config(move |state, config| {
+                    state.resolve_saved_launch(
+                        id,
+                        confirmed,
+                        new_session,
+                        &config,
+                        platform::native_platform().as_ref(),
+                    );
+                }) {
+                    self.notify_page_error(error.to_string());
                 }
-                Ok(effect) => {
-                    self.finish_launcher_effect(effect, Some(id.clone()), new_session, platform)
+            } else {
+                match storage.load_config() {
+                    Ok(config) => {
+                        self.resolve_saved_launch(id, confirmed, new_session, &config, platform)
+                    }
+                    Err(error) => self.notify_page_error(
+                        app::launcher::LauncherError::from(error)
+                            .localized()
+                            .message,
+                    ),
                 }
-                Err(error) => self.notify_page_error(error.localized().message),
             }
             return;
         }
@@ -588,6 +599,30 @@ impl ShellSession {
             self.replace_storage_config(config);
         }
         self.finish_launcher_effect(effect, launcher_id, new_session, platform);
+    }
+
+    pub(in crate::session) fn resolve_saved_launch(
+        &mut self,
+        id: String,
+        confirmed: bool,
+        new_session: bool,
+        config: &storage::StorageConfig,
+        platform: &dyn Platform,
+    ) {
+        match self.launcher_controller().resolve_launch(
+            None,
+            &id,
+            self.auth_session(),
+            platform,
+            config,
+            confirmed,
+        ) {
+            Ok(LauncherEffect::None) => {
+                self.notify_page_error(i18n::msg!("app-launcher-not-approved"))
+            }
+            Ok(effect) => self.finish_launcher_effect(effect, Some(id), new_session, platform),
+            Err(error) => self.notify_page_error(error.localized().message),
+        }
     }
 
     fn notify_launcher_result(&mut self) {

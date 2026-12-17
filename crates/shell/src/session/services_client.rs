@@ -550,6 +550,24 @@ impl ShellSession {
         self.submit_workspace_write_kind(client, operation, page, false, None, complete)
     }
 
+    pub(super) fn read_launch_config(
+        &mut self,
+        complete: impl FnOnce(&mut Self, storage::StorageConfig) + Send + 'static,
+    ) -> io::Result<()> {
+        self.submit_workspace_write(ServiceOperation::ReadConfig, true, move |state, result| {
+            match result {
+                Ok(ServiceValue::Versioned { value, .. }) => match serde_json::from_value(value) {
+                    Ok(config) => complete(state, config),
+                    Err(_) => state.notify_page_error(i18n::msg!("workspace-services-unavailable")),
+                },
+                Ok(ServiceValue::Empty) => {
+                    state.notify_page_error(i18n::msg!("workspace-services-unavailable"))
+                }
+                Err(error) => state.notify_page_error(error.to_string()),
+            }
+        })
+    }
+
     pub(super) fn submit_workspace_clipboard(
         &mut self,
         operation: ServiceOperation,
@@ -581,7 +599,9 @@ impl ShellSession {
         }
         let track = !matches!(
             operation,
-            ServiceOperation::WriteClockTime { .. } | ServiceOperation::WriteSystemSnapshot { .. }
+            ServiceOperation::ReadConfig
+                | ServiceOperation::WriteClockTime { .. }
+                | ServiceOperation::WriteSystemSnapshot { .. }
         );
         let mut pending = client
             .completions

@@ -333,11 +333,20 @@ impl LauncherController {
             LauncherCommand::SetTerminalSettings { id, settings } => {
                 self.set_terminal_settings(state, &id, settings, session, platform, storage)
             }
-            LauncherCommand::RequestLaunch(id) => {
-                self.resolve_launch(Some(state), &id, session, platform, storage, false)
-            }
-            LauncherCommand::ConfirmLaunch(id) => {
-                self.resolve_launch(Some(state), &id, session, platform, storage, true)
+            LauncherCommand::RequestLaunch(ref id) | LauncherCommand::ConfirmLaunch(ref id) => {
+                storage
+                    .load_config()
+                    .map_err(LauncherError::from)
+                    .and_then(|config| {
+                        self.resolve_launch(
+                            Some(state),
+                            id,
+                            session,
+                            platform,
+                            &config,
+                            matches!(command, LauncherCommand::ConfirmLaunch(_)),
+                        )
+                    })
             }
         };
         match result {
@@ -670,11 +679,10 @@ impl LauncherController {
         id: &str,
         session: Option<&AuthSession>,
         platform: &dyn Platform,
-        storage: &StorageManager,
+        config: &storage::StorageConfig,
         confirmed: bool,
     ) -> Result<LauncherEffect, LauncherError> {
         self.authorize(session, PermissionAction::OpenExternal)?;
-        let config = storage.load_config()?;
         let entry = config
             .launcher
             .entries
