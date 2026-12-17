@@ -35,76 +35,27 @@ pub(crate) const fn explorer_sort_direction_icon_key(
 
 pub use tundra_sdk::files::Action as ExplorerToolbarAction;
 
-pub trait ExplorerActionStyle {
-    fn label(self) -> String;
-    fn icon_key(self) -> &'static str;
-    fn shortcut_label(self) -> String;
-}
-
-impl ExplorerActionStyle for ExplorerToolbarAction {
-    fn label(self) -> String {
-        match self {
-            Self::SelectionMode => i18n::tr!("ui-explorer-select"),
-            Self::Open => i18n::tr!("ui-explorer-open-selected"),
-            Self::Menu => i18n::tr!("ui-explorer-actions-menu"),
-            Self::Back => i18n::tr!("ui-explorer-back"),
-            Self::Forward => i18n::tr!("ui-explorer-forward"),
-            Self::Up => i18n::tr!("ui-explorer-up"),
-            Self::Refresh => i18n::tr!("ui-explorer-refresh"),
-            Self::Subfolders => i18n::tr!("ui-explorer-subfolders"),
-            Self::New => i18n::tr!("ui-explorer-new"),
-            Self::Cut => i18n::tr!("ui-explorer-cut"),
-            Self::Copy => i18n::tr!("ui-explorer-copy"),
-            Self::Paste => i18n::tr!("ui-explorer-paste"),
-            Self::Rename => i18n::tr!("ui-explorer-rename"),
-            Self::Undo => i18n::tr!("ui-explorer-undo"),
-            Self::Delete => i18n::tr!("ui-explorer-delete"),
-            Self::Restore => i18n::tr!("ui-explorer-restore"),
-            Self::DumpTrash => i18n::tr!("ui-explorer-dump-trash"),
-            Self::Sort => i18n::tr!("ui-explorer-sort"),
-            Self::Options => i18n::tr!("ui-explorer-options"),
-        }
-    }
-
-    fn icon_key(self) -> &'static str {
-        match self {
-            Self::SelectionMode => "options",
-            Self::Open => "forward",
-            Self::Menu => "options",
-            Self::Back => "back",
-            Self::Forward => "forward",
-            Self::Up => "up",
-            Self::Refresh => "refresh",
-            Self::Subfolders => "options",
-            Self::New => "new",
-            Self::Cut => "cut",
-            Self::Copy => "copy",
-            Self::Paste => "paste",
-            Self::Rename => "rename",
-            Self::Undo => "back",
-            Self::Delete => "delete",
-            Self::Restore => "refresh",
-            Self::DumpTrash => "delete",
-            Self::Sort => "sort_asc",
-            Self::Options => "options",
-        }
-    }
-
-    fn shortcut_label(self) -> String {
-        use tundra_sdk::help::Key;
-        match self.keys().first() {
-            Some(Key::Left) => "Left".into(),
-            Some(Key::Right) => "Right".into(),
-            Some(key) => key.label().replace(
-                "Ctrl/Cmd",
-                if cfg!(target_os = "macos") {
-                    "Cmd"
-                } else {
-                    "Ctrl"
-                },
-            ),
-            None => String::new(),
-        }
+fn explorer_action_icon(action: ExplorerToolbarAction) -> &'static str {
+    match action {
+        ExplorerToolbarAction::SelectionMode => "options",
+        ExplorerToolbarAction::Open => "forward",
+        ExplorerToolbarAction::Menu => "options",
+        ExplorerToolbarAction::Back => "back",
+        ExplorerToolbarAction::Forward => "forward",
+        ExplorerToolbarAction::Up => "up",
+        ExplorerToolbarAction::Refresh => "refresh",
+        ExplorerToolbarAction::Subfolders => "options",
+        ExplorerToolbarAction::New => "new",
+        ExplorerToolbarAction::Cut => "cut",
+        ExplorerToolbarAction::Copy => "copy",
+        ExplorerToolbarAction::Paste => "paste",
+        ExplorerToolbarAction::Rename => "rename",
+        ExplorerToolbarAction::Undo => "back",
+        ExplorerToolbarAction::Delete => "delete",
+        ExplorerToolbarAction::Restore => "refresh",
+        ExplorerToolbarAction::DumpTrash => "delete",
+        ExplorerToolbarAction::Sort => "sort_asc",
+        ExplorerToolbarAction::Options => "options",
     }
 }
 
@@ -115,18 +66,6 @@ pub struct ExplorerToolbarButtonViewModel {
     pub icon_key: String,
     pub enabled: bool,
     pub active: bool,
-}
-
-impl ExplorerToolbarButtonViewModel {
-    pub fn new(action: ExplorerToolbarAction, enabled: bool) -> Self {
-        Self {
-            action,
-            label: action.label().to_string(),
-            icon_key: action.icon_key().to_string(),
-            enabled,
-            active: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -143,51 +82,9 @@ impl From<&tundra_sdk::files::Page> for ExplorerToolbarViewModel {
                 .map(|command| ExplorerToolbarButtonViewModel {
                     action: command.action,
                     label: command.label.render_current(),
-                    icon_key: command.action.icon_key().to_owned(),
+                    icon_key: explorer_action_icon(command.action).to_owned(),
                     enabled: command.enabled,
                     active: command.active,
-                })
-                .collect(),
-        }
-    }
-}
-
-impl ExplorerToolbarViewModel {
-    pub fn standard(can_go_back: bool, can_go_forward: bool) -> Self {
-        Self {
-            buttons: ExplorerToolbarAction::REGULAR
-                .into_iter()
-                .map(|action| {
-                    let enabled = match action {
-                        ExplorerToolbarAction::Back => can_go_back,
-                        ExplorerToolbarAction::Forward => can_go_forward,
-                        _ => true,
-                    };
-                    ExplorerToolbarButtonViewModel::new(action, enabled)
-                })
-                .collect(),
-        }
-    }
-
-    pub fn trash(
-        can_go_back: bool,
-        can_go_forward: bool,
-        can_restore: bool,
-        can_dump: bool,
-    ) -> Self {
-        Self {
-            buttons: ExplorerToolbarAction::TRASH
-                .into_iter()
-                .map(|action| {
-                    let enabled = match action {
-                        ExplorerToolbarAction::Back => can_go_back,
-                        ExplorerToolbarAction::Forward => can_go_forward,
-                        ExplorerToolbarAction::Up => false,
-                        ExplorerToolbarAction::Restore => can_restore,
-                        ExplorerToolbarAction::DumpTrash => can_dump,
-                        _ => true,
-                    };
-                    ExplorerToolbarButtonViewModel::new(action, enabled)
                 })
                 .collect(),
         }
@@ -623,7 +520,7 @@ impl ExplorerViewModel {
             message: None,
             ascii_assets: Some(ascii_assets),
             entry_presentations: Vec::new(),
-            toolbar: ExplorerToolbarViewModel::standard(false, false),
+            toolbar: ExplorerToolbarViewModel::default(),
             quick_locations: Vec::new(),
             quick_location_focus: None,
             quick_location_viewport_offset: None,
@@ -641,18 +538,6 @@ impl ExplorerViewModel {
             operation: None,
             overlay: None,
             overlay_selection: 0,
-        }
-    }
-
-    pub fn set_history_availability(&mut self, can_go_back: bool, can_go_forward: bool) {
-        self.can_go_back = can_go_back;
-        self.can_go_forward = can_go_forward;
-        for button in &mut self.toolbar.buttons {
-            match button.action {
-                ExplorerToolbarAction::Back => button.enabled = can_go_back,
-                ExplorerToolbarAction::Forward => button.enabled = can_go_forward,
-                _ => {}
-            }
         }
     }
 

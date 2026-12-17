@@ -1,5 +1,5 @@
 //! Stable entry IDs and requests shared by icon grids and their list view.
-use crate::{Template, Text, msg};
+use crate::{Template, Text, help::Key, msg};
 
 pub struct GridTemplate;
 
@@ -43,6 +43,28 @@ pub enum Action {
     ToggleView,
     Organize,
     RunSettings,
+}
+
+impl Action {
+    pub fn keys(self) -> &'static [Key] {
+        match self {
+            Self::Open => &[Key::Enter],
+            Self::Add => &[Key::Insert],
+            Self::Remove => &[Key::Delete],
+            Self::Refresh => const { &[Key::letter('r'), Key::function(5)] },
+            Self::ToggleView => const { &[Key::letter('v')] },
+            Self::Organize => const { &[Key::function(2)] },
+            Self::RunSettings => const { &[Key::function(4)] },
+        }
+    }
+
+    pub fn shortcut(self) -> String {
+        self.keys()
+            .iter()
+            .map(|key| key.label())
+            .collect::<Vec<_>>()
+            .join("/")
+    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]

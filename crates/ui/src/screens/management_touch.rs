@@ -13,6 +13,7 @@ use ratatui::{
     text::Line,
     widgets::Paragraph,
 };
+use tundra_sdk::{help::Key as AppKey, management::ListCommand};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[path = "management_workspace.rs"]
@@ -86,7 +87,11 @@ pub fn management_controls() -> Vec<(ManagementControl, String)> {
     vec![
         (
             ManagementControl::Refresh,
-            i18n::tr!("management-control-refresh"),
+            format!(
+                "{} {}",
+                ListCommand::Refresh.shortcuts()[1].label(),
+                i18n::tr!("shell-refresh")
+            ),
         ),
         (
             ManagementControl::ApplySearch,
@@ -248,12 +253,20 @@ fn management_action_rects(area: Rect, actions: &[(String, bool)], _compact: boo
     }
     rects
 }
-fn management_search_button_label(model: &ManagementViewModel) -> String {
-    if model.filtering {
-        i18n::tr!("regression-management-search-enter")
+fn management_search_button_label(filtering: bool) -> String {
+    let key = if filtering {
+        AppKey::Enter
     } else {
-        i18n::tr!("management-touch-search")
-    }
+        ListCommand::Search.shortcuts()[0]
+    };
+    format!(
+        "{} {}",
+        key.label(),
+        i18n::tr!("regression-management-search")
+    )
+}
+fn management_clear_button_label() -> String {
+    format!("× [{}]", ListCommand::ClearInput.keys())
 }
 pub fn management_layout(main: Rect, model: &ManagementViewModel) -> ManagementLayout {
     if let Some(workspace) = model.workspace.as_ref().filter(|_| !model.terminal) {
@@ -315,10 +328,15 @@ fn management_content_layout(
         main.x
     };
     let available = main.right().saturating_sub(filter_x);
-    let clear_width = if model.filter.is_empty() || available < 12 + min_filter_width {
+    let clear_width = if model.filter.is_empty() {
         0
     } else {
-        12
+        let width = management_clear_button_label().width() as u16 + 2;
+        if available >= width + min_filter_width {
+            width
+        } else {
+            0
+        }
     };
     let clear = Rect::new(
         main.right().saturating_sub(clear_width),
@@ -330,12 +348,8 @@ fn management_content_layout(
     if show_refresh {
         controls.push((ManagementControl::Refresh, refresh));
     }
-    let search_width = if model.workspace.is_some() {
-        management_search_button_label(model)
-    } else {
-        i18n::tr!("regression-management-search-enter")
-    }
-    .width() as u16
+    let search_width = management_search_button_label(model.workspace.is_none() || model.filtering)
+        .width() as u16
         + 2;
     let show_search = clear.x.saturating_sub(filter_x) >= search_width + min_filter_width;
     let search = Rect::new(
@@ -389,7 +403,15 @@ fn management_content_layout(
     };
     let paging =
         detail_start.is_none() && model.actions.len() > action_capacity && action_capacity > 0;
-    let paging_width = if paging { 14.min(main.width) } else { 0 };
+    let paging_width = if paging {
+        let width = ListCommand::PreviousPage
+            .keys()
+            .width()
+            .max(ListCommand::NextPage.keys().width());
+        (2 * (width as u16 + 2)).min(main.width)
+    } else {
+        0
+    };
     let action_available = main.width.saturating_sub(paging_width);
     let mut actions = Vec::new();
     let mut action_x = main.x;
@@ -938,8 +960,8 @@ pub fn render_management_content_with_layout(
     }
     for (control, area) in &layout.controls {
         let label = match control {
-            ManagementControl::ClearSearch => "× [Ctrl+U]".into(),
-            ManagementControl::ApplySearch => management_search_button_label(model),
+            ManagementControl::ClearSearch => management_clear_button_label(),
+            ManagementControl::ApplySearch => management_search_button_label(model.filtering),
             _ => management_controls()[0].1.clone(),
         };
         let mut button = Button::new(management_control_id(model, *control), label);
@@ -1300,7 +1322,12 @@ pub fn render_management_content_with_layout(
             if area.height > 0 {
                 let mut button = Button::new(
                     management_action_page_id(model, layout.action_start, next),
-                    if next { "Alt+→" } else { "Alt+←" },
+                    if next {
+                        ListCommand::NextPage
+                    } else {
+                        ListCommand::PreviousPage
+                    }
+                    .keys(),
                 );
                 button.set_disabled(disabled);
                 button.render_borderless_frame(frame, area, &theme);

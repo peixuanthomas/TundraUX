@@ -18,11 +18,13 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
         ui::LauncherItemViewModel::new("test", "Tool", "", "", LauncherItemStatus::Ready);
     item.custom_icon = Some("X".into());
     item.ico_path = Some(path.clone());
-    let mut model = ui::LauncherViewModel::new(
+    let mut model = ui::LauncherViewModel::from_parts(
         vec![item],
-        None,
+        Some(0),
         app::launcher::LauncherViewMode::LargeIcons,
-        true,
+        false,
+        Vec::new(),
+        ui::RuntimeAsciiAssets::load_default().unwrap(),
     );
     let main = Rect::new(0, 0, 108, 20);
     let wait = |icons: &mut LauncherIconRuntime| {

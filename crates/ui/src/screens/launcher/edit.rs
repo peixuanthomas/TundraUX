@@ -18,7 +18,7 @@ pub enum LauncherEntryAction {
 impl LauncherEntryAction {
     pub fn label(self) -> String {
         match self {
-            Self::Toolbar(action) => action.label(),
+            Self::Toolbar(action) => toolbar_label(action),
             Self::NewSession => i18n::tr!("ui-workspace-new-session"),
             Self::Move => i18n::tr!("shell-move"),
             Self::AddToHome => i18n::tr!("app-launcher-add-to-home"),

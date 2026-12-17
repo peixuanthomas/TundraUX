@@ -479,6 +479,8 @@ impl ShellSession {
             } else {
                 i18n::tr!(
                     "editor-search-count",
+                    next_key = ui::EditorMenuAction::FindNext.shortcut_label().unwrap(),
+                    previous_key = ui::EditorMenuAction::FindPrevious.shortcut_label().unwrap(),
                     current = search.current.map_or(0, |i| search.first_match + i + 1),
                     count = search.total_matches
                 )

@@ -40,9 +40,11 @@ impl ShellSession {
     ) {
         use app::editor::EditorCommand as Command;
         use ui::EditorMenuAction as Action;
-        self.pages.editor.editor_open_menu = None;
-        self.pages.editor.editor_context_menu_anchor = None;
-        self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
+        if !matches!(action, Action::FindNext | Action::FindPrevious) {
+            self.pages.editor.editor_open_menu = None;
+            self.pages.editor.editor_context_menu_anchor = None;
+            self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
+        }
         if action.command().is_some()
             && !matches!(action, Action::Toolbar(_))
             && self
@@ -93,6 +95,9 @@ impl ShellSession {
             Action::Copy => Command::Copy,
             Action::Paste => Command::RequestPaste,
             Action::SelectAll => Command::SelectAll,
+            Action::FindNext | Action::FindPrevious => Command::FindNext {
+                backwards: action == Action::FindPrevious,
+            },
             Action::Replace => {
                 self.open_editor_replace();
                 return;

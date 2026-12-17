@@ -46,6 +46,105 @@ fn launcher() -> Instance<GridTemplate> {
 }
 
 #[test]
+fn toolbar_keys_match_help_and_keyboard_bindings() {
+    use tundra_sdk::grid::Action::*;
+    use tundra_sdk::help::Section;
+    let help = app_launcher::help();
+    let bindings = help.bindings();
+    for (action, id, label) in [
+        (Open, "open", "Enter"),
+        (Refresh, "refresh", "R/F5"),
+        (ToggleView, "view", "V"),
+        (RunSettings, "settings", "F4"),
+        (Organize, "organize", "F2"),
+        (Add, "add", "Ins"),
+        (Remove, "remove", "Del"),
+    ] {
+        let binding = bindings.iter().find(|binding| binding.id == id).unwrap();
+        assert_eq!(binding.keys.as_slice(), action.keys());
+        assert_eq!(action.shortcut(), label);
+        let row = help
+            .sections
+            .iter()
+            .find_map(|section| {
+                let Section::Group { rows, .. } = section else {
+                    return None;
+                };
+                rows.iter()
+                    .find(|row| row.binding.as_ref() == Some(binding))
+            })
+            .unwrap();
+        assert_eq!(row.keys.render_current(), label.replace('/', " / "));
+    }
+}
+
+#[test]
+fn toolbar_follows_permissions_selection_and_organizing() {
+    use tundra_sdk::grid::Action::*;
+    let mut app = launcher();
+    assert_eq!(
+        app.page().toolbar,
+        [
+            (Open, true),
+            (Refresh, true),
+            (ToggleView, true),
+            (RunSettings, true),
+            (Organize, true)
+        ]
+    );
+    app.update(Event::Select("builtin.settings".into()));
+    assert!(app.page().toolbar.contains(&(RunSettings, false)));
+    assert!(
+        !app.page()
+            .toolbar
+            .iter()
+            .any(|(action, _)| *action == Remove)
+    );
+    app.update(Event::Organize(true));
+    assert_eq!(
+        app.page().toolbar,
+        [
+            (Refresh, true),
+            (Add, true),
+            (Remove, false),
+            (Organize, true)
+        ]
+    );
+    app.update(Event::Catalog(Catalog {
+        can_execute: false,
+        ..catalog()
+    }));
+    assert_eq!(
+        app.page().toolbar,
+        [
+            (Refresh, true),
+            (Add, false),
+            (Remove, true),
+            (Organize, true)
+        ]
+    );
+    app.update(Event::Catalog(Catalog {
+        can_manage: false,
+        ..catalog()
+    }));
+    assert_eq!(
+        app.page().toolbar,
+        [
+            (Open, true),
+            (Refresh, true),
+            (ToggleView, true),
+            (RunSettings, false)
+        ]
+    );
+    app.update(Event::Select("missing".into()));
+    assert!(app.page().toolbar.contains(&(Open, false)));
+    let mut pending = catalog();
+    pending.entries[1].status = Status::NeedsApproval;
+    app.update(Event::Catalog(pending));
+    assert!(app.page().toolbar.contains(&(Open, true)));
+}
+
+#[test]
 fn search_prefers_exact_names_and_esc_clears_organizing_then_query_then_returns() {
     let mut app = launcher();
     assert_eq!(app.page().selected, Some("custom"));

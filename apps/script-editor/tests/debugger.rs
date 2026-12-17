@@ -214,3 +214,20 @@ fn function_keys_share_toolbar_and_help_definitions_and_follow_pause_state() {
     );
     assert_eq!(Command::function_key(8, false, false, Status::Idle), None);
 }
+
+#[test]
+fn document_help_shares_search_and_platform_bindings() {
+    use tundra_sdk::{document::commands::EditorMenuAction, help::Key};
+    let bindings = app_script_editor::help().bindings();
+    for action in [EditorMenuAction::FindNext, EditorMenuAction::FindPrevious] {
+        let command = action.command().unwrap();
+        let row = bindings.iter().find(|row| row.id == command.id).unwrap();
+        assert_eq!(row.keys, command.keys);
+    }
+    assert_eq!(
+        bindings
+            .iter()
+            .any(|row| row.keys.contains(&Key::CtrlFunction(10))),
+        cfg!(target_os = "linux")
+    );
+}

@@ -8,6 +8,7 @@ ui-help-selection-toggle = Select or deselect the current item
 
 ui-help-actions = Page actions
 ui-help-management-focus = Move between the list, search and actions
+ui-help-management-clear = Clear the current input
 ui-help-management-search = Enter a search term and press Enter to apply it
 
 ui-help-list-selection = Select multiple items

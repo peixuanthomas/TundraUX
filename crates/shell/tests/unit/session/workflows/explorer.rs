@@ -1,5 +1,4 @@
 use super::*;
-use ui::ExplorerActionStyle as _;
 
 fn shared_picker_fixture(
     save: bool,
@@ -569,14 +568,9 @@ fn explorer_toolbar_shortcuts_route_without_shifted_symbols() {
             ShellCommand::ExplorerToolbarShortcut(Action::Options),
         ),
     ] {
-        let label = action.shortcut_label();
-        let key = if matches!(action, Action::Copy | Action::Cut | Action::Paste) {
-            let character = match action {
-                Action::Copy => 'c',
-                Action::Cut => 'x',
-                _ => 'v',
-            };
-            KeyInput::with_modifiers(
+        use tundra_sdk::help::Key;
+        let key = match action.keys()[0] {
+            Key::Primary(character) => KeyInput::with_modifiers(
                 InputKey::Char(character),
                 if cfg!(target_os = "macos") {
                     InputModifiers {
@@ -586,11 +580,11 @@ fn explorer_toolbar_shortcuts_route_without_shifted_symbols() {
                 } else {
                     InputModifiers::CTRL
                 },
-            )
-        } else if label == "Del" {
-            KeyInput::new(InputKey::Delete)
-        } else {
-            KeyInput::from_label(label)
+            ),
+            Key::Delete => KeyInput::new(InputKey::Delete),
+            Key::Left => KeyInput::new(InputKey::Left),
+            Key::Right => KeyInput::new(InputKey::Right),
+            key => KeyInput::from_label(key.label()),
         };
         assert_eq!(state.route_key_input(&key).1, command, "{action:?}");
         if let InputKey::Char(character) = key.key {

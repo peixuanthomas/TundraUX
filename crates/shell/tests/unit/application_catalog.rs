@@ -121,11 +121,12 @@ fn home_and_launcher_share_built_in_application_artwork_and_images() {
     let items = ordinary_apps()
         .map(ui::LauncherItemViewModel::built_in)
         .collect();
-    let launcher = ui::LauncherViewModel::with_ascii_assets(
+    let launcher = ui::LauncherViewModel::from_parts(
         items,
         None,
         ui::LauncherViewMode::LargeIcons,
         false,
+        Vec::new(),
         assets,
     );
     for item in &launcher.items {
@@ -161,7 +162,14 @@ fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
     let items = ordinary_apps()
         .map(LauncherItemViewModel::built_in)
         .collect();
-    let model = LauncherViewModel::new(items, Some(0), LauncherViewMode::LargeIcons, false);
+    let model = LauncherViewModel::from_parts(
+        items,
+        Some(0),
+        LauncherViewMode::LargeIcons,
+        false,
+        Vec::new(),
+        ui::RuntimeAsciiAssets::load_default().unwrap(),
+    );
     let area = Rect::new(0, 0, 140, 40);
     let layout = launcher_layout(area, &model);
     assert_eq!(layout.items.len(), model.items.len());

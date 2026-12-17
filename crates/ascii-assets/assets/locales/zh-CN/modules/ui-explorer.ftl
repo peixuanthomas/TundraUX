@@ -23,25 +23,8 @@ ui-explorer-name = 名称
 ui-explorer-type = 类型
 ui-explorer-size = 大小
 ui-explorer-modified = 修改时间
-ui-explorer-back = 返回
-ui-explorer-forward = 前进
-ui-explorer-up = 上级
-ui-explorer-subfolders = 包含子文件夹
 ui-explorer-searching-subfolders = 正在搜索子文件夹…
 ui-explorer-search-skipped = 部分位置无法读取，已跳过 { $count } 项。
-ui-explorer-refresh = 刷新
-ui-explorer-new = 新建
-ui-explorer-select = 多选
-ui-explorer-select-done = 完成
-ui-explorer-cut = 剪切
-ui-explorer-copy = 复制
-ui-explorer-paste = 粘贴
-ui-explorer-rename = 重命名
-ui-explorer-delete = 删除
-ui-explorer-restore = 还原
-ui-explorer-dump-trash = 清空回收站
-ui-explorer-sort = 排序
-ui-explorer-options = 选项
 ui-explorer-invert-selection = 反选
 ui-explorer-clear-selection = 取消选择
 ui-explorer-scanning = 正在扫描
@@ -81,14 +64,11 @@ ui-explorer-search-matches = { " " }（{ $count } 个匹配，{ $mode }）
 
 
 
-ui-explorer-open-selected = 打开
-ui-explorer-actions-menu = 更多
 ui-explorer-open-title = 打开文档
 ui-explorer-save-title = 保存文档
 ui-explorer-save-filename = 文件名
 ui-explorer-save-confirm = 保存
 ui-explorer-save-cancel = 取消
-ui-explorer-undo = 撤销
 ui-explorer-undo-move = 撤销移动/重命名
 
 ui-explorer-filter-matches = { " " }（{ $count } 个匹配）

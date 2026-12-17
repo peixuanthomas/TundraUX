@@ -1602,17 +1602,22 @@ pub fn editor_menu_actions(menu: EditorMenu) -> Vec<EditorMenuAction> {
     use EditorMenuAction::Toolbar;
     use EditorToolbarAction as ToolbarAction;
     match menu {
-        EditorMenu::File => vec![
-            Toolbar(ToolbarAction::New),
-            Toolbar(ToolbarAction::Open),
-            Toolbar(ToolbarAction::Save),
-            EditorMenuAction::SaveAs,
-            EditorMenuAction::Preferences,
-            EditorMenuAction::Close,
-            EditorMenuAction::Exit,
-            #[cfg(target_os = "linux")]
-            EditorMenuAction::Config(EditorConfigAction::Menu),
-        ],
+        EditorMenu::File => {
+            let mut actions = vec![
+                Toolbar(ToolbarAction::New),
+                Toolbar(ToolbarAction::Open),
+                Toolbar(ToolbarAction::Save),
+                EditorMenuAction::SaveAs,
+                EditorMenuAction::Preferences,
+                EditorMenuAction::Close,
+                EditorMenuAction::Exit,
+            ];
+            let config = EditorMenuAction::Config(EditorConfigAction::Menu);
+            if config.command().is_some() {
+                actions.push(config);
+            }
+            actions
+        }
         EditorMenu::Edit => vec![
             Toolbar(ToolbarAction::Undo),
             Toolbar(ToolbarAction::Redo),
@@ -1777,19 +1782,15 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
         EditorMenuAction::Indentation => i18n::tr!("ui-editor-indentation"),
         EditorMenuAction::ZoomOut => i18n::tr!("ui-editor-preview-zoom-out"),
         EditorMenuAction::ZoomIn => i18n::tr!("ui-editor-preview-zoom-in"),
-        EditorMenuAction::Config(action) => i18n::tr!(format!(
-            "config-editor-{}",
-            match action {
-                EditorConfigAction::Menu => "menu",
-                EditorConfigAction::Open => "open",
-                EditorConfigAction::Preview => "preview",
-                EditorConfigAction::Check => "check",
-                EditorConfigAction::Properties => "properties",
-                EditorConfigAction::History => "history",
-                EditorConfigAction::Reload => "reload",
-                EditorConfigAction::Logs => "logs",
-            }
-        )),
+        EditorMenuAction::Config(EditorConfigAction::Open) => i18n::tr!("config-editor-open"),
+        EditorMenuAction::Config(EditorConfigAction::Preview) => i18n::tr!("config-editor-preview"),
+        EditorMenuAction::Config(EditorConfigAction::Check) => i18n::tr!("config-editor-check"),
+        EditorMenuAction::Config(EditorConfigAction::Properties) => {
+            i18n::tr!("config-editor-properties")
+        }
+        EditorMenuAction::Config(EditorConfigAction::History) => i18n::tr!("config-editor-history"),
+        EditorMenuAction::Config(EditorConfigAction::Reload) => i18n::tr!("config-editor-reload"),
+        EditorMenuAction::Config(EditorConfigAction::Logs) => i18n::tr!("config-editor-logs"),
         EditorMenuAction::Toolbar(EditorToolbarAction::ParagraphStyle) => {
             i18n::tr!("ui-editor-normal-text")
         }
@@ -1816,12 +1817,7 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
         EditorMenuAction::Mode(EditorMode::Source) => i18n::tr!("ui-editor-source-view"),
         _ => i18n::tr!(action.command().expect("bound document action").label),
     };
-    let shortcut = match action {
-        EditorMenuAction::Config(EditorConfigAction::Menu) if cfg!(target_os = "linux") => {
-            Some("Ctrl+F10".to_owned())
-        }
-        _ => action.shortcut_label(),
-    };
+    let shortcut = action.shortcut_label();
     match shortcut {
         Some(keys) => format!("{keys} {label}"),
         None => label,

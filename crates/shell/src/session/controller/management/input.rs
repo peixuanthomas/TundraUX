@@ -159,7 +159,8 @@ impl ShellSession {
         if key.key == InputKey::Escape {
             self.cancel_management_pointer_gesture();
         }
-        if management_control_modifier(key) && matches!(key.key, InputKey::Char('t' | 'T')) {
+        let command = key.shortcut().and_then(ListCommand::from_key);
+        if command == Some(ListCommand::CurrentTask) {
             if key.phase == InputPhase::Press {
                 self.management_touch_control(ui::ManagementControl::Terminal);
             }
@@ -179,17 +180,21 @@ impl ShellSession {
         if self.handle_management_selection_key(key) || self.handle_management_workspace_key(key) {
             return;
         }
-        if self.pages.management.management_state.filtering {
-            if management_control_modifier(key) && key.key == InputKey::Enter {
-                self.apply_management_filter();
-                return;
-            }
-            if management_control_modifier(key) && matches!(key.key, InputKey::Char('u' | 'U')) {
+        let state = &self.pages.management.management_state;
+        if state.filtering || !state.terminal_mode {
+            let control = match command {
+                Some(ListCommand::ApplySearch) => Some(ui::ManagementControl::ApplySearch),
+                Some(ListCommand::ClearInput) => Some(ui::ManagementControl::ClearSearch),
+                _ => None,
+            };
+            if let Some(control) = control {
                 if key.phase == InputPhase::Press {
-                    self.management_touch_control(ui::ManagementControl::ClearSearch);
+                    self.management_touch_control(control);
                 }
                 return;
             }
+        }
+        if state.filtering {
             match key.key {
                 InputKey::Escape => {
                     self.pages.management.management_state.filtering = false;
@@ -208,9 +213,7 @@ impl ShellSession {
                     self.pages.management.management_state.actions_focused = false;
                 }
                 InputKey::F(_)
-                    if key.phase == InputPhase::Press
-                        && management_key(key)
-                            .is_some_and(|key| ListCommand::Refresh.shortcuts().contains(&key)) =>
+                    if key.phase == InputPhase::Press && command == Some(ListCommand::Refresh) =>
                 {
                     self.management_touch_control(ui::ManagementControl::Refresh);
                 }
@@ -306,63 +309,31 @@ impl ShellSession {
             });
             return;
         }
-        if key.modifiers.is_control()
-            && !key.modifiers.alt
-            && !key.modifiers.super_key
-            && !key.modifiers.hyper
-            && !key.modifiers.meta
-            && key.key == InputKey::F(6)
-        {
+        if matches!(
+            command,
+            Some(ListCommand::SortColumn | ListCommand::ReverseSort)
+        ) {
             if key.phase == InputPhase::Press {
-                let count = self
-                    .pages
-                    .management
-                    .management_state
-                    .snapshot
-                    .columns
-                    .len();
+                let state = &self.pages.management.management_state;
+                let count = state.snapshot.columns.len();
                 if count > 0 {
-                    let column = if key.modifiers.shift {
-                        self.pages
-                            .management
-                            .management_state
-                            .sort
-                            .map_or(0, |sort| sort.column)
-                    } else {
-                        self.pages
-                            .management
-                            .management_state
-                            .sort
-                            .map_or(0, |sort| (sort.column + 1) % count)
-                    };
+                    let column = state.sort.map_or(0, |sort| {
+                        if command == Some(ListCommand::ReverseSort) {
+                            sort.column
+                        } else {
+                            (sort.column + 1) % count
+                        }
+                    });
                     self.sort_management(column);
                 }
             }
             return;
         }
-        if management_control_modifier(key) {
-            if key.phase == InputPhase::Press {
-                match key.key {
-                    InputKey::Enter => {
-                        self.management_touch_control(ui::ManagementControl::ApplySearch)
-                    }
-                    InputKey::Char('u' | 'U') => {
-                        self.management_touch_control(ui::ManagementControl::ClearSearch)
-                    }
-                    _ => {}
-                }
-            }
-            return;
-        }
-        if key.modifiers.alt
-            && !key.modifiers.is_control()
-            && !key.modifiers.shift
-            && !key.modifiers.super_key
-            && !key.modifiers.hyper
-            && !key.modifiers.meta
-            && matches!(key.key, InputKey::Left | InputKey::Right)
-        {
-            self.page_management_actions(key.key == InputKey::Right);
+        if matches!(
+            command,
+            Some(ListCommand::PreviousPage | ListCommand::NextPage)
+        ) {
+            self.page_management_actions(command == Some(ListCommand::NextPage));
             return;
         }
         if key.has_non_shift_modifier() {
@@ -387,15 +358,12 @@ impl ShellSession {
                 }
                 return;
             }
-            let control = [
-                (ListCommand::Search, ui::ManagementControl::Search),
-                (ListCommand::Refresh, ui::ManagementControl::Refresh),
-                (ListCommand::Details, ui::ManagementControl::Details),
-            ]
-            .into_iter()
-            .find_map(|(command, control)| {
-                command.shortcuts().contains(&shortcut).then_some(control)
-            });
+            let control = match command {
+                Some(ListCommand::Search) => Some(ui::ManagementControl::Search),
+                Some(ListCommand::Refresh) => Some(ui::ManagementControl::Refresh),
+                Some(ListCommand::Details) => Some(ui::ManagementControl::Details),
+                _ => None,
+            };
             if control.is_some() || matches!(key.key, InputKey::Char('0'..='9')) {
                 if key.phase != InputPhase::Press {
                     return;

@@ -23,25 +23,8 @@ ui-explorer-name = Name
 ui-explorer-type = Type
 ui-explorer-size = Size
 ui-explorer-modified = Modified
-ui-explorer-back = Back
-ui-explorer-forward = Forward
-ui-explorer-up = Up
-ui-explorer-subfolders = Include subfolders
 ui-explorer-searching-subfolders = Searching subfolders…
 ui-explorer-search-skipped = Skipped { $count } unreadable items.
-ui-explorer-refresh = Refresh
-ui-explorer-new = New
-ui-explorer-select = Select
-ui-explorer-select-done = Done
-ui-explorer-cut = Cut
-ui-explorer-copy = Copy
-ui-explorer-paste = Paste
-ui-explorer-rename = Rename
-ui-explorer-delete = Delete
-ui-explorer-restore = Restore
-ui-explorer-dump-trash = Dump Trash
-ui-explorer-sort = Sort
-ui-explorer-options = Options
 ui-explorer-invert-selection = Invert selection
 ui-explorer-clear-selection = Clear selection
 ui-explorer-scanning = Scanning
@@ -90,14 +73,11 @@ ui-explorer-search-matches = { " " }({ $count ->
 
 
 
-ui-explorer-open-selected = Open
-ui-explorer-actions-menu = More
 ui-explorer-open-title = Open document
 ui-explorer-save-title = Save document
 ui-explorer-save-filename = File name
 ui-explorer-save-confirm = Save
 ui-explorer-save-cancel = Cancel
-ui-explorer-undo = Undo
 ui-explorer-undo-move = Undo move/rename
 
 ui-explorer-filter-matches = { " " }({ $count ->

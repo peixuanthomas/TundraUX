@@ -1080,6 +1080,28 @@ mod source_virtualization_tests {
 }
 
 #[test]
+fn search_buttons_and_linux_menu_follow_document_commands() {
+    for (control, action) in [
+        (EditorSearchControl::Next, EditorMenuAction::FindNext),
+        (
+            EditorSearchControl::Previous,
+            EditorMenuAction::FindPrevious,
+        ),
+    ] {
+        let label = editor_search_label(control);
+        let shortcut = action.shortcut_label().unwrap();
+        assert_eq!(label, layout::menu_action_label(action));
+        assert!(label.starts_with(shortcut.as_str()));
+        assert_eq!(label.matches(shortcut.as_str()).count(), 1);
+    }
+    let config = EditorMenuAction::Config(EditorConfigAction::Menu);
+    assert_eq!(
+        layout::editor_menu_actions(EditorMenu::File).contains(&config),
+        cfg!(target_os = "linux")
+    );
+}
+
+#[test]
 fn toolbar_and_menu_use_the_same_document_actions_and_shortcuts() {
     let mut model = EditorViewModel::source("sample.txt", "sample");
     for &action in EditorToolbarAction::PRIMARY {

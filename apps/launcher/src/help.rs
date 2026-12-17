@@ -1,3 +1,4 @@
+use tundra_sdk::grid::Action;
 use tundra_sdk::help::{Help, Key, Section, bind, group, row};
 use tundra_sdk::msg;
 
@@ -15,7 +16,7 @@ pub fn help() -> Help {
                     ),
                     row("Tab / Shift+Tab", msg!("app-launcher-help-search-results")),
                     row("↓", msg!("app-launcher-help-down")),
-                    bind("open", &[Key::Enter], msg!("app-launcher-help-open"))
+                    bind("open", Action::Open.keys(), msg!("app-launcher-help-open"))
                         .role(tundra_sdk::Role::Primary),
                     row("Esc", msg!("app-launcher-help-back")),
                 ],
@@ -25,23 +26,31 @@ pub fn help() -> Help {
                 vec![
                     row("← → ↑ ↓", msg!("app-launcher-help-move")),
                     row("PgUp / PgDn", msg!("app-launcher-help-page")),
-                    bind("view", &[Key::letter('v')], msg!("app-launcher-help-view")),
+                    bind(
+                        "view",
+                        Action::ToggleView.keys(),
+                        msg!("app-launcher-help-view"),
+                    ),
                     bind(
                         "settings",
-                        &[Key::function(4)],
+                        Action::RunSettings.keys(),
                         msg!("app-launcher-help-settings"),
                     ),
-                    bind("add", &[Key::Insert], msg!("app-launcher-help-add")),
-                    bind("remove", &[Key::Delete], msg!("app-launcher-help-remove"))
-                        .role(tundra_sdk::Role::Danger),
+                    bind("add", Action::Add.keys(), msg!("app-launcher-help-add")),
+                    bind(
+                        "remove",
+                        Action::Remove.keys(),
+                        msg!("app-launcher-help-remove"),
+                    )
+                    .role(tundra_sdk::Role::Danger),
                     bind(
                         "refresh",
-                        &[Key::letter('r'), Key::function(5)],
+                        Action::Refresh.keys(),
                         msg!("app-launcher-help-refresh"),
                     ),
                     bind(
                         "organize",
-                        &[Key::function(2)],
+                        Action::Organize.keys(),
                         msg!("app-launcher-help-organize"),
                     ),
                     bind(

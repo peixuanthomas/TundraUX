@@ -68,9 +68,12 @@ impl ShellSession {
             self.handle_management_key(&key);
             return;
         }
-        #[cfg(target_os = "linux")]
-        if key.key == InputKey::F(10) && key.modifiers.control && key.phase == InputPhase::Press {
-            self.config_editor_action(ui::EditorConfigAction::Menu);
+        if key.phase == InputPhase::Press
+            && key.modifiers.control
+            && let InputKey::F(number) = key.key
+            && let Some(ui::EditorMenuAction::Config(action)) = from_key(Key::CtrlFunction(number))
+        {
+            self.config_editor_action(action);
             return;
         }
         let cursor_direction = editor_cursor_direction(&key);
@@ -152,13 +155,16 @@ impl ShellSession {
             }
             return;
         }
-        if key.key == InputKey::F(3) {
-            self.apply_editor_command(
-                app::editor::EditorCommand::FindNext {
-                    backwards: key.modifiers.shift,
-                },
-                platform,
-            );
+        if let InputKey::F(number) = key.key
+            && let Some(
+                action @ (ui::EditorMenuAction::FindNext | ui::EditorMenuAction::FindPrevious),
+            ) = from_key(if key.modifiers.shift {
+                Key::ShiftFunction(number)
+            } else {
+                Key::function(number)
+            })
+        {
+            self.activate_editor_menu_action(action, platform);
             return;
         }
         if let InputKey::Char(character) = key.key {

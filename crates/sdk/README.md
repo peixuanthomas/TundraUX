@@ -6,7 +6,7 @@ For F1, return [Help](src/help.rs) with localized groups and rows or shared sect
 
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
 
-The [document commands](src/document/commands.rs) supply toolbar, menu and editor actions. [File actions](src/files.rs) can share a key when they apply in different folders. The [management list](src/management.rs) adds common search, refresh and detail commands to the actions declared by each App.
+The [document commands](src/document/commands.rs) supply toolbar, menu and editor actions. [File actions](src/files.rs) can share a key when they apply in different folders. The [management list](src/management.rs) supplies keys for search, sorting, active tasks and input fields. The [grid](src/grid.rs) provides Launcher actions for both the keyboard and the toolbar.
 
 ## First application
 
@@ -18,7 +18,7 @@ Implement [App](src/lib.rs). Return effects from `start` and `update`. Allocate 
 use tundra_sdk::{Command, ListDetail, Record, Shortcut, msg};
 
 fn page(records: &[Record], revision: u64) -> ListDetail<'_> {
-    let mut refresh = Command::new("reload", msg!("management-control-refresh"));
+    let mut refresh = Command::new("reload", msg!("shell-refresh"));
     refresh.shortcut = Some(Shortcut::Function(5));
     ListDetail {
         id: "history",

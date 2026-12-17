@@ -19,6 +19,8 @@ app-script-editor-busy = Finish or cancel the active Editor file operation befor
 
 app-script-editor-help-title = { app-script-editor-name }
 app-script-editor-help-edit = Edit text
+app-script-editor-help-find-next = Go to the next search match
+app-script-editor-help-find-previous = Go to the previous search match
 app-script-editor-help-debug-actions = Run and debug
 app-script-editor-help-run = Save and run the script
 app-script-editor-help-debug = Start debugging the Bash script or continue from a pause

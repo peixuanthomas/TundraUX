@@ -14,10 +14,10 @@ use platform::management::*;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tundra_sdk::App as ManagementApp;
-use tundra_sdk::Shortcut;
 use tundra_sdk::management::{
-    Application, Effect as AppEffect, Event as AppEvent, ListCommand, RecordKey, shortcut_label,
+    Application, Effect as AppEffect, Event as AppEvent, ListCommand, RecordKey,
 };
+use tundra_sdk::{Shortcut, help::Key as AppKey};
 
 #[derive(Clone)]
 pub(in crate::session) struct ManagementJob(Arc<ManagementJobShared>);
@@ -458,28 +458,16 @@ fn management_action_shortcut(state: &ManagementState, id: &str) -> Option<(Stri
         Shortcut::Letter(key) => InputKey::Char(key),
         Shortcut::Function(number) => InputKey::F(number),
     };
-    Some((shortcut_label(shortcut), input))
+    Some((AppKey::Simple(shortcut).label(), input))
 }
 
 fn management_key(key: &KeyInput) -> Option<Shortcut> {
-    if key.has_non_shift_modifier() {
-        return None;
-    }
-    match key.key {
-        InputKey::Char(letter) => Some(Shortcut::Letter(letter.to_ascii_lowercase())),
-        InputKey::F(number) if !key.modifiers.shift => Some(Shortcut::Function(number)),
+    match key.shortcut()? {
+        AppKey::Simple(key) => Some(key),
         _ => None,
     }
 }
 
-fn management_control_modifier(key: &KeyInput) -> bool {
-    key.modifiers.is_control()
-        && !key.modifiers.shift
-        && !key.modifiers.alt
-        && !key.modifiers.super_key
-        && !key.modifiers.hyper
-        && !key.modifiers.meta
-}
 fn management_text(prefix: &str, id: &str, fallback: &str) -> String {
     if id.len() > 200 {
         return fallback.into();
@@ -768,7 +756,7 @@ impl ShellSession {
                 Some(format!(
                     "{}\n{}",
                     management_title(query.kind),
-                    i18n::tr!("management-control-refresh")
+                    i18n::tr!("shell-refresh")
                 )),
             );
             return;
@@ -1812,7 +1800,7 @@ impl ShellSession {
                         format!("{} {}", if page.state.expert_open { "▾" } else { "▸" }, i18n::tr!("management-expert-mode"))
                     } else { s.action_label(a) };
                     let shortcut = if a.id == "current_task" {
-                        "Ctrl+T".to_string()
+                        ListCommand::CurrentTask.keys()
                     } else if let Some((shortcut, _)) = management_action_shortcut(s, &a.id) {
                         shortcut.to_string()
                     } else {

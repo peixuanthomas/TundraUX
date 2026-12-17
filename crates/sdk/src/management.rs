@@ -1,4 +1,5 @@
 //! Data and commands for system administration lists. Native targets stay with the service.
+use crate::help::Key;
 use crate::{
     App, Close, Command, Instance, Launch, ListDetail, Record, Role, Selection, Shortcut, Template,
     Text,
@@ -117,26 +118,61 @@ pub enum ListCommand {
     Expert,
     Recover,
     CancelOperation,
+    CurrentTask,
+    ClearInput,
+    ApplySearch,
+    SortColumn,
+    ReverseSort,
+    PreviousPage,
+    NextPage,
 }
 
 impl ListCommand {
-    pub fn shortcuts(self) -> &'static [Shortcut] {
+    pub fn shortcuts(self) -> &'static [Key] {
+        use Key::Simple;
         use Shortcut::{Function, Letter};
         match self {
-            Self::Details => &[Function(4)],
-            Self::Search => &[Letter('/'), Letter('s')],
-            Self::Refresh => &[Letter('r'), Function(5)],
-            Self::Expert => &[Function(3)],
-            Self::Recover => &[Function(9)],
-            Self::CancelOperation => &[Function(10)],
+            Self::Details => &[Simple(Function(4))],
+            Self::Search => &[Simple(Letter('/')), Simple(Letter('s'))],
+            Self::Refresh => &[Simple(Letter('r')), Simple(Function(5))],
+            Self::Expert => &[Simple(Function(3))],
+            Self::Recover => &[Simple(Function(9))],
+            Self::CancelOperation => &[Simple(Function(10))],
+            Self::CurrentTask => &[Key::Ctrl('t')],
+            Self::ClearInput => &[Key::Ctrl('u')],
+            Self::ApplySearch => &[Key::CtrlEnter],
+            Self::SortColumn => &[Key::CtrlFunction(6)],
+            Self::ReverseSort => &[Key::CtrlShiftFunction(6)],
+            Self::PreviousPage => &[Key::AltLeft],
+            Self::NextPage => &[Key::AltRight],
         }
+    }
+
+    pub fn from_key(key: Key) -> Option<Self> {
+        [
+            Self::Details,
+            Self::Search,
+            Self::Refresh,
+            Self::Expert,
+            Self::Recover,
+            Self::CancelOperation,
+            Self::CurrentTask,
+            Self::ClearInput,
+            Self::ApplySearch,
+            Self::SortColumn,
+            Self::ReverseSort,
+            Self::PreviousPage,
+            Self::NextPage,
+        ]
+        .into_iter()
+        .find(|command| command.shortcuts().contains(&key))
     }
 
     pub fn keys(self) -> String {
         self.shortcuts()
             .iter()
             .copied()
-            .map(shortcut_label)
+            .map(Key::label)
             .collect::<Vec<_>>()
             .join(if self == Self::Search { ", " } else { " / " })
     }
@@ -150,13 +186,6 @@ impl ListCommand {
             "cancel_operation" => Self::CancelOperation,
             _ => return None,
         })
-    }
-}
-
-pub fn shortcut_label(key: Shortcut) -> String {
-    match key {
-        Shortcut::Letter(key) => key.to_ascii_uppercase().to_string(),
-        Shortcut::Function(number) => format!("F{number}"),
     }
 }
 
@@ -354,12 +383,15 @@ impl<'a> Page<'a> {
         self.action(id)
             .and_then(|action| action.shortcut)
             .map(Shortcut::Letter)
-            .or_else(|| ListCommand::action(id)?.shortcuts().first().copied())
+            .or_else(|| match ListCommand::action(id)?.shortcuts().first()? {
+                Key::Simple(key) => Some(*key),
+                _ => None,
+            })
     }
 
     pub fn matches_shortcut(&self, id: &str, key: Shortcut) -> bool {
         if let Some(command) = ListCommand::action(id) {
-            return command.shortcuts().contains(&key);
+            return command.shortcuts().contains(&Key::Simple(key));
         }
         self.shortcut(id) == Some(key)
     }

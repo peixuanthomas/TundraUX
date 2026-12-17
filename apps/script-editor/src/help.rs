@@ -1,4 +1,7 @@
-use tundra_sdk::document::commands::{EditorMenuAction::ToggleVim, editing_help};
+use tundra_sdk::document::commands::{
+    EditorMenuAction::{FindNext, FindPrevious, ToggleVim},
+    editing_help,
+};
 use tundra_sdk::document::script::{BREAKPOINT_KEY, ScriptAction as Action};
 use tundra_sdk::help::{Help, Section, bind, group, row};
 use tundra_sdk::msg;
@@ -67,7 +70,13 @@ pub fn help() -> Help {
                     ),
                 ],
             ),
-            group(msg!("app-script-editor-help-edit"), editing_help(&[])),
+            group(
+                msg!("app-script-editor-help-edit"),
+                editing_help(&[
+                    (FindNext, "app-script-editor-help-find-next"),
+                    (FindPrevious, "app-script-editor-help-find-previous"),
+                ]),
+            ),
             Section::TerminalOutput,
             group(
                 msg!("app-script-editor-help-margin"),

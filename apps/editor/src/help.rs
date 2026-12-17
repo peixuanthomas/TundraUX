@@ -1,6 +1,6 @@
 use tundra_sdk::document::{
     commands::{
-        EditorMenuAction::{ToggleVim, Toolbar},
+        EditorMenuAction::{FindNext, FindPrevious, ToggleVim, Toolbar},
         editing_help,
     },
     text::EditorToolbarAction::{Find, Open, Save},
@@ -13,6 +13,8 @@ pub fn help() -> Help {
         (Toolbar(Open), "app-editor-help-open-preview"),
         (Toolbar(Save), "app-editor-help-save"),
         (Toolbar(Find), "app-editor-help-find"),
+        (FindNext, "app-editor-help-find-next"),
+        (FindPrevious, "app-editor-help-find-previous"),
     ]);
     editing.extend([
         row("Tab / Shift+Tab", msg!("app-editor-help-indent")),

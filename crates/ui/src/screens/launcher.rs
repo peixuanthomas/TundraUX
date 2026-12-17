@@ -9,7 +9,7 @@ use crate::components::{
     PageActionStatus, Scrollbar, ScrollbarOrientation, Surface, terminal_width,
     truncate_to_terminal_width,
 };
-use crate::{AssetError, RenderContext, RuntimeAsciiAssets};
+use crate::{RenderContext, RuntimeAsciiAssets};
 
 mod edit;
 pub use edit::*;
@@ -115,52 +115,29 @@ impl LauncherItemViewModel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LauncherToolbarAction {
-    Organize,
-    Add,
-    Open,
-    Remove,
-    Refresh,
-    ToggleView,
-    RunSettings,
+pub use tundra_sdk::grid::Action as LauncherToolbarAction;
+
+fn toolbar_label(action: LauncherToolbarAction) -> String {
+    match action {
+        LauncherToolbarAction::Organize => i18n::tr!("app-launcher-organize"),
+        LauncherToolbarAction::Add => i18n::tr!("app-launcher-add"),
+        LauncherToolbarAction::Open => i18n::tr!("app-launcher-open"),
+        LauncherToolbarAction::Remove => i18n::tr!("app-launcher-remove"),
+        LauncherToolbarAction::Refresh => i18n::tr!("app-launcher-refresh"),
+        LauncherToolbarAction::ToggleView => i18n::tr!("app-launcher-view"),
+        LauncherToolbarAction::RunSettings => i18n::tr!("app-launcher-run-settings"),
+    }
 }
 
-impl LauncherToolbarAction {
-    pub fn label(self) -> String {
-        match self {
-            Self::Organize => i18n::tr!("app-launcher-organize"),
-            Self::Add => i18n::tr!("app-launcher-add"),
-            Self::Open => i18n::tr!("app-launcher-open"),
-            Self::Remove => i18n::tr!("app-launcher-remove"),
-            Self::Refresh => i18n::tr!("app-launcher-refresh"),
-            Self::ToggleView => i18n::tr!("app-launcher-view"),
-            Self::RunSettings => i18n::tr!("app-launcher-run-settings"),
-        }
-    }
-
-    pub const fn shortcut(self) -> &'static str {
-        match self {
-            Self::Organize => "F2",
-            Self::Add => "Ins",
-            Self::Open => "Enter",
-            Self::Remove => "Del",
-            Self::Refresh => "R/F5",
-            Self::ToggleView => "V",
-            Self::RunSettings => "F4",
-        }
-    }
-
-    pub fn description(self) -> String {
-        match self {
-            Self::Organize => i18n::tr!("app-launcher-organize"),
-            Self::Add => i18n::tr!("app-launcher-add"),
-            Self::Open => i18n::tr!("app-launcher-open-description"),
-            Self::Remove => i18n::tr!("app-launcher-remove-description"),
-            Self::Refresh => i18n::tr!("app-launcher-refresh-description"),
-            Self::ToggleView => i18n::tr!("app-launcher-view-description"),
-            Self::RunSettings => i18n::tr!("app-launcher-run-settings-description"),
-        }
+fn toolbar_description(action: LauncherToolbarAction) -> String {
+    match action {
+        LauncherToolbarAction::Organize => i18n::tr!("app-launcher-organize"),
+        LauncherToolbarAction::Add => i18n::tr!("app-launcher-add"),
+        LauncherToolbarAction::Open => i18n::tr!("app-launcher-open-description"),
+        LauncherToolbarAction::Remove => i18n::tr!("app-launcher-remove-description"),
+        LauncherToolbarAction::Refresh => i18n::tr!("app-launcher-refresh-description"),
+        LauncherToolbarAction::ToggleView => i18n::tr!("app-launcher-view-description"),
+        LauncherToolbarAction::RunSettings => i18n::tr!("app-launcher-run-settings-description"),
     }
 }
 
@@ -176,8 +153,8 @@ impl LauncherToolbarButtonViewModel {
     pub fn new(action: LauncherToolbarAction, enabled: bool) -> Self {
         Self {
             action,
-            label: action.label().to_string(),
-            description: action.description(),
+            label: toolbar_label(action),
+            description: toolbar_description(action),
             enabled,
         }
     }
@@ -227,7 +204,6 @@ impl LauncherViewModel {
         view_mode: LauncherViewMode,
         ascii_assets: RuntimeAsciiAssets,
     ) -> Self {
-        use tundra_sdk::grid::Action;
         let selected_index = page
             .items
             .iter()
@@ -257,23 +233,29 @@ impl LauncherViewModel {
                 selected: selected_index == Some(index),
             })
             .collect();
-        let toolbar = page
-            .toolbar
+        Self::from_parts(
+            items,
+            selected_index,
+            view_mode,
+            page.organizing,
+            page.toolbar,
+            ascii_assets,
+        )
+    }
+
+    pub fn from_parts(
+        items: Vec<LauncherItemViewModel>,
+        selected_index: Option<usize>,
+        view_mode: LauncherViewMode,
+        organizing: bool,
+        actions: Vec<(LauncherToolbarAction, bool)>,
+        ascii_assets: RuntimeAsciiAssets,
+    ) -> Self {
+        let toolbar = actions
             .into_iter()
             .map(|(action, enabled)| {
-                let mut button = LauncherToolbarButtonViewModel::new(
-                    match action {
-                        Action::Open => LauncherToolbarAction::Open,
-                        Action::Add => LauncherToolbarAction::Add,
-                        Action::Refresh => LauncherToolbarAction::Refresh,
-                        Action::Remove => LauncherToolbarAction::Remove,
-                        Action::ToggleView => LauncherToolbarAction::ToggleView,
-                        Action::Organize => LauncherToolbarAction::Organize,
-                        Action::RunSettings => LauncherToolbarAction::RunSettings,
-                    },
-                    enabled,
-                );
-                if action == Action::Organize && page.organizing {
+                let mut button = LauncherToolbarButtonViewModel::new(action, enabled);
+                if action == LauncherToolbarAction::Organize && organizing {
                     button.label = i18n::tr!("app-launcher-organize-done");
                 }
                 button
@@ -287,7 +269,7 @@ impl LauncherViewModel {
             view_mode,
             toolbar,
             ascii_assets,
-            organizing: page.organizing,
+            organizing,
             viewport_offset: 0,
             sort: None,
             confirmation: None,
@@ -295,126 +277,6 @@ impl LauncherViewModel {
             context_menu: None,
             entry_editor: None,
             drop_target: None,
-        }
-    }
-
-    pub fn new(
-        items: Vec<LauncherItemViewModel>,
-        selected_index: Option<usize>,
-        view_mode: LauncherViewMode,
-        can_manage: bool,
-    ) -> Self {
-        Self::try_new(items, selected_index, view_mode, can_manage)
-            .expect("default ASCII Launcher assets must load")
-    }
-
-    pub fn try_new(
-        items: Vec<LauncherItemViewModel>,
-        selected_index: Option<usize>,
-        view_mode: LauncherViewMode,
-        can_manage: bool,
-    ) -> Result<Self, AssetError> {
-        let ascii_assets = RuntimeAsciiAssets::load_default()?;
-        Ok(Self::with_ascii_assets(
-            items,
-            selected_index,
-            view_mode,
-            can_manage,
-            ascii_assets,
-        ))
-    }
-
-    pub fn with_ascii_assets(
-        items: Vec<LauncherItemViewModel>,
-        selected_index: Option<usize>,
-        view_mode: LauncherViewMode,
-        can_manage: bool,
-        ascii_assets: RuntimeAsciiAssets,
-    ) -> Self {
-        let selected_index = selected_index
-            .filter(|index| *index < items.len())
-            .or_else(|| (!items.is_empty()).then_some(0));
-        let selected_item = selected_index.and_then(|index| items.get(index));
-        let can_open = selected_item.is_some_and(|item| {
-            matches!(
-                item.status,
-                LauncherItemStatus::Ready
-                    | LauncherItemStatus::Changed
-                    | LauncherItemStatus::NeedsApproval
-            )
-        });
-        let mut toolbar = vec![LauncherToolbarButtonViewModel::new(
-            LauncherToolbarAction::Open,
-            can_open,
-        )];
-        toolbar.push(LauncherToolbarButtonViewModel::new(
-            LauncherToolbarAction::Refresh,
-            true,
-        ));
-        toolbar.push(LauncherToolbarButtonViewModel::new(
-            LauncherToolbarAction::ToggleView,
-            true,
-        ));
-        toolbar.push(LauncherToolbarButtonViewModel::new(
-            LauncherToolbarAction::RunSettings,
-            can_manage && selected_item.is_some_and(|item| item.capabilities.configurable),
-        ));
-
-        if can_manage {
-            toolbar.push(LauncherToolbarButtonViewModel::new(
-                LauncherToolbarAction::Organize,
-                true,
-            ));
-        }
-        Self {
-            search: crate::components::TextInput::new("launcher.search")
-                .with_horizontal_scroll(true),
-            items,
-            selected_index,
-            view_mode,
-            viewport_offset: 0,
-            organizing: false,
-            sort: None,
-            toolbar,
-            confirmation: None,
-            run_settings: None,
-            context_menu: None,
-            entry_editor: None,
-            drop_target: None,
-            ascii_assets,
-        }
-    }
-
-    pub fn set_organizing(&mut self, organizing: bool, can_manage: bool) {
-        self.organizing = organizing;
-        self.toolbar.retain(|button| {
-            !matches!(
-                button.action,
-                LauncherToolbarAction::Remove | LauncherToolbarAction::Organize
-            )
-        });
-        if organizing {
-            self.toolbar
-                .retain(|button| button.action == LauncherToolbarAction::Refresh);
-            self.toolbar.push(LauncherToolbarButtonViewModel::new(
-                LauncherToolbarAction::Add,
-                can_manage,
-            ));
-            self.toolbar.push(LauncherToolbarButtonViewModel::new(
-                LauncherToolbarAction::Remove,
-                can_manage
-                    && self
-                        .selected_item()
-                        .is_some_and(|item| item.capabilities.removable),
-            ));
-        }
-        if can_manage {
-            let mut button =
-                LauncherToolbarButtonViewModel::new(LauncherToolbarAction::Organize, true);
-            if organizing {
-                button.label = i18n::tr!("app-launcher-organize-done");
-            }
-            self.toolbar.push(button);
         }
     }
 

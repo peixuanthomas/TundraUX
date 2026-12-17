@@ -19,6 +19,8 @@ app-script-editor-busy = 请完成或取消编辑器当前文件操作后再创�
 
 app-script-editor-help-title = { app-script-editor-name }
 app-script-editor-help-edit = 编辑文本
+app-script-editor-help-find-next = 跳到下一处匹配
+app-script-editor-help-find-previous = 跳到上一处匹配
 app-script-editor-help-debug-actions = 运行和调试
 app-script-editor-help-run = 保存并运行脚本
 app-script-editor-help-debug = 开始调试 Bash 脚本，或从暂停处继续

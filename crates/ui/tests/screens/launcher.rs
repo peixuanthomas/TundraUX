@@ -27,18 +27,17 @@ fn launcher_marks_only_draggable_tiles_without_using_icon_cells() {
     draggable.name = "设置".into();
     let mut fixed = item(1, LauncherItemStatus::Ready);
     fixed.capabilities.reorderable = false;
-    let mut model = LauncherViewModel::new(
+    let mut model = launcher(
         vec![draggable, fixed],
-        None,
+        Some(0),
         LauncherViewMode::LargeIcons,
-        true,
     );
     let context = ui::RenderContext::default();
     for width in [108, 22, 3] {
         let main = Rect::new(0, 0, width, 30);
         let mut terminal = Terminal::new(TestBackend::new(main.width, main.height)).unwrap();
         for organizing in [false, true] {
-            model.set_organizing(organizing, true);
+            model.organizing = organizing;
             model.drop_target = (organizing && width > 3).then_some(LauncherDropTarget {
                 item_index: 0,
                 side: LauncherDropSide::Before,
@@ -109,8 +108,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
                 command_enabled: true,
                 wait_for_enter,
             };
-            let mut model =
-                LauncherViewModel::new(vec![], None, LauncherViewMode::LargeIcons, true);
+            let mut model = launcher(vec![], None, LauncherViewMode::LargeIcons);
             model.context_menu = Some(menu.clone());
             let (area, rows) = ui::launcher_context_menu_layout(main, &menu);
             let mut terminal =
@@ -194,11 +192,10 @@ fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
         assert!(layout.inputs.iter().all(|row| row.width == 5
             && row.height == 1
             && row.intersection(layout.canvas.unwrap()) == *row));
-        let mut model = LauncherViewModel::new(
+        let mut model = launcher(
             vec![item(0, LauncherItemStatus::Ready)],
             Some(0),
             LauncherViewMode::LargeIcons,
-            true,
         );
         model.entry_editor = Some(editor);
         let mut terminal =
@@ -231,7 +228,7 @@ fn home_and_launcher_show_the_same_borderless_text_drawing() {
     let home = ui::HomeViewModel::user("User", "Now", vec![entry]);
     let mut tool = item(0, LauncherItemStatus::Ready);
     tool.custom_icon = Some(drawing.into());
-    let model = LauncherViewModel::new(vec![tool], None, LauncherViewMode::LargeIcons, true);
+    let model = launcher(vec![tool], Some(0), LauncherViewMode::LargeIcons);
     let context = ui::RenderContext::default();
     for (width, height) in [(108, 20), (120, 36), (180, 50)] {
         let main = Rect::new(0, 0, width, height);
@@ -266,13 +263,12 @@ fn home_and_launcher_show_the_same_borderless_text_drawing() {
 #[test]
 fn launcher_touch_controls_wrap_in_narrow_layout_and_explain_actions() {
     let _messages = crate::role_messages::english();
-    let model = LauncherViewModel::new(
+    let model = launcher(
         (0..30)
             .map(|index| item(index, LauncherItemStatus::Ready))
             .collect(),
         Some(0),
         LauncherViewMode::Details,
-        true,
     );
     let main = Rect::new(0, 0, 32, 24);
     let layout = launcher_layout(main, &model);
@@ -325,6 +321,28 @@ fn launcher_touch_controls_wrap_in_narrow_layout_and_explain_actions() {
             Some(LauncherHitTarget::Toolbar(button.action))
         );
     }
+}
+
+fn launcher(
+    items: Vec<LauncherItemViewModel>,
+    selected: Option<usize>,
+    mode: LauncherViewMode,
+) -> LauncherViewModel {
+    use LauncherToolbarAction::*;
+    LauncherViewModel::from_parts(
+        items,
+        selected,
+        mode,
+        false,
+        vec![
+            (Open, true),
+            (Refresh, true),
+            (ToggleView, true),
+            (RunSettings, false),
+            (Organize, true),
+        ],
+        ui::RuntimeAsciiAssets::load_default().unwrap(),
+    )
 }
 
 fn item(index: usize, status: LauncherItemStatus) -> LauncherItemViewModel {
@@ -395,8 +413,7 @@ fn focused_command_line_card_underlines_only_the_application_name() {
     let _language = crate::role_messages::enter(load.snapshot);
     let entry = builtin_item();
     let name = entry.name.clone();
-    let mut model =
-        LauncherViewModel::new(vec![entry], Some(0), LauncherViewMode::LargeIcons, true);
+    let mut model = launcher(vec![entry], Some(0), LauncherViewMode::LargeIcons);
     let main = Rect::new(0, 0, 108, 18);
     let tile = launcher_layout(main, &model).items[0];
     let theme = TundraTheme::default_dark().with_accent_color(Color::Green);
@@ -434,12 +451,7 @@ fn unavailable_launcher_cards_stay_gray_when_selected() {
         LauncherItemStatus::Missing,
         LauncherItemStatus::Unsupported,
     ] {
-        let model = LauncherViewModel::new(
-            vec![item(0, status)],
-            Some(0),
-            LauncherViewMode::LargeIcons,
-            true,
-        );
+        let model = launcher(vec![item(0, status)], Some(0), LauncherViewMode::LargeIcons);
         let terminal = render_terminal(&model, 120, 32);
         let main = match compute_shell_layout(Rect::new(0, 0, 120, 32)) {
             ShellLayout::Full { main, .. } | ShellLayout::Compact(main) => main,
@@ -462,63 +474,50 @@ fn unavailable_launcher_cards_stay_gray_when_selected() {
 }
 
 #[test]
-fn toolbar_management_actions_are_admin_only() {
+fn grid_actions_keep_the_supplied_enabled_state() {
+    use tundra_sdk::grid::{Action, Back, Entry, Page};
     let _messages = crate::role_messages::english();
-    let admin = LauncherViewModel::new(
-        vec![item(0, LauncherItemStatus::NeedsApproval)],
-        Some(0),
-        LauncherViewMode::LargeIcons,
-        true,
+    let items = [Entry {
+        id: "tool".into(),
+        ..Default::default()
+    }];
+    let model = LauncherViewModel::from_grid(
+        Page {
+            id: "launcher",
+            title: "Launcher".into(),
+            items: &items,
+            toolbar: vec![(Action::Open, false), (Action::RunSettings, true)],
+            form: None,
+            back: Back::Return,
+            can_manage: false,
+            selected: Some("tool"),
+            query: "",
+            organizing: false,
+            reorderable: false,
+            remove: "Remove".into(),
+        },
+        LauncherViewMode::Details,
+        ui::RuntimeAsciiAssets::load_default().unwrap(),
     );
-    let user = LauncherViewModel::new(
-        vec![item(0, LauncherItemStatus::Ready)],
-        None,
-        LauncherViewMode::LargeIcons,
-        false,
-    );
-
+    let layout = launcher_layout(Rect::new(0, 0, 120, 32), &model);
     assert_eq!(
-        admin
-            .toolbar
+        layout
+            .action_bar
+            .actions
             .iter()
-            .map(|button| button.action)
+            .map(|button| (button.id.as_str(), button.enabled))
             .collect::<Vec<_>>(),
-        vec![
-            LauncherToolbarAction::Open,
-            LauncherToolbarAction::Refresh,
-            LauncherToolbarAction::ToggleView,
-            LauncherToolbarAction::RunSettings,
-            LauncherToolbarAction::Organize,
-        ]
-    );
-    assert!(admin.toolbar[0].enabled);
-    assert_eq!(
-        user.toolbar
-            .iter()
-            .map(|button| button.action)
-            .collect::<Vec<_>>(),
-        vec![
-            LauncherToolbarAction::Open,
-            LauncherToolbarAction::Refresh,
-            LauncherToolbarAction::ToggleView,
-            LauncherToolbarAction::RunSettings,
-        ]
+        [("toolbar.Open", false), ("toolbar.RunSettings", true)]
     );
 }
 
 #[test]
-fn run_settings_dialog_owns_hit_testing_and_requires_a_configurable_selection() {
+fn run_settings_dialog_owns_hit_testing() {
     let _messages = crate::role_messages::english();
-    let mut entry = item(0, LauncherItemStatus::Ready);
-    entry.capabilities.configurable = true;
-    let mut model = LauncherViewModel::new(vec![entry], Some(0), LauncherViewMode::Details, true);
-    assert!(
-        model
-            .toolbar
-            .iter()
-            .find(|button| button.action == LauncherToolbarAction::RunSettings)
-            .unwrap()
-            .enabled
+    let mut model = launcher(
+        vec![item(0, LauncherItemStatus::Ready)],
+        Some(0),
+        LauncherViewMode::Details,
     );
     model.run_settings = Some(ui::ManagementForm {
         identity: "run".into(),
@@ -557,14 +556,13 @@ fn run_settings_dialog_owns_hit_testing_and_requires_a_configurable_selection() 
 }
 
 #[test]
-fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
+fn built_in_command_line_is_fixed_and_has_matching_artwork() {
     let _messages = crate::role_messages::english();
     let command_line = builtin_item();
-    let model = LauncherViewModel::new(
+    let model = launcher(
         vec![command_line.clone()],
         Some(0),
         LauncherViewMode::LargeIcons,
-        true,
     );
 
     assert!(command_line.is_builtin());
@@ -582,12 +580,6 @@ fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
         .decode()
         .expect("decode generated Command Line icon");
     assert_eq!((graphic.width(), graphic.height()), (256, 256));
-    assert!(
-        model
-            .toolbar
-            .iter()
-            .all(|button| button.action != LauncherToolbarAction::Remove)
-    );
 
     let output = render(&model, 100, 30);
     assert!(output.contains("|cmd>  |"));
@@ -596,13 +588,12 @@ fn built_in_command_line_is_fixed_and_has_no_management_toolbar_actions() {
 #[test]
 fn layouts_keep_selection_visible_and_hit_test_toolbar_items_and_scrollbar() {
     let _messages = crate::role_messages::english();
-    let model = LauncherViewModel::new(
+    let model = launcher(
         (0..20)
             .map(|index| item(index, LauncherItemStatus::Ready))
             .collect(),
         Some(19),
         LauncherViewMode::LargeIcons,
-        true,
     );
     let layout = launcher_layout(Rect::new(0, 0, 45, 15), &model);
     assert!(layout.visible_start > 0);
@@ -627,13 +618,12 @@ fn layouts_keep_selection_visible_and_hit_test_toolbar_items_and_scrollbar() {
 #[test]
 fn large_icon_drop_target_uses_linear_insertion_boundaries_and_renders_a_vertical_line() {
     let _messages = crate::role_messages::english();
-    let mut model = LauncherViewModel::new(
+    let mut model = launcher(
         (0..3)
             .map(|index| item(index, LauncherItemStatus::Ready))
             .collect(),
         Some(0),
         LauncherViewMode::LargeIcons,
-        true,
     );
     let layout = launcher_layout(Rect::new(0, 0, 80, 20), &model);
     let first = layout.items[0];
@@ -678,11 +668,10 @@ fn large_icon_drop_target_uses_linear_insertion_boundaries_and_renders_a_vertica
 #[test]
 fn confirmation_overlay_takes_precedence_in_hit_testing_and_rendering() {
     let _messages = crate::role_messages::english();
-    let mut model = LauncherViewModel::new(
+    let mut model = launcher(
         vec![item(0, LauncherItemStatus::Ready)],
-        None,
+        Some(0),
         LauncherViewMode::LargeIcons,
-        true,
     );
     model.confirmation = Some(LauncherConfirmationViewModel {
         kind: LauncherConfirmationKind::Launch,
@@ -720,7 +709,7 @@ fn launcher_search_is_always_visible_and_empty_results_do_not_offer_an_unrelated
     let _messages = crate::role_messages::english();
     for width in [40, 64, 108] {
         let main = Rect::new(1, 2, width, 20);
-        let mut model = LauncherViewModel::new(vec![], None, LauncherViewMode::LargeIcons, true);
+        let mut model = launcher(vec![], None, LauncherViewMode::LargeIcons);
         model.search.set_value("unmatched");
         model.search.set_focused(true);
         let layout = launcher_layout(main, &model);
@@ -745,13 +734,12 @@ fn launcher_search_is_always_visible_and_empty_results_do_not_offer_an_unrelated
 fn overflowing_launcher_rows_do_not_overlap_the_scrollbar_hit_area() {
     let _messages = crate::role_messages::english();
     for mode in [LauncherViewMode::LargeIcons, LauncherViewMode::Details] {
-        let model = LauncherViewModel::new(
+        let model = launcher(
             (0..30)
                 .map(|index| item(index, LauncherItemStatus::Ready))
                 .collect(),
             Some(0),
             mode,
-            true,
         );
         let layout = launcher_layout(Rect::new(3, 2, 108, 18), &model);
         let track = layout.scrollbar.expect("overflowing Launcher");
@@ -771,13 +759,12 @@ fn overflowing_launcher_rows_do_not_overlap_the_scrollbar_hit_area() {
 #[test]
 fn launcher_grid_uses_whole_tiles_and_keeps_one_cell_drop_gaps() {
     let _messages = crate::role_messages::english();
-    let model = LauncherViewModel::new(
+    let model = launcher(
         (0..10)
             .map(|index| item(index, LauncherItemStatus::Ready))
             .collect(),
         Some(0),
         LauncherViewMode::LargeIcons,
-        true,
     );
     let main = Rect::new(3, 2, 108, 26);
     let layout = launcher_layout(main, &model);

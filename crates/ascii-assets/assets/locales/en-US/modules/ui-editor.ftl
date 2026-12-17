@@ -136,10 +136,10 @@ editor-search-replacement = Replace with (empty deletes matches)
 editor-search-scope = Replace scope
 editor-search-all = All matches
 editor-search-current = Current / next match
-editor-search-help = F3: next · Shift+F3: previous. Regex replacements support $1 and ${ "{" }name{ "}" }. Matches respect grapheme boundaries.
+editor-search-help = { $next_key }: next · { $previous_key }: previous. Regex replacements support $1 and ${ "{" }name{ "}" }. Matches respect grapheme boundaries.
 editor-search-preview-count = Matches to replace: { $count }. Confirm to apply or press Esc to cancel. Undo reverts all replacements at once.
 editor-search-preview-truncated = Showing the first 40 replacements. Apply includes all matches.
-editor-search-count = Match { $current } / { $count } · F3 / Shift+F3
+editor-search-count = Match { $current } / { $count } · { $next_key } / { $previous_key }
 
 editor-search-working = Searching…
 editor-search-preview-limit = The replacement preview exceeds 10,000 matches or 8 MiB. Narrow the query before applying.
@@ -168,8 +168,8 @@ ui-editor-about-text = Tundra Editor
     Alt+F/E/V/H menus · F10 menu focus · Ctrl+G go to line
     Ctrl+F find · Ctrl+R replace · Alt+Z word wrap
 
-ui-editor-search-previous = Shift+F3 Previous
-ui-editor-search-next = F3 Next
+ui-editor-search-previous = Previous
+ui-editor-search-next = Next
 ui-editor-search-replace = Enter Replace
 ui-editor-search-replace-all = Ctrl+Enter Replace All
 ui-editor-search-close = Esc Close

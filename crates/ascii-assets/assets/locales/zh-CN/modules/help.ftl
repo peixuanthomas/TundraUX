@@ -8,6 +8,7 @@ ui-help-selection-toggle = 选中或取消选中当前项
 
 ui-help-actions = 本页操作
 ui-help-management-focus = 在列表、搜索和操作区之间移动
+ui-help-management-clear = 清空当前输入
 ui-help-management-search = 输入搜索条件，按 Enter 搜索
 
 ui-help-list-selection = 列表多选

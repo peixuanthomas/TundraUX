@@ -110,12 +110,15 @@ fn list_selection() -> PageHelpSection {
 }
 
 fn management_list() -> PageHelpSection {
-    use tundra_sdk::management::ListCommand;
+    use tundra_sdk::{help::Key, management::ListCommand};
     section(
         i18n::tr!("ui-help-management-list"),
         vec![
-            row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
-            row("Enter", i18n::tr!("ui-help-selection-actions")),
+            row(
+                &format!("{} / {}", Key::Tab.label(), Key::BackTab.label()),
+                i18n::tr!("ui-help-management-focus"),
+            ),
+            row(&Key::Enter.label(), i18n::tr!("ui-help-selection-actions")),
             row(
                 &ListCommand::Details.keys(),
                 i18n::tr!("ui-help-management-details"),
@@ -128,7 +131,30 @@ fn management_list() -> PageHelpSection {
                 &ListCommand::Refresh.keys(),
                 i18n::tr!("ui-help-list-refresh"),
             ),
-            row("Alt+← / Alt+→", i18n::tr!("ui-help-management-pages")),
+            row(
+                &ListCommand::ClearInput.keys(),
+                i18n::tr!("ui-help-management-clear"),
+            ),
+            row(
+                &ListCommand::SortColumn.keys(),
+                i18n::tr!("sdk-ui-help-sort"),
+            ),
+            row(
+                &ListCommand::ReverseSort.keys(),
+                i18n::tr!("sdk-ui-help-reverse"),
+            ),
+            row(
+                &ListCommand::CurrentTask.keys(),
+                i18n::tr!("management-current-task"),
+            ),
+            row(
+                &format!(
+                    "{} / {}",
+                    ListCommand::PreviousPage.keys(),
+                    ListCommand::NextPage.keys()
+                ),
+                i18n::tr!("ui-help-management-pages"),
+            ),
         ],
     )
 }

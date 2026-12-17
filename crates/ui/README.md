@@ -6,7 +6,7 @@
 
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.
 
-The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. The directory template checks the active selection when deciding which controls to enable.
+The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands.
 
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 

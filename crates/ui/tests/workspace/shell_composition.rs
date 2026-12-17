@@ -259,7 +259,14 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         error: None,
     };
     let mut explorer = ExplorerViewModel::new("/tmp", Vec::new(), None);
-    let mut launcher = LauncherViewModel::new(Vec::new(), None, LauncherViewMode::Details, true);
+    let mut launcher = LauncherViewModel::from_parts(
+        Vec::new(),
+        None,
+        LauncherViewMode::Details,
+        false,
+        Vec::new(),
+        RuntimeAsciiAssets::load_default().unwrap(),
+    );
     let command_line = CommandLineViewModel::new(CommandLineTerminalSnapshot::blank(120, 40));
     let mut editor = EditorViewModel::source("sample.txt", "editor content marker");
     let mut settings = SettingsViewModel {

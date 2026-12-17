@@ -231,6 +231,14 @@ fn document_commands_keep_help_keys_and_live_permissions_in_sync() {
     assert_eq!(primary_action('h', false), Some(Menu::Replace));
     assert_eq!(primary_action('x', true), None);
     assert_eq!(from_key(Key::Alt('z')), Some(Menu::ToggleWrap));
+    assert_eq!(from_key(Key::function(3)), Some(Menu::FindNext));
+    assert_eq!(from_key(Key::ShiftFunction(3)), Some(Menu::FindPrevious));
+    assert_eq!(
+        from_key(Key::CtrlFunction(10)),
+        cfg!(target_os = "linux").then_some(Menu::Config(
+            tundra_sdk::document::commands::EditorConfigAction::Menu
+        ))
+    );
 
     let mut app = create();
     app.start(Launch::default());

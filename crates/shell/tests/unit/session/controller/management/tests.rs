@@ -4072,3 +4072,43 @@ fn a_refreshed_row_with_the_same_id_and_different_identity_invalidates_the_open_
             .is_none()
     );
 }
+
+#[test]
+fn management_sort_keys_move_or_reverse_the_column_and_ignore_other_modifiers() {
+    let mut session = shortcut_action_state(ManagementKind::Disks, "scan");
+    let state = &mut session.pages.management.management_state;
+    state.snapshot.columns = vec!["Name".into(), "Size".into()];
+    state.snapshot.rows[0].cells = vec!["Data".into(), "1".into()];
+    let next = KeyInput::with_modifiers(InputKey::F(6), ui::KeyModifiers::CTRL);
+    let mut reverse = next.clone();
+    reverse.modifiers.shift = true;
+    let mut unrelated = next.clone();
+    unrelated.modifiers.alt = true;
+    for (key, column, descending) in [
+        (next.clone(), 0, false),
+        (next.clone(), 1, false),
+        (reverse, 1, true),
+        (unrelated, 1, true),
+        (next.repeated(), 1, true),
+    ] {
+        session.handle_management_key(&key);
+        let sort = session.pages.management.management_state.sort.unwrap();
+        assert_eq!((sort.column, sort.descending), (column, descending));
+    }
+}
+
+#[test]
+fn management_clear_input_stays_in_the_open_form() {
+    let mut session = shortcut_action_state(ManagementKind::Disks, "scan");
+    session.pages.management.management_state.filter_input = "filter".into();
+    session.handle_management_key(&KeyInput::new(InputKey::Char('a')));
+    let state = &mut session.pages.management.management_state;
+    state.form.as_mut().unwrap().fields[0].value = "field".into();
+    session.handle_management_key(&KeyInput::with_modifiers(
+        InputKey::Char('u'),
+        ui::KeyModifiers::CTRL,
+    ));
+    let state = &session.pages.management.management_state;
+    assert!(state.form.as_ref().unwrap().fields[0].value.is_empty());
+    assert_eq!(state.filter_input, "filter");
+}

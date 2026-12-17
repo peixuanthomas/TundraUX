@@ -9,7 +9,6 @@ management-action-transaction-status = 查看网络修改结果
 management-action-confirm = 保留网络设置
 management-action-network-list = 选择网络
 management-action-check-again = 再次检查
-management-control-refresh = F5 刷新
 management-form-submit = 确认
 management-form-cancel = 取消
 management-form-close = Esc 关闭

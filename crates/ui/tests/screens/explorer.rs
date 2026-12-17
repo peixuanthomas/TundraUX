@@ -230,7 +230,7 @@ fn explorer_quick_access_scrolls_current_location_into_view() {
 #[test]
 fn explorer_layout_exposes_shared_mouse_hit_geometry() {
     let mut model = sample_model();
-    model.set_history_availability(true, false);
+    model.toolbar = ui::ExplorerToolbarViewModel::from(&file_page(true, false));
     model.quick_locations = vec![ExplorerQuickLocationViewModel::new(
         "documents",
         "Documents",
@@ -320,7 +320,8 @@ fn explorer_layout_keeps_focused_entry_visible_and_adds_scrollbar() {
             selected: index == 15,
         })
         .collect();
-    let model = ExplorerViewModel::new("/tmp", entries, Some(15));
+    let mut model = ExplorerViewModel::new("/tmp", entries, Some(15));
+    model.toolbar = ui::ExplorerToolbarViewModel::from(&file_page(false, false));
     let layout = explorer_layout(Rect::new(0, 0, 80, 12), &model);
 
     let scrollbar = layout.scrollbar.expect("overflowing Explorer scrollbar");
@@ -350,6 +351,30 @@ fn explorer_layout_keeps_focused_entry_visible_and_adds_scrollbar() {
     }
     assert!(layout.visible_start > 0);
     assert!(layout.rows.iter().any(|row| row.index == 15));
+}
+
+#[test]
+fn explorer_toolbar_uses_only_the_commands_supplied_by_the_app() {
+    let area = Rect::new(0, 0, 108, 20);
+    let mut model = ExplorerViewModel::new("/tmp", Vec::new(), None);
+    let empty = explorer_layout(area, &model);
+    assert!(empty.toolbar_buttons.is_empty());
+    assert!(empty.page_actions.is_empty());
+
+    let mut page = file_page(true, true);
+    page.commands
+        .retain(|binding| binding.action == ExplorerToolbarAction::Paste);
+    let binding = &mut page.commands[0];
+    binding.label = "Insert here".into();
+    binding.enabled = false;
+    binding.disabled_reason = Some("Empty clipboard".into());
+    model.toolbar = ui::ExplorerToolbarViewModel::from(&page);
+    let layout = explorer_layout(area, &model);
+    assert!(layout.toolbar_buttons.is_empty());
+    assert_eq!(layout.page_actions.len(), 1);
+    assert_eq!(layout.page_actions[0].action, ExplorerToolbarAction::Paste);
+    assert!(!layout.page_actions[0].enabled);
+    assert!(render_output(&model).contains("Insert here"));
 }
 
 #[test]
@@ -403,6 +428,7 @@ fn explorer_explicit_wheel_viewport_does_not_snap_to_focus() {
         })
         .collect();
     let mut model = ExplorerViewModel::new("/tmp", entries, Some(0));
+    model.toolbar = ui::ExplorerToolbarViewModel::from(&file_page(false, false));
     model.viewport_offset = 8;
     model.viewport_follows_focus = false;
 
@@ -728,8 +754,51 @@ fn explorer_progress_prefers_byte_percent_and_is_bounded() {
     assert_eq!(progress.percent(), Some(100));
 }
 
+fn file_page(back: bool, forward: bool) -> tundra_sdk::files::Page {
+    use tundra_sdk::files::{Action::*, Binding, Page};
+    let chinese = i18n::current_snapshot().code() == "zh-CN";
+    let commands = [
+        (SelectionMode, "Select", "多选", true),
+        (Open, "Open", "打开", true),
+        (Menu, "More", "更多", true),
+        (Back, "Back", "返回", back),
+        (Forward, "Forward", "前进", forward),
+        (Up, "Up", "上级", true),
+        (Refresh, "Refresh", "刷新", true),
+        (Subfolders, "Include subfolders", "包含子文件夹", true),
+        (New, "New", "新建", true),
+        (Cut, "Cut", "剪切", true),
+        (Copy, "Copy", "复制", true),
+        (Paste, "Paste", "粘贴", true),
+        (Rename, "Rename", "重命名", true),
+        (Undo, "Undo", "撤销", true),
+        (Delete, "Delete", "删除", true),
+        (Sort, "Sort", "排序", true),
+        (Options, "Options", "选项", true),
+    ]
+    .into_iter()
+    .map(|(action, en, zh, enabled)| Binding {
+        action,
+        enabled,
+        active: false,
+        disabled_reason: None,
+        label: if chinese { zh } else { en }.into(),
+    })
+    .collect();
+    Page {
+        id: "explorer",
+        commands,
+        records: Default::default(),
+        menu: None,
+        options: None,
+        form: None,
+        input_prompt: "".into(),
+        trash_available: true,
+    }
+}
+
 fn sample_model() -> ExplorerViewModel {
-    ExplorerViewModel::new(
+    let mut model = ExplorerViewModel::new(
         "/Users/strix/projects",
         vec![
             ExplorerEntryViewModel {
@@ -750,7 +819,9 @@ fn sample_model() -> ExplorerViewModel {
             },
         ],
         Some(1),
-    )
+    );
+    model.toolbar = ui::ExplorerToolbarViewModel::from(&file_page(false, false));
+    model
 }
 
 fn chrome() -> ShellChromeViewModel {
@@ -904,7 +975,7 @@ fn file_actions_keep_the_same_positions_in_empty_and_nonempty_directories() {
 
 #[test]
 fn minimum_explorer_frame_keeps_both_languages_on_one_action_row() {
-    use ui::{ExplorerActionStyle, ExplorerToolbarAction as Action};
+    use ui::ExplorerToolbarAction as Action;
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let area = Rect::new(1, 2, 106, 16);
     let bounds = Rect::new(0, 0, 108, 20);
@@ -916,7 +987,8 @@ fn minimum_explorer_frame_keeps_both_languages_on_one_action_row() {
         let mut model = sample_model();
         model.browse_title_id = None;
         model.focus = ui::ExplorerFocus::Toolbar(Action::Copy);
-        model.set_history_availability(true, true);
+        let page = file_page(true, true);
+        model.toolbar = ui::ExplorerToolbarViewModel::from(&page);
         let layout = explorer_layout(area, &model);
         assert_eq!(layout.footer.height, 1);
         assert!(layout.action_bar.status.is_empty());
@@ -979,7 +1051,12 @@ fn minimum_explorer_frame_keeps_both_languages_on_one_action_row() {
                 assert_eq!(node.rect.x, button.area.x);
                 assert!(node.rect.x >= next_x);
                 next_x = node.rect.x + node.rect.width;
-                assert!(node.text.contains(&action.label()));
+                let command = page
+                    .commands
+                    .iter()
+                    .find(|command| command.action == action)
+                    .unwrap();
+                assert!(node.text.contains(&command.label.render_current()));
                 assert_eq!(node.focused, action == Action::Copy);
                 if action == Action::Delete {
                     assert!(node.text.contains(r"\_/"));

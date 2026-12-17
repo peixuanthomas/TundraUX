@@ -109,6 +109,7 @@ impl AppShortcut for KeyInput {
         }
         Some(match (m.is_control(), m.alt, m.shift, &self.key) {
             (true, false, false, F(n)) => Key::CtrlFunction(*n),
+            (true, false, true, F(n)) => Key::CtrlShiftFunction(*n),
             (true, false, false, Enter) => Key::CtrlEnter,
             (false, false, false, Tab) => Key::Tab,
             (false, false, true, Tab) | (false, false, _, BackTab) => Key::BackTab,

@@ -9,7 +9,6 @@ management-action-transaction-status = Check network transaction
 management-action-confirm = Keep network settings
 management-action-network-list = Choose network
 management-action-check-again = Check again
-management-control-refresh = F5 Refresh
 management-form-submit = Confirm
 management-form-cancel = Cancel
 management-form-close = Esc Close

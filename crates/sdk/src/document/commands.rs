@@ -35,6 +35,8 @@ pub enum EditorMenuAction {
     Copy,
     Paste,
     SelectAll,
+    FindNext,
+    FindPrevious,
     GoToLine,
     GoToFile,
     FocusStatus,
@@ -166,6 +168,20 @@ pub const COMMANDS: &[DocumentCommand] = {
             keys: &[Primary('f')],
         },
         DocumentCommand {
+            target: FindNext,
+            id: "editor.find-next",
+            label: "ui-editor-search-next",
+            role: Role::Normal,
+            keys: &[Key::function(3)],
+        },
+        DocumentCommand {
+            target: FindPrevious,
+            id: "editor.find-previous",
+            label: "ui-editor-search-previous",
+            role: Role::Normal,
+            keys: &[Key::ShiftFunction(3)],
+        },
+        DocumentCommand {
             target: Replace,
             id: "editor.replace",
             label: "ui-editor-replace",
@@ -199,6 +215,14 @@ pub const COMMANDS: &[DocumentCommand] = {
             label: "ui-editor-format-json",
             role: Role::Normal,
             keys: &[CtrlShift('j')],
+        },
+        #[cfg(target_os = "linux")]
+        DocumentCommand {
+            target: Config(EditorConfigAction::Menu),
+            id: "editor.config-menu",
+            label: "config-editor-menu",
+            role: Role::Normal,
+            keys: &[Key::CtrlFunction(10)],
         },
         DocumentCommand {
             target: ToggleVim,

@@ -4,4 +4,4 @@ Script Editor binds a [document](../../crates/sdk/src/document.rs) to script con
 
 Run `cargo test --locked -p app-script-editor`.
 
-[Keyboard help](src/help.rs) covers running scripts, using debugger panes and reading source markers. The editor uses the common document commands. Run, debug and step keys are shared by the controls and help, with availability determined by the current script session.
+[Keyboard help](src/help.rs) covers running scripts, using debugger panes and reading source markers. The editor shares document commands, including search navigation and the Linux configuration menu shortcut. Run, debug and step keys are shared by the controls and help, with availability determined by the current script session.

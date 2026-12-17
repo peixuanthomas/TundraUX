@@ -113,7 +113,6 @@ management-config-needs-answer = Choose whether to keep the current config file 
 management-connection-lost = Task connection lost. Reconnect to check the result.
 
 management-touch-refresh = [R/F5] Refresh
-management-touch-search = / Search
 management-touch-apply = [Ctrl+Enter] Apply
 management-touch-clear = [Ctrl+U] Clear
 management-touch-details = [F4] Details

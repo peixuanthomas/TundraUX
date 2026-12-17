@@ -728,7 +728,7 @@ impl ShellSession {
             items.push((
                 ManagementAction {
                     id: "query_refresh".into(),
-                    label: i18n::tr!("management-control-refresh"),
+                    label: i18n::tr!("shell-refresh"),
                     ..Default::default()
                 },
                 None,

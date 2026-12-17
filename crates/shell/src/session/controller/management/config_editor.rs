@@ -177,7 +177,11 @@ impl ShellSession {
         }
         self.config_form(
             if replace { "replace" } else { "find" },
-            i18n::tr!("editor-search-help"),
+            i18n::tr!(
+                "editor-search-help",
+                next_key = ui::EditorMenuAction::FindNext.shortcut_label().unwrap(),
+                previous_key = ui::EditorMenuAction::FindPrevious.shortcut_label().unwrap()
+            ),
             fields,
         );
     }
