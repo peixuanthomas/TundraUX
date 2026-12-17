@@ -300,14 +300,20 @@ impl ListDetailController {
             &view.detail_title,
             view.detail,
         );
-        automation::control(
-            "text",
-            "text",
-            "",
-            scroll.viewport,
-            ComponentState::default().focused(focused && self.focus == Focus::Details),
-            if scroll.max() > 0 { &["scroll"] } else { &[] },
-        );
+        if !view.detail_lines.is_empty() {
+            automation::control(
+                "text",
+                "document",
+                "",
+                scroll.viewport,
+                ComponentState::default().focused(focused && self.focus == Focus::Details),
+                if scroll.max() > 0 {
+                    &["click", "scroll"]
+                } else {
+                    &["click"]
+                },
+            );
+        }
         let visible = view
             .detail_lines
             .iter()

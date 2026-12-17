@@ -288,7 +288,7 @@ fn keyboard_search_details_and_return_keep_the_previous_list_viewport() {
         logs.key(&mut controller, Key::Enter, area),
         Some(Event::Details(current.clone()))
     );
-    let (detail, _) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
+    let (detail, terminal) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
     assert!(row_ids(&detail).is_empty());
     assert_eq!(
         detail
@@ -301,6 +301,21 @@ fn keyboard_search_details_and_return_keep_the_previous_list_viewport() {
         area.y
     );
     assert!(node(&detail, "details/text").focused);
+    let mut app_frame = ui::capture_workspace_frame(
+        workspace_protocol::LayoutGeneration(1),
+        terminal.backend().buffer(),
+        area,
+        None,
+    );
+    ui::capture_workspace_controls(&mut app_frame, area, &detail.nodes, &[]);
+    let document = app_frame
+        .controls
+        .iter()
+        .find(|node| node.id == "page/log-example.details/text")
+        .unwrap();
+    assert_eq!(document.role, "document");
+    assert_eq!(document.actions, ["click", "scroll"]);
+    assert!(document.focused && document.actionable);
     logs.key(&mut controller, Key::End, area);
     let (detail, _) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
     assert!(detail.lines.join("\n").contains("Line 35"));
