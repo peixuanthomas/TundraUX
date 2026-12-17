@@ -1,6 +1,6 @@
 //! Script debug data exchanged between a document application and its host.
 use super::text::SourceLineChange;
-use crate::{Text as LocalizedText, msg};
+use crate::{Text as LocalizedText, help::Key, msg};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -251,7 +251,57 @@ pub enum ScriptAction {
     InspectVariable,
 }
 
+pub const BREAKPOINT_KEY: Key = Key::function(9);
+
 impl ScriptAction {
+    pub const fn shortcut(self) -> Option<Key> {
+        Some(match self {
+            Self::Run => Key::CtrlFunction(5),
+            Self::Debug | Self::Continue => Key::function(5),
+            Self::Next => Key::function(7),
+            Self::Step => Key::function(11),
+            Self::Finish => Key::ShiftFunction(11),
+            Self::Stop => Key::ShiftFunction(5),
+            Self::Examine => Key::Enter,
+            Self::Evaluate => Key::CtrlEnter,
+            _ => return None,
+        })
+    }
+
+    pub fn function_key(
+        number: u8,
+        control: bool,
+        shift: bool,
+        status: ScriptStatus,
+    ) -> Option<Self> {
+        let debug = if status == ScriptStatus::Paused {
+            Self::Continue
+        } else {
+            Self::Debug
+        };
+        let actions = [
+            Self::Stop,
+            Self::Run,
+            debug,
+            Self::Next,
+            Self::Step,
+            Self::Finish,
+        ];
+        [
+            shift.then_some(Key::ShiftFunction(number)),
+            control.then_some(Key::CtrlFunction(number)),
+            Some(Key::function(number)),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(|key| {
+            actions
+                .iter()
+                .copied()
+                .find(|action| action.shortcut() == Some(key))
+        })
+    }
+
     pub fn label(self, dirty: bool) -> String {
         let key = match self {
             Self::Run if dirty => "script-save-run",
@@ -272,21 +322,9 @@ impl ScriptAction {
             Self::InspectVariable => "script-inspect-variable",
         };
         let label = i18n::tr!(key);
-        let shortcut = match self {
-            Self::Run => "Ctrl+F5",
-            Self::Debug | Self::Continue => "F5",
-            Self::Next => "F7",
-            Self::Step => "F11",
-            Self::Finish => "Shift+F11",
-            Self::Stop => "Shift+F5",
-            Self::Examine => "Enter",
-            Self::Evaluate => "Ctrl+Enter",
-            _ => "",
-        };
-        if shortcut.is_empty() {
-            label
-        } else {
-            format!("{label} {shortcut}")
+        match self.shortcut() {
+            Some(key) => format!("{label} {}", key.label()),
+            None => label,
         }
     }
 }

@@ -701,11 +701,39 @@ impl ShellSession {
         }
     }
 
+    fn explorer_action_disabled(&mut self, action: tundra_sdk::files::Action) -> bool {
+        let Some(state) = self.app.explorer_state() else {
+            return true;
+        };
+        let page = self.file_page(state, None);
+        let Some(binding) = page.commands.into_iter().find(|item| item.action == action) else {
+            return true;
+        };
+        if let Some(reason) = binding.disabled_reason {
+            self.report_explorer_task_error(reason);
+        }
+        !binding.enabled
+    }
+
     pub(in crate::session) fn apply_explorer_command(
         &mut self,
         command: ExplorerCommand,
         platform: &dyn Platform,
     ) {
+        // Keyboard and automation commands can arrive after the selection has changed.
+        use tundra_sdk::files::Action;
+        let action = match command {
+            ExplorerCommand::Cut => Some(Action::Cut),
+            ExplorerCommand::Copy => Some(Action::Copy),
+            ExplorerCommand::Paste => Some(Action::Paste),
+            ExplorerCommand::Undo => Some(Action::Undo),
+            ExplorerCommand::DeleteToTrash => Some(Action::Delete),
+            ExplorerCommand::DumpTrash => Some(Action::DumpTrash),
+            _ => None,
+        };
+        if action.is_some_and(|action| self.explorer_action_disabled(action)) {
+            return;
+        }
         if matches!(command, ExplorerCommand::NavigateTrash)
             && matches!(
                 self.pages.explorer.explorer_purpose,
@@ -1097,6 +1125,15 @@ impl ShellSession {
         }
     }
     pub(in crate::session) fn begin_explorer_input(&mut self, mode: ExplorerInputMode) {
+        use tundra_sdk::files::Action;
+        let action = match mode {
+            ExplorerInputMode::NewFolder | ExplorerInputMode::NewTextFile => Some(Action::New),
+            ExplorerInputMode::Rename => Some(Action::Rename),
+            _ => None,
+        };
+        if action.is_some_and(|action| self.explorer_action_disabled(action)) {
+            return;
+        }
         self.prepare_explorer_input(mode);
         let _ = self.update_explorer_state(|state| {
             state.error = None;

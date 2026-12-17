@@ -103,6 +103,28 @@ fn clock_cancel_is_reachable_by_keyboard_and_accepts_enter_space_or_escape() {
 }
 
 #[test]
+fn clock_shortcuts_only_submit_the_active_form_once() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (100, 30),
+        ShellHomeMode::User,
+    );
+    state.set_navigation_path(vec![ShellScreen::Clock]);
+    state.pages.clock.clock_create_state = Some(ClockCreateState::default());
+    for (label, expected) in [
+        ("F3", ShellCommand::ClockCreateAlarm),
+        ("F4", ShellCommand::ClockCreateCountdown),
+    ] {
+        let mut key = KeyInput::from_label(label);
+        assert_eq!(state.route_clock_key(&key).1, expected);
+        key.phase = InputPhase::Repeat;
+        assert_eq!(state.route_clock_key(&key).1, ShellCommand::RecordInput);
+        key.phase = InputPhase::Release;
+        assert_eq!(state.route_clock_key(&key).1, ShellCommand::Noop);
+    }
+}
+
+#[test]
 fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

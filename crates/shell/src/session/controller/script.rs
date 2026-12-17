@@ -3,7 +3,10 @@ use crate::session::terminal_clipboard::TerminalClipboard;
 use crate::session::*;
 use app::script::{ScriptLocation, ScriptStatus};
 use script_runtime::RuntimeCommand;
-use tundra_sdk::document::{Effect as DocumentEffect, ScriptEvent as Input};
+use tundra_sdk::document::{
+    Effect as DocumentEffect, ScriptEvent as Input, script::BREAKPOINT_KEY,
+};
+use tundra_sdk::help::Key;
 use ui::{ScriptAction as Action, ScriptHitTarget as Hit, ScriptPane as Pane};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -599,27 +602,9 @@ impl ShellSession {
         }
         if !key.phase.is_press_like() {
             return self.pages.editor.script_enabled()
-                && (self.pages.editor.script.focus != Pane::Source
-                    || matches!(key.key, InputKey::F(5 | 6 | 7 | 9 | 11)));
+                && (self.pages.editor.script.focus != Pane::Source || self.script_host_key(key));
         }
-        let action = match key.key {
-            InputKey::F(5) if key.modifiers.shift => Some(Action::Stop),
-            InputKey::F(5) if key.modifiers.control => Some(Action::Run),
-            InputKey::F(5) => Some(
-                if self.pages.editor.script_state().status == ScriptStatus::Paused {
-                    Action::Continue
-                } else {
-                    Action::Debug
-                },
-            ),
-            InputKey::F(7) => Some(Action::Next),
-            InputKey::F(11) => Some(if key.modifiers.shift {
-                Action::Finish
-            } else {
-                Action::Step
-            }),
-            _ => None,
-        };
+        let action = self.script_function_action(key);
         if let Some(action) = action {
             if key.phase == InputPhase::Press {
                 self.activate_script_action(action, platform);
@@ -637,7 +622,7 @@ impl ShellSession {
             self.pages.editor.script.selected_action = None;
             return false;
         }
-        if key.key == InputKey::F(9) {
+        if matches!(key.key, InputKey::F(number) if Key::function(number) == BREAKPOINT_KEY) {
             if key.phase == InputPhase::Press {
                 let line = self
                     .pages
@@ -1193,8 +1178,23 @@ impl ShellSession {
         true
     }
 
+    fn script_function_action(&self, key: &KeyInput) -> Option<Action> {
+        let InputKey::F(number) = key.key else {
+            return None;
+        };
+        Action::function_key(
+            number,
+            key.modifiers.control,
+            key.modifiers.shift,
+            self.pages.editor.script_state().status,
+        )
+    }
+
     pub(in crate::session) fn script_host_key(&self, key: &KeyInput) -> bool {
-        self.script_available() && matches!(key.key, InputKey::F(5 | 6 | 7 | 9 | 11))
+        self.script_available()
+            && (self.script_function_action(key).is_some()
+                || matches!(key.key, InputKey::F(6))
+                || matches!(key.key, InputKey::F(number) if Key::function(number) == BREAKPOINT_KEY))
     }
 }
 

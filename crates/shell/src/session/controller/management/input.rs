@@ -207,7 +207,11 @@ impl ShellSession {
                     self.apply_management_filter();
                     self.pages.management.management_state.actions_focused = false;
                 }
-                InputKey::F(5) if key.phase == InputPhase::Press => {
+                InputKey::F(_)
+                    if key.phase == InputPhase::Press
+                        && management_key(key)
+                            .is_some_and(|key| ListCommand::Refresh.shortcuts().contains(&key)) =>
+                {
                     self.management_touch_control(ui::ManagementControl::Refresh);
                 }
                 _ => self.edit_management_filter(InputEvent::Key(key.clone())),
@@ -367,35 +371,42 @@ impl ShellSession {
         if key.modifiers.shift && matches!(key.key, InputKey::F(_)) {
             return;
         }
-        let action_key = match key.key {
-            InputKey::Char(c) => InputKey::Char(c.to_ascii_lowercase()),
-            _ => key.key.clone(),
-        };
-        let shortcut_actions = self.all_management_actions();
-        if let Some((action, row)) = shortcut_actions.into_iter().find(|(action, _)| {
-            management_action_shortcut(&self.pages.management.management_state, &action.id)
-                .is_some_and(|(_, shortcut)| shortcut == action_key)
-        }) {
-            if key.phase == InputPhase::Press {
-                self.activate_management_item(action, row);
+        if let Some(shortcut) = management_key(key) {
+            let mut actions = self.all_management_actions();
+            if let Some(index) = self
+                .pages
+                .management
+                .management_state
+                .shortcut_index(&actions, shortcut)
+            {
+                if key.phase == InputPhase::Press {
+                    let (action, row) = actions.swap_remove(index);
+                    self.activate_management_item(action, row);
+                    self.pages.management.management_state.shortcut_repeat_guard =
+                        Some(key.key.clone());
+                }
+                return;
+            }
+            let control = [
+                (ListCommand::Search, ui::ManagementControl::Search),
+                (ListCommand::Refresh, ui::ManagementControl::Refresh),
+                (ListCommand::Details, ui::ManagementControl::Details),
+            ]
+            .into_iter()
+            .find_map(|(command, control)| {
+                command.shortcuts().contains(&shortcut).then_some(control)
+            });
+            if control.is_some() || matches!(key.key, InputKey::Char('0'..='9')) {
+                if key.phase != InputPhase::Press {
+                    return;
+                }
                 self.pages.management.management_state.shortcut_repeat_guard =
                     Some(key.key.clone());
+                if let Some(control) = control {
+                    self.management_touch_control(control);
+                    return;
+                }
             }
-            return;
-        }
-        if key.phase == InputPhase::Repeat
-            && matches!(
-                key.key,
-                InputKey::Char('0'..='9' | '/' | 'r' | 'R' | 's' | 'S') | InputKey::F(4 | 5)
-            )
-        {
-            return;
-        }
-        if matches!(
-            key.key,
-            InputKey::Char('0'..='9' | '/' | 'r' | 'R' | 's' | 'S') | InputKey::F(4 | 5)
-        ) {
-            self.pages.management.management_state.shortcut_repeat_guard = Some(key.key.clone());
         }
         match key.key {
             InputKey::Escape
@@ -420,13 +431,6 @@ impl ShellSession {
             InputKey::Escape => {
                 self.return_from_screen(ShellScreen::Management);
             }
-            InputKey::Char('/' | 's' | 'S') => {
-                self.management_touch_control(ui::ManagementControl::Search)
-            }
-            InputKey::Char('r' | 'R') | InputKey::F(5) => {
-                self.management_touch_control(ui::ManagementControl::Refresh)
-            }
-            InputKey::F(4) => self.management_touch_control(ui::ManagementControl::Details),
             InputKey::Tab | InputKey::BackTab => {
                 self.pages.management.management_state.actions_focused =
                     !self.pages.management.management_state.actions_focused

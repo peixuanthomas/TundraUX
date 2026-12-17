@@ -1078,3 +1078,25 @@ mod source_virtualization_tests {
         assert_eq!(hit.byte_offset, first_byte + "好".len());
     }
 }
+
+#[test]
+fn toolbar_and_menu_use_the_same_document_actions_and_shortcuts() {
+    let mut model = EditorViewModel::source("sample.txt", "sample");
+    for &action in EditorToolbarAction::PRIMARY {
+        let menu = EditorMenuAction::Toolbar(action);
+        let label = layout::menu_action_label(menu);
+        assert_eq!(layout::toolbar_label(action).trim(), label);
+        assert!(label.starts_with(&menu.shortcut_label().unwrap()));
+        for read_only in [false, true] {
+            model.read_only = read_only;
+            assert_eq!(
+                model.toolbar_action_enabled(action),
+                model.action_enabled(menu)
+            );
+        }
+    }
+    model.read_only = false;
+    model.markdown_reading = Some(true);
+    assert!(!model.action_enabled(EditorMenuAction::Replace));
+    assert!(!model.toolbar_action_enabled(EditorToolbarAction::Find));
+}

@@ -4,6 +4,10 @@ An application describes its data, actions and requests. The host supplies servi
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
 
+Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
+
+The [document commands](src/document/commands.rs) supply toolbar, menu and editor actions. [File actions](src/files.rs) can share a key when they apply in different folders. The [management list](src/management.rs) adds common search, refresh and detail commands to the actions declared by each App.
+
 ## First application
 
 Implement [App](src/lib.rs). Return effects from `start` and `update`. Allocate request IDs starting at one, increasing across all requests in one instance. Match each result to its outstanding request. A progress event is not a final result. Cancel by the original ID. Never replay a write whose outcome is unknown.

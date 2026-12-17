@@ -192,3 +192,25 @@ fn replacing_a_document_invalidates_the_run_and_switches_media_to_preview() {
     );
     assert_eq!(app.page().session.content, Content::Pdf);
 }
+
+#[test]
+fn function_keys_share_toolbar_and_help_definitions_and_follow_pause_state() {
+    use tundra_sdk::document::script::{ScriptAction as Command, ScriptStatus as Status};
+    let bindings = app_script_editor::help().bindings();
+    for (ctrl, shift, status, action) in [
+        (false, false, Status::Idle, Command::Debug),
+        (false, false, Status::Paused, Command::Continue),
+        (true, false, Status::Idle, Command::Run),
+        (false, true, Status::Paused, Command::Stop),
+    ] {
+        assert_eq!(Command::function_key(5, ctrl, shift, status), Some(action));
+        let key = action.shortcut().unwrap();
+        assert!(action.label(false).contains(&key.label()));
+        assert!(bindings.iter().any(|binding| binding.keys.contains(&key)));
+    }
+    assert_eq!(
+        Command::function_key(11, false, true, Status::Paused),
+        Some(Command::Finish)
+    );
+    assert_eq!(Command::function_key(8, false, false, Status::Idle), None);
+}

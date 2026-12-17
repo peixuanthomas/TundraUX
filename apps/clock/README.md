@@ -6,4 +6,4 @@ The shared scheduler owns deadlines and storage. It can send due entries to Cloc
 
 Run `cargo test --locked -p app-clock` to exercise writes, cross-window selection, reminder actions and both languages without a renderer.
 
-[Keyboard help](src/help.rs) covers managing alerts and entering times.
+[Keyboard help](src/help.rs) covers managing alerts and entering times. The form, shortcuts and help share the SDK keys for creating an alarm or a countdown. A repeated press cannot submit a second time.

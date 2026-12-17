@@ -2246,7 +2246,9 @@ fn duplicate_action_mnemonics_use_first_target_and_menu_keeps_each_target() {
         model.actions[0].0,
         format!(
             "A {}",
-            action_label(&session.pages.management.management_state.snapshot.rows[0].actions[0])
+            session.pages.management.management_state.action_label(
+                &session.pages.management.management_state.snapshot.rows[0].actions[0]
+            )
         )
     );
     assert!(model.actions[0].0.starts_with("A "));
@@ -3997,4 +3999,76 @@ fn management_apps_bind_the_same_records_actions_and_targets_at_all_sizes() {
             }
         }
     }
+}
+
+#[test]
+fn pending_draft_blocks_the_same_action_in_the_toolbar_menu_and_keyboard() {
+    let mut session = shortcut_action_state(ManagementKind::Disks, "scan");
+    let (job, _) = session.management_job();
+    session.pages.management.management_state.draft_job = Some(job);
+    let actions = session.management_actions();
+    let index = |id: &str| {
+        actions
+            .iter()
+            .position(|(action, _)| action.id == id)
+            .unwrap()
+    };
+    assert!(!session.to_management_view_model().actions[index("scan")].1);
+    session.handle_management_key(&KeyInput::new(InputKey::Char('a')));
+    assert!(session.pages.management.management_state.form.is_none());
+    session.activate_management_action(index("more_actions"));
+    assert!(
+        session
+            .to_management_view_model()
+            .form
+            .unwrap()
+            .choice
+            .unwrap()
+            .disabled[0]
+    );
+    session.handle_management_key(&KeyInput::new(InputKey::Char('a')));
+    assert!(
+        session
+            .pages
+            .management
+            .management_state
+            .choice_field
+            .is_some()
+    );
+}
+
+#[test]
+fn a_refreshed_row_with_the_same_id_and_different_identity_invalidates_the_open_form() {
+    let mut session = shortcut_action_state(ManagementKind::Disks, "scan");
+    session.pages.management.management_state.publish_records();
+    session.handle_management_key(&KeyInput::new(InputKey::Char('a')));
+    assert!(
+        !session
+            .to_management_view_model()
+            .form
+            .unwrap()
+            .submit_disabled
+    );
+    let state = &mut session.pages.management.management_state;
+    state.snapshot.rows[0]
+        .identity
+        .insert("identity".into(), "different".into());
+    state.publish_records();
+    assert!(
+        session
+            .to_management_view_model()
+            .form
+            .unwrap()
+            .submit_disabled
+    );
+    session.submit_management_form();
+    assert!(session.pages.management.management_state.form.is_some());
+    assert!(
+        session
+            .pages
+            .management
+            .management_state
+            .operation_job
+            .is_none()
+    );
 }

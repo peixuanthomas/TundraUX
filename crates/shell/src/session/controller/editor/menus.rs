@@ -43,6 +43,15 @@ impl ShellSession {
         self.pages.editor.editor_open_menu = None;
         self.pages.editor.editor_context_menu_anchor = None;
         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
+        if action.command().is_some()
+            && !matches!(action, Action::Toolbar(_))
+            && self
+                .app
+                .editor_state()
+                .is_some_and(|editor| !self.document_snapshot(editor).allows(action))
+        {
+            return;
+        }
         let command = match action {
             Action::ScriptWorkspace => {
                 self.enable_script_workspace();

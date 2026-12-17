@@ -336,6 +336,41 @@ fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
 }
 
 #[test]
+fn explorer_shortcut_and_context_menu_resolve_the_same_live_target() {
+    let key = KeyInput::from_label("R");
+    for trash in [false, true] {
+        let (mut state, _, _guard) = explorer_terminal_test_fixture();
+        state.update_explorer_state(|explorer| {
+            if trash {
+                explorer.current_location = app::explorer::ExplorerLocation::Trash;
+            }
+            explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+        });
+        let (id, routed) = if trash {
+            ("restore", ShellCommand::ExplorerRestore)
+        } else {
+            ("rename", ShellCommand::BeginExplorerRename)
+        };
+        assert_eq!(state.route_key_input(&key).1, routed);
+        state.open_explorer_popup(ExplorerOverlayMode::ContextMenu { anchor: (1, 1) }, (1, 1));
+        let index = explorer_test_context_menu(&state)
+            .items
+            .iter()
+            .position(|item| item.id == id && item.enabled)
+            .unwrap();
+        assert_eq!(
+            state.route_key_input(&key).1,
+            ShellCommand::ExplorerContextItem(index)
+        );
+        state.update_explorer_state(|explorer| explorer.select_all());
+        assert_eq!(
+            state.route_key_input(&key).1,
+            ShellCommand::CaptureOverlayInput
+        );
+    }
+}
+
+#[test]
 fn explorer_trash_properties_show_the_restore_location() {
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
@@ -1156,6 +1191,21 @@ fn explorer_terminal_action_cannot_bypass_permissions_size_or_trash_location() {
 }
 
 #[test]
+fn rename_shortcuts_stay_disabled_with_zero_or_multiple_files() {
+    let (multiple, _, _fixture) = explorer_terminal_test_fixture();
+    for mut state in [explorer_routing_test_state(), multiple] {
+        for key in ["F2", "r"] {
+            state.apply_input(InputEvent::from_key_label(key));
+            assert_eq!(
+                state.pages.explorer.explorer_input_mode,
+                ExplorerInputMode::Browse
+            );
+            assert!(state.to_explorer_view_model().overlay.is_none());
+        }
+    }
+}
+
+#[test]
 fn explorer_search_shortcut_preserves_text_input_and_sort() {
     let state = explorer_routing_test_state();
     for (character, modifiers) in [
@@ -1198,19 +1248,25 @@ fn explorer_search_shortcut_preserves_text_input_and_sort() {
         state.route_key_input(&KeyInput::from_label("F6")).1,
         ShellCommand::ExplorerToolbarShortcut(ui::ExplorerToolbarAction::Sort)
     );
-    let (mut state, platform, _fixture) = explorer_terminal_test_fixture();
-    state.storage_manager = Some(
-        StorageManager::open(platform.app_paths().unwrap())
-            .unwrap()
-            .manager,
-    );
     for mode in [
         ExplorerInputMode::Address,
         ExplorerInputMode::Search,
         ExplorerInputMode::NewFolder,
         ExplorerInputMode::Rename,
     ] {
+        let (mut state, platform, _fixture) = explorer_terminal_test_fixture();
+        state.storage_manager = Some(
+            StorageManager::open(platform.app_paths().unwrap())
+                .unwrap()
+                .manager,
+        );
+        if mode == ExplorerInputMode::Rename {
+            state.update_explorer_state(|explorer| {
+                explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+            });
+        }
         state.begin_explorer_input(mode);
+        assert_eq!(state.pages.explorer.explorer_input_mode, mode);
         state.pages.explorer.explorer_input.clear();
         state.pages.explorer.explorer_address_cursor = 0;
         state.pages.explorer.explorer_address_selection_anchor = None;

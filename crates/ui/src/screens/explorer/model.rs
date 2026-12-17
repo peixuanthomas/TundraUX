@@ -38,7 +38,7 @@ pub use tundra_sdk::files::Action as ExplorerToolbarAction;
 pub trait ExplorerActionStyle {
     fn label(self) -> String;
     fn icon_key(self) -> &'static str;
-    fn shortcut_label(self) -> &'static str;
+    fn shortcut_label(self) -> String;
 }
 
 impl ExplorerActionStyle for ExplorerToolbarAction {
@@ -90,51 +90,20 @@ impl ExplorerActionStyle for ExplorerToolbarAction {
         }
     }
 
-    fn shortcut_label(self) -> &'static str {
-        match self {
-            Self::SelectionMode => "",
-            Self::Open => "Enter",
-            Self::Menu => "Shift+F10",
-            Self::Back => "Left",
-            Self::Forward => "Right",
-            Self::Up => "Backspace",
-            Self::Refresh => "F5",
-            Self::Subfolders => "",
-            Self::New => "N",
-            Self::Cut => {
+    fn shortcut_label(self) -> String {
+        use tundra_sdk::help::Key;
+        match self.keys().first() {
+            Some(Key::Left) => "Left".into(),
+            Some(Key::Right) => "Right".into(),
+            Some(key) => key.label().replace(
+                "Ctrl/Cmd",
                 if cfg!(target_os = "macos") {
-                    "Cmd+X"
+                    "Cmd"
                 } else {
-                    "Ctrl+X"
-                }
-            }
-            Self::Copy => {
-                if cfg!(target_os = "macos") {
-                    "Cmd+C"
-                } else {
-                    "Ctrl+C"
-                }
-            }
-            Self::Paste => {
-                if cfg!(target_os = "macos") {
-                    "Cmd+V"
-                } else {
-                    "Ctrl+V"
-                }
-            }
-            Self::Rename => "F2",
-            Self::Undo => {
-                if cfg!(target_os = "macos") {
-                    "Cmd+Z"
-                } else {
-                    "Ctrl+Z"
-                }
-            }
-            Self::Delete => "Del",
-            Self::Restore => "R",
-            Self::DumpTrash => "",
-            Self::Sort => "F6",
-            Self::Options => "O",
+                    "Ctrl"
+                },
+            ),
+            None => String::new(),
         }
     }
 }

@@ -1,4 +1,4 @@
-use tundra_sdk::help::{Help, Section, group, row};
+use tundra_sdk::help::{Help, Key, Section, bind, group, row};
 use tundra_sdk::msg;
 
 pub fn help() -> Help {
@@ -8,10 +8,15 @@ pub fn help() -> Help {
             group(
                 msg!("app-launcher-help-search"),
                 vec![
-                    row("Ctrl/Cmd+F", msg!("app-launcher-help-focus")),
+                    bind(
+                        "focus",
+                        &[Key::Primary('f')],
+                        msg!("app-launcher-help-focus"),
+                    ),
                     row("Tab / Shift+Tab", msg!("app-launcher-help-search-results")),
                     row("↓", msg!("app-launcher-help-down")),
-                    row("Enter", msg!("app-launcher-help-open")),
+                    bind("open", &[Key::Enter], msg!("app-launcher-help-open"))
+                        .role(tundra_sdk::Role::Primary),
                     row("Esc", msg!("app-launcher-help-back")),
                 ],
             ),
@@ -20,13 +25,30 @@ pub fn help() -> Help {
                 vec![
                     row("← → ↑ ↓", msg!("app-launcher-help-move")),
                     row("PgUp / PgDn", msg!("app-launcher-help-page")),
-                    row("V", msg!("app-launcher-help-view")),
-                    row("F4", msg!("app-launcher-help-settings")),
-                    row("Ins", msg!("app-launcher-help-add")),
-                    row("Del", msg!("app-launcher-help-remove")),
-                    row("R / F5", msg!("app-launcher-help-refresh")),
-                    row("F2", msg!("app-launcher-help-organize")),
-                    row("Shift+← / Shift+→", msg!("app-launcher-help-reorder")),
+                    bind("view", &[Key::letter('v')], msg!("app-launcher-help-view")),
+                    bind(
+                        "settings",
+                        &[Key::function(4)],
+                        msg!("app-launcher-help-settings"),
+                    ),
+                    bind("add", &[Key::Insert], msg!("app-launcher-help-add")),
+                    bind("remove", &[Key::Delete], msg!("app-launcher-help-remove"))
+                        .role(tundra_sdk::Role::Danger),
+                    bind(
+                        "refresh",
+                        &[Key::letter('r'), Key::function(5)],
+                        msg!("app-launcher-help-refresh"),
+                    ),
+                    bind(
+                        "organize",
+                        &[Key::function(2)],
+                        msg!("app-launcher-help-organize"),
+                    ),
+                    bind(
+                        "reorder",
+                        &[Key::ShiftLeft, Key::ShiftRight],
+                        msg!("app-launcher-help-reorder"),
+                    ),
                 ],
             ),
             Section::Reading,

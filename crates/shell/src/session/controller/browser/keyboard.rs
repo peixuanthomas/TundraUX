@@ -34,37 +34,43 @@ impl BrowserPageState {
         let focus = v.focus;
         let local = matches!(focus, Address | Field | Url);
         if v.web() {
-            if ctrl && let K::Char(ch) = key.key {
-                let c = match ch.to_ascii_lowercase() {
-                    'l' => {
-                        v.focus = Address;
-                        v.address.set_cursor(v.address.value().chars().count());
-                        v.address.set_selection_anchor(Some(0));
-                        v.editing = None;
-                        return None;
-                    }
-                    't' => Some(New),
-                    'r' => Some(Refresh),
-                    'd' => Some(Star),
-                    'f' => Some(Find),
-                    'j' => Some(Downloads),
-                    '+' | '=' => Some(ZoomIn),
-                    '-' => Some(ZoomOut),
-                    'v' if !local => {
-                        self.paste_clipboard(area, clipboard, false);
-                        return None;
-                    }
-                    'c' if !local => Some(Copy),
-                    _ => None,
-                };
-                if let Some(c) = c {
-                    return self.activate(area, c, clipboard);
+            use crate::process_host::registry::Entry;
+            use tundra_sdk::help::Key;
+            let command = match key.key {
+                K::Char(ch) if ctrl => Entry::Browser.command(Key::Ctrl(ch.to_ascii_lowercase())),
+                K::Left if m.alt => Entry::Browser.command(Key::AltLeft),
+                K::Right if m.alt => Entry::Browser.command(Key::AltRight),
+                K::F(n) => Entry::Browser.command(Key::function(n)),
+                _ => None,
+            };
+            let c = match command {
+                Some("address") => {
+                    v.focus = Address;
+                    v.address.set_cursor(v.address.value().chars().count());
+                    v.address.set_selection_anchor(Some(0));
+                    v.editing = None;
+                    return None;
                 }
+                Some("new-tab") => Some(New),
+                Some("refresh") => Some(Refresh),
+                Some("bookmark") => Some(Star),
+                Some("find") => Some(Find),
+                Some("downloads") => Some(Downloads),
+                Some("zoom-in") => Some(ZoomIn),
+                Some("zoom-out") => Some(ZoomOut),
+                Some("back") => Some(Back),
+                Some("forward") => Some(Forward),
+                _ if ctrl && !local && matches!(key.key, K::Char('v' | 'V')) => {
+                    self.paste_clipboard(area, clipboard, false);
+                    return None;
+                }
+                _ if ctrl && !local && matches!(key.key, K::Char('c' | 'C')) => Some(Copy),
+                _ => None,
+            };
+            if let Some(c) = c {
+                return self.activate(area, c, clipboard);
             }
             match key.key {
-                K::Left if m.alt => return self.activate(area, Back, clipboard),
-                K::Right if m.alt => return self.activate(area, Forward, clipboard),
-                K::F(5) => return self.activate(area, Refresh, clipboard),
                 K::F(3) => {
                     self.find(m.shift, area);
                     return None;

@@ -730,8 +730,12 @@ fn explorer_dialog_navigation_wraps_and_preserves_input_focus() {
         ExplorerInputMode::Rename,
         ExplorerInputMode::RestoreDestination,
     ] {
-        let mut state = explorer_routing_test_state();
+        let (mut state, _, _fixture) = explorer_terminal_test_fixture();
+        state.update_explorer_state(|explorer| {
+            explorer.select_index(0, app::explorer::ExplorerSelectionMode::Replace);
+        });
         state.begin_explorer_input(mode);
+        assert_eq!(state.pages.explorer.explorer_input_mode, mode);
         state.pages.explorer.explorer_input = "界ab".into();
         state.pages.explorer.explorer_address_cursor = 1;
         state.pages.explorer.explorer_address_selection_anchor = None;

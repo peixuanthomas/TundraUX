@@ -1,4 +1,4 @@
-use tundra_sdk::help::{Help, Section, group, row};
+use tundra_sdk::help::{Help, Key, Section, bind, group, row};
 use tundra_sdk::msg;
 
 pub fn help() -> Help {
@@ -8,10 +8,15 @@ pub fn help() -> Help {
             group(
                 msg!("app-settings-help-browse"),
                 vec![
-                    row("↑ / ↓", msg!("app-settings-help-adjust")),
+                    bind(
+                        "adjust",
+                        &[Key::Up, Key::Down],
+                        msg!("app-settings-help-adjust"),
+                    ),
                     row("→ / Enter", msg!("app-settings-help-enter")),
                     row("Tab / Shift+Tab", msg!("app-settings-help-focus")),
-                    row("Enter", msg!("app-settings-help-open")),
+                    bind("open", &[Key::Enter], msg!("app-settings-help-open"))
+                        .role(tundra_sdk::Role::Primary),
                     row("← / →", msg!("app-settings-help-apps")),
                 ],
             ),
@@ -27,7 +32,11 @@ pub fn help() -> Help {
             group(
                 msg!("app-settings-help-update"),
                 vec![
-                    row("F5", msg!("app-settings-help-update-refresh")),
+                    bind(
+                        "update-refresh",
+                        &[Key::function(5)],
+                        msg!("app-settings-help-update-refresh"),
+                    ),
                     row("↑ / ↓", msg!("app-settings-help-update-tree")),
                     row("Enter", msg!("app-settings-help-update-confirm")),
                 ],

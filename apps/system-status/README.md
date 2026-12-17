@@ -6,4 +6,4 @@ The background monitor retains the last minute of samples, suppresses duplicate 
 
 Run `cargo test --locked -p app-system-status` to exercise sampling, alerts, diagnostics navigation, draft cancellation, concurrent writes and both languages without a renderer.
 
-[Keyboard help](src/help.rs) covers using the dashboard, arranging cards and inspecting details.
+[Keyboard help](src/help.rs) covers using the dashboard, arranging cards and inspecting details. The host uses the dashboard bindings for refresh, editing, resizing, saving and cancelling.

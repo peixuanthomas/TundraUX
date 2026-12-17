@@ -1,6 +1,9 @@
 //! Alarm and timer forms. The scheduler keeps running after the window closes.
 use crate::{RequestId, Template, Text};
 
+pub const ALARM_KEY: u8 = 3;
+pub const TIMER_KEY: u8 = 4;
+
 pub struct ClockTemplate;
 
 impl Template for ClockTemplate {

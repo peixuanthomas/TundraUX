@@ -18,18 +18,27 @@ impl ShellSession {
                 ShellCommand::ClockCreateFormInput(InputEvent::Key(key.clone())),
             );
         }
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        let action = match key.key {
+            InputKey::F(n) => Entry::Clock.command(Key::function(n)),
+            InputKey::Up => Entry::Clock.command(Key::Up),
+            InputKey::Down => Entry::Clock.command(Key::Down),
+            _ => key.shortcut().and_then(|k| Entry::Clock.command(k)),
+        };
         if key.has_non_shift_modifier()
             || (key.phase != InputPhase::Press
-                && (matches!(
-                    key.key,
-                    InputKey::Enter | InputKey::Escape | InputKey::F(3) | InputKey::F(4)
-                ) || (matches!(key.key, InputKey::Char(_))
-                    && !self
-                        .pages
-                        .clock
-                        .clock_create_state
-                        .as_ref()
-                        .is_some_and(|create| create.focus == ui::ClockCreateDialogFocus::Input))))
+                && (matches!(key.key, InputKey::Enter | InputKey::Escape)
+                    || matches!(action, Some("alarm" | "countdown"))
+                    || (matches!(key.key, InputKey::Char(_))
+                        && !self
+                            .pages
+                            .clock
+                            .clock_create_state
+                            .as_ref()
+                            .is_some_and(|create| {
+                                create.focus == ui::ClockCreateDialogFocus::Input
+                            }))))
         {
             return (target, ShellCommand::RecordInput);
         }
@@ -50,6 +59,8 @@ impl ShellSession {
             return (
                 target,
                 match key.key {
+                    _ if action == Some("alarm") => ShellCommand::ClockCreateAlarm,
+                    _ if action == Some("countdown") => ShellCommand::ClockCreateCountdown,
                     InputKey::Char(character)
                         if character.is_ascii_digit()
                             && create.focus == ui::ClockCreateDialogFocus::Input =>
@@ -79,8 +90,8 @@ impl ShellSession {
             InputKey::BackTab => (target, ShellCommand::FocusPrevious),
             InputKey::Tab if key.modifiers.shift => (target, ShellCommand::FocusPrevious),
             InputKey::Tab => (target, ShellCommand::FocusNext),
-            InputKey::Char('n' | 'N') => (target, ShellCommand::ClockOpenCreate),
-            InputKey::Char('m' | 'M') => (target, ShellCommand::ClockActivateSelected),
+            _ if action == Some("new") => (target, ShellCommand::ClockOpenCreate),
+            _ if action == Some("manage") => (target, ShellCommand::ClockActivateSelected),
             InputKey::Enter | InputKey::Char(' ')
                 if self.pages.common.focused_component == ShellComponent::ClockNewButton =>
             {
@@ -92,12 +103,14 @@ impl ShellSession {
                 (target, ShellCommand::ClockActivateSelected)
             }
             InputKey::Up
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
+                if action == Some("select")
+                    && self.pages.common.focused_component == ShellComponent::ClockEntryList =>
             {
                 (target, ShellCommand::ClockSelectPrevious)
             }
             InputKey::Down
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
+                if action == Some("select")
+                    && self.pages.common.focused_component == ShellComponent::ClockEntryList =>
             {
                 (target, ShellCommand::ClockSelectNext)
             }

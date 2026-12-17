@@ -1,6 +1,7 @@
 use super::source::{source_display_line_ranges, source_horizontal_content_width};
 use super::*;
 pub use app::editor::{EditorToolbarAction, EditorToolbarState};
+pub use tundra_sdk::document::commands::{EditorConfigAction, EditorMenuAction};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum EditorFocus {
@@ -29,39 +30,6 @@ pub enum EditorMenu {
     Script,
     Settings,
     Help,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorMenuAction {
-    ScriptWorkspace,
-    ScriptSettings,
-    ToggleVim,
-    ToggleMarkdownReading,
-    VimHelp,
-    SaveAs,
-    Close,
-    Exit,
-    Cut,
-    Copy,
-    Paste,
-    SelectAll,
-    GoToLine,
-    GoToFile,
-    FocusStatus,
-    Preferences,
-    About,
-    Language,
-    LineEnding,
-    Encoding,
-    Indentation,
-    ZoomOut,
-    ZoomIn,
-    Replace,
-    ToggleWrap,
-    FormatJson,
-    Toolbar(EditorToolbarAction),
-    Mode(EditorMode),
-    Config(EditorConfigAction),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,18 +103,6 @@ pub fn editor_search_label(control: EditorSearchControl) -> String {
         Close => "ui-editor-search-close",
     };
     i18n::tr!(key)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorConfigAction {
-    Menu,
-    Open,
-    Preview,
-    Check,
-    Properties,
-    History,
-    Reload,
-    Logs,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -867,14 +823,24 @@ impl EditorViewModel {
         self.read_only || self.markdown_reading == Some(true)
     }
 
-    pub(super) fn toolbar_action_enabled(&self, action: EditorToolbarAction) -> bool {
+    pub(super) fn action_enabled(&self, action: EditorMenuAction) -> bool {
         match action {
-            EditorToolbarAction::Save => self.toolbar.is_enabled(action, self.read_only, self.mode),
-            EditorToolbarAction::Find if self.markdown_reading == Some(true) => false,
-            _ => self
-                .toolbar
-                .is_enabled(action, self.canvas_read_only(), self.mode),
+            EditorMenuAction::ScriptSettings => self.script_settings_available,
+            EditorMenuAction::Config(config) => {
+                matches!(config, EditorConfigAction::Menu | EditorConfigAction::Open)
+                    || self.configuration
+            }
+            _ => action.enabled(
+                &self.toolbar,
+                self.read_only,
+                self.markdown_reading == Some(true),
+                self.mode,
+            ),
         }
+    }
+
+    pub(super) fn toolbar_action_enabled(&self, action: EditorToolbarAction) -> bool {
+        self.action_enabled(EditorMenuAction::Toolbar(action))
     }
 
     pub fn source(file_name: impl Into<String>, source: impl AsRef<str>) -> Self {

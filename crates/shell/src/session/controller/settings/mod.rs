@@ -233,6 +233,15 @@ impl ShellSession {
             self.refresh_hit_map();
             return;
         }
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        let action = match key.key {
+            InputKey::F(n) => Entry::Settings.command(Key::function(n)),
+            InputKey::Enter => Entry::Settings.command(Key::Enter),
+            InputKey::Up => Entry::Settings.command(Key::Up),
+            InputKey::Down => Entry::Settings.command(Key::Down),
+            _ => key.shortcut().and_then(|key| Entry::Settings.command(key)),
+        };
         let focus = self.pages.settings.settings_state.as_ref().unwrap().focus;
         if focus == ui::SettingsFocus::Categories
             && !matches!(key.key, InputKey::Escape | InputKey::F(_))
@@ -255,7 +264,7 @@ impl ShellSession {
 
         let state = self.pages.settings.settings_state.as_ref().unwrap();
         if state.category == ui::SettingsCategory::Update {
-            if key.key == InputKey::F(5) && key.phase == InputPhase::Press {
+            if action == Some("update-refresh") && key.phase == InputPhase::Press {
                 self.begin_update_check();
                 self.refresh_hit_map();
                 return;
@@ -298,8 +307,9 @@ impl ShellSession {
                 self.refresh_system_time_settings();
             }
             InputKey::Escape => self.close_settings(),
-            InputKey::Up => self.select_settings_field_delta(-1),
-            InputKey::Down => self.select_settings_field_delta(1),
+            _ if action == Some("adjust") => {
+                self.select_settings_field_delta(if key.key == InputKey::Up { -1 } else { 1 })
+            }
             InputKey::Home => self.select_settings_field_at(0),
             InputKey::End => {
                 let last = self.settings_visible_fields().len().saturating_sub(1);
@@ -326,7 +336,9 @@ impl ShellSession {
                             && item.kind == ui::SettingsControlKind::Stepper
                     })
                 }) => {}
-            InputKey::Enter | InputKey::Char(' ') => self.activate_selected_setting(platform),
+            _ if action == Some("open") || key.key == InputKey::Char(' ') => {
+                self.activate_selected_setting(platform)
+            }
             _ => {}
         }
         self.refresh_hit_map();

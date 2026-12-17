@@ -250,12 +250,91 @@ fn app_help_uses_only_its_own_resources_in_both_languages() {
                             assert!(rows.iter().any(|r| r.keys == "P / C"))
                         }
                         Entry::Browser => {
-                            assert!(rows.iter().any(|r| r.description.contains("Ctrl+L")))
+                            assert!(rows.iter().any(|r| r.keys == "Ctrl+L"))
                         }
                         _ => {}
                     }
                 })
                 .unwrap();
+        }
+    }
+}
+
+#[test]
+fn direct_template_ids_are_stable_on_the_wire_and_reject_unknown_entries() {
+    for registered in APPLICATIONS {
+        let Entry::Sdk(id) = registered.entry else {
+            continue;
+        };
+        let value = serde_json::to_value(id).unwrap();
+        assert_eq!(value.as_str(), Some(registered.entry.id()));
+        assert_eq!(serde_json::from_value::<SdkApp>(value).unwrap(), id);
+    }
+    assert!(serde_json::from_str::<SdkApp>(r#""unregistered""#).is_err());
+}
+
+#[test]
+fn shortcut_lookup_uses_app_keys_without_caching_translated_labels() {
+    use crate::input::shortcuts::AppShortcut;
+    use crate::{InputKey, InputModifiers, KeyInput};
+
+    assert_eq!(
+        KeyInput::new(InputKey::Space).shortcut(),
+        KeyInput::new(InputKey::Char(' ')).shortcut()
+    );
+    let ctrl_s = KeyInput::with_modifiers(InputKey::Char('S'), InputModifiers::CTRL);
+    assert_eq!(ctrl_s.shortcut(), Some(Key::Ctrl('s')));
+    assert_eq!(ctrl_s.released().shortcut(), None);
+    let modified =
+        KeyInput::with_modifiers(InputKey::Char('X'), InputModifiers::new(true, true, false));
+    assert_eq!(modified.shortcut(), None);
+    assert_eq!(
+        KeyInput::from_label("F5").shortcut(),
+        Some(Key::function(5))
+    );
+    assert_eq!(
+        KeyInput::with_modifiers(InputKey::Enter, InputModifiers::SHIFT).shortcut(),
+        Some(Key::ShiftEnter)
+    );
+
+    for registered in APPLICATIONS {
+        let Some(help) = registered.help else {
+            continue;
+        };
+        for binding in help().bindings() {
+            assert!(!binding.id.is_empty());
+            assert!(!binding.keys.is_empty());
+            for key in binding.keys {
+                assert!(
+                    registered.entry.commands(key).any(|id| id == binding.id),
+                    "{} {}",
+                    registered.descriptor.id,
+                    key.label()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn application_services_follow_the_registration() {
+    for app in APPLICATIONS {
+        let entry = app.entry;
+        assert_eq!(
+            entry.needs(HostService::Playback),
+            matches!(app.binding, Binding::Direct(Factory::Player(_)))
+        );
+        if entry.needs(HostService::Script) {
+            assert!(entry.needs(HostService::Document));
+        }
+        if entry.needs(HostService::Web) || entry.needs(HostService::Playback) {
+            assert!(entry.single_instance());
+        }
+        if let Entry::Sdk(id) = entry {
+            assert_eq!(
+                id.registration().launcher_commands,
+                entry.needs(HostService::LauncherCommands)
+            );
         }
     }
 }

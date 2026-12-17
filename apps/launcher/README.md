@@ -6,4 +6,4 @@ Locating a file matches the catalog's native path. A command can prefill the add
 
 The host supplies the catalog, checks executable permissions and persists accepted changes. Run `cargo test --locked -p app-launcher` without a terminal or Shell process.
 
-[Keyboard help](src/help.rs) covers finding and organizing entries.
+[Keyboard help](src/help.rs) covers finding and organizing entries. Opening, editing, refreshing and reordering entries use the keys declared with these actions. Typing into Search still edits the query.

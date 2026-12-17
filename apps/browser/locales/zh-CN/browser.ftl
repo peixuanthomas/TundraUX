@@ -35,4 +35,12 @@ app-browser-paste-target = 请先选择地址栏或网页输入框，再粘贴�
 
 app-browser-help-title = { app-browser-name }
 app-browser-help-actions = 本页操作
-app-browser-help-commands = Ctrl+L 定位地址栏，Ctrl+T 打开标签页，Ctrl+F 查找文字。Tab 选择控件和链接，Enter 激活，Esc 返回。Ctrl+W 保留给工作区窗口操作。需要手动验证时，切换到“网页原貌”，或在“更多”中用系统浏览器打开。
+app-browser-help-commands = Tab 选择控件和链接，Enter 激活，Esc 返回。Ctrl+W 保留给工作区窗口操作。需要手动验证时，切换到“网页原貌”，或在“更多”中用系统浏览器打开。
+app-browser-help-address = 定位地址栏
+app-browser-help-tab = 打开标签页
+app-browser-help-find = 查找文字
+app-browser-help-refresh = 刷新或停止加载
+app-browser-help-zoom-in = 放大
+app-browser-help-zoom-out = 缩小
+app-browser-help-back = 后退
+app-browser-help-forward = 前进

@@ -2,13 +2,8 @@
 use app::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};
 use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum SdkApp {
-    Packages,
-    Music,
-}
+use std::sync::OnceLock;
+use tundra_sdk::help::{Binding as CommandBinding, Key};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Factory {
@@ -51,6 +46,23 @@ impl Entry {
         APPLICATIONS.iter().find(|app| app.entry == self)
     }
 
+    pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {
+        self.registration()
+            .into_iter()
+            .flat_map(|app| {
+                app.commands.get_or_init(|| {
+                    // Localized rows are rebuilt for F1. Only keep language-independent bindings.
+                    app.help.map_or_else(Vec::new, |help| help().bindings())
+                })
+            })
+            .filter(move |binding| binding.keys.contains(&key))
+            .map(|binding| binding.id)
+    }
+
+    pub fn command(self, key: Key) -> Option<&'static str> {
+        self.commands(key).next()
+    }
+
     pub fn id(self) -> &'static str {
         // Management also hosts system dialogs without standalone launch entries.
         if let Self::Management(kind) = self {
@@ -67,9 +79,28 @@ impl Entry {
         matches!(self, Self::Setup | Self::Home | Self::Launcher)
     }
 
-    pub fn single_instance(self) -> bool {
-        self.is_layer() || matches!(self, Self::Browser | Self::Sdk(SdkApp::Music))
+    pub fn needs(self, service: HostService) -> bool {
+        self.registration()
+            .is_some_and(|app| app.services.contains(&service))
     }
+
+    pub fn single_instance(self) -> bool {
+        self.is_layer() || self.needs(HostService::Web) || self.needs(HostService::Playback)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HostService {
+    Directory,
+    Document,
+    Script,
+    Terminal,
+    Diagnostics,
+    SystemSettings,
+    LaunchCatalog,
+    LauncherCommands,
+    Web,
+    Playback,
 }
 
 enum Binding {
@@ -81,6 +112,8 @@ enum Binding {
 
 pub(crate) struct Application {
     binding: Binding,
+    services: &'static [HostService],
+    commands: OnceLock<Vec<CommandBinding>>,
     pub descriptor: BuiltInApplicationDescriptor,
     pub entry: Entry,
     resources: tundra_sdk::ApplicationResources,
@@ -102,25 +135,34 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $create:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(=> $binding:ident)?;)+) => {
+    ($($key:literal, $app:ident, $create:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(=> $binding:ident)? $(($direct:ident))? $([$($service:ident),+])?;)+) => {
         $(pub(crate) use $app::create as $create;)+
-        pub(crate) static APPLICATIONS: &[Application] = &[$(
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        pub(crate) enum SdkApp {
+            $($(#[serde(rename = $key)] $direct,)?)+
+        }
+
+        static CATALOG: [Application; [$($key),+].len()] = [$(
             Application {
+                services: &[$($(HostService::$service),+)?],
+                commands: OnceLock::new(),
                 descriptor: BuiltInApplicationDescriptor {
                     id: concat!("builtin.", $key),
                     name: concat!("app-", $key, "-name"),
                     description: concat!("app-", $key, "-description"),
                     type_label: "Built-in application",
-                    admin_only: matches!($target, Entry::CommandLine),
+                    admin_only: matches!($target $((SdkApp::$direct))?, Entry::CommandLine),
                     platforms: $platforms,
                 },
-                entry: $target,
+                entry: $target $((SdkApp::$direct))?,
                 resources: $app::RESOURCES,
                 binding: applications!(@bind $app $create $($binding)?),
                 help: applications!(@help $app $($binding)?),
                 split_order: applications!(@rank $($rank)?),
             },
         )+];
+        pub(crate) static APPLICATIONS: &[Application] = &CATALOG;
 
         #[test]
         fn every_factory_supports_a_display_independent_lifecycle() {
@@ -129,7 +171,7 @@ macro_rules! applications {
                 let mut instance = $create();
                 let _ = instance.start(Default::default());
                 let _ = instance.page();
-                let entry = $target;
+                let entry = $target $((SdkApp::$direct))?;
                 let expected = if entry == Entry::CommandLine {
                     tundra_sdk::Close::Wait
                 } else if entry == Entry::Setup {
@@ -154,20 +196,20 @@ macro_rules! applications {
 }
 
 applications! {
-    "command-line", app_command_line, command_line, Entry::CommandLine, ALL => Preferences;
-    "editor", app_editor, editor, Entry::Editor, ALL => Preferences;
-    "script-editor", app_script_editor, script_editor, Entry::ScriptEditor, LINUX;
-    "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0 => Preferences;
-    "settings", app_settings, settings, Entry::Settings, ALL, 13;
-    "system-status", app_system_status, system_status, Entry::SystemStatus, ALL, 14;
-    "music", app_music, music, Entry::Sdk(SdkApp::Music), DESKTOP => Player;
-    "browser", app_browser, browser, Entry::Browser, ALL => Preferences;
+    "command-line", app_command_line, command_line, Entry::CommandLine, ALL => Preferences [Terminal];
+    "editor", app_editor, editor, Entry::Editor, ALL => Preferences [Document];
+    "script-editor", app_script_editor, script_editor, Entry::ScriptEditor, LINUX [Document, Script];
+    "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0 => Preferences [Directory];
+    "settings", app_settings, settings, Entry::Settings, ALL, 13 [SystemSettings, Diagnostics];
+    "system-status", app_system_status, system_status, Entry::SystemStatus, ALL, 14 [Diagnostics];
+    "music", app_music, music, Entry::Sdk, DESKTOP => Player(Music) [Playback];
+    "browser", app_browser, browser, Entry::Browser, ALL => Preferences [Web];
     "clock", app_clock, clock, Entry::Clock, ALL;
     "users", app_users, users, Entry::Management(ManagementKind::Users), LINUX, 8 => Table;
-    "logs", app_logs, logs, Entry::Logs, ALL, 11;
+    "logs", app_logs, logs, Entry::Logs, ALL, 11 [Diagnostics];
     "services", app_services, services, Entry::Management(ManagementKind::Services), LINUX, 2 => Table;
     "processes", app_processes, processes, Entry::Management(ManagementKind::Processes), LINUX, 3 => Table;
-    "packages", app_packages, packages, Entry::Sdk(SdkApp::Packages), DESKTOP, 1 => List;
+    "packages", app_packages, packages, Entry::Sdk, DESKTOP, 1 => List(Packages) [LauncherCommands];
     "network", app_network, network, Entry::Management(ManagementKind::Network), LINUX, 4 => Table;
     "disks", app_disks, disks, Entry::Management(ManagementKind::Disks), LINUX, 5 => Table;
     "firewall", app_firewall, firewall, Entry::Management(ManagementKind::Firewall), LINUX, 6 => Table;
@@ -177,7 +219,7 @@ applications! {
     "tasks", app_tasks, tasks, Entry::Management(ManagementKind::Tasks), DESKTOP, 10 => Table;
     "setup", app_setup, setup, Entry::Setup, ALL;
     "home", app_home, home, Entry::Home, ALL;
-    "launcher", app_launcher, launcher, Entry::Launcher, ALL;
+    "launcher", app_launcher, launcher, Entry::Launcher, ALL [LaunchCatalog];
 }
 
 pub(crate) fn available(
@@ -225,7 +267,7 @@ impl SdkApp {
         };
         Registration {
             descriptor: app.descriptor,
-            launcher_commands: self == Self::Packages,
+            launcher_commands: app.services.contains(&HostService::LauncherCommands),
             factory,
         }
     }

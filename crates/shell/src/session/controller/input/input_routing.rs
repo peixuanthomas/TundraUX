@@ -127,11 +127,27 @@ impl ShellSession {
             return (RoutedTarget::Global, ShellCommand::FocusNext);
         }
 
+        let home_action = if self.active_screen() == ShellScreen::Home {
+            use crate::process_host::registry::Entry;
+            use tundra_sdk::help::Key;
+            match key.key {
+                InputKey::F(n) => Entry::Home.command(Key::function(n)),
+                InputKey::Enter => Entry::Home.command(Key::Enter),
+                InputKey::Char(' ') => Entry::Home.command(Key::Space),
+                _ => key.shortcut().and_then(|key| Entry::Home.command(key)),
+            }
+        } else {
+            None
+        };
         match self.active_screen() {
-            ShellScreen::Home if key.key == InputKey::F(2) && key.phase == InputPhase::Press => (
-                RoutedTarget::Component(ShellComponent::Home),
-                ShellCommand::HomeEdit,
-            ),
+            ShellScreen::Home
+                if home_action == Some("organize") && key.phase == InputPhase::Press =>
+            {
+                (
+                    RoutedTarget::Component(ShellComponent::Home),
+                    ShellCommand::HomeEdit,
+                )
+            }
             ShellScreen::Home
                 if self.pages.common.focused_component == ShellComponent::HomeEdit
                     && matches!(key.key, InputKey::Enter | InputKey::Char(' ')) =>
@@ -141,16 +157,10 @@ impl ShellSession {
                     ShellCommand::HomeEdit,
                 )
             }
-            ShellScreen::Home
-                if self.pages.home.editing()
-                    && key.modifiers.shift
-                    && matches!(key.key, InputKey::Left | InputKey::Right) =>
-            {
-                (
-                    RoutedTarget::Component(ShellComponent::Home),
-                    ShellCommand::HomeMove(if key.key == InputKey::Left { -1 } else { 1 }),
-                )
-            }
+            ShellScreen::Home if self.pages.home.editing() && home_action == Some("reorder") => (
+                RoutedTarget::Component(ShellComponent::Home),
+                ShellCommand::HomeMove(if key.key == InputKey::Left { -1 } else { 1 }),
+            ),
             _ if self.pages.common.focused_component == ShellComponent::ClockButton
                 && matches!(&key.key, InputKey::Enter | InputKey::Char(' ')) =>
             {
@@ -218,11 +228,15 @@ impl ShellSession {
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeLastEntry,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::Enter | InputKey::Char(' ')) => (
+            ShellScreen::Home if home_action == Some("open") => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::ActivateSelectedHomeEntry,
             ),
-            ShellScreen::Home if key.is_character('q') && key.is_unmodified_action_key() => {
+            ShellScreen::Home
+                if home_action == Some("power")
+                    && !matches!(key.key, InputKey::Escape)
+                    && key.is_unmodified_action_key() =>
+            {
                 (RoutedTarget::Global, ShellCommand::RequestExit)
             }
             _ => (

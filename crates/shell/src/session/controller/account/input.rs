@@ -15,27 +15,34 @@ impl ShellSession {
             component,
             ShellComponent::SetupTimezone | ShellComponent::SetupTheme
         );
-        if key.has_non_shift_modifier() {
-            if pressing && key.modifiers.is_control_only() && key.key == InputKey::Enter {
-                return (target, ShellCommand::SetupPrimaryAction);
-            }
-            if pressing
-                && key.modifiers.alt
-                && !key.modifiers.is_control()
-                && !key.modifiers.super_key
-                && !key.modifiers.hyper
-                && !key.modifiers.meta
-                && key.key == InputKey::Left
-            {
-                return (target, ShellCommand::SetupPreviousStep);
-            }
-            return (target, ShellCommand::RecordInput);
-        }
-        let command = match key.key {
-            InputKey::F(9) if pressing && key.is_unmodified_action_key() => {
-                ShellCommand::SetupUseDefaults
-            }
-            InputKey::Enter if pressing && key.is_unmodified_action_key() => match component {
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        // Shift can remain down while moving through wizard choices.
+        let shortcut = if key.modifiers.shift
+            && !matches!(
+                key.key,
+                InputKey::Tab | InputKey::BackTab | InputKey::Enter | InputKey::F(_)
+            ) {
+            let mut plain = key.clone();
+            plain.modifiers.shift = false;
+            plain.shortcut()
+        } else {
+            key.shortcut()
+        };
+        let direction = if matches!(
+            shortcut,
+            Some(Key::BackTab | Key::Left | Key::Up | Key::PageUp | Key::Home)
+        ) {
+            -1
+        } else {
+            1
+        };
+        let command = match shortcut.and_then(|key| Entry::Setup.command(key)) {
+            Some("submit") if pressing => ShellCommand::SetupPrimaryAction,
+            Some("back") if pressing => ShellCommand::SetupPreviousStep,
+            Some("defaults") if pressing => ShellCommand::SetupUseDefaults,
+            Some("activate") if pressing => ShellCommand::SetupActivateFocused,
+            Some("enter") if pressing => match component {
                 ShellComponent::SetupReviewLanguageTime | ShellComponent::SetupReviewThemeFrame => {
                     ShellCommand::SetupActivateFocused
                 }
@@ -43,27 +50,20 @@ impl ShellSession {
                 ShellComponent::SetupDefaults => ShellCommand::SetupUseDefaults,
                 _ => ShellCommand::SetupPrimaryAction,
             },
-            InputKey::F(10) if pressing && key.is_unmodified_action_key() => {
-                ShellCommand::SetupPrimaryAction
-            }
-            InputKey::BackTab => ShellCommand::SetupFocus(-1),
-            InputKey::Tab => ShellCommand::SetupFocus(if key.modifiers.shift { -1 } else { 1 }),
-            InputKey::Left => ShellCommand::SetupChoice(-1),
-            InputKey::Right => ShellCommand::SetupChoice(1),
-            InputKey::Up | InputKey::Down => {
-                let direction = if key.key == InputKey::Up { -1 } else { 1 };
-                match component {
-                    ShellComponent::SetupLanguage => ShellCommand::SetupLanguageDelta(direction),
-                    ShellComponent::SetupTimezone => ShellCommand::SetupTimezoneDelta(direction),
-                    ShellComponent::SetupTheme => ShellCommand::SetupThemeDelta(direction),
-                    _ => ShellCommand::SetupFocus(direction),
-                }
-            }
-            InputKey::PageUp if scrollable_list => ShellCommand::SetupListPage(-1),
-            InputKey::PageDown if scrollable_list => ShellCommand::SetupListPage(1),
-            InputKey::Home if scrollable_list => ShellCommand::SetupChoice(isize::MIN),
-            InputKey::End if scrollable_list => ShellCommand::SetupChoice(isize::MAX),
-            InputKey::Char(' ') if pressing => ShellCommand::SetupActivateFocused,
+            Some("focus") => ShellCommand::SetupFocus(direction),
+            Some("choice") => ShellCommand::SetupChoice(direction),
+            Some("list") => match component {
+                ShellComponent::SetupLanguage => ShellCommand::SetupLanguageDelta(direction),
+                ShellComponent::SetupTimezone => ShellCommand::SetupTimezoneDelta(direction),
+                ShellComponent::SetupTheme => ShellCommand::SetupThemeDelta(direction),
+                _ => ShellCommand::SetupFocus(direction),
+            },
+            Some("page") if scrollable_list => ShellCommand::SetupListPage(direction),
+            Some("ends") if scrollable_list => ShellCommand::SetupChoice(if direction < 0 {
+                isize::MIN
+            } else {
+                isize::MAX
+            }),
             _ => ShellCommand::RecordInput,
         };
         (target, command)

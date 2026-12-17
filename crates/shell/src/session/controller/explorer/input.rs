@@ -3,6 +3,41 @@ use crate::session::*;
 use ui::ExplorerFocus;
 use workspace_protocol::BackAction;
 
+pub(super) fn explorer_shortcuts(key: &KeyInput) -> impl Iterator<Item = &'static str> {
+    use crate::process_host::registry::Entry;
+    use tundra_sdk::help::Key;
+
+    let modifiers = key.modifiers;
+    let key = match key.key {
+        InputKey::Char(' ') | InputKey::Space
+            if (modifiers.control || modifiers.super_key)
+                && !modifiers.alt
+                && !modifiers.shift
+                && !modifiers.hyper
+                && !modifiers.meta =>
+        {
+            Some(Key::PrimarySpace)
+        }
+        InputKey::Char(c)
+            if (modifiers.control || modifiers.super_key)
+                && !modifiers.alt
+                && !modifiers.hyper
+                && !modifiers.meta =>
+        {
+            let c = c.to_ascii_lowercase();
+            Some(if modifiers.shift {
+                Key::PrimaryShift(c)
+            } else {
+                Key::Primary(c)
+            })
+        }
+        InputKey::Space if key.is_unmodified_action_key() => Some(Key::Space),
+        _ => key.shortcut(),
+    };
+    key.into_iter()
+        .flat_map(|key| Entry::Explorer.commands(key))
+}
+
 impl ShellSession {
     pub(in crate::session) fn explorer_back(
         &self,
@@ -170,8 +205,9 @@ impl ShellSession {
                 ),
             );
         }
-        if key.key == InputKey::F(10)
-            && key.is_unmodified_action_key()
+        let confirm_picker = key.phase == InputPhase::Press
+            && explorer_shortcuts(key).any(|id| id == "confirm-picker");
+        if confirm_picker
             && matches!(
                 self.pages.explorer.explorer_purpose,
                 ExplorerPurpose::Pick(_)
@@ -185,10 +221,8 @@ impl ShellSession {
             self.pages.explorer.explorer_purpose,
             ExplorerPurpose::EditorSaveAs { .. }
         ) && self.pages.explorer.explorer_input_mode == ExplorerInputMode::Browse
-            && (matches!(focus, ExplorerFocus::SavePicker(_))
-                || (key.key == InputKey::F(10) && key.is_unmodified_action_key()))
-            && !(matches!(key.key, InputKey::Char('l' | 'L'))
-                && (key.modifiers.control || key.modifiers.super_key))
+            && (matches!(focus, ExplorerFocus::SavePicker(_)) || confirm_picker)
+            && !explorer_shortcuts(key).any(|id| id == "address")
         {
             return (
                 target,
@@ -270,16 +304,46 @@ impl ShellSession {
                 },
             );
         }
+        if key.phase == InputPhase::Press {
+            for id in explorer_shortcuts(key) {
+                let command = match id {
+                    "address" => ShellCommand::BeginExplorerAddress,
+                    "back" => ShellCommand::ExplorerOpenBack,
+                    "forward" => ShellCommand::ExplorerOpenForward,
+                    "up" => ShellCommand::ExplorerOpenParent,
+                    "menu" => ShellCommand::ExplorerContextMenu,
+                    "toggle" if focus == ExplorerFocus::Files => {
+                        ShellCommand::ExplorerToggleFocused
+                    }
+                    "open" if focus == ExplorerFocus::Files && !is_trash => {
+                        ShellCommand::ExplorerOpenSelected
+                    }
+                    "delete" if !is_trash => ShellCommand::ExplorerDelete,
+                    "rename" if !is_trash => ShellCommand::BeginExplorerRename,
+                    "restore" if is_trash => ShellCommand::ExplorerRestore,
+                    "refresh" | "sort" | "options" => ShellCommand::ExplorerToolbarShortcut(
+                        ui::ExplorerToolbarAction::from_id(id).expect("registered toolbar action"),
+                    ),
+                    "clear-selection" => ShellCommand::ExplorerClearSelection,
+                    "invert-selection" => ShellCommand::ExplorerInvertSelection,
+                    "select-all" => ShellCommand::ExplorerSelectAll,
+                    "undo" => ShellCommand::ExplorerUndo,
+                    "add-to-launcher" if !is_trash && self.can_manage_launcher() => {
+                        ShellCommand::ExplorerAddToLauncher
+                    }
+                    "search" => ShellCommand::BeginExplorerSearch,
+                    "hidden" => ShellCommand::ExplorerToggleHidden,
+                    "copy" if !is_trash => ShellCommand::ExplorerCopy,
+                    "cut" if !is_trash => ShellCommand::ExplorerCut,
+                    "paste" if !is_trash => ShellCommand::ExplorerPaste,
+                    "new-folder" if !is_trash => ShellCommand::BeginExplorerNewFolder,
+                    "new-text" if !is_trash => ShellCommand::BeginExplorerNewTextFile,
+                    _ => continue,
+                };
+                return (target, command);
+            }
+        }
         match &key.key {
-            InputKey::Char('l' | 'L') if key.modifiers.control || key.modifiers.super_key => {
-                (target, ShellCommand::BeginExplorerAddress)
-            }
-            InputKey::Left if key.is_unmodified_action_key() || key.modifiers.alt => {
-                (target, ShellCommand::ExplorerOpenBack)
-            }
-            InputKey::Right if key.is_unmodified_action_key() || key.modifiers.alt => {
-                (target, ShellCommand::ExplorerOpenForward)
-            }
             InputKey::Up
             | InputKey::Down
             | InputKey::Home
@@ -308,10 +372,6 @@ impl ShellSession {
                     ShellCommand::ExplorerNavigateSelection(key.key.clone(), mode),
                 )
             }
-            InputKey::F(10) if key.modifiers.shift && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::ExplorerContextMenu)
-            }
-            InputKey::Up if key.modifiers.alt => (target, ShellCommand::ExplorerOpenParent),
             InputKey::Up if focus == ExplorerFocus::Files && key.modifiers.shift => {
                 (target, ShellCommand::ExplorerPreviousExtend)
             }
@@ -322,105 +382,6 @@ impl ShellSession {
                 (target, ShellCommand::ExplorerPrevious)
             }
             InputKey::Down if focus == ExplorerFocus::Files => (target, ShellCommand::ExplorerNext),
-            InputKey::Enter
-                if focus == ExplorerFocus::Files
-                    && key.modifiers.shift
-                    && !key.has_non_shift_modifier() =>
-            {
-                (target, ShellCommand::ExplorerToggleFocused)
-            }
-            InputKey::Enter if focus == ExplorerFocus::Files && !is_trash => {
-                (target, ShellCommand::ExplorerOpenSelected)
-            }
-            InputKey::Backspace => (target, ShellCommand::ExplorerOpenParent),
-            InputKey::Delete if !is_trash => (target, ShellCommand::ExplorerDelete),
-            InputKey::F(2) if !is_trash => (target, ShellCommand::BeginExplorerRename),
-            InputKey::F(5) if key.is_unmodified_action_key() => (
-                target,
-                ShellCommand::ExplorerToolbarShortcut(ui::ExplorerToolbarAction::Refresh),
-            ),
-            InputKey::F(6) if key.phase == InputPhase::Press && key.is_unmodified_action_key() => (
-                target,
-                ShellCommand::ExplorerToolbarShortcut(ui::ExplorerToolbarAction::Sort),
-            ),
-            InputKey::Char('o' | 'O') if !key.has_non_shift_modifier() => (
-                target,
-                ShellCommand::ExplorerToolbarShortcut(ui::ExplorerToolbarAction::Options),
-            ),
-            InputKey::Char('a' | 'A')
-                if key.modifiers.shift && (key.modifiers.control || key.modifiers.super_key) =>
-            {
-                (target, ShellCommand::ExplorerClearSelection)
-            }
-            InputKey::Char('i' | 'I') if key.modifiers.control || key.modifiers.super_key => {
-                (target, ShellCommand::ExplorerInvertSelection)
-            }
-            InputKey::Char('z' | 'Z')
-                if (key.modifiers.control || key.modifiers.super_key)
-                    && !key.modifiers.shift
-                    && !key.modifiers.alt =>
-            {
-                (target, ShellCommand::ExplorerUndo)
-            }
-            InputKey::Char('a' | 'A') if key.modifiers.control || key.modifiers.super_key => {
-                (target, ShellCommand::ExplorerSelectAll)
-            }
-            InputKey::Char('a' | 'A')
-                if !is_trash && self.can_manage_launcher() && !key.has_non_shift_modifier() =>
-            {
-                (target, ShellCommand::ExplorerAddToLauncher)
-            }
-            InputKey::Char(' ') | InputKey::Space if focus == ExplorerFocus::Files => {
-                (target, ShellCommand::ExplorerToggleFocused)
-            }
-            InputKey::Char('f' | 'F') if key.modifiers.control || key.modifiers.super_key => {
-                (target, ShellCommand::BeginExplorerSearch)
-            }
-            InputKey::Char('h' | 'H') if !key.has_non_shift_modifier() => {
-                (target, ShellCommand::ExplorerToggleHidden)
-            }
-            InputKey::Char('r' | 'R') if is_trash && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::ExplorerRestore)
-            }
-            InputKey::Char('c' | 'C')
-                if !is_trash
-                    && !key.modifiers.alt
-                    && !key.modifiers.hyper
-                    && !key.modifiers.meta =>
-            {
-                (target, ShellCommand::ExplorerCopy)
-            }
-            InputKey::Char('x' | 'X')
-                if !is_trash
-                    && !key.modifiers.alt
-                    && !key.modifiers.hyper
-                    && !key.modifiers.meta =>
-            {
-                (target, ShellCommand::ExplorerCut)
-            }
-            InputKey::Char('v' | 'V')
-                if !is_trash
-                    && !key.modifiers.alt
-                    && !key.modifiers.hyper
-                    && !key.modifiers.meta =>
-            {
-                (target, ShellCommand::ExplorerPaste)
-            }
-            InputKey::Char('d' | 'D') if !is_trash && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::ExplorerDelete)
-            }
-            InputKey::Char('n' | 'N' | 'f' | 'F') if !is_trash && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::BeginExplorerNewFolder)
-            }
-            InputKey::Char('t' | 'T') if !is_trash && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::BeginExplorerNewTextFile)
-            }
-            InputKey::Char('r' | 'R') if !is_trash && !key.has_non_shift_modifier() => {
-                (target, ShellCommand::BeginExplorerRename)
-            }
-            InputKey::Char('s' | 'S' | '/') if !key.has_non_shift_modifier() => {
-                (target, ShellCommand::BeginExplorerSearch)
-            }
             _ => (target, ShellCommand::RecordInput),
         }
     }
@@ -431,40 +392,26 @@ impl ShellSession {
     ) -> (RoutedTarget, ShellCommand) {
         let target = RoutedTarget::Component(ShellComponent::Explorer);
         if key.phase == InputPhase::Press
-            && !key.modifiers.alt
+            && !matches!(
+                key.key,
+                InputKey::Enter | InputKey::Space | InputKey::Char(' ')
+            )
             && let Some(ui::ExplorerOverlayViewModel::ContextMenu(menu)) =
                 self.to_explorer_layout_view_model().overlay
         {
-            let command_modifier = key.modifiers.control || key.modifiers.super_key;
-            let id = match key.key {
-                InputKey::Char('a' | 'A') if command_modifier && key.modifiers.shift => {
-                    Some("clear-selection")
-                }
-                InputKey::Char('a' | 'A') if command_modifier => Some("select-all"),
-                InputKey::Char('i' | 'I') if command_modifier => Some("invert-selection"),
-                InputKey::Char('z' | 'Z') if command_modifier && !key.modifiers.shift => {
-                    Some("undo")
-                }
-                InputKey::Char('c' | 'C') => Some("copy"),
-                InputKey::Char('x' | 'X') => Some("cut"),
-                InputKey::Char('v' | 'V') => Some("paste"),
-                InputKey::Char('d' | 'D') if !key.has_non_shift_modifier() => Some("delete"),
-                InputKey::F(2) if key.is_unmodified_action_key() => Some("rename"),
-                InputKey::F(5) if key.is_unmodified_action_key() => Some("refresh"),
-                InputKey::F(6) if key.is_unmodified_action_key() => Some("sort"),
-                InputKey::Char('n' | 'N') if !key.has_non_shift_modifier() => Some("new-folder"),
-                InputKey::Char('t' | 'T') if !key.has_non_shift_modifier() => Some("new-text"),
-                InputKey::Char('o' | 'O') if !key.has_non_shift_modifier() => Some("options"),
-                InputKey::Char('r' | 'R') if !key.has_non_shift_modifier() => Some("restore"),
-                InputKey::Delete if key.is_unmodified_action_key() => Some("delete"),
-                _ => None,
-            };
-            if let Some(index) = id.and_then(|id| {
-                menu.items
+            for id in explorer_shortcuts(key) {
+                if let Some(index) = menu
+                    .items
                     .iter()
                     .position(|item| item.id == id && item.enabled)
-            }) {
-                return (target, ShellCommand::ExplorerContextItem(index));
+                {
+                    let command = if id == "add-to-launcher" {
+                        ShellCommand::ExplorerAddToLauncher
+                    } else {
+                        ShellCommand::ExplorerContextItem(index)
+                    };
+                    return (target, command);
+                }
             }
         }
         if let Some(command) = explorer_overlay_navigation_command(key) {
@@ -473,20 +420,10 @@ impl ShellSession {
         if key.phase != InputPhase::Press || key.has_non_shift_modifier() {
             return (target, ShellCommand::CaptureOverlayInput);
         }
-        let can_add_to_launcher = matches!(
-            self.to_explorer_layout_view_model().overlay.as_ref(),
-            Some(ui::ExplorerOverlayViewModel::ContextMenu(menu))
-                if menu.items.iter().any(|item| {
-                    item.id == "add-to-launcher" && item.enabled
-                })
-        );
         match &key.key {
             InputKey::Escape => (target, ShellCommand::ClosePopup),
             InputKey::Enter | InputKey::Char(' ') => {
                 (target, ShellCommand::ExplorerOverlayActivate)
-            }
-            InputKey::Char('a' | 'A') if can_add_to_launcher => {
-                (target, ShellCommand::ExplorerAddToLauncher)
             }
             _ => (target, ShellCommand::CaptureOverlayInput),
         }

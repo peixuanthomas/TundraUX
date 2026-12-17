@@ -502,10 +502,7 @@ pub(super) fn explorer_action_bar(model: &ExplorerViewModel) -> PageActionBar {
             let page = PageAction::new(format!("toolbar.{action:?}"), label)
                 .disabled(!button.enabled)
                 .latched(button.active);
-            if matches!(
-                action,
-                super::ExplorerToolbarAction::Delete | super::ExplorerToolbarAction::DumpTrash
-            ) {
+            if action.role() == tundra_sdk::Role::Danger {
                 page.danger()
             } else if (action == super::ExplorerToolbarAction::Open && has_focused_entry)
                 || (action == super::ExplorerToolbarAction::New && !has_focused_entry)

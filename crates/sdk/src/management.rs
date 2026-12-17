@@ -108,6 +108,58 @@ pub enum RecordKey {
     Field(&'static str),
 }
 
+/// Shortcuts supplied by the list template, shared by keyboard input and help.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListCommand {
+    Details,
+    Search,
+    Refresh,
+    Expert,
+    Recover,
+    CancelOperation,
+}
+
+impl ListCommand {
+    pub fn shortcuts(self) -> &'static [Shortcut] {
+        use Shortcut::{Function, Letter};
+        match self {
+            Self::Details => &[Function(4)],
+            Self::Search => &[Letter('/'), Letter('s')],
+            Self::Refresh => &[Letter('r'), Function(5)],
+            Self::Expert => &[Function(3)],
+            Self::Recover => &[Function(9)],
+            Self::CancelOperation => &[Function(10)],
+        }
+    }
+
+    pub fn keys(self) -> String {
+        self.shortcuts()
+            .iter()
+            .copied()
+            .map(shortcut_label)
+            .collect::<Vec<_>>()
+            .join(if self == Self::Search { ", " } else { " / " })
+    }
+
+    fn action(id: &str) -> Option<Self> {
+        Some(match id {
+            "query_details" => Self::Details,
+            "query_refresh" => Self::Refresh,
+            "expert_mode" => Self::Expert,
+            "recover" => Self::Recover,
+            "cancel_operation" => Self::CancelOperation,
+            _ => return None,
+        })
+    }
+}
+
+pub fn shortcut_label(key: Shortcut) -> String {
+    match key {
+        Shortcut::Letter(key) => key.to_ascii_uppercase().to_string(),
+        Shortcut::Function(number) => format!("F{number}"),
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Action {
     pub id: &'static str,
@@ -298,6 +350,26 @@ impl<'a> Page<'a> {
         self.actions.iter().find(|action| action.id == id)
     }
 
+    pub fn shortcut(&self, id: &str) -> Option<Shortcut> {
+        self.action(id)
+            .and_then(|action| action.shortcut)
+            .map(Shortcut::Letter)
+            .or_else(|| ListCommand::action(id)?.shortcuts().first().copied())
+    }
+
+    pub fn matches_shortcut(&self, id: &str, key: Shortcut) -> bool {
+        if let Some(command) = ListCommand::action(id) {
+            return command.shortcuts().contains(&key);
+        }
+        self.shortcut(id) == Some(key)
+    }
+
+    pub fn label_key(&self, id: &str) -> Option<&'static str> {
+        self.action(id)
+            .filter(|action| !action.service_label)
+            .map(|action| action.label)
+    }
+
     pub fn accepts(&self, id: &str) -> bool {
         self.actions.is_empty() || id == "recover" || self.action(id).is_some()
     }
@@ -341,9 +413,7 @@ impl<'a> Page<'a> {
     }
 
     pub fn view_action(&self, id: &str) -> bool {
-        self.action(id).is_some_and(|action| action.view)
-            || id == "set_view"
-            || id.starts_with("scope_")
+        self.action(id).is_some_and(|action| action.view) || id == "set_view"
     }
 
     /// The same commands and records can be consumed by any list renderer.
@@ -408,12 +478,10 @@ impl<'a> Page<'a> {
             }
         }
         for command in &mut list.actions {
-            if let Some(action) = self.action(&command.id) {
-                if command.id != "set_view" && !action.service_label {
-                    command.label = crate::msg!(action.label).into();
-                }
-                command.shortcut = action.shortcut.map(Shortcut::Letter);
+            if let Some(key) = self.label_key(&command.id) {
+                command.label = crate::msg!(key).into();
             }
+            command.shortcut = self.shortcut(&command.id);
             if let Some((_, reason)) = self.disabled.iter().find(|(id, _)| *id == command.id) {
                 command.disabled = Some(reason.clone());
             }
@@ -558,11 +626,7 @@ impl State {
                 }
                 self.records = Some(records);
             }
-            Event::Submit(id) if id == "set_view" || id.starts_with("scope_") => {
-                return vec![Effect::ChangeView(
-                    id.strip_prefix("scope_").map(str::to_owned),
-                )];
-            }
+            Event::Submit(id) if id == "set_view" => return vec![Effect::ChangeView(None)],
             Event::Submit(_) => return vec![Effect::Execute],
             Event::Wizard(_) | Event::Output { .. } | Event::CloseOutput => {}
         }

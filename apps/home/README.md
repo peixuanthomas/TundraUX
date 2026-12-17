@@ -6,4 +6,4 @@ Home and Launcher share the SDK's shortcut IDs. The host checks the account and 
 
 Run `cargo test --locked -p app-home` to test these rules without a terminal or Shell process.
 
-[Keyboard help](src/help.rs) covers opening and organizing shortcuts.
+[Keyboard help](src/help.rs) covers opening and organizing shortcuts. The host reads the same bindings to open a shortcut, enter organize mode and move an item.

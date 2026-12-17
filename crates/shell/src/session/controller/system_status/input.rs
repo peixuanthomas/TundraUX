@@ -26,12 +26,28 @@ impl ShellSession {
                 ShellCommand::SystemStatusPickerInput(InputEvent::Key(key.clone())),
             );
         }
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        let action = match key.key {
+            InputKey::Char(c) if key.modifiers.is_control() => {
+                Entry::SystemStatus.command(Key::Ctrl(c.to_ascii_lowercase()))
+            }
+            InputKey::F(n) => Entry::SystemStatus.command(Key::function(n)),
+            InputKey::Delete => Entry::SystemStatus.command(Key::Delete),
+            InputKey::Backspace => Entry::SystemStatus.command(Key::Backspace),
+            InputKey::Escape => Entry::SystemStatus.command(Key::Escape),
+            InputKey::Enter => Entry::SystemStatus.command(Key::Enter),
+            InputKey::Char(' ') => Entry::SystemStatus.command(Key::Space),
+            _ => key
+                .shortcut()
+                .and_then(|key| Entry::SystemStatus.command(key)),
+        };
         let save_shortcut = self
             .pages
             .system_status
             .system_status_dashboard_draft
             .is_some()
-            && matches!(key.key, InputKey::Char('s' | 'S'))
+            && action == Some("save")
             && key.modifiers.is_control()
             && !key.modifiers.alt
             && !key.modifiers.super_key
@@ -174,11 +190,8 @@ impl ShellSession {
             .system_status_dashboard_draft
             .is_none()
         {
-            let module = match key.key {
-                InputKey::Char('h' | 'H') => Some(ui::SystemStatusTab::Health),
-                _ => None,
-            };
-            if let Some(tab) = module {
+            if action == Some("diagnostics") {
+                let tab = ui::SystemStatusTab::Health;
                 return (target, ShellCommand::SystemStatusTab(tab));
             }
         }
@@ -186,23 +199,25 @@ impl ShellSession {
             let command = match &key.key {
                 InputKey::Escape => ShellCommand::SystemStatusBack,
                 InputKey::Char('c' | 'C')
-                    if self.pages.system_status.system_status_route
-                        == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Processes) =>
+                    if action == Some("processes")
+                        && self.pages.system_status.system_status_route
+                            == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Processes) =>
                 {
                     ShellCommand::SystemStatusSortProcesses(ui::SystemStatusProcessSortColumn::Cpu)
                 }
                 InputKey::Char('m' | 'M')
-                    if self.pages.system_status.system_status_route
-                        == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Processes) =>
+                    if action == Some("processes")
+                        && self.pages.system_status.system_status_route
+                            == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Processes) =>
                 {
                     ShellCommand::SystemStatusSortProcesses(
                         ui::SystemStatusProcessSortColumn::Memory,
                     )
                 }
-                InputKey::Char('r' | 'R') | InputKey::F(5) if diagnostics_active => {
+                _ if action == Some("refresh") && diagnostics_active => {
                     ShellCommand::DiagnosticsRescan
                 }
-                InputKey::Char('r' | 'R') | InputKey::F(5) => {
+                _ if action == Some("refresh") => {
                     if self.system_status_refresh_revision().is_some() {
                         ShellCommand::Noop
                     } else {
@@ -275,26 +290,24 @@ impl ShellSession {
             .is_some()
         {
             let command = match &key.key {
-                InputKey::Escape => ShellCommand::SystemStatusRequestCancelEdit,
-                InputKey::Char('s' | 'S') if key.modifiers.is_control() => {
+                _ if action == Some("cancel") => ShellCommand::SystemStatusRequestCancelEdit,
+                _ if action == Some("save") => {
                     if self.system_status_save_enabled() {
                         ShellCommand::SystemStatusSaveDashboard
                     } else {
                         ShellCommand::Noop
                     }
                 }
-                InputKey::Char('a' | 'A') if !key.modifiers.has_non_shift_modifier() => {
+                _ if action == Some("add") => {
                     if self.system_status_has_addable_widget() {
                         ShellCommand::SystemStatusOpenAddPicker
                     } else {
                         ShellCommand::Noop
                     }
                 }
-                InputKey::Char('s' | 'S') if !key.modifiers.has_non_shift_modifier() => {
-                    ShellCommand::SystemStatusCycleWidgetSize
-                }
-                InputKey::F(4)
-                    if self
+                _ if action == Some("cycle") => ShellCommand::SystemStatusCycleWidgetSize,
+                _ if action == Some("size")
+                    && self
                         .pages
                         .system_status
                         .system_status_selected_widget
@@ -302,7 +315,7 @@ impl ShellSession {
                 {
                     ShellCommand::SystemStatusOpenSizePicker
                 }
-                InputKey::Delete | InputKey::Backspace => ShellCommand::SystemStatusRemoveWidget,
+                _ if action == Some("remove") => ShellCommand::SystemStatusRemoveWidget,
                 InputKey::Left if key.modifiers.shift => {
                     ShellCommand::SystemStatusMoveWidget(-1, 0)
                 }
@@ -314,7 +327,7 @@ impl ShellSession {
                 InputKey::BackTab => ShellCommand::SystemStatusFocusPrevious,
                 InputKey::Tab if key.modifiers.shift => ShellCommand::SystemStatusFocusPrevious,
                 InputKey::Tab => ShellCommand::SystemStatusFocusNext,
-                InputKey::Enter | InputKey::Char(' ') => ShellCommand::SystemStatusActivateFocus,
+                _ if action == Some("open") => ShellCommand::SystemStatusActivateFocus,
                 InputKey::Left => ShellCommand::SystemStatusSelectWidgetDirection(-1, 0),
                 InputKey::Right => ShellCommand::SystemStatusSelectWidgetDirection(1, 0),
                 InputKey::Up => ShellCommand::SystemStatusSelectWidgetDirection(0, -1),
@@ -328,16 +341,16 @@ impl ShellSession {
 
         let command = match &key.key {
             InputKey::Escape => ShellCommand::CloseSystemStatus,
-            InputKey::Char('r' | 'R') | InputKey::F(5) => {
+            _ if action == Some("refresh") => {
                 if self.system_status_refresh_revision().is_some() {
                     ShellCommand::Noop
                 } else {
                     ShellCommand::SystemStatusRefresh
                 }
             }
-            InputKey::Char('e' | 'E') => ShellCommand::SystemStatusBeginEdit,
-            InputKey::Char('h' | 'H') => ShellCommand::SystemStatusDiagnostics,
-            InputKey::Enter | InputKey::Char(' ') => ShellCommand::SystemStatusActivateFocus,
+            _ if action == Some("edit") => ShellCommand::SystemStatusBeginEdit,
+            _ if action == Some("diagnostics") => ShellCommand::SystemStatusDiagnostics,
+            _ if action == Some("open") => ShellCommand::SystemStatusActivateFocus,
             InputKey::BackTab => ShellCommand::SystemStatusFocusPrevious,
             InputKey::Tab if key.modifiers.shift => ShellCommand::SystemStatusFocusPrevious,
             InputKey::Tab => ShellCommand::SystemStatusFocusNext,

@@ -4,7 +4,7 @@
 
 The prepared frame supplies the same page model to rendering and input routing. In a directory, the host also passes the visible rows and overlay area from that frame to file interaction handling. The host can refresh geometry between frames after a popup opens or focus changes.
 
-The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations.
+The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. The directory template checks the active selection when deciding which controls to enable.
 
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 

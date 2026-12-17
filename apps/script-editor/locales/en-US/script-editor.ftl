@@ -18,6 +18,7 @@ app-script-editor-save-first = Save or close the current document first
 app-script-editor-busy = Finish or cancel the active Editor file operation before creating a document
 
 app-script-editor-help-title = { app-script-editor-name }
+app-script-editor-help-edit = Edit text
 app-script-editor-help-debug-actions = Run and debug
 app-script-editor-help-run = Save and run the script
 app-script-editor-help-debug = Start debugging the Bash script or continue from a pause

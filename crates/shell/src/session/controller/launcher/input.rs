@@ -75,12 +75,29 @@ impl ShellSession {
                 _ => (target, ShellCommand::CaptureOverlayInput),
             };
         }
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        let action = match key.key {
+            InputKey::Char(c)
+                if (key.modifiers.is_control() || key.modifiers.super_key)
+                    && !key.modifiers.alt =>
+            {
+                Entry::Launcher.command(Key::Primary(c.to_ascii_lowercase()))
+            }
+            InputKey::F(n) => Entry::Launcher.command(Key::function(n)),
+            InputKey::Insert => Entry::Launcher.command(Key::Insert),
+            InputKey::Delete => Entry::Launcher.command(Key::Delete),
+            InputKey::Enter => Entry::Launcher.command(Key::Enter),
+            _ => key.shortcut().and_then(|key| Entry::Launcher.command(key)),
+        };
         if key.phase == InputPhase::Press && !key.has_non_shift_modifier() {
-            let command = match key.key {
-                InputKey::F(2) => Some(ShellCommand::LauncherOrganize),
-                InputKey::Insert => Some(ShellCommand::LauncherAdd),
-                InputKey::F(4) => Some(ShellCommand::LauncherRunSettings),
-                InputKey::F(5) => Some(ShellCommand::LauncherRefresh),
+            let command = match action {
+                Some("organize") => Some(ShellCommand::LauncherOrganize),
+                Some("add") => Some(ShellCommand::LauncherAdd),
+                Some("settings") => Some(ShellCommand::LauncherRunSettings),
+                Some("refresh") if !matches!(key.key, InputKey::Char(_)) => {
+                    Some(ShellCommand::LauncherRefresh)
+                }
                 _ => None,
             };
             if let Some(command) = command {
@@ -89,9 +106,7 @@ impl ShellSession {
         }
         if self.pages.launcher.search.state.focused
             || matches!(key.key, InputKey::Tab | InputKey::BackTab)
-            || matches!(key.key, InputKey::Char('f' | 'F'))
-                && (key.modifiers.is_control() || key.modifiers.super_key)
-                && !key.modifiers.alt
+            || action == Some("focus")
         {
             return (
                 target,
@@ -102,10 +117,10 @@ impl ShellSession {
             return (target, ShellCommand::RecordInput);
         }
         match key.key {
-            InputKey::Left if self.pages.launcher.organizing() && key.modifiers.shift => {
+            InputKey::Left if self.pages.launcher.organizing() && action == Some("reorder") => {
                 (target, ShellCommand::LauncherMove(-1))
             }
-            InputKey::Right if self.pages.launcher.organizing() && key.modifiers.shift => {
+            InputKey::Right if self.pages.launcher.organizing() && action == Some("reorder") => {
                 (target, ShellCommand::LauncherMove(1))
             }
             InputKey::Left => (target, ShellCommand::LauncherPrevious),
@@ -116,23 +131,27 @@ impl ShellSession {
             InputKey::PageDown => (target, ShellCommand::LauncherPageDown),
             InputKey::Home => (target, ShellCommand::LauncherFirst),
             InputKey::End => (target, ShellCommand::LauncherLast),
-            InputKey::Enter | InputKey::Char(' ') if key.phase == InputPhase::Press => (
-                target,
-                if self.to_launcher_view_model().items.is_empty()
-                    && self.pages.launcher.search.value().is_empty()
-                {
-                    ShellCommand::OpenExplorer
-                } else {
-                    ShellCommand::LauncherActivate
-                },
-            ),
-            InputKey::Delete if key.phase == InputPhase::Press => {
+            _ if (action == Some("open") || key.key == InputKey::Char(' '))
+                && key.phase == InputPhase::Press =>
+            {
+                (
+                    target,
+                    if self.to_launcher_view_model().items.is_empty()
+                        && self.pages.launcher.search.value().is_empty()
+                    {
+                        ShellCommand::OpenExplorer
+                    } else {
+                        ShellCommand::LauncherActivate
+                    },
+                )
+            }
+            _ if action == Some("remove") && key.phase == InputPhase::Press => {
                 (target, ShellCommand::LauncherRemove)
             }
-            InputKey::Char('v' | 'V') if key.phase == InputPhase::Press => {
+            _ if action == Some("view") && key.phase == InputPhase::Press => {
                 (target, ShellCommand::LauncherToggleView)
             }
-            InputKey::Char('r' | 'R') if key.phase == InputPhase::Press => {
+            _ if action == Some("refresh") && key.phase == InputPhase::Press => {
                 (target, ShellCommand::LauncherRefresh)
             }
             _ => (target, ShellCommand::RecordInput),

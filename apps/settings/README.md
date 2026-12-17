@@ -6,4 +6,4 @@ Browser actions use a settings snapshot. Changes carry explicit values. Each con
 
 Run `cargo test --locked -p app-settings` without a Shell process.
 
-[Keyboard help](src/help.rs) covers navigating settings, editing numbers and reviewing updates.
+[Keyboard help](src/help.rs) covers navigating settings, editing numbers and reviewing updates. The bindings cover field activation, value changes and checking for updates. Text entry remains local to the active field.

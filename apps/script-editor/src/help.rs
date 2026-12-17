@@ -1,4 +1,6 @@
-use tundra_sdk::help::{Help, Section, group, row};
+use tundra_sdk::document::commands::{EditorMenuAction::ToggleVim, editing_help};
+use tundra_sdk::document::script::{BREAKPOINT_KEY, ScriptAction as Action};
+use tundra_sdk::help::{Help, Section, bind, group, row};
 use tundra_sdk::msg;
 
 pub fn help() -> Help {
@@ -8,13 +10,43 @@ pub fn help() -> Help {
             group(
                 msg!("app-script-editor-help-debug-actions"),
                 vec![
-                    row("Ctrl+F5", msg!("app-script-editor-help-run")),
-                    row("F5", msg!("app-script-editor-help-debug")),
-                    row("Shift+F5", msg!("app-script-editor-help-stop")),
-                    row("F9", msg!("app-script-editor-help-breakpoint")),
-                    row("F7", msg!("app-script-editor-help-step")),
-                    row("F11 / Shift+F11", msg!("app-script-editor-help-functions")),
-                    row("F8", msg!("app-script-editor-help-vim")),
+                    bind(
+                        "script.run",
+                        &[Action::Run.shortcut().unwrap()],
+                        msg!("app-script-editor-help-run"),
+                    ),
+                    bind(
+                        "script.debug",
+                        &[Action::Debug.shortcut().unwrap()],
+                        msg!("app-script-editor-help-debug"),
+                    ),
+                    bind(
+                        "script.stop",
+                        &[Action::Stop.shortcut().unwrap()],
+                        msg!("app-script-editor-help-stop"),
+                    ),
+                    bind(
+                        "script.breakpoint",
+                        &[BREAKPOINT_KEY],
+                        msg!("app-script-editor-help-breakpoint"),
+                    ),
+                    bind(
+                        "script.step",
+                        &[Action::Next.shortcut().unwrap()],
+                        msg!("app-script-editor-help-step"),
+                    ),
+                    bind(
+                        "script.functions",
+                        &[
+                            Action::Step.shortcut().unwrap(),
+                            Action::Finish.shortcut().unwrap(),
+                        ],
+                        msg!("app-script-editor-help-functions"),
+                    ),
+                    ToggleVim
+                        .command()
+                        .unwrap()
+                        .help(msg!("app-script-editor-help-vim")),
                     row("F10", msg!("app-script-editor-help-menu")),
                 ],
             ),
@@ -23,10 +55,19 @@ pub fn help() -> Help {
                 vec![
                     row("F6 / Shift+F6", msg!("app-script-editor-help-panes")),
                     row("Tab / Shift+Tab", msg!("app-script-editor-help-controls")),
-                    row("Enter", msg!("app-script-editor-help-expression")),
-                    row("Ctrl+Enter", msg!("app-script-editor-help-evaluate")),
+                    bind(
+                        "script.expression",
+                        &[Action::Examine.shortcut().unwrap()],
+                        msg!("app-script-editor-help-expression"),
+                    ),
+                    bind(
+                        "script.evaluate",
+                        &[Action::Evaluate.shortcut().unwrap()],
+                        msg!("app-script-editor-help-evaluate"),
+                    ),
                 ],
             ),
+            group(msg!("app-script-editor-help-edit"), editing_help(&[])),
             Section::TerminalOutput,
             group(
                 msg!("app-script-editor-help-margin"),

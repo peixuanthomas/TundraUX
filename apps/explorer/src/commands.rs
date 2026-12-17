@@ -1,6 +1,6 @@
 use super::*;
+use tundra_sdk::Command;
 use tundra_sdk::files::{Form, FormKind, Input, Menu};
-use tundra_sdk::{Command, Role};
 
 impl Explorer {
     pub(super) fn activate(&self, action: Action) -> Effect {
@@ -86,109 +86,94 @@ impl Explorer {
         let state = &self.listing;
         let facts = state.menu?;
         let selected = state.selected > 0;
-        let mut items = Vec::new();
-        let mut item = |id: &str, label: &'static str, enabled: bool| {
-            let mut command = Command::new(id, msg!(label));
+        let item = |mut command: Command, enabled: bool| {
             if !enabled {
                 command.disabled = Some(msg!("app-explorer-unavailable").into());
             }
-            if matches!(id, "dump-trash" | "delete") {
-                command.role = Role::Danger;
-            }
-            items.push(command);
+            command
         };
+        let action = |action: Action| {
+            let label = match action {
+                Action::New => msg!("app-explorer-new-folder").into(),
+                Action::Undo => msg!("app-explorer-undo-move").into(),
+                Action::Options => msg!("app-explorer-advanced-options").into(),
+                _ => self.label(action),
+            };
+            let mut command = Command::new(action.id(), label);
+            command.role = action.role();
+            item(command, self.enabled(action))
+        };
+        let properties = || {
+            item(
+                Command::new("properties", msg!("app-explorer-properties")),
+                selected,
+            )
+        };
+        let mut items = Vec::new();
         if state.trash {
             if selected {
-                item(
-                    "restore",
-                    "app-explorer-action-restore",
-                    self.enabled(Action::Restore),
-                );
-                item("properties", "app-explorer-properties", true);
+                items.extend([action(Action::Restore), properties()]);
             } else {
-                item("refresh", "app-explorer-action-refresh", true);
-                item(
-                    "dump-trash",
-                    "app-explorer-action-dump-trash",
-                    self.enabled(Action::DumpTrash),
-                );
+                items.extend([action(Action::Refresh), action(Action::DumpTrash)]);
             }
         } else if selected {
-            item(
-                "open",
-                "app-explorer-action-open-selected",
-                self.enabled(Action::Open),
-            );
+            items.push(action(Action::Open));
             if facts.can_add_launcher {
-                item("add-to-launcher", "app-explorer-add-to-launcher", true);
+                items.push(Command::new(
+                    "add-to-launcher",
+                    msg!("app-explorer-add-to-launcher"),
+                ));
             }
-            item("cut", "app-explorer-action-cut", self.enabled(Action::Cut));
-            item(
-                "copy",
-                "app-explorer-action-copy",
-                self.enabled(Action::Copy),
-            );
-            item(
-                "rename",
-                "app-explorer-action-rename",
-                self.enabled(Action::Rename),
-            );
-            item(
-                "delete",
-                "app-explorer-action-delete",
-                self.enabled(Action::Delete),
-            );
-            item("properties", "app-explorer-properties", true);
+            items.extend([Action::Cut, Action::Copy, Action::Rename, Action::Delete].map(action));
+            items.push(properties());
             if facts.archive {
-                item("extract", "app-explorer-extract", !state.busy);
+                items.push(item(
+                    Command::new("extract", msg!("app-explorer-extract")),
+                    !state.busy,
+                ));
             }
-            item("compress", "app-explorer-compress", !state.busy);
-            item(
-                "paste",
-                "app-explorer-action-paste",
-                self.enabled(Action::Paste),
-            );
+            items.push(item(
+                Command::new("compress", msg!("app-explorer-compress")),
+                !state.busy,
+            ));
+            items.push(action(Action::Paste));
         } else {
-            item(
-                "new-folder",
-                "app-explorer-new-folder",
+            items.push(action(Action::New));
+            items.push(item(
+                Command::new("new-text", msg!("app-explorer-new-text-file")),
                 self.enabled(Action::New),
-            );
-            item(
-                "new-text",
-                "app-explorer-new-text-file",
-                self.enabled(Action::New),
-            );
-            item(
-                "paste",
-                "app-explorer-action-paste",
-                self.enabled(Action::Paste),
-            );
-            item(
-                "open-terminal",
-                "app-explorer-open-terminal",
+            ));
+            items.push(action(Action::Paste));
+            items.push(item(
+                Command::new("open-terminal", msg!("app-explorer-open-terminal")),
                 facts.can_open_terminal,
-            );
-            item("refresh", "app-explorer-action-refresh", true);
+            ));
+            items.push(action(Action::Refresh));
         }
         if selected {
-            item("undo", "app-explorer-undo-move", self.enabled(Action::Undo));
+            items.push(action(Action::Undo));
         }
-        item("sort", "app-explorer-action-sort", true);
-        item("options", "app-explorer-advanced-options", true);
+        items.extend([action(Action::Sort), action(Action::Options)]);
         if !selected {
-            item("undo", "app-explorer-undo-move", self.enabled(Action::Undo));
+            items.push(action(Action::Undo));
             if facts.more {
-                item("properties", "app-explorer-properties", false);
+                items.push(properties());
             }
         }
-        item("select-all", "app-explorer-select-all", !state.empty);
-        item(
-            "invert-selection",
-            "app-explorer-invert-selection",
-            !state.empty,
-        );
-        item("clear-selection", "app-explorer-clear-selection", selected);
+        items.extend([
+            item(
+                Command::new("select-all", msg!("app-explorer-select-all")),
+                !state.empty,
+            ),
+            item(
+                Command::new("invert-selection", msg!("app-explorer-invert-selection")),
+                !state.empty,
+            ),
+            item(
+                Command::new("clear-selection", msg!("app-explorer-clear-selection")),
+                selected,
+            ),
+        ]);
         if facts.more {
             items.sort_by_key(|item| match item.id.as_str() {
                 "sort" => 0,
@@ -217,30 +202,17 @@ impl Explorer {
         {
             return None;
         }
-        let action = match id {
-            "open" | "extract" => Action::Open,
-            "compress" => return Some(Effect::Compress),
-            "add-to-launcher" => return Some(Effect::AddLauncher),
-            "cut" => Action::Cut,
-            "copy" => Action::Copy,
-            "rename" => Action::Rename,
-            "undo" => Action::Undo,
-            "delete" => Action::Delete,
-            "restore" => Action::Restore,
-            "dump-trash" => Action::DumpTrash,
-            "properties" => return Some(Effect::Properties),
-            "new-folder" => Action::New,
-            "new-text" => return Some(Effect::Begin(Input::NewTextFile)),
-            "open-terminal" => return Some(Effect::Terminal),
-            "paste" => Action::Paste,
-            "select-all" => return Some(Effect::SelectAll),
-            "invert-selection" => return Some(Effect::InvertSelection),
-            "clear-selection" => return Some(Effect::ClearSelection),
-            "refresh" => Action::Refresh,
-            "sort" => Action::Sort,
-            "options" => Action::Options,
-            _ => return None,
-        };
-        Some(self.activate(action))
+        Some(match id {
+            "extract" => self.activate(Action::Open),
+            "compress" => Effect::Compress,
+            "add-to-launcher" => Effect::AddLauncher,
+            "properties" => Effect::Properties,
+            "new-text" => Effect::Begin(Input::NewTextFile),
+            "open-terminal" => Effect::Terminal,
+            "select-all" => Effect::SelectAll,
+            "invert-selection" => Effect::InvertSelection,
+            "clear-selection" => Effect::ClearSelection,
+            _ => self.activate(Action::from_id(id)?),
+        })
     }
 }

@@ -9,6 +9,30 @@ fn explorer(listing: Listing) -> Instance<FileTemplate> {
 }
 
 #[test]
+fn paste_explains_an_empty_clipboard_without_starting_a_transfer() {
+    let mut app = explorer(Listing::default());
+    let paste = app
+        .page()
+        .commands
+        .into_iter()
+        .find(|b| b.action == Action::Paste)
+        .unwrap();
+    assert!(!paste.enabled);
+    assert!(paste.disabled_reason.is_some());
+    assert!(app.update(Event::Activate(Action::Paste)).is_empty());
+    app.update(Event::Listing(Listing {
+        busy: true,
+        ..Default::default()
+    }));
+    assert!(
+        app.page()
+            .commands
+            .iter()
+            .all(|b| b.disabled_reason.is_none())
+    );
+}
+
+#[test]
 fn commands_use_live_permissions_and_selection() {
     let mut app = explorer(Listing {
         selected: 2,
@@ -280,4 +304,63 @@ fn file_options_share_the_settings_fields_and_recheck_permissions_on_submit() {
         [Effect::Toggle(Field::ShowHidden)]
     );
     assert!(app.update(Event::Toggle("unknown".into())).is_empty());
+}
+
+#[test]
+fn help_menu_and_buttons_share_the_same_key_role_and_live_action() {
+    use tundra_sdk::files::MenuRequest;
+    use tundra_sdk::help::Key;
+    let bindings = help().bindings();
+    for action in Action::ALL {
+        assert_eq!(Action::from_id(action.id()), Some(action));
+        if action.keys().is_empty() {
+            continue;
+        }
+        let binding = bindings
+            .iter()
+            .find(|binding| binding.id == action.id())
+            .unwrap();
+        assert_eq!(binding.keys, action.keys());
+        assert_eq!(binding.role, action.role());
+    }
+    let mut listing = Listing {
+        selected: 1,
+        menu: Some(MenuRequest::default()),
+        ..Default::default()
+    };
+    let mut app = explorer(listing);
+    for trash in [false, true] {
+        listing.trash = trash;
+        for busy in [false, true] {
+            listing.busy = busy;
+            app.update(Event::Listing(listing));
+            let page = app.page();
+            let menu = page.menu.unwrap();
+            let command = bindings
+                .iter()
+                .filter(|binding| binding.keys.contains(&Key::letter('r')))
+                .find_map(|binding| menu.items.iter().find(|item| item.id == binding.id))
+                .unwrap();
+            let action = if trash {
+                Action::Restore
+            } else {
+                Action::Rename
+            };
+            assert_eq!(command.id, action.id());
+            assert_eq!(command.disabled.is_some(), busy);
+            for item in menu.items {
+                let Some(action) = Action::from_id(&item.id) else {
+                    continue;
+                };
+                if let Some(button) = page.commands.iter().find(|button| button.action == action) {
+                    assert_eq!(button.enabled, item.disabled.is_none());
+                    assert_eq!(item.role, action.role());
+                    assert_eq!(
+                        app.update(Event::Menu(item.id)),
+                        app.update(Event::Activate(action))
+                    );
+                }
+            }
+        }
+    }
 }

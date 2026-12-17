@@ -35,4 +35,12 @@ app-browser-paste-target = Select the address bar or a text field before pasting
 
 app-browser-help-title = { app-browser-name }
 app-browser-help-actions = Page actions
-app-browser-help-commands = Ctrl+L focuses the address bar. Ctrl+T opens a tab. Ctrl+F finds text. Tab selects controls and links. Use Enter to activate and Esc to return. Ctrl+W is reserved for workspace controls. For manual verification, switch to Original view or choose Open in system browser under More.
+app-browser-help-commands = Tab selects controls and links. Use Enter to activate and Esc to return. Ctrl+W is reserved for workspace controls. For manual verification, switch to Original view or choose Open in system browser under More.
+app-browser-help-address = Focus the address bar
+app-browser-help-tab = Open a tab
+app-browser-help-find = Find text
+app-browser-help-refresh = Reload or stop loading
+app-browser-help-zoom-in = Zoom in
+app-browser-help-zoom-out = Zoom out
+app-browser-help-back = Go back
+app-browser-help-forward = Go forward

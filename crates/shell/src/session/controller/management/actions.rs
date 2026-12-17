@@ -3,30 +3,41 @@ use crate::session::*;
 
 impl ShellSession {
     pub(super) fn management_action_enabled(&self, action: &ManagementAction) -> bool {
+        let state = &self.pages.management.management_state;
         action.disabled_reason.is_none()
-            && (self
-                .pages
-                .management
-                .management_state
-                .operation_job
-                .is_none()
-                || self
-                    .pages
-                    .management
-                    .management_state
-                    .application
-                    .page()
-                    .view_action(&action.id)
+            && ((state.operation_job.is_none() && state.draft_job.is_none())
+                || state.application.page().view_action(&action.id)
                 || matches!(
                     action.id.as_str(),
                     "cancel_operation"
                         | "more_actions"
                         | "current_task"
                         | "expert_mode"
+                        | "query_refresh"
                         | "query_details"
                         | "selection_mode"
                 ))
     }
+
+    pub(super) fn management_form_submit_disabled(&self, form: &ManagementEditor) -> bool {
+        match &form.purpose {
+            FormPurpose::Configuration(action) if action == "check" => {
+                self.config_save_disabled(&form.fields)
+            }
+            FormPurpose::Scheduled(wizard) => wizard.submit_disabled(),
+            FormPurpose::Action(action, row) => {
+                let state = &self.pages.management.management_state;
+                !self.management_action_enabled(action)
+                    || state.target_changed(row.as_ref())
+                    || state
+                        .application
+                        .page()
+                        .unavailable(&AppEvent::Submit(action.id.clone()))
+            }
+            _ => false,
+        }
+    }
+
     pub(in crate::session) fn all_management_actions(
         &self,
     ) -> Vec<(ManagementAction, Option<ManagementRow>)> {
@@ -83,7 +94,7 @@ impl ShellSession {
             actions.push((
                 ManagementAction {
                     id: "cancel_operation".into(),
-                    label: "Request cancellation".into(),
+                    label: i18n::tr!("management-action-cancel-operation"),
                     confirm: true,
                     dangerous: true,
                     ..Default::default()
@@ -229,10 +240,10 @@ impl ShellSession {
 
     pub(in crate::session) fn activate_management_action(&mut self, index: usize) {
         self.reset_management_form_view();
-        let Some((action, row)) = self.management_actions().get(index).cloned() else {
+        let actions = self.management_actions();
+        let Some((action, row)) = actions.get(index).cloned() else {
             return;
         };
-        let actions = self.management_actions();
         if let Some(workspace) = self.management_workspace_model(&actions) {
             self.pages.management.management_state.workspace_focus =
                 if workspace.navigation_actions.contains(&index) {
@@ -343,22 +354,7 @@ impl ShellSession {
             self.pages.management.management_state.output = reason.clone();
             return;
         }
-        if (self
-            .pages
-            .management
-            .management_state
-            .operation_job
-            .is_some()
-            || self.pages.management.management_state.draft_job.is_some())
-            && action.id != "cancel_operation"
-            && !self
-                .pages
-                .management
-                .management_state
-                .application
-                .page()
-                .view_action(&action.id)
-        {
+        if !self.management_action_enabled(&action) {
             self.notify_status(i18n::msg!("management-operation-running"));
             return;
         }
@@ -430,10 +426,12 @@ impl ShellSession {
         action: ManagementAction,
         row: Option<ManagementRow>,
     ) {
-        let Some(effect) = self
-            .pages
-            .management
-            .management_state
+        let state = &mut self.pages.management.management_state;
+        if state.target_changed(row.as_ref()) {
+            self.notify_status(i18n::msg!("management-problem-unavailable"));
+            return;
+        }
+        let Some(effect) = state
             .application
             .update(AppEvent::Submit(action.id.clone()))
             .into_iter()
@@ -966,11 +964,7 @@ impl ShellSession {
             .management_state
             .form
             .as_ref()
-            .is_some_and(|form| {
-                matches!(&form.purpose, FormPurpose::Configuration(action) if action == "check")
-                    && self.config_save_disabled(&form.fields)
-                    || matches!(&form.purpose,FormPurpose::Scheduled(wizard) if wizard.submit_disabled())
-            })
+            .is_some_and(|form| self.management_form_submit_disabled(form))
         {
             return;
         }
@@ -1019,9 +1013,14 @@ impl ShellSession {
         if self.confirm_management_discard(false) {
             return;
         }
-        if self.pages.management.management_state.form.as_ref().is_some_and(
-            |form| matches!(&form.purpose, FormPurpose::Answer(id) if id.starts_with("package-config-")),
-        ) {
+        if self
+            .pages
+            .management
+            .management_state
+            .form
+            .as_ref()
+            .is_some_and(ManagementEditor::requires_answer)
+        {
             self.notify_status(i18n::msg!("management-config-needs-answer"));
             return;
         }

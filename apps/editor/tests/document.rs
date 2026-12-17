@@ -204,3 +204,52 @@ fn document_navigation_and_recovery_are_independent_of_the_viewport() {
         .unwrap();
     assert_eq!(app.request_close(), Close::Wait);
 }
+
+#[test]
+fn document_commands_keep_help_keys_and_live_permissions_in_sync() {
+    use tundra_sdk::document::commands::{
+        COMMANDS, EditorMenuAction as Menu, from_key, primary_action,
+    };
+    use tundra_sdk::help::Key;
+
+    let help = app_editor::help().bindings();
+    for command in COMMANDS {
+        for key in command.keys {
+            assert_eq!(from_key(*key), Some(command.target));
+        }
+        if command.target != Menu::Exit {
+            let binding = help
+                .iter()
+                .find(|binding| binding.id == command.id)
+                .unwrap();
+            assert_eq!(binding.keys, command.keys);
+            assert_eq!(binding.role, command.role);
+        }
+    }
+    assert_eq!(primary_action('S', true), Some(Menu::SaveAs));
+    assert_eq!(primary_action('Z', true), Some(Menu::Toolbar(Action::Redo)));
+    assert_eq!(primary_action('h', false), Some(Menu::Replace));
+    assert_eq!(primary_action('x', true), None);
+    assert_eq!(from_key(Key::Alt('z')), Some(Menu::ToggleWrap));
+
+    let mut app = create();
+    app.start(Launch::default());
+    let mut document = Snapshot {
+        selected: true,
+        can_undo: true,
+        ..Default::default()
+    };
+    app.update(Event::Changed(document));
+    assert!(document.allows(Menu::Cut));
+    document.selected = false;
+    document.can_undo = false;
+    app.update(Event::Changed(document));
+    assert!(!app.page().session.document.allows(Menu::Cut));
+    assert!(
+        app.update(Event::Toolbar {
+            action: Action::Undo,
+            selection: None
+        })
+        .is_empty()
+    );
+}

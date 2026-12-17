@@ -210,6 +210,10 @@ impl App<FileTemplate> for Explorer {
                 .map(|&action| Binding {
                     action,
                     enabled: self.enabled(action),
+                    disabled_reason: (action == Action::Paste
+                        && !self.listing.busy
+                        && !self.listing.clipboard)
+                        .then(|| msg!("app-explorer-clipboard-empty").into()),
                     active: match action {
                         Action::SelectionMode => self.listing.selection_mode,
                         Action::Subfolders => self.listing.subfolders,

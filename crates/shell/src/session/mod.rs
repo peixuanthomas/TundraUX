@@ -1,6 +1,7 @@
 use crate::clock_scheduler::{
     ClockEntryKind as ScheduledClockEntryKind, ClockScheduler, ClockSchedulerError, DueEvent,
 };
+use crate::input::shortcuts::AppShortcut;
 use crate::*;
 use app::DEFAULT_ALERT_KEY;
 use app::editor::{EditorState, is_log_document_path};

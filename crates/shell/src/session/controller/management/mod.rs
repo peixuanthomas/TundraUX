@@ -14,7 +14,10 @@ use platform::management::*;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tundra_sdk::App as ManagementApp;
-use tundra_sdk::management::{Application, Effect as AppEffect, Event as AppEvent, RecordKey};
+use tundra_sdk::Shortcut;
+use tundra_sdk::management::{
+    Application, Effect as AppEffect, Event as AppEvent, ListCommand, RecordKey, shortcut_label,
+};
 
 #[derive(Clone)]
 pub(in crate::session) struct ManagementJob(Arc<ManagementJobShared>);
@@ -100,6 +103,10 @@ struct ManagementEditor {
 }
 
 impl ManagementEditor {
+    fn requires_answer(&self) -> bool {
+        matches!(&self.purpose, FormPurpose::Answer(id) if id.starts_with("package-config-"))
+    }
+
     fn edit_field(&mut self, index: usize, event: InputEvent, area: Rect) {
         let Some(field) = self.fields.get_mut(index) else {
             return;
@@ -225,22 +232,42 @@ impl ManagementState {
         &self.application.page().state.selection
     }
 
+    fn shortcut_index(
+        &self,
+        items: &[(ManagementAction, Option<ManagementRow>)],
+        key: Shortcut,
+    ) -> Option<usize> {
+        let page = self.application.page();
+        items
+            .iter()
+            .position(|(action, _)| page.matches_shortcut(&action.id, key))
+    }
+
+    fn target_changed(&self, row: Option<&ManagementRow>) -> bool {
+        let Some(row) = row else {
+            return false;
+        };
+        self.application.page().state.records.is_some()
+            && !self
+                .snapshot
+                .rows
+                .iter()
+                .any(|candidate| candidate.id == row.id && candidate.identity == row.identity)
+    }
+
     fn action_confirmation(&self, id: &str) -> Option<String> {
         let key = self.application.page().action(id)?.confirmation?;
         Some(i18n::tr!(key))
     }
 
     fn action_label(&self, action: &ManagementAction) -> String {
-        if let Some(binding) = self.application.page().action(&action.id)
-            && !binding.service_label
-            && !(action.id == "set_view" && action.values.contains_key("scope"))
-        {
-            let label = i18n::tr!(binding.label);
-            if !label.contains(binding.label) {
+        if let Some(key) = self.application.page().label_key(&action.id) {
+            let label = i18n::tr!(key);
+            if !label.contains(key) {
                 return label;
             }
         }
-        action_label(action)
+        management_label(&action.id, &action.label)
     }
 
     fn sync_selection(&mut self) {
@@ -258,12 +285,7 @@ impl ManagementState {
         use tundra_sdk::{Command, Record, Role, management::Records};
         let key = self.application.page().record_key;
         let command = |action: &ManagementAction| {
-            let label = if action.id == "set_view" {
-                action_label(action)
-            } else {
-                action.label.clone()
-            };
-            let mut command = Command::new(&action.id, label);
+            let mut command = Command::new(&action.id, action.label.clone());
             command.disabled = action.disabled_reason.clone().map(Into::into);
             command.role = if action.dangerous {
                 Role::Danger
@@ -430,32 +452,22 @@ fn management_label(id: &str, fallback: &str) -> String {
         result
     }
 }
-fn action_label(action: &ManagementAction) -> String {
-    if action.id == "set_view" {
-        if let Some(scope) = action.values.get("scope") {
-            return management_label(&format!("scope-{scope}"), &action.label);
-        }
-    }
-    management_label(&action.id, &action.label)
+fn management_action_shortcut(state: &ManagementState, id: &str) -> Option<(String, InputKey)> {
+    let shortcut = state.application.page().shortcut(id)?;
+    let input = match shortcut {
+        Shortcut::Letter(key) => InputKey::Char(key),
+        Shortcut::Function(number) => InputKey::F(number),
+    };
+    Some((shortcut_label(shortcut), input))
 }
 
-fn management_action_shortcut(state: &ManagementState, id: &str) -> Option<(String, InputKey)> {
-    let letter = state
-        .application
-        .page()
-        .action(id)
-        .and_then(|action| action.shortcut);
-    if let Some(letter) = letter {
-        return Some((
-            letter.to_ascii_uppercase().to_string(),
-            InputKey::Char(letter),
-        ));
+fn management_key(key: &KeyInput) -> Option<Shortcut> {
+    if key.has_non_shift_modifier() {
+        return None;
     }
-    match id {
-        "recover" => Some(("F9".into(), InputKey::F(9))),
-        "cancel_operation" => Some(("F10".into(), InputKey::F(10))),
-        "query_details" => Some(("F4".into(), InputKey::F(4))),
-        "expert_mode" => Some(("F3".into(), InputKey::F(3))),
+    match key.key {
+        InputKey::Char(letter) => Some(Shortcut::Letter(letter.to_ascii_lowercase())),
+        InputKey::F(number) if !key.modifiers.shift => Some(Shortcut::Function(number)),
         _ => None,
     }
 }
@@ -1084,10 +1096,10 @@ impl ShellSession {
                         if !sockets.is_empty() {
                             snapshot.actions.push(ManagementAction {
                                 id: "recover".into(),
-                                label: "Reconnect to a system operation".into(),
+                                label: i18n::tr!("management-action-recover"),
                                 fields: vec![ManagementField {
                                     id: "socket".into(),
-                                    label: "Operation".into(),
+                                    label: i18n::tr!("management-field-socket"),
                                     value: sockets.last().unwrap().display().to_string(),
                                     choices: sockets
                                         .iter()
@@ -1816,7 +1828,7 @@ impl ShellSession {
                 .iter()
                 .map(|(action, _)| {
                     action.disabled_reason.clone().unwrap_or_else(|| {
-                        if s.operation_job.is_some() && action.id != "cancel_operation" && !page.view_action(&action.id) {
+                        if !self.management_action_enabled(action) {
                             i18n::tr!("management-operation-running")
                         } else if action.privileged {
                             i18n::tr!("management-touch-authorization")
@@ -1876,7 +1888,7 @@ impl ShellSession {
                         })),
                         _=>i18n::tr!("management-form-submit"),
                     }),
-                    submit_disabled: matches!(&f.purpose,FormPurpose::Configuration(action) if action=="check" && self.config_save_disabled(&f.fields)) || matches!(&f.purpose,FormPurpose::Scheduled(wizard) if wizard.submit_disabled()),
+                    submit_disabled: self.management_form_submit_disabled(f),
                     identity: format!("{}.{}",f.instance,match &f.purpose {
                         FormPurpose::Scheduled(_)=>"scheduled-task".into(),
                         FormPurpose::Action(action, row) => format!(
@@ -1889,7 +1901,7 @@ impl ShellSession {
                         FormPurpose::Configuration(action) => format!("config-{action}"),
                     }),
                     field_scroll: s.form_field_scroll,
-                    cancel_disabled: matches!(&f.purpose, FormPurpose::Answer(id) if id.starts_with("package-config-")),
+                    cancel_disabled: f.requires_answer(),
                     choice: s.choice_field.and_then(|index| {
                         f.fields.get(index).map(|field| {
                             let menu = matches!(&f.purpose, FormPurpose::Menu(_))
@@ -1903,7 +1915,10 @@ impl ShellSession {
                                 editing: s.choice_editing.clone(),
                                 source_indices: options.iter().map(|(index, _)| *index).collect(),
                                 hide_search: menu,
-                                disabled: match &f.purpose { FormPurpose::Menu(items)=>items.iter().map(|(a,_)|a.disabled_reason.is_some() || (s.operation_job.is_some() && a.id!="cancel_operation" && !page.view_action(&a.id))).collect(),_=>vec![] },
+                                disabled: match &f.purpose {
+                                    FormPurpose::Menu(items) => items.iter().map(|(action, _)| !self.management_action_enabled(action)).collect(),
+                                    _ => vec![],
+                                },
                                 field: index,
                                 values: options.into_iter().map(|(_, value)| value).collect(),
                                 selected: s.choice_selected,

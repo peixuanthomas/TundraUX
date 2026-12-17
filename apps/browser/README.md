@@ -6,4 +6,4 @@ The settings registry reads the fields in `PREFERENCES` without launching Chromi
 
 Run `cargo test --locked -p app-browser` without a browser engine or terminal.
 
-[Keyboard help](src/help.rs) covers browser shortcuts and manual verification.
+[Keyboard help](src/help.rs) covers browser shortcuts and manual verification. Address, tab, history, download and zoom commands declare their keys here. The web engine handles native page input.

@@ -110,14 +110,24 @@ fn list_selection() -> PageHelpSection {
 }
 
 fn management_list() -> PageHelpSection {
+    use tundra_sdk::management::ListCommand;
     section(
         i18n::tr!("ui-help-management-list"),
         vec![
             row("Tab / Shift+Tab", i18n::tr!("ui-help-management-focus")),
             row("Enter", i18n::tr!("ui-help-selection-actions")),
-            row("F4", i18n::tr!("ui-help-management-details")),
-            row("/", i18n::tr!("ui-help-management-search")),
-            row("R / F5", i18n::tr!("ui-help-list-refresh")),
+            row(
+                &ListCommand::Details.keys(),
+                i18n::tr!("ui-help-management-details"),
+            ),
+            row(
+                &ListCommand::Search.keys(),
+                i18n::tr!("ui-help-management-search"),
+            ),
+            row(
+                &ListCommand::Refresh.keys(),
+                i18n::tr!("ui-help-list-refresh"),
+            ),
             row("Alt+← / Alt+→", i18n::tr!("ui-help-management-pages")),
         ],
     )
@@ -141,7 +151,13 @@ fn document_window() -> PageHelpSection {
         i18n::tr!("ui-workspace-title"),
         vec![
             row("", i18n::tr!("ui-help-workspace-native")),
-            row("Ctrl+Q", i18n::tr!("ui-help-document-close-window")),
+            row(
+                &tundra_sdk::document::commands::shortcut(
+                    tundra_sdk::document::commands::EditorMenuAction::Exit,
+                )
+                .unwrap(),
+                i18n::tr!("ui-help-document-close-window"),
+            ),
         ],
     )
 }

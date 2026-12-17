@@ -39,25 +39,13 @@ impl ShellSession {
             .as_ref()
             .and_then(|form| form.fields.get(index))
             .map_or(0, |field| field.choices.len());
-        let shortcut_key = match key.key {
-            InputKey::Char(c) => InputKey::Char(c.to_ascii_lowercase()),
-            _ => key.key.clone(),
-        };
-        let shortcut = self
-            .pages
-            .management
-            .management_state
-            .form
-            .as_ref()
-            .and_then(|form| {
-                let FormPurpose::Menu(items) = &form.purpose else {
-                    return None;
-                };
-                items.iter().position(|(action, _)| {
-                    management_action_shortcut(&self.pages.management.management_state, &action.id)
-                        .is_some_and(|(_, shortcut)| shortcut == shortcut_key)
-                })
-            });
+        let state = &self.pages.management.management_state;
+        let shortcut = state.form.as_ref().and_then(|form| {
+            let FormPurpose::Menu(items) = &form.purpose else {
+                return None;
+            };
+            state.shortcut_index(items, management_key(key)?)
+        });
         if let Some(selected) = shortcut {
             if key.phase != InputPhase::Press {
                 return true;

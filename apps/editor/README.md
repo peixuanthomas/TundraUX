@@ -4,4 +4,4 @@ Editor selects the [document template](../../crates/sdk/src/document.rs). It tra
 
 Run `cargo test --locked -p app-editor`.
 
-[Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings.
+[Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../crates/sdk/src/document/commands.rs). The host checks the current document mode and permissions on each action.

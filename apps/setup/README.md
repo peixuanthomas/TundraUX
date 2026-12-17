@@ -6,4 +6,4 @@ The host supplies the available choices, locked fields and terminal capabilities
 
 Run `cargo test --locked -p app-setup` without a terminal or Shell process.
 
-[Keyboard help](src/help.rs) covers moving between steps and changing options.
+[Wizard commands](src/help.rs) supply key bindings and localized help together. The host uses them for step changes and option selection, and suppresses repeat presses for save and reset.

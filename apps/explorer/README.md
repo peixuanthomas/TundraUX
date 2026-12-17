@@ -6,4 +6,4 @@ The app also registers its preferences with Settings through the SDK.
 
 Run `cargo test --locked -p app-explorer` without a terminal or access to the selected files.
 
-[Keyboard help](src/help.rs) covers browsing folders, changing files and using file pickers.
+[Keyboard help](src/help.rs) covers browsing folders, changing files and using file pickers. The [actions](src/commands.rs) supply keys for the toolbar, menus, help and dispatch. The active folder and selection determine which action can run.

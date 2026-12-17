@@ -1,4 +1,4 @@
-use tundra_sdk::help::{Help, Section, group, row};
+use tundra_sdk::help::{Help, Key, Section, bind, group, row};
 use tundra_sdk::msg;
 
 pub fn help() -> Help {
@@ -9,23 +9,42 @@ pub fn help() -> Help {
                 msg!("app-logs-help-list"),
                 vec![
                     row("↑ / ↓", msg!("app-logs-help-select")),
-                    row("Enter / O", msg!("app-logs-help-open")),
-                    row("P", msg!("app-logs-help-follow")),
-                    row("← / →", msg!("app-logs-help-source")),
-                    row("R / F5", msg!("app-logs-help-refresh")),
-                    row("G", msg!("app-logs-help-folder")),
-                    row("F10", msg!("app-logs-help-more")),
+                    bind(
+                        "open",
+                        &[Key::Enter, Key::letter('o')],
+                        msg!("app-logs-help-open"),
+                    )
+                    .role(tundra_sdk::Role::Primary),
+                    bind("follow", &[Key::letter('p')], msg!("app-logs-help-follow")),
+                    bind(
+                        "source",
+                        &[Key::Left, Key::Right],
+                        msg!("app-logs-help-source"),
+                    ),
+                    bind(
+                        "refresh",
+                        &[Key::letter('r'), Key::function(5)],
+                        msg!("app-logs-help-refresh"),
+                    ),
+                    bind("folder", &[Key::letter('g')], msg!("app-logs-help-folder")),
+                    bind(
+                        "incident",
+                        &[Key::letter('i')],
+                        msg!("app-logs-help-incident"),
+                    ),
+                    bind("events", &[Key::letter('e')], msg!("app-logs-help-events")),
+                    bind("more", &[Key::function(10)], msg!("app-logs-help-more")),
                 ],
             ),
             group(
                 msg!("app-logs-help-filters"),
                 vec![
-                    row("F", msg!("app-logs-help-filter")),
-                    row("L", msg!("app-logs-help-level")),
-                    row("M", msg!("app-logs-help-module")),
-                    row("T", msg!("app-logs-help-time")),
-                    row("C", msg!("app-logs-help-clear")),
-                    row("F3", msg!("app-logs-help-expert")),
+                    bind("filter", &[Key::letter('f')], msg!("app-logs-help-filter")),
+                    bind("level", &[Key::letter('l')], msg!("app-logs-help-level")),
+                    bind("module", &[Key::letter('m')], msg!("app-logs-help-module")),
+                    bind("time", &[Key::letter('t')], msg!("app-logs-help-time")),
+                    bind("clear", &[Key::letter('c')], msg!("app-logs-help-clear")),
+                    bind("expert", &[Key::function(3)], msg!("app-logs-help-expert")),
                 ],
             ),
             Section::Workspace,

@@ -6,7 +6,9 @@ The [standalone template test](tests/template_backend.rs) uses only the Apps and
 
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
 
-The [application registry](src/process_host/registry.rs) supplies App help to the focused host. Shared document and diagnostic views can show their own shortcuts while active. Shell completes overlay transitions even while a separate desktop process provides the underlying frame.
+The [application registry](src/process_host/registry.rs) lists the services needed by each entry. For example, both editors use the document service, and only Script Editor needs a script worker. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
+
+AppHost prepares each page for a frame and feeds its content to both drawing and input routing. F1 reads localized descriptions from the active App. The host caches action IDs and keys separately so changing the language can refresh the text. Shared document and diagnostic views can show their own shortcuts while active. Shell completes overlay transitions even while a separate desktop process provides the underlying frame.
 
 Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.
 

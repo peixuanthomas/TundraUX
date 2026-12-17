@@ -352,17 +352,19 @@ impl ShellSession {
                 ),
             ),
         ];
+        let line_keys = ui::EditorMenuAction::GoToLine.shortcut_label().unwrap();
+        let file_keys = ui::EditorMenuAction::GoToFile.shortcut_label().unwrap();
         model.status_actions.push((
             ui::EditorMenuAction::GoToLine,
             model.cursor.map_or_else(
-                || format!("Ctrl+G {}", i18n::tr!("ui-editor-go-to-line")),
-                |cursor| format!("Ctrl+G {}:{}", cursor.line + 1, cursor.column + 1),
+                || format!("{line_keys} {}", i18n::tr!("ui-editor-go-to-line")),
+                |cursor| format!("{line_keys} {}:{}", cursor.line + 1, cursor.column + 1),
             ),
         ));
         model.status_actions.push((
             ui::EditorMenuAction::GoToFile,
             format!(
-                "Ctrl+P {}{}",
+                "{file_keys} {}{}",
                 state.document.display_name(),
                 if self.editor_document_pages().len() > 1 {
                     format!(" +{}", self.editor_document_pages().len() - 1)

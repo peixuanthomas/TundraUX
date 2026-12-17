@@ -1426,31 +1426,7 @@ pub(super) fn menu_popup_layout(
                     .saturating_sub(2 + u16::from(editor_menu_actions(menu).len() > visible_items)),
                 1,
             ),
-            enabled: match action {
-                EditorMenuAction::Toolbar(action) => model.toolbar_action_enabled(action),
-                EditorMenuAction::Mode(_) => true,
-                EditorMenuAction::ScriptSettings => model.script_settings_available,
-                EditorMenuAction::ToggleWrap => {
-                    model.mode == EditorMode::Source && model.markdown_reading != Some(true)
-                }
-                EditorMenuAction::GoToLine => model.markdown_reading != Some(true),
-                EditorMenuAction::Replace => !model.canvas_read_only(),
-                EditorMenuAction::FormatJson => {
-                    !model.canvas_read_only() && model.mode == EditorMode::Source
-                }
-                EditorMenuAction::Config(action) => {
-                    matches!(action, EditorConfigAction::Menu | EditorConfigAction::Open)
-                        || model.configuration
-                }
-                EditorMenuAction::Cut => model.toolbar.can_cut && !model.canvas_read_only(),
-                EditorMenuAction::Copy => model.toolbar.can_copy,
-                EditorMenuAction::Paste => model.toolbar.can_paste && !model.canvas_read_only(),
-                EditorMenuAction::SaveAs => !model.read_only,
-                EditorMenuAction::LineEnding | EditorMenuAction::Encoding => {
-                    !model.canvas_read_only()
-                }
-                _ => true,
-            },
+            enabled: model.action_enabled(action),
         })
         .collect();
     (Some(popup), items)
@@ -1708,12 +1684,7 @@ pub(super) fn toolbar_spec(action: EditorToolbarAction) -> (EditorToolbarAction,
 }
 
 pub(super) fn toolbar_label(action: EditorToolbarAction) -> String {
-    let label = match action {
-        EditorToolbarAction::New => i18n::tr!("ui-editor-new-padded"),
-        EditorToolbarAction::Open => i18n::tr!("ui-editor-open-padded"),
-        EditorToolbarAction::Save => i18n::tr!("ui-editor-save-padded"),
-        EditorToolbarAction::Undo => i18n::tr!("ui-editor-undo-padded"),
-        EditorToolbarAction::Redo => i18n::tr!("ui-editor-redo-padded"),
+    match action {
         EditorToolbarAction::ParagraphStyle => i18n::tr!("ui-editor-normal-padded"),
         EditorToolbarAction::Bold => " B ".to_owned(),
         EditorToolbarAction::Italic => " I ".to_owned(),
@@ -1725,48 +1696,8 @@ pub(super) fn toolbar_label(action: EditorToolbarAction) -> String {
         EditorToolbarAction::Link => i18n::tr!("ui-editor-link-padded"),
         EditorToolbarAction::Image => i18n::tr!("ui-editor-image-padded"),
         EditorToolbarAction::Table => i18n::tr!("ui-editor-table-padded"),
-        EditorToolbarAction::Find => i18n::tr!("ui-editor-find-padded"),
         EditorToolbarAction::More => i18n::tr!("ui-editor-more-padded"),
-    };
-    match toolbar_shortcut(action) {
-        Some(shortcut) => format!(" {shortcut} {} ", label.trim()),
-        None => label,
-    }
-}
-
-fn toolbar_shortcut(action: EditorToolbarAction) -> Option<&'static str> {
-    match action {
-        EditorToolbarAction::New => Some(if cfg!(target_os = "macos") {
-            "Cmd+N"
-        } else {
-            "Ctrl+N"
-        }),
-        EditorToolbarAction::Open => Some(if cfg!(target_os = "macos") {
-            "Cmd+O"
-        } else {
-            "Ctrl+O"
-        }),
-        EditorToolbarAction::Save => Some(if cfg!(target_os = "macos") {
-            "Cmd+S"
-        } else {
-            "Ctrl+S"
-        }),
-        EditorToolbarAction::Undo => Some(if cfg!(target_os = "macos") {
-            "Cmd+Z"
-        } else {
-            "Ctrl+Z"
-        }),
-        EditorToolbarAction::Redo => Some(if cfg!(target_os = "macos") {
-            "Cmd+Y"
-        } else {
-            "Ctrl+Y"
-        }),
-        EditorToolbarAction::Find => Some(if cfg!(target_os = "macos") {
-            "Cmd+F"
-        } else {
-            "Ctrl+F"
-        }),
-        _ => None,
+        _ => format!(" {} ", menu_action_label(EditorMenuAction::Toolbar(action))),
     }
 }
 
@@ -1807,18 +1738,8 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
     let label = match action {
         EditorMenuAction::ScriptWorkspace => i18n::tr!("script-workspace"),
         EditorMenuAction::ScriptSettings => i18n::tr!("script-settings"),
-        EditorMenuAction::ToggleVim => i18n::tr!("ui-editor-vim-toggle"),
         EditorMenuAction::ToggleMarkdownReading => markdown_reading_label(false),
         EditorMenuAction::VimHelp => i18n::tr!("ui-editor-vim-help"),
-        EditorMenuAction::SaveAs => i18n::tr!("ui-editor-save-as"),
-        EditorMenuAction::Close => i18n::tr!("ui-editor-close"),
-        EditorMenuAction::Exit => i18n::tr!("ui-editor-exit"),
-        EditorMenuAction::Cut => i18n::tr!("ui-editor-cut"),
-        EditorMenuAction::Copy => i18n::tr!("ui-editor-copy"),
-        EditorMenuAction::Paste => i18n::tr!("ui-editor-paste"),
-        EditorMenuAction::SelectAll => i18n::tr!("ui-editor-select-all"),
-        EditorMenuAction::GoToLine => i18n::tr!("ui-editor-go-to-line"),
-        EditorMenuAction::GoToFile => i18n::tr!("ui-editor-go-to-file"),
         EditorMenuAction::FocusStatus => i18n::tr!("ui-editor-focus-status"),
         EditorMenuAction::Preferences => i18n::tr!("ui-editor-settings"),
         EditorMenuAction::About => i18n::tr!("ui-editor-about"),
@@ -1828,9 +1749,6 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
         EditorMenuAction::Indentation => i18n::tr!("ui-editor-indentation"),
         EditorMenuAction::ZoomOut => i18n::tr!("ui-editor-preview-zoom-out"),
         EditorMenuAction::ZoomIn => i18n::tr!("ui-editor-preview-zoom-in"),
-        EditorMenuAction::Replace => i18n::tr!("ui-editor-replace"),
-        EditorMenuAction::ToggleWrap => i18n::tr!("ui-editor-wrap"),
-        EditorMenuAction::FormatJson => i18n::tr!("ui-editor-format-json"),
         EditorMenuAction::Config(action) => i18n::tr!(format!(
             "config-editor-{}",
             match action {
@@ -1844,11 +1762,6 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
                 EditorConfigAction::Logs => "logs",
             }
         )),
-        EditorMenuAction::Toolbar(EditorToolbarAction::New) => i18n::tr!("ui-editor-new"),
-        EditorMenuAction::Toolbar(EditorToolbarAction::Open) => i18n::tr!("ui-editor-open"),
-        EditorMenuAction::Toolbar(EditorToolbarAction::Save) => i18n::tr!("ui-editor-save"),
-        EditorMenuAction::Toolbar(EditorToolbarAction::Undo) => i18n::tr!("ui-editor-undo"),
-        EditorMenuAction::Toolbar(EditorToolbarAction::Redo) => i18n::tr!("ui-editor-redo"),
         EditorMenuAction::Toolbar(EditorToolbarAction::ParagraphStyle) => {
             i18n::tr!("ui-editor-normal-text")
         }
@@ -1870,31 +1783,21 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
         EditorMenuAction::Toolbar(EditorToolbarAction::Link) => i18n::tr!("ui-editor-link"),
         EditorMenuAction::Toolbar(EditorToolbarAction::Image) => i18n::tr!("ui-editor-image"),
         EditorMenuAction::Toolbar(EditorToolbarAction::Table) => i18n::tr!("ui-editor-table"),
-        EditorMenuAction::Toolbar(EditorToolbarAction::Find) => i18n::tr!("ui-editor-find"),
         EditorMenuAction::Toolbar(EditorToolbarAction::More) => i18n::tr!("ui-editor-more"),
         EditorMenuAction::Mode(EditorMode::Rich) => i18n::tr!("ui-editor-rich-view"),
         EditorMenuAction::Mode(EditorMode::Source) => i18n::tr!("ui-editor-source-view"),
+        _ => i18n::tr!(action.command().expect("bound document action").label),
     };
     let shortcut = match action {
-        EditorMenuAction::SaveAs => Some("Ctrl+Shift+S"),
-        EditorMenuAction::Close => Some("Ctrl+W"),
-        EditorMenuAction::Exit => Some("Ctrl+Q"),
-        EditorMenuAction::Cut => Some("Ctrl+X"),
-        EditorMenuAction::Copy => Some("Ctrl+C"),
-        EditorMenuAction::Paste => Some("Ctrl+V"),
-        EditorMenuAction::SelectAll => Some("Ctrl+A"),
-        EditorMenuAction::GoToLine => Some("Ctrl+G"),
-        EditorMenuAction::GoToFile => Some("Ctrl+P"),
-        EditorMenuAction::Replace => Some("Ctrl+R"),
-        EditorMenuAction::ToggleWrap => Some("Alt+Z"),
-        EditorMenuAction::FormatJson => Some("Ctrl+Shift+J"),
-        EditorMenuAction::Toolbar(action) => toolbar_shortcut(action),
         EditorMenuAction::Config(EditorConfigAction::Menu) if cfg!(target_os = "linux") => {
-            Some("Ctrl+F10")
+            Some("Ctrl+F10".to_owned())
         }
-        _ => None,
+        _ => action.shortcut_label(),
     };
-    shortcut.map_or_else(|| label.clone(), |shortcut| format!("{shortcut} {label}"))
+    match shortcut {
+        Some(keys) => format!("{keys} {label}"),
+        None => label,
+    }
 }
 
 pub(super) fn mode_label(mode: EditorMode) -> String {

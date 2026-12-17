@@ -18,6 +18,7 @@ app-script-editor-save-first = 请先保存或关闭当前文档
 app-script-editor-busy = 请完成或取消编辑器当前文件操作后再创建文档
 
 app-script-editor-help-title = { app-script-editor-name }
+app-script-editor-help-edit = 编辑文本
 app-script-editor-help-debug-actions = 运行和调试
 app-script-editor-help-run = 保存并运行脚本
 app-script-editor-help-debug = 开始调试 Bash 脚本，或从暂停处继续

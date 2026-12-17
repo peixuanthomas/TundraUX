@@ -44,3 +44,5 @@ app-logs-help-module = 切换模块
 app-logs-help-time = 切换时间范围
 app-logs-help-clear = 清除筛选条件
 app-logs-help-expert = 展开或收起专家选项
+app-logs-help-incident = 打开相关故障报告
+app-logs-help-events = 查看相关事件

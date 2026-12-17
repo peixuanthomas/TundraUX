@@ -1,6 +1,6 @@
 use super::window_launch::{WindowApplication, WindowOwner};
 use super::*;
-use crate::process_host::WorkerConnection;
+use crate::process_host::{WorkerConnection, registry::HostService};
 use crate::session_services::SessionServicesClient;
 use ratatui::{Terminal, backend::TestBackend};
 use watchdog::{AppCriticality, AppDescriptor, AppId};
@@ -148,7 +148,7 @@ impl AppHostSession {
         platform: &Arc<dyn Platform>,
     ) -> ShellSettingsTaskRuntime {
         // File searches, logs and management queries share the host task group.
-        if application == WindowApplication::Settings {
+        if application.needs(HostService::SystemSettings) {
             ShellSettingsTaskRuntime::new_managed_with_system_services(
                 watchdog,
                 None,
@@ -169,10 +169,7 @@ impl AppHostSession {
         timings: &mut AppStartupTimings,
     ) -> io::Result<Self> {
         let application = launch.application();
-        let document = matches!(
-            application,
-            WindowApplication::Editor | WindowApplication::ScriptEditor
-        );
+        let document = application.needs(HostService::Document);
         let auth: Option<AuthSession> = init.profile.map(serde_json::from_value).transpose()?;
         let (_, _, session_snapshot) = services.snapshot()?;
         let (_, authoritative_auth): (_, Option<AuthSession>) =
@@ -213,20 +210,13 @@ impl AppHostSession {
         let storage = startup.storage_manager.clone();
         let explorer = storage
             .as_ref()
-            .filter(|_| application == WindowApplication::Explorer)
+            .filter(|_| application.needs(HostService::Directory))
             .map(|storage| {
                 ShellExplorerTaskRuntime::new_managed(storage.clone(), watchdog.clone())
             });
         let diagnostics = storage
             .as_ref()
-            .filter(|_| {
-                matches!(
-                    application,
-                    WindowApplication::SystemStatus
-                        | WindowApplication::Logs
-                        | WindowApplication::Settings
-                )
-            })
+            .filter(|_| application.needs(HostService::Diagnostics))
             .map(|storage| {
                 ShellDiagnosticsTaskRuntime::new_managed(
                     storage.clone(),
@@ -298,7 +288,7 @@ impl AppHostSession {
         );
         timings.language_load_us = language_restore_us + construction_language_us;
         timings.session_build_us = build_started.elapsed().as_micros() as u64;
-        if application == WindowApplication::Launcher {
+        if application.needs(HostService::LaunchCatalog) {
             state.launcher_task_runtime = Some(ShellLauncherTaskRuntime::new_managed(
                 platform.clone(),
                 watchdog.clone(),
@@ -338,12 +328,16 @@ impl AppHostSession {
             platform,
             window: HostWindow::new(services, now),
             compositor: ScreenCompositor::default(),
-            command_lines: (application == WindowApplication::CommandLine)
+            command_lines: application
+                .needs(HostService::Terminal)
                 .then(|| CommandLineHosts::new(watchdog.clone())),
-            vim: (document).then(|| vim_host::EditorVimHost::new(watchdog.clone())),
-            scripts: (application == WindowApplication::ScriptEditor)
+            vim: document.then(|| vim_host::EditorVimHost::new(watchdog.clone())),
+            scripts: application
+                .needs(HostService::Script)
                 .then(|| script_host::ScriptHosts::new(watchdog.clone())),
-            browser: (application == WindowApplication::Browser).then(|| Default::default()),
+            browser: application
+                .needs(HostService::Web)
+                .then(|| Default::default()),
             terminal: Terminal::new(TestBackend::new(terminal_size.0, terminal_size.1))
                 .unwrap_or_else(|error| match error {}),
             theme,

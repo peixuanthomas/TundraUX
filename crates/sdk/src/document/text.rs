@@ -178,16 +178,7 @@ impl Snapshot {
     }
 
     pub fn enabled(&self, action: EditorToolbarAction) -> bool {
-        if self.reading && action == EditorToolbarAction::Find {
-            return false;
-        }
-        let read_only = if action == EditorToolbarAction::Save {
-            self.save_blocked
-        } else {
-            self.read_only
-        };
-        self.actions()
-            .is_enabled(action, read_only || self.saving, self.mode)
+        self.allows(super::commands::EditorMenuAction::Toolbar(action))
     }
 
     pub(super) fn activate(
@@ -206,6 +197,9 @@ impl Snapshot {
             )
         {
             return vec![Effect::Status(msg!(labels.read_only).into())];
+        }
+        if !self.enabled(action) {
+            return Vec::new();
         }
         let command = match action {
             Action::New => return vec![Effect::New],

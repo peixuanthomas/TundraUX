@@ -1,5 +1,6 @@
 use super::*;
 use crate::session::*;
+use tundra_sdk::{document::commands::from_key, help::Key};
 
 impl ShellSession {
     pub(in crate::session) fn editor_local_back(
@@ -102,8 +103,10 @@ impl ShellSession {
         if cursor_direction.is_none() {
             self.pages.editor.editor_cursor_acceleration = None;
         }
+        let vim_toggle = matches!(key.key, InputKey::F(number)
+            if from_key(Key::function(number)) == Some(ui::EditorMenuAction::ToggleVim));
         if self.editor_vim_terminal.is_some()
-            && key.key == InputKey::F(8)
+            && vim_toggle
             && !key.has_non_shift_modifier()
             && !key.modifiers.shift
         {
@@ -129,7 +132,7 @@ impl ShellSession {
         if self.handle_editor_picture_key(&key) {
             return;
         }
-        if key.key == InputKey::F(8) && !key.has_non_shift_modifier() {
+        if vim_toggle && !key.has_non_shift_modifier() {
             if !repeated {
                 self.toggle_editor_vim();
             }
@@ -158,18 +161,21 @@ impl ShellSession {
             );
             return;
         }
-        if key.modifiers.alt && matches!(key.key, InputKey::Char('z' | 'Z')) {
-            if !repeated {
-                self.toggle_editor_wrap();
+        if let InputKey::Char(character) = key.key {
+            let letter = character.to_ascii_lowercase();
+            let early_action = if key.modifiers.alt {
+                from_key(Key::Alt(letter))
+            } else if key.modifiers.control && key.modifiers.shift {
+                from_key(Key::CtrlShift(letter))
+            } else {
+                None
+            };
+            if let Some(action) = early_action {
+                if !repeated || action == ui::EditorMenuAction::FormatJson {
+                    self.activate_editor_menu_action(action, platform);
+                }
+                return;
             }
-            return;
-        }
-        if key.modifiers.control
-            && key.modifiers.shift
-            && matches!(key.key, InputKey::Char('j' | 'J'))
-        {
-            self.apply_editor_command(app::editor::EditorCommand::FormatJson, platform);
-            return;
         }
         if key.key == InputKey::Escape {
             if repeated {
@@ -373,52 +379,12 @@ impl ShellSession {
             if repeated {
                 return;
             }
-            let character = match key.key {
-                InputKey::Char(character) => character.to_ascii_lowercase(),
-                _ => '\0',
-            };
-            let command = match (character, key.modifiers.shift) {
-                ('n', _) => {
-                    self.new_edit_document();
-                    return;
-                }
-                ('o', _) => app::editor::EditorCommand::RequestOpen,
-                ('s', true) => app::editor::EditorCommand::RequestSaveAs,
-                ('s', false) => app::editor::EditorCommand::RequestSave,
-                ('g', _) => {
-                    self.activate_editor_menu_action(ui::EditorMenuAction::GoToLine, platform);
-                    return;
-                }
-                ('p', _) => {
-                    self.activate_editor_menu_action(ui::EditorMenuAction::GoToFile, platform);
-                    return;
-                }
-                ('r', _) => {
-                    self.open_editor_replace();
-                    return;
-                }
-                ('q', _) => {
-                    self.activate_editor_menu_action(ui::EditorMenuAction::Exit, platform);
-                    return;
-                }
-                ('w', _) => app::editor::EditorCommand::RequestClose,
-                ('z', false) => app::editor::EditorCommand::Undo,
-                ('y', _) | ('z', true) => app::editor::EditorCommand::Redo,
-                ('x', false) => app::editor::EditorCommand::Cut,
-                ('c', _) => app::editor::EditorCommand::Copy,
-                ('v', _) => app::editor::EditorCommand::RequestPaste,
-                ('a', _) => app::editor::EditorCommand::SelectAll,
-                ('f', _) => {
-                    self.open_editor_find();
-                    return;
-                }
-                ('h', _) => {
-                    self.open_editor_replace();
-                    return;
-                }
-                _ => return,
-            };
-            self.apply_editor_command(command, platform);
+            if let InputKey::Char(character) = key.key
+                && let Some(action) =
+                    tundra_sdk::document::commands::primary_action(character, key.modifiers.shift)
+            {
+                self.activate_editor_menu_action(action, platform);
+            }
             return;
         }
 

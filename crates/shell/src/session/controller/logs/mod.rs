@@ -912,13 +912,25 @@ impl ShellSession {
             self.logs_handle_filter_key(key);
             return;
         }
+        use crate::process_host::registry::Entry;
+        use tundra_sdk::help::Key;
+        let shortcut = match key.key {
+            InputKey::Enter => Some(Key::Enter),
+            InputKey::F(n) => Some(Key::function(n)),
+            InputKey::Left => Some(Key::Left),
+            InputKey::Right => Some(Key::Right),
+            _ => key.shortcut(),
+        };
+        let action = shortcut.and_then(|k| Entry::Logs.command(k));
         if let Some(selected) = self.pages.logs.logs_state.more_selected {
             if key.has_non_shift_modifier() {
                 return;
             }
             let controls = ui::logs_more_controls();
             match key.key {
-                InputKey::Escape | InputKey::F(10) if key.phase == InputPhase::Press => {
+                _ if (key.key == InputKey::Escape || action == Some("more"))
+                    && key.phase == InputPhase::Press =>
+                {
                     self.pages.logs.logs_state.more_selected = None
                 }
                 InputKey::Up | InputKey::BackTab => self.logs_move_more_selection(-1, true),
@@ -997,20 +1009,20 @@ impl ShellSession {
         if key.has_non_shift_modifier() && !detail_navigation {
             return;
         }
-        let control = match key.key {
-            InputKey::Enter | InputKey::Char('o' | 'O') => Some(ui::LogsHitTarget::Open),
-            InputKey::Char('r' | 'R') | InputKey::F(5) => Some(ui::LogsHitTarget::Refresh),
-            InputKey::Char('l' | 'L') => Some(ui::LogsHitTarget::FilterLevel),
-            InputKey::Char('m' | 'M') => Some(ui::LogsHitTarget::FilterModule),
-            InputKey::Char('t' | 'T') => Some(ui::LogsHitTarget::FilterTime),
-            InputKey::Char('c' | 'C') => Some(ui::LogsHitTarget::ClearFilters),
-            InputKey::Char('i' | 'I') => Some(ui::LogsHitTarget::RelatedIncident),
-            InputKey::Char('e' | 'E') => Some(ui::LogsHitTarget::RelatedEvents),
-            InputKey::Char('p' | 'P') => Some(ui::LogsHitTarget::Follow),
-            InputKey::F(3) => Some(ui::LogsHitTarget::Expert),
-            InputKey::F(10) => Some(ui::LogsHitTarget::More),
-            InputKey::Char('f' | 'F') => Some(ui::LogsHitTarget::Filters),
-            InputKey::Char('g' | 'G') => Some(ui::LogsHitTarget::OpenFolder),
+        let control = match action {
+            Some("open") => Some(ui::LogsHitTarget::Open),
+            Some("refresh") => Some(ui::LogsHitTarget::Refresh),
+            Some("level") => Some(ui::LogsHitTarget::FilterLevel),
+            Some("module") => Some(ui::LogsHitTarget::FilterModule),
+            Some("time") => Some(ui::LogsHitTarget::FilterTime),
+            Some("clear") => Some(ui::LogsHitTarget::ClearFilters),
+            Some("follow") => Some(ui::LogsHitTarget::Follow),
+            Some("expert") => Some(ui::LogsHitTarget::Expert),
+            Some("more") => Some(ui::LogsHitTarget::More),
+            Some("filter") => Some(ui::LogsHitTarget::Filters),
+            Some("folder") => Some(ui::LogsHitTarget::OpenFolder),
+            Some("incident") => Some(ui::LogsHitTarget::RelatedIncident),
+            Some("events") => Some(ui::LogsHitTarget::RelatedEvents),
             _ => None,
         };
         if let Some(control) = control {
@@ -1053,7 +1065,7 @@ impl ShellSession {
                 self.pages.logs.logs_state.scrollbar_grab = None;
                 self.return_from_screen(ShellScreen::Logs);
             }
-            InputKey::Left | InputKey::Right => {
+            _ if action == Some("source") => {
                 self.logs_set_category(if self.logs_category() == ui::LogsCategory::Ux {
                     ui::LogsCategory::Linux
                 } else {

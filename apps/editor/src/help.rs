@@ -1,23 +1,33 @@
+use tundra_sdk::document::{
+    commands::{
+        EditorMenuAction::{ToggleVim, Toolbar},
+        editing_help,
+    },
+    text::EditorToolbarAction::{Find, Open, Save},
+};
 use tundra_sdk::help::{Help, Section, group, row};
 use tundra_sdk::msg;
 
 pub fn help() -> Help {
+    let mut editing = editing_help(&[
+        (Toolbar(Open), "app-editor-help-open-preview"),
+        (Toolbar(Save), "app-editor-help-save"),
+        (Toolbar(Find), "app-editor-help-find"),
+    ]);
+    editing.extend([
+        row("Tab / Shift+Tab", msg!("app-editor-help-indent")),
+        row("Shift+F10", msg!("app-editor-help-menu")),
+        row("F6", msg!("app-editor-help-focus")),
+        ToggleVim
+            .command()
+            .unwrap()
+            .help(msg!("app-editor-help-vim")),
+        row("F1", msg!("app-editor-help-vim-help")),
+    ]);
     Help::new(
         msg!("app-editor-help-title"),
         vec![
-            group(
-                msg!("app-editor-help-text"),
-                vec![
-                    row("Ctrl/Cmd+O", msg!("app-editor-help-open-preview")),
-                    row("Ctrl/Cmd+S", msg!("app-editor-help-save")),
-                    row("Ctrl/Cmd+F", msg!("app-editor-help-find")),
-                    row("Tab / Shift+Tab", msg!("app-editor-help-indent")),
-                    row("Shift+F10", msg!("app-editor-help-menu")),
-                    row("F6", msg!("app-editor-help-focus")),
-                    row("F8", msg!("app-editor-help-vim")),
-                    row("F1", msg!("app-editor-help-vim-help")),
-                ],
-            ),
+            group(msg!("app-editor-help-text"), editing),
             group(
                 msg!("app-editor-help-preview"),
                 vec![

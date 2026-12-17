@@ -44,3 +44,5 @@ app-logs-help-module = Cycle through modules
 app-logs-help-time = Change the time range
 app-logs-help-clear = Clear the filters
 app-logs-help-expert = Show or hide expert options
+app-logs-help-incident = Open the related incident
+app-logs-help-events = Show related events

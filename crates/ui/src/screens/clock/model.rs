@@ -97,8 +97,8 @@ impl ClockCreateDialogViewModel {
                 FormAction::Cancel,
             ),
         ];
-        form.buttons[0].shortcut = Some(Key::F(3));
-        form.buttons[1].shortcut = Some(Key::F(4));
+        form.buttons[0].shortcut = Some(Key::F(tundra_sdk::clock::ALARM_KEY));
+        form.buttons[1].shortcut = Some(Key::F(tundra_sdk::clock::TIMER_KEY));
         form.buttons[2].shortcut = Some(Key::Escape);
         form.with_interaction(self.interaction.clone())
     }

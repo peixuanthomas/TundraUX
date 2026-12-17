@@ -6,4 +6,4 @@ The host queries the log service using the current identity, binds records to th
 
 Run `cargo test --locked -p app-logs` to exercise filters, following, report requests and both languages without a renderer.
 
-[Keyboard help](src/help.rs) covers browsing and filtering records.
+[Keyboard help](src/help.rs) covers browsing and filtering records. The host reads the same declarations to open reports, follow events, change filters and refresh the list.

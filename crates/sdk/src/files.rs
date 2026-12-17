@@ -162,6 +162,64 @@ pub enum Action {
 }
 
 impl Action {
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::SelectionMode => "selection-mode",
+            Self::Open => "open",
+            Self::Menu => "menu",
+            Self::Back => "back",
+            Self::Forward => "forward",
+            Self::Up => "up",
+            Self::Refresh => "refresh",
+            Self::Subfolders => "subfolders",
+            Self::New => "new-folder",
+            Self::Cut => "cut",
+            Self::Copy => "copy",
+            Self::Paste => "paste",
+            Self::Rename => "rename",
+            Self::Undo => "undo",
+            Self::Delete => "delete",
+            Self::Restore => "restore",
+            Self::DumpTrash => "dump-trash",
+            Self::Sort => "sort",
+            Self::Options => "options",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|action| action.id() == id)
+    }
+
+    pub const fn role(self) -> crate::Role {
+        match self {
+            Self::Delete | Self::DumpTrash => crate::Role::Danger,
+            _ => crate::Role::Normal,
+        }
+    }
+
+    pub const fn keys(self) -> &'static [crate::help::Key] {
+        use crate::help::Key;
+        match self {
+            Self::SelectionMode | Self::Subfolders | Self::DumpTrash => &[],
+            Self::Open => &[Key::Enter],
+            Self::Menu => &[Key::ShiftFunction(10)],
+            Self::Back => &[Key::Left, Key::AltLeft],
+            Self::Forward => &[Key::Right, Key::AltRight],
+            Self::Up => &[Key::Backspace, Key::AltUp],
+            Self::Refresh => const { &[Key::function(5)] },
+            Self::New => const { &[Key::letter('n'), Key::letter('f')] },
+            Self::Cut => const { &[Key::Primary('x'), Key::letter('x')] },
+            Self::Copy => const { &[Key::Primary('c'), Key::letter('c')] },
+            Self::Paste => const { &[Key::Primary('v'), Key::letter('v')] },
+            Self::Rename => const { &[Key::function(2), Key::letter('r')] },
+            Self::Undo => &[Key::Primary('z')],
+            Self::Delete => const { &[Key::Delete, Key::letter('d')] },
+            Self::Restore => const { &[Key::letter('r')] },
+            Self::Sort => const { &[Key::function(6)] },
+            Self::Options => const { &[Key::letter('o')] },
+        }
+    }
+
     pub const PATH_ACTIONS: [Self; 3] = [Self::Back, Self::Up, Self::Forward];
 
     pub const ALL: [Self; 19] = [
@@ -224,6 +282,7 @@ impl Action {
 pub struct Binding {
     pub action: Action,
     pub enabled: bool,
+    pub disabled_reason: Option<Text>,
     pub active: bool,
     pub label: Text,
 }

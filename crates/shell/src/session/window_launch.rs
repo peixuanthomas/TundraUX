@@ -1,5 +1,5 @@
 use super::*;
-use crate::process_host::registry::{self, Entry, Factory, SdkApp};
+use crate::process_host::registry::{self, Entry, HostService, SdkApp};
 use platform::management::{ManagementKind, ManagementQuery};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -150,7 +150,7 @@ impl PickMode {
 
 impl WindowLaunch {
     pub(super) fn is_player(&self) -> bool {
-        matches!(self, Self::Sdk(app) if matches!(app.registration().factory, Factory::Player(_)))
+        self.application().needs(HostService::Playback)
     }
 
     pub(super) fn single_instance(&self) -> bool {
