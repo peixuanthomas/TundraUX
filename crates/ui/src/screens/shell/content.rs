@@ -2,7 +2,8 @@
 use crate::*;
 use ratatui::{Frame, layout::Rect};
 
-/// Resources that require a visible range, an image cache, or terminal passthrough.
+/// The prepared data used for drawing, input geometry, and visible-range requests.
+#[derive(Clone, Copy)]
 pub enum ContentArea<'a> {
     Standard,
     Grid(&'a HomeViewModel),
@@ -14,6 +15,9 @@ pub enum ContentArea<'a> {
     Document(&'a EditorViewModel),
     Script(&'a ScriptViewModel),
     Table(&'a ManagementViewModel),
+    Preferences(&'a SettingsViewModel),
+    Diagnostics(&'a DiagnosticsViewModel),
+    Clock(&'a ClockViewModel),
 }
 
 pub trait ScreenContent {
@@ -183,6 +187,9 @@ impl ScreenContent for CommandLineViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Terminal(self)
     }
+    fn renders_in_compact(&self) -> bool {
+        true
+    }
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
@@ -238,6 +245,9 @@ impl ScreenContent for ScriptViewModel {
 }
 
 impl ScreenContent for SettingsViewModel {
+    fn area(&self) -> ContentArea<'_> {
+        ContentArea::Preferences(self)
+    }
     fn renders_in_compact(&self) -> bool {
         true
     }
@@ -296,6 +306,9 @@ impl ScreenContent for SettingsViewModel {
 }
 
 impl ScreenContent for SystemStatusViewModel {
+    fn area(&self) -> ContentArea<'_> {
+        ContentArea::Diagnostics(&self.diagnostics)
+    }
     fn busy_visible(&self, main: Rect) -> bool {
         system_status_busy_visible(main, self)
     }
@@ -341,6 +354,9 @@ impl ScreenContent for ManagementViewModel {
 }
 
 impl ScreenContent for DiagnosticsViewModel {
+    fn area(&self) -> ContentArea<'_> {
+        ContentArea::Diagnostics(self)
+    }
     fn busy_visible(&self, main: Rect) -> bool {
         diagnostics_busy_visible(main, self)
     }
@@ -359,6 +375,9 @@ impl ScreenContent for browser::BrowserView {
 }
 
 impl ScreenContent for ClockViewModel {
+    fn area(&self) -> ContentArea<'_> {
+        ContentArea::Clock(self)
+    }
     fn renders_in_compact(&self) -> bool {
         true
     }

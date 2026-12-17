@@ -326,7 +326,12 @@ impl ScreenCompositor {
             || chrome.status.full_message(),
             |toast| toast.message.clone(),
         ));
-        let notification = state.to_notification_view_model();
+        let notification = state.to_notification_view_model().or_else(|| {
+            prepared
+                .help
+                .as_ref()
+                .map(|help| ui::page_help_notification(help, state.help_scroll))
+        });
         chrome.terminal_size = (bounds.width, bounds.height);
         let layout = state.shell_frame_layout(
             bounds,
@@ -406,7 +411,61 @@ impl ScreenCompositor {
             .hover_position()
             .filter(|point| bounds.contains((*point).into()))
             .filter(|point| toast_area.is_none_or(|area| !area.contains((*point).into())));
-        state.refresh_hit_map_with_frame_layout(frame_context.transitions, layout);
+        // A steady panel already has the rows and controls prepared for this frame.
+        let panel_resized =
+            prepared.chrome.terminal_size != (bounds.width, bounds.height) || keyboard_moved;
+        let management = match prepared.page.area() {
+            ui::ContentArea::Table(model)
+                if panel_resized
+                    || model.details_expansion
+                        != state
+                            .details_motion
+                            .as_ref()
+                            .map(|(_, motion)| motion.value()) =>
+            {
+                Some(state.to_management_view_model())
+            }
+            _ => None,
+        };
+        let script = match prepared.page.area() {
+            ui::ContentArea::Script(model)
+                if panel_resized
+                    || model.detail_expansion
+                        != Some(state.pages.editor.script.detail_motion.value())
+                    || model.detail != state.pages.editor.script.visible_detail() =>
+            {
+                Some(state.to_script_view_model())
+            }
+            _ => None,
+        };
+        let content: &dyn ui::ScreenContent = if let Some(model) = &script {
+            model
+        } else if let Some(model) = &management {
+            model
+        } else if let Some(model) = &setup {
+            model
+        } else {
+            prepared.page.as_ref()
+        };
+        let visible_content =
+            !workspace_content && (!layout.is_compact() || content.renders_in_compact());
+        let directory = match content.area() {
+            ui::ContentArea::Directory(model) if visible_content => {
+                Some(ui::explorer_layout(layout.main, model))
+            }
+            _ => None,
+        };
+        state.refresh_frame_inputs(
+            frame_context.transitions,
+            layout,
+            content.area(),
+            directory
+                .as_ref()
+                .and_then(|layout| layout.overlay.as_ref())
+                .map(|overlay| overlay.area),
+            notification.as_ref(),
+            top_overlay,
+        );
         // The rendering pass already has button geometry. Keep the separate
         // hit test for pages with scrollable or overlapping custom controls.
         let direct_hover = modal
@@ -477,44 +536,6 @@ impl ScreenCompositor {
         self.motion
             .update_layout(state, &layout, context.theme, context.motion.reduced_motion);
         ui::components::Surface::new().render_frame(frame, bounds, context);
-        // A steady panel already has the rows and controls prepared for this frame.
-        let panel_resized =
-            prepared.chrome.terminal_size != (bounds.width, bounds.height) || keyboard_moved;
-        let management = match prepared.page.area() {
-            ui::ContentArea::Table(model)
-                if panel_resized
-                    || model.details_expansion
-                        != state
-                            .details_motion
-                            .as_ref()
-                            .map(|(_, motion)| motion.value()) =>
-            {
-                Some(state.to_management_view_model())
-            }
-            _ => None,
-        };
-        let script = match prepared.page.area() {
-            ui::ContentArea::Script(model)
-                if panel_resized
-                    || model.detail_expansion
-                        != Some(state.pages.editor.script.detail_motion.value())
-                    || model.detail != state.pages.editor.script.visible_detail() =>
-            {
-                Some(state.to_script_view_model())
-            }
-            _ => None,
-        };
-        let content: &dyn ui::ScreenContent = if let Some(model) = &script {
-            model
-        } else if let Some(model) = &management {
-            model
-        } else if let Some(model) = &setup {
-            model
-        } else {
-            prepared.page.as_ref()
-        };
-        let visible_content =
-            !workspace_content && (!layout.is_compact() || content.renders_in_compact());
         let icons = icons.filter(|_| state.graphical_icons_enabled());
         let native_images_allowed = overlays.is_empty()
             && !keyboard_animating
@@ -559,11 +580,11 @@ impl ScreenCompositor {
             let page = state.content_page_id();
             match content.area() {
                 ui::ContentArea::Directory(model) => {
-                    let explorer_layout = ui::explorer_layout(layout.main, model);
-                    let model = state.explorer_view_with_visible_entries(model, &explorer_layout);
+                    let explorer_layout = directory.as_ref().expect("visible directory layout");
+                    let model = state.explorer_view_with_visible_entries(model, explorer_layout);
                     ui::render_explorer_content_with_layout(
                         frame,
-                        &explorer_layout,
+                        explorer_layout,
                         &model,
                         context,
                     );
@@ -693,11 +714,7 @@ impl ScreenCompositor {
         if capture_after_page_overlays {
             self.motion.capture_base(frame.buffer_mut(), state);
         }
-        if guide
-            || notification.is_some()
-            || prepared.help.is_some()
-            || prepared.time_sync.is_some()
-        {
+        if guide || notification.is_some() || prepared.time_sync.is_some() {
             let backdrop = if guide {
                 Rect {
                     height: bounds.bottom() - layout.main.y,
@@ -727,14 +744,6 @@ impl ScreenCompositor {
                 frame,
                 layout.modal_area(),
                 notification,
-                &modal_context,
-            );
-        } else if let Some(help) = &prepared.help {
-            ui::render_page_help_overlay(
-                frame,
-                layout.modal_area(),
-                help,
-                state.help_scroll,
                 &modal_context,
             );
         } else if let Some(dialog) = &prepared.time_sync {

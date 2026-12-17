@@ -13,6 +13,71 @@ fn ctrl_c_leaves_the_workspace_open_when_no_text_control_has_focus() {
 }
 
 #[test]
+fn terminal_and_browser_keep_their_hit_target_and_focus_after_resize() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    for (screen, component) in [
+        (ShellScreen::CommandLine, ShellComponent::CommandLine),
+        (ShellScreen::Browser, ShellComponent::Browser),
+    ] {
+        state.set_navigation_path(vec![ShellScreen::Home, screen]);
+        while state.notification_dismiss_active_modal_without_response() {}
+        for size in [(120, 40), (40, 10), (108, 20)] {
+            state.terminal_size = size;
+            state.refresh_hit_map();
+            let main = state.frame_layout.unwrap().main;
+            let point = (main.x + main.width / 2, main.y + main.height / 2);
+            assert_eq!(state.hit_map.target_at(point), Some(component));
+            assert_eq!(
+                state.hit_map.layer_at(point),
+                Some(ShellHitLayer::AppContent)
+            );
+            assert_eq!(state.focus_order(), vec![component]);
+            assert_eq!(state.focused_component(), component);
+        }
+    }
+}
+
+#[test]
+fn hit_targets_and_focus_follow_the_clock_model_that_was_drawn() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    set_test_auth_role(&mut state, UserRole::Admin);
+    state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Clock]);
+    while state.notification_dismiss_active_modal_without_response() {}
+    state.refresh_hit_map();
+    let layout = state.frame_layout.unwrap();
+    let model = state.to_clock_view_model().with_read_only(true);
+    let new_button = |state: &ShellSession| {
+        state
+            .hit_map
+            .regions()
+            .iter()
+            .any(|region| region.component == ShellComponent::ClockNewButton)
+    };
+    assert!(new_button(&state));
+    state.refresh_frame_inputs(
+        Default::default(),
+        layout,
+        ui::ContentArea::Clock(&model),
+        None,
+        None,
+        None,
+    );
+    assert!(!new_button(&state));
+    assert_ne!(state.focused_component(), ShellComponent::ClockNewButton);
+    state.refresh_hit_map();
+    assert!(new_button(&state));
+    assert_eq!(state.focused_component(), ShellComponent::ClockNewButton);
+}
+
+#[test]
 fn command_line_open_requires_size_and_routes_ctrl_c_to_the_terminal_host() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     set_test_auth_role(&mut state, UserRole::Admin);

@@ -1,4 +1,4 @@
-use crate::session::overlays::ShellOverlayCategory;
+use crate::session::overlays::ShellOverlayDescriptor;
 use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn refresh_hit_map(&mut self) {
@@ -46,98 +46,100 @@ impl ShellSession {
         if self.pages.common.selected_id() != Some(self.active_page_id()) {
             return;
         }
-        self.synchronize_overlay_focus();
-        self.frame_layout = Some(layout);
         let _language = i18n::enter_snapshot(self.language.clone());
-        let motion_ready = ui::RenderContext {
-            transitions: motion,
-            ..ui::RenderContext::default()
-        }
-        .overlay_interaction_ready();
-        let overlay_descriptor = self.active_overlay_descriptor();
-        let overlay_blocks_interaction = overlay_descriptor
+        self.frame_layout = Some(layout);
+        let overlay = self.active_overlay_descriptor();
+        let owner = overlay.as_ref().and_then(ShellOverlayDescriptor::component);
+        // Input can also arrive between frames. Prepare only the geometry that event routing needs.
+        let needs_page = match self.content_screen() {
+            ShellScreen::Home if !self.managed_surface() => {
+                self.load_home_order();
+                true
+            }
+            ShellScreen::FirstRunSetup if !self.managed_surface() => {
+                self.configure_setup();
+                true
+            }
+            ShellScreen::Clock => true,
+            ShellScreen::Explorer => owner.is_some(),
+            ShellScreen::Launcher => owner == Some(ShellComponent::Launcher),
+            ShellScreen::Editor => owner == Some(ShellComponent::Editor),
+            ShellScreen::Settings => owner == Some(ShellComponent::Settings),
+            ShellScreen::Diagnostics | ShellScreen::SystemStatus => {
+                owner == Some(ShellComponent::DiagnosticsRepairDialog)
+            }
+            _ => false,
+        };
+        let page =
+            needs_page.then(|| bind_template(self, None, Instant::now(), Default::default()));
+        let content = page
             .as_ref()
-            .is_some_and(|overlay| overlay.target.is_some());
-        let generic_context_popup_visible = overlay_descriptor.as_ref().is_some_and(|overlay| {
-            overlay.category == ShellOverlayCategory::ContextPopup
-                && overlay.component() == Some(ShellComponent::ContextMenu)
-        });
-        self.overlay_interaction_ready = !overlay_blocks_interaction || motion_ready;
-        self.hit_map_generation = self.hit_map_generation.saturating_add(1);
-        let active_screen = self.active_screen();
-        let content_screen = self.content_screen();
-        let notification_model = self.notification_active_modal_view_model().or_else(|| {
+            .map_or(ui::ContentArea::Standard, |model| model.area());
+        let explorer_overlay = match content {
+            ui::ContentArea::Directory(model) => ui::explorer_layout(layout.main, model)
+                .overlay
+                .map(|o| o.area),
+            _ => None,
+        };
+        let notification = self.notification_active_modal_view_model().or_else(|| {
             self.help_open.then(|| {
                 ui::page_help_notification(&self.to_page_help_view_model(), self.help_scroll)
             })
         });
-        if !self.managed_surface() && content_screen == ShellScreen::Home {
-            self.load_home_order();
-        }
-        let home_model = (!self.managed_surface() && content_screen == ShellScreen::Home)
-            .then(|| self.to_home_view_model());
-        let clock_model =
-            (content_screen == ShellScreen::Clock).then(|| self.to_clock_view_model());
-        let explorer_model = (content_screen == ShellScreen::Explorer
-            && overlay_blocks_interaction)
-            .then(|| self.to_explorer_layout_view_model());
-        let page_overlay_owner = overlay_descriptor.as_ref().and_then(|overlay| {
-            (!matches!(
-                overlay.category,
-                ShellOverlayCategory::ShellModal | ShellOverlayCategory::Toast
-            ))
-            .then(|| overlay.component())
-            .flatten()
-        });
-        let launcher_model = (content_screen == ShellScreen::Launcher
-            && page_overlay_owner == Some(ShellComponent::Launcher))
-        .then(|| self.to_launcher_view_model());
-        let editor_model = (content_screen == ShellScreen::Editor
-            && page_overlay_owner == Some(ShellComponent::Editor))
-        .then(|| self.to_editor_view_model());
-        let settings_model = (content_screen == ShellScreen::Settings
-            && page_overlay_owner == Some(ShellComponent::Settings))
-        .then(|| self.to_settings_view_model())
-        .flatten();
-        let diagnostics_model = matches!(
-            content_screen,
-            ShellScreen::Diagnostics | ShellScreen::SystemStatus
-        )
-        .then(|| self.to_diagnostics_view_model());
-        let setup_model = (!self.managed_surface() && content_screen == ShellScreen::FirstRunSetup)
-            .then(|| {
-                self.configure_setup();
-                self.to_setup_view_model()
-            });
-        self.hit_map = build_shell_hit_map(
-            layout,
-            content_screen,
-            active_screen == ShellScreen::ExitConfirm,
-            self.pages.common.active_popup,
-            setup_model.as_ref(),
-            self.hit_map_generation,
-            self.time_sync_dialog_visible,
-            self.notification_active_modal_component()
-                .or(self.help_open.then_some(ShellComponent::HelpDialog)),
-            notification_model.as_ref(),
-            home_model.as_ref(),
-            clock_model.as_ref(),
-            explorer_model.as_ref(),
-            diagnostics_model.as_ref(),
-            launcher_model.as_ref(),
-            editor_model.as_ref(),
-            settings_model.as_ref(),
-            overlay_descriptor.as_ref(),
+        self.refresh_frame_inputs(
             motion,
-            overlay_blocks_interaction,
-            generic_context_popup_visible,
+            layout,
+            content,
+            explorer_overlay,
+            notification.as_ref(),
+            overlay.as_ref(),
         );
-        if !self.managed_surface() {
-            self.sync_home_entry_selection();
-        }
+    }
 
-        let (focus_manager, focus_order) =
-            self.focus_manager(Some(self.pages.common.focused_component));
+    pub(in crate::session) fn refresh_frame_inputs(
+        &mut self,
+        motion: ui::MotionTransitions,
+        layout: ui::ShellFrameLayout,
+        content: ui::ContentArea<'_>,
+        explorer_overlay: Option<Rect>,
+        notification: Option<&ui::NotificationViewModel>,
+        overlay: Option<&ShellOverlayDescriptor>,
+    ) {
+        if self.pages.common.selected_id() != Some(self.active_page_id()) {
+            return;
+        }
+        self.synchronize_overlay_focus();
+        self.frame_layout = Some(layout);
+        self.overlay_interaction_ready = overlay.is_none_or(|overlay| overlay.target.is_none())
+            || ui::RenderContext {
+                transitions: motion,
+                ..ui::RenderContext::default()
+            }
+            .overlay_interaction_ready();
+        self.hit_map_generation = self.hit_map_generation.saturating_add(1);
+        self.hit_map = build_shell_hit_map(
+            self,
+            layout,
+            content,
+            explorer_overlay,
+            notification,
+            overlay,
+        );
+        if let ui::ContentArea::Grid(model) = content {
+            self.pages.home.selected_home_entry_index = self
+                .pages
+                .home
+                .selected_home_entry_index
+                .min(model.entries().len().saturating_sub(1));
+            if !layout.is_compact() {
+                self.pages.home.home_viewport_offset =
+                    ui::home_layout(layout.main, model).visible_start;
+            }
+        }
+        let (focus_manager, focus_order) = Self::manager_for_order(
+            self.frame_focus_order(content, overlay),
+            Some(self.pages.common.focused_component),
+        );
         if let Some(focused_component) =
             self.focused_component_from_manager(&focus_manager, &focus_order)
             && focused_component != self.pages.common.focused_component
@@ -150,9 +152,19 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn focus_order(&self) -> Vec<ShellComponent> {
-        let overlay = self.active_overlay_descriptor();
+        self.frame_focus_order(
+            ui::ContentArea::Standard,
+            self.active_overlay_descriptor().as_ref(),
+        )
+    }
+
+    fn frame_focus_order(
+        &self,
+        content: ui::ContentArea<'_>,
+        overlay: Option<&ShellOverlayDescriptor>,
+    ) -> Vec<ShellComponent> {
         if self.overlay_interaction_ready
-            && let Some(overlay) = overlay.as_ref()
+            && let Some(overlay) = overlay
             && overlay.target.is_some()
         {
             return overlay.focus_order();
@@ -160,56 +172,29 @@ impl ShellSession {
         if self.managed_surface() {
             return Vec::new();
         }
-        if self.active_screen() == ShellScreen::SystemStatus {
-            if self.overlay_interaction_ready
-                && !self.pages.diagnostics.diagnostics_repair_preview.is_empty()
-            {
-                return vec![ShellComponent::DiagnosticsRepairDialog];
-            }
-            return vec![ShellComponent::SystemStatus];
+        let screen = self.content_screen();
+        if screen == ShellScreen::FirstRunSetup {
+            return match content {
+                ui::ContentArea::Wizard(model) => SETUP_FIELDS
+                    .into_iter()
+                    .filter(|field| model.field_enabled(*field))
+                    .map(setup_component_for_field)
+                    .collect(),
+                _ => self.setup_focus_order(),
+            };
         }
-        if self.active_screen() == ShellScreen::FirstRunSetup {
-            return self.setup_focus_order();
-        }
-        if self.active_screen() == ShellScreen::Explorer {
-            return vec![ShellComponent::Explorer];
-        }
-        if self.active_screen() == ShellScreen::Launcher {
-            return vec![ShellComponent::Launcher];
-        }
-        if self.active_screen() == ShellScreen::CommandLine {
-            return vec![ShellComponent::CommandLine];
-        }
-        if self.active_screen() == ShellScreen::Editor {
-            return vec![ShellComponent::Editor];
-        }
-        if self.active_screen() == ShellScreen::Settings {
-            return vec![ShellComponent::Settings];
-        }
-        if self.active_screen() == ShellScreen::Logs {
-            return vec![ShellComponent::Logs];
-        }
-        if self.active_screen() == ShellScreen::Management {
-            return vec![ShellComponent::Management];
-        }
-        if self.active_screen() == ShellScreen::Diagnostics {
-            if self.overlay_interaction_ready
-                && !self.pages.diagnostics.diagnostics_repair_preview.is_empty()
-            {
-                return vec![ShellComponent::DiagnosticsRepairDialog];
-            }
-            return vec![ShellComponent::Diagnostics];
-        }
-        if self.active_screen() == ShellScreen::Clock {
-            if self.overlay_interaction_ready && self.pages.clock.clock_create_state.is_some() {
-                return vec![
-                    ShellComponent::ClockCreateInput,
-                    ShellComponent::ClockCreateAlarmButton,
-                    ShellComponent::ClockCreateCountdownButton,
-                    ShellComponent::ClockCreateCancelButton,
-                ];
-            }
-            if self.is_strict_guest() {
+        if screen == ShellScreen::Clock {
+            let (read_only, has_entries) = match content {
+                ui::ContentArea::Clock(model) => (
+                    model.is_read_only(),
+                    !model.alarms.is_empty() || !model.countdowns.is_empty(),
+                ),
+                _ => (
+                    self.is_strict_guest(),
+                    !self.ordered_clock_entry_ids_at(Instant::now()).is_empty(),
+                ),
+            };
+            if read_only {
                 return vec![if self
                     .frame_layout
                     .is_some_and(|layout| layout.time_button.is_some())
@@ -220,10 +205,13 @@ impl ShellSession {
                 }];
             }
             let mut order = vec![ShellComponent::ClockNewButton];
-            if !self.ordered_clock_entry_ids_at(Instant::now()).is_empty() {
+            if has_entries {
                 order.push(ShellComponent::ClockEntryList);
             }
             return order;
+        }
+        if screen != ShellScreen::Home {
+            return vec![crate::session::navigation::screen_focus(screen)];
         }
         if self
             .hit_map
@@ -235,7 +223,11 @@ impl ShellSession {
         }
 
         let mut order = vec![ShellComponent::Home];
-        if !self.user_home_entries().is_empty() {
+        let has_entries = match content {
+            ui::ContentArea::Grid(model) => !model.entries().is_empty(),
+            _ => !self.user_home_entries().is_empty(),
+        };
+        if has_entries {
             order.push(ShellComponent::HomeEdit);
         }
         if let Some(layout) = self.frame_layout {
@@ -256,7 +248,13 @@ impl ShellSession {
         &self,
         preferred_focus: Option<ShellComponent>,
     ) -> (ui::FocusManager, Vec<ShellComponent>) {
-        let focus_order = self.focus_order();
+        Self::manager_for_order(self.focus_order(), preferred_focus)
+    }
+
+    fn manager_for_order(
+        focus_order: Vec<ShellComponent>,
+        preferred_focus: Option<ShellComponent>,
+    ) -> (ui::FocusManager, Vec<ShellComponent>) {
         let mut focus_manager =
             ui::FocusManager::with_order(focus_order.iter().copied().map(ShellComponent::focus_id))
                 .expect("Shell focus order must contain unique component ids");
