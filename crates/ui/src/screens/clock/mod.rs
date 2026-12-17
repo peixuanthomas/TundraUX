@@ -11,4 +11,7 @@ pub use model::{
     TerminalCellAspectRatio,
 };
 pub(crate) use render::render_clock_line;
-pub use render::{render_clock_content, render_clock_overlay};
+pub use render::{
+    render_clock_content, render_clock_content_with_layout, render_clock_overlay,
+    render_clock_overlay_with_layout,
+};

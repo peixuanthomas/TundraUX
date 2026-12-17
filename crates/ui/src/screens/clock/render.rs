@@ -21,12 +21,21 @@ pub fn render_clock_content(
     model: &ClockViewModel,
     context: &RenderContext,
 ) {
-    let layout = clock_page_layout(main, model);
+    render_clock_content_with_layout(frame, main, model, context, &clock_page_layout(main, model));
+}
+
+pub fn render_clock_content_with_layout(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &ClockViewModel,
+    context: &RenderContext,
+    layout: &ClockPageLayout,
+) {
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, main, context);
-    render_clock_face(frame, &layout, model, context);
-    render_clock_panel(frame, &layout, model, context);
+    render_clock_face(frame, layout, model, context);
+    render_clock_panel(frame, layout, model, context);
 }
 
 fn render_clock_face(
@@ -89,7 +98,7 @@ fn render_clock_panel(
         .raised(true)
         .render_frame(frame, layout.panel, context);
 
-    super::layout::clock_action_bar(model).render(frame, layout.action_bar.area, context);
+    super::layout::clock_action_bar(model).render_layout(frame, &layout.action_bar, context);
     for (id, area, label, sort) in [
         (
             "alarm",
@@ -200,15 +209,6 @@ fn render_clock_entry_list(
             frame, &button, row.area, selected, 0, context,
         );
     }
-}
-
-fn render_clock_create_dialog(
-    frame: &mut Frame<'_>,
-    layout: crate::ClockCreateDialogLayout,
-    model: &crate::ClockCreateDialogViewModel,
-    context: &RenderContext,
-) {
-    model.dialog().render_frame(frame, layout.main, context);
 }
 
 pub(crate) fn render_clock_line(
@@ -608,9 +608,17 @@ pub fn render_clock_overlay(
     model: &ClockViewModel,
     context: &RenderContext,
 ) {
-    let layout = clock_page_layout(main, model);
-    if let (Some(dialog_model), Some(dialog_layout)) = (&model.create_dialog, layout.create_dialog)
-    {
-        render_clock_create_dialog(frame, dialog_layout, dialog_model, context);
+    render_clock_overlay_with_layout(frame, main, model, context, &clock_page_layout(main, model));
+}
+
+pub fn render_clock_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &ClockViewModel,
+    context: &RenderContext,
+    layout: &ClockPageLayout,
+) {
+    if let (Some(dialog), Some(form)) = (&model.create_dialog, &layout.create_form) {
+        dialog.dialog().render_in(frame, form, context);
     }
 }

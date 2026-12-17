@@ -20,8 +20,15 @@ use crate::screens::shell::fit_cell;
 use crate::{RenderContext, TundraTheme};
 pub fn diagnostics_busy_visible(main: Rect, model: &DiagnosticsViewModel) -> bool {
     model.scanning
-        && model.repair_dialog.is_none()
-        && !diagnostics_layout(main, model).header.is_empty()
+        && diagnostics_busy_visible_with_layout(main, model, &diagnostics_layout(main, model))
+}
+
+pub fn diagnostics_busy_visible_with_layout(
+    _main: Rect,
+    model: &DiagnosticsViewModel,
+    layout: &DiagnosticsLayout,
+) -> bool {
+    model.scanning && model.repair_dialog.is_none() && !layout.header.is_empty()
 }
 
 pub fn render_diagnostics_page_content(
@@ -30,13 +37,28 @@ pub fn render_diagnostics_page_content(
     model: &DiagnosticsViewModel,
     context: &RenderContext,
 ) {
+    render_diagnostics_page_content_with_layout(
+        frame,
+        main,
+        model,
+        context,
+        &diagnostics_layout(main, model),
+    );
+}
+
+pub fn render_diagnostics_page_content_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &DiagnosticsViewModel,
+    context: &RenderContext,
+    layout: &DiagnosticsLayout,
+) {
     let mut content_context = context.clone();
     if model.repair_dialog.is_some() {
         content_context.buttons = None;
     }
     let context = &content_context;
     let theme = &context.compatibility_theme();
-    let layout = diagnostics_layout(main, model);
     Surface::new()
         .background(context.theme.canvas)
         .titled(i18n::tr!("ui-diagnostics-system-status-diagnostics"))
@@ -44,9 +66,9 @@ pub fn render_diagnostics_page_content(
         .render_frame(frame, layout.panel, context);
 
     render_diagnostics_header(frame, layout.header, model, context);
-    render_diagnostics_tabs(frame, &layout, model, context);
+    render_diagnostics_tabs(frame, layout, model, context);
     render_diagnostics_content(frame, &layout.content_layout(), model, theme, context);
-    render_diagnostics_footer(frame, layout.footer, model, context);
+    render_diagnostics_footer(frame, &layout.action_bar, model, context);
 }
 
 pub(crate) fn render_diagnostics_header(
@@ -592,11 +614,11 @@ fn diagnostics_incident_detail_lines(
 
 pub(crate) fn render_diagnostics_footer(
     frame: &mut Frame<'_>,
-    area: Rect,
+    layout: &crate::components::PageActionBarLayout,
     model: &DiagnosticsViewModel,
     context: &RenderContext,
 ) {
-    diagnostics_action_bar(model).render(frame, area, context);
+    diagnostics_action_bar(model).render_layout(frame, layout, context);
 }
 
 pub fn diagnostics_toolbar_height(width: u16, model: &DiagnosticsViewModel) -> u16 {
@@ -618,7 +640,7 @@ pub fn diagnostics_toolbar_buttons(
         .collect()
 }
 
-pub(super) fn diagnostics_action_bar(model: &DiagnosticsViewModel) -> PageActionBar {
+pub(crate) fn diagnostics_action_bar(model: &DiagnosticsViewModel) -> PageActionBar {
     let mut actions = if model.restart_required {
         vec![
             ('r', i18n::tr!("ui-diagnostics-r-restart")),
@@ -840,8 +862,23 @@ pub fn render_diagnostics_overlay(
     model: &DiagnosticsViewModel,
     context: &RenderContext,
 ) {
+    render_diagnostics_overlay_with_layout(
+        frame,
+        main,
+        model,
+        context,
+        &diagnostics_layout(main, model),
+    );
+}
+
+pub fn render_diagnostics_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &DiagnosticsViewModel,
+    context: &RenderContext,
+    layout: &DiagnosticsLayout,
+) {
     let theme = &context.compatibility_theme();
-    let layout = diagnostics_layout(main, model);
     if let (Some(dialog_layout), Some(dialog)) =
         (layout.repair_dialog.as_ref(), model.repair_dialog.as_ref())
     {

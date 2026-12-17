@@ -15,6 +15,7 @@ fn session() -> ShellSession {
 
 fn home_frame(state: &ShellSession, millis: u64, reduced: bool) -> PreparedFrame {
     PreparedFrame {
+        layout: ui::TemplateLayout::new(state.shell_frame_layout_for(Rect::new(0, 0, 120, 40))),
         page: Box::new(state.to_home_view_model()),
         chrome: state.to_shell_chrome_view_model(),
         context: ui::RenderContext::from_theme(

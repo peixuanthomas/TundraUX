@@ -4,7 +4,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use super::layout::{content_rows, next_label};
+use super::layout::{content_rows, next_label, padded};
 use super::{
     SetupColorMode, SetupField, SetupIconSupport, SetupLayout, SetupStep, SetupViewModel,
     setup_layout,
@@ -37,12 +37,22 @@ pub fn render_setup_content(
     context: &RenderContext,
 ) {
     let layout = setup_layout(area, model);
+    render_setup_content_with_layout(frame, area, model, context, &layout);
+}
+
+pub fn render_setup_content_with_layout(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &SetupViewModel,
+    context: &RenderContext,
+    layout: &SetupLayout,
+) {
     let context = setup_render_context(model, context);
     let theme = context.compatibility_theme();
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, &context);
-    render_progress(frame, &layout, model, &context);
+    render_progress(frame, layout, model, &context);
     let heading = match model.step {
         SetupStep::LanguageTime => i18n::tr!("app-setup-choose-language-time"),
         SetupStep::ThemeFrame => i18n::tr!("app-setup-choose-theme-frame"),
@@ -54,22 +64,22 @@ pub fn render_setup_content(
         heading,
         theme.title_style(),
     );
-    let preview = padded(layout.preview, 2);
+    let preview = layout.preview_inner;
     Surface::new()
         .background(context.theme.surface)
         .render_frame(frame, layout.project(layout.preview), &context);
     match model.step {
         SetupStep::LanguageTime => {
-            render_language_time(frame, &layout, model, &theme, &context);
-            render_clock_preview(frame, &layout, preview, model, &context);
+            render_language_time(frame, layout, model, &theme, &context);
+            render_clock_preview(frame, layout, preview, model, &context);
         }
         SetupStep::ThemeFrame => {
-            render_theme_frame(frame, &layout, model, &theme, &context);
-            render_window_preview(frame, &layout, preview, model, &context);
+            render_theme_frame(frame, layout, model, &theme, &context);
+            render_window_preview(frame, layout, preview, model, &context);
         }
         SetupStep::IconsMotion => {
-            render_icons_motion(frame, &layout, model, &theme);
-            render_interaction_preview(frame, &layout, preview, model, &context);
+            render_icons_motion(frame, layout, model, &theme);
+            render_interaction_preview(frame, layout, preview, model, &context);
         }
     }
     if let Some(track) = layout.viewport.scrollbar {
@@ -539,28 +549,15 @@ fn render_window_preview(
 
 pub fn setup_icon_preview_areas(area: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
     let layout = setup_layout(area, model);
-    icon_preview_tiles(padded(layout.preview, 2), model).map(|(id, tile)| {
-        let art = layout
-            .viewport
-            .project(content_rows(tile, 1, 4))
-            .unwrap_or_default();
-        (id, art)
-    })
+    setup_icon_preview_areas_with_layout(area, model, &layout)
 }
 
-fn icon_preview_tiles(preview: Rect, model: &SetupViewModel) -> [(&'static str, Rect); 2] {
-    let width = preview.width / 2;
-    let [first, second] = model.icon_samples.each_ref().map(|(id, _)| *id);
-    [
-        (
-            first,
-            Rect::new(preview.x, preview.y, width, preview.height),
-        ),
-        (
-            second,
-            Rect::new(preview.x + width, preview.y, width, preview.height),
-        ),
-    ]
+pub fn setup_icon_preview_areas_with_layout(
+    _area: Rect,
+    model: &SetupViewModel,
+    layout: &SetupLayout,
+) -> [(&'static str, Rect); 2] {
+    std::array::from_fn(|index| (model.icon_samples[index].0, layout.icon_previews[index].0))
 }
 
 fn render_interaction_preview(
@@ -577,11 +574,8 @@ fn render_interaction_preview(
         i18n::tr!("app-setup-app-preview"),
         style,
     );
-    for ((id, tile), (_, name)) in icon_preview_tiles(preview, model)
-        .into_iter()
-        .zip(&model.icon_samples)
-    {
-        if let Some(art) = layout.viewport.project(content_rows(tile, 1, 4))
+    for ((art, label), (id, name)) in layout.icon_previews.into_iter().zip(&model.icon_samples) {
+        if !art.is_empty()
             && let Some(icon) = model
                 .icon_assets
                 .as_ref()
@@ -604,7 +598,7 @@ fn render_interaction_preview(
                 Paragraph::new(name.as_str())
                     .alignment(HorizontalAlignment::Center)
                     .style(style),
-                layout.project(content_rows(tile, 5, 1)),
+                label,
             );
         }
     }
@@ -646,16 +640,6 @@ fn render_text(frame: &mut Frame<'_>, area: Rect, text: String, style: Style) {
             area,
         );
     }
-}
-
-fn padded(area: Rect, space: u16) -> Rect {
-    let margin = space.min(area.width / 2);
-    Rect::new(
-        area.x + margin,
-        area.y,
-        area.width - margin * 2,
-        area.height,
-    )
 }
 
 fn preview_style(context: &RenderContext) -> Style {

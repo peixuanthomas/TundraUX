@@ -24,14 +24,27 @@ pub fn render_editor_contextual(
     model: &EditorViewModel,
     context: &RenderContext,
 ) -> EditorLayout {
-    render_editor_contextual_with_terminal_images(
+    let layout = editor_layout(area, model);
+    render_editor_with_layout(frame, area, model, context, &layout);
+    layout
+}
+
+pub fn render_editor_with_layout(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &EditorViewModel,
+    context: &RenderContext,
+    layout: &EditorLayout,
+) {
+    render_editor_images_with_layout(
         frame,
         area,
         model,
         context,
         &mut crate::TerminalImageCache::default(),
         None,
-    )
+        layout,
+    );
 }
 
 pub fn render_editor_contextual_with_terminal_images(
@@ -42,10 +55,24 @@ pub fn render_editor_contextual_with_terminal_images(
     images: &mut crate::TerminalImageCache,
     picker: Option<&crate::EditorImagePicker>,
 ) -> EditorLayout {
-    render_editor_contextual_with_terminal_focus(frame, area, model, context, images, picker, true)
+    let layout = editor_layout(area, model);
+    render_editor_images_with_layout(frame, area, model, context, images, picker, &layout);
+    layout
 }
 
-pub(crate) fn render_editor_contextual_with_terminal_focus(
+pub fn render_editor_images_with_layout(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &EditorViewModel,
+    context: &RenderContext,
+    images: &mut crate::TerminalImageCache,
+    picker: Option<&crate::EditorImagePicker>,
+    layout: &EditorLayout,
+) {
+    render_editor_with_terminal_focus(frame, area, model, context, images, picker, true, layout);
+}
+
+pub(crate) fn render_editor_with_terminal_focus(
     frame: &mut Frame<'_>,
     area: Rect,
     model: &EditorViewModel,
@@ -53,17 +80,17 @@ pub(crate) fn render_editor_contextual_with_terminal_focus(
     images: &mut crate::TerminalImageCache,
     picker: Option<&crate::EditorImagePicker>,
     terminal_focused: bool,
-) -> EditorLayout {
+    layout: &EditorLayout,
+) {
     let theme = &context.compatibility_theme();
-    let layout = editor_layout(area, model);
     frame.render_widget(Clear, area);
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, context);
-    if super::video::render(frame, &layout, model, context, images, picker)
-        || super::pdf::render(frame, &layout, model, context, images, picker)
+    if super::video::render(frame, layout, model, context, images, picker)
+        || super::pdf::render(frame, layout, model, context, images, picker)
     {
-        return layout;
+        return;
     }
     if let Some(terminal) = &model.vim_terminal {
         let mut vim_toggle = Button::new("editor.vim-toggle", i18n::tr!("ui-editor-vim-enabled"))
@@ -80,15 +107,14 @@ pub(crate) fn render_editor_contextual_with_terminal_focus(
             images,
             picker,
         );
-        return layout;
+        return;
     }
-    render_menu_bar(frame, &layout, model, context);
-    render_toolbar(frame, &layout, model, theme, context);
-    render_search_bar(frame, &layout, model, theme);
-    render_canvas(frame, &layout, model, theme, context);
-    super::picture::render(frame, &layout, model, context, images, picker);
-    render_status_bar(frame, &layout, model, context);
-    layout
+    render_menu_bar(frame, layout, model, context);
+    render_toolbar(frame, layout, model, theme, context);
+    render_search_bar(frame, layout, model, theme);
+    render_canvas(frame, layout, model, theme, context);
+    super::picture::render(frame, layout, model, context, images, picker);
+    render_status_bar(frame, layout, model, context);
 }
 
 fn render_search_bar(
@@ -156,12 +182,15 @@ pub fn render_editor_overlay(
     model: &EditorViewModel,
     context: &RenderContext,
 ) {
-    if let Some(form) = model.pdf.as_ref().and_then(|pdf| pdf.jump.as_ref()) {
-        form.render_frame(frame, layout.area, context);
+    if let (Some(form), Some(jump)) = (
+        model.pdf.as_ref().and_then(|pdf| pdf.jump.as_ref()),
+        &layout.pdf_jump,
+    ) {
+        form.render_in(frame, jump, context);
         return;
     }
-    if let Some(install) = &model.vim_install {
-        super::vim_install::render(frame, layout.area, install, context);
+    if let (Some(install), Some(geometry)) = (&model.vim_install, layout.vim_install) {
+        super::vim_install::render(frame, geometry, install, context);
         return;
     }
     render_menu_popup(frame, layout, model, context);
@@ -169,10 +198,10 @@ pub fn render_editor_overlay(
     if let (Some(settings_layout), Some(settings)) = (&layout.settings, &model.settings) {
         settings
             .dialog()
-            .render_frame(frame, settings_layout.main, context);
+            .render_in(frame, &settings_layout.form, context);
     }
-    if let Some(form) = &model.config_form {
-        crate::render_management_overlay(frame, layout.area, form, context);
+    if let (Some(form), Some(config)) = (&model.config_form, &layout.config_form) {
+        crate::render_management_overlay_with_layout(frame, layout.area, form, context, config);
     }
 }
 

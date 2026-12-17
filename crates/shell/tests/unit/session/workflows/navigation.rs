@@ -64,9 +64,8 @@ fn hit_targets_and_focus_follow_the_clock_model_that_was_drawn() {
     assert!(new_button(&state));
     state.refresh_frame_inputs(
         Default::default(),
-        layout,
+        &ui::TemplateLayout::new(layout),
         ui::ContentArea::Clock(&model),
-        None,
         None,
         None,
     );

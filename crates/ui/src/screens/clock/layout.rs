@@ -65,6 +65,7 @@ pub struct ClockPageLayout {
     pub entry_window_start: usize,
     pub entry_capacity: usize,
     pub create_dialog: Option<ClockCreateDialogLayout>,
+    pub(super) create_form: Option<Box<crate::components::FormLayout>>,
 }
 
 /// Computes every interactive rectangle used by the Clock page.
@@ -234,6 +235,12 @@ pub fn clock_page_layout(main: Rect, model: &ClockViewModel) -> ClockPageLayout 
         })
         .collect();
 
+    let (create_dialog, create_form) = model
+        .create_dialog
+        .as_ref()
+        .filter(|_| !model.is_read_only())
+        .map(|dialog| clock_create_dialog_layout(main, dialog))
+        .unzip();
     ClockPageLayout {
         mode,
         clock,
@@ -250,10 +257,8 @@ pub fn clock_page_layout(main: Rect, model: &ClockViewModel) -> ClockPageLayout 
         entry_rows,
         entry_window_start,
         entry_capacity,
-        create_dialog: (!model.is_read_only())
-            .then_some(model.create_dialog.as_ref())
-            .flatten()
-            .map(|model| clock_create_dialog_layout(main, model)),
+        create_dialog,
+        create_form,
     }
 }
 
@@ -274,7 +279,7 @@ fn flattened_clock_entries(model: &ClockViewModel) -> Vec<(ClockEntryKind, &Cloc
 fn clock_create_dialog_layout(
     area: Rect,
     model: &super::model::ClockCreateDialogViewModel,
-) -> ClockCreateDialogLayout {
+) -> (ClockCreateDialogLayout, Box<crate::components::FormLayout>) {
     let form = model.dialog();
     let layout = form.layout(area);
     let values = std::array::from_fn(|index| {
@@ -293,7 +298,7 @@ fn clock_create_dialog_layout(
     let decrements = std::array::from_fn(|index| {
         crate::management_number_buttons(&layout, index, &form.fields[index])[0]
     });
-    ClockCreateDialogLayout {
+    let dialog = ClockCreateDialogLayout {
         main: area,
         dialog: layout.form,
         prompt: layout.message,
@@ -310,7 +315,8 @@ fn clock_create_dialog_layout(
             .find(|(index, _)| *index == 1)
             .map_or(Rect::default(), |(_, area)| *area),
         cancel: layout.cancel,
-    }
+    };
+    (dialog, Box::new(layout))
 }
 
 fn line_in_rect(area: Rect, y: u16) -> Rect {

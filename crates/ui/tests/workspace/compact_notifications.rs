@@ -42,8 +42,9 @@ fn compact_pages_keep_the_highest_priority_notification_above_their_content() {
             .draw(|frame| {
                 let layout = ShellFrameLayout::new(frame.area(), None, &context)
                     .with_back_button(true, None);
-                page.render_content(frame, &layout, &context, None, None);
-                page.render_overlay(frame, &layout, &context);
+                let template = TemplateLayout::new(layout);
+                page.render_content(frame, &template, &context, None, None);
+                page.render_overlay(frame, &template, &context);
                 render_shell_chrome(frame, &layout, &chrome, &context);
             })
             .unwrap();

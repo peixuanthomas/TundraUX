@@ -16,7 +16,19 @@ pub fn render_script_contextual(
     model: &ScriptViewModel,
     context: &RenderContext,
 ) -> ScriptLayout {
-    render_script_contextual_with_terminal_images(
+    let layout = script_layout(area, model);
+    render_script_with_layout(frame, area, model, context, &layout);
+    layout
+}
+
+pub fn render_script_with_layout(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &ScriptViewModel,
+    context: &RenderContext,
+    layout: &ScriptLayout,
+) {
+    render_script_images_with_layout(
         frame,
         area,
         model,
@@ -24,7 +36,8 @@ pub fn render_script_contextual(
         &mut crate::TerminalImageCache::default(),
         &mut crate::TerminalImageCache::default(),
         None,
-    )
+        layout,
+    );
 }
 
 pub fn render_script_contextual_with_terminal_images(
@@ -37,12 +50,35 @@ pub fn render_script_contextual_with_terminal_images(
     picker: Option<&crate::EditorImagePicker>,
 ) -> ScriptLayout {
     let layout = script_layout(area, model);
+    render_script_images_with_layout(
+        frame,
+        area,
+        model,
+        context,
+        editor_images,
+        output_images,
+        picker,
+        &layout,
+    );
+    layout
+}
+
+pub fn render_script_images_with_layout(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    model: &ScriptViewModel,
+    context: &RenderContext,
+    editor_images: &mut crate::TerminalImageCache,
+    output_images: &mut crate::TerminalImageCache,
+    picker: Option<&crate::EditorImagePicker>,
+    layout: &ScriptLayout,
+) {
     let theme = context.compatibility_theme();
     let pane_theme = DialogLayout::footer_theme(context);
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, context);
-    crate::screens::editor::render_editor_contextual_with_terminal_focus(
+    crate::screens::editor::render_editor_with_terminal_focus(
         frame,
         layout.editor_area,
         &model.decorated_editor(),
@@ -50,6 +86,7 @@ pub fn render_script_contextual_with_terminal_images(
         editor_images,
         picker,
         model.focus == ScriptPane::Source,
+        &layout.editor,
     );
     for (pane, rect) in &layout.panes {
         Surface::new()
@@ -216,7 +253,7 @@ pub fn render_script_contextual_with_terminal_images(
                 .selected_action
                 .map(|action| format!("action.{action:?}").into()),
         )
-        .render(frame, area, context);
+        .render_layout(frame, &layout.action_bar, context);
     for (action, rect) in &layout.actions {
         if rect.is_empty() || primary_actions(model.state.status).contains(action) {
             continue;
@@ -271,7 +308,6 @@ pub fn render_script_contextual_with_terminal_images(
         ),
         layout.status,
     );
-    layout
 }
 
 pub fn render_script_overlay(
@@ -280,9 +316,5 @@ pub fn render_script_overlay(
     model: &ScriptViewModel,
     context: &RenderContext,
 ) {
-    let editor_model = model.decorated_editor();
-    let mut editor_layout = layout.editor.clone();
-    editor_layout.area = layout.area;
-    editor_layout.settings = crate::editor_layout(layout.area, &editor_model).settings;
-    render_editor_overlay(frame, &editor_layout, &editor_model, context);
+    render_editor_overlay(frame, &layout.editor, &model.editor, context);
 }

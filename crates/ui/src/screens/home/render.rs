@@ -5,10 +5,10 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use super::{HomeDisplayMode, HomeViewModel};
+use super::HomeViewModel;
 use crate::components::{
-    Button, GridDropTarget, PageAction, PageActionBar, Scrollbar, Surface, grid_drag_label,
-    grid_drop_target, render_grid_drop_indicator,
+    Button, GridDropTarget, PageAction, PageActionBar, PageActionBarLayout, Scrollbar, Surface,
+    grid_drag_label, grid_drop_target, render_grid_drop_indicator,
 };
 use crate::{RenderContext, TundraTheme};
 
@@ -23,10 +23,14 @@ const HOME_CONTENT_MAX_WIDTH: u16 = 112;
 pub struct HomeItemLayout {
     pub index: usize,
     pub area: Rect,
+    pub icon_area: Rect,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeLayout {
+    pub workspace: Rect,
+    pub summary: Rect,
+    pub action_bar: PageActionBarLayout,
     pub content: Rect,
     pub items: Vec<HomeItemLayout>,
     pub scrollbar: Option<Rect>,
@@ -38,6 +42,10 @@ pub struct HomeLayout {
 }
 
 impl HomeLayout {
+    pub fn edit_area(&self) -> Option<Rect> {
+        self.action_bar.actions.first().map(|action| action.area)
+    }
+
     pub fn drop_target(&self, coordinates: (u16, u16)) -> Option<GridDropTarget> {
         grid_drop_target(
             self.content,
@@ -60,6 +68,7 @@ pub fn home_layout(main: Rect, home: &HomeViewModel) -> HomeLayout {
         home.entries().len(),
         home.selected_entry_index(),
         home.viewport_offset(),
+        Some(home_action_bar(home)),
     )
 }
 
@@ -75,25 +84,23 @@ pub fn render_home_content(
     context: &RenderContext,
     icons: Option<&dyn HomeIconRenderer>,
 ) {
-    match home.display_mode() {
-        HomeDisplayMode::Debug | HomeDisplayMode::User | HomeDisplayMode::Auth => {
-            render_user_main(frame, area, home, context, icons)
-        }
-    }
+    let layout = home_layout(area, home);
+    render_home_content_with_layout(frame, area, home, context, icons, &layout);
 }
 
-fn render_user_main(
+pub fn render_home_content_with_layout(
     frame: &mut Frame<'_>,
     area: Rect,
     home: &HomeViewModel,
     context: &RenderContext,
     icons: Option<&dyn HomeIconRenderer>,
+    layout: &HomeLayout,
 ) {
     let theme = &context.compatibility_theme();
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, context);
-    let workspace = home_workspace_area(area, home.entries().len());
+    let workspace = layout.workspace;
     Surface::new()
         .background(context.theme.canvas)
         .titled(i18n::tr!("app-home-name"))
@@ -103,14 +110,11 @@ fn render_user_main(
             context,
         );
 
-    let content = home_content_area(workspace);
-    if content.width == 0 || content.height == 0 {
+    if layout.summary.is_empty() {
         return;
     }
 
-    let summary = home_summary_area(workspace);
-    let layout = home_layout(area, home);
-    render_home_account_summary(frame, summary, home, theme);
+    render_home_account_summary(frame, layout.summary, home, theme);
 
     let reorderable = home.editing && home.entries().len() > 1;
     for item in &layout.items {
@@ -125,7 +129,7 @@ fn render_user_main(
         surface.render_surface_frame(frame, tile, theme);
         let label_style = surface.surface_style(tile, theme);
         let content_width = usize::from(tile.width);
-        let icon_area = home_entry_icon_area(tile);
+        let icon_area = item.icon_area;
         let style = label_style.remove_modifier(Modifier::UNDERLINED);
         let rendered_graphic = (entry.ico_path.is_some() || entry.custom_icon.is_none())
             && !icon_area.is_empty()
@@ -187,7 +191,7 @@ fn render_user_main(
     {
         render_grid_drop_indicator(frame, target.indicator(item.area), theme);
     }
-    home_action_bar(home).render(frame, home_footer_area(workspace), context);
+    home_action_bar(home).render_layout(frame, &layout.action_bar, context);
 
     if let Some(area) = layout.scrollbar {
         Scrollbar::new(
@@ -239,7 +243,7 @@ fn centered_home_tile_text(text: &str, content_width: usize, style: Style) -> Li
 }
 
 pub fn home_entry_tile_areas(main: Rect, entry_count: usize) -> Vec<Rect> {
-    home_layout_for_entries(main, entry_count, 0, 0)
+    home_layout_for_entries(main, entry_count, 0, 0, None)
         .items
         .into_iter()
         .map(|item| item.area)
@@ -251,8 +255,10 @@ fn home_layout_for_entries(
     entry_count: usize,
     selected: usize,
     requested: usize,
+    action_bar: Option<PageActionBar>,
 ) -> HomeLayout {
-    let grid_area = home_entry_grid_area(home_workspace_area(main, entry_count));
+    let workspace = home_workspace_area(main, entry_count);
+    let grid_area = home_entry_grid_area(workspace);
     let mut grid = grid_area;
     let mut columns = home_entry_column_count(grid.width, entry_count);
     // Prefer compact named actions to scrolling core tasks out of the first screen.
@@ -304,9 +310,8 @@ fn home_layout_for_entries(
         (start..entry_count)
             .take(capacity)
             .enumerate()
-            .map(|(slot, index)| HomeItemLayout {
-                index,
-                area: Rect::new(
+            .map(|(slot, index)| {
+                let area = Rect::new(
                     grid.x.saturating_add(
                         (slot % columns) as u16 * tile_width.saturating_add(horizontal_gap),
                     ),
@@ -315,11 +320,21 @@ fn home_layout_for_entries(
                     ),
                     tile_width,
                     tile_height,
-                ),
+                );
+                HomeItemLayout {
+                    index,
+                    area,
+                    icon_area: home_entry_icon_area(area),
+                }
             })
             .collect()
     };
     HomeLayout {
+        workspace,
+        summary: home_summary_area(workspace),
+        action_bar: action_bar
+            .map(|bar| bar.layout(home_footer_area(workspace)))
+            .unwrap_or_default(),
         content: grid_area,
         items,
         scrollbar,
@@ -470,12 +485,5 @@ fn home_footer_area(main: Rect) -> Rect {
 }
 
 pub fn home_edit_area(main: Rect, home: &HomeViewModel) -> Option<Rect> {
-    home_action_bar(home)
-        .layout(home_footer_area(home_workspace_area(
-            main,
-            home.entries().len(),
-        )))
-        .actions
-        .first()
-        .map(|action| action.area)
+    home_layout(main, home).edit_area()
 }

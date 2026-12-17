@@ -11,7 +11,10 @@ use unicode_width::UnicodeWidthStr;
 mod layout;
 mod render;
 pub use layout::{BrowserLayout, layout, tab_capacity};
-pub use render::{render_browser, render_browser_images};
+pub use render::{
+    render_browser, render_browser_images, render_browser_images_with_layout,
+    render_browser_with_layout,
+};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Panel {

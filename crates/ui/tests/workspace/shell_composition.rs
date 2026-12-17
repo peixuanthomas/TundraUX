@@ -164,8 +164,9 @@ fn editor_screen_content_uses_the_shared_main_without_erasing_shell_chrome() {
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal
         .draw(|frame| {
-            content.render_content(frame, &layout, &context, None, None);
-            content.render_overlay(frame, &layout, &context);
+            let template = TemplateLayout::new(layout);
+            content.render_content(frame, &template, &context, None, None);
+            content.render_overlay(frame, &template, &context);
             render_shell_chrome(frame, &layout, &model, &context);
         })
         .unwrap();
@@ -195,11 +196,12 @@ fn assert_page_leaves_shell_chrome_untouched(content: &dyn ScreenContent) {
                     );
                     render_shell_chrome(frame, &layout, &model, &context);
                     let before = frame.buffer_mut().clone();
+                    let template = TemplateLayout::new(layout);
                     for stage in ["content", "overlay"] {
                         if stage == "content" {
-                            content.render_content(frame, &layout, &context, None, None);
+                            content.render_content(frame, &template, &context, None, None);
                         } else {
-                            content.render_overlay(frame, &layout, &context);
+                            content.render_overlay(frame, &template, &context);
                         }
                         for position in frame.area().positions() {
                             if !layout.main.contains(position) {

@@ -5,6 +5,8 @@ pub struct BrowserLayout {
     pub body: Rect,
     pub status: Rect,
     pub controls: Vec<(Control, Rect, String)>,
+    pub(super) indices: Vec<usize>,
+    pub(super) content_len: usize,
 }
 
 impl BrowserLayout {
@@ -42,7 +44,7 @@ impl BrowserLayout {
 
     fn shortcuts(&mut self, v: &BrowserView) {
         let body = self.body;
-        let rows = v.content_len();
+        let rows = self.content_len;
         let visible = v.visible_rows(body.height).min(rows);
         if visible == 0 {
             return;
@@ -125,7 +127,15 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     let row =
         |n: u16| Rect::new(area.x, area.y.saturating_add(n), area.width, 1).intersection(area);
     let bottom = row(area.height.saturating_sub(1));
+    let indices = v.indices();
+    let content_len = if v.web() {
+        v.content_len()
+    } else {
+        indices.len()
+    };
     let mut l = BrowserLayout {
+        indices,
+        content_len,
         body: area,
         status: bottom,
         controls: vec![],
@@ -262,7 +272,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 if v.panel == Panel::History {
                     a.push((ClearHistory, v.label(Label::ClearHistory)));
                 }
-                if v.selected_item().is_some() {
+                if v.selected < l.indices.len() {
                     if v.panel == Panel::Bookmarks {
                         a.extend([
                             (Edit, i18n::tr!("web-edit")),
@@ -276,7 +286,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             Panel::Downloads => {
                 top = 1;
                 let mut a = vec![close];
-                if let Some(t) = v.selected_item().and_then(|i| v.transfers.get(i)) {
+                if let Some(t) = l.indices.get(v.selected).and_then(|&i| v.transfers.get(i)) {
                     if t.saved.is_some() {
                         a.extend([
                             (Folder, v.label(Label::ShowFolder)),
@@ -316,7 +326,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             Panel::Select(_) => {
                 l.bar(row(1), vec![(Field, String::new())]);
                 top = 2;
-                if v.selected_item().is_some() {
+                if v.selected < l.indices.len() {
                     vec![cancel, ok]
                 } else {
                     vec![cancel]
@@ -362,7 +372,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
         )
     {
         body.width = body.width.saturating_sub(1);
-        let n = v.content_len();
+        let n = l.content_len;
         if n > body.height as usize {
             l.controls.push((
                 Scroll,

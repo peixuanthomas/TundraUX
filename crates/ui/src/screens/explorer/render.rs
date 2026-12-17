@@ -603,25 +603,41 @@ pub fn render_explorer_overlay(
     area: Rect,
     model: &ExplorerViewModel,
     context: &crate::RenderContext,
-    _theme: &TundraTheme,
+    theme: &TundraTheme,
 ) {
-    let Some(overlay) = model.overlay.as_ref() else {
+    if model.overlay.is_some() {
+        render_explorer_overlay_with_layout(
+            frame,
+            area,
+            model,
+            context,
+            theme,
+            &explorer_layout(area, model),
+        );
+    }
+}
+
+pub fn render_explorer_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    _area: Rect,
+    model: &ExplorerViewModel,
+    context: &crate::RenderContext,
+    _theme: &TundraTheme,
+    layout: &ExplorerLayout,
+) {
+    let (Some(overlay), Some(overlay_layout)) = (&model.overlay, &layout.overlay) else {
         return;
     };
-    if let ExplorerOverlayViewModel::Archive(form) = overlay {
-        form.render_frame(frame, area, context);
+    if let Some(form_layout) = overlay_layout.form.as_deref() {
+        match overlay {
+            ExplorerOverlayViewModel::Archive(form) => form.render_in(frame, form_layout, context),
+            ExplorerOverlayViewModel::Name(dialog) => dialog
+                .form(model.overlay_selection)
+                .render_in(frame, form_layout, context),
+            _ => {}
+        }
         return;
     }
-    if let ExplorerOverlayViewModel::Name(dialog) = overlay {
-        dialog
-            .form(model.overlay_selection)
-            .render_frame(frame, area, context);
-        return;
-    }
-    let layout = explorer_layout(area, model);
-    let Some(overlay_layout) = layout.overlay.as_ref() else {
-        return;
-    };
     let mut overlay_context = context.clone();
     if matches!(overlay, ExplorerOverlayViewModel::ContextMenu(_)) {
         overlay_context.theme.surface = context.theme.control_background();
@@ -629,14 +645,12 @@ pub fn render_explorer_overlay(
     let context = &overlay_context;
     let title = match overlay {
         ExplorerOverlayViewModel::ContextMenu(menu) => menu.title.clone(),
-        ExplorerOverlayViewModel::Name(dialog) => dialog.title.clone(),
-        ExplorerOverlayViewModel::Archive(_) => unreachable!(),
+        ExplorerOverlayViewModel::Name(_) | ExplorerOverlayViewModel::Archive(_) => return,
         ExplorerOverlayViewModel::Options(options) => options.title.clone(),
         ExplorerOverlayViewModel::Conflict(conflict) => conflict.title.clone(),
         ExplorerOverlayViewModel::Properties(properties) => properties.title.clone(),
     };
-    let chrome = super::layout::explorer_overlay_chrome(overlay_layout.area, overlay);
-    chrome.render_frame(frame, &title, context);
+    overlay_layout.chrome.render_frame(frame, &title, context);
     let body_theme = &DialogLayout::body_theme(context);
     let footer_theme = &DialogLayout::footer_theme(context);
 

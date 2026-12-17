@@ -515,7 +515,7 @@ impl LauncherIconRuntime {
         }
     }
 
-    pub(super) fn sync(&mut self, model: &ui::LauncherViewModel, main: Rect) {
+    pub(super) fn sync(&mut self, model: &ui::LauncherViewModel, layout: &ui::LauncherLayout) {
         self.poll_results();
         let ids = model
             .items
@@ -527,7 +527,6 @@ impl LauncherIconRuntime {
         self.external.retain(|id, _| ids.contains(id.as_str()));
         self.prepared.retain(|id, _| ids.contains(id.as_str()));
 
-        let layout = ui::launcher_layout(main, model);
         for item_layout in &layout.items {
             // A small window may temporarily leave no room for an image.
             // Retry after resize instead of marking a valid asset unavailable.
@@ -588,7 +587,7 @@ impl LauncherIconRuntime {
         }
     }
 
-    pub(super) fn sync_home(&mut self, model: &ui::HomeViewModel, main: Rect) {
+    pub(super) fn sync_home(&mut self, model: &ui::HomeViewModel, layout: &ui::HomeLayout) {
         self.poll_results();
         let labels = model
             .entries()
@@ -600,11 +599,11 @@ impl LauncherIconRuntime {
         self.home_prepared
             .retain(|label, _| labels.contains(label.as_str()));
 
-        for item in ui::home_layout(main, model).items {
+        for item in &layout.items {
             let Some(entry) = model.entries().get(item.index) else {
                 continue;
             };
-            let icon_area = ui::home_entry_icon_area(item.area);
+            let icon_area = item.icon_area;
             if icon_area.width == 0 || icon_area.height == 0 {
                 continue;
             }

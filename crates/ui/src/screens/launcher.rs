@@ -5,8 +5,9 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::components::{
-    Button, ComponentTone, DataTable, DialogLayout, PageAction, PageActionBar, PageActionStatus,
-    Scrollbar, ScrollbarOrientation, Surface, terminal_width, truncate_to_terminal_width,
+    Button, ComponentTone, DataTable, DialogLayout, FormLayout, PageAction, PageActionBar,
+    PageActionStatus, Scrollbar, ScrollbarOrientation, Surface, terminal_width,
+    truncate_to_terminal_width,
 };
 use crate::{AssetError, RenderContext, RuntimeAsciiAssets};
 
@@ -498,9 +499,15 @@ pub struct LauncherConfirmationLayout {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherRunSettingsLayout {
     pub area: Rect,
-    pub fields: Vec<(usize, Rect)>,
-    pub submit: Rect,
-    pub cancel: Rect,
+    pub layout: FormLayout,
+}
+
+impl std::ops::Deref for LauncherRunSettingsLayout {
+    type Target = FormLayout;
+
+    fn deref(&self) -> &Self::Target {
+        &self.layout
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -521,9 +528,27 @@ pub struct LauncherLayout {
     pub drop_indicator: Option<Rect>,
     pub confirmation: Option<LauncherConfirmationLayout>,
     pub run_settings: Option<LauncherRunSettingsLayout>,
+    pub entry_editor: Option<LauncherEntryEditorLayout>,
+    pub context_menu: Option<(Rect, Vec<Rect>)>,
+    pub sort_headers: Vec<(usize, Rect)>,
+    details: Rect,
+    detail_widths: [u16; 4],
 }
 
 impl LauncherLayout {
+    pub fn entry_overlay_area(&self) -> Option<Rect> {
+        self.entry_editor
+            .as_ref()
+            .map(|editor| editor.area)
+            .or_else(|| self.context_menu.as_ref().map(|(area, _)| *area))
+    }
+
+    pub fn overlay_area(&self) -> Option<Rect> {
+        self.entry_overlay_area()
+            .or_else(|| self.run_settings.as_ref().map(|form| form.area))
+            .or_else(|| self.confirmation.map(|dialog| dialog.area))
+    }
+
     pub fn hit_test(&self, x: u16, y: u16) -> Option<LauncherHitTarget> {
         if let Some(settings) = &self.run_settings {
             if contains(settings.submit, x, y) {
@@ -685,11 +710,34 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
         let layout = form.layout(main);
         LauncherRunSettingsLayout {
             area: layout.form,
-            fields: layout.fields,
-            submit: layout.submit,
-            cancel: layout.cancel,
+            layout,
         }
     });
+    let entry_editor = model
+        .entry_editor
+        .as_ref()
+        .map(|editor| launcher_entry_editor_layout(main, editor));
+    let context_menu = model
+        .context_menu
+        .as_ref()
+        .map(|menu| launcher_context_menu_layout(main, menu));
+    let details = Rect {
+        width: content
+            .width
+            .saturating_sub(u16::from(scrollbar.is_some()) * 2),
+        ..content
+    };
+    let detail_widths = detail_widths(details.width);
+    let sort_headers = if model.view_mode == LauncherViewMode::Details
+        && confirmation.is_none()
+        && run_settings.is_none()
+        && context_menu.is_none()
+        && entry_editor.is_none()
+    {
+        crate::table_header_areas(details, &detail_widths)
+    } else {
+        Vec::new()
+    };
     let drop_indicator = if model.view_mode == LauncherViewMode::LargeIcons {
         model.drop_target.and_then(|target| {
             items
@@ -717,6 +765,11 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
         drop_indicator,
         confirmation,
         run_settings,
+        entry_editor,
+        context_menu,
+        sort_headers,
+        details,
+        detail_widths,
     }
 }
 
@@ -985,11 +1038,22 @@ pub fn render_launcher_content(
     icons: Option<&dyn LauncherIconRenderer>,
 ) {
     let layout = launcher_layout(main, model);
+    render_launcher_content_with_layout(frame, main, model, context, icons, &layout);
+}
+
+pub fn render_launcher_content_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &LauncherViewModel,
+    context: &RenderContext,
+    icons: Option<&dyn LauncherIconRenderer>,
+    layout: &LauncherLayout,
+) {
     let theme = &context.compatibility_theme();
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, layout.panel, context);
-    render_launcher_toolbar(frame, &layout, model, context);
+    render_launcher_toolbar(frame, layout, model, context);
     let input_theme = DialogLayout::body_theme(context);
     model.search.render_borderless_frame_with_prefix(
         frame,
@@ -998,9 +1062,9 @@ pub fn render_launcher_content(
         &format!("{} ", i18n::tr!("app-launcher-search")),
     );
     match model.view_mode {
-        LauncherViewMode::LargeIcons => render_launcher_grid(frame, &layout, model, context, icons),
+        LauncherViewMode::LargeIcons => render_launcher_grid(frame, layout, model, context, icons),
         LauncherViewMode::Details => {
-            render_launcher_details(frame, &layout, model, context);
+            render_launcher_details(frame, layout, model, context);
             if let Some(icons) = icons {
                 for item_layout in &layout.items {
                     if let Some(item) = model.items.get(item_layout.index)
@@ -1015,9 +1079,9 @@ pub fn render_launcher_content(
     if let Some(indicator) = layout.drop_indicator {
         crate::components::render_grid_drop_indicator(frame, indicator, theme);
     }
-    launcher_action_bar(model).render(frame, layout.footer, context);
+    launcher_action_bar(model).render_layout(frame, &layout.action_bar, context);
     if let Some(scrollbar) = layout.scrollbar {
-        render_launcher_scrollbar(frame, scrollbar, &layout, model, context);
+        render_launcher_scrollbar(frame, scrollbar, layout, model, context);
     }
 }
 
@@ -1163,8 +1227,6 @@ fn render_launcher_details(
     context: &RenderContext,
 ) {
     let theme = &context.compatibility_theme();
-    let scrollbar_width = u16::from(layout.scrollbar.is_some()) * 2;
-    let width = layout.content.width.saturating_sub(scrollbar_width);
     if model.items.is_empty() {
         frame.render_widget(
             Paragraph::new(if model.search.value().is_empty() {
@@ -1175,23 +1237,19 @@ fn render_launcher_details(
             .style(theme.muted_style())
             .alignment(HorizontalAlignment::Center)
             .wrap(Wrap { trim: true }),
-            Rect::new(
-                layout.content.x,
-                layout.content.y,
-                width,
-                layout.content.height,
-            ),
+            layout.details,
         );
         return;
     }
-    let widths = detail_widths(width);
+    let widths = layout.detail_widths;
     let header = [
         fit_text(&i18n::tr!("app-launcher-column-name"), widths[0]),
         fit_text(&i18n::tr!("app-launcher-type"), widths[1]),
         fit_text(&i18n::tr!("app-launcher-integrity"), widths[2]),
         fit_text(&i18n::tr!("app-launcher-path"), widths[3]),
     ];
-    let rows = model.items.iter().map(|item| {
+    let rows = layout.items.iter().map(|row| {
+        let item = &model.items[row.index];
         vec![
             fit_text(&format!("    {}", item.name), widths[0]),
             fit_text(&item.type_label, widths[1]),
@@ -1199,25 +1257,34 @@ fn render_launcher_details(
             fit_text(&item.path, widths[3]),
         ]
     });
-    let rows = rows.collect::<Vec<_>>();
-    let tones = model
+    let tones = layout
         .items
         .iter()
-        .enumerate()
-        .map(|(index, item)| match item.status {
-            _ if model.selected_index == Some(index) || item.selected => ComponentTone::Accent,
-            LauncherItemStatus::Ready => ComponentTone::Default,
-            _ => ComponentTone::Warning,
+        .map(|row| {
+            let item = &model.items[row.index];
+            match item.status {
+                _ if model.selected_index == Some(row.index) || item.selected => {
+                    ComponentTone::Accent
+                }
+                LauncherItemStatus::Ready => ComponentTone::Default,
+                _ => ComponentTone::Warning,
+            }
         })
         .collect();
-    let mut table = DataTable::new("launcher.details", header.clone(), rows)
+    let mut table = DataTable::new("launcher.details", header, rows)
         .with_column_widths(widths.to_vec())
-        .with_viewport_start(layout.visible_start)
         .with_row_tones(tones)
         .bordered(false);
-    table.selected = model.selected_index;
-    table.capture_focused_row = model.selected_index.filter(|_| !model.search.state.focused);
-    table.row_ids = model.items.iter().map(|item| item.id.clone()).collect();
+    table.selected = layout
+        .items
+        .iter()
+        .position(|row| model.selected_index == Some(row.index));
+    table.capture_focused_row = table.selected.filter(|_| !model.search.state.focused);
+    table.row_ids = layout
+        .items
+        .iter()
+        .map(|row| model.items[row.index].id.clone())
+        .collect();
     table.state.focused = false;
     let table_context = RenderContext {
         theme: crate::ThemeTokens {
@@ -1226,20 +1293,11 @@ fn render_launcher_details(
         },
         ..context.clone()
     };
-    table.render_frame(
-        frame,
-        Rect::new(
-            layout.content.x,
-            layout.content.y,
-            width,
-            layout.content.height,
-        ),
-        &table_context,
-    );
+    table.render_frame(frame, layout.details, &table_context);
     crate::render_table_headers(
         frame,
-        &launcher_sort_headers(layout, model),
-        &vec![
+        &layout.sort_headers,
+        &[
             i18n::tr!("app-launcher-column-name"),
             i18n::tr!("app-launcher-type"),
             i18n::tr!("app-launcher-integrity"),
@@ -1361,14 +1419,24 @@ pub fn render_launcher_overlay(
     model: &LauncherViewModel,
     context: &RenderContext,
 ) {
-    if edit::render_entry_overlay(frame, main, model, context) {
-        return;
-    }
-    if let Some(form) = &model.run_settings {
-        form.render_frame(frame, main, context);
-        return;
-    }
     let layout = launcher_layout(main, model);
+    render_launcher_overlay_with_layout(frame, main, model, context, &layout);
+}
+
+pub fn render_launcher_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &LauncherViewModel,
+    context: &RenderContext,
+    layout: &LauncherLayout,
+) {
+    if edit::render_entry_overlay(frame, model, context, layout) {
+        return;
+    }
+    if let (Some(form), Some(settings)) = (&model.run_settings, &layout.run_settings) {
+        form.render_in(frame, &settings.layout, context);
+        return;
+    }
     if let (Some(dialog), Some(dialog_layout)) = (&model.confirmation, layout.confirmation) {
         render_launcher_confirmation(frame, dialog_layout, dialog, context);
     }
@@ -1376,27 +1444,7 @@ pub fn render_launcher_overlay(
 
 pub fn launcher_sort_headers(
     layout: &LauncherLayout,
-    model: &LauncherViewModel,
+    _model: &LauncherViewModel,
 ) -> Vec<(usize, Rect)> {
-    if model.view_mode != LauncherViewMode::Details
-        || model.confirmation.is_some()
-        || model.run_settings.is_some()
-        || model.context_menu.is_some()
-        || model.entry_editor.is_some()
-    {
-        return vec![];
-    }
-    let width = layout
-        .content
-        .width
-        .saturating_sub(u16::from(layout.scrollbar.is_some()) * 2);
-    crate::table_header_areas(
-        Rect::new(
-            layout.content.x,
-            layout.content.y,
-            width,
-            layout.content.height,
-        ),
-        &detail_widths(width),
-    )
+    layout.sort_headers.clone()
 }

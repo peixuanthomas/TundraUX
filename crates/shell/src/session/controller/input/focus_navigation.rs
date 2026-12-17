@@ -65,6 +65,8 @@ impl ShellSession {
             ShellScreen::Explorer => owner.is_some(),
             ShellScreen::Launcher => owner == Some(ShellComponent::Launcher),
             ShellScreen::Editor => owner == Some(ShellComponent::Editor),
+            ShellScreen::Logs => owner == Some(ShellComponent::Logs),
+            ShellScreen::Management => owner == Some(ShellComponent::Management),
             _ => false,
         };
         // Overlays can outlive the authenticated page during navigation.
@@ -87,12 +89,6 @@ impl ShellSession {
         let content = page
             .as_ref()
             .map_or(ui::ContentArea::Standard, |model| model.area());
-        let explorer_overlay = match content {
-            ui::ContentArea::Directory(model) => ui::explorer_layout(layout.main, model)
-                .overlay
-                .map(|o| o.area),
-            _ => None,
-        };
         let notification = self.notification_active_modal_view_model().or_else(|| {
             self.help_open.then(|| {
                 ui::page_help_notification(&self.to_page_help_view_model(), self.help_scroll)
@@ -100,9 +96,8 @@ impl ShellSession {
         });
         self.refresh_frame_inputs(
             motion,
-            layout,
+            &ui::TemplateLayout::new(layout),
             content,
-            explorer_overlay,
             notification.as_ref(),
             overlay.as_ref(),
         );
@@ -111,9 +106,8 @@ impl ShellSession {
     pub(in crate::session) fn refresh_frame_inputs(
         &mut self,
         motion: ui::MotionTransitions,
-        layout: ui::ShellFrameLayout,
+        layout: &ui::TemplateLayout,
         content: ui::ContentArea<'_>,
-        explorer_overlay: Option<Rect>,
         notification: Option<&ui::NotificationViewModel>,
         overlay: Option<&ShellOverlayDescriptor>,
     ) {
@@ -121,7 +115,7 @@ impl ShellSession {
             return;
         }
         self.synchronize_overlay_focus();
-        self.frame_layout = Some(layout);
+        self.frame_layout = Some(**layout);
         self.overlay_interaction_ready = overlay.is_none_or(|overlay| overlay.target.is_none())
             || ui::RenderContext {
                 transitions: motion,
@@ -129,14 +123,7 @@ impl ShellSession {
             }
             .overlay_interaction_ready();
         self.hit_map_generation = self.hit_map_generation.saturating_add(1);
-        self.hit_map = build_shell_hit_map(
-            self,
-            layout,
-            content,
-            explorer_overlay,
-            notification,
-            overlay,
-        );
+        self.hit_map = build_shell_hit_map(self, layout, content, notification, overlay);
         if let ui::ContentArea::Grid(model) = content {
             self.pages.home.selected_home_entry_index = self
                 .pages
@@ -144,8 +131,7 @@ impl ShellSession {
                 .selected_home_entry_index
                 .min(model.entries().len().saturating_sub(1));
             if !layout.is_compact() {
-                self.pages.home.home_viewport_offset =
-                    ui::home_layout(layout.main, model).visible_start;
+                self.pages.home.home_viewport_offset = layout.grid(model).visible_start;
             }
         }
         let (focus_manager, focus_order) = Self::manager_for_order(

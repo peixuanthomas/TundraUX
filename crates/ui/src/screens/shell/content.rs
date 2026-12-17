@@ -1,6 +1,6 @@
 //! Only the UI implementation can paint. Applications supply SDK data and actions.
 use crate::*;
-use ratatui::{Frame, layout::Rect};
+use ratatui::Frame;
 
 /// The prepared data used for drawing, input geometry, and visible-range requests.
 #[derive(Clone, Copy)]
@@ -15,7 +15,9 @@ pub enum ContentArea<'a> {
     Document(&'a EditorViewModel),
     Script(&'a ScriptViewModel),
     Table(&'a ManagementViewModel),
+    Logs(&'a LogsViewModel),
     Preferences(&'a SettingsViewModel),
+    Dashboard(&'a SystemStatusViewModel),
     Diagnostics(&'a DiagnosticsViewModel),
     Clock(&'a ClockViewModel),
 }
@@ -24,7 +26,7 @@ pub trait ScreenContent {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Standard
     }
-    fn busy_visible(&self, _main: Rect) -> bool {
+    fn busy_visible(&self, _layout: &TemplateLayout) -> bool {
         false
     }
     fn renders_in_compact(&self) -> bool {
@@ -37,7 +39,7 @@ pub trait ScreenContent {
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
         home_icons: Option<&dyn HomeIconRenderer>,
         launcher_icons: Option<&dyn LauncherIconRenderer>,
@@ -45,7 +47,7 @@ pub trait ScreenContent {
     fn render_overlay(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
         self.render_overlay_underlay(frame, layout, context);
@@ -54,14 +56,14 @@ pub trait ScreenContent {
     fn render_overlay_underlay(
         &self,
         _frame: &mut Frame<'_>,
-        _layout: &ShellFrameLayout,
+        _layout: &TemplateLayout,
         _context: &RenderContext,
     ) {
     }
     fn render_overlay_top(
         &self,
         _frame: &mut Frame<'_>,
-        _layout: &ShellFrameLayout,
+        _layout: &TemplateLayout,
         _context: &RenderContext,
     ) {
     }
@@ -73,7 +75,7 @@ impl ScreenContent for WorkspaceSurface {
     fn render_content(
         &self,
         _: &mut Frame<'_>,
-        _: &ShellFrameLayout,
+        _: &TemplateLayout,
         _: &RenderContext,
         _: Option<&dyn HomeIconRenderer>,
         _: Option<&dyn LauncherIconRenderer>,
@@ -88,12 +90,19 @@ impl ScreenContent for HomeViewModel {
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
         icons: Option<&dyn HomeIconRenderer>,
         _: Option<&dyn LauncherIconRenderer>,
     ) {
-        render_home_content(frame, layout.main, self, context, icons);
+        render_home_content_with_layout(
+            frame,
+            layout.main,
+            self,
+            context,
+            icons,
+            layout.grid(self),
+        );
     }
 }
 
@@ -104,47 +113,60 @@ impl ScreenContent for LauncherViewModel {
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
         _: Option<&dyn HomeIconRenderer>,
         icons: Option<&dyn LauncherIconRenderer>,
     ) {
-        render_launcher_content(frame, layout.main, self, context, icons);
+        render_launcher_content_with_layout(
+            frame,
+            layout.main,
+            self,
+            context,
+            icons,
+            layout.search_grid(self),
+        );
     }
     fn render_overlay_top(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
-        render_launcher_overlay(frame, layout.main, self, context);
+        render_launcher_overlay_with_layout(
+            frame,
+            layout.main,
+            self,
+            context,
+            layout.search_grid(self),
+        );
     }
 }
 
 macro_rules! content {
-    ($draw:expr) => {
+    ($draw:path, $geometry:ident) => {
         fn render_content(
             &self,
             frame: &mut Frame<'_>,
-            layout: &ShellFrameLayout,
+            layout: &TemplateLayout,
             context: &RenderContext,
             _: Option<&dyn HomeIconRenderer>,
             _: Option<&dyn LauncherIconRenderer>,
         ) {
-            ($draw)(frame, layout.main, self, context);
+            $draw(frame, layout.main, self, context, layout.$geometry(self));
         }
     };
 }
 
 macro_rules! overlay {
-    ($draw:path) => {
+    ($draw:path, $geometry:ident) => {
         fn render_overlay_top(
             &self,
             frame: &mut Frame<'_>,
-            layout: &ShellFrameLayout,
+            layout: &TemplateLayout,
             context: &RenderContext,
         ) {
-            $draw(frame, layout.main, self, context);
+            $draw(frame, layout.main, self, context, layout.$geometry(self));
         }
     };
 }
@@ -159,26 +181,36 @@ impl ScreenContent for SetupViewModel {
     fn render_context(&self, context: &RenderContext) -> RenderContext {
         setup_render_context(self, context)
     }
-    content!(render_setup_content);
+    content!(render_setup_content_with_layout, wizard);
 }
 
 impl ScreenContent for ExplorerViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Directory(self)
     }
-    content!(render_explorer_content);
+    fn render_content(
+        &self,
+        frame: &mut Frame<'_>,
+        layout: &TemplateLayout,
+        context: &RenderContext,
+        _: Option<&dyn HomeIconRenderer>,
+        _: Option<&dyn LauncherIconRenderer>,
+    ) {
+        render_explorer_content_with_layout(frame, layout.directory(self), self, context);
+    }
     fn render_overlay_top(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
-        render_explorer_overlay(
+        render_explorer_overlay_with_layout(
             frame,
             layout.main,
             self,
             context,
             &context.compatibility_theme(),
+            layout.directory(self),
         );
     }
 }
@@ -193,7 +225,7 @@ impl ScreenContent for CommandLineViewModel {
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
         _: Option<&dyn HomeIconRenderer>,
         _: Option<&dyn LauncherIconRenderer>,
@@ -215,14 +247,14 @@ impl ScreenContent for EditorViewModel {
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(render_editor_contextual);
+    content!(render_editor_with_layout, document);
     fn render_overlay_top(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
-        render_editor_overlay(frame, &editor_layout(layout.main, self), self, context);
+        render_editor_overlay(frame, layout.document(self), self, context);
     }
 }
 
@@ -233,14 +265,14 @@ impl ScreenContent for ScriptViewModel {
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(render_script_contextual);
+    content!(render_script_with_layout, script);
     fn render_overlay_top(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
-        render_script_overlay(frame, &script_layout(layout.main, self), self, context);
+        render_script_overlay(frame, layout.script(self), self, context);
     }
 }
 
@@ -270,22 +302,22 @@ impl ScreenContent for SettingsViewModel {
     fn render_content(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
         _: Option<&dyn HomeIconRenderer>,
         _: Option<&dyn LauncherIconRenderer>,
     ) {
-        render_settings_content(frame, &settings_layout(layout.main, self), self, context);
+        render_settings_content(frame, layout.preferences(self), self, context);
     }
     fn render_overlay_underlay(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
         crate::screens::settings::render_settings_overlay_underlay(
             frame,
-            &settings_layout(layout.main, self),
+            layout.preferences(self),
             self,
             context,
         );
@@ -293,12 +325,12 @@ impl ScreenContent for SettingsViewModel {
     fn render_overlay_top(
         &self,
         frame: &mut Frame<'_>,
-        layout: &ShellFrameLayout,
+        layout: &TemplateLayout,
         context: &RenderContext,
     ) {
         crate::screens::settings::render_settings_overlay_top(
             frame,
-            &settings_layout(layout.main, self),
+            layout.preferences(self),
             self,
             context,
         );
@@ -307,10 +339,10 @@ impl ScreenContent for SettingsViewModel {
 
 impl ScreenContent for SystemStatusViewModel {
     fn area(&self) -> ContentArea<'_> {
-        ContentArea::Diagnostics(&self.diagnostics)
+        ContentArea::Dashboard(self)
     }
-    fn busy_visible(&self, main: Rect) -> bool {
-        system_status_busy_visible(main, self)
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        system_status_busy_visible_with_layout(layout.main, self, layout.dashboard(self))
     }
     fn progress(&mut self, animate: &mut dyn FnMut(String, Option<u16>) -> Option<u16>) {
         for widget in self
@@ -324,44 +356,47 @@ impl ScreenContent for SystemStatusViewModel {
                 animate(format!("status.{:?}", widget.kind), widget.progress_percent);
         }
     }
-    content!(render_system_status_content);
-    overlay!(render_system_status_overlay);
+    content!(render_system_status_content_with_layout, dashboard);
+    overlay!(render_system_status_overlay_with_layout, dashboard);
 }
 
 impl ScreenContent for LogsViewModel {
-    fn busy_visible(&self, main: Rect) -> bool {
-        logs_busy_visible(main, self)
+    fn area(&self) -> ContentArea<'_> {
+        ContentArea::Logs(self)
+    }
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        logs_busy_visible_with_layout(layout.main, self, layout.logs(self))
     }
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(render_logs_content);
-    overlay!(render_logs_overlay);
+    content!(render_logs_content_with_layout, logs);
+    overlay!(render_logs_overlay_with_layout, logs);
 }
 
 impl ScreenContent for ManagementViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Table(self)
     }
-    fn busy_visible(&self, main: Rect) -> bool {
-        management_busy_visible(main, self)
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        management_busy_visible_with_layout(layout.main, self, layout.table(self))
     }
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(render_management_content);
-    overlay!(render_management_overlay);
+    content!(render_management_content_with_layout, table);
+    overlay!(render_management_overlay_with_layout, table);
 }
 
 impl ScreenContent for DiagnosticsViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Diagnostics(self)
     }
-    fn busy_visible(&self, main: Rect) -> bool {
-        diagnostics_busy_visible(main, self)
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        diagnostics_busy_visible_with_layout(layout.main, self, layout.diagnostics(self))
     }
-    content!(render_diagnostics_page_content);
-    overlay!(render_diagnostics_overlay);
+    content!(render_diagnostics_page_content_with_layout, diagnostics);
+    overlay!(render_diagnostics_overlay_with_layout, diagnostics);
 }
 
 impl ScreenContent for browser::BrowserView {
@@ -371,7 +406,7 @@ impl ScreenContent for browser::BrowserView {
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(browser::render_browser);
+    content!(browser::render_browser_with_layout, web);
 }
 
 impl ScreenContent for ClockViewModel {
@@ -381,6 +416,6 @@ impl ScreenContent for ClockViewModel {
     fn renders_in_compact(&self) -> bool {
         true
     }
-    content!(render_clock_content);
-    overlay!(render_clock_overlay);
+    content!(render_clock_content_with_layout, clock);
+    overlay!(render_clock_overlay_with_layout, clock);
 }

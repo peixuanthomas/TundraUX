@@ -22,6 +22,7 @@ fn button_hover_context(
 }
 
 pub(super) struct PreparedFrame {
+    layout: ui::TemplateLayout,
     page: Box<dyn ui::ScreenContent>,
     chrome: ui::ShellChromeViewModel,
     context: ui::RenderContext,
@@ -185,7 +186,7 @@ impl ScreenCompositor {
             chrome.status.time_button_label.as_deref(),
             &context,
         );
-        let layout = state.input_keyboard_content_layout(layout);
+        let layout = ui::TemplateLayout::new(state.input_keyboard_content_layout(layout));
         if let ui::ContentArea::Wizard(model) = page.area()
             && model.native_icon_previews_enabled()
             && state.interactive_overlays().is_empty()
@@ -194,7 +195,7 @@ impl ScreenCompositor {
             && let Some(picker) = self.terminal_image_picker.as_ref()
         {
             self.setup_icons
-                .prepare(layout.main, model, picker, &mut self.terminal_image_cleanup);
+                .prepare(&layout, model, picker, &mut self.terminal_image_cleanup);
         } else {
             self.setup_icons.clear(&mut self.terminal_image_cleanup);
         }
@@ -203,8 +204,8 @@ impl ScreenCompositor {
             && let Some(icons) = icons
         {
             match page.area() {
-                ui::ContentArea::Grid(model) => icons.sync_home(model, layout.main),
-                ui::ContentArea::SearchGrid(model) => icons.sync(model, layout.main),
+                ui::ContentArea::Grid(model) => icons.sync_home(model, layout.grid(model)),
+                ui::ContentArea::SearchGrid(model) => icons.sync(model, layout.search_grid(model)),
                 _ => {}
             }
         }
@@ -212,6 +213,7 @@ impl ScreenCompositor {
             .then(|| state.to_time_sync_dialog_view_model())
             .flatten();
         PreparedFrame {
+            layout,
             page,
             chrome,
             context,
@@ -449,20 +451,21 @@ impl ScreenCompositor {
         };
         let visible_content =
             !workspace_content && (!layout.is_compact() || content.renders_in_compact());
-        let directory = match content.area() {
-            ui::ContentArea::Directory(model) if visible_content => {
-                Some(ui::explorer_layout(layout.main, model))
-            }
-            _ => None,
+        let replacement;
+        let template = if layout == *prepared.layout
+            && setup.is_none()
+            && script.is_none()
+            && management.is_none()
+        {
+            &prepared.layout
+        } else {
+            replacement = ui::TemplateLayout::new(layout);
+            &replacement
         };
         state.refresh_frame_inputs(
             frame_context.transitions,
-            layout,
+            template,
             content.area(),
-            directory
-                .as_ref()
-                .and_then(|layout| layout.overlay.as_ref())
-                .map(|overlay| overlay.area),
             notification.as_ref(),
             top_overlay,
         );
@@ -580,7 +583,7 @@ impl ScreenCompositor {
             let page = state.content_page_id();
             match content.area() {
                 ui::ContentArea::Directory(model) => {
-                    let explorer_layout = directory.as_ref().expect("visible directory layout");
+                    let explorer_layout = template.directory(model);
                     let model = state.explorer_view_with_visible_entries(model, explorer_layout);
                     ui::render_explorer_content_with_layout(
                         frame,
@@ -589,13 +592,14 @@ impl ScreenCompositor {
                         context,
                     );
                 }
-                ui::ContentArea::Web(model) => ui::browser::render_browser_images(
+                ui::ContentArea::Web(model) => ui::browser::render_browser_images_with_layout(
                     frame,
                     layout.main,
                     model,
                     context,
                     self.terminal_images.entry((page, 0)).or_default(),
                     picker,
+                    template.web(model),
                 ),
                 ui::ContentArea::Terminal(model) => ui::render_command_line_content_with_images(
                     frame,
@@ -607,13 +611,14 @@ impl ScreenCompositor {
                     picker,
                 ),
                 ui::ContentArea::Document(model) => {
-                    ui::render_editor_contextual_with_terminal_images(
+                    ui::render_editor_images_with_layout(
                         frame,
                         layout.main,
                         model,
                         context,
                         self.terminal_images.entry((page, 1)).or_default(),
                         picker,
+                        template.document(model),
                     );
                 }
                 ui::ContentArea::Script(model) => {
@@ -625,7 +630,7 @@ impl ScreenCompositor {
                     else {
                         unreachable!()
                     };
-                    ui::render_script_contextual_with_terminal_images(
+                    ui::render_script_images_with_layout(
                         frame,
                         layout.main,
                         model,
@@ -633,11 +638,12 @@ impl ScreenCompositor {
                         editor,
                         output,
                         picker,
+                        template.script(model),
                     );
                 }
                 _ => content.render_content(
                     frame,
-                    &layout,
+                    template,
                     context,
                     icons.map(|v| v as &dyn ui::HomeIconRenderer),
                     icons.map(|v| v as &dyn ui::LauncherIconRenderer),
@@ -651,7 +657,7 @@ impl ScreenCompositor {
             if page_dialogs > 0 {
                 ui::dim_modal_backdrop(frame.buffer_mut(), layout.main, context);
             }
-            content.render_overlay_underlay(frame, &layout, context);
+            content.render_overlay_underlay(frame, template, context);
             if page_dialogs > 1 {
                 ui::dim_modal_backdrop(frame.buffer_mut(), layout.main, context);
             }
@@ -671,7 +677,7 @@ impl ScreenCompositor {
         if visible_content {
             let page_context =
                 button_hover_context(context, content_point.filter(|_| page_overlay));
-            content.render_overlay_top(frame, &layout, &page_context);
+            content.render_overlay_top(frame, template, &page_context);
             if let Some((menu, area)) = state.home_context_menu(layout.main) {
                 menu.render_frame(frame, area, &page_context.compatibility_theme());
             }
@@ -804,7 +810,7 @@ impl ScreenCompositor {
                 terminal_areas.push(ui::editor_vim_terminal_area(layout.main));
             }
             ui::ContentArea::Script(model) => {
-                let script = ui::script_layout(layout.main, model);
+                let script = template.script(model);
                 if model.editor.vim_terminal.is_some() {
                     terminal_areas.push(script.editor.canvas);
                 }
@@ -813,7 +819,7 @@ impl ScreenCompositor {
                 }
             }
             ui::ContentArea::Table(model) if model.terminal => {
-                terminal_areas.push(ui::management_layout(layout.main, model).output_text);
+                terminal_areas.push(template.table(model).output_text);
             }
             _ => {}
         }
@@ -858,7 +864,7 @@ impl ScreenCompositor {
                     && !self.motion.is_running()
                     && model.native_icon_previews_enabled() =>
             {
-                Some((model, layout.main))
+                Some((model, template))
             }
             _ => None,
         };
@@ -883,7 +889,7 @@ impl ScreenCompositor {
                 .and_then(|(_, motion)| motion.next_redraw_in(context.motion)),
             script_animating.then_some(ui::ANIMATION_FRAME_INTERVAL),
             self.motion.next_redraw_in(context.motion),
-            (overlays.is_empty() && visible_content && content.busy_visible(layout.main))
+            (overlays.is_empty() && visible_content && content.busy_visible(template))
                 .then(|| {
                     ui::BusyIndicator::redraw_interval(context.motion, context.capabilities.color)
                 })

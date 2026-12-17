@@ -3,6 +3,7 @@ use ratatui::layout::Rect;
 use super::{AuthViewport, SetupColorMode, SetupField, SetupStep, SetupViewModel, auth_viewport};
 use crate::components::terminal_width;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupLayout {
     pub viewport: AuthViewport,
     pub timezone_scrollbar: Option<Rect>,
@@ -14,6 +15,8 @@ pub struct SetupLayout {
     pub(super) rail: Rect,
     pub(super) heading: Rect,
     pub(super) preview: Rect,
+    pub(super) preview_inner: Rect,
+    pub(super) icon_previews: [(Rect, Rect); 2],
     pub(super) error: Rect,
     pub(super) content: Rect,
     pub(super) icon_reason: Rect,
@@ -188,6 +191,13 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
     let viewport = auth_viewport(body, minimum + language_height - 1, model.scroll_offset);
     let canvas = viewport.content;
     let [rail_width, column_x, controls_width, preview_width] = setup_columns(canvas.width);
+    let preview = Rect::new(
+        canvas.width - preview_width,
+        2,
+        preview_width,
+        canvas.height.saturating_sub(2).min(12),
+    );
+    let preview_inner = padded(preview, 2);
     let mut layout = SetupLayout {
         viewport,
         timezone_scrollbar: None,
@@ -198,12 +208,25 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
         theme_visible_rows: 0,
         rail: Rect::new(0, 0, rail_width, canvas.height.min(13)),
         heading: Rect::new(column_x, 0, canvas.width - column_x, 1),
-        preview: Rect::new(
-            canvas.width - preview_width,
-            2,
-            preview_width,
-            canvas.height.saturating_sub(2).min(12),
-        ),
+        preview,
+        preview_inner,
+        icon_previews: [0, 1].map(|column| {
+            let width = preview_inner.width / 2;
+            let tile = Rect::new(
+                preview_inner.x + column * width,
+                preview_inner.y,
+                width,
+                preview_inner.height,
+            );
+            (
+                viewport
+                    .project(content_rows(tile, 1, 4))
+                    .unwrap_or_default(),
+                viewport
+                    .project(content_rows(tile, 5, 1))
+                    .unwrap_or_default(),
+            )
+        }),
         error: status,
         content: Rect::new(column_x, 0, controls_width, canvas.height),
         icon_reason: Rect::default(),
@@ -359,6 +382,16 @@ fn setup_columns(width: u16) -> [u16; 4] {
         main_width - preview_width - preview_gap,
         preview_width,
     ]
+}
+
+pub(super) fn padded(area: Rect, space: u16) -> Rect {
+    let margin = space.min(area.width / 2);
+    Rect::new(
+        area.x + margin,
+        area.y,
+        area.width - margin * 2,
+        area.height,
+    )
 }
 
 pub(super) fn content_rows(area: Rect, row: u16, height: u16) -> Rect {

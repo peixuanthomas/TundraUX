@@ -39,17 +39,17 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
         assert!(size.width <= cached.area.width && size.height <= cached.area.height);
         (size.width, size.height)
     };
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     wait(&mut icons);
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     assert_eq!(size(&icons), (8, 4));
     model.view_mode = app::launcher::LauncherViewMode::Details;
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     assert_eq!(size(&icons), (2, 1));
     let mut entry = ui::ShellEntry::new("Tool", "").with_icon_key("launcher.test");
     entry.ico_path = Some(path);
     let home = ui::HomeViewModel::user("User", "Now", vec![entry]);
-    icons.sync_home(&home, main);
+    icons.sync_home(&home, &ui::home_layout(main, &home));
     assert_eq!(size(&icons), (8, 4));
     let large = root.path().join("large.ico");
     image::RgbaImage::from_pixel(256, 256, image::Rgba([200, 80, 25, 128]))
@@ -57,16 +57,16 @@ fn launcher_ico_replaces_cached_pixels_and_scales_for_both_views_and_home() {
         .unwrap();
     model.view_mode = app::launcher::LauncherViewMode::LargeIcons;
     model.items[0].ico_path = Some(large);
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     assert!(icons.external["test"].prepared.is_none());
     wait(&mut icons);
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     assert_eq!(size(&icons), (8, 4));
     assert_eq!(icons.external["test"].pixels.as_ref().unwrap().width(), 256);
     model.items[0].ico_path = Some(root.path().join("missing.ico"));
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     wait(&mut icons);
-    icons.sync(&model, main);
+    icons.sync(&model, &ui::launcher_layout(main, &model));
     assert!(icons.external["test"].prepared.is_none());
 }
 

@@ -17,7 +17,16 @@ pub fn render_browser(
     v: &BrowserView,
     ctx: &RenderContext,
 ) {
-    let l = layout(area, v);
+    render_browser_with_layout(frame, area, v, ctx, &layout(area, v));
+}
+
+pub fn render_browser_with_layout(
+    frame: &mut TerminalFrame<'_>,
+    area: Rect,
+    v: &BrowserView,
+    ctx: &RenderContext,
+    l: &BrowserLayout,
+) {
     let theme = ctx.compatibility_theme();
     Surface::new()
         .background(ctx.theme.canvas)
@@ -55,14 +64,14 @@ pub fn render_browser(
                 panel(
                     frame,
                     Rect::new(area.x, top + 1, area.width, first.y.saturating_sub(top + 1)),
-                    &l,
+                    l,
                     v,
                     ctx,
                 );
             }
         } else {
             frame.render_widget(heading, line);
-            panel(frame, area, &l, v, ctx);
+            panel(frame, area, l, v, ctx);
         }
     } else if v.new_tab() && v.data.bookmarks.is_empty() {
         let welcome = Rect::new(
@@ -83,7 +92,6 @@ pub fn render_browser(
             l.body,
         );
     }
-    let indices = v.indices();
     for (control, rect, label) in &l.controls {
         let c = *control;
         let rect = *rect;
@@ -102,7 +110,7 @@ pub fn render_browser(
                 input.render_borderless_frame(frame, rect, &theme);
             }
             Control::Scroll => {
-                Scrollbar::new(v.content_len(), v.visible_rows(l.body.height), v.offset())
+                Scrollbar::new(l.content_len, v.visible_rows(l.body.height), v.offset())
                     .render_frame(frame, rect, ctx)
             }
             Control::Canvas => crate::automation::control(
@@ -115,7 +123,7 @@ pub fn render_browser(
             ),
             Control::Row(row) if v.web() => web_row(frame, rect, v, row, ctx, state),
             Control::Row(row) => {
-                let Some(&index) = indices.get(row) else {
+                let Some(&index) = l.indices.get(row) else {
                     continue;
                 };
                 let text = match v.panel {
@@ -327,7 +335,7 @@ fn panel(
             }
         }
         Panel::Bookmarks | Panel::History | Panel::Downloads | Panel::Select(_)
-            if v.content_len() == 0 =>
+            if l.content_len == 0 =>
         {
             frame.render_widget(
                 Paragraph::new(i18n::tr!("web-empty")).style(theme.muted_style()),
@@ -457,8 +465,20 @@ pub fn render_browser_images(
     images: &mut TerminalImageCache,
     picker: Option<&EditorImagePicker>,
 ) {
-    render_browser(frame, area, v, ctx);
-    let body = layout(area, v).body;
+    render_browser_images_with_layout(frame, area, v, ctx, images, picker, &layout(area, v));
+}
+
+pub fn render_browser_images_with_layout(
+    frame: &mut TerminalFrame<'_>,
+    area: Rect,
+    v: &BrowserView,
+    ctx: &RenderContext,
+    images: &mut TerminalImageCache,
+    picker: Option<&EditorImagePicker>,
+    l: &BrowserLayout,
+) {
+    render_browser_with_layout(frame, area, v, ctx, l);
+    let body = l.body;
     if v.web()
         && !v.new_tab()
         && v.graphics()

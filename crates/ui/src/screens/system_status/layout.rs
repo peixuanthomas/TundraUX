@@ -72,6 +72,7 @@ pub struct SystemStatusLayout {
     pub size_picker_items: Vec<SystemStatusRowLayout>,
     pub(super) picker_chrome: Option<DialogLayout>,
     pub(super) size_picker_chrome: Option<DialogLayout>,
+    pub(super) dialog_area: Option<Rect>,
     pub dialog_actions: Vec<SystemStatusRowLayout>,
     pub visible_row_start: u16,
     pub visible_row_end: u16,
@@ -128,15 +129,22 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         panel
     };
     let header = line_in_rect(inner, inner.y);
-    let footer_height = match model.route {
-        SystemStatusRoute::Detail(detail) if detail.diagnostics_tab().is_some() => {
+    let detail = match model.route {
+        SystemStatusRoute::Detail(d) => Some(d),
+        _ => None,
+    };
+    let diagnostics = detail
+        .and_then(SystemStatusDetail::diagnostics_tab)
+        .map(|tab| {
             let mut diagnostics = model.diagnostics.clone();
-            diagnostics.tab = detail.diagnostics_tab().unwrap();
-            crate::diagnostics_toolbar_height(inner.width, &diagnostics)
-        }
-        _ => system_status_action_bar(model).height(inner.width),
-    }
-    .min(inner.height.saturating_sub(2));
+            diagnostics.tab = tab;
+            diagnostics
+        });
+    let bar = diagnostics.as_ref().map_or_else(
+        || system_status_action_bar(model),
+        crate::screens::diagnostics::diagnostics_action_bar,
+    );
+    let footer_height = bar.height(inner.width).min(inner.height.saturating_sub(2));
     let footer = Rect::new(
         inner.x,
         inner.bottom().saturating_sub(footer_height),
@@ -157,7 +165,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         SystemStatusDashboardProfile::Narrow
     };
     let column_count: u16 = if wide { 8 } else { 4 };
-    let action_bar = system_status_action_bar(model).layout(footer);
+    let action_bar = bar.layout(footer);
     let action_rect = |id: &str| {
         action_bar
             .actions
@@ -259,10 +267,6 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         }
     }
     // Detail tables and diagnostics reuse the established inner content geometry.
-    let detail = match model.route {
-        SystemStatusRoute::Detail(d) => Some(d),
-        _ => None,
-    };
     if detail.is_some() {
         widgets.clear();
         edit_button = Rect::default();
@@ -447,19 +451,17 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 .collect()
         })
         .unwrap_or_default();
+    let dialog_area = model
+        .dashboard
+        .dialog
+        .as_ref()
+        .map(|_| system_status_picker_area(panel, 48, 8, None));
     let dialog_actions = model
         .dashboard
         .dialog
         .as_ref()
-        .map(|dialog_model| {
-            let w = panel.width.min(48);
-            let h = panel.height.min(8);
-            let area = Rect::new(
-                panel.x + (panel.width - w) / 2,
-                panel.y + (panel.height - h) / 2,
-                w,
-                h,
-            );
+        .zip(dialog_area)
+        .map(|(dialog_model, area)| {
             let dialog = Dialog::new(
                 "system-status.dialog",
                 &dialog_model.title,
@@ -476,13 +478,9 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 .collect()
         })
         .unwrap_or_default();
-    let diagnostics_content = detail
-        .and_then(SystemStatusDetail::diagnostics_tab)
-        .map(|tab| {
-            let mut diagnostics = model.diagnostics.clone();
-            diagnostics.tab = tab;
-            diagnostics_content_layout(canvas, &diagnostics)
-        });
+    let diagnostics_content = diagnostics
+        .as_ref()
+        .map(|model| diagnostics_content_layout(canvas, model));
     let diagnostics_repair_dialog = (detail == Some(SystemStatusDetail::Diagnostics))
         .then_some(())
         .and_then(|_| {
@@ -523,6 +521,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         size_picker_items,
         picker_chrome,
         size_picker_chrome,
+        dialog_area,
         dialog_actions,
         visible_row_start,
         visible_row_end,

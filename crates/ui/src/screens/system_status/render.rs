@@ -15,7 +15,14 @@ use ratatui::widgets::{Paragraph, Sparkline};
 use unicode_width::UnicodeWidthStr;
 
 pub fn system_status_busy_visible(main: Rect, model: &SystemStatusViewModel) -> bool {
-    let layout = system_status_layout(main, model);
+    system_status_busy_visible_with_layout(main, model, &system_status_layout(main, model))
+}
+
+pub fn system_status_busy_visible_with_layout(
+    _main: Rect,
+    model: &SystemStatusViewModel,
+    layout: &SystemStatusLayout,
+) -> bool {
     if layout.canvas.is_empty() {
         return false;
     }
@@ -94,15 +101,30 @@ pub fn render_system_status_content(
     model: &SystemStatusViewModel,
     context: &RenderContext,
 ) {
-    let l = system_status_layout(main, model);
+    render_system_status_content_with_layout(
+        frame,
+        main,
+        model,
+        context,
+        &system_status_layout(main, model),
+    );
+}
+
+pub fn render_system_status_content_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &SystemStatusViewModel,
+    context: &RenderContext,
+    l: &SystemStatusLayout,
+) {
     let mut surface = Surface::new().background(context.theme.canvas);
     if model.show_title {
         surface = surface.titled(i18n::tr!("ui-system-status-system-status"));
     }
     surface.render_frame(frame, l.panel, context);
     match model.route {
-        SystemStatusRoute::Dashboard => render_dashboard(frame, &l, model, context),
-        SystemStatusRoute::Detail(d) => render_detail(frame, &l, model, d, context),
+        SystemStatusRoute::Dashboard => render_dashboard(frame, l, model, context),
+        SystemStatusRoute::Detail(d) => render_detail(frame, l, model, d, context),
     }
 }
 fn render_dashboard(
@@ -167,7 +189,7 @@ fn render_dashboard(
             .render_frame(frame, a, context)
         }
     }
-    system_status_action_bar(model).render(frame, l.action_bar.area, context);
+    system_status_action_bar(model).render_layout(frame, &l.action_bar, context);
 }
 
 fn render_overlays(
@@ -248,15 +270,7 @@ fn render_overlays(
             );
         }
     }
-    if let Some(d) = &model.dashboard.dialog {
-        let w = l.panel.width.min(48);
-        let h = l.panel.height.min(8);
-        let area = Rect::new(
-            l.panel.x + (l.panel.width - w) / 2,
-            l.panel.y + (l.panel.height - h) / 2,
-            w,
-            h,
-        );
+    if let (Some(d), Some(area)) = (&model.dashboard.dialog, l.dialog_area) {
         let mut dialog = Dialog::new(
             "system-status.dialog",
             &d.title,
@@ -298,7 +312,7 @@ fn render_detail(
             if let Some(dl) = &l.diagnostics_content {
                 render_diagnostics_content(frame, dl, &diagnostics, theme, context)
             }
-            render_diagnostics_footer(frame, l.footer, &diagnostics, context);
+            render_diagnostics_footer(frame, &l.action_bar, &diagnostics, context);
         }
         _ => {
             if let Some(vm) = model.detail_widget(d) {
@@ -310,7 +324,7 @@ fn render_detail(
         }
     }
     if !matches!(d, SystemStatusDetail::Diagnostics) {
-        system_status_action_bar(model).render(frame, l.action_bar.area, context);
+        system_status_action_bar(model).render_layout(frame, &l.action_bar, context);
     }
 }
 fn render_formatted_detail(
@@ -611,9 +625,24 @@ pub fn render_system_status_overlay(
     model: &SystemStatusViewModel,
     context: &RenderContext,
 ) {
-    let l = system_status_layout(main, model);
+    render_system_status_overlay_with_layout(
+        frame,
+        main,
+        model,
+        context,
+        &system_status_layout(main, model),
+    );
+}
+
+pub fn render_system_status_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &SystemStatusViewModel,
+    context: &RenderContext,
+    l: &SystemStatusLayout,
+) {
     if model.route == SystemStatusRoute::Dashboard {
-        render_overlays(frame, &l, model, context);
+        render_overlays(frame, l, model, context);
     } else if let (Some(dl), Some(dialog)) = (
         &l.diagnostics_repair_dialog,
         &model.diagnostics.repair_dialog,

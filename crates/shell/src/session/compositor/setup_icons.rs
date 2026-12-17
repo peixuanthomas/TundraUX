@@ -23,7 +23,7 @@ struct SetupIcon {
 impl SetupIcons {
     pub(super) fn prepare(
         &mut self,
-        main: Rect,
+        layout: &ui::TemplateLayout,
         model: &ui::SetupViewModel,
         picker: &ui::EditorImagePicker,
         cleanup: &mut Vec<u8>,
@@ -31,7 +31,8 @@ impl SetupIcons {
         let Some(assets) = model.icon_assets.as_ref() else {
             return;
         };
-        let placements = ui::setup_icon_preview_areas(main, model);
+        let placements =
+            ui::setup_icon_preview_areas_with_layout(layout.main, model, layout.wizard(model));
         for (slot, (id, area)) in self.icons.iter_mut().zip(placements) {
             if slot.as_ref().is_some_and(|icon| icon.area == area) {
                 continue;
@@ -52,11 +53,13 @@ impl SetupIcons {
     pub(super) fn render(
         &mut self,
         frame: &mut Frame<'_>,
-        model: Option<(&ui::SetupViewModel, Rect)>,
+        model: Option<(&ui::SetupViewModel, &ui::TemplateLayout)>,
         surface: Color,
         cleanup: &mut Vec<u8>,
     ) {
-        let wanted = model.map(|(model, main)| ui::setup_icon_preview_areas(main, model));
+        let wanted = model.map(|(model, layout)| {
+            ui::setup_icon_preview_areas_with_layout(layout.main, model, layout.wizard(model))
+        });
         for (index, slot) in self.icons.iter_mut().enumerate() {
             let Some(icon) = slot else { continue };
             let area = icon.area;

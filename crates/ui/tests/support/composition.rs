@@ -20,8 +20,9 @@ fn compose(
     if layout.is_compact() && !content.renders_in_compact() {
         render_compact_home(frame, layout.main, chrome, &context.compatibility_theme());
     } else {
-        content.render_content(frame, &layout, &context, home_icons, launcher_icons);
-        content.render_overlay(frame, &layout, &context);
+        let template = TemplateLayout::new(layout);
+        content.render_content(frame, &template, &context, home_icons, launcher_icons);
+        content.render_overlay(frame, &template, &context);
     }
     render_shell_chrome(frame, &layout, chrome, &context);
     layout

@@ -2,9 +2,7 @@ use super::*;
 use crate::components::{
     PageAction, PageActionBar, Scrollbar, ScrollbarOrientation, contains_point, terminal_width,
 };
-use crate::{
-    EditorHitTarget, EditorLayout, EditorScrollbarLayout, editor_layout, right_aligned_actions,
-};
+use crate::{EditorHitTarget, EditorLayout, EditorScrollbarLayout, right_aligned_actions};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptHitTarget {
@@ -29,6 +27,7 @@ pub struct ScriptLayout {
     pub expression_input: Rect,
     pub status: Rect,
     pub actions: Vec<(ScriptAction, Rect)>,
+    pub(super) action_bar: crate::components::PageActionBarLayout,
     pub tabs: Vec<(ScriptPane, Rect)>,
     pub rows: Vec<(ScriptPane, usize, Rect)>,
     pub scrollbars: Vec<(ScriptPane, EditorScrollbarLayout)>,
@@ -127,23 +126,16 @@ pub(super) fn primary_action_bar(status: ScriptStatus, dirty: bool) -> PageActio
 
 pub(super) fn workspace_areas(
     area: Rect,
-    status: ScriptStatus,
-    dirty: bool,
+    action_height: u16,
     detail: ScriptPane,
     detail_expansion: Option<u16>,
-) -> (Rect, Vec<(ScriptPane, Rect)>, Rect, Rect, Rect) {
-    let action_height = area
-        .height
-        .min(primary_action_bar(status, dirty).height(area.width));
-    let actions = Rect::new(
-        area.x,
-        area.bottom().saturating_sub(action_height),
-        area.width,
-        action_height,
-    );
+) -> (Rect, Vec<(ScriptPane, Rect)>, Rect, Rect) {
     let status = Rect::new(
         area.x,
-        actions.y.saturating_sub(1).max(area.y),
+        area.bottom()
+            .saturating_sub(action_height)
+            .saturating_sub(1)
+            .max(area.y),
         area.width,
         u16::from(area.height > action_height),
     );
@@ -179,7 +171,7 @@ pub(super) fn workspace_areas(
         if show_detail && !right.is_empty() {
             panes.push((detail, right));
         }
-        (source, panes, status, actions, tabs)
+        (source, panes, status, tabs)
     } else {
         let source_height = (body.height * 3 / 5).max(body.height.min(5));
         let source = Rect::new(body.x, body.y, body.width, source_height);
@@ -206,30 +198,25 @@ pub(super) fn workspace_areas(
                 detail_area,
             )],
             status,
-            actions,
             tabs,
         )
     }
 }
 
 pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
-    let (editor_area, panes, status, action_area, tab_area) = workspace_areas(
+    let action_bar = primary_action_bar(model.state.status, model.editor.dirty).layout(area);
+    let (editor_area, panes, status, tab_area) = workspace_areas(
         area,
-        model.state.status,
-        model.editor.dirty,
+        action_bar.area.height,
         model.detail,
         model.detail_expansion,
     );
     let wide = area.width >= 140 && area.height >= 36;
     let editor_model = model.decorated_editor();
-    let mut editor = editor_layout(editor_area, &editor_model);
-    editor.settings = editor_layout(area, &editor_model).settings;
+    let editor = crate::screens::editor::editor_layout_in(editor_area, area, &editor_model);
     let mut actions = Vec::new();
     let primary = primary_actions(model.state.status);
-    for action in primary_action_bar(model.state.status, model.editor.dirty)
-        .layout(action_area)
-        .actions
-    {
+    for action in &action_bar.actions {
         if !action.area.is_empty() {
             actions.push((primary[action.index], action.area));
         }
@@ -416,6 +403,7 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
         expression_input,
         status,
         actions,
+        action_bar,
         tabs,
         rows,
         scrollbars,

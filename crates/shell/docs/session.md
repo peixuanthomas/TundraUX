@@ -61,6 +61,10 @@ Unix input messages are assembled by the local Crossterm patch. A standalone Esc
 
 Each window has its own AppHost. The [registry](../src/process_host/registry.rs) supplies the factory. The list and player hosts use the SDK lifecycle directly. More complex templates use a window-local ShellSession for control bindings and native services. [TemplateBindings](../src/session/page_state.rs) associates the active controls and any shared document or directory models with a PageInstanceId. Selecting a background owner for a result preserves the visible page and its focus. The managed Shell uses a workspace surface and composites frames from these processes. Shared configuration, profile, desktop order, clock and file operations go through SessionServices.
 
+The [registry](../src/process_host/registry.rs) also records which services a window needs. It keeps shortcut IDs and key assignments separate from translated descriptions. When a shortcut arrives, the active controller checks the current selection, form and permissions. For example, Rename requires exactly one file even if the action was available when the menu opened.
+
+[TemplateLayout](../../ui/src/screens/shell/geometry.rs) holds the current frame's measurements. The host passes it to icon preparation, input routing, painting, overlay placement and automation capture. It prepares another layout when the size or bound model changes. A key event can require a fresh dialog layout before the next draw.
+
 `navigation.rs` stores the actual opening path. A covered page keeps its original instance, which is restored on return; reopening after closing creates a new instance. The task list can return to the original page if it still exists; if it has closed, it only opens the corresponding feature.
 
 `page_lifecycle.rs` handles leave checks, task choices, resource cleanup, and return navigation centrally:

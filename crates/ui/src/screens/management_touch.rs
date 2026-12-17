@@ -261,12 +261,18 @@ pub fn management_layout(main: Rect, model: &ManagementViewModel) -> ManagementL
     }
     management_content_layout(main, model, main, 0)
 }
+fn waiting_for_rows(model: &ManagementViewModel) -> bool {
+    model.loading && model.rows.is_empty() && !model.terminal && model.form.is_none()
+}
 pub fn management_busy_visible(main: Rect, model: &ManagementViewModel) -> bool {
-    model.loading
-        && model.rows.is_empty()
-        && !model.terminal
-        && model.form.is_none()
-        && !management_layout(main, model).list_rows.is_empty()
+    waiting_for_rows(model) && !management_layout(main, model).list_rows.is_empty()
+}
+pub fn management_busy_visible_with_layout(
+    main: Rect,
+    model: &ManagementViewModel,
+    layout: &ManagementLayout,
+) -> bool {
+    !main.is_empty() && waiting_for_rows(model) && !layout.list_rows.is_empty()
 }
 fn management_content_layout(
     main: Rect,
@@ -779,7 +785,16 @@ pub fn management_button_regions(
     if main.is_empty() {
         return Vec::new();
     }
-    let layout = management_layout(main, model);
+    management_button_regions_with_layout(main, model, &management_layout(main, model))
+}
+pub fn management_button_regions_with_layout(
+    main: Rect,
+    model: &ManagementViewModel,
+    layout: &ManagementLayout,
+) -> Vec<crate::components::ButtonRegion> {
+    if main.is_empty() {
+        return Vec::new();
+    }
     let mut buttons = Vec::new();
     let mut push = |id: String, area: Rect, disabled: bool| {
         if area.width > 0 && area.height > 0 {
@@ -791,7 +806,7 @@ pub fn management_button_regions(
         }
     };
     if let Some(form) = &model.form {
-        return form.button_regions_in(&layout);
+        return form.button_regions_in(layout);
     }
     for (control, area) in &layout.controls {
         push(
@@ -859,6 +874,23 @@ pub fn render_management_content(
     model: &ManagementViewModel,
     context: &RenderContext,
 ) {
+    if !main.is_empty() {
+        render_management_content_with_layout(
+            frame,
+            main,
+            model,
+            context,
+            &management_layout(main, model),
+        );
+    }
+}
+pub fn render_management_content_with_layout(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &ManagementViewModel,
+    context: &RenderContext,
+    layout: &ManagementLayout,
+) {
     if main.is_empty() {
         return;
     }
@@ -870,7 +902,6 @@ pub fn render_management_content(
     }
     let context = &content_context;
     let theme = context.compatibility_theme();
-    let layout = management_layout(main, model);
     let list_focused = !model.filtering
         && !model.actions_focused
         && model.form.is_none()
@@ -1304,13 +1335,29 @@ pub fn render_management_overlay(
     model: &ManagementViewModel,
     context: &RenderContext,
 ) {
+    if !main.is_empty() && model.form.is_some() {
+        render_management_overlay_with_layout(
+            frame,
+            main,
+            model,
+            context,
+            &management_layout(main, model),
+        );
+    }
+}
+pub fn render_management_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &ManagementViewModel,
+    context: &RenderContext,
+    layout: &ManagementLayout,
+) {
     if main.is_empty() {
         return;
     }
     let Some(form) = &model.form else {
         return;
     };
-    let layout = management_layout(main, model);
     let mut context = context.clone();
     if let Some(buttons) = &mut context.buttons {
         buttons.block_button_hover(|point| {
@@ -1320,7 +1367,7 @@ pub fn render_management_overlay(
                 .any(|bar| layout.scrollbar_hit_test(bar, point))
         });
     }
-    form.render_in(frame, &layout, &context);
+    form.render_in(frame, layout, &context);
 }
 
 pub fn management_search_prefix(width: u16) -> String {

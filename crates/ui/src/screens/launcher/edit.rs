@@ -159,6 +159,8 @@ pub struct LauncherEntryEditorLayout {
     pub inputs: Vec<Rect>,
     pub submit: Rect,
     pub cancel: Rect,
+    pub form: Option<FormLayout>,
+    chrome: DialogLayout,
 }
 
 pub fn launcher_context_menu_layout(main: Rect, menu: &LauncherContextMenu) -> (Rect, Vec<Rect>) {
@@ -220,6 +222,8 @@ pub fn launcher_entry_editor_layout(
                 .collect(),
             submit: layout.submit,
             cancel: layout.cancel,
+            chrome: layout.dialog,
+            form: Some(layout),
         };
     }
     let area = crate::screens::shell::centered_rect(main, 58.min(main.width), 12.min(main.height));
@@ -256,6 +260,8 @@ pub fn launcher_entry_editor_layout(
         inputs,
         submit: actions[1],
         cancel: actions[0],
+        chrome,
+        form: None,
     }
 }
 
@@ -269,31 +275,21 @@ fn launcher_icon_editor_chrome(area: Rect) -> DialogLayout {
 }
 
 pub fn launcher_entry_overlay_area(main: Rect, model: &LauncherViewModel) -> Option<Rect> {
-    model
-        .entry_editor
-        .as_ref()
-        .map(|editor| launcher_entry_editor_layout(main, editor).area)
-        .or_else(|| {
-            model
-                .context_menu
-                .as_ref()
-                .map(|menu| launcher_context_menu_layout(main, menu).0)
-        })
+    launcher_layout(main, model).entry_overlay_area()
 }
 
 pub(super) fn render_entry_overlay(
     frame: &mut Frame<'_>,
-    main: Rect,
     model: &LauncherViewModel,
     context: &RenderContext,
+    launcher: &LauncherLayout,
 ) -> bool {
-    if let Some(editor) = &model.entry_editor {
-        if editor.action != LauncherEntryAction::Icon {
-            editor.form().render_frame(frame, main, context);
+    if let (Some(editor), Some(layout)) = (&model.entry_editor, &launcher.entry_editor) {
+        if let Some(form) = &layout.form {
+            editor.form().render_in(frame, form, context);
             return true;
         }
-        let layout = launcher_entry_editor_layout(main, editor);
-        let chrome = launcher_icon_editor_chrome(layout.area);
+        let chrome = &layout.chrome;
         chrome.render_frame(frame, &editor.action.label(), context);
         let message = editor.form().message;
         let canvas = layout.canvas.unwrap();
@@ -345,18 +341,17 @@ pub(super) fn render_entry_overlay(
         cancel.render_inline_frame(frame, layout.cancel, &footer);
         return true;
     }
-    if let Some(menu) = &model.context_menu {
-        let (area, rows) = launcher_context_menu_layout(main, menu);
-        frame.render_widget(ratatui::widgets::Clear, area);
+    if let (Some(menu), Some((area, rows))) = (&model.context_menu, &launcher.context_menu) {
+        frame.render_widget(ratatui::widgets::Clear, *area);
         Surface::new()
             .raised(true)
-            .render_frame(frame, area, context);
+            .render_frame(frame, *area, context);
         let theme = DialogLayout::footer_theme(context);
         for (index, (action, row)) in menu.actions().zip(rows).enumerate() {
             menu.button(index, action)
                 .with_background(context.theme.raised)
                 .with_current(index == menu.selected)
-                .render_borderless_frame(frame, row, &theme);
+                .render_borderless_frame(frame, *row, &theme);
         }
         return true;
     }

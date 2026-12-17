@@ -31,6 +31,7 @@ pub struct EditorSettingsControlLayout {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorSettingsLayout {
     pub main: Rect,
+    pub form: Box<crate::components::FormLayout>,
     pub dialog: Rect,
     pub fields: Vec<EditorSettingsFieldLayout>,
     pub controls: Vec<EditorSettingsControlLayout>,
@@ -260,6 +261,9 @@ pub struct EditorLayout {
     pub menu_popup: Option<Rect>,
     pub menu_items: Vec<EditorMenuItemLayout>,
     pub settings: Option<EditorSettingsLayout>,
+    pub pdf_jump: Option<Box<crate::components::FormLayout>>,
+    pub vim_install: Option<(crate::components::DialogLayout, Rect)>,
+    pub config_form: Option<Box<crate::ManagementLayout>>,
     pub quick_menu_popup: Option<Rect>,
     pub quick_menu_items: Vec<EditorQuickMenuItemLayout>,
     pub toolbar_items: Vec<EditorToolbarItemLayout>,
@@ -737,6 +741,33 @@ fn editor_content_layout(inner: Rect, search_bar: Option<&EditorSearchBar>) -> E
 }
 
 pub fn editor_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
+    editor_layout_in(area, area, model)
+}
+
+/// A script shares its whole workspace with dialogs while keeping the editor in one pane.
+pub(crate) fn editor_layout_in(
+    area: Rect,
+    workspace: Rect,
+    model: &EditorViewModel,
+) -> EditorLayout {
+    let mut layout = editor_surface_layout(area, model);
+    if let Some(jump) = model.pdf.as_ref().and_then(|pdf| pdf.jump.as_ref()) {
+        layout.pdf_jump = Some(Box::new(jump.layout(workspace)));
+    } else if model.vim_install.is_some() {
+        layout.vim_install = Some(super::vim_install::layout(workspace));
+    } else {
+        layout.settings = model
+            .settings
+            .as_ref()
+            .map(|settings| settings_layout(workspace, settings));
+        if let Some(form) = &model.config_form {
+            layout.config_form = Some(Box::new(crate::management_layout(workspace, form)));
+        }
+    }
+    layout
+}
+
+fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
     if model.video.is_some() {
         return super::video::layout(area);
     }
@@ -1098,10 +1129,6 @@ pub fn editor_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
         menu_bar.height,
     );
     let (menu_popup, menu_items) = menu_popup_layout(area, &menus, model);
-    let settings = model
-        .settings
-        .as_ref()
-        .and_then(|settings| settings_layout(area, settings));
     let (quick_menu_popup, quick_menu_items) = quick_menu_layout(
         area,
         (!model.canvas_read_only())
@@ -1247,7 +1274,10 @@ pub fn editor_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
         menus,
         menu_popup,
         menu_items,
-        settings,
+        settings: None,
+        pdf_jump: None,
+        vim_install: None,
+        config_form: None,
         quick_menu_popup,
         quick_menu_items,
         toolbar_items,
@@ -1432,10 +1462,7 @@ pub(super) fn menu_popup_layout(
     (Some(popup), items)
 }
 
-pub(super) fn settings_layout(
-    area: Rect,
-    settings: &EditorSettingsViewModel,
-) -> Option<EditorSettingsLayout> {
+fn settings_layout(area: Rect, settings: &EditorSettingsViewModel) -> EditorSettingsLayout {
     let form = settings.dialog();
     let layout = form.layout(area);
     let mut fields = layout
@@ -1481,12 +1508,13 @@ pub(super) fn settings_layout(
             area: *area,
         });
     }
-    Some(EditorSettingsLayout {
+    EditorSettingsLayout {
         main: area,
         dialog: layout.form,
+        form: Box::new(layout),
         fields,
         controls,
-    })
+    }
 }
 
 pub(super) fn quick_menu_layout(

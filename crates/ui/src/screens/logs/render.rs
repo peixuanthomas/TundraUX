@@ -1,4 +1,4 @@
-use super::layout::{controls, logs_action_bar, logs_layout_with_detail_lines};
+use super::layout::{LogsLayout, controls, logs_action_bar};
 use super::{LogsCategory, LogsEventViewModel, LogsHitTarget, LogsViewModel, logs_layout};
 use crate::components::{BusyIndicator, Button, DataTable, DialogLayout, Scrollbar, Surface};
 use crate::screens::diagnostics::{diagnostics_status_tone, render_diagnostics_list_panels};
@@ -15,10 +15,17 @@ use ratatui::{
 };
 
 pub fn logs_busy_visible(main: Rect, model: &LogsViewModel) -> bool {
+    model.loading && logs_busy_visible_with_layout(main, model, &logs_layout(main, model))
+}
+
+pub fn logs_busy_visible_with_layout(
+    _main: Rect,
+    model: &LogsViewModel,
+    layout: &LogsLayout,
+) -> bool {
     if !model.loading || model.more_selected.is_some() || model.filter_form.is_some() {
         return false;
     }
-    let layout = logs_layout(main, model);
     !layout.filter_summary.is_empty()
         || (unavailable_reason(model).is_none()
             && model.events.is_empty()
@@ -190,13 +197,22 @@ pub fn render_logs_content(
     model: &LogsViewModel,
     context: &RenderContext,
 ) {
+    render_logs_content_with_layout(frame, main, model, context, &logs_layout(main, model));
+}
+
+pub fn render_logs_content_with_layout(
+    frame: &mut Frame<'_>,
+    _main: Rect,
+    model: &LogsViewModel,
+    context: &RenderContext,
+    layout: &LogsLayout,
+) {
     let mut background_context = context.clone();
     if model.more_selected.is_some() || model.filter_form.is_some() {
         background_context.buttons = None;
     }
     let theme = background_context.compatibility_theme();
 
-    let (layout, detail_lines) = logs_layout_with_detail_lines(main, model);
     let mut surface = Surface::new().background(context.theme.canvas);
     if model.show_title {
         surface = surface.titled(i18n::tr!("ui-logs-logs"));
@@ -228,7 +244,7 @@ pub fn render_logs_content(
         button.set_disabled(!logs_control_enabled(model, control.target));
         button.render_inline_frame(frame, control.area, &theme);
     }
-    logs_action_bar(model).render(frame, layout.action_bar.area, &background_context);
+    logs_action_bar(model).render_layout(frame, &layout.action_bar, &background_context);
     frame.render_widget(
         Paragraph::new(if model.loading {
             BusyIndicator::from_motion(context.motion).label(
@@ -263,17 +279,12 @@ pub fn render_logs_content(
         Surface::new()
             .raised(true)
             .render_frame(frame, layout.detail_text, context);
-        let start = model.detail_scroll.min(
-            detail_lines
-                .len()
-                .saturating_sub(usize::from(layout.detail_text.height)),
-        );
         frame.render_widget(
             Paragraph::new(
-                detail_lines
-                    .into_iter()
-                    .skip(start)
-                    .map(ratatui::text::Line::from)
+                layout
+                    .detail_lines
+                    .iter()
+                    .map(|line| Line::from(line.as_str()))
                     .collect::<Vec<_>>(),
             )
             .style(theme.body_style().bg(context.theme.raised)),
@@ -353,10 +364,20 @@ pub fn render_logs_overlay(
     if model.more_selected.is_none() && model.filter_form.is_none() {
         return;
     }
-    let layout = logs_layout(main, model);
+    render_logs_overlay_with_layout(frame, main, model, context, &logs_layout(main, model));
+}
+
+pub fn render_logs_overlay_with_layout(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &LogsViewModel,
+    context: &RenderContext,
+    layout: &LogsLayout,
+) {
     if let Some(selected) = model.more_selected {
-        let chrome = DialogLayout::new(layout.menu, 1, None);
-        chrome.render_frame(frame, &i18n::tr!("ui-logs-more"), context);
+        layout
+            .menu_chrome
+            .render_frame(frame, &i18n::tr!("ui-logs-more"), context);
         let footer = DialogLayout::footer_theme(context);
         let theme = DialogLayout::body_theme(context);
         let options = super::layout::logs_more_controls();
@@ -388,8 +409,8 @@ pub fn render_logs_overlay(
             bar.render(frame, context);
         }
     }
-    if let Some(form) = &model.filter_form {
-        crate::render_management_overlay(
+    if let (Some(form), Some(form_layout)) = (&model.filter_form, &layout.filter_form) {
+        crate::render_management_overlay_with_layout(
             frame,
             main,
             &crate::ManagementViewModel {
@@ -397,6 +418,7 @@ pub fn render_logs_overlay(
                 ..Default::default()
             },
             context,
+            form_layout,
         );
     }
 }

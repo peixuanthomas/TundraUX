@@ -1,5 +1,7 @@
 mod content;
 pub use content::{ContentArea, ScreenContent, WorkspaceSurface};
+mod geometry;
+pub use geometry::TemplateLayout;
 mod guide;
 pub use guide::{first_run_guide_close, render_first_run_guide};
 mod layout;

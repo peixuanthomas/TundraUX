@@ -183,5 +183,6 @@ pub fn script_editor_area_with_state(
     detail: ScriptPane,
     detail_expansion: Option<u16>,
 ) -> Rect {
-    workspace_areas(area, status, dirty, detail, detail_expansion).0
+    let action_height = primary_action_bar(status, dirty).height(area.width);
+    workspace_areas(area, action_height, detail, detail_expansion).0
 }

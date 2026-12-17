@@ -159,7 +159,7 @@ fn localized_status_stays_above_the_command_line_viewport() {
                 ui::ScreenContent::render_content(
                     &command_line,
                     frame,
-                    &layout,
+                    &ui::TemplateLayout::new(layout),
                     &context,
                     None,
                     None,

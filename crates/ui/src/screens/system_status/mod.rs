@@ -20,5 +20,7 @@ pub use model::{
     SystemStatusWidgetViewModel, UserSystemStatusViewModel,
 };
 pub use render::{
-    render_system_status_content, render_system_status_overlay, system_status_busy_visible,
+    render_system_status_content, render_system_status_content_with_layout,
+    render_system_status_overlay, render_system_status_overlay_with_layout,
+    system_status_busy_visible, system_status_busy_visible_with_layout,
 };

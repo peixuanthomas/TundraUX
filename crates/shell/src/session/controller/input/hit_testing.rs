@@ -20,9 +20,8 @@ impl DragDirection {
 }
 pub(in crate::session) fn build_shell_hit_map(
     state: &ShellSession,
-    frame_layout: ui::ShellFrameLayout,
+    frame_layout: &ui::TemplateLayout,
     content: ui::ContentArea<'_>,
-    explorer_overlay: Option<Rect>,
     notification_model: Option<&ui::NotificationViewModel>,
     overlay_descriptor: Option<&ShellOverlayDescriptor>,
 ) -> ShellHitMap {
@@ -33,7 +32,6 @@ pub(in crate::session) fn build_shell_hit_map(
     let modal_area = frame_layout.modal_area();
     let (width, height) = (modal_area.width, modal_area.height);
     let mut regions = Vec::new();
-    let mut panel_overlay = None;
     let main = frame_layout.main;
     let page_component = match content_screen {
         ShellScreen::Home
@@ -57,9 +55,11 @@ pub(in crate::session) fn build_shell_hit_map(
         regions.push(ShellHitRegion::new(page_component, main, layer));
     }
     match content {
-        ContentArea::Wizard(model) => regions.extend(setup_hit_regions(main, model)),
+        ContentArea::Wizard(model) => {
+            regions.extend(setup_hit_regions(frame_layout.wizard(model), model))
+        }
         ContentArea::Grid(model) if !frame_layout.is_compact() => {
-            if let Some(area) = ui::home_edit_area(main, model) {
+            if let Some(area) = frame_layout.grid(model).edit_area() {
                 regions.push(ShellHitRegion::new(
                     ShellComponent::HomeEdit,
                     area,
@@ -67,21 +67,8 @@ pub(in crate::session) fn build_shell_hit_map(
                 ));
             }
         }
-        ContentArea::Diagnostics(model) if !frame_layout.is_compact() => {
-            panel_overlay = model
-                .repair_dialog
-                .as_ref()
-                .map(|dialog| ui::diagnostics_repair_dialog_layout(main, dialog).dialog);
-            if let Some(area) = panel_overlay {
-                regions.push(ShellHitRegion::new(
-                    ShellComponent::DiagnosticsRepairDialog,
-                    area,
-                    ShellHitLayer::AppOverlay,
-                ));
-            }
-        }
         ContentArea::Clock(model) => {
-            let layout = ui::clock_page_layout(main, model);
+            let layout = frame_layout.clock(model);
             if layout.panel.width > 0 && layout.panel.height > 0 {
                 regions.push(ShellHitRegion {
                     component: ShellComponent::ClockEntryList,
@@ -101,8 +88,7 @@ pub(in crate::session) fn build_shell_hit_map(
                 area: row.area,
                 layer: ShellHitLayer::AppContent,
             }));
-            if let Some(dialog) = layout.create_dialog {
-                panel_overlay = Some(dialog.dialog);
+            if let Some(dialog) = &layout.create_dialog {
                 regions.push(ShellHitRegion {
                     component: ShellComponent::ClockCreateDialog,
                     area: dialog.dialog,
@@ -207,7 +193,15 @@ pub(in crate::session) fn build_shell_hit_map(
     {
         regions.push(ShellHitRegion {
             component: ShellComponent::ContextMenu,
-            area: explorer_overlay.unwrap_or_else(|| popup_rect(terminal_size, popup.anchor)),
+            area: match content {
+                ContentArea::Directory(model) => frame_layout
+                    .directory(model)
+                    .overlay
+                    .as_ref()
+                    .map(|o| o.area),
+                _ => None,
+            }
+            .unwrap_or_else(|| popup_rect(terminal_size, popup.anchor)),
             layer: ShellHitLayer::AppOverlay,
         });
     }
@@ -282,48 +276,7 @@ pub(in crate::session) fn build_shell_hit_map(
         && !generic_context_popup_visible
         && page_component != ShellComponent::CompactHome
     {
-        let surface = match content {
-            ContentArea::Clock(_) | ContentArea::Diagnostics(_) => panel_overlay,
-            ContentArea::Directory(_) => explorer_overlay,
-            ContentArea::SearchGrid(model) => {
-                ui::launcher_entry_overlay_area(main, model).or_else(|| {
-                    let layout = ui::launcher_layout(main, model);
-                    layout
-                        .run_settings
-                        .map(|dialog| dialog.area)
-                        .or_else(|| layout.confirmation.map(|dialog| dialog.area))
-                })
-            }
-            ContentArea::Document(model) if model.vim_install.is_some() => {
-                Some(ui::editor_vim_install_layout(main).0)
-            }
-            ContentArea::Document(model) => {
-                editor_overlay(ui::editor_layout(main, model), descriptor.kind)
-            }
-            ContentArea::Script(model) => {
-                if model.editor.vim_install.is_some() {
-                    Some(ui::editor_vim_install_layout(main).0)
-                } else if descriptor.kind == ui::MotionOverlayKind::Dialog {
-                    editor_overlay(ui::editor_layout(main, &model.editor), descriptor.kind)
-                } else {
-                    editor_overlay(ui::script_layout(main, model).editor, descriptor.kind)
-                }
-            }
-            ContentArea::Preferences(model) => {
-                let layout = ui::settings_layout(main, model);
-                layout
-                    .number_editor
-                    .map(|editor| editor.dialog)
-                    .or(layout.picker_dialog)
-                    .or(layout.animation_editor.map(|editor| editor.form))
-                    .or(layout.color_editor)
-                    .or(layout.weather_location_editor)
-                    .or(layout.file_extensions_editor)
-                    .or(layout.time_sync_server_editor)
-                    .or(layout.update_confirmation)
-            }
-            _ => None,
-        };
+        let surface = frame_layout.overlay_area(content, descriptor.kind);
         let layer = ShellHitLayer::AppOverlay;
         if let Some(surface) = surface.filter(|surface| !surface.is_empty())
             && !regions.iter().any(|region| {
@@ -345,14 +298,6 @@ pub(in crate::session) fn build_shell_hit_map(
     ShellHitMap::new(terminal_size, state.hit_map_generation, regions)
 }
 
-fn editor_overlay(layout: ui::EditorLayout, kind: ui::MotionOverlayKind) -> Option<Rect> {
-    match kind {
-        ui::MotionOverlayKind::Popover => layout.menu_popup.or(layout.quick_menu_popup),
-        ui::MotionOverlayKind::Dialog => layout.settings.map(|settings| settings.dialog),
-        ui::MotionOverlayKind::Toast => None,
-    }
-}
-
 pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 12] = {
     use ui::SetupField::*;
     [
@@ -371,11 +316,10 @@ pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 12] = {
     ]
 };
 
-fn setup_hit_regions(main: Rect, model: &ui::SetupViewModel) -> Vec<ShellHitRegion> {
-    let layout = ui::setup_layout(main, model);
+fn setup_hit_regions(layout: &ui::SetupLayout, model: &ui::SetupViewModel) -> Vec<ShellHitRegion> {
     let mut regions = Vec::new();
     for field in SETUP_FIELDS {
-        let start = setup_list_start(&layout, field);
+        let start = setup_list_start(layout, field);
         for (index, &area) in layout.options(field).iter().enumerate() {
             if !area.is_empty() && model.option_enabled(field, start + index) {
                 regions.push(ShellHitRegion {

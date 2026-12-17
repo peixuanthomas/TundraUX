@@ -2,6 +2,11 @@ use super::*;
 use crate::components::{Button, DialogLayout, ProgressGauge};
 
 pub fn editor_vim_install_layout(area: Rect) -> (Rect, Rect) {
+    let (dialog, cancel) = layout(area);
+    (dialog.area, cancel)
+}
+
+pub(super) fn layout(area: Rect) -> (DialogLayout, Rect) {
     let width = area.width.min(68);
     let height = area.height.min(10);
     let dialog = Rect::new(
@@ -10,9 +15,9 @@ pub fn editor_vim_install_layout(area: Rect) -> (Rect, Rect) {
         width,
         height,
     );
-    let footer = DialogLayout::new(dialog, 1, None).footer;
+    let dialog = DialogLayout::new(dialog, 1, None);
     let cancel = crate::right_aligned_actions(
-        footer,
+        dialog.footer,
         &[crate::components::terminal_width(&i18n::tr!("vim-install-cancel")) as u16 + 2],
     )[0];
     (dialog, cancel)
@@ -20,13 +25,11 @@ pub fn editor_vim_install_layout(area: Rect) -> (Rect, Rect) {
 
 pub(super) fn render(
     frame: &mut Frame<'_>,
-    area: Rect,
+    (chrome, cancel): (DialogLayout, Rect),
     model: &EditorVimInstallViewModel,
     context: &crate::RenderContext,
 ) {
     use app::update::VimInstallPhase::*;
-    let (dialog, cancel) = editor_vim_install_layout(area);
-    let chrome = DialogLayout::new(dialog, 1, None);
     chrome.render_frame(frame, &i18n::tr!("vim-install-title"), context);
     let status = if model.cancelling {
         i18n::tr!("vim-install-cancelling")

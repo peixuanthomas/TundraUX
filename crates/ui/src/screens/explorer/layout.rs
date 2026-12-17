@@ -4,7 +4,8 @@ use ratatui::text::Line;
 
 use super::model::*;
 use crate::components::{
-    DialogLayout, Scrollbar, ScrollbarOrientation, SidebarWorkspaceLayout, terminal_width,
+    DialogLayout, FormLayout, Scrollbar, ScrollbarOrientation, SidebarWorkspaceLayout,
+    terminal_width,
 };
 use crate::screens::shell::{centered_rect, line_in_rect, rect_contains, usize_to_u16};
 
@@ -89,6 +90,8 @@ pub struct ExplorerOverlayControlLayout {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplorerOverlayLayout {
+    pub(super) chrome: DialogLayout,
+    pub form: Option<Box<FormLayout>>,
     pub area: Rect,
     pub content: Rect,
     pub controls: Vec<ExplorerOverlayControlLayout>,
@@ -782,7 +785,8 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                     .clamp(area.y, area.bottom().saturating_sub(height).max(area.y));
                 Rect::new(x, y, width.min(area.width), height)
             };
-            let content = explorer_overlay_chrome(dialog, overlay).body;
+            let chrome = explorer_overlay_chrome(dialog, overlay);
+            let content = chrome.body;
             let visible_count = usize::from(content.height);
             let first = menu
                 .selected_index
@@ -808,6 +812,8 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                 })
                 .collect();
             Some(ExplorerOverlayLayout {
+                chrome,
+                form: None,
                 area: dialog,
                 content,
                 controls,
@@ -816,15 +822,18 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
         ExplorerOverlayViewModel::Archive(form) => {
             let layout = form.layout(area);
             Some(ExplorerOverlayLayout {
+                chrome: layout.dialog,
                 area: layout.form,
                 content: layout.fields_area,
                 controls: Vec::new(),
+                form: Some(Box::new(layout)),
             })
         }
         ExplorerOverlayViewModel::Name(dialog) => {
             let form = dialog.form(model.overlay_selection);
             let layout = form.layout(area);
             Some(ExplorerOverlayLayout {
+                chrome: layout.dialog,
                 area: layout.form,
                 content: layout.fields_area,
                 controls: vec![
@@ -844,6 +853,7 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                         enabled: true,
                     },
                 ],
+                form: Some(Box::new(layout)),
             })
         }
         ExplorerOverlayViewModel::Options(options) => {
@@ -883,6 +893,8 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                 enabled: true,
             });
             Some(ExplorerOverlayLayout {
+                chrome,
+                form: None,
                 area: dialog,
                 content,
                 controls,
@@ -923,6 +935,8 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                 });
             }
             Some(ExplorerOverlayLayout {
+                chrome,
+                form: None,
                 area: dialog,
                 content: chrome.body,
                 controls,
@@ -940,6 +954,8 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
                 ],
             );
             Some(ExplorerOverlayLayout {
+                chrome,
+                form: None,
                 area: dialog,
                 content: chrome.body,
                 controls: vec![
@@ -959,10 +975,7 @@ fn explorer_overlay_layout(area: Rect, model: &ExplorerViewModel) -> Option<Expl
     }
 }
 
-pub(super) fn explorer_overlay_chrome(
-    area: Rect,
-    overlay: &ExplorerOverlayViewModel,
-) -> DialogLayout {
+fn explorer_overlay_chrome(area: Rect, overlay: &ExplorerOverlayViewModel) -> DialogLayout {
     let rows = match overlay {
         ExplorerOverlayViewModel::ContextMenu(_)
         | ExplorerOverlayViewModel::Name(_)
