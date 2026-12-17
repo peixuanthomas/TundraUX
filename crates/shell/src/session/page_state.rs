@@ -693,7 +693,8 @@ impl ShellSession {
             Explorer => {
                 return self.with_page_context(id, |state| {
                     let listing = state.file_listing(state.app.explorer_state()?);
-                    let app = state.pages.explorer.application.get_mut()?;
+                    // A cancelled close must preserve the current picker and its draft.
+                    let mut app = state.pages.explorer.application.get()?.clone();
                     app.update(tundra_sdk::files::Event::Listing(listing));
                     Some(app.request_close())
                 })?;
