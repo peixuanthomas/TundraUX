@@ -36,13 +36,37 @@ for manifest in sorted(Path("apps").glob("*/Cargo.toml")):
     checked += 1
 
 app_crates = {p["name"] for p in workspace["packages"] if p["name"].startswith("app-")}
-for package in workspace["packages"]:
-    linked = {dep["name"] for dep in package["dependencies"]} & app_crates
-    if package["name"] == "shell":
+if "app" in packages or Path("crates/app/Cargo.toml").exists():
+    raise SystemExit("The retired app package must not be linked or recreated")
+services = {"session-core", "document-engine", "file-service", "launch-service",
+            "diagnostic-service", "update-service"}
+if missing := services - packages.keys():
+    raise SystemExit(f"missing shared services: {missing}")
+
+links = {name: {dep["name"] for dep in p["dependencies"] if dep.get("path")} for name, p in packages.items()}
+for name, dependencies in links.items():
+    linked = dependencies & app_crates
+    if name == "shell":
         if linked != app_crates:
             raise SystemExit(f"unregistered applications: {app_crates - linked}")
     elif linked:
-        raise SystemExit(f"{package['name']} depends on concrete applications: {linked}")
+        raise SystemExit(f"{name} depends on concrete applications: {linked}")
+
+def check_dependencies(root, forbidden):
+    seen = set()
+    pending = [root]
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        if blocked := links.get(current, set()) & forbidden:
+            raise SystemExit(f"{root}: {current} depends on {blocked}")
+        pending.extend(links.get(current, set()))
+
+for service in services:
+    check_dependencies(service, {"ui", "shell"} | app_crates)
+check_dependencies("ui", {"shell", "file-service", "launch-service", "diagnostic-service", "update-service"})
 
 app_import = re.compile(r"\b(?:" + "|".join(sorted(name.replace("-", "_") for name in app_crates)) + r")\s*::")
 for path in Path("crates/shell/src").rglob("*.rs"):
@@ -56,7 +80,7 @@ drawing = re.compile(r"\b(Rect|Frame|Buffer|KeyEvent|MouseEvent|HitMap|ShellComm
 for path in [*Path("apps").glob("*/src/**/*.rs"), *Path("crates/sdk/src").rglob("*.rs")]:
     if match := drawing.search(path.read_text(encoding="utf-8")):
         raise SystemExit(f"{path}: renderer-specific identifier {match[0]}")
-print(f"Checked {checked} independent application manifests and their public contracts.")
+print(f"Checked {checked} independent application manifests, SDK and {len(services)} shared services.")
 PY
 
 cargo tree --locked -p tundra-sdk --all-features --prefix none |

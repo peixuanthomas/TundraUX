@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run editor time/heap measurements in fresh processes; keep RSS on stderr.
 
-cargo build --release -p app --example editor_scalability
+cargo build --release -p document-engine --example editor_scalability
 python3 scripts/benchmark-editor.py > /tmp/editor.csv 2> /tmp/editor-rss.csv
 """
 import argparse

@@ -17,6 +17,12 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Locked build
         run: cargo build --workspace --locked
+      - name: Verify independent Apps and terminal image output
+        run: |
+          bash scripts/check-sdk-dependency-boundary.sh
+          cargo test --locked -p 'app-*'
+          cargo test --locked -p shell --test template_backend --test explorer_service
+          python3 -B scripts/tests/app-hosts.py target/debug/tundra-shell --image-icons
       - name: Build bundled Vim for editor tests
         run: |
           sudo apt-get update
@@ -26,11 +32,11 @@ jobs:
         run: TUNDRA_TEST_VIM="$PWD/target/debug/vim/vim" cargo test --locked -p vim-runtime --features native-tests -- --include-ignored
       - name: Test Explorer file safety
         run: |
-          cargo test --locked -p app --lib explorer::tasks::
-          cargo test --locked -p app --test explorer_tasks
+          cargo test --locked -p file-service --lib tasks::
+          cargo test --locked -p file-service --test explorer_tasks
           cargo test --locked -p shell --test editor
-          cargo test --locked -p app --test editor_advanced --test editor_scalability --test editor_line_changes
-          cargo test --locked -p app --lib editor::background::
+          cargo test --locked -p document-engine --test editor_advanced --test editor_scalability --test editor_line_changes
+          cargo test --locked -p document-engine --lib background::
           cargo test --locked -p shell --lib editor
           cargo test --locked -p ui --test editor
       - name: Test ordinary-user identity and platform boundaries
@@ -49,14 +55,14 @@ jobs:
           cargo test --locked -p i18n -p ascii-assets
           cargo test --locked -p ui --test localization
           cargo test --locked -p shell session::localization::tests --lib
-      - name: Test source-built Ubuntu packages
+      - name: Test Linux portable update payloads
         run: |
-          cargo test --locked -p app --lib ubuntu_builds_real_deb -- --ignored
+          cargo test --locked -p update-service --lib release::tests
       - name: Test system metrics
         run: |
           cargo test --locked -p platform --features native-tests --test linux_logs
           cargo test --locked -p runtime-log
-          cargo test --locked -p app runtime_logs
+          cargo test --locked -p diagnostic-service runtime_logs
           cargo test --locked -p shell --features native-tests --test logs
           cargo test --locked -p ui --test logs
           cargo test --locked -p platform --features native-tests --test system_status
@@ -64,7 +70,7 @@ jobs:
           cargo test --locked -p system-services --features runtime
 
   arch:
-    name: Arch Linux package management and local build
+    name: Arch Linux package management and portable updates
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
@@ -78,8 +84,7 @@ jobs:
           runuser -u tundra-ci -- cargo test --locked -p platform --lib source_packages
           runuser -u tundra-ci -- cargo test --locked -p platform --features native-tests management::packages --lib
           runuser -u tundra-ci -- cargo test --locked -p platform management::packages::pacman::tests::live_pacman_installed_search_updates_and_details --lib -- --ignored
-          runuser -u tundra-ci -- cargo test --locked -p app --lib update::package
-          runuser -u tundra-ci -- cargo test --locked -p app --lib arch_builds_real_pacman_package -- --ignored
+          runuser -u tundra-ci -- cargo test --locked -p update-service --lib release::tests
 
   fedora:
     name: Fedora 43 (x86_64)
@@ -111,7 +116,7 @@ jobs:
         run: |
           runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p platform --features native-tests --test linux_logs
           runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p runtime-log
-          runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p app runtime_logs
+          runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p diagnostic-service runtime_logs
           runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p shell --features native-tests --test logs
           runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p ui --test logs
           runuser -u tundra-ci -- /home/tundra-ci/.cargo/bin/cargo test --locked -p platform --features native-tests --test system_status

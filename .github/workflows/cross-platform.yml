@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           cargo test --locked -p platform --lib winget
-          cargo test --locked -p app --test application_catalog
+          cargo test --locked -p shell --lib process_host::registry::tests
           cargo test --locked -p ui --test management_workspace
           cargo test --locked -p shell --lib package_workspace
       - name: Build bundled Vim for editor tests
@@ -82,11 +82,11 @@ jobs:
         shell: bash
         run: |
           cargo test --locked -p platform --lib document::
-          cargo test --locked -p app --lib explorer::tasks::
-          cargo test --locked -p app --test explorer_tasks
+          cargo test --locked -p file-service --lib tasks::
+          cargo test --locked -p file-service --test explorer_tasks
           cargo test --locked -p shell --test editor
-          cargo test --locked -p app --test editor_advanced --test editor_scalability --test editor_line_changes
-          cargo test --locked -p app --lib editor::background::
+          cargo test --locked -p document-engine --test editor_advanced --test editor_scalability --test editor_line_changes
+          cargo test --locked -p document-engine --lib background::
           cargo test --locked -p shell --lib editor
           cargo test --locked -p ui --test editor
       - name: Test localization and resource recovery
@@ -102,7 +102,7 @@ jobs:
         run: |
           cargo test --locked -p platform --features native-tests --test linux_logs
           cargo test --locked -p runtime-log
-          cargo test --locked -p app runtime_logs
+          cargo test --locked -p diagnostic-service runtime_logs
           cargo test --locked -p shell --features native-tests --test logs
           cargo test --locked -p ui --test logs
           cargo test --locked -p platform --features native-tests --test system_status
