@@ -26,6 +26,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tundra-ui-control-") as temporary:
         root = Path(temporary)
         env = os.environ.copy()
+        env["HOME"] = str(root)
         env["TERM"] = "xterm-256color"
         for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
             folder = root / key.lower()
@@ -56,10 +57,15 @@ def main():
         thread = threading.Thread(target=drain, daemon=True)
         thread.start()
 
+        last_snapshot = None
+
         def ui(*args, okay=True, stdin=None):
+            nonlocal last_snapshot
             result = subprocess.run([str(cli), "ui", *map(str, args)], env=env,
                 input=stdin, capture_output=True, text=True, timeout=10)
             response = json.loads(result.stdout)
+            if response.get("snapshot"):
+                last_snapshot = response["snapshot"]
             if okay:
                 assert result.returncode == 0 and response["ok"], response
             return response
@@ -89,6 +95,21 @@ def main():
         def node_by(current, predicate):
             return next(node for node in current["nodes"] if predicate(node))
 
+        def home_ready(current):
+            return current["page"] == "Home" and any(
+                "home.entry." in node["id"] and node["actionable"] for node in current["nodes"])
+
+        def settings_ready(current):
+            return current["page"] == "Settings" and any(
+                node["id"].endswith("/settings.category.appearance") and node["actionable"]
+                for node in current["nodes"])
+
+        def close_settings():
+            current = until(settings_ready)
+            close = node_by(current, lambda node: "workspace.close." in node["id"] and node["actionable"])
+            click(close["id"])
+            until(home_ready)
+
         batch_children = []
         try:
             if os.geteuid() == 0:
@@ -101,23 +122,34 @@ def main():
             if "--dump" in sys.argv:
                 print(json.dumps(current, ensure_ascii=False, indent=2))
                 return
-            # Bare PTYs have no graphics responder, so dismiss that real warning first.
-            for _ in range(8):
-                current = snapshot()
-                if current["page"] == "Home" and not any(node["id"].startswith("modal/") for node in current["nodes"]):
+            def startup_action(current):
+                return next((node for node in current["nodes"] if node["actionable"]
+                             and node["id"].endswith((".action.continue", "/first-run-guide.close",
+                                                      "/setup.defaults"))), None)
+
+            # The Shell can show both graphics and color warnings over the setup AppHost.
+            setup_seen = False
+            for _ in range(4):
+                current = until(lambda frame: home_ready(frame) or startup_action(frame))
+                if home_ready(current):
                     break
-                if any(node["id"].startswith("modal/") and node["actionable"] for node in current["nodes"]):
-                    key("Enter")
-                elif current["page"] == "FirstRunSetup":
+                control = startup_action(current)["id"]
+                if control.endswith("/setup.defaults"):
+                    assert current["page"] == "FirstRunSetup"
+                    assert not any("workspace.title." in node["id"] or "workspace.taskbar." in node["id"]
+                                   for node in current["nodes"])
+                    setup_seen = True
                     key("F9")
                 else:
-                    key("Enter")
-                time.sleep(0.1)
-            current = until(lambda current: current["page"] == "Home")
+                    click(control)
+                until(lambda frame: not any(node["id"] == control and node["actionable"]
+                                            for node in frame["nodes"]))
+            current = until(home_ready)
+            assert setup_seen, "An isolated account must complete first-use setup"
             print("PASS: external CLI completed first-use setup")
 
-            def home_items():
-                return [node for node in snapshot()["nodes"]
+            def home_items(frame=None):
+                return [node for node in (frame or snapshot())["nodes"]
                         if node["role"] == "button" and "home.entry." in node["id"]]
 
             def home_edit():
@@ -134,7 +166,7 @@ def main():
             ui("drag", "--from-id", first["id"], "--to-x", target["x"] + target["width"] - 1,
                "--to-y", target["y"] + 1)
             expected_home = [original_home[1], original_home[0], *original_home[2:]]
-            assert [node["name"] for node in home_items()] == expected_home
+            until(lambda frame: [node["name"] for node in home_items(frame)] == expected_home)
             state_file = next(root.rglob("state.v1.json"))
             home_orders = [json.loads(value) for name, value in json.loads(state_file.read_text())["values"].items()
                            if name.startswith("home.order.")]
@@ -142,18 +174,16 @@ def main():
             home_edit()
             key("F2")
             key("Left", "--modifiers", "shift")
-            assert [node["name"] for node in home_items()] == original_home
+            until(lambda frame: [node["name"] for node in home_items(frame)] == original_home)
             key("Escape")
             assert snapshot()["page"] == "Home"
             settings = node_by(snapshot(), lambda node: node["role"] == "button"
                                and "home.entry." in node["id"] and "Settings" in node["name"])
             click(settings["id"])
-            until(lambda current: current["page"] == "Settings")
+            until(settings_ready)
             key("Escape")
             assert snapshot()["page"] == "Settings"
-            close = node_by(snapshot(), lambda node: "workspace.close." in node["id"] and node["actionable"])
-            click(close["id"])
-            until(lambda current: current["page"] == "Home")
+            close_settings()
             assert [node["name"] for node in home_items()] == original_home
             print("PASS: Home edit button, touch drag, saved order, keyboard reorder, and normal activation")
 
@@ -164,12 +194,13 @@ def main():
             before_command = window_ids(snapshot())
 
             def open_launcher():
-                current = until(lambda current: current["page"] == "Home")
+                current = until(home_ready)
                 launcher = node_by(current, lambda node: "home.entry." in node["id"] and node["name"] == "Launcher")
                 click(launcher["id"])
                 current = until(lambda current: current["page"] == "Launcher"
                     and any("launcher.item." in node["id"] and node["actionable"] for node in current["nodes"]))
                 assert not window_ids(current)
+                assert not any("workspace.title." in node["id"] for node in current["nodes"])
                 return current
 
             current = open_launcher()
@@ -177,18 +208,21 @@ def main():
             until(lambda frame: any(node["id"].endswith("launcher.item.builtin.settings")
                   and node["selected"] for node in frame["nodes"]))
             key("Enter")
-            current = until(lambda frame: frame["page"] == "Settings")
-            click(node_by(current, lambda node: "workspace.close." in node["id"] and node["actionable"])["id"])
+            close_settings()
             open_launcher()
             key("Down")
 
             def toolbar(label):
-                current = snapshot()
-                button = node_by(current, lambda node: node["role"] == "button" and label in node["name"])
+                def matches(node):
+                    return node["role"] == "button" and label in node["name"] and node["actionable"]
+
+                current = until(lambda frame: any(matches(node) for node in frame["nodes"]))
+                button = node_by(current, matches)
                 click(button["id"])
 
-            def items():
-                return [node for node in snapshot()["nodes"] if node["role"] == "button" and "launcher.item." in node["id"]]
+            def items(frame=None):
+                return [node for node in (frame or snapshot())["nodes"]
+                        if node["role"] == "button" and "launcher.item." in node["id"]]
 
             first_page = [node["name"] for node in items()]
             scrollable = any(node["role"] == "scrollbar" for node in snapshot()["nodes"])
@@ -204,7 +238,7 @@ def main():
             target = second["rect"]
             ui("drag", "--from-id", first["id"], "--to-x", target["x"] + target["width"] - 1,
                "--to-y", target["y"] + 1)
-            assert items()[0]["name"] == second["name"]
+            until(lambda frame: [node["id"] for node in items(frame)[:2]] == [second["id"], first["id"]])
             print("PASS: organize mode drags built-in icons without launching")
             toolbar("Add launcher")
             ui("text", "discarded launcher")
@@ -239,12 +273,15 @@ def main():
                 config = tomllib.loads(config_file.read_text())
                 return next(entry["custom"] for entry in config["launcher"]["entries"] if entry["id"] == custom_id)
 
+            def menu_ready(current):
+                return any(node["id"].endswith("/launcher.menu.0") and node["actionable"]
+                           for node in current["nodes"])
+
             def open_context():
                 card = next(node for node in items() if f"launcher.item.{custom_id}" in node["id"])
                 ui("wait", "--id", card["id"])
                 ui("click", "--id", card["id"], "--button", "right")
-                return until(lambda current: not current["animation_running"]
-                    and any("launcher.menu.0" in node["id"] for node in current["nodes"]))
+                return until(menu_ready)
 
             def context_action(label):
                 current = open_context()
@@ -266,7 +303,7 @@ def main():
                 assert saved["custom"]["wait_for_enter"] == checked
             print("PASS: add form and context menu expose a saved on/off switch")
             ui("click", "--x", 1, "--y", 4)
-            current = until(lambda current: not current["animation_running"]
+            current = until(lambda current: any(node["actionable"] for node in items(current))
                 and not any("launcher.menu." in node["id"] for node in current["nodes"]))
             assert current["page"] == "Launcher"
             assert not any("launcher.menu." in node["id"] for node in current["nodes"])
@@ -281,7 +318,7 @@ def main():
             ui("text", "printf 'EDITED_LAUNCHER_PTY_OK\\n'; exit 75")
             key("F10")
             until(lambda current: saved_custom()["command"] == "printf 'EDITED_LAUNCHER_PTY_OK\\n'; exit 75")
-            context_action("Change icon")
+            context_action("Draw text icon")
             ui("text", "中文x\n★")
             ui("text", "!")
             assert "Icons allow two rows" in "\n".join(snapshot()["lines"])
@@ -324,9 +361,11 @@ def main():
             key("End")
             context_action("Add to Home")
             key("Escape")
-            until(lambda current: current["page"] == "Home")
+            until(home_ready)
             key("End")
-            shortcut = node_by(snapshot(), lambda node: "home.entry." in node["id"] and node["name"] == "Renamed PTY tool")
+            current = until(lambda frame: any(node["name"] == "Renamed PTY tool" and node["actionable"]
+                                              for node in home_items(frame)))
+            shortcut = node_by(current, lambda node: "home.entry." in node["id"] and node["name"] == "Renamed PTY tool")
             click(shortcut["id"])
             until(lambda current: current["page"] == "CommandLine" and "EDITED_LAUNCHER_PTY_OK" in "\n".join(current["lines"]))
             key("Enter")
@@ -334,6 +373,8 @@ def main():
             ui("click", "--id", shortcut["id"], "--button", "right")
             current = until(lambda current: any(node["name"] == "Remove from Home" and node["actionable"] for node in current["nodes"]))
             click(node_by(current, lambda node: node["name"] == "Remove from Home")["id"])
+            until(lambda frame: home_ready(frame)
+                  and not any(node["name"] == "Renamed PTY tool" for node in home_items(frame)))
             assert any(entry["id"] == custom_id for entry in tomllib.loads(config_file.read_text())["launcher"]["entries"])
             open_launcher()
             key("Down")
@@ -348,15 +389,14 @@ def main():
                 for entry in tomllib.loads(config_file.read_text())["launcher"]["entries"]))
             key("Home")
             ui("click", "--id", items()[0]["id"], "--button", "right")
-            current = until(lambda current: not current["animation_running"]
-                            and any("launcher.menu." in node["id"] for node in current["nodes"]))
+            current = until(menu_ready)
             menu_labels = [node["name"] for node in current["nodes"] if "launcher.menu." in node["id"]]
             assert menu_labels and not any(label in menu_labels for label in
-                ("Change name", "Change launch command", "Change icon", "Delete"))
+                ("Change name", "Change launch command", "Draw text icon", "Delete"))
             key("Escape")
             print("PASS: deletion confirms or cancels; built-in entries retain their restrictions")
         except Exception:
-            print("Last snapshot:", json.dumps(locals().get("current"), ensure_ascii=False), file=sys.stderr)
+            print("Last snapshot:", json.dumps(last_snapshot, ensure_ascii=False), file=sys.stderr)
             visible = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", bytes(output[-16000:]))
             print("Shell status:", child.poll(), "\n", visible.decode(errors="replace"), file=sys.stderr)
             raise

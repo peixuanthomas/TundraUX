@@ -119,11 +119,11 @@ def wait_for_output_quiet(
 
 def check_synchronized_repaints(output: bytearray, operation: str) -> None:
     *frames, tail = output.split(FRAME_END)
-    if not frames or tail or any(
-        not frame.startswith(FRAME_BEGIN) or FRAME_BEGIN in frame[len(FRAME_BEGIN):]
-        for frame in frames
-    ):
-        raise SystemExit(f"{operation} did not send complete synchronized frames")
+    for index, frame in enumerate(frames):
+        if not frame.startswith(FRAME_BEGIN) or FRAME_BEGIN in frame[len(FRAME_BEGIN):]:
+            raise SystemExit(f"{operation} sent a malformed synchronized frame {index}: {frame[:120]!r}")
+    if not frames or tail:
+        raise SystemExit(f"{operation} did not send complete synchronized frames: {tail[:120]!r}")
 
 
 def mouse_motion_events(count: int) -> Iterable[bytes]:
@@ -308,7 +308,7 @@ def open_home_entry(master, output, child, cli, env, label, page):
     while time.monotonic() < deadline:
         frame = control_snapshot(master, output, child, cli, env)
         entry = next((item for item in frame["nodes"]
-                      if item["id"].startswith("page/home.entry.")
+                      if "/home.entry." in item["id"]
                       and item["name"] == label and item["actionable"]), None)
         if frame["page"] == "Home" and entry is not None:
             break
@@ -326,15 +326,26 @@ def open_home_entry(master, output, child, cli, env, label, page):
     raise SystemExit(f"Home entry {label!r} did not open its page: {frame}\n" + output_diagnostic(output))
 
 
+def launcher_ready(frame):
+    if frame["page"] != "Launcher":
+        return False
+    if any("workspace.title." in item["id"] or "workspace.taskbar." in item["id"]
+           for item in frame["nodes"]):
+        raise SystemExit("Launcher exposed normal workspace windows")
+    return (any(item["id"].endswith("/launcher.search") and item["focused"] and item["actionable"]
+                for item in frame["nodes"])
+            and any(item["id"].endswith("/launcher.item.builtin.command-line")
+                    and item["enabled"] and item["actionable"] and item["selected"]
+                    for item in frame["nodes"]))
+
+
 def open_launcher_entry(master, output, child, cli, env, label, page):
     wait_for_snapshot(master, output, child, cli, env, "Home is not ready",
                       lambda frame: frame["page"] == "Home" and any(
                           item["name"] == "Launcher" and item["actionable"]
                           for item in frame["nodes"]))
     os.write(master, b"\x1b[H\x1b[C\r")
-    wait_for_snapshot(master, output, child, cli, env, "Launcher search is not ready",
-                      lambda frame: any(item["id"] == "page/launcher.search" and item["focused"]
-                                        for item in frame["nodes"]))
+    wait_for_snapshot(master, output, child, cli, env, "Launcher search is not ready", launcher_ready)
     os.write(master, label.encode() + b"\r")
     return wait_for_snapshot(master, output, child, cli, env, f"Launcher did not open {label}",
                              lambda frame: frame["page"] == page)
@@ -441,7 +452,6 @@ def check_management_menu(master: int, slave: int, output: bytearray, child: sub
     )
     if first_interface is None:
         raise SystemExit("management PTY requires a visible network interface")
-    os.write(master, b"\x1b")
     open_launcher_entry(master, output, child, cli, env, "Network", "Management")
 
     def more_button(columns, rows, timeout=10.0):
@@ -555,8 +565,23 @@ def check_package_and_log_views(master: int, slave: int, output: bytearray, chil
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
     os.kill(child.pid, signal.SIGWINCH)
     wait_for_output_quiet(master, output, child, quiet_period=0.2)
-    open_home_entry(master, output, child, cli, env, "Packages", "Management")
-    step(b"", b"Installed packages", "Home navigation did not open Packages")
+    def category(keys, identifier, title, row=None):
+        step(keys, title, f"Packages did not paint {identifier}", timeout=45.0)
+        deadline = time.monotonic() + 45.0
+        while time.monotonic() < deadline:
+            frame = control_snapshot(master, output, child, cli, env)
+            if (frame["page"] == "packages"
+                    and any(item["id"].endswith(f"/packages.category.{identifier}")
+                            and item["selected"] and item["actionable"] for item in frame["nodes"])
+                    and not any(item["role"] == "progressbar" for item in frame["nodes"])
+                    and (row is None or any(item["id"].endswith("/cell.0") and item["name"] == row
+                                            for item in frame["nodes"]))):
+                return
+            read_available(master, output, 0.05)
+        raise SystemExit(f"Packages did not activate {identifier}: {frame}")
+
+    open_home_entry(master, output, child, cli, env, "Packages", "packages")
+    category(b"", "installed", b"Installed")
     # Installed rows must return after leaving the full detail page, even
     # when a detail query targeted only the first package.
     if Path("/usr/bin/dpkg-query").is_file():
@@ -568,22 +593,25 @@ def check_package_and_log_views(master: int, slave: int, output: bytearray, chil
             if not wait_for_output(master, output, names[1].encode(), child, 15.0):
                 raise SystemExit("Installed package list did not load")
             step(b"\x1bOS", names[0].encode(), "Package detail did not load")
-            step(b"\x1bOS", names[1].encode(), "F4 from details did not restore package rows")
-    for key, title in ((b"\x1b[17~", b"Search packages"),
-                       (b"\x1b[19~", b"Available updates"),
-                       (b"\x1b[18~", b"Installed packages")):
-        step(key, title, "Package scope shortcut did not switch views", timeout=45.0)
-        if key == b"\x1b[17~" and Path("/usr/bin/dpkg-query").is_file():
-            step(b"GNU Bourne Again\r", b"Bourne Again", "Package search did not load matching metadata", timeout=45.0)
+            wait_for_snapshot(master, output, child, cli, env, "Package details did not open",
+                              lambda frame: any(item["id"].endswith("/packages.details.heading")
+                                                and names[0] in item["name"] for item in frame["nodes"])
+                              and not any("/packages.category." in item["id"] for item in frame["nodes"]))
+            category(b"\x1bOS", "installed", names[1].encode(), row=names[1])
+    for key, identifier, title in ((b"\x1b[17~", "search", b"Search"),
+                                   (b"\x1b[19~", "updates", b"Updates"),
+                                   (b"\x1b[18~", "installed", b"Installed")):
+        category(key, identifier, title)
+        if identifier == "search" and Path("/usr/bin/dpkg-query").is_file():
+            category(b"GNU Bourne Again\r", "search", b"Bourne Again", row="bash")
     if Path("/usr/bin/dpkg-query").is_file() and len(names) >= 2:
-        step(b"\x15", names[1].encode(), "Clearing package search did not restore installed rows")
-    # Each main page owns its advanced entry. F3, Down and Enter reach it
-    # without a pointer; these navigation steps never submit system writes.
-    for root, title in ((b"\x1b[17~", b"Software sources"), (b"\x1b[18~", b"Configuration conflicts"), (b"\x1b[19~", b"Package status")):
-        step(root + b"\x1bOR", b"Advanced", "Package advanced section did not open")
-        step(b"\x1b[B\r", title,
-             "Package auxiliary view did not open", timeout=45.0)
-        step(b"\x1b[18~", b"Installed packages", "Auxiliary view could not return to packages")
+        category(b"\x1b", "installed", names[1].encode(), row=names[1])
+    # F3 opens each main category's maintenance page directly, without submitting writes.
+    for root, identifier, title in ((b"\x1b[17~", "sources", b"Sources"),
+                                    (b"\x1b[18~", "conflicts", b"Configuration conflicts"),
+                                    (b"\x1b[19~", "status", b"Status and repair")):
+        category(root + b"\x1bOR", identifier, title)
+        category(b"\x1b[18~", "installed", b"Installed")
     step(b"\x17b", b"Explorer", "Packages did not return to Home")
     open_launcher_entry(master, output, child, cli, env, "Logs", "Logs")
     step(b"", b"UX log", "Logs did not open")
@@ -667,15 +695,9 @@ def check_crash_screen(master: int, output: bytearray, child: subprocess.Popen, 
     # The existing final check leaves the power dialog open on Home.
     os.write(master, b"\x1b")
     wait_for_output_quiet(master, output, child, quiet_period=0.3)
-    frame = open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
-    launcher_window = selected_window(frame)
+    open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
     wait_for_snapshot(master, output, child, cli, env,
-                      "Launcher did not offer Command Line for the crash-page test",
-                      lambda current: current["page"] == "Launcher"
-                      and selected_window(current) == launcher_window
-                      and any(item["id"] == "page/launcher.item.builtin.command-line"
-                              and item["enabled"] and item["actionable"] and item["selected"]
-                              for item in current["nodes"]))
+                      "Launcher did not offer Command Line for the crash-page test", launcher_ready)
     wait_for_output_quiet(master, output, child, quiet_period=0.3)
     offset = len(output)
     os.write(master, b"\r")
@@ -723,11 +745,23 @@ def check_permission_draft(master, slave, output, child, path, cli, env, explore
     os.write(master, b"\r")
     if not wait_for_output(master, output, b"Permissions and ownership", child, 5.0, offset):
         raise SystemExit("Properties did not open the permissions page")
-    wait_for_output_quiet(master, output, child, quiet_period=0.3)
-    offset = len(output)
+    frame = wait_for_snapshot(master, output, child, cli, env, "Permission editor was not available",
+                              lambda frame: frame["page"] == "Management" and any(
+                                  "management.action.Some(FilePermissions).change_permissions." in item["id"]
+                                  and item["actionable"] for item in frame["nodes"]))
+    # Explorer opens permissions beside its own pane. Show the full draft at 116×41.
+    permissions_window = selected_window(frame)
+    if any(item["id"].endswith(f"workspace.title.{explorer_window}") for item in frame["nodes"]):
+        os.write(master, b"\x17o")
+        wait_for_snapshot(master, output, child, cli, env, "Permissions did not enter full screen",
+                          lambda frame: frame["page"] == "Management"
+                          and selected_window(frame) == permissions_window
+                          and sum("workspace.title." in item["id"] for item in frame["nodes"]) == 1)
     os.write(master, b"1")
-    if not wait_for_output(master, output, b"Left/Right", child, 5.0, offset):
-        raise SystemExit("permission draft form did not open")
+    wait_for_snapshot(master, output, child, cli, env, "Permission draft form did not open",
+                      lambda frame: any("management.form." in item["id"] for item in frame["nodes"])
+                      and any("Include directory contents" in line for line in frame["lines"])
+                      and any("Left/Right" in line for line in frame["lines"]))
 
     # Resize to obtain a complete repaint before reading incremental cell changes.
     repaint = len(output)
@@ -798,18 +832,23 @@ def check_permission_draft(master, slave, output, child, path, cli, env, explore
                              + "\npainted screen:\n" + "\n".join(screen)
                              + "\nPTY output:\n" + output_diagnostic(output))
         read_available(master, output, 0.05)
-    permissions_window = selected_window(frame)
+    if selected_window(frame) != permissions_window:
+        raise SystemExit("Permission confirmation moved to a different window")
     if screen_after(b"\x1b")[recursive_row][column:column + 3] != "[x]":
         raise SystemExit("cancelling discard lost the permission draft")
     if discard_confirmation_visible(control_snapshot(master, output, child, cli, env)):
         raise SystemExit("cancelling discard left its confirmation open")
-    screen_after(b"\x1b")
-    screen_after(b"\r")
+    os.write(master, b"\x1b")
+    frame = wait_for_snapshot(master, output, child, cli, env, "Permission discard did not reopen",
+                              discard_confirmation_visible)
+    discard = next(item for item in frame["nodes"] if item["id"].endswith(".action.discard")
+                   and item["actionable"])
+    x, y = ready_control_position(master, output, child, cli, env, frame, discard["id"])
+    os.write(master, f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode())
     wait_for_snapshot(master, output, child, cli, env, "Discard did not close the permission draft",
                       lambda frame: frame["page"] == "Management"
                       and selected_window(frame) == permissions_window
-                      and not any(item["id"].startswith(("page-overlay/management.form.",
-                                                        "modal/notification."))
+                      and not any("/management.form." in item["id"] or item["id"].startswith("modal/notification.")
                                   for item in frame["nodes"]))
     offset = len(output)
     os.write(master, b"\x17b")
@@ -1087,7 +1126,8 @@ def check_editor_resize(master, slave, output, child, isolated, cli, env):
                lambda frame: hidden_confirmation(frame)
                and window_node(frame, "workspace.dismiss").get("actionable")
                and window_node(frame, f"workspace.force-kill.{editor_window}").get("actionable")
-               and "largerterminaltoshowitssaveorrunning-taskconfirmation" in painted(frame))
+               and "Enlargetheterminaltoconfirmsavingorstoppingtasks" in painted(frame)
+               and "Ifyouforcequit,youmayloseunsavedwork." in painted(frame))
     os.write(master, b"\x1b")
     wait_frame("Dismissing the size guidance did not retain the paused Editor",
                lambda frame: hidden_confirmation(frame)
@@ -1194,6 +1234,7 @@ def main() -> int:
 
     isolated = Path(tempfile.mkdtemp(prefix="tundraux-pty-"))
     env = os.environ.copy()
+    env["HOME"] = str(isolated)
     if CHECK_CRASH_SCREEN:
         # Exercise the workspace clipboard in a headless terminal session.
         env.pop("DISPLAY", None)
@@ -1261,49 +1302,58 @@ def main() -> int:
             raise SystemExit("the initial Shell frame was not synchronized")
         check_synchronized_repaints(output[first_frame:], "startup")
 
-        # A bare PTY may report neither image nor full color support.
-        for warning in (b"No terminal graphics response", b"Full color unavailable"):
-            if warning not in output:
-                continue
+        # The Shell may show graphics and color warnings over the setup AppHost.
+        dismissed = set()
+        for _ in range(2):
+            frame = wait_for_snapshot(master, output, child, cli, env,
+                "first-run setup or terminal warning was not ready",
+                lambda current: any(item["actionable"] and item["id"] not in dismissed
+                    and item["id"].endswith((".action.continue", "/setup.continue"))
+                    for item in current["nodes"]))
+            warning = next((item for item in frame["nodes"]
+                            if item["actionable"] and item["id"].endswith(".action.continue")), None)
+            if warning is None:
+                break
+            dismissed.add(warning["id"])
             os.write(master, b"\r")
-            if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-                raise SystemExit(f"shell did not settle after {warning!r}")
-            # A quiet gap can occur before the close animation starts. Do not
-            # send Language's Enter while the warning still owns keyboard input.
-            deadline = time.monotonic() + 0.8
-            while time.monotonic() < deadline:
-                read_available(master, output, 0.05)
 
         # Wait for each page before advancing so the same key cannot finish two steps.
         for control in ("setup.language.0", "setup.color.full", "setup.icons.image"):
+            advance = "setup.finish" if control == "setup.icons.image" else "setup.continue"
             frame = wait_for_snapshot(
                 master, output, child, cli, env, f"missing first-run control {control}",
                 lambda current: current["page"] == "FirstRunSetup" and
-                any(item["id"].endswith("/" + control) for item in current["nodes"]),
+                any(item["id"].endswith("/" + control) for item in current["nodes"]) and
+                any(item["id"].endswith("/" + advance) and item["actionable"] for item in current["nodes"]),
             )
             if any(item["id"] == "chrome/shell.power" or "workspace.taskbar." in item["id"]
+                   or "workspace.title." in item["id"]
                    for item in frame["nodes"]):
                 raise SystemExit("first-run setup exposed workspace controls")
             if control == "setup.icons.image":
                 image = next(item for item in frame["nodes"] if item["id"].endswith("/" + control))
                 if image["enabled"] or image["actionable"]:
                     raise SystemExit("a bare PTY offered image icons without a graphics response")
+                if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
+                    raise SystemExit("First-run setup did not settle before finishing")
                 home_offset = len(output)
             os.write(master, b"\x1b[21~")
         frame = wait_for_snapshot(master, output, child, cli, env, "setup did not finish at Home",
                                   lambda current: current["page"] == "Home")
         x, y = ready_control_position(master, output, child, cli, env, frame, "modal/first-run-guide.close")
         os.write(master, f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m".encode())
+        wait_for_snapshot(master, output, child, cli, env, "Home did not dismiss the first-run guide",
+                          lambda frame: frame["page"] == "Home" and any(
+                              "/home.entry." in item["id"] and item["actionable"]
+                              for item in frame["nodes"]))
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-            raise SystemExit("Home did not settle after setup")
+            raise SystemExit("Home did not settle after setup:\n" + output_diagnostic(output[home_offset:]))
         check_synchronized_repaints(output[home_offset:], "first-run setup to Home")
 
         launcher_offset = len(output)
         open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
         os.write(master, b"\x06")
-        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not receive focus",
-                          lambda current: any(item["id"] == "page/launcher.search" and item["focused"]
-                                              for item in current["nodes"]))
+        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not receive focus", launcher_ready)
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
             raise SystemExit("Launcher did not settle")
         check_synchronized_repaints(output[launcher_offset:], "Home to Launcher")
@@ -1341,9 +1391,7 @@ def main() -> int:
         sentinel_latency = time.monotonic() - sentinel_started_at
 
         os.write(master, b"\x7f")
-        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not clear",
-                          lambda current: any(item["id"] == "page/launcher.item.builtin.command-line"
-                                              and item["selected"] for item in current["nodes"]))
+        wait_for_snapshot(master, output, child, cli, env, "Launcher search did not clear", launcher_ready)
         os.write(master, b"\x1b")
         wait_for_snapshot(master, output, child, cli, env, "Launcher did not return to Home",
                           lambda current: current["page"] == "Home")
@@ -1351,18 +1399,16 @@ def main() -> int:
         check_animation_settings(master, output, child, cli, env)
         check_editor_resize(master, slave, output, child, isolated, cli, env)
         check_status_details(master, output, child, cli, env)
+        if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
+            raise SystemExit("Home did not settle after closing status details")
 
         # Exercise the embedded REPL launched by Shell, not just a
         # standalone REPL. Rebuilding Shell alone can leave an older CLI beside it.
         launcher_offset = len(output)
-        frame = open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
-        launcher_window = selected_window(frame)
-        wait_for_snapshot(master, output, child, cli, env, "Launcher did not offer Command Line",
-                          lambda current: current["page"] == "Launcher"
-                          and selected_window(current) == launcher_window
-                          and any(item["id"] == "page/launcher.item.builtin.command-line"
-                                  and item["enabled"] and item["actionable"] and item["selected"]
-                                  for item in current["nodes"]))
+        open_home_entry(master, output, child, cli, env, "Launcher", "Launcher")
+        wait_for_snapshot(master, output, child, cli, env, "Launcher did not offer Command Line", launcher_ready)
+        if not wait_for_painted_text(master, output, "Editor", child):
+            raise SystemExit("Launcher did not paint the Editor entry")
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
             raise SystemExit("Launcher did not settle")
         check_synchronized_repaints(output[launcher_offset:], "Home to Launcher")
@@ -1392,6 +1438,13 @@ def main() -> int:
         if not wait_for_output(master, output, "●".encode(), child, 5.0, cd_offset):
             raise SystemExit("successful cd did not render a completed command marker")
         wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
+        # Keep the command and its completion marker in view when /help prints over 40 lines.
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 96, 140, 0, 0))
+        os.kill(child.pid, signal.SIGWINCH)
+        wait_for_snapshot(master, output, child, cli, env, "Command Line did not expand for /help",
+                          lambda frame: frame["height"] == 96 and frame["page"] == "CommandLine"
+                          and selected_window(frame) == launcher_terminal)
+        wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
         help_offset = len(output)
         os.write(master, b"/help\r")
         for marker in (b"Usage: tundra-shell", b"Use <command> --help for subcommands and options.", "●".encode()):
@@ -1399,7 +1452,9 @@ def main() -> int:
                 frame = control_snapshot(master, output, child, cli, env)
                 raise SystemExit(f"embedded CLI help omitted {marker!r}: {json.dumps(frame, ensure_ascii=False)}\n"
                                  + output_diagnostic(output[help_offset:]))
-        wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
+        frame = wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
+        if not any("●" in line and "/help" in line for line in frame["lines"]):
+            raise SystemExit("embedded CLI did not mark /help as complete:\n" + "\n".join(frame["lines"]))
         failure_offset = len(output)
         os.write(master, b"invalid-command\r")
         if not wait_for_output(master, output, "×".encode(), child, 5.0, failure_offset):
@@ -1425,11 +1480,17 @@ def main() -> int:
             raise SystemExit("terminal resize exposed a clear outside the synchronized repaint")
         launcher_offset = len(output)
         os.write(master, b"exit\r")
-        restore_window(master, output, child, cli, env, launcher_window, "Launcher", launcher_terminal)
-        if not wait_for_painted_text(master, output, "Editor", child):
-            raise SystemExit("embedded CLI did not return to Launcher:\n" + output_diagnostic(output[launcher_offset:]))
+        wait_for_snapshot(master, output, child, cli, env, "embedded CLI did not return to Home",
+                          lambda frame: frame["page"] == "Home"
+                          and not any(item["id"].endswith((f"workspace.title.{launcher_terminal}",
+                                                          f"workspace.taskbar.{launcher_terminal}"))
+                                      for item in frame["nodes"])
+                          and any("/home.entry." in item["id"] and item["name"] == "Launcher"
+                                  and item["actionable"] for item in frame["nodes"]))
+        if not wait_for_painted_text(master, output, "Launcher", child):
+            raise SystemExit("Home did not paint the Launcher shortcut:\n" + output_diagnostic(output[launcher_offset:]))
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
-            raise SystemExit("Launcher did not settle after CLI exit:\n" + output_diagnostic(output[launcher_offset:]))
+            raise SystemExit("Home did not settle after CLI exit:\n" + output_diagnostic(output[launcher_offset:]))
         check_management_menu(master, slave, output, child, cli, env)
         check_package_and_log_views(master, slave, output, child, cli, env)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 140, 0, 0))
@@ -1449,19 +1510,26 @@ def main() -> int:
             raise SystemExit("Explorer did not settle before editing its directory")
         address_offset = len(output)
         os.write(master, b"\x0c")
-        if not wait_for_output(master, output, b"Absolute path", child, 5.0, address_offset, ignore_spaces=True):
+        if not wait_for_painted_text(master, output, "Absolute path", child):
             raise SystemExit("Explorer address editor did not open:\n" + output_diagnostic(output[address_offset:]))
         os.write(master, b"\x01\x1b[200~" + str(command_directory).encode() + b"\x1b[201~\r")
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
             raise SystemExit("Explorer did not settle at the requested directory")
         menu_offset = len(output)
-        os.write(master, b"\x1b[<2;80;20M")
+        os.write(master, b"\x1b[<2;80;20M\x1b[<2;80;20m")
         if not wait_for_painted_text(master, output, "Open Terminal Here", child):
             raise SystemExit("Explorer blank-space menu did not offer Open Terminal Here:\n" + output_diagnostic(output[menu_offset:]))
         if not wait_for_output_quiet(master, output, child, quiet_period=0.2):
             raise SystemExit("Explorer context menu did not settle")
+        # With an empty clipboard, keyboard navigation skips the disabled Paste command.
+        os.write(master, b"\x1b[B\x1b[B")
+        wait_for_snapshot(master, output, child, cli, env, "Open Terminal Here did not receive focus",
+                          lambda frame: any("explorer.context." in item["id"]
+                                            and "Open Terminal Here" in item["name"]
+                                            and item["selected"] and item["actionable"]
+                                            for item in frame["nodes"]))
         prompt_offset = len(output)
-        os.write(master, b"\x1b[B\x1b[B\x1b[B\r")
+        os.write(master, b"\r")
         if not wait_for_output(master, output, f"{username}@/".encode(), child, 10.0, prompt_offset):
             raise SystemExit("Explorer terminal entry did not launch the embedded CLI")
         entry_deadline = time.monotonic() + 1.0

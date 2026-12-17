@@ -244,8 +244,12 @@ def run(args, root, account, user, server):
     def control(suffix):
         return find(wait(suffix, lambda s: find(s, suffix)), suffix)
 
-    def click(suffix, double=False):
-        ui("click", "--id", control(suffix)["id"], *(["--double"] if double else []))
+    def click(suffix):
+        def enabled(frame):
+            node = find(frame, suffix)
+            return node and node["actionable"]
+
+        ui("click", "--id", find(wait(suffix, enabled), suffix)["id"])
 
     def label(value):
         def match(s):
@@ -255,12 +259,19 @@ def run(args, root, account, user, server):
     def key(name, ctrl=False):
         ui("key", name, *(["--modifiers", "ctrl"] if ctrl else []))
 
-    def launch(app):
+    def home_launcher(frame):
         launcher = "启动器" if args.language == "zh-CN" else "Launcher"
-        click(next(n["id"] for n in page("Home")["nodes"] if n["name"] == launcher))
-        click("builtin." + app, double=True)
-        frame = page(app.capitalize())
-        return next(n["id"].split(".")[-1] for n in frame["nodes"] if "workspace.title." in n["id"])
+        if frame["page"] == "Home":
+            return next((n["id"] for n in frame["nodes"] if "home.entry." in n["id"]
+                         and n["name"] == launcher and n["actionable"]), None)
+
+    def launch(app, target):
+        click(home_launcher(wait("desktop shortcuts", home_launcher)))
+        click("launcher.item.builtin." + app)
+        frame = wait(target, lambda s: s["page"] == target and any(
+            "workspace.title." in n["id"] and n["selected"] for n in s["nodes"]))
+        return next(n["id"].split(".")[-1] for n in frame["nodes"]
+                    if "workspace.title." in n["id"] and n["selected"])
 
     def blank_tab(s):
         tabs = [n for n in s["nodes"] if n["role"] == "tab" and "web.tab" in n["id"]]
@@ -313,18 +324,22 @@ def run(args, root, account, user, server):
 
     try:
         mark("setup")
+        def startup_action(frame):
+            return next((n["id"] for n in frame["nodes"] if n["actionable"]
+                         and n["id"].endswith((".action.continue", "setup.continue",
+                                              "setup.finish", "first-run-guide.close"))), None)
+
         for _ in range(12):
-            frame = wait("startup", lambda s: s["nodes"])
-            modal = any(n["id"].startswith("modal/") for n in frame["nodes"])
-            if frame["page"] == "Home" and not modal:
+            frame = wait("startup", lambda f: startup_action(f) or home_launcher(f))
+            action = startup_action(frame)
+            if not action:
                 break
-            key("F10" if frame["page"] == "FirstRunSetup" and not modal else "Enter")
-            time.sleep(0.1)
-        page("Home")
+            click(action)
+        wait("Home", home_launcher)
         assert color_received.wait(2), "missing terminal colors"
         assert rgb_received.is_set() == (not args.ansi), "unexpected terminal color mode"
         mark("music")
-        music = launch("music")
+        music = launch("music", "music")
         click("music.open")
         choose_directory("01冬日.wav")
         label("01冬日.wav")
@@ -337,7 +352,7 @@ def run(args, root, account, user, server):
         key("w", ctrl=True)
         key("b")
         page("Home")
-        browser = launch("browser")
+        browser = launch("browser", "Browser")
         control("web.address")
         key("l", ctrl=True)
         ui("text", f"http://127.0.0.1:{server.server_port}/")
@@ -441,7 +456,7 @@ def run(args, root, account, user, server):
         choose_directory()
         click("explorer.save")
         click("web.open")
-        replay = wait("playing download", lambda s: s["page"] == "Music" and "clip.wav" in text(s)
+        replay = wait("playing download", lambda s: s["page"] == "music" and "clip.wav" in text(s)
                       and elapsed(s) >= 1)
         assert find(replay, f"workspace.title.{music}"), "a second player opened"
         assert (downloads / "clip.wav").is_file()
