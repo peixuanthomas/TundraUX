@@ -1715,14 +1715,15 @@ fn explorer_alert_survives_selection_and_resolves_on_success_or_close() {
             .is_some_and(|message| message.contains("clipboard is empty"))
     );
     assert_eq!(failed.status.alert_tone, NotificationTone::Error);
-    let error = state
-        .app_state()
-        .explorer_state()
-        .unwrap()
-        .error
-        .as_ref()
-        .unwrap()
-        .render_current();
+    let error = state.language_snapshot().render_text(
+        state
+            .app_state()
+            .explorer_state()
+            .unwrap()
+            .error
+            .as_ref()
+            .unwrap(),
+    );
     assert!(error.contains("clipboard is empty"));
     assert!(failed.status.full_message().contains(&error));
     for input in [
