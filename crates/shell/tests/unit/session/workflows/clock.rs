@@ -488,6 +488,15 @@ fn background_time_samples_redraw_only_a_changed_header() {
     );
     state.window_owner = crate::session::window_launch::WindowOwner::Shell;
     state.reset_navigation(ShellScreen::Home);
+    // The Linux system-clock policy ignores injected timestamps.
+    state.app.dispatch_at(
+        app::AppCommand::SetClockTimezone {
+            timezone_id: Some("UTC".into()),
+            synchronized_utc: None,
+        },
+        Instant::now(),
+    );
+    assert!(state.status_time_button_visible());
     let mut cached = None;
     let (tx, rx) = std::sync::mpsc::channel();
     let utc = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
