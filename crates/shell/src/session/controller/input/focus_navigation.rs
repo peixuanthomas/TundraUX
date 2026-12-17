@@ -51,7 +51,8 @@ impl ShellSession {
         let overlay = self.active_overlay_descriptor();
         let owner = overlay.as_ref().and_then(ShellOverlayDescriptor::component);
         // Input can also arrive between frames. Prepare only the geometry that event routing needs.
-        let needs_page = match self.content_screen() {
+        let screen = self.content_screen();
+        let needs_page = match screen {
             ShellScreen::Home if !self.managed_surface() => {
                 self.load_home_order();
                 true
@@ -64,14 +65,25 @@ impl ShellSession {
             ShellScreen::Explorer => owner.is_some(),
             ShellScreen::Launcher => owner == Some(ShellComponent::Launcher),
             ShellScreen::Editor => owner == Some(ShellComponent::Editor),
-            ShellScreen::Settings => owner == Some(ShellComponent::Settings),
-            ShellScreen::Diagnostics | ShellScreen::SystemStatus => {
-                owner == Some(ShellComponent::DiagnosticsRepairDialog)
-            }
             _ => false,
         };
-        let page =
-            needs_page.then(|| bind_template(self, None, Instant::now(), Default::default()));
+        // Overlays can outlive the authenticated page during navigation.
+        let page: Option<Box<dyn ui::ScreenContent>> = match (screen, owner) {
+            (ShellScreen::Settings, Some(ShellComponent::Settings)) => self
+                .to_settings_view_model()
+                .map(|model| Box::new(model) as _),
+            (
+                ShellScreen::Diagnostics | ShellScreen::SystemStatus,
+                Some(ShellComponent::DiagnosticsRepairDialog),
+            ) => Some(Box::new(self.to_diagnostics_view_model())),
+            _ if needs_page => Some(bind_template(
+                self,
+                None,
+                Instant::now(),
+                Default::default(),
+            )),
+            _ => None,
+        };
         let content = page
             .as_ref()
             .map_or(ui::ContentArea::Standard, |model| model.area());
