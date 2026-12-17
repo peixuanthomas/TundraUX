@@ -19,136 +19,6 @@ pub(super) struct ScheduledWizard {
     preview_message: String,
 }
 
-fn seed_existing_schedule(values: &mut BTreeMap<String, String>, cron: bool) {
-    use chrono::{Datelike, Timelike};
-    let original = values.get("schedule").cloned().unwrap_or_default();
-    values.insert("schedule_kind".into(), "advanced".into());
-    let expression = match (cron, original.as_str()) {
-        (true, "@daily" | "@midnight") => "0 0 * * *",
-        (true, "@weekly") => "0 0 * * 0",
-        (false, "daily") => "*-*-* 00:00:00",
-        (false, "weekly") => "Mon *-*-* 00:00:00",
-        _ => original.as_str(),
-    };
-    let words = expression.split_whitespace().collect::<Vec<_>>();
-    let (hour, minute, days, date) = if cron {
-        if words.len() != 5 || words[2] != "*" || words[3] != "*" {
-            return;
-        }
-        let (Ok(minute), Ok(hour)) = (words[0].parse::<u8>(), words[1].parse::<u8>()) else {
-            return;
-        };
-        let days = if words[4] == "*" {
-            None
-        } else {
-            let mut days = Vec::new();
-            for part in words[4].split(',') {
-                let parse = |value: &str| {
-                    value
-                        .parse::<u8>()
-                        .ok()
-                        .filter(|value| *value <= 7)
-                        .or_else(|| {
-                            ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
-                                .iter()
-                                .position(|day| *day == value.to_ascii_lowercase())
-                                .map(|index| index as u8)
-                        })
-                };
-                if let Some((first, last)) = part.split_once('-') {
-                    let (Some(first), Some(last)) = (parse(first), parse(last)) else {
-                        return;
-                    };
-                    if first > last {
-                        return;
-                    }
-                    days.extend((first..=last).map(|day| ((day + 6) % 7) as usize));
-                } else {
-                    let Some(day) = parse(part) else {
-                        return;
-                    };
-                    days.push(((day + 6) % 7) as usize);
-                }
-            }
-            Some(days)
-        };
-        (hour, minute, days, None)
-    } else {
-        let Some(raw_time) = words.last() else {
-            return;
-        };
-        let time = chrono::NaiveTime::parse_from_str(raw_time, "%H:%M:%S")
-            .or_else(|_| chrono::NaiveTime::parse_from_str(raw_time, "%H:%M"));
-        let Ok(time) = time else {
-            return;
-        };
-        if time.second() != 0 {
-            return;
-        }
-        let date = if words.len() == 2
-            && words[0].starts_with(|character: char| character.is_ascii_digit())
-        {
-            match chrono::NaiveDate::parse_from_str(words[0], "%Y-%m-%d") {
-                Ok(date) => Some(date),
-                Err(_) => return,
-            }
-        } else {
-            None
-        };
-        let days = if words.len() == 3 && words[1] == "*-*-*"
-            || words.len() == 2 && date.is_none() && words[0] != "*-*-*"
-        {
-            let mut days = Vec::new();
-            let names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-            let parse = |day: &str| {
-                names
-                    .iter()
-                    .position(|name| *name == day.to_ascii_lowercase())
-            };
-            for part in words[0].split(',') {
-                if let Some((first, last)) = part.split_once("..") {
-                    let (Some(first), Some(last)) = (parse(first), parse(last)) else {
-                        return;
-                    };
-                    if first > last {
-                        return;
-                    }
-                    days.extend(first..=last);
-                } else {
-                    let Some(day) = parse(part) else {
-                        return;
-                    };
-                    days.push(day);
-                }
-            }
-            Some(days)
-        } else if words.len() == 1 || words.len() == 2 {
-            None
-        } else {
-            return;
-        };
-        (time.hour() as u8, time.minute() as u8, days, date)
-    };
-    if hour >= 24 || minute >= 60 {
-        return;
-    }
-    values.insert("hour".into(), format!("{hour:02}"));
-    values.insert("minute".into(), format!("{minute:02}"));
-    if let Some(date) = date {
-        values.insert("schedule_kind".into(), "once".into());
-        values.insert("year".into(), date.year().to_string());
-        values.insert("month".into(), format!("{:02}", date.month()));
-        values.insert("day".into(), format!("{:02}", date.day()));
-    } else if let Some(days) = days {
-        values.insert("schedule_kind".into(), "weekly".into());
-        for index in 0..7 {
-            values.insert(format!("day_{index}"), days.contains(&index).to_string());
-        }
-    } else {
-        values.insert("schedule_kind".into(), "daily".into());
-    }
-}
-
 impl ScheduledWizard {
     pub(super) fn submit_label(&self) -> String {
         if self.submit_disabled() {
@@ -203,17 +73,9 @@ impl ShellSession {
                 .or_insert_with(|| field.value.clone());
         }
         if native_edit && let Some(row) = &row {
-            let cron = matches!(
-                row.identity.get("source").map(String::as_str),
-                Some("crontab" | "cron-file")
-            );
             values.insert(
                 "__source".into(),
-                if cron {
-                    "cron".into()
-                } else {
-                    "native-timer".into()
-                },
+                row.identity.get("source").cloned().unwrap_or_default(),
             );
             values
                 .entry("name".into())
@@ -221,23 +83,14 @@ impl ShellSession {
             values
                 .entry("user".into())
                 .or_insert_with(|| row.cells.get(2).cloned().unwrap_or_default());
-            values
-                .entry("working_directory".into())
-                .or_insert("/".into());
-            if cron {
-                if let Some(zone) = row
-                    .detail
-                    .iter()
-                    .flat_map(|(_, value)| value.lines())
-                    .find_map(|line| line.strip_prefix("CRON_TZ="))
-                {
-                    values.insert("cron_tz".into(), zone.into());
-                }
+            if let Some(zone) = row
+                .detail
+                .iter()
+                .flat_map(|(_, value)| value.lines())
+                .find_map(|line| line.strip_prefix("CRON_TZ="))
+            {
+                values.insert("cron_tz".into(), zone.into());
             }
-            seed_existing_schedule(&mut values, cron);
-        }
-        if action.id == "edit_task" && !values.contains_key("schedule_kind") {
-            seed_existing_schedule(&mut values, false);
         }
         let mut choices = BTreeMap::new();
         if let Some(services) = values

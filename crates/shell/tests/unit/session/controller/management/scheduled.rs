@@ -375,8 +375,41 @@ fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
             source == "systemd"
         );
     }
-    let mut values = BTreeMap::from([("schedule".into(), "*-01,04,07,10-01 03:15:27".into())]);
-    seed_existing_schedule(&mut values, false);
-    assert_eq!(values["schedule_kind"], "advanced");
-    assert_eq!(values["schedule"], "*-01,04,07,10-01 03:15:27");
+    let mut session = session();
+    let _language = i18n::enter_snapshot(session.language.clone());
+    let expression = "*-01,04,07,10-01 03:15:27";
+    session.begin_scheduled_wizard(
+        ManagementAction {
+            id: "edit_task".into(),
+            fields: vec![text(
+                "schedule",
+                "scheduled-task-field-schedule",
+                expression.into(),
+                true,
+            )],
+            ..Default::default()
+        },
+        Some(ManagementRow {
+            identity: BTreeMap::from([("source".into(), "systemd".into())]),
+            ..Default::default()
+        }),
+    );
+    let form = session
+        .pages
+        .management
+        .management_state
+        .form
+        .as_ref()
+        .unwrap();
+    assert_eq!(form.fields[0].value, "advanced");
+    next(&mut session);
+    let form = session
+        .pages
+        .management
+        .management_state
+        .form
+        .as_ref()
+        .unwrap();
+    assert_eq!(form.fields[0].id, "schedule");
+    assert_eq!(form.fields[0].value, expression);
 }

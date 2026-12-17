@@ -220,6 +220,77 @@ mod tests {
         );
     }
 
+    fn begin_edit(source: &str, schedule: &str) -> Wizard {
+        use tundra_sdk::management::WizardEvent;
+        let mut app = create();
+        app.update(Event::Wizard(WizardEvent::Begin {
+            action: "edit_task".into(),
+            values: [
+                ("__source".into(), source.into()),
+                ("schedule".into(), schedule.into()),
+            ]
+            .into(),
+            choices: Default::default(),
+            today: ["2026".into(), "12".into(), "17".into()],
+        }));
+        app.page().step.unwrap().clone()
+    }
+
+    #[test]
+    fn native_weekdays_and_aliases_select_the_same_fields_as_manually_entered_times() {
+        for (source, schedule, normalized) in [
+            ("crontab", "30 9 * * 1-5,7", "cron"),
+            ("cron-file", "30 9 * * MON-FRI,0", "cron"),
+            ("systemd", "Mon..Fri,Sun *-*-* 09:30:00", "native-timer"),
+        ] {
+            let step = begin_edit(source, schedule);
+            assert_eq!(step.stage, "kind");
+            assert_eq!(step.get("__source"), normalized);
+            assert_eq!(step.get("schedule_kind"), "weekly");
+            assert_eq!(step.get("hour"), "09");
+            assert_eq!(step.get("minute"), "30");
+            for index in 0..7 {
+                assert_eq!(step.get(&format!("day_{index}")), (index != 5).to_string());
+            }
+        }
+        assert_eq!(begin_edit("cron", "@weekly").get("day_6"), "true");
+        assert_eq!(begin_edit("systemd", "weekly").get("day_0"), "true");
+        for (source, schedule) in [
+            ("cron", "@daily"),
+            ("cron", "@midnight"),
+            ("systemd", "daily"),
+        ] {
+            let step = begin_edit(source, schedule);
+            assert_eq!(step.get("schedule_kind"), "daily");
+            assert_eq!(step.get("hour"), "00");
+            assert_eq!(step.get("minute"), "00");
+        }
+    }
+
+    #[test]
+    fn only_representable_schedules_are_converted_and_other_expressions_remain_intact() {
+        let step = begin_edit("systemd", "2028-02-29 21:35");
+        assert_eq!(step.get("schedule_kind"), "once");
+        assert_eq!(step.get("year"), "2028");
+        assert_eq!(step.get("month"), "02");
+        assert_eq!(step.get("day"), "29");
+        assert_eq!(step.get("hour"), "21");
+        assert_eq!(step.get("minute"), "35");
+        for (source, expression) in [
+            ("systemd", "2027-02-29 21:35"),
+            ("systemd", "Mon..Fri 12:00:05"),
+            ("systemd", "*-01,04,07,10-01 03:15:27"),
+            ("systemd", "Fri..Mon 12:00"),
+            ("cron", "0 24 * * 1"),
+            ("cron", "0 9 1 * *"),
+            ("cron", "*/15 * * * *"),
+        ] {
+            let step = begin_edit(source, expression);
+            assert_eq!(step.get("schedule_kind"), "advanced", "{expression}");
+            assert_eq!(step.get("schedule"), expression);
+        }
+    }
+
     #[test]
     fn schedule_steps_independently_prepare_weekdays_preview_and_save() {
         use tundra_sdk::management::WizardEvent;

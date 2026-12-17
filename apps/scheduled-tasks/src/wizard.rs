@@ -1,4 +1,4 @@
-use tundra_sdk::management::{Control, Field, Wizard, WizardEvent};
+use tundra_sdk::management::{Control, Field, Values, Wizard, WizardEvent};
 
 fn text(id: &str, label: &'static str, value: String, required: bool) -> Field {
     Field {
@@ -44,6 +44,139 @@ fn first_step(wizard: &Wizard) -> &'static str {
     }
 }
 
+fn weekdays(text: &str, cron: bool) -> Option<[bool; 7]> {
+    let names = if cron {
+        ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+    } else {
+        ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    };
+    let day = |text: &str| {
+        if cron && let Ok(number) = text.parse::<usize>() {
+            return (number <= 7).then_some(number);
+        }
+        names
+            .iter()
+            .position(|name| name.eq_ignore_ascii_case(text))
+    };
+    let mut selected = [false; 7];
+    for part in text.split(',') {
+        let (first, last) = part
+            .split_once(if cron { "-" } else { ".." })
+            .unwrap_or((part, part));
+        let (first, last) = (day(first)?, day(last)?);
+        if first > last {
+            return None;
+        }
+        for index in first..=last {
+            // The editor starts on Monday. Cron numbers Sunday as both 0 and 7.
+            selected[if cron { (index + 6) % 7 } else { index }] = true;
+        }
+    }
+    Some(selected)
+}
+
+fn date_parts(text: &str) -> Option<(u16, u8, u8)> {
+    let (year, rest) = text.split_once('-')?;
+    let (month, day) = rest.split_once('-')?;
+    if year.len() > 4 || month.len() > 2 || day.len() > 2 {
+        return None;
+    }
+    let year = year.parse::<u16>().ok()?;
+    let month = month.parse::<u8>().ok()?;
+    let day = day.parse::<u8>().ok()?;
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let last = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => return None,
+    };
+    (1..=last).contains(&day).then_some((year, month, day))
+}
+
+fn seed_existing_schedule(values: &mut Values, cron: bool) {
+    let original = values.get("schedule").map_or("", String::as_str);
+    let expression = match (cron, original) {
+        (true, "@daily" | "@midnight") => "0 0 * * *",
+        (true, "@weekly") => "0 0 * * 0",
+        (false, "daily") => "*-*-* 00:00:00",
+        (false, "weekly") => "Mon *-*-* 00:00:00",
+        _ => original,
+    };
+    let words = expression.split_whitespace().collect::<Vec<_>>();
+    let (hour, minute, days, date) = if cron {
+        let [minute, hour, "*", "*", days] = words.as_slice() else {
+            return;
+        };
+        let (Ok(hour), Ok(minute)) = (hour.parse::<u8>(), minute.parse::<u8>()) else {
+            return;
+        };
+        let days = if *days == "*" {
+            None
+        } else {
+            let Some(days) = weekdays(days, true) else {
+                return;
+            };
+            Some(days)
+        };
+        (hour, minute, days, None)
+    } else {
+        let Some((time, rule)) = words.split_last() else {
+            return;
+        };
+        let mut time = time.split(':');
+        let number = |value: &str| value.parse::<u8>().ok().filter(|_| value.len() <= 2);
+        let (Some(hour), Some(minute)) =
+            (time.next().and_then(number), time.next().and_then(number))
+        else {
+            return;
+        };
+        if time
+            .next()
+            .is_some_and(|seconds| number(seconds) != Some(0))
+            || time.next().is_some()
+        {
+            return;
+        }
+        let (days, date) = match rule {
+            [] | ["*-*-*"] => (None, None),
+            [date] if date.starts_with(|character: char| character.is_ascii_digit()) => {
+                let Some(date) = date_parts(date) else {
+                    return;
+                };
+                (None, Some(date))
+            }
+            [days] | [days, "*-*-*"] => {
+                let Some(days) = weekdays(days, false) else {
+                    return;
+                };
+                (Some(days), None)
+            }
+            _ => return,
+        };
+        (hour, minute, days, date)
+    };
+    if hour >= 24 || minute >= 60 {
+        return;
+    }
+    values.insert("hour".into(), format!("{hour:02}"));
+    values.insert("minute".into(), format!("{minute:02}"));
+    if let Some((year, month, day)) = date {
+        values.insert("schedule_kind".into(), "once".into());
+        values.insert("year".into(), year.to_string());
+        values.insert("month".into(), format!("{month:02}"));
+        values.insert("day".into(), format!("{day:02}"));
+    } else if let Some(days) = days {
+        values.insert("schedule_kind".into(), "weekly".into());
+        for (index, checked) in days.into_iter().enumerate() {
+            values.insert(format!("day_{index}"), checked.to_string());
+        }
+    } else {
+        values.insert("schedule_kind".into(), "daily".into());
+    }
+}
+
 pub fn update(current: &mut Option<Wizard>, event: WizardEvent) {
     match event {
         WizardEvent::Begin {
@@ -53,6 +186,21 @@ pub fn update(current: &mut Option<Wizard>, event: WizardEvent) {
             today,
         } => {
             let edit = action == "edit_task";
+            if edit {
+                let cron = matches!(
+                    values.get("__source").map(String::as_str),
+                    Some("cron" | "crontab" | "cron-file")
+                );
+                if let Some(source) = values.get_mut("__source") {
+                    *source = if cron { "cron" } else { "native-timer" }.into();
+                    values
+                        .entry("working_directory".into())
+                        .or_insert_with(|| "/".into());
+                }
+                if !values.contains_key("schedule_kind") {
+                    seed_existing_schedule(&mut values, cron);
+                }
+            }
             for (key, default) in [
                 ("task_type", if edit { "command" } else { "script" }),
                 ("schedule_kind", if edit { "advanced" } else { "daily" }),
