@@ -487,3 +487,14 @@ fn installed_launcher_targets_require_permission_and_allow_a_blank_or_prefilled_
         assert!(app.page().choice.is_none());
     }
 }
+
+#[test]
+fn empty_updates_cannot_submit_a_global_operation() {
+    let mut app = create();
+    let (first, _) = request(app.start(Launch::default()));
+    bind(&mut *app, first, fixture(&[]));
+    let (updates, _) = request(command(&mut *app, "updates"));
+    bind(&mut *app, updates, fixture(&[]));
+    assert!(!enabled(&*app, "upgrade-all"));
+    assert!(command(&mut *app, "upgrade-all").is_empty());
+}

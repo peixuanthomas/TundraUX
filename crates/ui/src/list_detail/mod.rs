@@ -17,7 +17,7 @@ use self::layout::Hit;
 use crate::components::{
     BusyIndicator, ContextMenu, FormDialog, SelectionList, SelectionListItem, TextInput,
 };
-use crate::{ColorCapability, InputEvent, MotionFrame, TableSort};
+use crate::{ColorCapability, MotionFrame, TableSort};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Focus {
