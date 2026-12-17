@@ -236,6 +236,27 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
 }
 
 #[test]
+fn clock_keyboard_adjustments_wrap_like_the_arrow_buttons() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (100, 30),
+        ShellHomeMode::User,
+    );
+    state.set_navigation_path(vec![ShellScreen::Clock]);
+    state.pages.clock.clock_create_state = Some(ClockCreateState::default());
+    state.refresh_hit_map();
+    for (field, limit) in [23, 59, 59].into_iter().enumerate() {
+        for (key, expected) in [('-', limit), ('+', 0), ('-', limit), ('=', 0)] {
+            state.apply_input(InputEvent::key(InputKey::Char(key)));
+            let create = state.pages.clock.clock_create_state.as_ref().unwrap();
+            assert_eq!(create.active_field, field);
+            assert_eq!(create.values[field], expected);
+        }
+        state.apply_input(InputEvent::key(InputKey::Tab));
+    }
+}
+
+#[test]
 fn clock_create_arrows_are_clickable_once_and_fields_accept_replacement_digits() {
     for size in [(100, 30), (50, 12)] {
         let mut state = ShellSession::new_for_home_mode(

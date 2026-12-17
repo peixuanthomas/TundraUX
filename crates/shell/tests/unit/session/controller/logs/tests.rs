@@ -647,6 +647,40 @@ fn log_action_shortcuts_ignore_modifiers_release_and_repeated_presses() {
 }
 
 #[test]
+fn double_clicking_a_log_row_respects_the_open_button_during_refresh() {
+    let mut state = state(UserRole::User);
+    state.open_logs();
+    pending_snapshot(&mut state, "before");
+    state.poll_logs_tasks();
+    let refresh = pending_snapshot(&mut state, "after");
+    let double_click = |state: &mut ShellSession| {
+        let layout = ui::logs_layout(
+            state.logs_main_area().unwrap(),
+            &state.to_logs_display_model(),
+        );
+        let row = layout.content.rows[0].area;
+        let point = (row.x, row.y);
+        state.handle_logs_pointer(MouseInput::down(row.x, row.y, PointerButton::Left));
+        state.update_click_record(
+            &InputEvent::mouse_up(PointerButton::Left, point),
+            Instant::now(),
+        );
+        state.handle_logs_pointer(MouseInput::down(row.x, row.y, PointerButton::Left));
+        assert!(state.last_click.is_none());
+    };
+    double_click(&mut state);
+    assert!(state.pages.logs.logs_state.last_document.is_none());
+    assert!(!refresh.0.cancelled.load(AtomicOrdering::Relaxed));
+
+    state.poll_logs_tasks();
+    double_click(&mut state);
+    assert_eq!(
+        state.pages.logs.logs_state.last_document,
+        Some(LogDocumentSelection::Events)
+    );
+}
+
+#[test]
 fn disabled_log_controls_cannot_be_activated_by_shortcuts() {
     let mut state = state(UserRole::User);
     state.open_logs();

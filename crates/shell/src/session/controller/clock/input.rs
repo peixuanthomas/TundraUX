@@ -61,6 +61,14 @@ impl ShellSession {
                 match key.key {
                     _ if action == Some("alarm") => ShellCommand::ClockCreateAlarm,
                     _ if action == Some("countdown") => ShellCommand::ClockCreateCountdown,
+                    InputKey::Char(sign @ ('+' | '=' | '-'))
+                        if create.focus == ui::ClockCreateDialogFocus::Input =>
+                    {
+                        ShellCommand::ClockCreateAdjust(
+                            create.active_field,
+                            if sign == '-' { -1 } else { 1 },
+                        )
+                    }
                     InputKey::Char(character)
                         if character.is_ascii_digit()
                             && create.focus == ui::ClockCreateDialogFocus::Input =>

@@ -246,8 +246,10 @@ impl ShellSession {
                 self.pages.logs.logs_state.selected = index;
                 self.pause_log_following();
                 self.pages.logs.logs_state.detail_scroll = 0;
-                if click == ClickKind::Double {
-                    self.logs_open_selected();
+                if click == ClickKind::Double
+                    && ui::logs_control_enabled(&model, ui::LogsHitTarget::Open)
+                {
+                    self.activate_logs_control(ui::LogsHitTarget::Open);
                 }
             }
             _ => {
