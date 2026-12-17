@@ -2,6 +2,8 @@
 
 `shell` provides `tundra-shell` and coordinates the workspace. The entry process is the guardian; it supervises Shell, SessionServices, and one AppHost per managed window. The Shell worker reads the host terminal and writes the final display. AppHosts run controllers and render their own content. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
+The [standalone template test](tests/template_backend.rs) uses only the Apps and SDK. It sends the same actions from two text layouts and checks the resulting selection, request or state. See the [commands and results](../../docs/app-host-validation.md#independent-checks).
+
 The [application registry](src/process_host/registry.rs) supplies App help to the focused host. Shared document and diagnostic views can show their own shortcuts while active. Shell completes overlay transitions even while a separate desktop process provides the underlying frame.
 
 Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) such as `tundra-shell doctor`. Use `tundra-shell help` for the list.
