@@ -19,6 +19,7 @@ fn preview(audio: bool) -> EditorViewModel {
         video_runtime::Frame {
             size: [16, 9],
             rgba: Arc::from([90, 120, 150, 255].repeat(16 * 9)),
+            jpeg: None,
             position: video.position,
             audio_unavailable: false,
         },

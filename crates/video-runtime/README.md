@@ -24,6 +24,12 @@ source aspect ratio and rotation. When seeking through MPEG program or
 transport streams, the decoder can start up to ten seconds early to find a
 keyframe. Only frames at the requested position or later reach the caller.
 
+For terminals that display inline JPEG, the worker reads a stream of JPEGs
+from FFmpeg. Each part has a bounded length. A change to the height limit
+restarts only the picture decoder at the next playback time. If the installed
+FFmpeg cannot start that stream, the player retries with raw pixels.
+Paused stills and other terminals use the full fitted RGBA frame.
+
 Audio goes to the default output through `audio_runtime::PcmOutput`. Playback
 uses the consumed sample count as its clock, with a monotonic clock for silent
 files or unavailable devices. The two managed decoders have bounded pipes and
