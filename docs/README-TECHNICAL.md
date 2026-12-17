@@ -62,6 +62,12 @@ The OS account that launches the app owns the run. Startup resolves its identity
 
 `RunId` identifies a guardian run, `SessionId` one window opening within it, and `PageInstanceId` a screen instance inside an app. `WorkerId` carries a process generation, and `LayoutGeneration` identifies the viewport. The host uses these to discard stale work after a page closes, a process exits, or a pane resizes.
 
+## Application templates
+
+[The program registry](../crates/shell/src/process_host/registry.rs) is the link between the executable and the [24 App crates](../apps). A platform filter determines which ordinary entries the user can launch. The Setup, Home and Launcher roles use independent AppHosts outside the split tree. Hiding one stops its rendering. A task can still deliver a result to its originating instance.
+
+An App receives a launch and typed events. It returns page data, operations and service requests through [the SDK](../crates/sdk/README.md). The host validates requests and gives the template the available space, language and theme. The renderer chooses control placement and computes hit areas, focus, masks and accessibility controls. An App has no terminal handle or drawing callback. See the [validation commands and coverage](app-host-validation.md).
+
 ## Crate responsibilities
 
 The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate README maps its modules, entry points, and targeted checks.
@@ -69,7 +75,10 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | Area | Crate | Responsibility |
 | --- | --- | --- |
 | Workspace | [shell](../crates/shell/README.md) | Binary entry, guardian integration, worker event loops, pages, input routing, and final terminal composition |
-| Workspace | [app](../crates/app/README.md) | Domain commands and state for the editor, Explorer, Launcher, clock, browser, diagnostics, and updates |
+| Workspace | [apps](../apps/) | Application rules, template data, localized commands and tests for each independent entry |
+| Workspace | [tundra-sdk](../crates/sdk/README.md) | Public lifecycle, templates, requests, service results and retained messages |
+| Workspace | [app](../crates/app/README.md) | Shared document, directory, launch, clock, diagnostic and update services |
+| Workspace | [terminal-types](../crates/terminal-types/README.md) | Shared terminal input, snapshots and styles for the emulator, Vim, script output and UI |
 | Workspace | [ui](../crates/ui/README.md) | View models, components, layout, hit geometry, rendering, and frame capture |
 | OS and data | [platform](../crates/platform/README.md) | Native paths, files, processes, terminals, system capabilities, and typed management backends |
 | OS and data | [storage](../crates/storage/README.md) | Versioned application documents, atomic writes, normalization, recovery, and session configuration adapter |
@@ -99,7 +108,7 @@ Shell enables the `system-services/runtime` feature to collect and distribute sy
 
 ### Input and rendering
 
-Shell turns host events into routed input. Global window controls and active dialogs get first refusal; page input goes to the selected AppHost. A controller maps page actions to domain commands such as `AppCommand`, or forwards native keys to the PTY. Presentation reads `AppSnapshot` and page state to build view models. UI computes rectangles, draws cells, and captures controls from the same geometry; Shell composes the accepted app frames with the header, window bar, and overlays. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
+Shell handles window controls and global overlays first. It sends page input to the focused AppHost. The host resolves control actions, forwards native keys when required and calls the active application. [Template bindings](../crates/shell/src/session/presentation/template.rs) translate the specialized pages for UI. The list and player templates use the SDK page directly. [UI](../crates/ui/src/screens/shell/content.rs) draws and captures controls together. Shell checks the layout version before composing the returned frame. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
 
 Opt-in `tundra-shell ui` uses this same input path. It reads snapshots of actual frames and never calls page operations directly. The guardian endpoint used by `tundra-shell watchdog` is separate and stays available when Shell is unresponsive. See [UI control](../crates/shell/docs/ui-control.md) and [watchdog commands](../crates/shell/docs/commands.md#watchdog).
 

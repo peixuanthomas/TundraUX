@@ -68,6 +68,7 @@ CI configuration is in [cross-platform.yml](../.github/workflows/cross-platform.
 The default suite exercises the queue, shared picker, upload filters, archive integrity, rollback, file delivery and UI without a live browser or audio output. The UI tests use both languages, true color and ANSI at 108 × 20, 120 × 36 and 180 × 50.
 
 ```sh
+cargo test --locked -p app-music -p app-packages
 cargo test --locked -p audio-runtime -p browser-runtime
 cargo test --locked -p app --lib update::browser
 cargo test --locked -p ui --test music --test browser
@@ -139,7 +140,7 @@ Readiness and global-button targeting use automation snapshots and control IDs. 
 
 Home application entries and the OS settings entry use current controls and page identity. The unsupported-systemd check verifies the actual PID 1 process and D-Bus requirement through F4, rejects authorization as a remedy, and returns through Settings to Home. Status details must open on release and close back onto the same page.
 
-Network and Packages open the shared Management page; Logs opens its own page. More actions uses the current control rectangle and actual menu state for press, drag-out, and release checks. After malformed input, the test uses Home, Right, and Enter to open Launcher, then searches for System Status and opens it.
+Network opens the management template. Packages opens the list and detail template. Logs uses its own query and report bindings. More actions uses the current control rectangle and actual menu state for press, drag-out, and release checks. After malformed input, the test uses Home, Right, and Enter to open Launcher, then searches for System Status and opens it.
 
 The resize workflow first checks the imported document in Vim's native viewport, its Insert indicator, Esc, undo, and return to the standard editor without saving. Permission drafts check Space toggling, Enter advancing to the next field, and cancellation without applying filesystem changes.
 
@@ -170,6 +171,7 @@ Run the semantic matrix on Linux after building Shell.
 
 ```sh
 python3 scripts/tests/ui-refresh-smoke.py target/debug/tundra-shell
+python3 scripts/tests/app-hosts.py target/debug/tundra-shell
 ```
 
 The script checks 108 × 20, 120 × 36, and 180 × 50 in English and Chinese, with truecolor and ANSI terminal capabilities, and with full and reduced motion. It checks header control order, status visibility with the keyboard open, tap activation without hover, modal interception, resize during a dialog, wide and combining characters, and return navigation using current control rectangles. For a focused run, select `--language en-US --color truecolor --motion full`.
@@ -197,7 +199,9 @@ flock /tmp/tundra-validation.lock python3 scripts/tests/workspace-performance.py
 flock /tmp/tundra-validation.lock python3 scripts/tests/workspace-performance.py target/release/tundra-shell --output /tmp/tundra-perf-after --compare /tmp/tundra-perf-before/report.json
 ```
 
-Use the same lock around compilation and heavy tests so they cannot overlap a benchmark. The script creates isolated HOME/XDG directories and uses raw PTY actions. For Launcher, Settings, Explorer, Clock, empty Editor, and System Status it records 50 independent AppHosts per application, checks new process IDs, and separates the first opening in that Shell, subsequent new processes, and restoring the same process. It records 100 valid samples per interaction type (typing, click, keyboard focus, and, where available, pane focus) in one-window, two-window, and 217×39 four-window layouts. Command Line's visible REPL prompt and Vim's first native buffer are separate child-ready series. `--phase` and the sample-count options support a short harness check; reduced-count runs do not certify acceptance.
+When the baseline predates the separate Launcher process, append `--application Settings --application Explorer --application Clock --application Editor --application SystemStatus` to its command. This leaves Launcher without a matching baseline. See the [measured results](app-host-validation.md).
+
+Use the same lock around compilation and heavy tests so they cannot overlap a benchmark. The script creates isolated HOME/XDG directories and uses raw PTY actions. For Launcher, Settings, Explorer, Clock, empty Editor, and System Status it records 50 independent AppHosts per application, checks new process IDs, and separates the first opening in that Shell, subsequent new processes, and restoring the same process where supported. Launcher is a temporary layer with no taskbar entry, so it is measured on new openings only. The Explorer search field provides 100 valid samples per interaction type (typing, click, keyboard focus, and, where available, pane focus) in one-window, two-window, and 217×39 four-window layouts. Command Line's visible REPL prompt and Vim's first native buffer are separate child-ready series. `--phase` and the sample-count options support a short harness check; reduced-count runs do not certify acceptance.
 
 Both endpoints use Python's monotonic clock. The end is the first matching complete PTY frame, marked by the end of a synchronized terminal update. Older builds use their final cursor state and position commands as the marker. Targets, layout, process IDs, and desired focus styles are prepared before physical input. From that input until capture is sealed, the script only reads the PTY, decodes VT cells, and compares local signatures. It sends no automation/snapshot RPCs and performs no process/resource probes in that interval. A guard rejects accidental RPCs. A single snapshot afterward verifies the result; frames arriving during verification cannot supply or move the sealed endpoint.
 
