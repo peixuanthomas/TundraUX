@@ -26,6 +26,12 @@ fn page(records: &[Record], revision: u64) -> ListDetail<'_> {
 
 The host delivers `Event::Command("reload".into())` to the application. The application can then request fresh records. A test may call the same interface, inspect the returned view, and supply events without a Shell process. On a close request, allow immediate exit, cancel it, or wait for work to settle.
 
+## Required localization boundary
+
+Every App owns its translations. Keep the App name, description, categories, actions, field names, help, validation messages, prompts, results and other business text in `apps/<name>/locales/{en-US,zh-CN}/*.ftl`. Use `app-<name>-` keys with identical arguments in both languages. Shared SDK resources are reserved for reusable controls and service messages. Keep application keys out of SDK language packs and keep the SDK independent of application files.
+
+Expose the two Fluent sources as [ApplicationResources](src/lib.rs) in the App crate using `include_str!`. Supply them in the host registration. Keep keys and typed arguments with `msg!` until display. Rebuild preformatted data on `Event::LanguageChanged`. Test `RESOURCES.validate()` in the App crate and run the localization checker. See [the package App](../../apps/packages/src/lib.rs) and [its resources](../../apps/packages/locales).
+
 ## Kit boundaries
 
 The names below group responsibilities. Only contracts needed by the pilot live in this crate. Implementations stay on the host side.

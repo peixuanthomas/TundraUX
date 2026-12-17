@@ -27,6 +27,10 @@ native_name = "简体中文"
 
 Keep message IDs and argument names in sync between the bundled Chinese and English packs. Translate labels and diagnostics through Fluent; keep CLI flags and JSON status values stable across languages.
 
+## Application resources
+
+SDK Apps compile their own Fluent sources from `apps/<name>/locales/{en-US,zh-CN}/`. Each App tests `ApplicationResources::validate` for matching keys, arguments and self-contained references. The host attaches the selected source with `LanguageSnapshot::add_application` before sharing the snapshot. The exported snapshot includes these messages. The base language pack and its repair process remain independent of App files.
+
 ## Snapshots and messages
 
 ```rust

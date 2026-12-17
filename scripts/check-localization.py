@@ -14,9 +14,9 @@ ENTRY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=", re.MULTILINE)
 CALL = re.compile(r'(?:(?:(?:i18n|tundra_sdk)::(?:msg|tr)|msg)!\s*\(\s*|localize!\s*\([^,]+,\s*)"([A-Za-z][A-Za-z0-9_-]*)"')
 
 
-def entries(code):
+def entries(code, root=LOCALES):
     result = set()
-    for path in sorted((LOCALES / code).rglob("*.ftl")):
+    for path in sorted((root / code).rglob("*.ftl")):
         for identifier in ENTRY.findall(path.read_text(encoding="utf-8")):
             if identifier in result:
                 raise ValueError(f"{path.relative_to(ROOT)}: duplicate message {identifier}")
@@ -28,6 +28,22 @@ def main():
     english = entries("en-US")
     chinese = entries("zh-CN")
     errors = []
+    for app_dir in sorted((ROOT / "apps").glob("*/Cargo.toml")):
+        app = app_dir.parent.name
+        directory = app_dir.parent / "locales"
+        for code, catalog in (("en-US", english), ("zh-CN", chinese)):
+            local = entries(code, directory)
+            if not local:
+                errors.append(f"{app}/{code}: missing application translations")
+            for key in sorted(catalog):
+                if key.startswith((f"app-{app}-", f"sdk-{app}-")):
+                    errors.append(f"{app}/{code}: {key} belongs in {directory.relative_to(ROOT)}")
+            for key in sorted(local):
+                if not key.startswith(f"app-{app}-"):
+                    errors.append(f"{app}/{code}: foreign key {key}")
+                if key in catalog:
+                    errors.append(f"{app}/{code}: duplicate message {key}")
+            catalog.update(local)
     for identifier in sorted(english - chinese):
         errors.append(f"zh-CN: missing bundled translation {identifier}")
     for identifier in sorted(chinese - english):
@@ -42,6 +58,9 @@ def main():
         source = source.split("#[cfg(test)]\nmod tests", 1)[0]
         for match in CALL.finditer(source):
             count += 1
+            relative = path.relative_to(ROOT)
+            if relative.parts[0] == "apps" and not match[1].startswith(f"app-{relative.parts[1]}-"):
+                errors.append(f"{relative}: use an application-owned message for {match[1]}")
             if match[1] not in english:
                 line = source.count("\n", 0, match.start()) + 1
                 errors.append(f"{path.relative_to(ROOT)}:{line}: unknown message {match[1]}")

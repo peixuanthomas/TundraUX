@@ -83,3 +83,60 @@ fn shared_parsing_still_rejects_duplicate_declarations_in_one_bundle() {
     assert_eq!(error.kind, LanguageErrorKind::Duplicate);
     assert_eq!(error.path, Some("<memory>/current/1.ftl".into()));
 }
+
+#[test]
+fn application_resources_follow_snapshot_language_and_survive_worker_transfer() {
+    let resources = ApplicationResources {
+        english: "app-demo-count = Count { $n }",
+        chinese: "app-demo-count = 数量 { $n }",
+    };
+    resources.validate().unwrap();
+    for (locale, expected) in [
+        ("zh-CN", "数量 2"),
+        ("en-US", "Count 2"),
+        ("fr-FR", "Count 2"),
+    ] {
+        let mut data = LanguageSnapshot::embedded(1).export();
+        data.code = locale.into();
+        let mut snapshot = data.restore_validated().unwrap();
+        snapshot.add_application(resources).unwrap();
+        let worker = snapshot.export().restore_validated().unwrap();
+        assert_eq!(worker.render(&msg!("app-demo-count", n = 2)), expected);
+    }
+    assert!(
+        ApplicationResources {
+            chinese: "app-demo-count = { $other }",
+            ..resources
+        }
+        .validate()
+        .is_err()
+    );
+    assert!(
+        ApplicationResources {
+            chinese: "app-demo-other = { $n }",
+            ..resources
+        }
+        .validate()
+        .is_err()
+    );
+}
+
+#[test]
+fn custom_application_translations_survive_default_registration() {
+    let mut snapshot = LanguageSnapshotData {
+        code: "fr-FR".into(),
+        generation: 1,
+        current: vec!["app-demo-name = Essai".into()],
+        english: Vec::new(),
+    }
+    .restore_validated()
+    .unwrap();
+    snapshot
+        .add_application(ApplicationResources {
+            english: "app-demo-name = Demo\napp-demo-command = Close",
+            chinese: "app-demo-name = 示例\napp-demo-command = 关闭",
+        })
+        .unwrap();
+    assert_eq!(snapshot.render(&msg!("app-demo-name")), "Essai");
+    assert_eq!(snapshot.render(&msg!("app-demo-command")), "Close");
+}

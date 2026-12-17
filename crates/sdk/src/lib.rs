@@ -3,7 +3,7 @@
 mod list_detail;
 mod system;
 
-pub use i18n::{LocalizedText as Text, msg};
+pub use i18n::{ApplicationResources, LocalizedText as Text, msg};
 pub use list_detail::*;
 pub use system::*;
 

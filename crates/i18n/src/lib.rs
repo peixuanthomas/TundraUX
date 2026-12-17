@@ -18,7 +18,7 @@ pub use scope::{
     SnapshotGuard, current_snapshot, enter_snapshot, render_current, render_diagnostic,
     with_snapshot,
 };
-pub use snapshot::{LanguageLoad, LanguageSnapshot, LanguageSnapshotData};
+pub use snapshot::{ApplicationResources, LanguageLoad, LanguageSnapshot, LanguageSnapshotData};
 
 include!(concat!(env!("OUT_DIR"), "/embedded.rs"));
 

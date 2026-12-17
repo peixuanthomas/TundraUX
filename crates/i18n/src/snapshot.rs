@@ -22,6 +22,47 @@ use std::{
 
 type Bundle = FluentBundle<Arc<FluentResource>>;
 
+/// Each built-in application supplies its own paired Fluent sources.
+#[derive(Clone, Copy, Debug)]
+pub struct ApplicationResources {
+    pub english: &'static str,
+    pub chinese: &'static str,
+}
+
+impl ApplicationResources {
+    /// Run application tests with the same localized messages as a hosted instance.
+    pub fn with_language<T>(
+        self,
+        code: &str,
+        test: impl FnOnce() -> T,
+    ) -> Result<T, LanguageError> {
+        let mut snapshot = LanguageSnapshotData {
+            code: code.to_owned(),
+            generation: 1,
+            current: Vec::new(),
+            english: Vec::new(),
+        }
+        .restore_validated()?;
+        snapshot.add_application(self)?;
+        Ok(crate::with_snapshot(&Arc::new(snapshot), test))
+    }
+
+    pub fn validate(self) -> Result<(), LanguageError> {
+        let english = memory_sources("en-US", [self.english.to_owned()]);
+        let chinese = memory_sources("zh-CN", [self.chinese.to_owned()]);
+        let expected = resource::validate(&english, None, true)?;
+        let actual = resource::validate(&chinese, Some(&english), true)?;
+        if expected != actual {
+            return Err(LanguageError::new(
+                LanguageErrorKind::Parameters,
+                None,
+                "Application translations must have matching IDs and arguments",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// All resources are owned. Rendering never reads files, consults environment, or mutates locale state.
 pub struct LanguageSnapshot {
     code: String,
@@ -110,6 +151,57 @@ impl LanguageSnapshotData {
 }
 
 impl LanguageSnapshot {
+    /// Attach application messages before publishing the snapshot. The exported
+    /// snapshot carries the same translations to worker processes.
+    pub fn add_application(
+        &mut self,
+        resources: ApplicationResources,
+    ) -> Result<(), LanguageError> {
+        let text = if self.code == "zh-CN" {
+            resources.chinese
+        } else {
+            resources.english
+        };
+        let mut source = Source {
+            path: "<application>".into(),
+            text: text.to_owned(),
+        };
+        // A local language pack may already translate some application messages.
+        let existing = resource::identifiers(std::slice::from_ref(&source))
+            .into_iter()
+            .filter(|id| self.current.has_message(id))
+            .collect::<BTreeSet<_>>();
+        if !existing.is_empty() {
+            let empty = Source {
+                path: source.path.clone(),
+                text: String::new(),
+            };
+            let Some(missing) = resource::append_missing(&empty, &source, &existing)? else {
+                return Ok(());
+            };
+            source.text = missing;
+        }
+        let resource = FluentResource::try_new(source.text.clone()).map_err(|(_, errors)| {
+            LanguageError::new(
+                LanguageErrorKind::Syntax,
+                None,
+                format!("Invalid application resource: {errors:?}"),
+            )
+        })?;
+        Arc::get_mut(&mut self.current)
+            .expect("current bundle is private to its snapshot")
+            .add_resource(Arc::new(resource))
+            .map_err(|errors| {
+                LanguageError::new(
+                    LanguageErrorKind::Duplicate,
+                    None,
+                    format!("Duplicate application messages: {errors:?}"),
+                )
+            })?;
+        self.current_sources.push(source);
+        Ok(())
+    }
+
     pub fn code(&self) -> &str {
         &self.code
     }
