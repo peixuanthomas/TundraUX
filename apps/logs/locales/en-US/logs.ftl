@@ -27,3 +27,20 @@ app-logs-file = Absolute log file path (optional)
 app-logs-boot-id = boot={ $id }
 app-logs-service = { $scope }: { $unit } · boot={ $boot }{ $run }
 app-logs-run = { " " }· run={ $id }
+
+app-logs-help-title = { app-logs-name }
+app-logs-help-list = Browse logs
+app-logs-help-select = Select a log entry
+app-logs-help-open = Open the filtered logs in the editor
+app-logs-help-follow = Pause or resume following new entries
+app-logs-help-source = Switch between TundraUX and Linux logs and reset the filters
+app-logs-help-refresh = Refresh logs
+app-logs-help-folder = Open the TundraUX log folder in File Explorer
+app-logs-help-more = Open the actions menu
+app-logs-help-filters = Filter logs
+app-logs-help-filter = Open the filters
+app-logs-help-level = Change the minimum log level
+app-logs-help-module = Cycle through modules
+app-logs-help-time = Change the time range
+app-logs-help-clear = Clear the filters
+app-logs-help-expert = Show or hide expert options

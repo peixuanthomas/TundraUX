@@ -5,3 +5,5 @@ Clock uses the [Tundra SDK](../../crates/sdk/README.md) to validate alarms and c
 The shared scheduler owns deadlines and storage. It can send due entries to Clock after the window closes. Clock groups ordinary reminders and offers snooze only for strong daily alarms. The host displays the returned actions and schedules any requested snooze.
 
 Run `cargo test --locked -p app-clock` to exercise writes, cross-window selection, reminder actions and both languages without a renderer.
+
+[Keyboard help](src/help.rs) covers managing alerts and entering times.

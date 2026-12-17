@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use tundra_sdk::grid::{Actions, Back, Catalog, Effect, Entry, Event, GridTemplate, Page};
 use tundra_sdk::{App, Close, Instance, Launch, msg};
 

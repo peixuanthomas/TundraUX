@@ -18,3 +18,5 @@ app-tasks-page-closed = 原页面已关闭。打开所属功能不会重新执�
 app-tasks-output-range = 输出第 { $start } 至 { $end } 字节，共 { $total } 字节
 app-tasks-history-size = 历史记录占用 { $size }
 app-tasks-field-status = 筛选状态
+
+app-tasks-help-title = { app-tasks-name }

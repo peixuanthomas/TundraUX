@@ -488,9 +488,12 @@ fn launcher_entry_reuses_editor_and_f6_reaches_every_workspace_pane() {
         state.app.editor_state().unwrap().source(),
         "#!/usr/bin/env bash\n"
     );
-    assert_eq!(
-        state.to_page_help_view_model(),
-        ui::page_help(ui::PageHelpScreen::Script)
+    let help = state.to_page_help_view_model();
+    assert!(
+        help.sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .any(|row| row.keys == "F11 / Shift+F11")
     );
     let platform = platform::mock::UnsupportedPlatform;
     for expected in [

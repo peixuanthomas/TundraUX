@@ -217,7 +217,6 @@ pub enum Label {
     ExternalFailed,
     FieldHint,
     PasteTarget,
-    Help,
 }
 
 pub type Labels = Arc<std::collections::HashMap<Label, Text>>;

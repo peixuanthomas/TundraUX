@@ -5,3 +5,5 @@ Home chooses the default shortcuts and keeps Launcher available when shortcuts a
 Home and Launcher share the SDK's shortcut IDs. The host checks the account and saved version through SessionServices. When a covered desktop appears again, it reads the latest saved shortcuts before the first frame.
 
 Run `cargo test --locked -p app-home` to test these rules without a terminal or Shell process.
+
+[Keyboard help](src/help.rs) covers opening and organizing shortcuts.

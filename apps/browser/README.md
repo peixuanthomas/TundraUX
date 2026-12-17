@@ -5,3 +5,5 @@ Browser implements the SDK [web template](../../crates/sdk/src/web.rs). It decid
 The settings registry reads the fields in `PREFERENCES` without launching Chromium. Online and offline preference changes use the same App events. Only the provider, tab preference, engine status and errors go to Settings.
 
 Run `cargo test --locked -p app-browser` without a browser engine or terminal.
+
+[Keyboard help](src/help.rs) covers browser shortcuts and manual verification.

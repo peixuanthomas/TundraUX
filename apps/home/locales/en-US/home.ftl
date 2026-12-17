@@ -8,3 +8,16 @@ app-home-current-user = System user: { $user }
 app-home-edit = Edit icons F2
 app-home-edit-done = Done F2
 app-home-editing = Drag icons to reorder
+
+app-home-help-title = { app-home-name }
+app-home-help-shortcuts = Home shortcuts
+app-home-help-move = Select a shortcut
+app-home-help-ends = Select the first or last icon
+app-home-help-entries = Open the selected shortcut
+app-home-help-focus = Move between Home icons and buttons
+app-home-help-edit = Arrange Home icons
+app-home-help-power = Open the power menu
+app-home-help-editing = While arranging icons
+app-home-help-reorder = Move the selected icon one place earlier or later
+app-home-help-finish = Finish arranging icons
+app-home-help-edit-cancel = Finish arranging icons, or cancel a drag in progress

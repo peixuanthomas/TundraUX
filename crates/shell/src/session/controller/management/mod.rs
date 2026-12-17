@@ -564,15 +564,10 @@ fn management_detail_value(
 }
 
 impl ShellSession {
-    pub(in crate::session) fn management_help_screen(&self) -> ui::PageHelpScreen {
-        match self.pages.management.management_state.kind {
-            Some(ManagementKind::Packages) => ui::PageHelpScreen::Packages,
-            Some(ManagementKind::Services) => ui::PageHelpScreen::Services,
-            Some(ManagementKind::Processes) => ui::PageHelpScreen::Processes,
-            Some(ManagementKind::ScheduledTasks) => ui::PageHelpScreen::ScheduledTasks,
-            _ => ui::PageHelpScreen::Management,
-        }
+    pub(in crate::session) fn management_help_kind(&self) -> Option<ManagementKind> {
+        self.pages.management.management_state.kind
     }
+
     fn management_alert_key(&self) -> String {
         format!(
             "management.page.{}",

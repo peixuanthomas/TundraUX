@@ -21,3 +21,9 @@ app-processes-column-state = 状态
 app-processes-column-cpu = CPU %
 app-processes-column-memory = 内存
 app-processes-column-name = 名称
+
+app-processes-help-title = { app-processes-name }
+app-processes-help-actions = 进程操作
+app-processes-help-batch-state = 暂停或继续选中的进程
+app-processes-help-batch-stop = 终止或强制终止选中的进程
+app-processes-help-batch-priority = 调整所选进程的主线程优先级

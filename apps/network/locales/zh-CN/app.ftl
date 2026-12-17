@@ -38,3 +38,5 @@ app-network-column-configuration-security = 配置 / 加密
 app-network-column-configuration-owner = 配置来源
 app-network-column-transaction = 修改任务
 app-network-column-seconds-remaining = 剩余秒数
+
+app-network-help-title = { app-network-name }

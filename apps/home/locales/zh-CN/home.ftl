@@ -8,3 +8,16 @@ app-home-current-user = 系统用户：{ $user }
 app-home-edit = 编辑图标 F2
 app-home-edit-done = 完成 F2
 app-home-editing = 拖动图标调整顺序
+
+app-home-help-title = 主页
+app-home-help-shortcuts = 主页快捷方式
+app-home-help-move = 选择快捷方式
+app-home-help-ends = 选中第一个或最后一个图标
+app-home-help-entries = 打开选中的快捷方式
+app-home-help-focus = 在主页图标和按钮之间移动
+app-home-help-edit = 开始整理图标
+app-home-help-power = 打开电源菜单
+app-home-help-editing = 整理图标时
+app-home-help-reorder = 把选中的图标向前或向后移一位
+app-home-help-finish = 完成整理
+app-home-help-edit-cancel = 结束整理。正在拖动时，先取消拖动

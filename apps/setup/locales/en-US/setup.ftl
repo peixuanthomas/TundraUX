@@ -44,3 +44,17 @@ app-setup-open-home = F10 Open Home
 app-setup-saving = Saving settings…
 app-setup-error = Error: { $error }
 app-setup-intro = Choose your preferences to finish setup
+
+app-setup-help-title = Initial setup
+app-setup-help-steps = Setup steps
+app-setup-help-submit = Continue to the next step. On the last step, save and open Home
+app-setup-help-enter = Continue from a setting or activate the selected button
+app-setup-help-back = Go back one step
+app-setup-help-defaults = Open Home with the default appearance
+app-setup-help-options = Choose settings
+app-setup-help-focus = Move to the next or previous setting
+app-setup-help-choice = Change the current option
+app-setup-help-list = Choose a list item or move between other settings
+app-setup-help-page = Page through time zones or themes
+app-setup-help-ends = Jump to the first or last time zone or theme
+app-setup-help-activate = Toggle a setting or activate the selected button

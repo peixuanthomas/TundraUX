@@ -21,3 +21,9 @@ app-processes-column-state = State
 app-processes-column-cpu = CPU %
 app-processes-column-memory = Memory
 app-processes-column-name = Name
+
+app-processes-help-title = { app-processes-name }
+app-processes-help-actions = Process actions
+app-processes-help-batch-state = Pause or resume selected processes
+app-processes-help-batch-stop = Terminate or force quit selected processes
+app-processes-help-batch-priority = Change the main thread priority for selected processes

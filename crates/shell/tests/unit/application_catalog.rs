@@ -198,3 +198,64 @@ fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
             .unwrap_or_else(|error| panic!("invalid image for {}: {error}", item.id));
     }
 }
+
+#[test]
+fn app_help_uses_only_its_own_resources_in_both_languages() {
+    use tundra_sdk::help::Section;
+    for app in APPLICATIONS {
+        if matches!(app.entry, Entry::Sdk(_)) {
+            assert!(app.help.is_none());
+            continue;
+        }
+        let create = app.help.expect("registered App help");
+        for language in ["en-US", "zh-CN"] {
+            app.resources
+                .with_language(language, || {
+                    let check = |text: &tundra_sdk::Text| {
+                        let value = text.render_current();
+                        assert!(
+                            !value.is_empty()
+                                && !value.starts_with('[')
+                                && !value.starts_with("app-"),
+                            "{}: {value}",
+                            app.descriptor.id
+                        );
+                    };
+                    let help = create();
+                    check(&help.title);
+                    assert!(!help.sections.is_empty());
+                    for section in &help.sections {
+                        if let Section::Group { title, rows } = section {
+                            check(title);
+                            assert!(!rows.is_empty());
+                            for row in rows {
+                                if matches!(row.keys, tundra_sdk::Text::Message(_)) {
+                                    check(&row.keys);
+                                }
+                                check(&row.description);
+                            }
+                        }
+                    }
+                    let model = ui::PageHelpViewModel::application(help);
+                    let rows: Vec<_> = model
+                        .sections
+                        .iter()
+                        .flat_map(|section| &section.rows)
+                        .collect();
+                    match app.entry {
+                        Entry::Management(ManagementKind::Services) => {
+                            assert!(rows.iter().any(|r| r.keys == "A / X / T"))
+                        }
+                        Entry::Management(ManagementKind::Processes) => {
+                            assert!(rows.iter().any(|r| r.keys == "P / C"))
+                        }
+                        Entry::Browser => {
+                            assert!(rows.iter().any(|r| r.description.contains("Ctrl+L")))
+                        }
+                        _ => {}
+                    }
+                })
+                .unwrap();
+        }
+    }
+}

@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use tundra_sdk::logs::{Effect, Event, Field, Filters, Level, LogTemplate, Page, Record, Source};
 use tundra_sdk::{App, Close, Instance, Launch, Text, msg};
 

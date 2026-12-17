@@ -27,3 +27,10 @@ app-services-column-substate = Substate
 app-services-column-startup = Startup
 app-services-column-description = Description
 app-services-action-edit-system-config = Edit service configuration
+
+app-services-help-title = { app-services-name }
+app-services-help-actions = Service actions
+app-services-help-batch-state = Start, stop or restart selected services
+app-services-help-batch-startup = Enable or disable startup for selected services
+app-services-help-logs = View logs for one service
+app-services-help-batch-more = Open More actions to reload configurations. Select one service to edit its configuration

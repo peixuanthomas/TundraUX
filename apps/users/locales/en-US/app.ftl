@@ -43,3 +43,5 @@ app-users-column-members = Members
 app-users-column-login-shell = Login Shell
 app-users-column-display-name = Display name
 app-users-unknown-groups = Unknown. Refresh the account.
+
+app-users-help-title = { app-users-name }

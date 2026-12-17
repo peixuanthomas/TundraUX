@@ -31,5 +31,8 @@ app-browser-copy-address = Copy address
 app-browser-system-browser = Open in system browser
 app-browser-external-failed = Cannot open the system browser. Use More to copy the address.
 app-browser-field-hint = Type to edit. Enter submits the form. Esc returns to the page.
-app-browser-help = Ctrl+L focuses the address bar. Ctrl+T opens a tab. Ctrl+F finds text. Tab selects controls and links. Use Enter to activate and Esc to return. Ctrl+W is reserved for workspace controls. For manual verification, switch to Original view or choose Open in system browser under More.
 app-browser-paste-target = Select the address bar or a text field before pasting.
+
+app-browser-help-title = { app-browser-name }
+app-browser-help-actions = Page actions
+app-browser-help-commands = Ctrl+L focuses the address bar. Ctrl+T opens a tab. Ctrl+F finds text. Tab selects controls and links. Use Enter to activate and Esc to return. Ctrl+W is reserved for workspace controls. For manual verification, switch to Original view or choose Open in system browser under More.

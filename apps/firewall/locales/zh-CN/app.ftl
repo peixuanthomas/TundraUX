@@ -25,3 +25,5 @@ app-firewall-column-after-restart = 重启后
 app-firewall-value-runtime = 仅当前运行期间
 app-firewall-value-permanent = 仅保存配置
 app-firewall-value-both = 当前生效并保存
+
+app-firewall-help-title = { app-firewall-name }

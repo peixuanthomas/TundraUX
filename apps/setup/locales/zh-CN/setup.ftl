@@ -44,3 +44,17 @@ app-setup-open-home = F10 进入首页
 app-setup-saving = 正在保存设置…
 app-setup-error = 错误：{ $error }
 app-setup-intro = 请选择个人偏好以完成设置
+
+app-setup-help-title = { app-setup-name }
+app-setup-help-steps = 设置步骤
+app-setup-help-submit = 进入下一步。最后一步会保存设置并打开主页
+app-setup-help-enter = 从设置项进入下一步，或按下选中的按钮
+app-setup-help-back = 返回上一步
+app-setup-help-defaults = 使用默认外观并进入主页
+app-setup-help-options = 选择设置
+app-setup-help-focus = 移到下一个或上一个设置项
+app-setup-help-choice = 更改当前选项
+app-setup-help-list = 在列表中选择一项，在其他设置间上下移动
+app-setup-help-page = 在时区或主题列表中翻页
+app-setup-help-ends = 跳到时区或主题列表的开头或末尾
+app-setup-help-activate = 切换开关或按下选中的按钮

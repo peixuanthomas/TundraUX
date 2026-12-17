@@ -2,6 +2,8 @@
 
 [ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
 
+The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations.
+
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 
 `ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions; renderers read state without executing file or system operations.

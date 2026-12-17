@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, Page};
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 

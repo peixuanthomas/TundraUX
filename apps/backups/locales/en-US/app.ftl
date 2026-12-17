@@ -28,3 +28,5 @@ app-backups-source-scheduled-tasks = Scheduled tasks
 app-backups-source-restore = Recovery
 app-backups-action-retain-backup = Keep this recovery point
 app-backups-action-release-backup = Allow cleanup
+
+app-backups-help-title = { app-backups-name }

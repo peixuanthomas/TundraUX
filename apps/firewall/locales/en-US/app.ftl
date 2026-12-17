@@ -25,3 +25,5 @@ app-firewall-column-after-restart = After restart
 app-firewall-value-runtime = Current session only
 app-firewall-value-permanent = Saved configuration only
 app-firewall-value-both = Active now and saved
+
+app-firewall-help-title = { app-firewall-name }

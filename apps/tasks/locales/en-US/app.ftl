@@ -18,3 +18,5 @@ app-tasks-page-closed = The original page has closed. Opening its source will no
 app-tasks-output-range = Output bytes { $start }–{ $end } of { $total }
 app-tasks-history-size = Saved history: { $size }
 app-tasks-field-status = Filter state
+
+app-tasks-help-title = { app-tasks-name }

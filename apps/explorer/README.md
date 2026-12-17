@@ -5,3 +5,5 @@ File Explorer prepares records for the visible range, including relative search 
 The app also registers its preferences with Settings through the SDK.
 
 Run `cargo test --locked -p app-explorer` without a terminal or access to the selected files.
+
+[Keyboard help](src/help.rs) covers browsing folders, changing files and using file pickers.

@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use std::collections::{BTreeMap, BTreeSet};
 use tundra_sdk::dashboard::{
     Assessment, DashboardTemplate, Effect, Event, Health, History, Metric, Page, Point, Pressure,

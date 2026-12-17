@@ -5,3 +5,5 @@ Launcher accepts the current account's catalog and returns matching grid IDs. Se
 Locating a file matches the catalog's native path. A command can prefill the add form without saving. Pinning an item publishes the change only after the host confirms the new shortcut list.
 
 The host supplies the catalog, checks executable permissions and persists accepted changes. Run `cargo test --locked -p app-launcher` without a terminal or Shell process.
+
+[Keyboard help](src/help.rs) covers finding and organizing entries.

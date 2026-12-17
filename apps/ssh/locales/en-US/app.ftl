@@ -27,3 +27,5 @@ app-ssh-value-root-login-yes = Root login allowed
 app-ssh-value-root-login-no = Root login disabled
 app-ssh-value-root-login-prohibit-password = Non-password authentication only
 app-ssh-value-root-login-forced-commands-only = Public key with forced command only
+
+app-ssh-help-title = { app-ssh-name }

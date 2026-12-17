@@ -69,3 +69,9 @@ app-scheduled-tasks-schedule-once = On a specific date, once
 app-scheduled-tasks-schedule-advanced = Advanced expression
 app-scheduled-tasks-action-inspect = Read protected schedules
 app-scheduled-tasks-action-edit-system-config = Edit task configuration
+
+app-scheduled-tasks-help-title = { app-scheduled-tasks-name }
+app-scheduled-tasks-help-actions = Task actions
+app-scheduled-tasks-help-batch-actions = Select tasks, then use the buttons to pause, resume or run them now
+app-scheduled-tasks-help-pause-notice = Pausing prevents future triggers but does not stop a running command.
+app-scheduled-tasks-help-cron-results-notice = Cron scheduled runs do not record an exit result; manual results are shown separately.

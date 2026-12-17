@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use std::{collections::HashMap, sync::Arc};
 use tundra_sdk::web::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg};
@@ -60,7 +63,6 @@ static LABELS: std::sync::LazyLock<Labels> = std::sync::LazyLock::new(|| {
         ),
         (Label::FieldHint, msg!("app-browser-field-hint").into()),
         (Label::PasteTarget, msg!("app-browser-paste-target").into()),
-        (Label::Help, msg!("app-browser-help").into()),
     ]))
 });
 

@@ -5,3 +5,5 @@ Settings uses the SDK [grouped settings template](../../crates/sdk/src/settings.
 Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
 Run `cargo test --locked -p app-settings` without a Shell process.
+
+[Keyboard help](src/help.rs) covers navigating settings, editing numbers and reviewing updates.

@@ -43,3 +43,5 @@ app-users-column-members = 成员
 app-users-column-login-shell = 登录 Shell
 app-users-column-display-name = 显示名称
 app-users-unknown-groups = 未知。请刷新账户。
+
+app-users-help-title = { app-users-name }

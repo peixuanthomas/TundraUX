@@ -27,3 +27,20 @@ app-logs-file = 日志文件的绝对路径（可选）
 app-logs-boot-id = 启动批次={ $id }
 app-logs-service = { $scope }：{ $unit } · 启动批次={ $boot }{ $run }
 app-logs-run = { " " }· 运行={ $id }
+
+app-logs-help-title = { app-logs-name }
+app-logs-help-list = 查看日志
+app-logs-help-select = 选择日志
+app-logs-help-open = 在编辑器中打开当前筛选出的日志
+app-logs-help-follow = 暂停或继续跟随最新日志
+app-logs-help-source = 切换 TundraUX 和 Linux 日志，并重置筛选
+app-logs-help-refresh = 刷新日志
+app-logs-help-folder = 在文件管理器中打开 TundraUX 日志目录
+app-logs-help-more = 打开更多操作
+app-logs-help-filters = 筛选日志
+app-logs-help-filter = 打开筛选条件
+app-logs-help-level = 切换要显示的最低日志级别
+app-logs-help-module = 切换模块
+app-logs-help-time = 切换时间范围
+app-logs-help-clear = 清除筛选条件
+app-logs-help-expert = 展开或收起专家选项

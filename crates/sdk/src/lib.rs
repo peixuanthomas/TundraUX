@@ -5,6 +5,7 @@ pub mod dashboard;
 pub mod document;
 pub mod files;
 pub mod grid;
+pub mod help;
 mod instance;
 mod list_detail;
 pub mod logs;

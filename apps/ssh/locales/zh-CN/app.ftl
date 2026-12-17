@@ -27,3 +27,5 @@ app-ssh-value-root-login-yes = 允许 root 登录
 app-ssh-value-root-login-no = 禁止 root 登录
 app-ssh-value-root-login-prohibit-password = 仅允许非密码认证
 app-ssh-value-root-login-forced-commands-only = 只允许带强制命令的公钥
+
+app-ssh-help-title = { app-ssh-name }

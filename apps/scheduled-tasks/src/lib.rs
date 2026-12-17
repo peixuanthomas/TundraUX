@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 mod wizard;
 use tundra_sdk::management::{
     Action, Application, Effect, Event, ManagementTemplate, Page, State, Wizard,

@@ -7,3 +7,8 @@ app-command-line-close-program-title = 关闭终端应用？
 app-command-line-close-program-message = 终止 { $program } 及其子进程并返回？
 app-command-line-cancel = 继续使用
 app-command-line-terminate = 终止并返回
+
+app-command-line-help-title = { app-command-line-name }
+app-command-line-help-actions = 本页操作
+app-command-line-help-close = 关闭命令行窗口
+app-command-line-help-terminal-native = F1 和 Esc 交给终端里的程序

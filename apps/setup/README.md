@@ -5,3 +5,5 @@ The first-run wizard keeps language and time, theme and border, and icon and mot
 The host supplies the available choices, locked fields and terminal capabilities. It checks the account and profile version with SessionServices before completing setup.
 
 Run `cargo test --locked -p app-setup` without a terminal or Shell process.
+
+[Keyboard help](src/help.rs) covers moving between steps and changing options.

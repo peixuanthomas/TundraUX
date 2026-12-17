@@ -28,3 +28,5 @@ app-backups-source-scheduled-tasks = 定时任务
 app-backups-source-restore = 恢复
 app-backups-action-retain-backup = 保留此恢复点
 app-backups-action-release-backup = 允许清理
+
+app-backups-help-title = { app-backups-name }

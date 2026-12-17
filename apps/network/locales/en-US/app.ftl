@@ -38,3 +38,5 @@ app-network-column-configuration-security = Configuration / security
 app-network-column-configuration-owner = Configuration owner
 app-network-column-transaction = Transaction
 app-network-column-seconds-remaining = Seconds remaining
+
+app-network-help-title = { app-network-name }

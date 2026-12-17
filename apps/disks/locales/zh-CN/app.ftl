@@ -30,3 +30,5 @@ app-disks-column-result-type = 结果类型
 app-disks-column-logical-bytes = 内容字节数
 app-disks-column-on-disk-bytes = 占用字节数
 app-disks-column-unique-files = 文件数量
+
+app-disks-help-title = { app-disks-name }

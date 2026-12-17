@@ -69,3 +69,9 @@ app-scheduled-tasks-schedule-once = 指定日期，只执行一次
 app-scheduled-tasks-schedule-advanced = 高级表达式
 app-scheduled-tasks-action-inspect = 授权读取定时任务
 app-scheduled-tasks-action-edit-system-config = 编辑任务配置
+
+app-scheduled-tasks-help-title = { app-scheduled-tasks-name }
+app-scheduled-tasks-help-actions = 任务操作
+app-scheduled-tasks-help-batch-actions = 选中任务后，用操作按钮暂停、恢复或立即运行
+app-scheduled-tasks-help-pause-notice = 暂停会阻止后续触发，但不会停止正在运行的命令。
+app-scheduled-tasks-help-cron-results-notice = cron 定时执行不记录退出结果，手动执行的结果会单独显示。

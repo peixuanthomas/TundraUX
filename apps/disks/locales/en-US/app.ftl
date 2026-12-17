@@ -30,3 +30,5 @@ app-disks-column-result-type = Result type
 app-disks-column-logical-bytes = Logical bytes
 app-disks-column-on-disk-bytes = On-disk bytes
 app-disks-column-unique-files = Unique files
+
+app-disks-help-title = { app-disks-name }

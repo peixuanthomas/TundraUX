@@ -75,6 +75,7 @@ pub(crate) struct Application {
     pub descriptor: BuiltInApplicationDescriptor,
     pub entry: Entry,
     resources: tundra_sdk::ApplicationResources,
+    pub help: Option<fn() -> tundra_sdk::help::Help>,
     pub split_order: Option<u8>,
 }
 
@@ -106,6 +107,7 @@ macro_rules! applications {
                 },
                 entry: $target,
                 resources: $app::RESOURCES,
+                help: applications!(@help $app),
                 split_order: applications!(@rank $($rank)?),
             },
         )+];
@@ -129,6 +131,10 @@ macro_rules! applications {
             })+
         }
     };
+    // List and media templates already build help from their active commands.
+    (@help app_music) => { None };
+    (@help app_packages) => { None };
+    (@help $app:ident) => { Some($app::help) };
     (@rank) => { None };
     (@rank $rank:literal) => { Some($rank) };
 }

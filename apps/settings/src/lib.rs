@@ -1,5 +1,8 @@
 #![doc = include_str!("../README.md")]
 
+mod help;
+pub use help::help;
+
 use tundra_sdk::settings::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg, web};
 

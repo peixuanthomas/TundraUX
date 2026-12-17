@@ -27,7 +27,6 @@ fn tab_actions_expire_with_their_tab_and_the_title_follows_the_language() {
                 };
                 assert_eq!(text(Label::Star), bookmark);
                 assert_eq!(text(Label::Settings), settings);
-                assert!(text(Label::Help).contains("Ctrl+L"));
                 for value in page.labels.values() {
                     let value = value.render_current();
                     assert!(

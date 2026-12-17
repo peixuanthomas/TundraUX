@@ -27,3 +27,10 @@ app-services-column-substate = 详细状态
 app-services-column-startup = 开机启动
 app-services-column-description = 描述
 app-services-action-edit-system-config = 编辑服务配置
+
+app-services-help-title = { app-services-name }
+app-services-help-actions = 服务操作
+app-services-help-batch-state = 启动、停止或重启选中的服务
+app-services-help-batch-startup = 开启或关闭所选服务的开机启动
+app-services-help-logs = 查看单个服务的日志
+app-services-help-batch-more = 在“更多操作”中重新加载配置。要编辑配置，请只选一个服务

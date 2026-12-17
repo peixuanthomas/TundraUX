@@ -32,34 +32,40 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn to_page_help_view_model(&self) -> ui::PageHelpViewModel {
-        let screen = match self.content_screen() {
-            ShellScreen::Home | ShellScreen::ExitConfirm => ui::PageHelpScreen::Home,
-            ShellScreen::FirstRunSetup => ui::PageHelpScreen::Setup,
-            ShellScreen::Explorer => ui::PageHelpScreen::Explorer,
-            ShellScreen::Launcher => ui::PageHelpScreen::Launcher,
-            ShellScreen::CommandLine => ui::PageHelpScreen::CommandLine,
+        use crate::process_host::registry::Entry;
+        use ui::{PageHelpScreen, PageHelpViewModel, page_help};
+
+        let entry = match self.content_screen() {
+            ShellScreen::Home | ShellScreen::ExitConfirm => Entry::Home,
+            ShellScreen::FirstRunSetup => Entry::Setup,
+            ShellScreen::Explorer => Entry::Explorer,
+            ShellScreen::Launcher => Entry::Launcher,
+            ShellScreen::CommandLine => Entry::CommandLine,
             ShellScreen::Editor if self.pages.editor.editor_video.is_some() => {
-                ui::PageHelpScreen::Video
+                return page_help(PageHelpScreen::Video);
             }
             ShellScreen::Editor if self.pages.editor.editor_pdf.is_some() => {
-                ui::PageHelpScreen::Pdf
+                return page_help(PageHelpScreen::Pdf);
             }
-            ShellScreen::Editor if self.pages.editor.script_enabled() => ui::PageHelpScreen::Script,
-            ShellScreen::Editor => ui::PageHelpScreen::Editor,
-            ShellScreen::Settings => ui::PageHelpScreen::Settings,
-            ShellScreen::Logs => ui::PageHelpScreen::Logs,
-            ShellScreen::Management => self.management_help_screen(),
-            ShellScreen::Diagnostics => ui::PageHelpScreen::Diagnostics,
-            ShellScreen::SystemStatus => ui::PageHelpScreen::SystemStatus,
-            ShellScreen::Browser => {
-                return ui::PageHelpViewModel::application(
-                    i18n::tr!("app-browser-name"),
-                    self.pages.browser.view.label(tundra_sdk::web::Label::Help),
-                );
+            ShellScreen::Editor if self.pages.editor.script_enabled() => Entry::ScriptEditor,
+            ShellScreen::Editor => Entry::Editor,
+            ShellScreen::Settings => Entry::Settings,
+            ShellScreen::Logs => Entry::Logs,
+            ShellScreen::Management => {
+                let Some(kind) = self.management_help_kind() else {
+                    return page_help(PageHelpScreen::Management);
+                };
+                Entry::Management(kind)
             }
-            ShellScreen::Clock => ui::PageHelpScreen::Clock,
+            ShellScreen::Diagnostics => return page_help(PageHelpScreen::Diagnostics),
+            ShellScreen::SystemStatus => Entry::SystemStatus,
+            ShellScreen::Browser => Entry::Browser,
+            ShellScreen::Clock => Entry::Clock,
         };
-        ui::page_help(screen)
+        match entry.registration().and_then(|app| app.help) {
+            Some(help) => PageHelpViewModel::application(help()),
+            None => page_help(PageHelpScreen::Management),
+        }
     }
 
     pub(in crate::session) fn page_help_layout(&self) -> ui::NotificationLayout {
