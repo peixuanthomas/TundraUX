@@ -7,62 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const DOCUMENT: &str = "browser";
-const HISTORY_LIMIT: usize = 500;
-const DOWNLOAD_LIMIT: usize = 100;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Bookmark {
-    pub title: String,
-    pub url: String,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SearchEngine {
-    DuckDuckGo,
-    Bing,
-    #[default]
-    Google,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BrowserData {
-    pub bookmarks: Vec<Bookmark>,
-    /// Latest visit first. Only the first 500 visits are kept.
-    pub history: Vec<Bookmark>,
-    /// Only published files are recorded, never temporary paths or signed source URLs.
-    #[serde(default)]
-    pub downloads: Vec<PathBuf>,
-    /// None follows the effective icon mode, even after a history or bookmark save.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub graphics: Option<bool>,
-    #[serde(default)]
-    pub search_engine: SearchEngine,
-    #[serde(default)]
-    pub restore_tabs: bool,
-    /// Web addresses in tab order when the browser window closed.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub last_tabs: Vec<String>,
-}
-
-impl BrowserData {
-    pub fn record_download(&mut self, path: &Path) {
-        if path.is_absolute() && path.to_str().is_some() {
-            self.downloads.retain(|saved| saved != path);
-            self.downloads.insert(0, path.to_owned());
-            self.downloads.truncate(DOWNLOAD_LIMIT);
-        }
-    }
-
-    fn limit_records(&mut self) {
-        if !self.restore_tabs {
-            self.last_tabs.clear();
-        }
-        self.history.truncate(HISTORY_LIMIT);
-        self.downloads.retain(|path| path.is_absolute());
-        self.downloads.truncate(DOWNLOAD_LIMIT);
-    }
-}
+pub use tundra_sdk::web::{Bookmark, Library as BrowserData, Provider as SearchEngine};
 
 #[derive(Serialize, Deserialize)]
 struct BrowserDocument {

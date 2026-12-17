@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 i18n = { path = "../i18n" }
+tundra-sdk = { path = "../sdk", features = ["serde"] }
 platform = { path = "../platform" }
 workspace-protocol = { path = "../workspace-protocol" }
 

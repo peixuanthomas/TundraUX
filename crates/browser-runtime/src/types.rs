@@ -129,12 +129,7 @@ pub enum Pointer {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Tab {
-    pub id: u64,
-    pub title: String,
-    pub url: String,
-}
+pub use tundra_sdk::web::Tab;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {

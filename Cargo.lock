@@ -219,6 +219,7 @@ dependencies = [
  "tokio",
  "toml",
  "tundra-office-reader",
+ "tundra-sdk",
  "unicode-segmentation",
  "unicode-width 0.2.0",
  "watchdog",
@@ -1001,6 +1002,7 @@ dependencies = [
  "platform",
  "serde_json",
  "tempfile",
+ "tundra-sdk",
  "url",
  "watchdog",
  "windows-sys 0.61.2",
@@ -6842,6 +6844,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "toml",
+ "tundra-sdk",
  "workspace-protocol",
 ]
 
