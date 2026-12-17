@@ -159,6 +159,7 @@ def main():
                 assert list(hosts(child.pid).values()) == [setup_pid]
                 if image_icons and step == "icons.ascii":
                     tap(frame, "setup.icons.image")
+                    require_image("Setup")
                     smoke.wait_for_output_quiet(master, output, child)
                     output.clear()
                 tap(frame, f"setup.{action}")
@@ -174,6 +175,10 @@ def main():
                 tap(frame, launcher)
                 until("Launcher", lambda f: f["page"] == "Launcher" and control(f, "launcher.item.builtin.editor"))
                 require_image("Launcher")
+                smoke.wait_for_output_quiet(master, output, child)
+                output.clear()
+                send(b"v")
+                require_image("Launcher details")
                 return
             frame = check_help("home", home_ready)
             home = hosts(child.pid)
