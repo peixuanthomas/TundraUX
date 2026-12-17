@@ -1,6 +1,6 @@
 use crate::{
     CommandLineTerminalSnapshot, RenderContext,
-    components::{Button, ButtonEmphasis, DialogLayout},
+    components::{Button, ButtonEmphasis, ButtonRegion, DialogLayout},
 };
 use ratatui::{
     Frame,
@@ -64,7 +64,12 @@ pub fn auto_admin_layout_in(main: Rect, model: &AutoAdminViewModel) -> AutoAdmin
 }
 
 pub fn auto_admin_max_scroll(bounds: Rect, model: &AutoAdminViewModel) -> u16 {
-    let layout = auto_admin_layout(bounds, model);
+    let main = crate::ShellFrameLayout::new(bounds, None, &RenderContext::default()).main;
+    auto_admin_max_scroll_in(main, model)
+}
+
+pub fn auto_admin_max_scroll_in(main: Rect, model: &AutoAdminViewModel) -> u16 {
+    let layout = auto_admin_layout_in(main, model);
     crate::management_wrapped_lines(&description(model), layout.description.width)
         .len()
         .saturating_sub(usize::from(layout.description.height))
@@ -293,9 +298,33 @@ pub fn render_auto_admin_in(
     model: &AutoAdminViewModel,
     context: &RenderContext,
 ) {
+    render_auto_admin_dialog(frame, main, model, context, false);
+}
+
+pub fn render_auto_admin_target_confirmation(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &AutoAdminViewModel,
+    context: &RenderContext,
+) {
+    render_auto_admin_dialog(frame, main, model, context, true);
+}
+
+fn render_auto_admin_dialog(
+    frame: &mut Frame<'_>,
+    main: Rect,
+    model: &AutoAdminViewModel,
+    context: &RenderContext,
+    target_confirmation: bool,
+) {
     let (layout, warning, chrome) = authorization_layout(main, model);
-    chrome.render_frame(frame, &i18n::tr!("aa-title"), context);
-    if !warning.is_empty() {
+    let title = i18n::tr!(if target_confirmation {
+        "sdk-services-confirm-title"
+    } else {
+        "aa-title"
+    });
+    chrome.render_frame(frame, &title, context);
+    if !target_confirmation && !warning.is_empty() {
         frame.render_widget(
             Paragraph::new(i18n::tr!("aa-preview-warning")).style(
                 Style::default()
@@ -305,7 +334,7 @@ pub fn render_auto_admin_in(
             warning,
         );
     }
-    render_auto_admin_contents(frame, &layout, model, context, None);
+    render_auto_admin_contents(frame, &layout, model, context, None, target_confirmation);
 }
 
 pub(super) fn render_auto_admin_contents(
@@ -314,8 +343,14 @@ pub(super) fn render_auto_admin_contents(
     model: &AutoAdminViewModel,
     context: &RenderContext,
     hint_override: Option<&str>,
+    target_confirmation: bool,
 ) {
-    let _scope = crate::automation::scope("aa", "dialog", "AutoAdmin", layout.dialog);
+    let (scope, title) = if target_confirmation {
+        ("confirmation", i18n::tr!("sdk-services-confirm-title"))
+    } else {
+        ("aa", "AutoAdmin".into())
+    };
+    let _scope = crate::automation::scope(scope, "dialog", &title, layout.dialog);
     frame.render_widget(
         wrapped_paragraph(&description(model), layout.description.width)
             .style(
@@ -384,7 +419,57 @@ pub(super) fn render_auto_admin_contents(
             layout.input,
         );
     }
-    let labels = if model.stop == AutoAdminStopState::Warning {
+    let theme = DialogLayout::footer_theme(context);
+    for ((id, label, focused), area) in auto_admin_actions(model, target_confirmation)
+        .into_iter()
+        .zip(layout.buttons.into_iter().skip(first_action(model)))
+    {
+        let mut button = Button::new(id, label);
+        if id == "aa.kill" {
+            button = button.with_emphasis(ButtonEmphasis::Danger);
+        } else if id == "aa.close" {
+            button = button.with_emphasis(ButtonEmphasis::Close);
+        }
+        button.set_disabled(action_disabled(model, id));
+        button.set_focused(focused);
+        button.render_inline_frame(frame, area, &theme);
+    }
+}
+
+pub fn auto_admin_button_region(
+    main: Rect,
+    model: &AutoAdminViewModel,
+    target_confirmation: bool,
+    index: usize,
+) -> Option<ButtonRegion> {
+    let area = *auto_admin_layout_in(main, model).buttons.get(index)?;
+    let (id, _, _) = auto_admin_actions(model, target_confirmation)
+        .into_iter()
+        .nth(index.checked_sub(first_action(model))?)?;
+    (!area.is_empty()).then(|| ButtonRegion {
+        id: id.into(),
+        area,
+        disabled: action_disabled(model, id),
+    })
+}
+
+fn first_action(model: &AutoAdminViewModel) -> usize {
+    usize::from(!model.confirming && !model.finished && model.stop != AutoAdminStopState::Warning)
+}
+
+fn action_disabled(model: &AutoAdminViewModel, id: &str) -> bool {
+    match id {
+        "aa.kill" => !model.can_kill,
+        "aa.stop" => model.stop != AutoAdminStopState::None,
+        _ => false,
+    }
+}
+
+fn auto_admin_actions(
+    model: &AutoAdminViewModel,
+    target_confirmation: bool,
+) -> Vec<(&'static str, String, bool)> {
+    if model.stop == AutoAdminStopState::Warning {
         vec![
             (
                 "aa.wait",
@@ -395,6 +480,19 @@ pub(super) fn render_auto_admin_contents(
                 "aa.kill",
                 i18n::tr!("aa-stop-kill"),
                 model.button_focus == Some(1),
+            ),
+        ]
+    } else if target_confirmation {
+        vec![
+            (
+                "confirmation.confirm",
+                i18n::tr!("sdk-services-confirm"),
+                model.approve_selected,
+            ),
+            (
+                "confirmation.cancel",
+                i18n::tr!("shell-cancel"),
+                !model.approve_selected,
             ),
         ]
     } else if model.confirming {
@@ -427,27 +525,5 @@ pub(super) fn render_auto_admin_contents(
             ));
         }
         labels
-    };
-    let theme = DialogLayout::footer_theme(context);
-    let first = usize::from(
-        !model.confirming && !model.finished && model.stop != AutoAdminStopState::Warning,
-    );
-    for ((id, label, focused), area) in labels
-        .into_iter()
-        .zip(layout.buttons.into_iter().skip(first))
-    {
-        let mut button = Button::new(id, label);
-        if id == "aa.kill" {
-            button = button.with_emphasis(ButtonEmphasis::Danger);
-        } else if id == "aa.close" {
-            button = button.with_emphasis(ButtonEmphasis::Close);
-        }
-        button.set_disabled(!match id {
-            "aa.kill" => model.can_kill,
-            "aa.stop" => model.stop == AutoAdminStopState::None,
-            _ => true,
-        });
-        button.set_focused(focused);
-        button.render_inline_frame(frame, area, &theme);
     }
 }

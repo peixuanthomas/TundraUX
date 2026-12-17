@@ -1885,7 +1885,7 @@ fn management_action_shortcuts_match_clicks_and_preserve_fields_and_identity() {
                     &clicked.to_management_view_model(),
                 )
                 .choice_rows
-                .into_iter()
+                .iter()
                 .find(|(item, _)| *item == index)
                 .unwrap()
                 .1

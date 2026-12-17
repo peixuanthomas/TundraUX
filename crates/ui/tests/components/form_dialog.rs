@@ -1,7 +1,7 @@
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use ui::components::{
-    FormAction, FormButton, FormControl, FormDialog, FormEvent, FormField, InputEvent, Key,
-    MouseButton,
+    FormAction, FormButton, FormControl, FormDialog, FormEvent, FormField, FormScrollTarget,
+    InputEvent, Key, MouseButton,
 };
 use ui::{InputPhase, KeyInput, KeyModifiers, RenderContext};
 
@@ -188,7 +188,7 @@ fn long_choice_last_row_is_not_swallowed_by_scrollbar_padding() {
         layout
             .scrollbars
             .iter()
-            .any(|bar| bar.target == ui::ManagementScrollTarget::ChoiceColumns)
+            .any(|bar| bar.target == FormScrollTarget::ChoiceColumns)
     );
     let row = layout
         .choice_rows
@@ -268,7 +268,7 @@ fn numeric_buttons_clamp_values_and_long_forms_keep_the_focused_field_visible() 
         form.layout(area)
             .scrollbars
             .iter()
-            .any(|bar| bar.target == ui::ManagementScrollTarget::FormFields)
+            .any(|bar| bar.target == FormScrollTarget::Fields)
     );
 }
 
@@ -283,7 +283,7 @@ fn viewport_and_drag_state_survive_rebuilding_the_dialog() {
         .layout(area)
         .scrollbars
         .into_iter()
-        .find(|bar| bar.target == ui::ManagementScrollTarget::FormFields)
+        .find(|bar| bar.target == FormScrollTarget::Fields)
         .unwrap();
     form.handle_event(
         InputEvent::mouse_down(MouseButton::Left, (bar.track.x - 1, bar.track.y)),

@@ -135,3 +135,109 @@ impl Scrollbar {
         self.render(area, frame.buffer_mut(), context);
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScrollbarLayout<T> {
+    pub target: T,
+    pub track: Rect,
+    pub thumb: Rect,
+    pub content_len: usize,
+    pub viewport_len: usize,
+    pub offset: usize,
+    pub horizontal: bool,
+}
+impl<T> ScrollbarLayout<T> {
+    fn orientation(&self) -> ScrollbarOrientation {
+        if self.horizontal {
+            ScrollbarOrientation::HorizontalBottom
+        } else {
+            ScrollbarOrientation::VerticalRight
+        }
+    }
+    pub fn hit_test(&self, point: (u16, u16)) -> bool {
+        self.orientation().hit_test(self.track, point)
+    }
+    pub fn offset_at(&self, point: (u16, u16), grab: u16) -> usize {
+        let (coordinate, start, length, thumb) = if self.horizontal {
+            (point.0, self.track.x, self.track.width, self.thumb.width)
+        } else {
+            (point.1, self.track.y, self.track.height, self.thumb.height)
+        };
+        let travel = usize::from(length.saturating_sub(thumb));
+        if travel == 0 {
+            // A one-cell track keeps its offset on press. Dragging beyond
+            // the track can still reach either end.
+            return if coordinate < start {
+                0
+            } else if coordinate >= start.saturating_add(length) {
+                self.content_len.saturating_sub(self.viewport_len)
+            } else {
+                self.offset
+            };
+        }
+        let position =
+            usize::from(coordinate.saturating_sub(start).saturating_sub(grab)).min(travel);
+        position.saturating_mul(self.content_len.saturating_sub(self.viewport_len)) / travel
+    }
+    pub fn grab_at(&self, point: (u16, u16)) -> u16 {
+        if !self.orientation().hit_test(self.thumb, point) {
+            return 0;
+        }
+        if self.horizontal {
+            point.0.saturating_sub(self.thumb.x)
+        } else {
+            point.1.saturating_sub(self.thumb.y)
+        }
+    }
+    pub fn render(&self, frame: &mut Frame<'_>, context: &RenderContext) {
+        Scrollbar::new(self.content_len, self.viewport_len, self.offset)
+            .orientation(self.orientation())
+            .render_frame(frame, self.track, context);
+    }
+    pub fn new(
+        target: T,
+        track: Rect,
+        content: usize,
+        viewport: usize,
+        offset: usize,
+        horizontal: bool,
+    ) -> Option<Self> {
+        if content <= viewport || viewport == 0 || track.width == 0 || track.height == 0 {
+            return None;
+        }
+        let offset = offset.min(content.saturating_sub(viewport));
+        let orientation = if horizontal {
+            ScrollbarOrientation::HorizontalBottom
+        } else {
+            ScrollbarOrientation::VerticalRight
+        };
+        let (start, length) = Scrollbar::new(content, viewport, offset)
+            .orientation(orientation)
+            .thumb_range(track);
+        let thumb = if horizontal {
+            Rect::new(track.x + start, track.y, length, track.height)
+        } else {
+            Rect::new(track.x, track.y + start, track.width, length)
+        };
+        Some(Self {
+            target,
+            track,
+            thumb,
+            content_len: content,
+            viewport_len: viewport,
+            offset,
+            horizontal,
+        })
+    }
+    pub(crate) fn with_target<U>(&self, target: U) -> ScrollbarLayout<U> {
+        ScrollbarLayout {
+            target,
+            track: self.track,
+            thumb: self.thumb,
+            content_len: self.content_len,
+            viewport_len: self.viewport_len,
+            offset: self.offset,
+            horizontal: self.horizontal,
+        }
+    }
+}

@@ -9,6 +9,7 @@ license.workspace = true
 path = "src/lib.rs"
 
 [dependencies]
+tundra-sdk = { path = "../sdk" }
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
 video-runtime = { path = "../video-runtime" }

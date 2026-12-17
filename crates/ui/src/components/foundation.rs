@@ -2,6 +2,7 @@ use ratatui::buffer::CellWidth;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
+use unicode_width::UnicodeWidthStr;
 
 use crate::{ComponentVisualState, TundraTheme};
 
@@ -279,4 +280,86 @@ pub(crate) fn visible_scrolled_rect(
         Rect::new(x, top as u16, width, (bottom - top) as u16),
         skipped,
     ))
+}
+
+pub fn wrapped_lines(text: &str, width: u16) -> Vec<String> {
+    let width = usize::from(width.max(1));
+    let mut lines = Vec::new();
+    for original in text.split('\n') {
+        let mut line = String::new();
+        let mut used = 0;
+        let mut wrapped = false;
+        let original = original
+            .chars()
+            .filter(|c| !c.is_control() || *c == '\t')
+            .collect::<String>()
+            .replace('\t', "    ");
+        let span = Span::raw(original);
+        for glyph in span.styled_graphemes(Style::default()) {
+            let next = glyph.symbol.width();
+            let whitespace = glyph.symbol.chars().all(char::is_whitespace);
+            if used > 0 && used + next > width && whitespace {
+                lines.push(std::mem::take(&mut line));
+                used = 0;
+                wrapped = true;
+                continue;
+            }
+            if used > 0 && used + next > width {
+                wrapped = true;
+                // Keep words intact when a whitespace boundary fits the viewport.
+                if let Some((boundary, space)) = line
+                    .char_indices()
+                    .rev()
+                    .find(|(index, c)| c.is_whitespace() && !line[..*index].trim().is_empty())
+                {
+                    let remainder = line.split_off(boundary + space.len_utf8());
+                    lines.push(line.trim_end().to_string());
+                    line = remainder;
+                    used = line.width();
+                }
+            }
+            if used > 0 && used + next > width {
+                lines.push(std::mem::take(&mut line));
+                used = 0;
+            }
+            if line.is_empty() && wrapped && whitespace {
+                continue;
+            }
+            line.push_str(glyph.symbol);
+            used += next;
+        }
+        lines.push(line);
+    }
+    lines
+}
+pub(crate) fn clipped_line(text: &str, hidden: usize, width: u16) -> String {
+    let mut cells = 0;
+    let span = Span::raw(text);
+    let clipped = span
+        .styled_graphemes(Style::default())
+        .filter_map(|glyph| {
+            let start = cells;
+            cells += glyph.symbol.width();
+            if start >= hidden {
+                Some(glyph.symbol.to_string())
+            } else if cells > hidden {
+                Some(" ".repeat(cells - hidden))
+            } else {
+                None
+            }
+        })
+        .collect::<String>();
+    crate::components::truncate_to_terminal_width(&clipped, usize::from(width))
+}
+
+pub(crate) fn right_track(area: Rect) -> Rect {
+    Rect::new(
+        area.right().saturating_sub(1),
+        area.y,
+        u16::from(area.width > 0),
+        area.height,
+    )
+}
+pub(crate) fn text_area_with_scrollbar(area: Rect) -> Rect {
+    Rect::new(area.x, area.y, area.width.saturating_sub(1), area.height)
 }

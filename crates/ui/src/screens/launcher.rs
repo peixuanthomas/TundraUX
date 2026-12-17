@@ -610,13 +610,7 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
         .as_ref()
         .map(|confirmation| launcher_confirmation_layout(main, confirmation));
     let run_settings = model.run_settings.as_ref().map(|form| {
-        let layout = crate::management_layout(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-        );
+        let layout = form.layout(main);
         LauncherRunSettingsLayout {
             area: layout.form,
             fields: layout.fields,
@@ -1299,15 +1293,7 @@ pub fn render_launcher_overlay(
         return;
     }
     if let Some(form) = &model.run_settings {
-        crate::render_management_overlay(
-            frame,
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-            context,
-        );
+        form.render_frame(frame, main, context);
         return;
     }
     let layout = launcher_layout(main, model);

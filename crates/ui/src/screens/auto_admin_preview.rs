@@ -115,6 +115,7 @@ pub fn render_auto_admin_preview(
         model,
         context,
         Some(&i18n::tr!("aa-preview-safe")),
+        false,
     );
 }
 

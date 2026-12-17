@@ -276,10 +276,18 @@ pub(crate) fn mask(rect: Rect) {
 }
 
 pub(crate) fn with_unblocked_controls(draw: impl FnOnce()) {
+    with_control_blocking(false, draw);
+}
+
+pub(crate) fn with_blocked_controls(draw: impl FnOnce()) {
+    with_control_blocking(true, draw);
+}
+
+fn with_control_blocking(blocked: bool, draw: impl FnOnce()) {
     let previous = CAPTURE.with_borrow_mut(|capture| {
         capture
             .as_mut()
-            .map(|state| std::mem::replace(&mut state.blocked, false))
+            .map(|state| std::mem::replace(&mut state.blocked, blocked))
     });
     draw();
     if let Some(previous) = previous {

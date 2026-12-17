@@ -49,7 +49,8 @@ pub use dialog::{Dialog, DialogAction, DialogLayout};
 pub use empty_state::EmptyState;
 pub use form_dialog::{
     FormAction, FormButton, FormChoices, FormControl, FormDialog, FormEvent, FormField,
-    FormInteraction,
+    FormInteraction, FormLayout, FormScrollTarget, form_choice_id, form_control_id, form_field_id,
+    form_field_input_area, form_number_buttons, form_permission_cells, form_permission_id,
 };
 pub use foundation::{
     ComponentEvent, ComponentId, ComponentState, ComponentTone, InputEvent, Key, KeyInput,
@@ -68,7 +69,7 @@ pub use picker::Picker;
 pub use progress_gauge::ProgressGauge;
 pub(crate) use progress_gauge::render_media_slider;
 pub use rainbow_text::RainbowText;
-pub use scrollbar::{Scrollbar, ScrollbarOrientation};
+pub use scrollbar::{Scrollbar, ScrollbarLayout, ScrollbarOrientation};
 pub use sidebar_workspace::{SidebarWorkspaceLayout, WorkspaceFocus};
 pub use skeleton::Skeleton;
 pub use surface::{Panel, Surface};
@@ -84,7 +85,9 @@ pub use toast::{Toast, ToastTone};
 
 pub(crate) use big_text::{BigText, heading_size_ratio};
 pub use big_text::{WorkspaceHeadingCapture, render_workspace_headings};
+pub use foundation::wrapped_lines;
 pub(crate) use foundation::{
-    byte_index_for_char, char_count, clamp_index, inner_area, row_style, terminal_width,
-    tone_color, truncate_to_terminal_width, visible_scrolled_rect,
+    byte_index_for_char, char_count, clamp_index, clipped_line, inner_area, right_track, row_style,
+    terminal_width, text_area_with_scrollbar, tone_color, truncate_to_terminal_width,
+    visible_scrolled_rect,
 };

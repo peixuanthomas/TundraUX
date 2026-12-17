@@ -20,6 +20,7 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 | --- | --- |
 | [`foundation/`](src/foundation/) | `input` represents normalized events; `command` defines shortcut scopes and conflicts; `focus` handles traversal and modal traps; `hit_test` orders pointer targets; `intent` describes the resulting UI action. |
 | [`components/`](src/components/) | Reusable controls; see the component groups below. |
+| [`list_detail/`](src/list_detail/) | Hosts the SDK list and detail template and converts input into SDK events. |
 | [`screens/`](src/screens/) | Page-specific view models, layouts, hit targets, and rendering; see the screen groups below. |
 | [`theme/`](src/theme/) | Palette tokens, terminal color capabilities, component states, syntax colors, render context, and motion frame/schedule types |
 | [`motion`](src/motion.rs), [`surface_motion`](src/surface_motion.rs), [`spring`](src/spring.rs) | Timing and interpolation, surface and panel geometry during transitions, and shared spring helpers |
@@ -45,6 +46,8 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
 
 The File Explorer application settings show **Reopen last folder** as a checkbox in the Startup card.
+
+The package SDK host shares the AutoAdmin layout for both manual approval and target confirmation. Pointer input and scrolling use the dialog's window-local area.
 
 Settings uses the full content height for controls. The workspace header displays selection hints, unavailable reasons and save results. Settings hints, dialog messages, and F1 help use the bundled [English and Chinese language files](../ascii-assets/README.md#interface-language-resources).
 
@@ -98,7 +101,7 @@ First-run setup displays which settings are fixed by launch options. Settings ro
 
 `DialogLayout` gives shared and page-specific dialogs the same padded header, top-right close action, body, and raised footer. Its geometry also drives hit testing and automation. Shell dims covered content; only the topmost dialog receives input. Selection lists keep a fixed marker column and a full-row background, while supporting text stays muted.
 
-`components::FormDialog` handles form-dialog layout, input, options, switches, scrolling, and buttons in one place. The caller supplies fields and buttons; the component returns a submit, cancel, or custom action. The caller performs application checks and saving.
+`components::FormDialog` handles form-dialog layout, input, options, switches, scrolling, and buttons in one place. Management, Launcher, Settings and SDK dialogs share its layout, rendering and pointer handling. The caller supplies fields and buttons and the component returns a submit, cancel, or custom action. The caller performs application checks and saving.
 
 ```rust
 let mut form = FormDialog::new("create", title, vec![
@@ -116,6 +119,10 @@ form.render_frame(frame, area, context);
 Enter moves to the next field and submits from the last field; Space or a tap toggles a switch; Ctrl+Enter submits directly; F10 activates the default submit button. When rebuilding a form, use `interaction_state()` and `with_interaction()` to preserve scroll and drag positions. `ManagementForm` is a compatibility name.
 
 ### Lists and page layouts
+
+SDK list pages pass the host's content area to [`ListDetailController`](src/list_detail/mod.rs). At 92 columns after the sidebar, the template puts the record list and details side by side. At smaller widths, it shows the current record and summary beneath the list. Open Details or F4 opens a full detail view and Back restores the previous focus and list position.
+
+Keyboard, mouse, touch, and automation use the template's shared geometry. The controller indexes records by ID and prepares only the rows in view when it draws. Sorting and refresh retain record identity, including the range selection anchor. The page's command definitions supply the action bar, More menu, shortcuts, and F1 help. Search and selection dialogs preserve the application IDs, and covered controls stay unavailable to input and automation. The host can schedule loading redraws through `redraw_interval`.
 
 `SelectionList` and `SelectionListItem` reuse the command palette with configurable titles, placeholders, grouped rows, and stable option IDs. `selection_matches` and `selection_search_areas` provide the common filtering and header geometry for specialized Settings, form-choice, and dashboard pickers. Search opens focused above the list; disabled and empty results cannot activate hidden values. The color scheme list shows only names. Appearance displays the active border, accent, and background hex codes in read-only rows. The timezone picker includes a map. Action menus do not add search.
 

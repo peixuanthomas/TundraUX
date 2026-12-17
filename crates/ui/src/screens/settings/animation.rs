@@ -1,2 +1,2 @@
 pub type SettingsAnimationEditorViewModel = crate::components::FormDialog;
-pub type SettingsAnimationLayout = crate::ManagementLayout;
+pub type SettingsAnimationLayout = crate::components::FormLayout;

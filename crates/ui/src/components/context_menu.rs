@@ -3,10 +3,10 @@ use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use super::foundation::terminal_width;
+use super::foundation::{right_track, terminal_width};
 use super::{
     Button, ComponentEvent, ComponentId, ComponentState, ComponentTone, DialogLayout, InputEvent,
-    Key, List, ListItem, MouseButton, MouseKind, contains_point,
+    Key, List, ListItem, MouseButton, MouseInput, MouseKind, ScrollbarLayout, contains_point,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +48,8 @@ pub struct ContextMenu {
     list: List,
     close_button: Button,
     pressed: Option<(ComponentId, Rect)>,
+    scrollbar: bool,
+    scrollbar_grab: Option<u16>,
 }
 
 impl ContextMenu {
@@ -66,12 +68,27 @@ impl ContextMenu {
             open: false,
             list,
             pressed: None,
+            scrollbar: false,
+            scrollbar_grab: None,
         }
     }
 
     pub fn titled(mut self, title: impl Into<String>) -> Self {
         self.title = Some(title.into());
         self
+    }
+
+    pub fn with_scrollbar(mut self) -> Self {
+        self.scrollbar = true;
+        self
+    }
+
+    pub fn cancel_pointer(&mut self) {
+        self.pressed = None;
+        self.scrollbar_grab = None;
+        self.list.set_hovered(None);
+        self.close_button.state.hovered = false;
+        self.close_button.state.active = false;
     }
 
     pub fn open(&mut self) {
@@ -87,10 +104,8 @@ impl ContextMenu {
         self.state.focused = open;
         self.list.set_focused(open);
         if !open {
-            self.list.set_hovered(None);
-            self.pressed = None;
+            self.cancel_pointer();
             self.close_button.set_focused(false);
-            self.close_button.state.hovered = false;
         }
     }
 
@@ -116,7 +131,10 @@ impl ContextMenu {
             .unwrap_or(0);
         let width = content_width.saturating_add(6).max(12);
         let extra_rows = if self.title.is_some() { 4 } else { 2 };
-        let height = (self.items.len() as u16).saturating_add(extra_rows).max(3);
+        let height = u16::try_from(self.items.len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(extra_rows)
+            .max(3);
         let max_x = bounds.x.saturating_add(bounds.width.saturating_sub(width));
         let max_y = bounds
             .y
@@ -148,7 +166,7 @@ impl ContextMenu {
                 ComponentEvent::Dismissed(self.id.clone())
             }
             InputEvent::Resize { .. } => {
-                self.pressed = None;
+                self.cancel_pointer();
                 self.close_button.set_focused(false);
                 ComponentEvent::Consumed
             }
@@ -157,8 +175,8 @@ impl ContextMenu {
                 ComponentEvent::Dismissed(self.id.clone())
             }
             InputEvent::Key(key) => {
-                self.pressed = None;
-                let list_area = self.list_area(area);
+                self.cancel_pointer();
+                let (list_area, _) = self.list_layout(area);
                 let event = self
                     .list
                     .handle_event_borderless(InputEvent::Key(key), list_area);
@@ -171,6 +189,12 @@ impl ContextMenu {
             }
             InputEvent::Mouse(mouse) => {
                 let point = (mouse.column(), mouse.row());
+                let (list_area, scrollbar) = self.list_layout(area);
+                if let Some(bar) = scrollbar
+                    && self.handle_scrollbar(mouse, bar)
+                {
+                    return ComponentEvent::Changed(self.id.clone());
+                }
                 let inside = contains_point(area, point.0, point.1);
                 if !inside
                     && matches!(
@@ -198,7 +222,6 @@ impl ContextMenu {
                     self.close();
                     return ComponentEvent::Dismissed(self.id.clone());
                 }
-                let list_area = self.list_area(area);
                 let row = self
                     .list
                     .borderless_item_index_at(list_area, point.0, point.1)
@@ -245,6 +268,55 @@ impl ContextMenu {
         }
     }
 
+    fn handle_scrollbar(&mut self, mouse: MouseInput, bar: ScrollbarLayout<()>) -> bool {
+        let point = mouse.coordinates();
+        let next = match mouse.kind {
+            MouseKind::Down(MouseButton::Left) | MouseKind::Click(MouseButton::Left)
+                if bar.hit_test(point) =>
+            {
+                let inside_thumb = (bar.thumb.y..bar.thumb.bottom()).contains(&point.1);
+                let grab = if inside_thumb {
+                    bar.grab_at(point)
+                } else {
+                    bar.thumb.height / 2
+                };
+                self.scrollbar_grab = mouse.is_primary_down().then_some(grab);
+                if inside_thumb {
+                    bar.offset
+                } else {
+                    bar.offset_at(point, grab)
+                }
+            }
+            MouseKind::Drag(MouseButton::Left) => {
+                let Some(grab) = self.scrollbar_grab else {
+                    return false;
+                };
+                bar.offset_at(point, grab)
+            }
+            MouseKind::Up(MouseButton::Left) if self.scrollbar_grab.take().is_some() => bar.offset,
+            MouseKind::ScrollUp | MouseKind::ScrollDown if bar.hit_test(point) => {
+                self.scrollbar_grab = None;
+                let step = if mouse.kind == MouseKind::ScrollUp {
+                    -1
+                } else {
+                    1
+                };
+                bar.offset
+                    .saturating_add_signed(step)
+                    .min(bar.content_len - bar.viewport_len)
+            }
+            MouseKind::ScrollUp | MouseKind::ScrollDown => {
+                self.scrollbar_grab = None;
+                return false;
+            }
+            _ => return false,
+        };
+        self.pressed = None;
+        self.list.set_hovered(None);
+        self.list.set_viewport_start(next);
+        true
+    }
+
     pub fn render(&self, area: Rect, buffer: &mut Buffer, theme: &TundraTheme) {
         if !self.open {
             return;
@@ -264,15 +336,16 @@ impl ContextMenu {
             .with_background(context.theme.surface)
             .render_borderless(layout.close, buffer, &DialogLayout::close_theme(&context));
         let mut list = self.list_for_render();
+        let (list_area, scrollbar) = self.list_layout(area);
         if let Some((id, _)) = &self.pressed {
             list.set_hovered(list.items.iter().position(|item| &item.id == id));
         }
         list.with_background(context.theme.surface)
-            .render_borderless(
-                self.list_area(area),
-                buffer,
-                &DialogLayout::body_theme(&context),
-            );
+            .render_borderless(list_area, buffer, &DialogLayout::body_theme(&context));
+        if let Some(bar) = scrollbar {
+            super::Scrollbar::new(bar.content_len, bar.viewport_len, bar.offset)
+                .render(bar.track, buffer, &context);
+        }
     }
 
     /// Renders the context menu through a Ratatui [`Frame`].
@@ -338,9 +411,9 @@ impl ContextMenu {
         .with_highlight_symbol(Some("▌   "))
     }
 
-    fn list_area(&self, area: Rect) -> Rect {
+    fn list_layout(&self, area: Rect) -> (Rect, Option<ScrollbarLayout<()>>) {
         let body = self.layout(area).body;
-        if self.title.is_some() {
+        let mut list = if self.title.is_some() {
             Rect::new(area.x, body.y, area.width, body.height)
         } else {
             let padding = u16::from(area.height > 2);
@@ -350,7 +423,29 @@ impl ContextMenu {
                 area.width,
                 area.height - padding * 2,
             )
+        };
+        let height = usize::from(list.height);
+        let scrollbar = if self.scrollbar && list.width >= 3 {
+            let offset = self.list.viewport_start.unwrap_or_else(|| {
+                self.list
+                    .selected_index()
+                    .map_or(0, |index| List::automatic_viewport_start(index, height))
+            });
+            ScrollbarLayout::new(
+                (),
+                right_track(list),
+                self.items.len(),
+                height,
+                offset,
+                false,
+            )
+        } else {
+            None
+        };
+        if scrollbar.is_some() {
+            list.width -= 2;
         }
+        (list, scrollbar)
     }
 
     fn layout(&self, area: Rect) -> DialogLayout {

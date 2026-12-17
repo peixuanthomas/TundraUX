@@ -4,7 +4,14 @@ use super::{
     ButtonRegion, InputEvent, Key, TextClipboardAction, TextInput, contains_point,
     read_text_clipboard,
 };
-use crate::{InputPhase, ManagementLayout, ManagementScrollTarget, RenderContext};
+use crate::{InputPhase, RenderContext};
+
+mod layout;
+mod render;
+
+pub use layout::{
+    FormLayout, FormScrollTarget, form_field_input_area, form_number_buttons, form_permission_cells,
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum FormControl {
@@ -198,7 +205,7 @@ pub enum FormEvent {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FormInteraction {
     pressed: Option<ButtonRegion>,
-    scrollbar: Option<(ManagementScrollTarget, u16)>,
+    scrollbar: Option<(FormScrollTarget, u16)>,
     field_scroll: Option<usize>,
     message_scroll: u16,
 }
@@ -299,36 +306,89 @@ impl FormDialog {
         buttons
     }
 
-    pub fn layout(&self, main: Rect) -> ManagementLayout {
-        crate::management_layout(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(self.clone()),
-                ..Default::default()
-            },
-        )
+    pub fn layout(&self, main: Rect) -> FormLayout {
+        layout::layout(self, main)
     }
 
     pub fn button_regions(&self, main: Rect) -> Vec<ButtonRegion> {
-        crate::management_button_regions(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(self.clone()),
-                ..Default::default()
-            },
-        )
+        self.button_regions_in(&self.layout(main))
+    }
+
+    pub(crate) fn button_regions_in(&self, layout: &FormLayout) -> Vec<ButtonRegion> {
+        let form = self;
+        let mut buttons = Vec::new();
+        let mut push = |id: String, area: Rect, disabled: bool| {
+            if area.width > 0 && area.height > 0 {
+                buttons.push(ButtonRegion {
+                    id: id.into(),
+                    area,
+                    disabled,
+                });
+            }
+        };
+        if form.choice.is_some() {
+            push(
+                form_control_id(form, "choice.cancel"),
+                layout.choice_cancel,
+                false,
+            );
+            for (index, area) in &layout.choice_rows {
+                push(
+                    form_choice_id(form, *index),
+                    *area,
+                    form.choice
+                        .as_ref()
+                        .is_some_and(|choice| choice.is_disabled(*index)),
+                );
+            }
+        } else {
+            let actions = form.actions();
+            for (index, area) in &layout.form_buttons {
+                let button = &actions[*index];
+                push(form_control_id(form, &button.id), *area, button.disabled);
+            }
+            for (index, area) in &layout.fields {
+                let field = &form.fields[*index];
+                if matches!(field.control, FormControl::Number { .. }) {
+                    for (suffix, area) in ["decrease", "increase"]
+                        .into_iter()
+                        .zip(form_number_buttons(layout, *index, field))
+                    {
+                        push(
+                            format!("{}.{}", form_field_id(form, *index), suffix),
+                            area,
+                            field.disabled,
+                        );
+                    }
+                }
+                if field.control == FormControl::Permissions {
+                    let skip = layout
+                        .field_start
+                        .saturating_sub(layout.field_ranges[*index].0);
+                    for (cell, area) in form_permission_cells(field, *area, skip) {
+                        push(form_permission_id(form, *index, cell), area, false);
+                    }
+                } else {
+                    push(form_field_id(form, *index), *area, field.disabled);
+                }
+            }
+        }
+        buttons
     }
 
     pub fn render_frame(&self, frame: &mut Frame<'_>, main: Rect, context: &RenderContext) {
-        crate::render_management_overlay(
-            frame,
-            main,
-            &crate::ManagementViewModel {
-                form: Some(self.clone()),
-                ..Default::default()
-            },
-            context,
-        );
+        self.render_in(frame, &self.layout(main), context);
+    }
+
+    pub(crate) fn render_in(
+        &self,
+        frame: &mut Frame<'_>,
+        layout: &FormLayout,
+        context: &RenderContext,
+    ) {
+        if !layout.form.is_empty() {
+            render::render(self, frame, layout, context);
+        }
     }
 
     pub fn handle_event(&mut self, event: InputEvent, main: Rect) -> FormEvent {
@@ -507,7 +567,7 @@ impl FormDialog {
                             self.interaction.scrollbar = Some((bar.target, grab));
                         } else {
                             self.interaction.pressed =
-                                self.button_regions(main).into_iter().find(|button| {
+                                self.button_regions_in(&layout).into_iter().find(|button| {
                                     !button.disabled
                                         && contains_point(button.area, point.0, point.1)
                                 });
@@ -528,16 +588,12 @@ impl FormDialog {
                     crate::MouseEventKind::Up(super::MouseButton::Left) => {
                         if self.interaction.pressed.take().is_some_and(|pressed| {
                             contains_point(pressed.area, point.0, point.1)
-                                && self.button_regions(main).contains(&pressed)
+                                && self.button_regions_in(&layout).contains(&pressed)
                         }) {
                             if self.choice.is_none()
                                 && let Some(field) = self.fields.get(self.selected)
                             {
-                                let input = crate::management_field_input_area(
-                                    &layout,
-                                    self.selected,
-                                    field,
-                                );
+                                let input = form_field_input_area(&layout, self.selected, field);
                                 if field.is_text() && contains_point(input, point.0, point.1) {
                                     return self.edit_selected(InputEvent::Mouse(mouse), &layout);
                                 }
@@ -569,15 +625,15 @@ impl FormDialog {
                     crate::MouseEventKind::Scroll(direction) => {
                         self.interaction.pressed = None;
                         let target = if self.choice.is_some() {
-                            ManagementScrollTarget::Choices
+                            FormScrollTarget::Choices
                         } else if contains_point(layout.message, point.0, point.1) {
-                            ManagementScrollTarget::FormMessage
+                            FormScrollTarget::Message
                         } else {
-                            ManagementScrollTarget::FormFields
+                            FormScrollTarget::Fields
                         };
                         let offset = if let Some(choice) = &self.choice {
                             choice.scroll
-                        } else if target == ManagementScrollTarget::FormMessage {
+                        } else if target == FormScrollTarget::Message {
                             usize::from(self.message_scroll)
                         } else {
                             layout.field_start
@@ -624,7 +680,7 @@ impl FormDialog {
         }
         for (index, _) in &layout.fields {
             if matches!(self.fields[*index].control, FormControl::Number { .. }) {
-                for (direction, area) in [-1, 1].into_iter().zip(crate::management_number_buttons(
+                for (direction, area) in [-1, 1].into_iter().zip(form_number_buttons(
                     &layout,
                     *index,
                     &self.fields[*index],
@@ -642,8 +698,7 @@ impl FormDialog {
         {
             self.selected = *index;
             if self.fields[*index].is_text() {
-                let input =
-                    crate::management_field_input_area(&layout, *index, &self.fields[*index]);
+                let input = form_field_input_area(&layout, *index, &self.fields[*index]);
                 self.fields[*index].edit(InputEvent::Mouse(mouse), input);
                 return FormEvent::Changed;
             }
@@ -651,10 +706,9 @@ impl FormDialog {
                 let skip = layout
                     .field_start
                     .saturating_sub(layout.field_ranges[*index].0);
-                if let Some((cell, _)) =
-                    crate::management_permission_cells(&self.fields[*index], *area, skip)
-                        .iter()
-                        .find(|(_, cell)| contains_point(*cell, point.0, point.1))
+                if let Some((cell, _)) = form_permission_cells(&self.fields[*index], *area, skip)
+                    .iter()
+                    .find(|(_, cell)| contains_point(*cell, point.0, point.1))
                 {
                     self.fields[*index].selected_cell = Some(*cell);
                 }
@@ -689,7 +743,7 @@ impl FormDialog {
         }
     }
 
-    fn activate_choice_at(&mut self, layout: &ManagementLayout, point: (u16, u16)) -> FormEvent {
+    fn activate_choice_at(&mut self, layout: &FormLayout, point: (u16, u16)) -> FormEvent {
         let choice = self.choice.as_ref().unwrap();
         if contains_point(layout.choice_cancel, point.0, point.1) {
             self.choice = None;
@@ -709,11 +763,11 @@ impl FormDialog {
         FormEvent::Changed
     }
 
-    fn edit_selected(&mut self, event: InputEvent, layout: &ManagementLayout) -> FormEvent {
+    fn edit_selected(&mut self, event: InputEvent, layout: &FormLayout) -> FormEvent {
         let Some(field) = self.fields.get_mut(self.selected) else {
             return FormEvent::None;
         };
-        let area = crate::management_field_input_area(layout, self.selected, field);
+        let area = form_field_input_area(layout, self.selected, field);
         field.edit(event, area);
         FormEvent::Changed
     }
@@ -812,13 +866,11 @@ impl FormDialog {
         FormEvent::Changed
     }
 
-    fn scroll(&mut self, target: ManagementScrollTarget, offset: usize) {
+    fn scroll(&mut self, target: FormScrollTarget, offset: usize) {
         match target {
-            ManagementScrollTarget::FormMessage => {
-                self.message_scroll = offset.min(u16::MAX as usize) as u16
-            }
-            ManagementScrollTarget::FormFields => self.field_scroll = Some(offset),
-            ManagementScrollTarget::Choices => {
+            FormScrollTarget::Message => self.message_scroll = offset.min(u16::MAX as usize) as u16,
+            FormScrollTarget::Fields => self.field_scroll = Some(offset),
+            FormScrollTarget::Choices => {
                 if let Some(choice) = &mut self.choice {
                     choice.scroll = offset;
                 }
@@ -827,7 +879,7 @@ impl FormDialog {
         }
     }
 
-    fn handle_choice(&mut self, event: InputEvent, layout: &ManagementLayout) -> FormEvent {
+    fn handle_choice(&mut self, event: InputEvent, layout: &FormLayout) -> FormEvent {
         let choice = self.choice.as_mut().unwrap();
         match event {
             InputEvent::Key(key) if !key.phase.is_press_like() => return FormEvent::None,
@@ -915,4 +967,31 @@ impl FormDialog {
         choice.selected = 0;
         choice.scroll = 0;
     }
+}
+
+// Existing automation clients use these form control IDs.
+pub fn form_control_id(form: &FormDialog, control: &str) -> String {
+    format!("management.{control}.{}", form.identity)
+}
+pub fn form_field_id(form: &FormDialog, index: usize) -> String {
+    format!(
+        "management.field.{}.{}",
+        form.identity,
+        form.fields.get(index).map_or("", |field| field.id.as_str())
+    )
+}
+pub fn form_choice_id(form: &FormDialog, index: usize) -> String {
+    let choice = form.choice.as_ref();
+    format!(
+        "management.choice.{}.{}.{}.{}",
+        form.identity,
+        choice.map_or(0, |choice| choice.field),
+        choice.map_or(index, |choice| choice.original_index(index)),
+        choice
+            .and_then(|choice| choice.values.get(index))
+            .map_or("", String::as_str)
+    )
+}
+pub fn form_permission_id(form: &FormDialog, index: usize, cell: usize) -> String {
+    format!("{}.cell.{cell}", form_field_id(form, index))
 }

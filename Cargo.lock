@@ -7813,6 +7813,7 @@ dependencies = [
  "serde",
  "shell-control",
  "tachyonfx",
+ "tundra-sdk",
  "unicode-segmentation",
  "unicode-width 0.2.0",
  "video-runtime",

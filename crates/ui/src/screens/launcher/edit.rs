@@ -206,13 +206,7 @@ pub fn launcher_entry_editor_layout(
 ) -> LauncherEntryEditorLayout {
     if editor.action != LauncherEntryAction::Icon {
         let form = editor.form();
-        let layout = crate::management_layout(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-        );
+        let layout = form.layout(main);
         return LauncherEntryEditorLayout {
             area: layout.form,
             canvas: None,
@@ -220,7 +214,9 @@ pub fn launcher_entry_editor_layout(
                 .fields
                 .iter()
                 .enumerate()
-                .map(|(index, field)| crate::management_field_input_area(&layout, index, field))
+                .map(|(index, field)| {
+                    crate::components::form_field_input_area(&layout, index, field)
+                })
                 .collect(),
             submit: layout.submit,
             cancel: layout.cancel,
@@ -293,15 +289,7 @@ pub(super) fn render_entry_overlay(
 ) -> bool {
     if let Some(editor) = &model.entry_editor {
         if editor.action != LauncherEntryAction::Icon {
-            crate::render_management_overlay(
-                frame,
-                main,
-                &crate::ManagementViewModel {
-                    form: Some(editor.form()),
-                    ..Default::default()
-                },
-                context,
-            );
+            editor.form().render_frame(frame, main, context);
             return true;
         }
         let layout = launcher_entry_editor_layout(main, editor);
