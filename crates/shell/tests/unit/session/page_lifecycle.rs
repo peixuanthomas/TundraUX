@@ -10,6 +10,42 @@ fn state() -> ShellSession {
 }
 
 #[test]
+fn returning_from_setup_rechecks_the_app_when_a_save_finishes() {
+    use tundra_sdk::wizard::{Effect, Event, Field};
+    let mut state = state();
+    state.enter_new_page(ShellScreen::FirstRunSetup);
+    let id = state.active_page_id();
+    state
+        .pages
+        .setup
+        .update(Event::Initialize(Default::default()));
+    state.request_page_close(id);
+    assert_eq!(state.active_page_id(), id);
+    assert!(!state.pending_page_closes.contains(&id));
+
+    for success in [false, true] {
+        let save = state.pages.setup.update(Event::Choose {
+            field: Field::Defaults,
+            index: 0,
+        });
+        let [Effect::Save { request, .. }] = save.as_slice() else {
+            panic!("expected setup save");
+        };
+        state.request_page_close(id);
+        assert!(state.pending_page_closes.contains(&id));
+        let result = if success {
+            Ok(())
+        } else {
+            Err("disk full".into())
+        };
+        state.pages.setup.update(Event::Saved(*request, result));
+        state.poll_page_closes();
+        assert!(!state.pending_page_closes.contains(&id));
+        assert_eq!(state.page_screen(id).is_none(), success);
+    }
+}
+
+#[test]
 fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
     let mut document = EditorState::new();
     let snapshot = match document

@@ -111,6 +111,95 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
 }
 
 #[test]
+fn setup_can_veto_window_close_and_then_finish_after_its_save() {
+    use tundra_sdk::wizard::{Effect, Event, Field};
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowApplication::Setup);
+        host.state.reset_navigation(ShellScreen::FirstRunSetup);
+        while host
+            .state
+            .notification_dismiss_active_modal_without_response()
+        {}
+        host.state
+            .pages
+            .setup
+            .update(Event::Initialize(Default::default()));
+        host.request_close();
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Cancelled);
+
+        host.state.window_close = WindowClose::Idle;
+        let save = host.state.pages.setup.update(Event::Choose {
+            field: Field::Defaults,
+            index: 0,
+        });
+        let [Effect::Save { request, .. }] = save.as_slice() else {
+            panic!("expected setup save");
+        };
+        host.request_close();
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Checking);
+        host.state
+            .pages
+            .setup
+            .update(Event::Saved(*request, Ok(())));
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Confirmed);
+    });
+}
+
+#[test]
+fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_apps() {
+    use tundra_sdk::App;
+    use tundra_sdk::clock::{Event, Kind, Mutation};
+    use tundra_sdk::dashboard::{Effect as DashboardEffect, Event as DashboardEvent, Metric};
+    with_browser_host(|host| {
+        host.state.reset_navigation(ShellScreen::SystemStatus);
+        while host
+            .state
+            .notification_dismiss_active_modal_without_response()
+        {}
+        host.state.dashboard_update(DashboardEvent::Edit {
+            revision: Some(1),
+            metrics: vec![Metric::Cpu],
+        });
+        let Some(DashboardEffect::Save { request, .. }) = host
+            .state
+            .dashboard_update(DashboardEvent::Save { changed: true })
+        else {
+            panic!("expected dashboard save");
+        };
+        host.state.enter_new_page(ShellScreen::Clock);
+        let mut clock = crate::process_host::registry::clock();
+        clock.start(Default::default());
+        clock.update(Event::Snapshot {
+            entries: Vec::new(),
+            writable: true,
+        });
+        clock.update(Event::Submit(Mutation::Create(Kind::Alarm, [0; 3])));
+        host.state.pages.clock.clock_app = Some(clock);
+        host.state.enter_new_page(ShellScreen::Logs);
+        host.request_close();
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Checking);
+        host.state
+            .dashboard_update(DashboardEvent::Saved(request, Ok(())));
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Checking);
+        host.state
+            .pages
+            .clock
+            .clock_app
+            .as_mut()
+            .unwrap()
+            .update(Event::Saved(1, Ok(Some(42))));
+        host.check_close();
+        assert_eq!(host.state.window_close, WindowClose::Confirmed);
+        assert!(host.state.pages.logs.logs_app.get().is_none());
+    });
+}
+
+#[test]
 fn browser_keeps_native_frames_above_the_open_keyboard() {
     with_browser_host(|host| {
         host.state.window_owner =

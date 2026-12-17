@@ -10,6 +10,7 @@ pub(crate) enum SdkApp {
     Music,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Factory {
     List(fn() -> Box<dyn tundra_sdk::App>),
     Player(fn() -> Box<dyn tundra_sdk::App<tundra_sdk::media::PlayerTemplate>>),
@@ -71,7 +72,15 @@ impl Entry {
     }
 }
 
+enum Binding {
+    Standard,
+    Preferences(tundra_sdk::settings::Preferences),
+    Table(fn() -> tundra_sdk::management::Application),
+    Direct(Factory),
+}
+
 pub(crate) struct Application {
+    binding: Binding,
     pub descriptor: BuiltInApplicationDescriptor,
     pub entry: Entry,
     resources: tundra_sdk::ApplicationResources,
@@ -93,7 +102,7 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $create:ident, $target:expr, $platforms:ident $(, $rank:literal)?;)+) => {
+    ($($key:literal, $app:ident, $create:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(=> $binding:ident)?;)+) => {
         $(pub(crate) use $app::create as $create;)+
         pub(crate) static APPLICATIONS: &[Application] = &[$(
             Application {
@@ -107,7 +116,8 @@ macro_rules! applications {
                 },
                 entry: $target,
                 resources: $app::RESOURCES,
-                help: applications!(@help $app),
+                binding: applications!(@bind $app $create $($binding)?),
+                help: applications!(@help $app $($binding)?),
                 split_order: applications!(@rank $($rank)?),
             },
         )+];
@@ -131,36 +141,40 @@ macro_rules! applications {
             })+
         }
     };
-    // List and media templates already build help from their active commands.
-    (@help app_music) => { None };
-    (@help app_packages) => { None };
-    (@help $app:ident) => { Some($app::help) };
+    (@bind $app:ident $create:ident) => { Binding::Standard };
+    (@bind $app:ident $create:ident Preferences) => { Binding::Preferences($app::PREFERENCES) };
+    (@bind $app:ident $create:ident Table) => { Binding::Table($create) };
+    (@bind $app:ident $create:ident $kind:ident) => { Binding::Direct(Factory::$kind($create)) };
+    // List and player templates derive help from their active commands.
+    (@help $app:ident List) => { None };
+    (@help $app:ident Player) => { None };
+    (@help $app:ident $($kind:ident)?) => { Some($app::help) };
     (@rank) => { None };
     (@rank $rank:literal) => { Some($rank) };
 }
 
 applications! {
-    "command-line", app_command_line, command_line, Entry::CommandLine, ALL;
-    "editor", app_editor, editor, Entry::Editor, ALL;
+    "command-line", app_command_line, command_line, Entry::CommandLine, ALL => Preferences;
+    "editor", app_editor, editor, Entry::Editor, ALL => Preferences;
     "script-editor", app_script_editor, script_editor, Entry::ScriptEditor, LINUX;
-    "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0;
+    "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0 => Preferences;
     "settings", app_settings, settings, Entry::Settings, ALL, 13;
     "system-status", app_system_status, system_status, Entry::SystemStatus, ALL, 14;
-    "music", app_music, music, Entry::Sdk(SdkApp::Music), DESKTOP;
-    "browser", app_browser, browser, Entry::Browser, ALL;
+    "music", app_music, music, Entry::Sdk(SdkApp::Music), DESKTOP => Player;
+    "browser", app_browser, browser, Entry::Browser, ALL => Preferences;
     "clock", app_clock, clock, Entry::Clock, ALL;
-    "users", app_users, users, Entry::Management(ManagementKind::Users), LINUX, 8;
+    "users", app_users, users, Entry::Management(ManagementKind::Users), LINUX, 8 => Table;
     "logs", app_logs, logs, Entry::Logs, ALL, 11;
-    "services", app_services, services, Entry::Management(ManagementKind::Services), LINUX, 2;
-    "processes", app_processes, processes, Entry::Management(ManagementKind::Processes), LINUX, 3;
-    "packages", app_packages, packages, Entry::Sdk(SdkApp::Packages), DESKTOP, 1;
-    "network", app_network, network, Entry::Management(ManagementKind::Network), LINUX, 4;
-    "disks", app_disks, disks, Entry::Management(ManagementKind::Disks), LINUX, 5;
-    "firewall", app_firewall, firewall, Entry::Management(ManagementKind::Firewall), LINUX, 6;
-    "ssh", app_ssh, ssh, Entry::Management(ManagementKind::Ssh), LINUX, 7;
-    "backups", app_backups, backups, Entry::Management(ManagementKind::Backups), LINUX, 12;
-    "scheduled-tasks", app_scheduled_tasks, scheduled_tasks, Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
-    "tasks", app_tasks, tasks, Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
+    "services", app_services, services, Entry::Management(ManagementKind::Services), LINUX, 2 => Table;
+    "processes", app_processes, processes, Entry::Management(ManagementKind::Processes), LINUX, 3 => Table;
+    "packages", app_packages, packages, Entry::Sdk(SdkApp::Packages), DESKTOP, 1 => List;
+    "network", app_network, network, Entry::Management(ManagementKind::Network), LINUX, 4 => Table;
+    "disks", app_disks, disks, Entry::Management(ManagementKind::Disks), LINUX, 5 => Table;
+    "firewall", app_firewall, firewall, Entry::Management(ManagementKind::Firewall), LINUX, 6 => Table;
+    "ssh", app_ssh, ssh, Entry::Management(ManagementKind::Ssh), LINUX, 7 => Table;
+    "backups", app_backups, backups, Entry::Management(ManagementKind::Backups), LINUX, 12 => Table;
+    "scheduled-tasks", app_scheduled_tasks, scheduled_tasks, Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9 => Table;
+    "tasks", app_tasks, tasks, Entry::Management(ManagementKind::Tasks), DESKTOP, 10 => Table;
     "setup", app_setup, setup, Entry::Setup, ALL;
     "home", app_home, home, Entry::Home, ALL;
     "launcher", app_launcher, launcher, Entry::Launcher, ALL;
@@ -178,31 +192,20 @@ pub(crate) fn available(
 }
 
 pub(crate) fn preferences() -> impl Iterator<Item = tundra_sdk::settings::Preferences> {
-    APPLICATIONS.iter().filter_map(|app| match app.entry {
-        Entry::Explorer => Some(app_explorer::PREFERENCES),
-        Entry::Editor => Some(app_editor::PREFERENCES),
-        Entry::CommandLine => Some(app_command_line::PREFERENCES),
-        Entry::Browser => Some(app_browser::PREFERENCES),
+    APPLICATIONS.iter().filter_map(|app| match app.binding {
+        Binding::Preferences(preferences) => Some(preferences),
         _ => None,
     })
 }
 
 pub(crate) fn management(kind: ManagementKind) -> Option<tundra_sdk::management::Application> {
-    use ManagementKind::*;
-    Some(match kind {
-        Users => users(),
-        Services => services(),
-        Processes => processes(),
-        Network => network(),
-        Disks => disks(),
-        Firewall => firewall(),
-        Ssh => ssh(),
-        Backups => backups(),
-        ScheduledTasks => scheduled_tasks(),
-        Tasks => tasks(),
-        Packages => app_packages::configuration(),
-        SystemConfig | SystemSettings | FilePermissions => return None,
-    })
+    if kind == ManagementKind::Packages {
+        return Some(app_packages::configuration());
+    }
+    match Entry::Management(kind).registration()?.binding {
+        Binding::Table(create) => Some(create()),
+        _ => None,
+    }
 }
 
 pub(crate) fn find(id: &str) -> Option<&'static Application> {
@@ -214,14 +217,16 @@ pub(crate) fn find(id: &str) -> Option<&'static Application> {
 
 impl SdkApp {
     pub fn registration(self) -> Registration {
-        let descriptor = Entry::Sdk(self).registration().unwrap().descriptor;
+        let app = Entry::Sdk(self)
+            .registration()
+            .expect("registered SDK application");
+        let Binding::Direct(factory) = app.binding else {
+            unreachable!("an SDK entry requires a list or player template");
+        };
         Registration {
-            descriptor,
+            descriptor: app.descriptor,
             launcher_commands: self == Self::Packages,
-            factory: match self {
-                Self::Packages => Factory::List(packages),
-                Self::Music => Factory::Player(music),
-            },
+            factory,
         }
     }
 

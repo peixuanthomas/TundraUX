@@ -13,7 +13,7 @@ use tundra_sdk::App as _;
 use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
 
 impl ShellSession {
-    fn file_listing(&self, state: &ExplorerState) -> Listing {
+    pub(in crate::session) fn file_listing(&self, state: &ExplorerState) -> Listing {
         let purpose = match &self.pages.explorer.explorer_purpose {
             ExplorerPurpose::Browse => Purpose::Browse,
             ExplorerPurpose::DiagnosticsLogs => Purpose::Diagnostics,

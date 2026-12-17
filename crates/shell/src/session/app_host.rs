@@ -553,6 +553,8 @@ impl AppHostSession {
     }
 
     fn check_close(&mut self) {
+        use tundra_sdk::Close;
+
         if self.state.window_close != WindowClose::Checking
             || !self.state.interactive_overlays().is_empty()
         {
@@ -584,11 +586,34 @@ impl AppHostSession {
             self.redraw.request_redraw();
             return;
         }
-        if self.has_running_operations()
-            || self
-                .command_lines
-                .as_ref()
-                .is_some_and(CommandLineHosts::has_running_processes)
+        let terminal = self
+            .command_lines
+            .as_mut()
+            .map(CommandLineHosts::request_close);
+        let mut confirm_task = terminal == Some(Close::Wait);
+        let mut cancel = terminal == Some(Close::Cancel);
+        let mut saving = false;
+        for id in self.state.pages.common.ids() {
+            match self.state.page_app_close(id) {
+                Some(Close::Cancel) => cancel = true,
+                Some(Close::Wait) if self.state.tasks.page_can_stop_operation(id) => {
+                    confirm_task = true;
+                }
+                Some(Close::Wait) => saving = true,
+                _ => {}
+            }
+        }
+        if cancel {
+            self.state.approved_editor_closes.clear();
+            self.state.window_close = WindowClose::Cancelled;
+            return;
+        }
+        // Recheck pending saves on the next poll. Only interruptible jobs offer Stop and close.
+        if saving {
+            return;
+        }
+        if confirm_task
+            || self.has_running_operations()
             || self
                 .scripts
                 .as_ref()

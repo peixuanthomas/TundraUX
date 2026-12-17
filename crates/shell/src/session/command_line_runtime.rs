@@ -707,6 +707,21 @@ impl CommandLineHosts {
         self.hosts.values().any(CommandLineHost::is_running)
     }
 
+    pub(super) fn request_close(&mut self) -> Close {
+        let mut decision = Close::Allow;
+        for host in self.hosts.values_mut() {
+            if matches!(host.state, CommandLineHostState::Inactive) {
+                continue;
+            }
+            match host.app_mut().request_close() {
+                Close::Cancel => return Close::Cancel,
+                Close::Wait if host.is_running() => decision = Close::Wait,
+                _ => {}
+            }
+        }
+        decision
+    }
+
     pub(super) fn minimum_content_size(&self) -> Option<(u16, u16)> {
         self.hosts
             .values()

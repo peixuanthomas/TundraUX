@@ -663,3 +663,43 @@ template_bindings! {
     logs: LogsPageState => Logs | Editor;
     management: ManagementPageState => Management | Editor;
 }
+
+impl ShellSession {
+    // Closing a window must not initialize unrelated Apps or revive a removed page.
+    pub(super) fn page_app_close(&mut self, id: PageInstanceId) -> Option<tundra_sdk::Close> {
+        use ShellScreen::*;
+        use tundra_sdk::App;
+
+        let pages = &mut self.pages;
+        Some(match *pages.screens.get(&id)? {
+            FirstRunSetup => pages.setup.get_mut(id)?.app.get_mut()?.request_close(),
+            Home => pages.home.get_mut(id)?.app.as_mut()?.request_close(),
+            Launcher => pages.launcher.get_mut(id)?.app.as_mut()?.request_close(),
+            Browser => pages.browser.get_mut(id)?.app.as_mut()?.request_close(),
+            Clock => pages.clock.get_mut(id)?.clock_app.as_mut()?.request_close(),
+            Logs => pages.logs.get_mut(id)?.logs_app.get_mut()?.request_close(),
+            Settings => pages.settings.get_mut(id)?.app.get_mut()?.request_close(),
+            SystemStatus => pages
+                .system_status
+                .get_mut(id)?
+                .dashboard_app
+                .get_mut()?
+                .request_close(),
+            Management => pages
+                .management
+                .get_mut(id)?
+                .management_state
+                .request_close(),
+            Explorer => {
+                return self.with_page_context(id, |state| {
+                    let listing = state.file_listing(state.app.explorer_state()?);
+                    let app = state.pages.explorer.application.get_mut()?;
+                    app.update(tundra_sdk::files::Event::Listing(listing));
+                    Some(app.request_close())
+                })?;
+            }
+            // Documents require revision checks. Terminal Apps belong to their PTY hosts.
+            Editor | CommandLine | Diagnostics | ExitConfirm => return None,
+        })
+    }
+}

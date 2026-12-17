@@ -386,6 +386,16 @@ impl ShellTasks {
         })
     }
 
+    pub(in crate::session) fn page_can_stop_operation(&self, page: PageInstanceId) -> bool {
+        // Workspace writes have already reached the service and cannot be interrupted.
+        self.records.iter().any(|((domain, _), task)| {
+            *domain != TaskDomain::WorkspaceServices
+                && task.owner == TaskOwner::Page(page)
+                && task.class == TaskClass::Operation
+                && !task.completed
+        })
+    }
+
     pub(in crate::session) fn page_settling(&self, page: PageInstanceId) -> bool {
         self.records.values().any(|task| {
             task.owner == TaskOwner::Page(page)

@@ -401,12 +401,9 @@ impl ShellSession {
             .pages
             .management
             .management_state
-            .application
-            .page()
-            .action(&action.id)
-            .and_then(|binding| binding.confirmation);
-        if let Some(key) = confirmation {
-            message = format!("{}\n{message}", i18n::tr!(key));
+            .action_confirmation(&action.id);
+        if let Some(text) = &confirmation {
+            message = format!("{text}\n{message}");
         }
         if confirmation.is_some()
             || (action.confirm && !action.privileged)
@@ -687,11 +684,13 @@ impl ShellSession {
             )
             .collect::<Vec<_>>()
             .join("\n");
-        if action.id == "task_cancel" {
-            description = format!(
-                "{}\n{description}",
-                i18n::tr!("app-tasks-cancel-description")
-            );
+        if let Some(text) = self
+            .pages
+            .management
+            .management_state
+            .action_confirmation(&action.id)
+        {
+            description = format!("{text}\n{description}");
         }
         let command = ManagementCommand {
             kind,

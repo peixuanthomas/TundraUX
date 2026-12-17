@@ -65,6 +65,14 @@ impl ShellSession {
                 return;
             }
         }
+        match self.page_app_close(id) {
+            Some(tundra_sdk::Close::Cancel) => return,
+            Some(tundra_sdk::Close::Wait) if !self.tasks.page_can_stop_operation(id) => {
+                self.pending_page_closes.insert(id);
+                return;
+            }
+            _ => {}
+        }
         if self.tasks.page_operations(id) {
             self.with_page_context(id, |session| {
                 session.notify_modal_with_options(
@@ -196,6 +204,15 @@ impl ShellSession {
             }
             if self.tasks.page_running(id) {
                 continue;
+            }
+            match self.page_app_close(id) {
+                Some(tundra_sdk::Close::Wait) => continue,
+                Some(tundra_sdk::Close::Cancel) => {
+                    self.stay_on_page(id);
+                    changed = true;
+                    continue;
+                }
+                _ => {}
             }
             self.pending_page_closes.remove(&id);
             changed = true;

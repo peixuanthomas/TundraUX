@@ -209,6 +209,10 @@ pub(in crate::session) struct ManagementState {
 }
 
 impl ManagementState {
+    pub(in crate::session) fn request_close(&mut self) -> tundra_sdk::Close {
+        self.application.request_close()
+    }
+
     fn bind(&mut self, kind: ManagementKind) -> bool {
         self.kind = Some(kind);
         self.application = crate::process_host::registry::management(kind).unwrap_or_default();
@@ -219,6 +223,11 @@ impl ManagementState {
 
     fn selection(&self) -> &tundra_sdk::Selection {
         &self.application.page().state.selection
+    }
+
+    fn action_confirmation(&self, id: &str) -> Option<String> {
+        let key = self.application.page().action(id)?.confirmation?;
+        Some(i18n::tr!(key))
     }
 
     fn action_label(&self, action: &ManagementAction) -> String {
