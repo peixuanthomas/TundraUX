@@ -40,6 +40,8 @@ name = "screen_keyboard_pty"
 required-features = ["native-tests"]
 
 [dependencies]
+tundra-sdk = { path = "../sdk" }
+app-packages = { path = "../../apps/packages" }
 browser-runtime = { path = "../browser-runtime" }
 audio-runtime = { path = "../audio-runtime" }
 video-runtime = { path = "../video-runtime" }

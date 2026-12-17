@@ -33,6 +33,14 @@ pub(crate) struct SessionTextClipboard {
 }
 
 impl SessionTextClipboard {
+    pub(super) fn authenticated(auth: &identity::AuthSession) -> Self {
+        Self {
+            services: SessionServicesClient::current(),
+            session: Some(auth.session_id.clone()),
+            memory: Default::default(),
+        }
+    }
+
     pub(crate) fn standalone() -> Self {
         Self {
             services: None,

@@ -34,6 +34,8 @@ thread_local! {
 impl PreparedLanguage {
     pub fn load(root: &std::path::Path, code: &str) -> Self {
         let mut loaded = i18n::LanguageSnapshot::load_startup(root, code, 1);
+        crate::process_host::registry::add_resources(&mut loaded.snapshot)
+            .expect("registered application language resources are valid");
         let catalog = i18n::LanguageCatalog::discover(root)
             .unwrap_or_else(|_| i18n::LanguageCatalog::built_in());
         loaded.diagnostics.extend(catalog.diagnostics.clone());
@@ -115,6 +117,8 @@ impl ShellSession {
         // can be restored. The candidate is not published until config is saved.
         let mut loaded =
             i18n::LanguageSnapshot::load(root, code, self.language.generation().saturating_add(1))?;
+        crate::process_host::registry::add_resources(&mut loaded.snapshot)
+            .expect("registered application language resources are valid");
         let catalog = i18n::LanguageCatalog::discover(root)
             .unwrap_or_else(|_| i18n::LanguageCatalog::built_in());
         loaded.diagnostics.extend(catalog.diagnostics.clone());

@@ -11,7 +11,7 @@ use workspace_protocol::{
 };
 
 const HOST_TICK: Duration = Duration::from_millis(16);
-const SERVICE_TICK: Duration = Duration::from_millis(250);
+pub(super) const SERVICE_TICK: Duration = Duration::from_millis(250);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const WINDOW_CLOSE_TASK_KEY: &str = "workspace.window-close-task";
 
@@ -25,10 +25,10 @@ pub(super) enum WindowClose {
 }
 
 #[derive(Default)]
-struct InputFences {
+pub(super) struct InputFences {
     pending: VecDeque<EffectInputFence>,
-    processed: u64,
-    confirmed: u64,
+    pub(super) processed: u64,
+    pub(super) confirmed: u64,
 }
 
 struct EffectInputFence {
@@ -37,11 +37,11 @@ struct EffectInputFence {
 }
 
 impl InputFences {
-    fn observe_input(&mut self, serial: u64) {
+    pub(super) fn observe_input(&mut self, serial: u64) {
         self.processed = self.processed.max(serial);
     }
 
-    fn receive(&mut self, serial: u64, input_effect: u64) {
+    pub(super) fn receive(&mut self, serial: u64, input_effect: u64) {
         self.observe_input(serial);
         self.pending.push_back(EffectInputFence {
             serial,
@@ -49,7 +49,7 @@ impl InputFences {
         });
     }
 
-    fn confirm_ready(&mut self, mut complete: impl FnMut(u64) -> bool) -> bool {
+    pub(super) fn confirm_ready(&mut self, mut complete: impl FnMut(u64) -> bool) -> bool {
         let mut confirmed = self.confirmed;
         for fence in &self.pending {
             if !complete(fence.input_effect) {
@@ -83,11 +83,44 @@ impl ShellSession {
     }
 }
 
+pub(super) struct HostWindow {
+    pub services: Arc<SessionServicesClient>,
+    pub output: VecDeque<AppToShell>,
+    pub input_fences: InputFences,
+    pub close_status: WindowClose,
+    pub next_service_sync: Instant,
+    pub visible: bool,
+    pub frozen: bool,
+}
+
+impl HostWindow {
+    pub fn new(services: Arc<SessionServicesClient>, now: Instant) -> Self {
+        Self {
+            services,
+            output: VecDeque::new(),
+            input_fences: InputFences::default(),
+            close_status: WindowClose::Idle,
+            next_service_sync: now + SERVICE_TICK,
+            visible: true,
+            frozen: false,
+        }
+    }
+}
+
+pub(super) trait HostSession {
+    fn window(&mut self) -> &mut HostWindow;
+    fn receive(&mut self, message: ShellToApp) -> io::Result<()>;
+    fn poll(&mut self, now: Instant) -> io::Result<()>;
+    fn frame(&mut self, now: Instant) -> io::Result<Option<WindowFrame>>;
+    fn poll_timeout(&self, now: Instant) -> Duration;
+    fn shutdown(&mut self) -> io::Result<()>;
+}
+
 struct AppHostSession {
+    window: HostWindow,
     state: ShellSession,
     platform: Arc<dyn Platform>,
     watchdog: AppWatchdog,
-    services: Arc<SessionServicesClient>,
     compositor: ScreenCompositor,
     command_lines: CommandLineHosts,
     vim: vim_host::EditorVimHost,
@@ -98,32 +131,25 @@ struct AppHostSession {
     theme: ui::TundraTheme,
     theme_reloader: UserThemeReloader,
     redraw: RedrawScheduler,
-    next_service_sync: Instant,
     last_background_poll: Instant,
     last_storage_config_revision: u64,
     status_dirty: bool,
     size: Size,
     layout: LayoutGeneration,
-    visible: bool,
     focused: bool,
-    frozen: bool,
-    close_status: WindowClose,
     last_status: Option<WindowStatus>,
-    output: VecDeque<AppToShell>,
-    input_fences: InputFences,
     frame_sequence: u64,
 }
 
 impl AppHostSession {
     fn new(
         init: WindowInit,
+        launch: WindowLaunch,
         process: ProcessWatchdog,
         watchdog: AppWatchdog,
         services: Arc<SessionServicesClient>,
         timings: &mut AppStartupTimings,
     ) -> io::Result<Self> {
-        platform::task_events::install_notifier(crate::process_host::event_loop::wake);
-        let launch: WindowLaunch = serde_json::from_value(init.launch)?;
         let application = launch.application();
         let auth: Option<AuthSession> = init.profile.map(serde_json::from_value).transpose()?;
         let (_, _, session_snapshot) = services.snapshot()?;
@@ -260,7 +286,7 @@ impl AppHostSession {
         let mut host = Self {
             state,
             platform,
-            services,
+            window: HostWindow::new(services, now),
             compositor: ScreenCompositor::default(),
             command_lines: CommandLineHosts::new(watchdog.clone()),
             vim: vim_host::EditorVimHost::new(watchdog.clone()),
@@ -273,19 +299,13 @@ impl AppHostSession {
             theme_reloader: UserThemeReloader::new(storage, now),
             redraw,
             watchdog,
-            next_service_sync: now + SERVICE_TICK,
             last_background_poll: now - HOST_TICK,
             last_storage_config_revision,
             status_dirty: true,
             size,
             layout: init.layout,
-            visible: true,
             focused: init.focused,
-            frozen: false,
-            close_status: WindowClose::Idle,
             last_status: None,
-            output: VecDeque::new(),
-            input_fences: InputFences::default(),
             frame_sequence: 0,
         };
         if let Some([width, height]) = init.image_cell_size {
@@ -326,11 +346,14 @@ impl AppHostSession {
         if layout < self.layout {
             return;
         }
-        if self.frozen != size.is_none() || self.visible != visible || self.focused != focused {
+        if self.window.frozen != size.is_none()
+            || self.window.visible != visible
+            || self.focused != focused
+        {
             self.redraw.request_input_redraw();
         }
-        self.frozen = size.is_none();
-        self.visible = visible;
+        self.window.frozen = size.is_none();
+        self.window.visible = visible;
         if self.layout != layout {
             self.state.cancel_pointer_gestures_for_modal();
             self.compositor.cancel_for_bounds_change();
@@ -409,14 +432,16 @@ impl AppHostSession {
     fn command_line_event(&mut self, event: CommandLineHostEvent) {
         match event {
             CommandLineHostEvent::PanicRequested => {
-                self.output
+                self.window
+                    .output
                     .push_back(AppToShell::ShellAction(HostAction::DebugPanicRequested));
             }
             CommandLineHostEvent::ExitToCaller => {
                 self.state.close_page_instance(self.state.active_page_id());
             }
             CommandLineHostEvent::ResetRequested => {
-                self.output
+                self.window
+                    .output
                     .push_back(AppToShell::ShellAction(HostAction::Reset(
                         workspace_protocol::ResetTarget::UserData,
                     )));
@@ -434,13 +459,15 @@ impl AppHostSession {
             ShellAction::Redraw => None,
         };
         if let Some(request) = request {
-            self.output.push_back(AppToShell::ShellAction(request));
+            self.window
+                .output
+                .push_back(AppToShell::ShellAction(request));
         }
     }
 
     fn request_close(&mut self) {
         if self.state.begin_window_close_request() {
-            self.output.push_back(AppToShell::CloseDeferred);
+            self.window.output.push_back(AppToShell::CloseDeferred);
             self.redraw.request_redraw();
         }
     }
@@ -518,6 +545,110 @@ impl AppHostSession {
         }
     }
 
+    fn poll_music(&mut self) -> bool {
+        let mut failed = false;
+        while let Some(command) = self.state.pages.music.commands.pop_front() {
+            if self.player.is_none() {
+                self.player = audio_runtime::Player::start(&self.watchdog).ok();
+            }
+            if self
+                .player
+                .as_ref()
+                .is_none_or(|p| p.send(command).is_err())
+            {
+                self.player = None;
+                failed = true;
+                break;
+            }
+        }
+        if failed {
+            let mut snapshot = self.state.pages.music.view.snapshot.clone();
+            snapshot.error = Some(audio_runtime::AudioError::Worker);
+            snapshot.status = audio_runtime::Status::Stopped;
+            self.state.update_music(snapshot);
+            self.window
+                .output
+                .push_back(AppToShell::MusicPlayback(None));
+            return true;
+        }
+        if let Some(snapshot) = self.player.as_mut().and_then(audio_runtime::Player::poll) {
+            // A minimized player has no frames, but still owns the playback clock.
+            let playback = snapshot
+                .current
+                .filter(|_| snapshot.status != audio_runtime::Status::Stopped)
+                .map(|track| MusicPlayback {
+                    track,
+                    title: snapshot.title.clone(),
+                    paused: snapshot.status == audio_runtime::Status::Paused,
+                    position: snapshot.position,
+                    duration: snapshot.duration.filter(|value| !value.is_zero()),
+                });
+            self.window
+                .output
+                .push_back(AppToShell::MusicPlayback(playback));
+            self.state.update_music(snapshot);
+            return true;
+        }
+        false
+    }
+
+    fn background_poll_timeout(&self, now: Instant) -> Duration {
+        let next_poll =
+            HOST_TICK.saturating_sub(now.saturating_duration_since(self.last_background_poll));
+        let work = if session_has_background_work(&self.state) {
+            next_poll
+        } else {
+            Duration::MAX
+        };
+        let timers = self
+            .state
+            .background_timer_timeout(now, Duration::MAX)
+            .max(next_poll);
+        self.state.notification_poll_timeout(now, work.min(timers))
+    }
+
+    fn render_context(&self, now: Instant) -> ui::RenderContext {
+        ui::RenderContext::from_theme_with_transitions(
+            &self.theme,
+            self.redraw.frame(now, animation_speed_percent(&self.state)),
+            self.redraw.transitions(now),
+            self.state.render_capabilities(),
+        )
+    }
+
+    fn cursor_shape(&self) -> CursorShape {
+        let style = if self.state.active_screen() == ShellScreen::CommandLine {
+            self.command_lines
+                .visible_host(&self.state)
+                .view_model()
+                .terminal
+                .cursor_style
+        } else {
+            self.state
+                .editor_vim_terminal
+                .as_ref()
+                .map_or(ui::CommandLineCursorStyle::Default, |terminal| {
+                    terminal.cursor_style
+                })
+        };
+        use ui::CommandLineCursorStyle as Native;
+        match style {
+            Native::Default => CursorShape::Default,
+            Native::BlinkingBlock => CursorShape::BlinkingBlock,
+            Native::SteadyBlock => CursorShape::SteadyBlock,
+            Native::BlinkingUnderline => CursorShape::BlinkingUnderline,
+            Native::SteadyUnderline => CursorShape::SteadyUnderline,
+            Native::BlinkingBar => CursorShape::BlinkingBar,
+            Native::SteadyBar => CursorShape::SteadyBar,
+        }
+    }
+}
+
+impl HostSession for AppHostSession {
+    fn window(&mut self) -> &mut HostWindow {
+        &mut self.window
+    }
+
     fn receive(&mut self, message: ShellToApp) -> io::Result<()> {
         self.status_dirty = true;
         match message {
@@ -533,8 +664,8 @@ impl AppHostSession {
                 serial,
                 layout,
                 event,
-            } if layout == self.layout && self.visible && !self.frozen => {
-                self.input_fences.observe_input(serial);
+            } if layout == self.layout && self.window.visible && !self.window.frozen => {
+                self.window.input_fences.observe_input(serial);
                 let mut input = serde_json::from_value(event)?;
                 if let InputEvent::Mouse(mouse) = &mut input {
                     mouse.position.row = mouse.position.row.saturating_add(1);
@@ -544,19 +675,19 @@ impl AppHostSession {
             ShellToApp::Back { layout, action }
                 if layout == self.layout
                     && self.focused
-                    && !self.frozen
+                    && !self.window.frozen
                     && self.state.back_action() == Some(action) =>
             {
                 self.dispatch(InputEvent::key(InputKey::Escape), true);
             }
             ShellToApp::Keyboard { layout }
-                if layout == self.layout && self.focused && !self.frozen =>
+                if layout == self.layout && self.focused && !self.window.frozen =>
             {
                 self.state.toggle_input_keyboard();
                 self.redraw.request_input_redraw();
             }
             ShellToApp::Help { layout }
-                if layout == self.layout && self.focused && !self.frozen =>
+                if layout == self.layout && self.focused && !self.window.frozen =>
             {
                 self.state.open_page_help();
                 self.redraw.request_input_redraw();
@@ -575,8 +706,9 @@ impl AppHostSession {
             }
             ShellToApp::RequestClose => self.request_close(),
             ShellToApp::InputFence { serial } => {
-                self.input_fences
-                    .receive(serial, self.services.input_effect_fence());
+                self.window
+                    .input_fences
+                    .receive(serial, self.window.services.input_effect_fence());
                 self.redraw.request_input_redraw();
             }
             ShellToApp::TaskAction { id, cancel } => {
@@ -655,58 +787,15 @@ impl AppHostSession {
         Ok(())
     }
 
-    fn poll_music(&mut self) -> bool {
-        let mut failed = false;
-        while let Some(command) = self.state.pages.music.commands.pop_front() {
-            if self.player.is_none() {
-                self.player = audio_runtime::Player::start(&self.watchdog).ok();
-            }
-            if self
-                .player
-                .as_ref()
-                .is_none_or(|p| p.send(command).is_err())
-            {
-                self.player = None;
-                failed = true;
-                break;
-            }
-        }
-        if failed {
-            let mut snapshot = self.state.pages.music.view.snapshot.clone();
-            snapshot.error = Some(audio_runtime::AudioError::Worker);
-            snapshot.status = audio_runtime::Status::Stopped;
-            self.state.update_music(snapshot);
-            self.output.push_back(AppToShell::MusicPlayback(None));
-            return true;
-        }
-        if let Some(snapshot) = self.player.as_mut().and_then(audio_runtime::Player::poll) {
-            // A minimized player has no frames, but still owns the playback clock.
-            let playback = snapshot
-                .current
-                .filter(|_| snapshot.status != audio_runtime::Status::Stopped)
-                .map(|track| MusicPlayback {
-                    track,
-                    title: snapshot.title.clone(),
-                    paused: snapshot.status == audio_runtime::Status::Paused,
-                    position: snapshot.position,
-                    duration: snapshot.duration.filter(|value| !value.is_zero()),
-                });
-            self.output.push_back(AppToShell::MusicPlayback(playback));
-            self.state.update_music(snapshot);
-            return true;
-        }
-        false
-    }
-
     fn poll(&mut self, now: Instant) -> io::Result<()> {
         let _language = i18n::enter_snapshot(self.state.language.clone());
         let mut changed = false;
-        if now >= self.next_service_sync || self.services.has_updates() {
-            changed |= self.services.sync_session(&mut self.state);
-            self.next_service_sync = now + SERVICE_TICK;
+        if now >= self.window.next_service_sync || self.window.services.has_updates() {
+            changed |= self.window.services.sync_session(&mut self.state);
+            self.window.next_service_sync = now + SERVICE_TICK;
             if self.state.auth_session().is_none() {
                 self.state.window_close = WindowClose::Confirmed;
-                self.close_status = WindowClose::Confirmed;
+                self.window.close_status = WindowClose::Confirmed;
                 return Ok(());
             }
         }
@@ -717,11 +806,13 @@ impl AppHostSession {
             changed |= background_changed;
             self.last_background_poll = now;
         }
-        if self.focused && self.visible && !self.frozen {
+        if self.focused && self.window.visible && !self.window.frozen {
             changed |= self.state.poll_package_launcher();
         }
         if self.state.pages.editor.selected_id().is_some() {
-            changed |= self.state.poll_editor_video(self.visible && !self.frozen);
+            changed |= self
+                .state
+                .poll_editor_video(self.window.visible && !self.window.frozen);
         }
         if self.state.pages.music.selected_id().is_some() {
             changed |= self.poll_music();
@@ -731,7 +822,7 @@ impl AppHostSession {
                 &mut self.state,
                 self.platform.as_ref(),
                 &self.watchdog,
-                self.visible && !self.frozen,
+                self.window.visible && !self.window.frozen,
             );
         }
         changed |= self.state.poll_input_keyboard(now);
@@ -770,21 +861,24 @@ impl AppHostSession {
         if self.state.window_close == WindowClose::Cancelled {
             self.state.window_close_explicit = false;
             self.state.window_close = WindowClose::Idle;
-            self.output.push_back(AppToShell::CloseCancelled);
+            self.window.output.push_back(AppToShell::CloseCancelled);
         }
         if let Some(request) = self.state.window_global_request.take() {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(match request {
                     ShellCommand::Restart => HostAction::Restart,
                     _ => HostAction::Exit,
                 }));
         }
         if let Some(target) = self.state.requested_reset.take() {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(HostAction::Reset(target)));
         }
         for launch in self.state.window_launches.drain(..) {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::OpenApp(serde_json::to_value(launch)?));
         }
         if !self.state.window_picked_files.is_empty() {
@@ -794,47 +888,61 @@ impl AppHostSession {
                 .drain(..)
                 .map(workspace_protocol::NativePath)
                 .collect();
-            self.output.push_back(AppToShell::FilesPicked(paths));
+            self.window.output.push_back(AppToShell::FilesPicked(paths));
         }
         if let Some((id, cancel)) = self.state.window_task_action.take() {
-            self.output.push_back(AppToShell::TaskAction { id, cancel });
+            self.window
+                .output
+                .push_back(AppToShell::TaskAction { id, cancel });
         }
         if std::mem::take(&mut self.state.window_tasks_requested) {
-            self.output.push_back(AppToShell::ToggleTasks);
+            self.window.output.push_back(AppToShell::ToggleTasks);
         }
         let config_revision = self.state.app.storage_config_revision();
         if self.last_storage_config_revision != config_revision {
             self.last_storage_config_revision = config_revision;
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(HostAction::SettingsChanged));
         }
         // The durable receipt must precede any frame confirming this input.
         if let Some(commit) = self.state.automation_commit.take() {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(HostAction::AutomationChanged(
                     commit,
                 )));
         }
         if let Some(code) = self.state.window_language_reloaded.take() {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(HostAction::LanguageReloaded {
                     code,
                 }));
         }
         if let Some(manifest) = self.state.update_apply_manifest() {
-            self.output
+            self.window
+                .output
                 .push_back(AppToShell::ShellAction(HostAction::UpdatePrepared(
                     manifest.to_owned(),
                 )));
             self.state.window_close = WindowClose::Confirmed;
         }
-        self.close_status = self.state.window_close;
-        if self.close_status == WindowClose::Confirmed {
+        for report in self.state.app.take_notification_reports() {
+            self.window
+                .output
+                .push_back(AppToShell::NotificationReport(serde_json::to_value(
+                    report,
+                )?));
+        }
+        self.window.close_status = self.state.window_close;
+        if self.window.close_status == WindowClose::Confirmed {
             return Ok(());
         }
         if self
+            .window
             .input_fences
-            .confirm_ready(|token| self.services.input_effect_fence_complete(token))
+            .confirm_ready(|token| self.window.services.input_effect_fence_complete(token))
         {
             self.redraw.request_redraw();
         }
@@ -874,7 +982,7 @@ impl AppHostSession {
         );
         self.redraw.set_state_clock(
             now,
-            self.visible && self.state.content_screen() == ShellScreen::Clock,
+            self.window.visible && self.state.content_screen() == ShellScreen::Clock,
         );
         if !changed && !self.status_dirty {
             return Ok(());
@@ -897,31 +1005,17 @@ impl AppHostSession {
         };
         if self.last_status.as_ref() != Some(&status) {
             self.last_status = Some(status.clone());
-            self.output.push_back(AppToShell::Status(status));
+            self.window.output.push_back(AppToShell::Status(status));
         }
         Ok(())
     }
 
-    fn background_poll_timeout(&self, now: Instant) -> Duration {
-        let next_poll =
-            HOST_TICK.saturating_sub(now.saturating_duration_since(self.last_background_poll));
-        let work = if session_has_background_work(&self.state) {
-            next_poll
-        } else {
-            Duration::MAX
-        };
-        let timers = self
-            .state
-            .background_timer_timeout(now, Duration::MAX)
-            .max(next_poll);
-        self.state.notification_poll_timeout(now, work.min(timers))
-    }
-
     fn poll_timeout(&self, now: Instant) -> Duration {
-        if self.services.has_updates() {
+        if self.window.services.has_updates() {
             return Duration::ZERO;
         }
         let mut timeout = self
+            .window
             .next_service_sync
             .saturating_duration_since(now)
             .min(
@@ -937,23 +1031,14 @@ impl AppHostSession {
         {
             timeout = timeout.min(HOST_TICK);
         }
-        if self.visible && !self.frozen {
+        if self.window.visible && !self.window.frozen {
             timeout = self.redraw.poll_timeout(now, timeout);
         }
         timeout
     }
 
-    fn render_context(&self, now: Instant) -> ui::RenderContext {
-        ui::RenderContext::from_theme_with_transitions(
-            &self.theme,
-            self.redraw.frame(now, animation_speed_percent(&self.state)),
-            self.redraw.transitions(now),
-            self.state.render_capabilities(),
-        )
-    }
-
     fn frame(&mut self, now: Instant) -> io::Result<Option<WindowFrame>> {
-        if self.frozen || !self.visible || !self.redraw.is_due(now) {
+        if self.window.frozen || !self.window.visible || !self.redraw.is_due(now) {
             return Ok(None);
         }
         let _language = i18n::enter_snapshot(self.state.language.clone());
@@ -1026,8 +1111,8 @@ impl AppHostSession {
         });
         self.frame_sequence += 1;
         frame.sequence = self.frame_sequence;
-        frame.processed_input_serial = self.input_fences.processed;
-        frame.confirmed_input_fence = self.input_fences.confirmed;
+        frame.processed_input_serial = self.window.input_fences.processed;
+        frame.confirmed_input_fence = self.window.input_fences.confirmed;
         frame.images = images;
         if let Some(snapshot) = self.compositor.snapshot.take() {
             frame.page = snapshot.page;
@@ -1095,33 +1180,6 @@ impl AppHostSession {
             )),
         );
         Ok(Some(frame))
-    }
-
-    fn cursor_shape(&self) -> CursorShape {
-        let style = if self.state.active_screen() == ShellScreen::CommandLine {
-            self.command_lines
-                .visible_host(&self.state)
-                .view_model()
-                .terminal
-                .cursor_style
-        } else {
-            self.state
-                .editor_vim_terminal
-                .as_ref()
-                .map_or(ui::CommandLineCursorStyle::Default, |terminal| {
-                    terminal.cursor_style
-                })
-        };
-        use ui::CommandLineCursorStyle as Native;
-        match style {
-            Native::Default => CursorShape::Default,
-            Native::BlinkingBlock => CursorShape::BlinkingBlock,
-            Native::SteadyBlock => CursorShape::SteadyBlock,
-            Native::BlinkingUnderline => CursorShape::BlinkingUnderline,
-            Native::SteadyUnderline => CursorShape::SteadyUnderline,
-            Native::BlinkingBar => CursorShape::BlinkingBar,
-            Native::SteadyBar => CursorShape::SteadyBar,
-        }
     }
 
     fn shutdown(&mut self) -> io::Result<()> {
@@ -1223,7 +1281,28 @@ pub fn run_app_host(
     for message in &pending {
         init.update_viewport(message);
     }
-    let mut host = match AppHostSession::new(init, process, watchdog, services, &mut timings) {
+    platform::task_events::install_notifier(crate::process_host::event_loop::wake);
+    let launch = serde_json::from_value(std::mem::take(&mut init.launch)).map_err(io::Error::from);
+    let host = launch.and_then(|launch| -> io::Result<Box<dyn HostSession>> {
+        Ok(match launch {
+            WindowLaunch::Sdk(app) => Box::new(sdk_host::SdkHost::new(
+                init,
+                app.registration(),
+                watchdog,
+                services,
+                &mut timings,
+            )?),
+            launch => Box::new(AppHostSession::new(
+                init,
+                launch,
+                process,
+                watchdog,
+                services,
+                &mut timings,
+            )?),
+        })
+    });
+    let mut host = match host {
         Ok(host) => host,
         Err(error) => {
             stream.queue(&AppToShell::LaunchFailed(error.to_string()))?;
@@ -1258,12 +1337,6 @@ pub fn run_app_host(
                     host.receive(message)?;
                 }
                 host.poll(now)?;
-                for report in host.state.app.take_notification_reports() {
-                    host.output
-                        .push_back(AppToShell::NotificationReport(serde_json::to_value(
-                            report,
-                        )?));
-                }
             }
             if let Some(timings) = &mut startup
                 && !first_poll_done
@@ -1273,10 +1346,11 @@ pub fn run_app_host(
             }
             let was_blocked = outgoing_blocked;
             outgoing_blocked = false;
-            while let Some(message) = host.output.pop_front() {
+            let window = host.window();
+            while let Some(message) = window.output.pop_front() {
                 if let Err(error) = stream.queue(&message) {
                     if error.kind() == io::ErrorKind::WouldBlock {
-                        host.output.push_front(message);
+                        window.output.push_front(message);
                         outgoing_blocked = true;
                         break;
                     }
@@ -1286,9 +1360,9 @@ pub fn run_app_host(
             if was_blocked && !outgoing_blocked {
                 continue;
             }
-            if host.close_status == WindowClose::Confirmed
-                && !host.services.has_pending_writes()
-                && host.output.is_empty()
+            if window.close_status == WindowClose::Confirmed
+                && !window.services.has_pending_writes()
+                && window.output.is_empty()
                 && !stream.pending_write()
             {
                 connection.send(WorkerToSupervisor::AppClosing)?;
@@ -1296,7 +1370,7 @@ pub fn run_app_host(
                 flush_app_messages(&mut stream)?;
                 return Ok(true);
             }
-            if host.output.is_empty() {
+            if window.output.is_empty() {
                 let draw_started = startup.as_ref().map(|_| Instant::now());
                 let frame = host.frame(now)?;
                 let rendered = frame.is_some();
@@ -1312,18 +1386,20 @@ pub fn run_app_host(
                     }
                     stream.queue_owned(AppToShell::Frame(frame))?;
                 }
-                if rendered || host.frozen || !host.visible {
-                    for serial in host.input_fences.drain_confirmed() {
-                        host.output.push_back(AppToShell::InputFence { serial });
+                let window = host.window();
+                if rendered || window.frozen || !window.visible {
+                    for serial in window.input_fences.drain_confirmed() {
+                        window.output.push_back(AppToShell::InputFence { serial });
                     }
                 }
             }
-            if !host.output.is_empty() && !outgoing_blocked {
+            let window = host.window();
+            if !window.output.is_empty() && !outgoing_blocked {
                 continue;
             }
             let now = Instant::now();
             let timeout = if outgoing_blocked {
-                let timeout = host.next_service_sync.saturating_duration_since(now);
+                let timeout = window.next_service_sync.saturating_duration_since(now);
                 if timeout.is_zero() {
                     watchdog::WORKER_PROGRESS_INTERVAL
                 } else {

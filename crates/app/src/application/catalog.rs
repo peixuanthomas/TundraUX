@@ -85,6 +85,14 @@ pub struct BuiltInApplicationDescriptor {
     pub platforms: &'static [PlatformKind],
 }
 
+fn catalog_text(value: &'static str) -> LocalizedText {
+    if value.starts_with("app-") {
+        msg!(value).into()
+    } else {
+        value.into()
+    }
+}
+
 impl BuiltInApplicationDescriptor {
     pub fn localized_name(&self) -> LocalizedText {
         match self.id {
@@ -109,7 +117,7 @@ impl BuiltInApplicationDescriptor {
             "builtin.backups" => msg!("app-catalog-backups-name").into(),
             "builtin.scheduled-tasks" => msg!("app-catalog-scheduled-tasks-name").into(),
             "builtin.tasks" => msg!("app-catalog-tasks-name").into(),
-            _ => LocalizedText::Raw(self.name.to_string()),
+            _ => catalog_text(self.name),
         }
     }
     pub fn localized_description(&self) -> LocalizedText {
@@ -135,7 +143,7 @@ impl BuiltInApplicationDescriptor {
             "builtin.backups" => msg!("app-catalog-backups-description").into(),
             "builtin.scheduled-tasks" => msg!("app-catalog-scheduled-tasks-description").into(),
             "builtin.tasks" => msg!("app-catalog-tasks-description").into(),
-            _ => LocalizedText::Raw(self.description.to_string()),
+            _ => catalog_text(self.description),
         }
     }
     pub fn localized_type_label(&self) -> LocalizedText {

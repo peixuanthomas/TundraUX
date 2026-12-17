@@ -61,6 +61,7 @@ pub use app_host::run_app_host;
 mod command_line_runtime;
 mod compositor;
 mod script_host;
+mod sdk_host;
 mod vim_host;
 mod window_launch;
 mod window_state;

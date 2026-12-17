@@ -917,10 +917,7 @@ impl Workspace {
                             self.route_browser_setting(state, action)?;
                         }
                         WindowRequest::AddLauncherCommand { name, command }
-                            if window.launch.application()
-                                == super::window_launch::WindowApplication::Management(
-                                    ManagementKind::Packages,
-                                ) =>
+                            if window.launch.allows_launcher_command() =>
                         {
                             state.open_package_launcher_form(name, command);
                         }

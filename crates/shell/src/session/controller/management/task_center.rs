@@ -315,6 +315,13 @@ impl ShellSession {
                         "launcher" => self.open_launcher(platform::native_platform().as_ref()),
                         "command-line" => self.open_command_line(),
                         "settings" | "update" => self.open_settings(),
+                        origin
+                            if let Some(app) =
+                                crate::process_host::registry::SdkApp::find(origin) =>
+                        {
+                            WindowLaunch::Sdk(app)
+                                .activate(self, platform::native_platform().as_ref());
+                        }
                         origin => {
                             let kind = match origin {
                                 "services" => Some(ManagementKind::Services),

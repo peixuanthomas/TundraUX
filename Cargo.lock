@@ -6390,6 +6390,7 @@ name = "shell"
 version = "3.0.0"
 dependencies = [
  "app",
+ "app-packages",
  "ascii-assets",
  "audio-runtime",
  "auto-admin",
@@ -6422,6 +6423,7 @@ dependencies = [
  "time 3.0.0",
  "tokio",
  "toml",
+ "tundra-sdk",
  "ui",
  "unicode-segmentation",
  "video-runtime",

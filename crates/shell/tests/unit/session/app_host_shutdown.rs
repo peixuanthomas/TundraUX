@@ -49,34 +49,34 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
         browser: Default::default(),
         scripts: script_host::ScriptHosts::new(watchdog.clone()),
         watchdog,
-        services: SessionServicesClient::for_test(ServiceSessionSnapshot {
-            authorization: unavailable.clone(),
-            config: unavailable.clone(),
-            profile: unavailable.clone(),
-            clock_profile: unavailable.clone(),
-            clock_time: unavailable.clone(),
-            files: unavailable.clone(),
-            system: unavailable.clone(),
-            system_requests: unavailable,
-        }),
+        window: HostWindow {
+            next_service_sync: now,
+            ..HostWindow::new(
+                SessionServicesClient::for_test(ServiceSessionSnapshot {
+                    authorization: unavailable.clone(),
+                    config: unavailable.clone(),
+                    profile: unavailable.clone(),
+                    clock_profile: unavailable.clone(),
+                    clock_time: unavailable.clone(),
+                    files: unavailable.clone(),
+                    system: unavailable.clone(),
+                    system_requests: unavailable,
+                }),
+                now,
+            )
+        },
         compositor: ScreenCompositor::default(),
         terminal: Terminal::new(TestBackend::new(120, 40)).unwrap(),
         theme: ui::TundraTheme::default_dark(),
         theme_reloader: UserThemeReloader::new(storage, now),
         redraw,
-        next_service_sync: now,
         last_background_poll: now,
         last_storage_config_revision,
         status_dirty: true,
         size: Size::new(120, 38),
         layout: LayoutGeneration(1),
-        visible: true,
         focused: true,
-        frozen: false,
-        close_status: WindowClose::Idle,
         last_status: None,
-        output: VecDeque::new(),
-        input_fences: InputFences::default(),
         frame_sequence: 0,
     }
 }
@@ -500,9 +500,9 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     host.state.reset_navigation(ShellScreen::Home);
     host.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
     host.compositor.capture_enabled = true;
-    host.services.acknowledge_updates();
+    host.window.services.acknowledge_updates();
     host.theme_reloader = UserThemeReloader::new(None, Instant::now());
-    host.next_service_sync = Instant::now() + Duration::from_secs(60);
+    host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
     while host
         .state
         .notification_dismiss_active_modal_without_response()
@@ -528,7 +528,7 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     assert_eq!(host.state.content_screen(), ShellScreen::Editor);
     assert_eq!(host.state.content_page_id(), editor);
     assert_eq!(host.state.window_close, WindowClose::Idle);
-    assert_eq!(host.close_status, WindowClose::Idle);
+    assert_eq!(host.window.close_status, WindowClose::Idle);
     let reason = host
         .state
         .to_shell_chrome_view_model()
@@ -630,9 +630,9 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
     host.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
     host.compositor.capture_enabled = true;
     host.compositor.capture_workspace_images = true;
-    host.services.acknowledge_updates();
+    host.window.services.acknowledge_updates();
     host.theme_reloader = UserThemeReloader::new(None, Instant::now());
-    host.next_service_sync = Instant::now() + Duration::from_secs(60);
+    host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
     while host
         .state
         .notification_dismiss_active_modal_without_response()
@@ -754,15 +754,18 @@ fn an_explicit_debug_request_is_forwarded_before_close_without_panicking_the_hos
         .unwrap();
     let mut host = host(watchdog, &paths);
     host.command_line_event(CommandLineHostEvent::PanicRequested);
-    assert_eq!(host.close_status, WindowClose::Idle);
+    assert_eq!(host.window.close_status, WindowClose::Idle);
     assert_eq!(host.state.window_close, WindowClose::Idle);
     host.receive(ShellToApp::RequestClose).unwrap();
     assert_eq!(
-        host.output.pop_front(),
+        host.window.output.pop_front(),
         Some(AppToShell::ShellAction(HostAction::DebugPanicRequested))
     );
-    assert_eq!(host.output.pop_front(), Some(AppToShell::CloseDeferred));
-    assert!(host.output.is_empty());
+    assert_eq!(
+        host.window.output.pop_front(),
+        Some(AppToShell::CloseDeferred)
+    );
+    assert!(host.window.output.is_empty());
     host.shutdown().unwrap();
     drop(host);
     drop(process);
@@ -829,7 +832,7 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
                 .approved_editor_closes
                 .insert(page, (Some(revision), true));
             host.state.window_close = WindowClose::Confirmed;
-            host.close_status = WindowClose::Confirmed;
+            host.window.close_status = WindowClose::Confirmed;
         }
 
         host.shutdown().unwrap();

@@ -589,6 +589,7 @@ fn serve(
     let _language = language.map(i18n::enter_snapshot);
     let history_id = command.values.remove("__tundra_history_id");
     let history_name = command.values.remove("__tundra_history_name");
+    let history_origin = command.values.remove("__tundra_history_origin");
     let read_only = command.action.starts_with("inspect_")
         || command.action.starts_with("preview_")
         || (command.kind == ManagementKind::Tasks && command.action == "task_output")
@@ -603,7 +604,11 @@ fn serve(
         let mut summary = crate::task_history::TaskSummary::new(
             history_name.unwrap_or_else(|| super::task_history::source_label(command.kind.id())),
             format!("management:{}", command.kind.id()),
-            command.kind.id().into(),
+            crate::task_history::management_origin(
+                command.kind,
+                history_origin.as_deref().unwrap_or_default(),
+            )
+            .into(),
         );
         summary.has_personal_copy = history_id.is_some() && unsafe { libc::geteuid() } == 0;
         if let Some(id) = history_id.filter(|id| {

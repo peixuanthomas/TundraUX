@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::SdkApp;
 use platform::management::{ManagementKind, ManagementQuery};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -44,6 +45,7 @@ impl WindowOwner {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WindowApplication {
+    Sdk(SdkApp),
     Browser,
     Music,
     Clock,
@@ -66,6 +68,7 @@ pub(super) enum PickMode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowLaunch {
+    Sdk(SdkApp),
     Browser {
         url: Option<String>,
     },
@@ -124,6 +127,9 @@ impl WindowLaunch {
 
     pub(super) fn for_builtin(key: &str) -> Option<Self> {
         let key = key.strip_prefix("builtin.").unwrap_or(key);
+        if let Some(app) = SdkApp::find(key) {
+            return Some(Self::Sdk(app));
+        }
         Some(match key {
             "explorer" => Self::Explorer,
             "settings" => Self::Settings,
@@ -175,6 +181,7 @@ impl WindowLaunch {
             return running.launcher_id() == Some(id);
         }
         let regular_open = match self {
+            Self::Sdk(app) => app.registration().reuse,
             Self::BrowserSettings => return matches!(running, Self::BrowserSettings),
             Self::CommandLine {
                 directory,
@@ -210,6 +217,7 @@ impl WindowLaunch {
 
     pub(super) fn application(&self) -> WindowApplication {
         match self {
+            Self::Sdk(app) => WindowApplication::Sdk(*app),
             Self::Music { .. } => WindowApplication::Music,
             Self::Browser { .. } => WindowApplication::Browser,
             Self::Clock => WindowApplication::Clock,
@@ -234,6 +242,7 @@ impl WindowLaunch {
                 external: Some(_), ..
             } => "terminal",
             _ => match self.application() {
+                WindowApplication::Sdk(app) => app.key(),
                 WindowApplication::Music => "music",
                 WindowApplication::Browser => "browser",
                 WindowApplication::Clock => "clock",
@@ -245,6 +254,14 @@ impl WindowLaunch {
                 WindowApplication::Settings => "settings",
                 WindowApplication::SystemStatus => "system-status",
             },
+        }
+    }
+
+    pub(super) fn allows_launcher_command(&self) -> bool {
+        match self {
+            Self::Management(query) => query.kind == ManagementKind::Packages,
+            Self::Sdk(app) => app.registration().launcher_commands,
+            _ => false,
         }
     }
 
@@ -260,6 +277,7 @@ impl WindowLaunch {
                 ..
             } => external.title().into(),
             _ => match self.application() {
+                WindowApplication::Sdk(app) => app.registration().descriptor.localized_name(),
                 WindowApplication::Music => i18n::msg!("music-title").into(),
                 WindowApplication::Browser => i18n::msg!("browser-title").into(),
                 WindowApplication::Clock => i18n::msg!("shell-clock").into(),
@@ -276,6 +294,11 @@ impl WindowLaunch {
 
     pub(super) fn activate(self, state: &mut ShellSession, platform: &dyn Platform) {
         match self {
+            Self::Sdk(app) => {
+                if !state.is_strict_guest() && state.auth_session().is_some() {
+                    state.route_window_launch(Self::Sdk(app));
+                }
+            }
             Self::Music { paths } => state.open_music(paths),
             Self::Browser { url } => state.open_browser(url),
             Self::Clock => state.open_clock(),

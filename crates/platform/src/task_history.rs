@@ -6,6 +6,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub(crate) fn management_origin(
+    kind: crate::management::ManagementKind,
+    origin: &str,
+) -> &'static str {
+    if kind == crate::management::ManagementKind::Packages && origin == "packages-next" {
+        "packages-next"
+    } else {
+        kind.id()
+    }
+}
+
 #[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 
@@ -292,7 +303,7 @@ impl TaskRecorder {
             OperationEvent::Started { kind, action, .. } => {
                 let _ = self.store.update(&self.id, |summary| {
                     summary.source = format!("management:{}", kind.id());
-                    summary.origin = kind.id().into();
+                    summary.origin = management_origin(*kind, &summary.origin).into();
                     summary.action = action.clone();
                 });
             }

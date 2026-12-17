@@ -1,0 +1,205 @@
+use super::*;
+use crate::process_host::registry::{SdkApp, add_resources};
+use tundra_sdk::{Command, ListDetail, Shortcut};
+use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
+use workspace_protocol::{
+    MIN_CONTENT_SIZE, ServiceDomain, ServiceError, ServiceSessionSnapshot, ServiceVersion,
+};
+
+#[test]
+fn packages_are_registered_separately_and_reuse_only_their_own_window() {
+    let old = WindowLaunch::for_builtin("builtin.packages").unwrap();
+    let new = WindowLaunch::for_builtin("builtin.packages-next").unwrap();
+    assert_eq!(new, WindowLaunch::for_builtin("packages-next").unwrap());
+    assert_eq!(old.id(), "packages");
+    assert_eq!(new.id(), "packages-next");
+    assert!(!new.can_reuse(&old));
+    assert!(!old.can_reuse(&new));
+    assert!(new.can_reuse(&new.for_new_session()));
+    assert!(old.allows_launcher_command() && new.allows_launcher_command());
+    assert!(!WindowLaunch::Editor.allows_launcher_command());
+    for (code, label) in [("en-US", "Packages (New)"), ("zh-CN", "软件包（新版）")] {
+        let mut language = i18n::LanguageSnapshotData {
+            code: code.into(),
+            generation: 1,
+            current: Vec::new(),
+            english: Vec::new(),
+        }
+        .restore_validated()
+        .unwrap();
+        add_resources(&mut language).unwrap();
+        i18n::with_snapshot(&Arc::new(language), || assert_eq!(new.title(), label));
+    }
+}
+
+struct Probe {
+    seen: u64,
+    close: Close,
+}
+
+impl App for Probe {
+    fn start(&mut self, _: Launch) -> Vec<Effect> {
+        Vec::new()
+    }
+    fn update(&mut self, event: Event) -> Vec<Effect> {
+        if let Event::Command(id) = event {
+            assert_eq!(id, "advance");
+            self.seen += 1;
+            self.close = Close::Wait;
+        }
+        Vec::new()
+    }
+    fn page(&self) -> ListDetail<'_> {
+        let mut command = Command::new("advance", "Advance");
+        command.shortcut = Some(Shortcut::Function(5));
+        let mut blocked = Command::new("disabled", "Unavailable");
+        blocked.disabled = Some("disabled".into());
+        ListDetail {
+            id: "probe",
+            revision: self.seen,
+            refresh: Some(command),
+            actions: vec![blocked],
+            ..Default::default()
+        }
+    }
+    fn request_close(&mut self) -> Close {
+        self.close
+    }
+}
+
+fn versioned(value: impl serde::Serialize) -> ServiceDomain {
+    Ok(ServiceVersion {
+        revision: 1,
+        value: serde_json::to_value(value).unwrap(),
+    })
+}
+
+fn with_host(run: impl FnOnce(&mut SdkHost)) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.join("reports"),
+        root.join("fallback"),
+        root.join("watchdog"),
+        "sdk-host-test",
+        "test",
+    ))
+    .unwrap();
+    let watchdog = process
+        .register_app(AppDescriptor::new(
+            AppId::from_static("sdk-host-test"),
+            "SDK host test",
+            "test",
+            AppCriticality::Optional,
+        ))
+        .unwrap();
+    let auth = AuthSession {
+        source: identity::IdentitySource::SystemCurrentProcess,
+        session_id: "sdk-host-test".into(),
+        user_id: "fixture".into(),
+        username: "fixture".into(),
+        role: UserRole::User,
+        started_at_epoch_ms: 1,
+    };
+    let session = SessionServicesClient::for_test(ServiceSessionSnapshot {
+        authorization: versioned(&auth),
+        config: versioned(storage::StorageConfig {
+            language: "en-US".into(),
+            ..Default::default()
+        }),
+        profile: versioned(SessionProfile::default()),
+        clock_profile: Err(ServiceError::Forbidden),
+        clock_time: Err(ServiceError::Forbidden),
+        files: Err(ServiceError::Forbidden),
+        system: Err(ServiceError::Forbidden),
+        system_requests: Err(ServiceError::Forbidden),
+    });
+    let language = serde_json::json!({
+        "snapshot": i18n::LanguageSnapshot::embedded(1).export(),
+        "catalog": i18n::LanguageCatalog::built_in(),
+    });
+    let init = WindowInit {
+        launch: serde_json::Value::Null,
+        profile: Some(serde_json::to_value(auth).unwrap()),
+        language: Some(Arc::new(language)),
+        size: MIN_CONTENT_SIZE,
+        layout: LayoutGeneration(1),
+        focused: true,
+        image_cell_size: None,
+        text_sizing: false,
+        ansi_colors: true,
+    };
+    let mut registration = SdkApp::PackagesNext.registration();
+    registration.create = || {
+        Box::new(Probe {
+            seen: 0,
+            close: Close::Cancel,
+        })
+    };
+    let mut host = SdkHost::new(
+        init,
+        registration,
+        watchdog,
+        session,
+        &mut Default::default(),
+    )
+    .unwrap();
+    run(&mut host);
+    host.shutdown().unwrap();
+    drop(host);
+    drop(process);
+    runtime.shutdown().unwrap();
+}
+
+fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
+    ShellToApp::Input {
+        serial,
+        layout: LayoutGeneration(layout),
+        event: serde_json::to_value(InputEvent::key(key)).unwrap(),
+    }
+}
+
+#[test]
+fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
+    with_host(|host| {
+        let now = Instant::now();
+        host.poll(now).unwrap();
+        assert_eq!(host.frame(now).unwrap().unwrap().page, "probe");
+        assert!(host.frame(now + Duration::from_secs(1)).unwrap().is_none());
+        host.update(Event::Command("disabled".into())).unwrap();
+        host.receive(ShellToApp::RequestClose).unwrap();
+        assert_eq!(
+            host.window.output.pop_back(),
+            Some(AppToShell::CloseCancelled)
+        );
+        let viewport = |generation, visible| ShellToApp::Viewport {
+            layout: LayoutGeneration(generation),
+            size: Some(Size::new(118, 32)),
+            visible,
+            focused: visible,
+        };
+        host.receive(viewport(2, false)).unwrap();
+        host.receive(viewport(1, true)).unwrap();
+        host.receive(key(2, 1, InputKey::F(5))).unwrap();
+        host.receive(ShellToApp::InputFence { serial: 2 }).unwrap();
+        host.poll(now).unwrap();
+        assert_eq!(host.window.input_fences.confirmed, 2);
+        assert!(host.frame(now).unwrap().is_none());
+        host.receive(viewport(3, true)).unwrap();
+        host.receive(key(2, 3, InputKey::F(5))).unwrap();
+        assert_eq!(host.app.page().revision, 0);
+        host.receive(key(3, 4, InputKey::F(5))).unwrap();
+        assert_eq!(host.app.page().revision, 1);
+        let frame = host.frame(now).unwrap().unwrap();
+        assert_eq!(frame.processed_input_serial, 4);
+        assert_eq!(frame.size, Size::new(118, 32));
+        host.receive(ShellToApp::RequestClose).unwrap();
+        assert!(host.frame(now).unwrap().unwrap().modal);
+        host.receive(key(3, 5, InputKey::Enter)).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Idle);
+        host.receive(ShellToApp::RequestClose).unwrap();
+        host.receive(key(3, 6, InputKey::Tab)).unwrap();
+        host.receive(key(3, 7, InputKey::Enter)).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Confirmed);
+    });
+}

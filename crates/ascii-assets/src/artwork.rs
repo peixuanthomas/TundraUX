@@ -164,6 +164,7 @@ impl AppIconCatalog {
 
 fn app_icon_id(key: &str) -> Cow<'_, str> {
     match key {
+        "packages-next" | "builtin.packages-next" => Cow::Borrowed("builtin.packages"),
         "system_status" => Cow::Borrowed("builtin.system-status"),
         "user_management" => Cow::Borrowed("builtin.users"),
         "default" => Cow::Borrowed(key),

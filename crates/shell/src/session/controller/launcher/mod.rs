@@ -120,6 +120,11 @@ impl ShellSession {
         app::BUILT_IN_APPLICATIONS
             .iter()
             .copied()
+            .chain(
+                crate::process_host::registry::SdkApp::ALL
+                    .iter()
+                    .map(|app| app.registration().descriptor),
+            )
             .filter(|descriptor| descriptor.available_on_platform(self.platform_kind))
             .filter(|descriptor| !descriptor.admin_only || self.can_execute_command_line())
             .collect()

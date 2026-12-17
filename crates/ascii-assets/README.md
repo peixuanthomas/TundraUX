@@ -4,7 +4,7 @@
 
 The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
-Both locales label the minimal style preview as Tea.
+Both locales label the minimal style preview as Tea. Packages (New) shares the existing themed Packages icon. The App owns its [catalog and package actions](../../apps/packages/locales).
 
 ## Modules
 
@@ -51,6 +51,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | File | Interface text |
 | --- | --- |
 | `ui-editor.ftl` | Editor controls, including the Markdown reading and editing actions. |
+| `sdk-ui.ftl`, `sdk-services.ftl` | Shared list summaries, selection counts, shortcuts, service progress and confirmation dialogs. |
 | `ui-launcher.ftl` | Launcher search hints, empty results, instructions for drawing text icons, ICO file prompts and errors, and actions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | CLI command list, data reset help and confirmation |
 | `ui-home.ftl` | Home shortcut actions and icon editing |

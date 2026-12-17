@@ -57,6 +57,8 @@ Home, Launcher and the text icon editor read the same drawing from a saved execu
 
 Launcher validates an ICO path by reading up to 8 MiB from a regular file and decoding its icon at up to 256 × 256 pixels. An invalid file leaves the previous choice intact. The image and the text drawing are independent.
 
+The host can supply additional built-in descriptors using Fluent keys for the name and description. SDK factories stay outside this crate.
+
 Launcher lists the built-in applications available on the current platform, plus custom Shell commands and approved external programs. Home shows user-selected shortcuts into the same catalog. Built-in application IDs identify their shared theme icons. Custom entries support a name, a 5×2 terminal-cell text icon, arguments, a working directory, and retained output after exit. Each new custom command uses the current Command Line interpreter unless the user selects a separate shell for Launcher. Approved executables still launch directly.
 
 ### Editor and scripts

@@ -22,28 +22,9 @@ impl ScreenCompositor {
             buttons.keyboard_focus_visible &= launcher_focused;
         }
         if state.input_keyboard_open() || state.screen_keyboard.visibility > 0 {
-            ui::render_screen_keyboard_panel(
-                frame,
-                &layout,
-                &ScreenKeyboardViewModel {
-                    text: "",
-                    focus: ui::ScreenKeyboardAction::ToggleKeyboard,
-                    modifiers: state.screen_keyboard.modifiers,
-                    physical_pressed: &state.screen_keyboard.physical.pressed_actions(),
-                    last_key: "",
-                    message: "",
-                },
-                &keyboard_context,
-            );
-            if !layout.usable {
-                frame.render_widget(ratatui::widgets::Clear, layout.hint);
-                frame.render_widget(
-                    Paragraph::new(i18n::tr!("screen-keyboard-input-small"))
-                        .wrap(ratatui::widgets::Wrap { trim: false })
-                        .style(context.compatibility_theme().body_style()),
-                    layout.hint,
-                );
-            }
+            state
+                .screen_keyboard
+                .render_panel(frame, &layout, &keyboard_context);
         }
         if layout
             .buttons
@@ -143,4 +124,36 @@ pub(super) fn render_keyboard_launcher(
     button.set_focused(focused);
     frame.render_widget(ratatui::widgets::Clear, area);
     button.render_borderless_frame(frame, area, &context.compatibility_theme());
+}
+
+impl crate::session::screen_keyboard::InputKeyboard {
+    pub(in crate::session) fn render_panel(
+        &self,
+        frame: &mut Frame<'_>,
+        layout: &ScreenKeyboardLayout,
+        context: &RenderContext,
+    ) {
+        ui::render_screen_keyboard_panel(
+            frame,
+            layout,
+            &ScreenKeyboardViewModel {
+                text: "",
+                focus: ui::ScreenKeyboardAction::ToggleKeyboard,
+                modifiers: self.modifiers,
+                physical_pressed: &self.physical.pressed_actions(),
+                last_key: "",
+                message: "",
+            },
+            context,
+        );
+        if !layout.usable {
+            frame.render_widget(ratatui::widgets::Clear, layout.hint);
+            frame.render_widget(
+                Paragraph::new(i18n::tr!("screen-keyboard-input-small"))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .style(context.compatibility_theme().body_style()),
+                layout.hint,
+            );
+        }
+    }
 }

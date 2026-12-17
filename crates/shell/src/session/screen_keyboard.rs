@@ -33,15 +33,7 @@ impl ShellSession {
         let target = if self.input_keyboard_open() { 1_000 } else { 0 };
         let frame = self.interaction_motion_frame(frame);
         let phases = ui::MotionPhases::from_millis(self.animation_timings().page);
-        let keyboard = &mut self.screen_keyboard;
-        let animating = keyboard.motion.update_with_phases(target, frame, phases);
-        let visibility = keyboard.motion.value();
-        let moved = keyboard.visibility != visibility;
-        if moved {
-            // A moving key must not finish a press at its former position.
-            keyboard.pressed = None;
-        }
-        keyboard.visibility = visibility;
+        let (moved, animating) = self.screen_keyboard.advance(target, frame, phases);
         if moved {
             self.cancel_auto_admin_pointer();
             self.cancel_management_pointer_gesture();
@@ -316,25 +308,82 @@ impl ShellSession {
         at: Instant,
     ) -> Option<InputEvent> {
         self.sync_input_keyboard();
-        if matches!(input, InputEvent::Key(_) | InputEvent::Paste(_)) {
-            self.screen_keyboard.pressed = None;
-        }
-        if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost) {
-            self.screen_keyboard.pressed = None;
-            self.screen_keyboard.physical.clear();
-        }
-        let InputEvent::Mouse(mouse) = &input else {
+        let layout = self.input_keyboard_layout();
+        let launcher = self.keyboard_launcher_area();
+        let clipboard = self.text_clipboard();
+        let panel = self
+            .screen_keyboard
+            .route(&input, at, &layout, launcher, &clipboard);
+        let Some(panel) = panel else {
             return Some(input);
         };
-        let layout = self.input_keyboard_layout();
+        self.update_button_input_mode(&input);
+        // Crossing into the panel cannot finish a press started in the AA/page.
+        self.cancel_auto_admin_pointer();
+        self.cancel_management_pointer_gesture();
+        self.interaction.button_capture = None;
+        match panel {
+            PanelInput::Consumed => {}
+            PanelInput::Toggle => self.toggle_input_keyboard(),
+            PanelInput::Status(message) => self.notify_status(message),
+            PanelInput::Event(event) if self.auto_admin_visible() => {
+                self.send_auto_admin_keyboard_input(&event)
+            }
+            PanelInput::Event(event) => return Some(event),
+        }
+        None
+    }
+}
+
+pub(super) enum PanelInput {
+    Consumed,
+    Toggle,
+    Status(i18n::LocalizedMessage),
+    Event(InputEvent),
+}
+
+impl InputKeyboard {
+    pub(super) fn advance(
+        &mut self,
+        target: u16,
+        frame: ui::MotionFrame,
+        phases: ui::MotionPhases,
+    ) -> (bool, bool) {
+        let animating = self.motion.update_with_phases(target, frame, phases);
+        let visibility = self.motion.value();
+        let moved = self.visibility != visibility;
+        if moved {
+            // A moving key must not finish a press at its former position.
+            self.pressed = None;
+        }
+        self.visibility = visibility;
+        (moved, animating)
+    }
+
+    pub(super) fn route(
+        &mut self,
+        input: &InputEvent,
+        at: Instant,
+        layout: &ScreenKeyboardLayout,
+        launcher: Option<Rect>,
+        clipboard: &dyn TextClipboard,
+    ) -> Option<PanelInput> {
+        if matches!(input, InputEvent::Key(_) | InputEvent::Paste(_)) {
+            self.pressed = None;
+        }
+        if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost) {
+            self.pressed = None;
+            self.physical.clear();
+        }
+        let InputEvent::Mouse(mouse) = &input else {
+            return None;
+        };
         let point = ratatui::layout::Position::from(mouse.coordinates());
         let key = layout
             .buttons
             .iter()
             .find(|button| button.area.contains(point));
-        let launcher = self
-            .keyboard_launcher_area()
-            .filter(|area| area.contains(point));
+        let launcher = launcher.filter(|area| area.contains(point));
         let region = key.map(|button| button.region()).or_else(|| {
             launcher.map(|area| ui::components::ButtonRegion {
                 id: "input.keyboard".into(),
@@ -345,105 +394,89 @@ impl ShellSession {
         if region.is_none()
             && !layout.keyboard.contains(point)
             && (layout.usable || !layout.hint.contains(point))
-            && self.screen_keyboard.pressed.is_none()
+            && self.pressed.is_none()
         {
-            return Some(input);
+            return None;
         }
-        self.update_button_input_mode(&input);
-        // Crossing into the panel cannot finish a press started in the AA/page.
-        self.cancel_auto_admin_pointer();
-        self.cancel_management_pointer_gesture();
-        self.interaction.button_capture = None;
         let activated = match mouse.kind {
             ui::MouseEventKind::Down(ui::MouseButton::Left) => {
-                self.screen_keyboard.pressed = region.clone().map(|region| (region, at));
+                self.pressed = region.clone().map(|region| (region, at));
                 false
             }
-            ui::MouseEventKind::Up(ui::MouseButton::Left) => self
-                .screen_keyboard
-                .pressed
-                .take()
-                .is_some_and(|(pressed, start)| {
+            ui::MouseEventKind::Up(ui::MouseButton::Left) => {
+                self.pressed.take().is_some_and(|(pressed, start)| {
                     Some(&pressed) == region.as_ref()
                         && at.saturating_duration_since(start) <= Duration::from_millis(500)
-                }),
+                })
+            }
             ui::MouseEventKind::Click(ui::MouseButton::Left) => true,
             // Terminals report even a small held movement as Drag. Keep the
             // press while it stays on this key; leaving it cancels permanently.
             ui::MouseEventKind::Drag(ui::MouseButton::Left) | ui::MouseEventKind::Move => {
                 if self
-                    .screen_keyboard
                     .pressed
                     .as_ref()
                     .is_some_and(|(pressed, _)| Some(pressed) != region.as_ref())
                 {
-                    self.screen_keyboard.pressed = None;
+                    self.pressed = None;
                 }
                 false
             }
             ui::MouseEventKind::Scroll(_)
             | ui::MouseEventKind::Down(_)
             | ui::MouseEventKind::Drag(_) => {
-                self.screen_keyboard.pressed = None;
+                self.pressed = None;
                 false
             }
             _ => false,
         };
         if !activated {
-            return None;
+            return Some(PanelInput::Consumed);
         }
-        self.screen_keyboard.pressed = None;
+        self.pressed = None;
         if launcher.is_some() {
-            self.toggle_input_keyboard();
-            return None;
+            return Some(PanelInput::Toggle);
         }
-        let action = key?.action;
-        let modifiers = &mut self.screen_keyboard.modifiers;
+        let Some(action) = key.map(|key| key.action) else {
+            return Some(PanelInput::Consumed);
+        };
+        let modifiers = &mut self.modifiers;
         match action {
             Action::ToggleKeyboard => {
-                self.toggle_input_keyboard();
-                return None;
+                return Some(PanelInput::Toggle);
             }
             Action::Letters | Action::Functions => {
-                self.screen_keyboard.section = if action == Action::Letters {
+                self.section = if action == Action::Letters {
                     ui::ScreenKeyboardSection::Letters
                 } else {
                     ui::ScreenKeyboardSection::Functions
                 };
-                return None;
+                return Some(PanelInput::Consumed);
             }
             Action::Shift | Action::RightShift => modifiers.shift = !modifiers.shift,
             Action::CapsLock => modifiers.caps_lock = !modifiers.caps_lock,
             Action::LeftCtrl => modifiers.left_ctrl = !modifiers.left_ctrl,
             Action::RightCtrl => modifiers.right_ctrl = !modifiers.right_ctrl,
             Action::Alt | Action::RightAlt => modifiers.alt = !modifiers.alt,
-            _ => {
-                let event = if action == Action::Paste {
-                    match self.text_clipboard().read() {
-                        Ok(text) if text.is_empty() => {
-                            self.notify_status(i18n::msg!("screen-keyboard-clipboard-empty"));
-                            return None;
-                        }
-                        Ok(text) => InputEvent::Paste(text),
-                        Err(error) => {
-                            self.notify_status(i18n::msg!(
-                                "screen-keyboard-clipboard-error",
-                                error = error.to_string()
-                            ));
-                            return None;
-                        }
+            Action::Paste => {
+                return Some(match clipboard.read() {
+                    Ok(text) if text.is_empty() => {
+                        PanelInput::Status(i18n::msg!("screen-keyboard-clipboard-empty"))
                     }
-                } else {
-                    InputEvent::Key(keyboard_key(action, *modifiers)?)
-                };
-                if self.auto_admin_visible() {
-                    self.send_auto_admin_keyboard_input(&event);
-                    return None;
+                    Ok(text) => PanelInput::Event(InputEvent::Paste(text)),
+                    Err(error) => PanelInput::Status(i18n::msg!(
+                        "screen-keyboard-clipboard-error",
+                        error = error.to_string()
+                    )),
+                });
+            }
+            _ => {
+                if let Some(key) = keyboard_key(action, *modifiers) {
+                    return Some(PanelInput::Event(InputEvent::Key(key)));
                 }
-                return Some(event);
             }
         }
-        None
+        Some(PanelInput::Consumed)
     }
 }
 

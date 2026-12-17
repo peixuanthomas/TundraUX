@@ -96,6 +96,16 @@ Built-in apps send operation results through the notification center. AppHost fo
 
 Explorer uses the file count to locate rows and the scrollbar. It formats names, sizes and dates only for the rows visible at the current window size. The context menu and Properties read the focused file directly when it is the only selection, and Properties uses the selection count for multiple files. Quick locations are checked when the sidebar is loaded or refreshed and again when opened.
 
+## SDK application windows
+
+[The built-in registry](src/process_host/registry.rs) supplies each SDK application's identity, platform availability, reuse policy, launcher capability, own Fluent resources and factory. Launcher and the split chooser list **Packages (New)** alongside **Packages**. Right-click the new entry in Launcher and choose **Add to Home** to pin it. Existing shortcuts and the default Home layout are unchanged.
+
+[AppHost](src/session/app_host.rs) shares the Guardian handshake, IPC loop, input fences and close protocol. [SdkHost](src/session/sdk_host/mod.rs) creates only the registered App, the list controller and its services. A hidden window keeps receiving task results and skips drawing. Layout generations reject obsolete input. The host checks the current session and command availability before forwarding effects. The template owns shortcuts, hit testing, dialogs, accessibility controls and the visible part of each list. The same screen keyboard routes input to the focused field or authorization terminal.
+
+[Package services](src/session/sdk_host/services.rs) keep native targets in the originating window. Approvals use the recorded snapshot and current policy. Manual approval defaults to denial and automatic approval still asks for target confirmation. The backend performs its own identity checks. Successful installs can prefill the existing Launcher editor. The user decides whether to save. Advanced maintenance stays in the original application.
+
+Run `cargo test --locked -p shell --lib -- sdk_host:: app_host:: package_workspace:: package_launcher::` for the focused host and compatibility tests.
+
 ## Worker lifecycle and shared state
 
 On Unix, each guardian holds a lock inside its private socket directory. The next guardian using that temporary location removes directories whose owner and run ID match and whose lock is no longer held. Concurrent sessions keep their own sockets and registrations.
