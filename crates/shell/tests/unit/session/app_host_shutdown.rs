@@ -111,6 +111,88 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
 }
 
 #[test]
+fn background_queries_have_a_worker_without_enabling_settings_updates_in_other_windows() {
+    use platform::management::ManagementKind;
+    with_browser_host(|host| {
+        let startup = ShellStartupState::clean(host.platform.kind(), host.platform.capabilities());
+        for application in [
+            WindowApplication::Explorer,
+            WindowApplication::Logs,
+            WindowApplication::Editor,
+            WindowApplication::Management(ManagementKind::FilePermissions),
+            WindowApplication::Management(ManagementKind::Tasks),
+            WindowApplication::Settings,
+        ] {
+            let runtime = AppHostSession::background_tasks(
+                application,
+                host.watchdog.clone(),
+                &startup,
+                &host.platform,
+            );
+            assert!(runtime.shared.task_group.is_some(), "{application:?}");
+            assert_eq!(
+                runtime.shared.platform.is_some(),
+                application == WindowApplication::Settings
+            );
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edit() {
+    use platform::management::{ManagementKind, ManagementQuery, file_permissions};
+    with_browser_host(|host| {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path().canonicalize().unwrap();
+        let mut query = ManagementQuery::new(ManagementKind::FilePermissions);
+        query.options.insert(
+            "paths".into(),
+            file_permissions::encode_paths(&[path.clone()]),
+        );
+        host.state.platform_kind = PlatformKind::Linux;
+        host.state.window_owner = WindowOwner::App(WindowApplication::Explorer);
+        host.state.open_management_query(query);
+        let Some(WindowRequest::Open { launch, .. }) = host.state.window_launches.pop_front()
+        else {
+            panic!("file properties must open a management window");
+        };
+        let application = launch.application();
+        assert_eq!(
+            application,
+            WindowApplication::Management(ManagementKind::FilePermissions)
+        );
+        let startup = ShellStartupState::clean(host.platform.kind(), host.platform.capabilities());
+        host.state.window_owner = WindowOwner::App(application);
+        host.state.settings_task_runtime = AppHostSession::background_tasks(
+            application,
+            host.watchdog.clone(),
+            &startup,
+            &host.platform,
+        );
+        launch.activate(&mut host.state, host.platform.as_ref());
+        assert_eq!(host.state.active_screen(), ShellScreen::Management);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            host.state.poll_management();
+            let model = host.state.to_management_view_model();
+            if !model.rows.is_empty() {
+                assert_eq!(model.rows[0][0], format!("{path:?}"));
+                break;
+            }
+            assert!(Instant::now() < deadline, "file permissions did not load");
+            std::thread::sleep(HOST_TICK);
+        }
+        assert!(
+            host.state
+                .all_management_actions()
+                .iter()
+                .any(|(action, _)| { action.id == "change_permissions" && action.privileged })
+        );
+    });
+}
+
+#[test]
 fn setup_can_veto_window_close_and_then_finish_after_its_save() {
     use tundra_sdk::wizard::{Effect, Event, Field};
     with_browser_host(|host| {

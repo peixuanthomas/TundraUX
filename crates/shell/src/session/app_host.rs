@@ -141,6 +141,25 @@ struct AppHostSession {
 }
 
 impl AppHostSession {
+    fn background_tasks(
+        application: WindowApplication,
+        watchdog: AppWatchdog,
+        startup: &ShellStartupState,
+        platform: &Arc<dyn Platform>,
+    ) -> ShellSettingsTaskRuntime {
+        // File searches, logs and management queries share the host task group.
+        if application == WindowApplication::Settings {
+            ShellSettingsTaskRuntime::new_managed_with_system_services(
+                watchdog,
+                None,
+                system_services_config_for_startup(startup),
+                Some(platform.clone()),
+            )
+        } else {
+            ShellSettingsTaskRuntime::new_managed(watchdog)
+        }
+    }
+
     fn new(
         init: WindowInit,
         launch: WindowLaunch,
@@ -215,7 +234,7 @@ impl AppHostSession {
                     watchdog.clone(),
                 )
             });
-        let settings_config = system_services_config_for_startup(&startup);
+        let settings = Self::background_tasks(application, watchdog.clone(), &startup, &platform);
         let resources_started = Instant::now();
         let ascii_assets = if init.image_cell_size.is_some() {
             ui::RuntimeAsciiAssets::load_default()
@@ -270,16 +289,7 @@ impl AppHostSession {
                 } else {
                     ShellEditorTaskRuntime::unavailable()
                 },
-                settings: if application == WindowApplication::Settings {
-                    ShellSettingsTaskRuntime::new_managed_with_system_services(
-                        watchdog.clone(),
-                        None,
-                        settings_config,
-                        Some(platform.clone()),
-                    )
-                } else {
-                    ShellSettingsTaskRuntime::unavailable()
-                },
+                settings,
                 window_owner: WindowOwner::App(application),
                 inherited_auth: auth,
                 session_snapshot: Some(session_snapshot),
