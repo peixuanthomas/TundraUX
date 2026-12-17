@@ -13,7 +13,9 @@ winget search --id Microsoft.PowerToys --exact --source winget
 
 Tundra always uses the `winget` source. If WinGet is missing, the source is unavailable, or agreements have not been accepted, the page shows the specific failure reason.
 
-List parsing supports English and Simplified Chinese. Unrecognized headers and truncated package IDs or versions are rejected to avoid operating on the wrong target.
+List parsing supports English and Simplified Chinese. An unrecognized header stops the query. A shortened package ID or version makes the affected row read-only.
+
+WinGet can list several installations under the same ID. Packages shows their distinct versions in one row. That row stays read-only even if the versions match, because the ID alone cannot identify which installation to change. Other rows remain available. If an update has a repeated ID, Upgrade all is disabled. The same checks run again before changes start.
 
 ## Operations and permissions
 

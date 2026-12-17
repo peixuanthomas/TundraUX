@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{PlatformError, ProcessExit, ProcessSpec};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use unicode_segmentation::UnicodeSegmentation;
@@ -21,6 +21,42 @@ struct Record {
     id: String,
     installed: String,
     available: String,
+    ambiguous: bool,
+}
+
+impl Record {
+    fn merge(&mut self, other: Self) {
+        // Even identical rows can refer to separate installations of the same package.
+        self.ambiguous = true;
+        if self.name != other.name {
+            self.name.clone_from(&self.id);
+        }
+        for (versions, version) in [
+            (&mut self.installed, other.installed),
+            (&mut self.available, other.available),
+        ] {
+            if version.is_empty() || versions.split(", ").any(|v| v == version) {
+                continue;
+            }
+            if !versions.is_empty() {
+                versions.push_str(", ");
+            }
+            versions.push_str(&version);
+        }
+    }
+
+    fn disabled_reason(&self) -> Option<String> {
+        if self.ambiguous {
+            Some(i18n::tr!("management-winget-ambiguous"))
+        } else if validate_id(&self.id).is_err()
+            || (!self.installed.is_empty() && !complete_version(&self.installed))
+            || (!self.available.is_empty() && !complete_version(&self.available))
+        {
+            Some(i18n::tr!("management-winget-truncated"))
+        } else {
+            None
+        }
+    }
 }
 
 fn invalid() -> ManagementError {
@@ -314,8 +350,8 @@ fn parse_table(text: &str, scope: &str) -> Result<Vec<Record>, ManagementError> 
     // Redirected WinGet progress can overwrite its spinner with the table header.
     let heading = lines[table].rsplit('\r').next().unwrap_or_default();
     let mut columns = header(heading).ok_or_else(parse_error)?;
-    let mut records = Vec::new();
-    let mut ids = BTreeSet::new();
+    let mut records: Vec<Record> = Vec::new();
+    let mut ids = BTreeMap::new();
     for line in &lines[table + 2..] {
         if line.contains('\r') {
             return Err(parse_error());
@@ -335,6 +371,7 @@ fn parse_table(text: &str, scope: &str) -> Result<Vec<Record>, ManagementError> 
             id: String::new(),
             installed: String::new(),
             available: String::new(),
+            ambiguous: false,
         };
         for (index, (kind, start)) in columns.iter().enumerate() {
             let value = cell(
@@ -359,10 +396,17 @@ fn parse_table(text: &str, scope: &str) -> Result<Vec<Record>, ManagementError> 
             }
             return Err(parse_error());
         }
-        if record.name.is_empty() || !ids.insert(record.id.to_ascii_lowercase()) {
+        if record.name.is_empty() {
             return Err(parse_error());
         }
-        records.push(record);
+        let index = *ids
+            .entry(record.id.to_ascii_lowercase())
+            .or_insert(records.len());
+        if let Some(existing) = records.get_mut(index) {
+            existing.merge(record);
+        } else {
+            records.push(record);
+        }
     }
     Ok(records)
 }
@@ -413,9 +457,6 @@ fn action(id: &str, key: &str, write: bool) -> ManagementAction {
 }
 
 fn row(record: Record, scope: &str) -> ManagementRow {
-    let safe = validate_id(&record.id).is_ok()
-        && (record.installed.is_empty() || complete_version(&record.installed))
-        && (record.available.is_empty() || complete_version(&record.available));
     let mut actions = if scope == "search" {
         vec![action("install", "management-winget-install", true)]
     } else {
@@ -425,9 +466,9 @@ fn row(record: Record, scope: &str) -> ManagementRow {
         }
         actions
     };
-    if !safe {
+    if let Some(reason) = record.disabled_reason() {
         for action in &mut actions {
-            action.disabled_reason = Some(i18n::tr!("management-winget-truncated"));
+            action.disabled_reason = Some(reason.clone());
         }
     }
     let identity = BTreeMap::from([
@@ -531,14 +572,11 @@ pub fn query(
     {
         let mut upgrade = action("upgrade_all", "management-winget-upgrade-all", true);
         upgrade.values.insert("winget_plan".into(), plan);
-        if snapshot
+        upgrade.disabled_reason = snapshot
             .rows
             .iter()
             .flat_map(|row| &row.actions)
-            .any(|action| action.disabled_reason.is_some())
-        {
-            upgrade.disabled_reason = Some(i18n::tr!("management-winget-truncated"));
-        }
+            .find_map(|action| action.disabled_reason.clone());
         snapshot.actions.push(upgrade);
     }
     if let Some(target) = request.target.as_deref() {
@@ -563,9 +601,7 @@ pub fn query(
 }
 
 fn validate_identity(command: &ManagementCommand, current: &Record) -> Result<(), ManagementError> {
-    if validate_id(&current.id).is_err()
-        || (!current.installed.is_empty() && !complete_version(&current.installed))
-        || (!current.available.is_empty() && !complete_version(&current.available))
+    if current.disabled_reason().is_some()
         || command.identity.get("backend").map(String::as_str) != Some(SOURCE)
         || command.identity.get("source").map(String::as_str) != Some(SOURCE)
         || command.identity.get("name") != Some(&current.id)
@@ -654,9 +690,9 @@ pub fn execute(
         } else if command.action == "upgrade_all" {
             let current = records(&program, "updates", "", None, cancelled)?;
             if current.iter().any(|record| {
-                validate_id(&record.id).is_err()
-                    || !complete_version(&record.installed)
-                    || !complete_version(&record.available)
+                record.disabled_reason().is_some()
+                    || record.installed.is_empty()
+                    || record.available.is_empty()
             }) || command.values.get("winget_plan") != Some(&update_plan(&current))
             {
                 return Err(stale());

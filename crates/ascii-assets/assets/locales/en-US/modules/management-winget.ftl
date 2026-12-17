@@ -11,6 +11,7 @@ management-winget-install = Install package
 management-winget-remove = Remove package
 management-winget-upgrade = Upgrade package
 management-winget-truncated = WinGet shortened this package identity. Use winget directly to inspect it.
+management-winget-ambiguous = Several WinGet entries share this ID. Check them in WinGet before making changes.
 management-winget-name = Package
 management-winget-id = Package ID
 management-winget-installed = Installed

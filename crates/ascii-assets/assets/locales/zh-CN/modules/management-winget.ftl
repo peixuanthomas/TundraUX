@@ -11,6 +11,7 @@ management-winget-install = 安装软件包
 management-winget-remove = 卸载软件包
 management-winget-upgrade = 升级软件包
 management-winget-truncated = WinGet 缩短了此软件包的标识。请直接使用 winget 检查。
+management-winget-ambiguous = WinGet 返回了多条相同 ID 的记录，无法确定要操作哪一项。请在 WinGet 中核对。
 management-winget-name = 软件包
 management-winget-id = 软件包 ID
 management-winget-installed = 已安装版本

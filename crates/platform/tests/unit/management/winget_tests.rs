@@ -77,6 +77,7 @@ fn package() -> Record {
         id: "Git.Git".into(),
         installed: "2.50.0".into(),
         available: "2.51.0".into(),
+        ambiguous: false,
     }
 }
 
@@ -200,7 +201,7 @@ fn upgrade_summaries_and_pinned_tables_use_their_own_column_widths() {
 }
 
 #[test]
-fn unknown_layouts_and_ambiguous_installed_ids_are_rejected() {
+fn unknown_layouts_are_rejected() {
     assert!(
         parse_table(
             "Nom Identifiant Version\n-----------------------\nGit Git.Git 2.50.0",
@@ -209,15 +210,63 @@ fn unknown_layouts_and_ambiguous_installed_ids_are_rejected() {
         .is_err()
     );
     assert!(parse_table("", "installed").is_err());
+}
+
+#[test]
+fn repeated_ids_keep_the_list_readable_and_only_block_ambiguous_packages() {
     let text = table(
-        &["Name", "Id", "Version"],
-        &[16, 22, 12],
+        &["名称", "ID", "版本", "可用"],
+        &[16, 22, 12, 12],
         &[
-            vec!["Git", "Git.Git", "2.50.0"],
-            vec!["Git x86", "Git.Git", "2.49.0"],
+            vec!["运行库", "Vendor.Runtime", "1.8.12", ""],
+            vec!["Git", "Git.Git", "2.50.0", "2.51.0"],
+            vec!["运行库", "vendor.runtime", "1.8.12", ""],
+            vec!["运行库", "Vendor.Runtime", "1.8.10", "1.8.12"],
         ],
     );
-    assert!(parse_table(&text, "installed").is_err());
+    let records = parse_table(&text, "installed").unwrap();
+    assert_eq!(records.len(), 2);
+    let runtime = &records[0];
+    let entry = row(runtime.clone(), "installed");
+    assert_eq!(entry.id, "Vendor.Runtime");
+    assert_eq!(entry.cells[1], "1.8.12, 1.8.10");
+    assert_eq!(entry.cells[2], "1.8.12");
+    assert_eq!(entry.actions.len(), 2);
+    assert!(
+        entry
+            .actions
+            .iter()
+            .all(|action| action.disabled_reason.is_some())
+    );
+    assert!(validate_identity(&command("remove", runtime), runtime).is_err());
+    assert_eq!(records[1], package());
+    assert!(
+        row(records[1].clone(), "installed")
+            .actions
+            .iter()
+            .all(|action| action.disabled_reason.is_none())
+    );
+}
+
+#[test]
+fn identical_rows_invalidate_a_previously_confirmed_upgrade() {
+    let text = table(
+        &["Name", "Id", "Version", "Available"],
+        &[16, 22, 12, 12],
+        &[
+            vec!["Git", "Git.Git", "2.50.0", "2.51.0"],
+            vec!["Git", "Git.Git", "2.50.0", "2.51.0"],
+        ],
+    );
+    let records = parse_table(&text, "updates").unwrap();
+    assert_eq!(records.len(), 1);
+    assert!(validate_identity(&command("upgrade", &package()), &records[0]).is_err());
+    assert!(
+        row(records[0].clone(), "updates")
+            .actions
+            .iter()
+            .all(|action| action.disabled_reason.is_some())
+    );
 }
 
 #[test]
@@ -255,6 +304,7 @@ fn shortened_identities_are_displayed_but_never_modifiable() {
             id: id.into(),
             installed: installed.into(),
             available: available.into(),
+            ambiguous: false,
         };
         assert!(
             row(package.clone(), "updates")
