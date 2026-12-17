@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/sdk",
     "crates/shell-control",
     "crates/i18n",
     "crates/runtime-log",

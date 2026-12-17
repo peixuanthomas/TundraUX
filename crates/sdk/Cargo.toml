@@ -1,0 +1,9 @@
+[package]
+name = "tundra-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+i18n = { path = "../i18n" }

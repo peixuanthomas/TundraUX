@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "crates/ascii-assets/assets/locales"
 ENTRY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=", re.MULTILINE)
-CALL = re.compile(r'(?:i18n::(?:msg|tr)!\s*\(\s*|localize!\s*\([^,]+,\s*)"([A-Za-z][A-Za-z0-9_-]*)"')
+CALL = re.compile(r'(?:(?:(?:i18n|tundra_sdk)::(?:msg|tr)|msg)!\s*\(\s*|localize!\s*\([^,]+,\s*)"([A-Za-z][A-Za-z0-9_-]*)"')
 
 
 def entries(code):
@@ -33,7 +33,8 @@ def main():
     for identifier in sorted(chinese - english):
         errors.append(f"zh-CN: unknown bundled message {identifier}")
     count = 0
-    for path in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
+    sources = (path for root in ("crates", "apps") for path in (ROOT / root).glob("*/src/**/*.rs"))
+    for path in sorted(sources):
         if "tests" in path.parts or path.name == "tests.rs":
             continue
         source = path.read_text(encoding="utf-8")

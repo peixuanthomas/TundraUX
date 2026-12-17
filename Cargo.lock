@@ -7727,6 +7727,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tundra-sdk"
+version = "3.0.0"
+dependencies = [
+ "i18n",
+]
+
+[[package]]
 name = "twofish"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
