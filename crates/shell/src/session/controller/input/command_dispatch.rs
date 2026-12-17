@@ -81,11 +81,6 @@ impl ShellSession {
         let _language = i18n::enter_snapshot(self.language.clone());
         self.synchronize_overlay_focus();
         if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost)
-            && self.active_screen() == ShellScreen::Music
-        {
-            self.handle_music_input(input.clone());
-        }
-        if matches!(input, InputEvent::Resize { .. } | InputEvent::FocusLost)
             && self.active_screen() == ShellScreen::Browser
         {
             self.handle_browser_input(input.clone());
@@ -1460,10 +1455,6 @@ impl ShellSession {
             }
             ShellCommand::OpenUserManagement => {
                 self.open_user_management();
-                ShellAction::Redraw
-            }
-            ShellCommand::MusicInput(event) => {
-                self.handle_music_input(event);
                 ShellAction::Redraw
             }
             ShellCommand::BrowserInput(event) => {

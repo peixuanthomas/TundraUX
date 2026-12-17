@@ -2,7 +2,7 @@ use super::*;
 use crate::session::window_launch::PickMode;
 use tundra_sdk::media::{Command, Control, Effect, Event, Picker, PlayerTemplate, Status};
 use ui::player::PlayerController;
-use workspace_protocol::MusicCommand;
+use workspace_protocol::{MusicCommand, MusicPlayback};
 
 pub(super) struct PlayerHost {
     pub app: Box<dyn App<PlayerTemplate>>,
@@ -95,13 +95,40 @@ impl PlayerHost {
         window: &mut HostWindow,
         notifications: &mut app::NotificationCenter,
     ) -> io::Result<bool> {
-        let Some(snapshot) =
-            window.poll_player(&self.watchdog, &mut self.worker, &mut self.commands, || {
-                self.app.page().player.snapshot.clone()
-            })
-        else {
+        use tundra_sdk::media::AudioError;
+        while let Some(command) = self.commands.pop_front() {
+            if self.worker.is_none() {
+                self.worker = audio_runtime::Player::start(&self.watchdog).ok();
+            }
+            if self
+                .worker
+                .as_ref()
+                .is_none_or(|p| p.send(command).is_err())
+            {
+                self.worker = None;
+                let mut snapshot = self.app.page().player.snapshot.clone();
+                snapshot.error = Some(AudioError::Worker);
+                snapshot.status = Status::Stopped;
+                window.output.push_back(AppToShell::MusicPlayback(None));
+                self.update(Event::Playback(snapshot), window, notifications)?;
+                return Ok(true);
+            }
+        }
+        let Some(snapshot) = self.worker.as_mut().and_then(|worker| worker.poll()) else {
             return Ok(false);
         };
+        // A minimized player still publishes its clock without drawing a window.
+        let playback = snapshot
+            .current
+            .filter(|_| snapshot.status != Status::Stopped)
+            .map(|track| MusicPlayback {
+                track,
+                title: snapshot.title.clone(),
+                paused: snapshot.status == Status::Paused,
+                position: snapshot.position,
+                duration: snapshot.duration.filter(|value| !value.is_zero()),
+            });
+        window.output.push_back(AppToShell::MusicPlayback(playback));
         self.update(Event::Playback(snapshot), window, notifications)?;
         Ok(true)
     }

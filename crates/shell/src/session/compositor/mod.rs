@@ -34,7 +34,6 @@ pub(super) enum ScreenViewModel {
     Management(Box<ui::ManagementViewModel>),
     Diagnostics(Box<ui::DiagnosticsViewModel>),
     SystemStatus(Box<ui::SystemStatusViewModel>),
-    Music(Box<ui::music::MusicView>),
     Browser(Box<ui::browser::BrowserView>),
     Clock(Box<ui::ClockViewModel>),
 }
@@ -74,7 +73,6 @@ impl ScreenViewModel {
                     .to_system_status_view_model()
                     .expect("System Status requires an authenticated session"),
             )),
-            ShellScreen::Music => Self::Music(Box::new(state.pages.music.view.clone())),
             ShellScreen::Browser => Self::Browser(Box::new(state.pages.browser.view.clone())),
             ShellScreen::Clock => Self::Clock(Box::new(
                 state
@@ -97,7 +95,6 @@ impl ScreenViewModel {
             Self::Management(model) => ui::ScreenContent::Management(model),
             Self::Diagnostics(model) => ui::ScreenContent::Diagnostics(model),
             Self::SystemStatus(model) => ui::ScreenContent::SystemStatus(model),
-            Self::Music(model) => ui::ScreenContent::Music(model),
             Self::Browser(model) => ui::ScreenContent::Browser(model),
             Self::Clock(model) => ui::ScreenContent::Clock(model),
         }

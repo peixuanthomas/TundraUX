@@ -16,7 +16,6 @@ pub enum ScreenContent<'a> {
     Management(&'a ManagementViewModel),
     Diagnostics(&'a DiagnosticsViewModel),
     SystemStatus(&'a SystemStatusViewModel),
-    Music(&'a music::MusicView),
     Browser(&'a browser::BrowserView),
     Clock(&'a ClockViewModel),
 }
@@ -41,7 +40,6 @@ impl ScreenContent<'_> {
                 | Self::Management(_)
                 | Self::Logs(_)
                 | Self::Setup(_)
-                | Self::Music(_)
                 | Self::Browser(_)
                 | Self::Clock(_)
         )
@@ -90,7 +88,6 @@ impl ScreenContent<'_> {
                 render_diagnostics_page_content(frame, main, model, context)
             }
             Self::SystemStatus(model) => render_system_status_content(frame, main, model, context),
-            Self::Music(model) => music::render_music(frame, main, model, context),
             Self::Browser(model) => browser::render_browser(frame, main, model, context),
             Self::Clock(model) => render_clock_content(frame, main, model, context),
         }

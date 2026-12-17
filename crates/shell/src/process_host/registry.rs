@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum SdkApp {
     PackagesNext,
-    MusicNext,
+    Music,
 }
 
 pub(crate) enum Factory {
@@ -30,7 +30,7 @@ impl Registration {
 }
 
 impl SdkApp {
-    pub const ALL: &[Self] = &[Self::PackagesNext, Self::MusicNext];
+    pub const ALL: &[Self] = &[Self::PackagesNext, Self::Music];
 
     pub fn registration(self) -> Registration {
         match self {
@@ -52,9 +52,9 @@ impl SdkApp {
                 launcher_commands: true,
                 factory: Factory::List(app_packages::create),
             },
-            Self::MusicNext => Registration {
+            Self::Music => Registration {
                 descriptor: BuiltInApplicationDescriptor {
-                    id: "builtin.music-next",
+                    id: "builtin.music",
                     name: "app-music-name",
                     description: "app-music-description",
                     type_label: "Built-in application",
@@ -77,7 +77,19 @@ impl SdkApp {
         self.registration().key()
     }
 
+    pub fn player() -> Self {
+        Self::Music
+    }
+
+    pub fn canonical_key(key: &str) -> &str {
+        match key {
+            "music-next" => Self::player().key(),
+            _ => key,
+        }
+    }
+
     pub fn find(key: &str) -> Option<Self> {
+        let key = Self::canonical_key(key);
         Self::ALL.iter().copied().find(|app| app.key() == key)
     }
 }

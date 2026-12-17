@@ -82,13 +82,6 @@ pub(super) struct BrowserPageState {
     pub(super) visits: HashMap<u64, (u64, String)>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(super) struct MusicPageState {
-    pub(super) view: ui::music::MusicView,
-    pub(super) commands: VecDeque<audio_runtime::Command>,
-    pub(super) picker: Option<(u64, bool)>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ClockPageState {
     pub(super) clock_selected_entry_id: Option<u64>,
@@ -501,7 +494,6 @@ pub(super) struct ShellPages {
     pub(super) screens: BTreeMap<PageInstanceId, ShellScreen>,
     pub(super) common: PageInstances<CommonPageState>,
     pub(super) home: PageInstances<HomePageState>,
-    pub(super) music: PageInstances<MusicPageState>,
     pub(super) browser: PageInstances<BrowserPageState>,
     pub(super) clock: PageInstances<ClockPageState>,
     pub(super) setup: PageInstances<SetupPageState>,
@@ -530,10 +522,6 @@ impl ShellPages {
             ShellScreen::Home => {
                 self.home.create(id);
                 self.home.select(Some(id));
-            }
-            ShellScreen::Music => {
-                self.music.create(id);
-                self.music.select(Some(id));
             }
             ShellScreen::Browser => {
                 self.browser.create(id);
@@ -592,7 +580,6 @@ impl ShellPages {
         match screen {
             ShellScreen::FirstRunSetup => self.setup.select(id),
             ShellScreen::Home => self.home.select(id),
-            ShellScreen::Music => self.music.select(id),
             ShellScreen::Browser => self.browser.select(id),
             ShellScreen::Clock => self.clock.select(id),
             ShellScreen::Diagnostics => self.diagnostics.select(id),
@@ -615,7 +602,6 @@ impl ShellPages {
         self.screens.remove(&id);
         self.common.remove(id);
         self.home.remove(id);
-        self.music.remove(id);
         self.browser.remove(id);
         self.clock.remove(id);
         self.setup.remove(id);
@@ -635,7 +621,6 @@ impl ShellPages {
 pub(super) struct PageSelection {
     pub(super) common: Option<PageInstanceId>,
     pub(super) home: Option<PageInstanceId>,
-    pub(super) music: Option<PageInstanceId>,
     pub(super) browser: Option<PageInstanceId>,
     pub(super) clock: Option<PageInstanceId>,
     pub(super) setup: Option<PageInstanceId>,
@@ -655,7 +640,6 @@ impl ShellPages {
         PageSelection {
             common: self.common.selected_id(),
             home: self.home.selected_id(),
-            music: self.music.selected_id(),
             browser: self.browser.selected_id(),
             clock: self.clock.selected_id(),
             setup: self.setup.selected_id(),
@@ -675,8 +659,6 @@ impl ShellPages {
             .select(selected.common.filter(|id| self.common.get(*id).is_some()));
         self.home
             .select(selected.home.filter(|id| self.home.get(*id).is_some()));
-        self.music
-            .select(selected.music.filter(|id| self.music.get(*id).is_some()));
         self.browser.select(
             selected
                 .browser

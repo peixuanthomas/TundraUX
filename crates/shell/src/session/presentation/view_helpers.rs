@@ -34,7 +34,6 @@ pub(in crate::session) fn clock_button_active_for_screen(screen: ShellScreen) ->
             | ShellScreen::Logs
             | ShellScreen::Management
             | ShellScreen::Diagnostics
-            | ShellScreen::Music
             | ShellScreen::Browser
             | ShellScreen::Clock
     )
@@ -791,7 +790,6 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::FirstRunGuide => i18n::msg!("ui-shell-guide-title"),
         ShellComponent::Home => i18n::msg!("shell-component-home"),
         ShellComponent::ClockButton => i18n::msg!("shell-component-clock-button"),
-        ShellComponent::Music => i18n::msg!("music-title"),
         ShellComponent::Browser => i18n::msg!("browser-title"),
         ShellComponent::Clock => i18n::msg!("shell-component-clock"),
         ShellComponent::ClockNewButton => i18n::msg!("shell-component-clock-new-button"),

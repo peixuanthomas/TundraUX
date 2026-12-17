@@ -162,9 +162,6 @@ impl ShellSession {
         }
         self.pages.editor.script.pointer = None;
         self.pages.editor.script.drag = None;
-        if self.pages.music.selected_id().is_some() {
-            self.cancel_music_pointer();
-        }
         if self.pages.browser.selected_id().is_some() {
             self.pages.browser.cancel_press();
         }

@@ -4,7 +4,7 @@
 
 Each warning, error, or critical alert gets a report ID and keeps its original localizable message. A dialog produces a report when its caller marks it as a problem. Hosts drain these reports independently of the currently visible page. Dismissing an ID clears its matching live alert. A later occurrence under the same key has its own ID.
 
-Explorer and browser uploads use the same file type filter from `platform`. The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback.
+Explorer and browser uploads use the same file type filter from `platform`. The Open button and the file controller share the same audio routing check. They honor explicit editor associations and only queue a multiple selection when every item routes to Music. Read access is checked before playback. The host resolves audio requests through the registered player.
 
 A request to reveal a hidden download includes that entry in one Explorer listing without changing the hidden-file preference. Explorer file pickers apply an optional folder, extension or MIME filter to regular and recursive results. Folders remain available for navigation.
 
@@ -20,7 +20,7 @@ A request to reveal a hidden download includes that entry in one Explorer listin
 | [`diagnostics/`](src/diagnostics/) | Builds system and storage health reports, runs supervised scans and repair tasks, and checks language resources through `localization`. |
 | [`runtime_logs`](src/runtime_logs.rs) | Coordinates log queries and source visibility; `documents` prepares log content for display and `incidents` merges accessible watchdog reports. |
 | [`system_settings`](src/system_settings.rs) | Defines the OS-settings backend, availability, snapshots and requests so hosts can schedule work without leaking UI state into the backend. |
-| [`browser`](src/browser.rs) | Registers Browser alongside Music in the built-in catalog. Resolves bare domains such as `x.com` over HTTPS, explicit HTTP and HTTPS addresses or keyword searches (Google by default) and records recent visits in the current account. |
+| [`browser`](src/browser.rs) | Resolves bare domains such as `x.com` over HTTPS, explicit HTTP and HTTPS addresses or keyword searches (Google by default) and records recent visits in the current account. |
 | [`browser_download`](src/browser_download.rs) | Publishes a private download to the directory the user chose. A collision adds a numbered suffix and keeps both files. |
 | [`clock`](src/clock.rs) | Advances scheduled alarms and countdowns from clock snapshots and returns due events. Profile persistence is in storage; Shell presents the reminders. |
 | [`update/`](src/update/) | Orchestrates update checks, stages the Shell executable and Vim runtime, and handles replacement and rollback for protocol 5 updates. `git` reads remote history; `http` fetches update data; `release` handles Linux artifacts; `toolchain` checks source-build prerequisites; `vim` validates or installs the engine; `cancellation` cleans up or preserves transactions safely. |

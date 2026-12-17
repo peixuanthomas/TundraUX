@@ -7,6 +7,7 @@ use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum WindowRequest {
+    OpenAudio(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     ShowPlayer(workspace_protocol::SessionId),
     ControlMusic {
         window: workspace_protocol::SessionId,
@@ -48,7 +49,6 @@ impl WindowOwner {
 pub(super) enum WindowApplication {
     Sdk(SdkApp),
     Browser,
-    Music,
     Clock,
     CommandLine,
     Editor,
@@ -72,10 +72,6 @@ pub(super) enum WindowLaunch {
     Sdk(SdkApp),
     Browser {
         url: Option<String>,
-    },
-    Music {
-        #[serde(with = "workspace_protocol::native_paths")]
-        paths: Vec<PathBuf>,
     },
     Clock,
     CommandLine {
@@ -132,8 +128,7 @@ impl PickMode {
 
 impl WindowLaunch {
     pub(super) fn is_player(&self) -> bool {
-        matches!(self, Self::Music { .. })
-            || matches!(self, Self::Sdk(app) if matches!(app.registration().factory, Factory::Player(_)))
+        matches!(self, Self::Sdk(app) if matches!(app.registration().factory, Factory::Player(_)))
     }
 
     pub(super) fn single_instance(&self) -> bool {
@@ -158,7 +153,6 @@ impl WindowLaunch {
             "settings" => Self::Settings,
             "system-status" | "system_status" => Self::SystemStatus,
             "logs" => Self::Logs,
-            "music" => Self::Music { paths: Vec::new() },
             "browser" => Self::Browser { url: None },
             "clock" => Self::Clock,
             "command-line" => Self::command_line(),
@@ -226,7 +220,6 @@ impl WindowLaunch {
     pub(super) fn for_new_session(&self) -> Self {
         match self {
             Self::Browser { .. } => Self::Browser { url: None },
-            Self::Music { .. } => Self::Music { paths: Vec::new() },
             Self::CommandLine { external: None, .. } => Self::command_line(),
             Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
             Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::Explorer,
@@ -241,7 +234,6 @@ impl WindowLaunch {
     pub(super) fn application(&self) -> WindowApplication {
         match self {
             Self::Sdk(app) => WindowApplication::Sdk(*app),
-            Self::Music { .. } => WindowApplication::Music,
             Self::Browser { .. } => WindowApplication::Browser,
             Self::Clock => WindowApplication::Clock,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
@@ -266,7 +258,6 @@ impl WindowLaunch {
             } => "terminal",
             _ => match self.application() {
                 WindowApplication::Sdk(app) => app.key(),
-                WindowApplication::Music => "music",
                 WindowApplication::Browser => "browser",
                 WindowApplication::Clock => "clock",
                 WindowApplication::CommandLine => "command-line",
@@ -301,7 +292,6 @@ impl WindowLaunch {
             } => external.title().into(),
             _ => match self.application() {
                 WindowApplication::Sdk(app) => app.registration().descriptor.localized_name(),
-                WindowApplication::Music => i18n::msg!("music-title").into(),
                 WindowApplication::Browser => i18n::msg!("browser-title").into(),
                 WindowApplication::Clock => i18n::msg!("shell-clock").into(),
                 WindowApplication::CommandLine => i18n::msg!("shell-command-line").into(),
@@ -322,7 +312,6 @@ impl WindowLaunch {
                     state.route_window_launch(Self::Sdk(app));
                 }
             }
-            Self::Music { paths } => state.open_music(paths),
             Self::Browser { url } => state.open_browser(url),
             Self::Clock => state.open_clock(),
             Self::CommandLine {
@@ -428,25 +417,6 @@ impl ShellSession {
         }
         if let Some(url) = url {
             self.pages.browser.links.push_back(url);
-        }
-    }
-
-    pub(in crate::session) fn open_music(&mut self, paths: Vec<PathBuf>) {
-        if self.route_window_launch(WindowLaunch::Music {
-            paths: paths.clone(),
-        }) {
-            return;
-        }
-        if self.active_screen() != ShellScreen::Music {
-            self.enter_new_page(ShellScreen::Music);
-            self.notify_status(i18n::msg!("music-title"));
-            self.refresh_hit_map();
-        }
-        if !paths.is_empty() {
-            self.pages
-                .music
-                .commands
-                .push_back(audio_runtime::Command::Open(paths));
         }
     }
 

@@ -20,6 +20,14 @@ impl ShellSession {
                 .values
                 .get(&format!("home.{name}.{user_id}"))
                 .and_then(|value| serde_json::from_str::<Vec<String>>(value).ok())
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .map(|key| {
+                            crate::process_host::registry::SdkApp::canonical_key(key).to_owned()
+                        })
+                        .collect()
+                })
         };
         self.pages.home.order = load("order").unwrap_or_default();
         self.pages.home.shortcuts = load("shortcuts");

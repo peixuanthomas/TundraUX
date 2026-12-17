@@ -6,9 +6,9 @@ Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) su
 
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. Shell returns the result to the requesting window only after a clean picker exit.
 
-**Music** and [**Music (New)**](../../apps/music/README.md) each have one window and an independent queue. Opening audio files starts Music by default. If Music (New) is already open, even minimized, the files go to its queue and its window regains focus. Starting either app explicitly restores its own window. The audio worker keeps playing while hidden and stops when its host exits. The split chooser can restore either player or Browser and excludes instances already on screen.
+[Music](../../apps/music/README.md) runs in one SDK AppHost. Explorer sends native audio paths to the registered player. The first and subsequent file selections use the same message, including when the window is minimized. Its audio worker stops when the host exits. Old Music (New) pins restore Music.
 
-Click the top bar status during playback to see the current song and control Music from the notification panel. Click or drag the timeline to seek, or focus it with Tab and use Left or Right for five-second steps. Previous, Play/Pause and Next keep the panel open. **Open player** returns to the window that owns the displayed track. The panel follows the most recently started or resumed player, including while paused. When that player stops or closes, the panel returns to the other active player or hides the controls.
+Click the top bar status during playback to see the current song and control Music from the notification panel. Click or drag the timeline to seek, or focus it with Tab and use Left or Right for five-second steps. Previous, Play/Pause and Next keep the panel open. **Open player** returns to the window that owns the displayed track. Stopping playback or closing the window removes the mini player.
 
 The [player template](../ui/src/player/mod.rs) handles Music button presses on release, keyboard focus and slider previews. The player keeps track selection during reordering and follows the active output when devices change order. A modal or a loss of pointer capture cancels slider previews and releases a browser drag outside the page.
 
@@ -98,7 +98,7 @@ Explorer uses the file count to locate rows and the scrollbar. It formats names,
 
 ## SDK application windows
 
-[The built-in registry](src/process_host/registry.rs) supplies each SDK application's identity, platform availability, reuse policy, launcher capability, own Fluent resources and factory. Launcher and the split chooser list **Packages (New)** and **Music (New)** alongside their original versions. Right-click either new entry in Launcher and choose **Add to Home** to pin it. Existing shortcuts and the default Home layout are unchanged.
+[The built-in registry](src/process_host/registry.rs) supplies each SDK application's identity, platform availability, reuse policy, launcher capability, own Fluent resources and factory. Launcher and the split chooser list Music and both editions of Packages. Existing shortcuts and the default Home layout are unchanged.
 
 [AppHost](src/session/app_host.rs) shares the Guardian handshake, IPC loop, input fences and close protocol. [SdkHost](src/session/sdk_host/mod.rs) constructs the registered app with its template and services. The [player host](src/session/sdk_host/player.rs) sends file and folder requests to Explorer and starts its audio worker on the first playback or device command. A hidden window keeps receiving task results and skips drawing. Layout generations reject obsolete input. The host checks the current session and command availability before forwarding effects. The template owns shortcuts, hit testing, dialogs, accessibility controls and the visible part of each list. The same screen keyboard routes input to the focused field or authorization terminal.
 

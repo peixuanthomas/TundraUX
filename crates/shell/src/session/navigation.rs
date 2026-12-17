@@ -35,7 +35,6 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     match screen {
         ShellScreen::FirstRunSetup => ShellComponent::SetupLanguage,
         ShellScreen::Home => ShellComponent::Home,
-        ShellScreen::Music => ShellComponent::Music,
         ShellScreen::Browser => ShellComponent::Browser,
         ShellScreen::Clock => ShellComponent::ClockNewButton,
         ShellScreen::Diagnostics => ShellComponent::Diagnostics,
@@ -51,10 +50,9 @@ pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     }
 }
 
-const PAGE_SCREENS: [ShellScreen; 15] = [
+const PAGE_SCREENS: [ShellScreen; 14] = [
     ShellScreen::FirstRunSetup,
     ShellScreen::Home,
-    ShellScreen::Music,
     ShellScreen::Browser,
     ShellScreen::Clock,
     ShellScreen::Diagnostics,
@@ -488,7 +486,6 @@ impl ShellSession {
             ShellScreen::Diagnostics => i18n::msg!("shell-diagnostics"),
             ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
-            ShellScreen::Music => i18n::msg!("music-title"),
             ShellScreen::Browser => i18n::msg!("browser-title"),
             ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
@@ -649,10 +646,6 @@ impl ShellSession {
                     _ => None,
                 }
             }
-            ShellScreen::Music if self.pages.music.view.player.devices_open => cancel((
-                RoutedTarget::Component(ShellComponent::Music),
-                ShellCommand::MusicInput(InputEvent::Key(escape.clone())),
-            )),
             ShellScreen::Browser
                 if self.pages.browser.view.modal()
                     || self.pages.browser.view.editing.is_some()
@@ -771,12 +764,6 @@ impl ShellSession {
                     return (
                         RoutedTarget::Component(ShellComponent::CommandLine),
                         ShellCommand::CommandLineKey(key.clone()),
-                    );
-                }
-                ShellScreen::Music => {
-                    return (
-                        RoutedTarget::Component(ShellComponent::Music),
-                        ShellCommand::MusicInput(InputEvent::Key(key.clone())),
                     );
                 }
                 ShellScreen::Browser => {

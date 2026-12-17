@@ -52,7 +52,6 @@ pub enum ShellHomeMode {
 pub enum ShellScreen {
     FirstRunSetup,
     Home,
-    Music,
     Browser,
     Clock,
     Diagnostics,

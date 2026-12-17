@@ -148,7 +148,7 @@ impl App<PlayerTemplate> for Music {
 
     fn page(&self) -> Page<'_> {
         Page {
-            id: "music-next",
+            id: "music",
             player: &self.player,
             labels: labels(&self.player),
         }

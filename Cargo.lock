@@ -7811,7 +7811,6 @@ dependencies = [
  "animate",
  "app",
  "ascii-assets",
- "audio-runtime",
  "base64-simd",
  "browser-runtime",
  "flate2",

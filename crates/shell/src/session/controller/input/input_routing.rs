@@ -61,12 +61,6 @@ impl ShellSession {
                 ShellCommand::BrowserInput(InputEvent::Key(key.clone())),
             );
         }
-        if self.active_screen() == ShellScreen::Music {
-            return (
-                RoutedTarget::Component(ShellComponent::Music),
-                ShellCommand::MusicInput(InputEvent::Key(key.clone())),
-            );
-        }
 
         if self.active_screen() == ShellScreen::Logs {
             return (
@@ -502,12 +496,6 @@ impl ShellSession {
             return (
                 RoutedTarget::Component(ShellComponent::Browser),
                 ShellCommand::BrowserInput(InputEvent::Mouse(mouse)),
-            );
-        }
-        if self.active_screen() == ShellScreen::Music {
-            return (
-                RoutedTarget::Component(ShellComponent::Music),
-                ShellCommand::MusicInput(InputEvent::Mouse(mouse)),
             );
         }
 

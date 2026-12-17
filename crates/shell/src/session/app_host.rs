@@ -6,8 +6,8 @@ use ratatui::{Terminal, backend::TestBackend};
 use watchdog::{AppCriticality, AppDescriptor, AppId};
 use workspace_protocol::{
     AppStartupTimings, AppToShell, Cursor, CursorShape, LayoutGeneration, MAX_IMAGE_BYTES,
-    MIN_CONTENT_SIZE, MusicCommand, MusicPlayback, ShellAction as HostAction, ShellToApp, Size,
-    SupervisorToWorker, WindowFrame, WindowInit, WindowStatus, WorkerToSupervisor,
+    MIN_CONTENT_SIZE, ShellAction as HostAction, ShellToApp, Size, SupervisorToWorker, WindowFrame,
+    WindowInit, WindowStatus, WorkerToSupervisor,
 };
 
 const HOST_TICK: Duration = Duration::from_millis(16);
@@ -105,43 +105,6 @@ impl HostWindow {
             frozen: false,
         }
     }
-
-    pub(super) fn poll_player(
-        &mut self,
-        watchdog: &AppWatchdog,
-        player: &mut Option<audio_runtime::Player>,
-        commands: &mut VecDeque<audio_runtime::Command>,
-        previous: impl FnOnce() -> audio_runtime::Snapshot,
-    ) -> Option<audio_runtime::Snapshot> {
-        use audio_runtime::{AudioError, Player, Status};
-        while let Some(command) = commands.pop_front() {
-            if player.is_none() {
-                *player = Player::start(watchdog).ok();
-            }
-            if player.as_ref().is_none_or(|p| p.send(command).is_err()) {
-                *player = None;
-                let mut snapshot = previous();
-                snapshot.error = Some(AudioError::Worker);
-                snapshot.status = Status::Stopped;
-                self.output.push_back(AppToShell::MusicPlayback(None));
-                return Some(snapshot);
-            }
-        }
-        let snapshot = player.as_mut()?.poll()?;
-        // A minimized player still publishes its clock without drawing a window.
-        let playback = snapshot
-            .current
-            .filter(|_| snapshot.status != Status::Stopped)
-            .map(|track| MusicPlayback {
-                track,
-                title: snapshot.title.clone(),
-                paused: snapshot.status == Status::Paused,
-                position: snapshot.position,
-                duration: snapshot.duration.filter(|value| !value.is_zero()),
-            });
-        self.output.push_back(AppToShell::MusicPlayback(playback));
-        Some(snapshot)
-    }
 }
 
 pub(super) trait HostSession {
@@ -162,7 +125,6 @@ struct AppHostSession {
     command_lines: CommandLineHosts,
     vim: vim_host::EditorVimHost,
     scripts: script_host::ScriptHosts,
-    player: Option<audio_runtime::Player>,
     browser: browser_host::BrowserHost,
     terminal: Terminal<TestBackend>,
     theme: ui::TundraTheme,
@@ -328,7 +290,6 @@ impl AppHostSession {
             command_lines: CommandLineHosts::new(watchdog.clone()),
             vim: vim_host::EditorVimHost::new(watchdog.clone()),
             scripts: script_host::ScriptHosts::new(watchdog.clone()),
-            player: None,
             browser: Default::default(),
             terminal: Terminal::new(TestBackend::new(terminal_size.0, terminal_size.1))
                 .unwrap_or_else(|error| match error {}),
@@ -582,20 +543,6 @@ impl AppHostSession {
         }
     }
 
-    fn poll_music(&mut self) -> bool {
-        let music = &mut *self.state.pages.music;
-        if let Some(snapshot) = self.window.poll_player(
-            &self.watchdog,
-            &mut self.player,
-            &mut music.commands,
-            || music.view.player.snapshot.clone(),
-        ) {
-            self.state.update_music(snapshot);
-            return true;
-        }
-        false
-    }
-
     fn background_poll_timeout(&self, now: Instant) -> Duration {
         let next_poll =
             HOST_TICK.saturating_sub(now.saturating_duration_since(self.last_background_poll));
@@ -755,28 +702,6 @@ impl HostSession for AppHostSession {
                 self.state.open_browser(Some(url));
                 self.redraw.request_redraw();
             }
-            ShellToApp::OpenMusic(paths) if self.state.pages.music.selected_id().is_some() => {
-                self.state
-                    .pages
-                    .music
-                    .commands
-                    .push_back(audio_runtime::Command::Open(
-                        paths.into_iter().map(|p| p.0).collect(),
-                    ));
-            }
-            ShellToApp::ControlMusic(command)
-                if self.state.pages.music.selected_id().is_some()
-                    && self.state.pages.music.view.player.snapshot.status
-                        != audio_runtime::Status::Stopped =>
-            {
-                use audio_runtime::Command;
-                self.state.pages.music.commands.push_back(match command {
-                    MusicCommand::Previous => Command::Previous,
-                    MusicCommand::Toggle => Command::Toggle,
-                    MusicCommand::Next => Command::Next,
-                    MusicCommand::Seek(position) => Command::Seek(position),
-                });
-            }
             ShellToApp::FilePickerResult { request, paths } => {
                 let _language = i18n::enter_snapshot(self.state.language.clone());
                 self.state.finish_file_picker(
@@ -817,9 +742,6 @@ impl HostSession for AppHostSession {
             changed |= self
                 .state
                 .poll_editor_video(self.window.visible && !self.window.frozen);
-        }
-        if self.state.pages.music.selected_id().is_some() {
-            changed |= self.poll_music();
         }
         if self.state.pages.browser.selected_id().is_some() {
             changed |= self.browser.poll(
@@ -1190,7 +1112,6 @@ impl HostSession for AppHostSession {
         let _language = i18n::enter_snapshot(self.state.language.clone());
         self.vim.stop(&mut self.state);
         self.scripts.stop_all();
-        self.player = None;
         if self.state.pages.browser.selected_id().is_some() {
             self.browser
                 .remember_tabs(&mut self.state.pages.browser.view);

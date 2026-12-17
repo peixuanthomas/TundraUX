@@ -225,12 +225,12 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
     use crate::session::window_launch::PickMode;
     use workspace_protocol::NativePath;
 
-    with_host(SdkApp::MusicNext.registration(), |host| {
+    with_host(SdkApp::Music.registration(), |host| {
         let now = Instant::now();
         host.poll(now).unwrap();
         let frame = host.frame(now).unwrap().unwrap();
-        assert_eq!(frame.page, "music-next");
-        assert_eq!(frame.status, "Music (New)");
+        assert_eq!(frame.page, "music");
+        assert_eq!(frame.status, "Music");
         let enabled = |id: &str| {
             frame
                 .controls
@@ -319,3 +319,6 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
         assert_eq!(host.window.close_status, WindowClose::Confirmed);
     });
 }
+
+#[path = "music.rs"]
+mod music;

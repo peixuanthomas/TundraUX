@@ -261,6 +261,9 @@ impl Workspace {
                 break;
             }
             match request {
+                WindowRequest::OpenAudio(paths) => {
+                    self.open_audio(paths, state.auth_session(), None)?;
+                }
                 WindowRequest::ShowPlayer(id) => {
                     if state.notification_history.music_window() == Some(id)
                         && self
@@ -454,6 +457,24 @@ impl Workspace {
         self.open_window(launch, auth, None)
     }
 
+    pub(super) fn open_audio(
+        &mut self,
+        paths: Vec<PathBuf>,
+        auth: Option<&AuthSession>,
+        source: Option<SessionId>,
+    ) -> io::Result<()> {
+        let launch = WindowLaunch::Sdk(crate::process_host::registry::SdkApp::player());
+        let id = self.open_window(launch, auth, source)?;
+        self.windows
+            .get_mut(&id)
+            .unwrap()
+            .queued
+            .push_back(ShellToApp::OpenMusic(
+                paths.into_iter().map(NativePath).collect(),
+            ));
+        Ok(())
+    }
+
     fn open_window(
         &mut self,
         launch: WindowLaunch,
@@ -474,30 +495,11 @@ impl Workspace {
             }
             return Ok(id);
         }
-        if launch.is_player() {
-            let paths = match &launch {
-                WindowLaunch::Music { paths } if !paths.is_empty() => Some(paths),
-                _ => None,
-            };
-            // File opens prefer an already running SDK player. Explicit launches keep their own queue.
-            let routed = paths.is_some()
-                && self.restore_running_window(|running| {
-                    matches!(running, WindowLaunch::Sdk(_)) && running.is_player()
-                });
-            if (routed || self.restore_running_window(|running| launch.can_reuse(running)))
-                && let Some(id) = self.selection.focused()
-            {
-                if let Some(paths) = paths {
-                    self.windows
-                        .get_mut(&id)
-                        .unwrap()
-                        .queued
-                        .push_back(ShellToApp::OpenMusic(
-                            paths.iter().cloned().map(NativePath).collect(),
-                        ));
-                }
-                return Ok(id);
-            }
+        if launch.is_player()
+            && self.restore_running_window(|running| launch.can_reuse(running))
+            && let Some(id) = self.selection.focused()
+        {
+            return Ok(id);
         }
         // The watchdog can receive an older window ID.
         static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
@@ -930,6 +932,9 @@ impl Workspace {
                                 state.auth_session(),
                                 Some(id),
                             )?;
+                        }
+                        WindowRequest::OpenAudio(paths) => {
+                            self.open_audio(paths, state.auth_session(), Some(id))?;
                         }
                         WindowRequest::BrowserAction(action)
                             if window.launch.application()

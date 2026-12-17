@@ -1360,8 +1360,7 @@ fn notification_panel_drains_the_last_report_when_the_window_exit_arrives_first(
 fn split_singleton_launch_never_duplicates_a_visible_music_or_browser_window() {
     let state = shell_state();
     for launch in [
-        WindowLaunch::Music { paths: Vec::new() },
-        WindowLaunch::for_builtin("music-next").unwrap(),
+        WindowLaunch::for_builtin("music").unwrap(),
         WindowLaunch::Browser { url: None },
     ] {
         let mut workspace = Workspace::new(None, false);
@@ -1403,20 +1402,13 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
     let mut workspace = Workspace::new(None, false);
     let id = SessionId(23);
     let mut music = window(Size::new(106, 16));
-    music.launch = WindowLaunch::Music { paths: vec![] };
+    music.launch = WindowLaunch::for_builtin("music").unwrap();
     workspace.windows.insert(id, music);
     workspace.selection.open(id);
     workspace.selection.open(SessionId(24));
     let path = PathBuf::from("月光.flac");
     workspace
-        .open_requested(
-            WindowLaunch::Music {
-                paths: vec![path.clone()],
-            },
-            true,
-            None,
-            None,
-        )
+        .open_audio(vec![path.clone()], None, None)
         .unwrap();
     assert_eq!(workspace.windows.len(), 1);
     assert_eq!(workspace.selection.focused(), Some(id));
@@ -1427,38 +1419,29 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
 }
 
 #[test]
-fn music_versions_keep_separate_windows_and_file_opens_prefer_an_existing_sdk_player() {
+fn music_shortcuts_share_one_registered_player_and_skip_closing_windows() {
     let mut workspace = Workspace::new(None, false);
-    let (old, new) = (SessionId(1), SessionId(2));
-    let legacy = WindowLaunch::for_builtin("music").unwrap();
-    let sdk = WindowLaunch::for_builtin("builtin.music-next").unwrap();
-    for (id, launch) in [(old, legacy.clone()), (new, sdk.clone())] {
-        let mut player = window(Size::new(106, 16));
-        player.launch = launch;
-        workspace.windows.insert(id, player);
-        workspace.selection.open(id);
-    }
-    assert_eq!(workspace.open(sdk, None).unwrap(), new);
-    assert_eq!(workspace.open(legacy, None).unwrap(), old);
-    let path = PathBuf::from("第二首.wav");
-    let file = WindowLaunch::Music {
-        paths: vec![path.clone()],
-    };
-    assert_eq!(workspace.open(file.clone(), None).unwrap(), new);
+    let id = SessionId(1);
+    let launch = WindowLaunch::for_builtin("builtin.music").unwrap();
+    assert!(launch.is_player());
     assert_eq!(
-        workspace.windows[&new].queued.back(),
-        Some(&ShellToApp::OpenMusic(vec![NativePath(path.clone())]))
+        launch,
+        WindowLaunch::for_builtin("builtin.music-next").unwrap()
     );
-    assert!(workspace.windows[&old].queued.is_empty());
-    workspace.request_close(new);
-    assert_eq!(workspace.open(file, None).unwrap(), old);
+    assert_eq!(launch.id(), "music");
+    let mut player = window(Size::new(106, 16));
+    player.launch = launch.clone();
+    workspace.windows.insert(id, player);
+    workspace.selection.open(id);
+    workspace
+        .open_requested(launch.clone(), true, None, None)
+        .unwrap();
+    assert_eq!(workspace.windows.len(), 1);
+    workspace.request_close(id);
+    assert!(!workspace.restore_running_window(|running| launch.can_reuse(running)));
     assert_eq!(
-        workspace.windows[&new].queued.back(),
+        workspace.windows[&id].queued.back(),
         Some(&ShellToApp::RequestClose)
-    );
-    assert_eq!(
-        workspace.windows[&old].queued.back(),
-        Some(&ShellToApp::OpenMusic(vec![NativePath(path)]))
     );
 }
 
@@ -1471,9 +1454,9 @@ fn mini_player_follows_start_and_resume_but_ignores_other_windows_progress() {
     state.window_owner = window_launch::WindowOwner::Shell;
     let mut workspace = Workspace::new(None, false);
     let (old, new) = (SessionId(1), SessionId(2));
-    for (id, name) in [(old, "music"), (new, "music-next")] {
+    for id in [old, new] {
         let mut player = window(Size::new(106, 16));
-        player.launch = WindowLaunch::for_builtin(name).unwrap();
+        player.launch = WindowLaunch::for_builtin("music").unwrap();
         workspace.windows.insert(id, player);
         workspace.selection.open(id);
     }
@@ -1532,12 +1515,7 @@ fn mini_player_follows_start_and_resume_but_ignores_other_windows_progress() {
 #[test]
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires local socket access")]
 fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
-    for id in ["music", "music-next"] {
-        check_minimized_player(WindowLaunch::for_builtin(id).unwrap());
-    }
-}
-
-fn check_minimized_player(launch: WindowLaunch) {
+    let launch = WindowLaunch::for_builtin("music").unwrap();
     use ui::NotificationPanelAction as Action;
     use workspace_protocol::{MusicCommand, MusicPlayback};
 

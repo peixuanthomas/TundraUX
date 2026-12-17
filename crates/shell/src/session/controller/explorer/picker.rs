@@ -3,17 +3,6 @@ use app::explorer::PickerFilter;
 use window_launch::PickMode;
 
 impl ShellSession {
-    pub(in crate::session) fn pick_music(&mut self, folder: bool) {
-        if self.pages.music.picker.is_some() {
-            return;
-        }
-        let request = PageInstanceId::new().get();
-        let mode = PickMode::music(folder);
-        if self.route_window_launch(WindowLaunch::ExplorerPicker { request, mode }) {
-            self.pages.music.picker = Some((request, folder));
-        }
-    }
-
     pub(in crate::session) fn open_file_picker(&mut self, platform: &dyn Platform, mode: PickMode) {
         let filter = match &mode {
             PickMode::Files { accept, .. } => Some(PickerFilter::files(accept)),
@@ -124,16 +113,6 @@ impl ShellSession {
         paths: Vec<PathBuf>,
         platform: &dyn Platform,
     ) {
-        if let Some((_, folder)) = self.pages.music.picker.take_if(|(id, _)| *id == request) {
-            if !paths.is_empty() {
-                self.pages.music.commands.push_back(if folder {
-                    audio_runtime::Command::AddFolder(paths.into_iter().next().unwrap())
-                } else {
-                    audio_runtime::Command::Open(paths)
-                });
-            }
-            return;
-        }
         if let Some((_, panel)) = self.pages.browser.picker.take_if(|(id, _)| *id == request) {
             self.finish_browser_picker(panel, paths);
             return;
