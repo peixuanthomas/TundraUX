@@ -1,0 +1,5 @@
+# app-disks
+
+Locate a scanned file, open its directory or request a mount, unmount or disk usage scan. Mount-at-startup changes go through the configuration draft and review workflow.
+
+Run `cargo test --locked -p app-disks` to test the SDK application and both languages without a terminal or access to the managed system.

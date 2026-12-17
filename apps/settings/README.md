@@ -1,0 +1,7 @@
+# app-settings
+
+Settings uses the SDK [grouped settings template](../../crates/sdk/src/settings.rs). The host supplies current values, device availability, update information and the preference declarations of registered applications. Settings chooses the fields, labels, available actions and next values. The host handles focus, layout, system operations and storage.
+
+Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
+
+Run `cargo test --locked -p app-settings` without a Shell process.

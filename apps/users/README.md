@@ -1,0 +1,5 @@
+# app-users
+
+Account and group lists expose different detail commands. Destructive account changes stay in the full action menu. Credential input stays with the host.
+
+Run `cargo test --locked -p app-users` to test the SDK application and both languages without a terminal or access to the managed system.

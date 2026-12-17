@@ -1,0 +1,9 @@
+app-command-line-name = Command Line
+app-command-line-description = TundraUX CLI and operating-system commands
+app-command-line-wait-for-enter = Process exited with code { $code }. Press Enter to return.
+app-command-line-close-title = Close Command Line?
+app-command-line-close-message = Closing stops this terminal and every process it started, then takes you back.
+app-command-line-close-program-title = Close terminal application?
+app-command-line-close-program-message = Terminate { $program } and its child processes, then return?
+app-command-line-cancel = Continue using
+app-command-line-terminate = Terminate and return

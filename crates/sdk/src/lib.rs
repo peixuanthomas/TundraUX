@@ -1,8 +1,21 @@
 #![doc = include_str!("../README.md")]
 
+pub mod clock;
+pub mod dashboard;
+pub mod document;
+pub mod files;
+pub mod grid;
+mod instance;
 mod list_detail;
+pub mod logs;
+pub mod management;
 pub mod media;
+pub mod settings;
 mod system;
+pub mod terminal;
+pub mod web;
+pub mod wizard;
+pub use instance::Instance;
 
 pub use i18n::{ApplicationResources, LocalizedText as Text, msg};
 pub use list_detail::*;

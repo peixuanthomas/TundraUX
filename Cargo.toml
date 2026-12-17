@@ -1,8 +1,7 @@
 [workspace]
 members = [
     "crates/sdk",
-    "apps/packages",
-    "apps/music",
+    "apps/*",
     "crates/shell-control",
     "crates/i18n",
     "crates/runtime-log",

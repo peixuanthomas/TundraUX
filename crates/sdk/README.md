@@ -1,6 +1,6 @@
 # Tundra SDK
 
-An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. The SDK depends only on the existing localization library. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
+An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
 ## First application
 
@@ -32,6 +32,18 @@ Implement `App<media::PlayerTemplate>` to return a [media page](src/media.rs) wi
 
 An application handles selection, control activation, file and folder results and playback updates. Use `Player::replace` for incoming snapshots so progress ticks preserve gestures and queue or output changes invalidate them. The host owns the picker, playback worker, remote controls and window lifetime. Tests can inject `media::Event::Playback` without a device.
 
+## Choosing a template
+
+Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
+
+| Data | Contract | Example |
+| --- | --- | --- |
+| Ordered icons and search | [Grid](src/grid.rs) | [Home](../../apps/home/README.md), [Launcher](../../apps/launcher/README.md) |
+| Steps or groups of preferences | [Wizard](src/wizard.rs), [Settings](src/settings.rs) | [Setup](../../apps/setup/README.md), [Settings](../../apps/settings/README.md) |
+| Records, selection and actions | [List and details](src/list_detail.rs), [Management](src/management.rs), [Files](src/files.rs), [Logs](src/logs.rs) | Packages, system tools, Explorer and Logs |
+| Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
+| Samples, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
+
 ## Required localization boundary
 
 Every App owns its translations. Keep the App name, description, categories, actions, field names, help, validation messages, prompts, results and other business text in `apps/<name>/locales/{en-US,zh-CN}/*.ftl`. Use `app-<name>-` keys with identical arguments in both languages. Shared SDK resources are reserved for reusable controls and service messages. Keep application keys out of SDK language packs and keep the SDK independent of application files.
@@ -40,7 +52,7 @@ Expose the two Fluent sources as [ApplicationResources](src/lib.rs) in the App c
 
 ## Kit boundaries
 
-The names below group responsibilities. Only contracts needed by the pilot live in this crate. Implementations stay on the host side.
+The names below group responsibilities. The SDK exposes the data the App can use. Terminal snapshots, platform credentials, file handles and decoder implementations stay on the host side.
 
 | Kit | Application contract and implementation owner |
 | --- | --- |
@@ -55,9 +67,9 @@ The names below group responsibilities. Only contracts needed by the pilot live 
 | Task | Requests, progress, cancellation and final results. The host owns workers, IDs and task history. |
 | Authorization | Approval outcomes and operation risks. AutoAdmin and platform clients handle authorization and sensitive input. |
 
-The remaining groups will acquire public interfaces when their first applications migrate.
+The host also connects these contracts to the shared services and specialized content renderers.
 
-| Kit | Future boundary |
+| Kit | Host integration |
 | --- | --- |
 | Settings | Preference declarations and validation backed by storage fields and the Settings UI. |
 | Storage | Versioned per-account application state through SessionServices. |
@@ -72,4 +84,6 @@ The remaining groups will acquire public interfaces when their first application
 
 ## Validation
 
-Run `cargo test --locked -p tundra-sdk -p app-packages -p app-music` and `bash scripts/check-sdk-dependency-boundary.sh`. Use `python3 scripts/check-localization.py` to check both application and library messages.
+Run `cargo test --locked -p tundra-sdk -p 'app-*'` and `bash scripts/check-sdk-dependency-boundary.sh`. Use `python3 scripts/check-localization.py` to check both application and library messages.
+
+[The package test renderer](../../apps/packages/tests/headless.rs) reads the same records and actions in two arrangements and drives operation results without a terminal or UI dependency.

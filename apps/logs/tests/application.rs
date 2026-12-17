@@ -1,0 +1,161 @@
+use app_logs::{RESOURCES, create};
+use tundra_sdk::logs::{Effect, Event, Filters, Level, Record, Source};
+use tundra_sdk::{App, Close, Launch};
+
+#[test]
+fn launch_and_close_without_a_terminal() {
+    RESOURCES.validate().unwrap();
+    let mut app = create();
+    app.start(Launch::default());
+    assert_eq!(app.request_close(), Close::Allow);
+}
+
+fn record(id: &str, module: &str, incident: Option<&str>) -> Record {
+    Record {
+        id: id.into(),
+        level: Level::Warning,
+        module: module.into(),
+        operation: "run".into(),
+        summary: "changed".into(),
+        incident: incident.map(String::from),
+        timestamp_usec: 1,
+    }
+}
+
+#[test]
+fn invalid_service_filters_do_not_replace_a_working_query() {
+    let mut app = create();
+    let base = Filters {
+        source: Source::Linux,
+        unit: Some("printer.service".into()),
+        scope: Some("user".into()),
+        boot: Some("-1".into()),
+        invocation: Some("1234abcd".repeat(4)),
+        ..Default::default()
+    };
+    assert_eq!(
+        app.update(Event::Apply(base.clone())),
+        vec![Effect::Query { reset: true }]
+    );
+    for filters in [
+        Filters {
+            unit: Some("-bad.service".into()),
+            ..base.clone()
+        },
+        Filters {
+            unit: Some("*.service".into()),
+            ..base.clone()
+        },
+        Filters {
+            scope: Some("other".into()),
+            ..base.clone()
+        },
+        Filters {
+            boot: Some("+2".into()),
+            ..base.clone()
+        },
+        Filters {
+            boot: Some("-10001".into()),
+            ..base.clone()
+        },
+        Filters {
+            invocation: Some("12ab".into()),
+            ..base.clone()
+        },
+        Filters {
+            file: Some("relative.txt".into()),
+            ..base.clone()
+        },
+    ] {
+        assert!(matches!(
+            app.update(Event::Apply(filters)).as_slice(),
+            [Effect::Invalid(_)]
+        ));
+        assert_eq!(app.page().filters, &base);
+    }
+    for (language, label) in [("en-US", "Service scope"), ("zh-CN", "服务范围")] {
+        RESOURCES
+            .with_language(language, || {
+                let effects = app.update(Event::EditFilters);
+                let [Effect::EditFilters { fields, .. }] = effects.as_slice() else {
+                    panic!();
+                };
+                let scope = fields.iter().find(|field| field.id == "scope").unwrap();
+                assert_eq!(scope.label.render_current(), label);
+                assert_eq!(scope.value, "user");
+                let summary = app.page().summary.render_current();
+                for text in ["printer.service", "1234abcd", "-1"] {
+                    assert!(summary.contains(text), "{summary}");
+                }
+            })
+            .unwrap();
+    }
+    let file = std::env::temp_dir().join("server.log");
+    app.update(Event::Apply(Filters {
+        file: Some(file.clone()),
+        ..base
+    }));
+    assert_eq!(
+        *app.page().filters,
+        Filters {
+            source: Source::Linux,
+            file: Some(file),
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn paused_following_counts_arrivals_and_commands_use_stable_record_ids() {
+    let mut app = create();
+    assert_eq!(
+        app.start(Launch::default()),
+        vec![Effect::Query { reset: true }]
+    );
+    assert!(app.update(Event::OpenEvents).is_empty());
+    app.update(Event::Follow(false));
+    app.update(Event::Records {
+        records: vec![
+            record("b", "beta", None),
+            record("a", "alpha", Some("report-123")),
+        ],
+        added: 2,
+    });
+    assert_eq!(app.page().unread, 2);
+    assert_eq!(app.page().modules, ["alpha", "beta"]);
+    assert!(app.update(Event::OpenIncident("b".into())).is_empty());
+    assert_eq!(
+        app.update(Event::OpenIncident("a".into())),
+        vec![Effect::OpenDocument {
+            incident: Some("report-123".into())
+        }]
+    );
+    assert_eq!(
+        app.update(Event::OpenEvents),
+        vec![Effect::OpenDocument { incident: None }]
+    );
+    assert_eq!(app.update(Event::Follow(true)), vec![Effect::FollowLatest]);
+    assert_eq!(app.page().unread, 0);
+    assert!(app.page().following);
+    app.update(Event::NextModule);
+    app.update(Event::NextTime);
+    app.update(Event::NextLevel);
+    assert_eq!(app.page().filters.module.as_deref(), Some("alpha"));
+    assert_eq!(app.page().filters.minimum, Some(Level::Trace));
+    assert_eq!(app.page().filters.hours, Some(1));
+    app.update(Event::Related("a".into()));
+    assert_eq!(app.page().filters.incident.as_deref(), Some("report-123"));
+    app.update(Event::Source(Source::Linux));
+    assert!(app.page().records.is_empty());
+    assert!(app.update(Event::OpenIncident("a".into())).is_empty());
+    app.update(Event::Incidents(true));
+    assert_eq!(app.page().filters.minimum, Some(Level::Critical));
+    app.update(Event::Clear);
+    assert_eq!(
+        *app.page().filters,
+        Filters {
+            source: Source::Linux,
+            ..Default::default()
+        }
+    );
+}

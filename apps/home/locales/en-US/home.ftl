@@ -1,0 +1,10 @@
+app-home-name = Home
+app-home-description = Open and organize your shortcuts
+app-home-remove = Remove from Home
+app-home-selected = Home: { $name }
+app-home-arrows-select-enter-open-e-explorer-u-users-q-esc-exit = Arrows: select    Enter: open    E: explorer    U: users    Q / Esc: exit
+app-home-unknown-user = Unknown user
+app-home-current-user = System user: { $user }
+app-home-edit = Edit icons F2
+app-home-edit-done = Done F2
+app-home-editing = Drag icons to reorder

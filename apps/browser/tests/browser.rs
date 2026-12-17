@@ -1,0 +1,255 @@
+use app_browser::{RESOURCES, create};
+use tundra_sdk::{App, Launch, web::*};
+
+#[test]
+fn tab_actions_expire_with_their_tab_and_the_title_follows_the_language() {
+    RESOURCES.validate().unwrap();
+    let mut app = create();
+    app.start(Launch::default());
+    app.update(Event::Tabs {
+        active: 5,
+        tabs: vec![Tab {
+            id: 5,
+            title: "Example".into(),
+            url: "https://example.org".into(),
+        }],
+    });
+    for (language, title) in [("en-US", "Browser"), ("zh-CN", "浏览器")] {
+        RESOURCES
+            .with_language(language, || {
+                let page = app.page();
+                assert_eq!(page.title.render_current(), title);
+                let text = |label| page.labels[&label].render_current();
+                let (bookmark, settings) = if language == "zh-CN" {
+                    ("收藏", "浏览器设置")
+                } else {
+                    ("Bookmark", "Browser settings")
+                };
+                assert_eq!(text(Label::Star), bookmark);
+                assert_eq!(text(Label::Settings), settings);
+                assert!(text(Label::Help).contains("Ctrl+L"));
+                for value in page.labels.values() {
+                    let value = value.render_current();
+                    assert!(
+                        !value.is_empty() && !value.contains("[app-browser-"),
+                        "{value}"
+                    );
+                }
+                assert_eq!(page.active, page.tabs[0].id);
+            })
+            .unwrap();
+    }
+    let switch = Navigation::Switch(5);
+    assert_eq!(
+        app.update(Event::Navigate(switch)),
+        [Effect::Navigate(switch)]
+    );
+    app.update(Event::Tabs {
+        active: 6,
+        tabs: vec![],
+    });
+    assert!(app.update(Event::Navigate(switch)).is_empty());
+    assert!(app.update(Event::Navigate(Navigation::Close(5))).is_empty());
+}
+
+#[test]
+fn restored_tabs_leave_room_for_incoming_addresses_and_titles_do_not_duplicate_visits() {
+    let mut app = create();
+    app.update(Event::Library(
+        Library {
+            restore_tabs: true,
+            last_tabs: vec![
+                "about:blank".into(),
+                "https://one.test/".into(),
+                "https://two.test/".into(),
+            ],
+            ..Default::default()
+        }
+        .into(),
+    ));
+    assert_eq!(
+        app.update(Event::Restore {
+            incoming: vec!["file:///private".into(), "https://new.test/".into()],
+            limit: 2,
+        }),
+        [Effect::Open(vec![
+            "https://one.test/".into(),
+            "https://new.test/".into()
+        ])]
+    );
+    let visit = |document, title: &str| Event::Visit {
+        document,
+        tab: 5,
+        url: "https://example.org".into(),
+        title: title.into(),
+    };
+    for (document, title) in [(7, ""), (7, "Example"), (8, "Second")] {
+        assert_eq!(app.update(visit(document, title)), [Effect::Save]);
+        assert_eq!(app.page().library.history.len(), 1);
+        assert_eq!(app.page().library.history[0].title, title);
+    }
+    app.update(Event::ClearHistory);
+    assert!(app.update(visit(8, "Repeated")).is_empty());
+    assert!(app.page().library.history.is_empty());
+}
+
+#[test]
+fn editing_a_bookmark_collapses_duplicates_and_normalizes_the_title() {
+    let mut app = create();
+    let entry = |url: &str| Bookmark {
+        title: url.to_string(),
+        url: url.to_string(),
+    };
+    app.update(Event::Library(
+        Library {
+            bookmarks: vec![
+                entry("https://example.org/"),
+                entry("https://previous.test/"),
+            ],
+            ..Default::default()
+        }
+        .into(),
+    ));
+    assert_eq!(
+        app.update(Event::SaveBookmark {
+            index: Some(1),
+            entry: Bookmark {
+                title: "  ".into(),
+                ..entry("https://example.org")
+            },
+        }),
+        [Effect::Save]
+    );
+    assert_eq!(
+        app.page().library.bookmarks,
+        [entry("https://example.org/")]
+    );
+}
+
+#[test]
+fn requests_recheck_engine_state_and_use_explicit_preference_values() {
+    let mut app = create();
+    let mut engine = Engine::default();
+    let mut change = |request, engine: &Engine| {
+        app.update(Event::Change {
+            request,
+            engine: engine.clone(),
+        })
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            change(Request::SetRestoreTabs(true), &engine),
+            [Effect::Save]
+        );
+    }
+    assert_eq!(
+        change(Request::ClearSites, &engine),
+        [Effect::Manage(Job::ClearSites)]
+    );
+    engine.running = true;
+    assert_eq!(
+        change(Request::ClearSites, &engine),
+        [Effect::ClearLiveSites]
+    );
+    engine.busy = true;
+    assert!(change(Request::Check, &engine).is_empty());
+    assert!(change(Request::CancelJob, &engine).is_empty());
+    engine.progress = Some(Progress::Verifying);
+    assert_eq!(
+        change(Request::CancelJob, &engine),
+        [Effect::Manage(Job::CancelJob)]
+    );
+}
+
+#[test]
+fn picking_too_many_files_cancels_the_request_unless_multiple_files_are_allowed() {
+    let mut app = create();
+    for multiple in [true, false] {
+        let files = vec!["a".into(), "b".into()];
+        assert_eq!(
+            app.update(Event::Upload {
+                id: 42,
+                files: files.clone(),
+                multiple
+            }),
+            [Effect::Upload {
+                id: 42,
+                files: if multiple { files } else { vec![] }
+            }]
+        );
+    }
+    assert_eq!(
+        app.update(Event::Download {
+            id: "doc".into(),
+            files: vec![]
+        }),
+        [Effect::Download {
+            id: "doc".into(),
+            destination: None
+        }]
+    );
+}
+
+#[test]
+fn the_browser_resolves_addresses_and_rejects_local_pages_from_history() {
+    let mut app = create();
+    for (url, title) in [
+        ("https://a.test", "a"),
+        ("https://b.test", "b"),
+        ("about:blank", "x"),
+        ("https://a.test", "new"),
+    ] {
+        app.update(Event::Visit {
+            tab: 1,
+            document: 1,
+            url: url.into(),
+            title: title.into(),
+        });
+    }
+    assert_eq!(app.page().library.history.len(), 2);
+    assert_eq!(app.page().library.history[0].title, "new");
+    assert_eq!(
+        app.update(Event::Address("x.com".into())),
+        [Effect::Go("https://x.com/".into())]
+    );
+    assert_eq!(
+        app.update(Event::Address("file:///private".into())),
+        [Effect::InvalidAddress]
+    );
+}
+
+#[test]
+fn graphics_and_first_install_honor_the_hosts_capabilities() {
+    let mut app = create();
+    assert_eq!(
+        app.update(Event::SwitchMode {
+            supported: false,
+            graphics: false
+        }),
+        [Effect::NoImages]
+    );
+    assert_eq!(app.page().library.graphics, None);
+    assert_eq!(
+        app.update(Event::SwitchMode {
+            supported: true,
+            graphics: false
+        }),
+        [Effect::Save]
+    );
+    assert_eq!(app.page().library.graphics, Some(true));
+    app.update(Event::FirstRun {
+        engine: Engine::default(),
+        can_install: true,
+    });
+    assert!(app.page().offer_install);
+    assert_eq!(app.update(Event::Install), [Effect::Manage(Job::Install)]);
+    assert!(app.update(Event::Install).is_empty());
+    app.update(Event::FirstRun {
+        engine: Engine {
+            damaged: true,
+            ..Default::default()
+        },
+        can_install: true,
+    });
+    assert!(!app.page().offer_install);
+}

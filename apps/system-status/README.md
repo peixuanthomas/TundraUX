@@ -1,0 +1,7 @@
+# app-system-status
+
+System Status uses the [Tundra SDK](../../crates/sdk/README.md) to choose dashboard and detail pages, track metric history and control refresh and save requests. Selecting metrics belongs to the application. The dashboard template places and sizes them for the current window. The host saves the layout against the profile revision captured at the start of editing.
+
+The background monitor retains the last minute of samples, suppresses duplicate warnings and withdraws notifications when storage or connectivity recovers. It can run while the dashboard window is closed. Window drafts are separate from this monitor.
+
+Run `cargo test --locked -p app-system-status` to exercise sampling, alerts, diagnostics navigation, draft cancellation, concurrent writes and both languages without a renderer.

@@ -7,3 +7,5 @@ license.workspace = true
 
 [dependencies]
 i18n = { path = "../i18n" }
+url = "2"
+serde = { version = "1", features = ["derive"], optional = true }

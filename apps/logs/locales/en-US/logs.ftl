@@ -1,0 +1,29 @@
+app-logs-name = Logs
+app-logs-description = Inspect application and system logs
+app-logs-file-absolute = Relative file path. Enter an absolute path.
+app-logs-invalid-service = Invalid service. Enter an exact .service name.
+app-logs-invalid-boot = Invalid boot. Enter 0, -1 or a 32-character boot ID.
+app-logs-invalid-invocation = Invalid invocation. Enter the 32-character service invocation ID.
+app-logs-level-or-higher = { $level } and above
+app-logs-filter-summary = Module: { $module } | Time: { $time } | { $context }
+app-logs-level-trace = Trace
+app-logs-level-debug = Debug
+app-logs-level-info = Info
+app-logs-level-warning = Warning
+app-logs-level-error = Error
+app-logs-level-critical = Critical
+app-logs-all = All
+app-logs-1-hour = 1 hour
+app-logs-24-hours = 24 hours
+app-logs-7-days = 7 days
+app-logs-incident-id = Incident: { $id }
+app-logs-clear-filters = C clear filters
+app-logs-source-filters = F Service, boot or file
+app-logs-unit = Service (.service; blank for all)
+app-logs-boot = Boot (0, -1 or boot ID; blank for all)
+app-logs-invocation = Service invocation ID (optional)
+app-logs-scope = Service scope
+app-logs-file = Absolute log file path (optional)
+app-logs-boot-id = boot={ $id }
+app-logs-service = { $scope }: { $unit } · boot={ $boot }{ $run }
+app-logs-run = { " " }· run={ $id }

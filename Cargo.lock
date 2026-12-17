@@ -230,6 +230,83 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-backups"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-browser"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-clock"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-command-line"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-disks"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-editor"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-explorer"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-firewall"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-home"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-launcher"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-logs"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "app-music"
 version = "3.0.0"
 dependencies = [
@@ -237,7 +314,84 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-network"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "app-packages"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-processes"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-scheduled-tasks"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-script-editor"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-services"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-settings"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-setup"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-ssh"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-system-status"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-tasks"
+version = "3.0.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
+name = "app-users"
 version = "3.0.0"
 dependencies = [
  "tundra-sdk",
@@ -7749,6 +7903,8 @@ name = "tundra-sdk"
 version = "3.0.0"
 dependencies = [
  "i18n",
+ "serde",
+ "url",
 ]
 
 [[package]]

@@ -1,0 +1,10 @@
+app-home-name = 桌面
+app-home-description = 打开和整理桌面快捷方式
+app-home-remove = 从桌面移除
+app-home-selected = 主页：{ $name }
+app-home-arrows-select-enter-open-e-explorer-u-users-q-esc-exit = 方向键：选择    Enter：打开    E：文件管理器    U：用户    Q / Esc：退出
+app-home-unknown-user = 未知用户
+app-home-current-user = 系统用户：{ $user }
+app-home-edit = 编辑图标 F2
+app-home-edit-done = 完成 F2
+app-home-editing = 拖动图标调整顺序

@@ -1,0 +1,596 @@
+//! Data and commands for system administration lists. Native targets stay with the service.
+use crate::{
+    App, Close, Command, Instance, Launch, ListDetail, Record, Role, Selection, Shortcut, Template,
+    Text,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub struct ManagementTemplate;
+pub type Application = Instance<ManagementTemplate>;
+
+impl Template for ManagementTemplate {
+    type Page<'a> = Page<'a>;
+    type Event = Event;
+    type Effect = Effect;
+}
+
+/// A service publishes only presentation data and opaque row IDs. Native arguments, secret
+/// values and authorization handles remain inside the service.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Records {
+    pub columns: Vec<String>,
+    pub rows: Vec<Record>,
+    pub details: Vec<(String, String)>,
+    pub actions: std::collections::BTreeMap<String, Vec<Command>>,
+    pub global: Vec<Command>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct State {
+    pub records: Option<Arc<Records>>,
+    pub selection: Selection,
+    pub anchor: Option<String>,
+    pub filter: String,
+    pub scope: String,
+    pub expert_open: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Wizard(WizardEvent),
+    Scope(String),
+    Filter(String),
+    ToggleExpert,
+    ToggleSelection,
+    Select {
+        id: String,
+        previous: Option<String>,
+        toggle: bool,
+    },
+    Range {
+        id: String,
+        anchor: String,
+        records: Vec<String>,
+        additive: bool,
+    },
+    Context(String),
+    Focus(Option<String>),
+    Loaded {
+        records: Arc<Records>,
+        fallback: usize,
+    },
+    Output {
+        offset: u64,
+        end: u64,
+        total: u64,
+    },
+    CloseOutput,
+    /// The host has checked the current capability and collected any required inputs.
+    Submit(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Effect {
+    Refresh,
+    Execute,
+    Unavailable,
+    ChangeView(Option<String>),
+    InspectScope(String),
+    Dependencies,
+    PrepareDraft,
+    EditConfiguration,
+    LocateFile,
+    OpenDirectory,
+    OpenService,
+    OpenLogs,
+    SortScan,
+    ReadOutput(u64),
+    ReturnToTask,
+    CancelTask,
+    PreviewTaskCleanup,
+    CleanTask,
+    FilterTasks,
+    NextTasks,
+    FirstTasks,
+    BackupPage,
+    FilterBackups,
+    PreviewCleanup(bool),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RecordKey {
+    #[default]
+    Id,
+    /// A refreshed numeric ID may refer to a new resource.
+    Identity,
+    Field(&'static str),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Action {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub shortcut: Option<char>,
+    pub batch: bool,
+    pub view: bool,
+    pub local: bool,
+    pub service_label: bool,
+    pub confirmation: Option<&'static str>,
+}
+
+impl Action {
+    pub const fn new(id: &'static str, label: &'static str) -> Self {
+        Self {
+            id,
+            label,
+            shortcut: None,
+            batch: false,
+            view: false,
+            local: false,
+            service_label: false,
+            confirmation: None,
+        }
+    }
+
+    pub const fn key(mut self, key: char) -> Self {
+        self.shortcut = Some(key);
+        self
+    }
+
+    pub const fn view(mut self) -> Self {
+        self.view = true;
+        self
+    }
+
+    /// Preserve a label that distinguishes two targets of the same action.
+    pub const fn service_label(mut self) -> Self {
+        self.service_label = true;
+        self
+    }
+
+    pub const fn local(mut self) -> Self {
+        self.local = true;
+        self
+    }
+
+    pub const fn confirm(mut self, message: &'static str) -> Self {
+        self.confirmation = Some(message);
+        self
+    }
+
+    pub const fn batch(mut self) -> Self {
+        self.batch = true;
+        self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Available<'a> {
+    pub id: &'a str,
+    pub primary: bool,
+    pub enabled: bool,
+}
+
+pub type Values = BTreeMap<String, String>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WizardEvent {
+    Begin {
+        action: String,
+        values: Values,
+        choices: BTreeMap<String, Vec<String>>,
+        today: [String; 3],
+    },
+    Next(Values),
+    Back(Values),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Control {
+    #[default]
+    Text,
+    Choice,
+    Check,
+    File,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Field {
+    pub id: String,
+    pub label: &'static str,
+    pub control: Control,
+    pub required: bool,
+    pub value: String,
+    pub choices: Vec<String>,
+}
+
+/// The host supplies the calendar and file picker. The app decides what to ask and what to review.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wizard {
+    pub action: String,
+    pub stage: &'static str,
+    pub title: &'static str,
+    pub help: Option<&'static str>,
+    pub submit: &'static str,
+    pub back: Option<&'static str>,
+    pub preview: bool,
+    pub review: bool,
+    pub fields: Vec<Field>,
+    pub values: Values,
+    pub choices: BTreeMap<String, Vec<String>>,
+    pub today: [String; 3],
+}
+
+impl Wizard {
+    pub fn get(&self, key: &str) -> String {
+        self.values.get(key).cloned().unwrap_or_default()
+    }
+}
+
+pub type Label = (&'static str, &'static str);
+pub type OptionLabel = (&'static str, &'static str, &'static str, &'static str);
+
+/// A template binds these IDs to the current service snapshot. Only advertised actions run.
+pub struct Page<'a> {
+    pub id: &'static str,
+    pub title: Option<Text>,
+    pub state: &'a State,
+    pub actions: &'static [Action],
+    pub fields: &'static [Label],
+    pub columns: &'static [Label],
+    pub options: &'static [OptionLabel],
+    pub detail_values: &'static [Label],
+    pub primary: &'static [&'static str],
+    pub details: &'static [&'static str],
+    pub disabled: Vec<(&'static str, Text)>,
+    pub record_key: RecordKey,
+    pub refresh_interval: Option<Duration>,
+    pub query_on_selection: bool,
+    pub paged_sort: bool,
+    pub menu_only: bool,
+    pub output_visible: bool,
+    pub empty: Option<Text>,
+    pub wizard: &'static [&'static str],
+    pub step: Option<&'a Wizard>,
+    pub advanced_form: Option<&'static str>,
+    pub preferred_pair: Option<(&'static str, &'static str)>,
+    pub enabled_pair: Option<(&'static str, &'static str)>,
+}
+
+impl<'a> Page<'a> {
+    pub fn new(id: &'static str, title: impl Into<Text>, state: &'a State) -> Self {
+        Self {
+            id,
+            title: Some(title.into()),
+            state,
+            actions: &[],
+            fields: &[],
+            columns: &[],
+            options: &[],
+            detail_values: &[],
+            primary: &[],
+            details: &[],
+            disabled: Vec::new(),
+            record_key: RecordKey::Id,
+            refresh_interval: None,
+            query_on_selection: false,
+            paged_sort: false,
+            menu_only: false,
+            output_visible: false,
+            empty: None,
+            wizard: &[],
+            step: None,
+            advanced_form: None,
+            preferred_pair: None,
+            enabled_pair: None,
+        }
+    }
+
+    pub fn option(&self, action: &str, field: &str, value: &str) -> Option<&'static str> {
+        self.options
+            .iter()
+            .find_map(|&(a, f, v, key)| ((a, f, v) == (action, field, value)).then_some(key))
+    }
+
+    pub fn action(&self, id: &str) -> Option<&'static Action> {
+        self.actions.iter().find(|action| action.id == id)
+    }
+
+    pub fn accepts(&self, id: &str) -> bool {
+        self.actions.is_empty() || id == "recover" || self.action(id).is_some()
+    }
+
+    /// Returns the primary commands, respecting the current service and selection.
+    pub fn primary_indices(&self, available: &[Available<'_>]) -> Vec<usize> {
+        let mut indices = self
+            .primary
+            .iter()
+            .filter_map(|id| available.iter().position(|action| action.id == *id))
+            .collect::<Vec<_>>();
+        if indices.is_empty() && self.details.is_empty() && !self.menu_only {
+            indices.extend(
+                available
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, action)| action.primary.then_some(index)),
+            );
+        }
+        if let Some((a, b)) = self.preferred_pair
+            && self
+                .state
+                .selection
+                .batch
+                .as_ref()
+                .is_none_or(|batch| batch.len() <= 1)
+            && indices
+                .iter()
+                .any(|&i| [a, b].contains(&available[i].id) && available[i].primary)
+        {
+            indices.retain(|&i| ![a, b].contains(&available[i].id) || available[i].primary);
+        }
+        if let Some((a, b)) = self.enabled_pair
+            && let Some(&toggle) = indices
+                .iter()
+                .find(|&&i| [a, b].contains(&available[i].id) && available[i].enabled)
+        {
+            indices.retain(|&i| ![a, b].contains(&available[i].id) || i == toggle);
+        }
+        indices
+    }
+
+    pub fn view_action(&self, id: &str) -> bool {
+        self.action(id).is_some_and(|action| action.view)
+            || id == "set_view"
+            || id.starts_with("scope_")
+    }
+
+    /// The same commands and records can be consumed by any list renderer.
+    pub fn list(&self) -> ListDetail<'_> {
+        let state = self.state;
+        let mut list = ListDetail {
+            id: self.id,
+            active: &state.scope,
+            filter: &state.filter,
+            selection: state.selection.clone(),
+            empty: self.empty.clone(),
+            multi: self.multi(),
+            ..ListDetail::default()
+        };
+        let Some(records) = state.records.as_deref() else {
+            return list;
+        };
+        list.columns = &records.columns;
+        list.rows = &records.rows;
+        let selected = &state.selection;
+        let targets = match selected.batch.as_ref() {
+            Some(batch) => batch.iter().collect::<Vec<_>>(),
+            None => selected.current.iter().collect(),
+        };
+        for target in &targets {
+            for command in records.actions.get(*target).into_iter().flatten() {
+                if targets.len() > 1 && !self.action(&command.id).is_some_and(|a| a.batch) {
+                    continue;
+                }
+                if targets.len() > 1 && list.actions.iter().any(|action| action.id == command.id) {
+                    continue;
+                }
+                let mut command = command.clone();
+                if targets.len() > 1 {
+                    for target in &targets {
+                        let candidate = records
+                            .actions
+                            .get(*target)
+                            .and_then(|items| items.iter().find(|item| item.id == command.id));
+                        if let Some(candidate) = candidate {
+                            if candidate.role == Role::Danger {
+                                command.role = Role::Danger;
+                            }
+                            if candidate.disabled.is_some() {
+                                command.disabled = candidate.disabled.clone();
+                            }
+                        } else {
+                            command.disabled =
+                                Some(crate::msg!("management-selection-unavailable").into());
+                        }
+                    }
+                }
+                list.actions.push(command);
+            }
+        }
+        list.actions.extend(records.global.iter().cloned());
+        list.actions.retain(|command| self.accepts(&command.id));
+        for action in self.actions.iter().filter(|a| a.local) {
+            if !list.actions.iter().any(|item| item.id == action.id) {
+                list.actions
+                    .push(Command::new(action.id, crate::msg!(action.label)));
+            }
+        }
+        for command in &mut list.actions {
+            if let Some(action) = self.action(&command.id) {
+                if command.id != "set_view" && !action.service_label {
+                    command.label = crate::msg!(action.label).into();
+                }
+                command.shortcut = action.shortcut.map(Shortcut::Letter);
+            }
+            if let Some((_, reason)) = self.disabled.iter().find(|(id, _)| *id == command.id) {
+                command.disabled = Some(reason.clone());
+            }
+        }
+        let available = list
+            .actions
+            .iter()
+            .map(|command| Available {
+                id: &command.id,
+                primary: command.role == Role::Primary,
+                enabled: command.disabled.is_none(),
+            })
+            .collect::<Vec<_>>();
+        let primary = self.primary_indices(&available);
+        for (i, action) in list.actions.iter_mut().enumerate() {
+            if action.role != Role::Danger {
+                action.role = if primary.contains(&i) {
+                    Role::Primary
+                } else {
+                    Role::Normal
+                };
+            }
+        }
+        list
+    }
+
+    /// A refreshed result can revoke a capability while a form is open.
+    pub fn unavailable(&self, event: &Event) -> bool {
+        let Event::Submit(id) = event else {
+            return false;
+        };
+        if self.disabled.iter().any(|(item, _)| *item == id) {
+            return true;
+        }
+        if matches!(
+            id.as_str(),
+            "set_view" | "cancel_operation" | "task_cleanup_confirm"
+        ) || self.state.records.is_none()
+            || self.action(id).is_some_and(|action| action.local)
+        {
+            return false;
+        }
+        !self
+            .list()
+            .actions
+            .iter()
+            .any(|command| command.id == *id && command.disabled.is_none())
+    }
+
+    pub fn multi(&self) -> bool {
+        self.actions.iter().any(|action| action.batch)
+    }
+}
+
+impl State {
+    pub fn update(&mut self, event: Event) -> Vec<Effect> {
+        let selection = &mut self.selection;
+        match event {
+            Event::Scope(scope) => {
+                self.scope = scope;
+                self.anchor = None;
+                *selection = Selection::default();
+            }
+            Event::Filter(filter) => {
+                self.filter = filter;
+                self.anchor = None;
+                selection.batch = selection.mode.then(BTreeSet::new);
+            }
+            Event::ToggleExpert => self.expert_open = !self.expert_open,
+            Event::ToggleSelection => {
+                self.anchor = None;
+                selection.mode = !selection.mode;
+                selection.batch = selection.mode.then(BTreeSet::new);
+            }
+            Event::Select {
+                id,
+                previous,
+                toggle,
+            } => {
+                if toggle || selection.mode {
+                    let batch = selection
+                        .batch
+                        .get_or_insert_with(|| previous.into_iter().collect());
+                    if !batch.remove(&id) {
+                        batch.insert(id.clone());
+                    }
+                } else {
+                    selection.batch = None;
+                }
+                self.anchor = Some(id.clone());
+                selection.current = Some(id);
+            }
+            Event::Range {
+                id,
+                anchor,
+                records,
+                additive,
+            } => {
+                self.anchor = Some(anchor);
+                let batch = selection.batch.get_or_insert_with(BTreeSet::new);
+                if !additive && !selection.mode {
+                    batch.clear();
+                }
+                batch.extend(records);
+                selection.current = Some(id);
+            }
+            Event::Context(id) => {
+                if !selection
+                    .batch
+                    .as_ref()
+                    .map_or(selection.current.as_ref() == Some(&id), |s| s.contains(&id))
+                {
+                    selection.batch = selection.mode.then(|| BTreeSet::from([id.clone()]));
+                    self.anchor = Some(id.clone());
+                }
+                selection.current = Some(id);
+            }
+            Event::Focus(id) => selection.current = id,
+            Event::Loaded { records, fallback } => {
+                if !selection
+                    .current
+                    .as_ref()
+                    .is_some_and(|selected| records.rows.iter().any(|row| row.id == *selected))
+                {
+                    let index = fallback.min(records.rows.len().saturating_sub(1));
+                    selection.current = records.rows.get(index).map(|row| row.id.clone());
+                }
+                if let Some(batch) = &mut selection.batch {
+                    *batch = records
+                        .rows
+                        .iter()
+                        .filter(|row| batch.contains(&row.id))
+                        .map(|row| row.id.clone())
+                        .collect();
+                }
+                if self
+                    .anchor
+                    .as_ref()
+                    .is_some_and(|anchor| !records.rows.iter().any(|row| row.id == *anchor))
+                {
+                    self.anchor = None;
+                }
+                self.records = Some(records);
+            }
+            Event::Submit(id) if id == "set_view" || id.starts_with("scope_") => {
+                return vec![Effect::ChangeView(
+                    id.strip_prefix("scope_").map(str::to_owned),
+                )];
+            }
+            Event::Submit(_) => return vec![Effect::Execute],
+            Event::Wizard(_) | Event::Output { .. } | Event::CloseOutput => {}
+        }
+        Vec::new()
+    }
+}
+
+// Internal forms such as file permissions have no independent catalog entry.
+impl Default for Application {
+    fn default() -> Self {
+        Self::new(State::default())
+    }
+}
+
+impl App<ManagementTemplate> for State {
+    fn start(&mut self, _: Launch) -> Vec<Effect> {
+        vec![Effect::Refresh]
+    }
+    fn update(&mut self, event: Event) -> Vec<Effect> {
+        State::update(self, event)
+    }
+    fn page(&self) -> Page<'_> {
+        Page {
+            title: None,
+            ..Page::new("", "", self)
+        }
+    }
+    fn request_close(&mut self) -> Close {
+        Close::Allow
+    }
+}
