@@ -29,19 +29,26 @@ fn a_shared_target_copies_assets_from_the_current_checkout() {
 }
 
 #[test]
-fn renamed_translation_modules_do_not_survive_an_incremental_build() {
+fn retired_translation_modules_do_not_survive_an_incremental_build() {
     let root = TempDir::new("renamed-modules");
     let out_dir = root.path.join("target/debug/build/shell-fixture/out");
     let modules = root.path.join("target/debug/assets/locales/en-US/modules");
     fs::create_dir_all(&modules).unwrap();
-    for name in ["app-explorer.ftl", "backup-filters.ftl"] {
+    let retired = [
+        "app-explorer.ftl",
+        "backup-filters.ftl",
+        "style-preview.ftl",
+        "ui-style-preview.ftl",
+    ];
+    for name in retired {
         fs::write(modules.join(name), "old").unwrap();
     }
     fs::write(modules.join("custom.ftl"), "custom").unwrap();
     copy_canonical_assets_to_profile_dir(&out_dir).unwrap();
     assert!(modules.join("file-operation.ftl").exists());
-    assert!(!modules.join("app-explorer.ftl").exists());
-    assert!(!modules.join("backup-filters.ftl").exists());
+    for name in retired {
+        assert!(!modules.join(name).exists(), "{name}");
+    }
     assert_eq!(
         fs::read_to_string(modules.join("custom.ftl")).unwrap(),
         "custom"

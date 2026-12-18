@@ -28,6 +28,8 @@ fn copy_assets_to_profile_dir(source: &Path, out_dir: &Path) -> Result<PathBuf, 
                     "sdk-services",
                     "ui-home",
                     "backup-filters",
+                    "style-preview",
+                    "ui-style-preview",
                 ] {
                     let relative = format!("locales/{code}/modules/{name}.ftl");
                     if !source.join(&relative).exists() {
