@@ -10,7 +10,7 @@
 
 [`v3.0.0` 标签](https://github.com/peixuanthomas/TundraUX/tree/v3.0.0) · [发布说明](packaging/releases/v3.0.0.md) · [查看提交差异](https://github.com/peixuanthomas/TundraUX/compare/v2.3.0...v3.0.0)
 
-> 本版本采用新的代码架构，应用的交互和使用体验可能与 V2.3.0 不同。
+> 本版本采用新的代码架构，应用的交互和使用体验可能与 V2.3.0 不同。升级后首次启动可能会出现一次资源修复和重启提示。
 
 ### 破坏性更新
 
