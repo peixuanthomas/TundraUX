@@ -319,9 +319,9 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
         "asset",
         "clear-logs",
         "paths",
-        "explain",
         "test-frost",
         "test-aa-style1",
+        "test-aa-style2",
     ]
     .into_iter()
     .enumerate()
@@ -344,7 +344,7 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
         }
     }
     send(b"\t");
-    wait_for(">> /debug test-aa-style1", 0);
+    wait_for(">> /debug test-aa-style2", 0);
     send(b"\x15/config get border-\x1b[C");
     wait_for_preview(">> /config get border-color", 5);
     send(b"\x1b[D");
@@ -411,7 +411,7 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
     wait_for(">> 中文", 0);
     send(b"\x15/help\r");
     wait_for(">>", 0);
-    for (command, code) in [("echo SPACING_TEST", 0), ("/", 2), ("/help '", 1)] {
+    for (command, code) in [("echo SPACING_TEST", 0), ("/", 0), ("/help '", 1)] {
         // Clear old output so the final block is easy to locate without
         // depending on platform-specific shell errors or help length.
         submit("/cls", false);
@@ -423,7 +423,9 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
         let rows = screen.rows(0, 160).collect::<Vec<_>>();
         assert!(rows[usize::from(row - 1)].trim().is_empty(), "{rows:?}");
         assert!(!rows[usize::from(row - 2)].trim().is_empty(), "{rows:?}");
-        if code == 0 {
+        if command == "/" {
+            assert!(rows.iter().any(|line| line.contains("/config")));
+        } else if code == 0 {
             assert_eq!(rows[usize::from(row - 2)], "[system exit code: 0]");
             for column in 0..21 {
                 assert_eq!(

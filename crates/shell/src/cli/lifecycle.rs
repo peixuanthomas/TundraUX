@@ -27,36 +27,49 @@ pub(crate) fn parse(args: &[String], directory: Option<&Path>) -> Option<Result<
     if matches!(rest, [help] if matches!(help.as_str(), "help" | "--help" | "-h")) {
         return Some(Ok(Command::Help(verb)));
     }
-    Some(parse_request(verb, rest, directory))
+    Some(
+        parse_request(verb, rest, directory).map_err(|(index, reason)| {
+            let message = super::diagnostic::marked(args, index + 1, "/", &reason);
+            format!("{message}\n{}", help(verb))
+        }),
+    )
 }
 
-fn parse_request(verb: &str, args: &[String], directory: Option<&Path>) -> Result<Command, String> {
+fn parse_request(
+    verb: &str,
+    args: &[String],
+    directory: Option<&Path>,
+) -> Result<Command, (usize, String)> {
     let reboot = verb == "reboot";
     let mut delay = None;
     let mut launch = Vec::new();
     let mut launch_only = false;
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
+    let mut launch_indices = Vec::new();
+    let mut args = args.iter().enumerate();
+    while let Some((index, arg)) = args.next() {
         match arg.as_str() {
             "--delay" if !launch_only => {
                 if delay.is_some() {
-                    return Err(i18n::tr!("shell-lifecycle-duplicate-delay"));
+                    return Err((index, i18n::tr!("shell-lifecycle-duplicate-delay")));
                 }
+                let (_, value) = args
+                    .next()
+                    .ok_or_else(|| (index, i18n::tr!("launch-missing-value", flag = arg)))?;
                 delay = Some(
-                    args.next()
-                        .filter(|value| {
-                            !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
-                        })
-                        .and_then(|value| value.parse::<u32>().ok())
-                        .ok_or_else(|| i18n::tr!("shell-lifecycle-invalid-delay"))?,
+                    value
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|_| value.bytes().all(|b| b.is_ascii_digit()))
+                        .ok_or_else(|| (index + 1, i18n::tr!("shell-lifecycle-invalid-delay")))?,
                 );
             }
             "--" if reboot && !launch_only => launch_only = true,
             "--user" | "--config" | "--set" if reboot => {
-                let value = args
+                let (_, value) = args
                     .next()
-                    .filter(|value| !value.trim().is_empty() && !value.starts_with("--"))
-                    .ok_or_else(|| i18n::tr!("launch-missing-value", flag = arg))?;
+                    .filter(|(_, value)| !value.trim().is_empty() && !value.starts_with("--"))
+                    .ok_or_else(|| (index, i18n::tr!("launch-missing-value", flag = arg)))?;
+                launch_indices.extend([index, index + 1]);
                 launch.push(arg.clone());
                 if arg == "--config"
                     && let Some(directory) = directory
@@ -67,9 +80,9 @@ fn parse_request(verb: &str, args: &[String], directory: Option<&Path>) -> Resul
                 }
             }
             _ => {
-                return Err(i18n::tr!(
-                    "shell-lifecycle-unexpected-argument",
-                    command = verb
+                return Err((
+                    index,
+                    i18n::tr!("shell-lifecycle-unexpected-argument", command = verb),
                 ));
             }
         }
@@ -79,8 +92,10 @@ fn parse_request(verb: &str, args: &[String], directory: Option<&Path>) -> Resul
     } else if launch.is_empty() && !launch_only {
         SessionLifecycle::Reboot(None)
     } else {
-        let (mut options, _) = platform::LaunchOptions::parse_prefix(&launch)?;
-        crate::launch_args::prepare_restart_options(&mut options)?;
+        let (mut options, _) = platform::LaunchOptions::parse_prefix_indexed(&launch)
+            .map_err(|(index, reason)| (launch_indices[index], reason))?;
+        crate::launch_args::prepare_restart_options(&mut options, &launch)
+            .map_err(|(index, reason)| (launch_indices[index], reason))?;
         SessionLifecycle::Reboot(Some(options.arguments()))
     };
     Ok(Command::Request(
@@ -139,7 +154,8 @@ pub(crate) fn read(path: &Path) -> io::Result<SessionLifecycle> {
         if !rest.is_empty() {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        crate::launch_args::prepare_restart_options(&mut options).map_err(io::Error::other)?;
+        crate::launch_args::prepare_restart_options(&mut options, args)
+            .map_err(|(_, reason)| io::Error::other(reason))?;
     }
     Ok(request)
 }
@@ -227,6 +243,33 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn reboot_points_to_the_failed_override_even_before_other_flags() {
+        let Err(message) = parse_command(
+            &[
+                "reboot",
+                "--delay",
+                "2",
+                "--set",
+                "motion=bad",
+                "--user",
+                "test",
+                "--set",
+                "language=en-US",
+            ],
+            None,
+        ) else {
+            panic!("invalid motion accepted")
+        };
+        assert!(
+            message.contains(
+                "/reboot --delay 2 --set *** --user test --set ***\n                        ^^^"
+            ),
+            "{message}"
+        );
+        assert!(!message.contains("motion=bad"));
     }
 
     #[test]

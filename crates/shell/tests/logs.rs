@@ -268,7 +268,6 @@ fn logs_invalid_flags_roles_ranges_and_formats_exit_two() {
             "2026-09-10T00:00:00Z",
         ],
         vec!["logs", "query", "--limit", "2", "--limit", "3"],
-        vec!["logs", "export"],
     ] {
         assert!(parse_args(&args).is_err(), "{args:?}");
         assert_eq!(fixture.run(&args).0, 2, "{args:?}");

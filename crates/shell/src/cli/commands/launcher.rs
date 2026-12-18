@@ -14,13 +14,15 @@ pub enum LauncherAction {
 
 pub(crate) fn parse_launcher(args: &[String]) -> Result<LauncherAction, CliError> {
     match args {
-        [] => Ok(LauncherAction::List),
         [verb] if verb == "list" => Ok(LauncherAction::List),
         [verb, path] if verb == "pin" && !path.is_empty() => Ok(LauncherAction::Pin(path.into())),
         [verb, id] if verb == "unpin" && !id.is_empty() => Ok(LauncherAction::Unpin(id.clone())),
-        _ => Err(CliError::InvalidLauncherArgument(
-            "expected launcher list, pin <path>, or unpin <id>".into(),
-        )),
+        [verb, _, ..] if verb == "list" => Err(CliError::UnexpectedArgument(2)),
+        [verb, _, _, ..] if matches!(verb.as_str(), "pin" | "unpin") => {
+            Err(CliError::UnexpectedArgument(3))
+        }
+        [verb, ..] if matches!(verb.as_str(), "pin" | "unpin") => Err(CliError::InvalidValue(2)),
+        _ => Err(CliError::UnknownSubcommand(args[0].clone())),
     }
 }
 
@@ -29,6 +31,7 @@ pub(crate) fn run_launcher(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
     action: LauncherAction,
+    input: crate::cli::diagnostic::Input<'_>,
 ) -> i32 {
     let result = (|| -> Result<(), String> {
         let storage = config_storage(platform)?;
@@ -64,7 +67,7 @@ pub(crate) fn run_launcher(
                     "cli",
                     platform,
                 )
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| input.error(2, &error.to_string()))?;
                 let Some(record) = record else {
                     let _ = writeln!(stdout, "Already pinned; no changes.");
                     return Ok(());
@@ -82,7 +85,9 @@ pub(crate) fn run_launcher(
                     .entries
                     .iter()
                     .position(|entry| entry.id == id)
-                    .ok_or_else(|| format!("unknown Launcher id {id:?}; run launcher list"))?;
+                    .ok_or_else(|| {
+                        input.error(2, &i18n::tr!("cli-unknown-shortcut", prefix = input.prefix))
+                    })?;
                 config.launcher.entries.remove(index);
                 storage
                     .save_config(&config)
@@ -99,7 +104,7 @@ pub(crate) fn run_launcher(
     match result {
         Ok(()) => 0,
         Err(error) => {
-            let _ = writeln!(stderr, "ERROR: {error}");
+            let _ = writeln!(stderr, "{error}");
             1
         }
     }

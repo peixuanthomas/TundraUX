@@ -11,6 +11,8 @@ pub(crate) use commands::debug as debug_command;
 pub(crate) use commands::doctor;
 pub(crate) use commands::launcher as launcher_command;
 pub use launcher_command::LauncherAction;
+mod diagnostic;
+pub use diagnostic::{launch_error, launch_failure};
 mod help_text;
 pub(crate) use commands::path_report;
 mod repl;

@@ -213,3 +213,49 @@ fn bounded_typo_distance_preserves_insert_delete_replace_and_swap() {
         }
     }
 }
+
+#[test]
+fn every_suggested_subcommand_has_localized_help() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for (language, usage, hint) in [
+        ("en-US", "Usage: /", " (Press Tab to accept)"),
+        ("zh-CN", "用法：/", "（按下 Tab 接受）"),
+    ] {
+        let snapshot = i18n::LanguageSnapshot::load(&root, language, 1)
+            .unwrap()
+            .snapshot;
+        let _guard = i18n::enter_snapshot(std::sync::Arc::new(snapshot));
+        let preview = command_hint("/he", 3, &[], None, true).unwrap();
+        assert_eq!(preview.display(), format!("lp{hint}"));
+        assert_eq!(preview.completion(), Some("lp"));
+        let root = crate::cli::help_text::render("", crate::cli::help_text::PROGRAM);
+        let debug = crate::cli::help_text::render("debug", "/");
+        let startup = i18n::tr!("cli-startup-summary");
+        assert!(root.contains(&startup) && debug.contains(&startup));
+        assert!(!root.contains("explain") && !debug.contains("explain"));
+        for field in next_words(&["/config".into(), "set".into()], true) {
+            let topic = format!("config set {field}");
+            let help = crate::cli::parse_args(topic.split_whitespace()).unwrap();
+            assert_eq!(help.help_topic(), Some(topic.as_str()));
+            let text = crate::cli::help_text::render(&topic, "/");
+            for value in next_words(&["/config".into(), "set".into(), field], true) {
+                assert!(text.contains(&value), "{value}: {text}");
+            }
+        }
+        for group in ["config", "launcher", "debug", "logs", "ui", "watchdog"] {
+            for verb in next_words(&[format!("/{group}")], true) {
+                if verb == "help" {
+                    continue;
+                }
+                assert_ne!(verb, "explain");
+                let help = crate::cli::parse_args(["help", group, &verb]).unwrap();
+                let topic = help.help_topic().unwrap();
+                let text = crate::cli::help_text::render(topic, "/");
+                assert!(
+                    text.starts_with(&format!("{usage}{group} {verb}")),
+                    "{language}: {text}"
+                );
+            }
+        }
+    }
+}

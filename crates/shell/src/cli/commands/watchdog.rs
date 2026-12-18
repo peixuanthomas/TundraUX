@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io::Write;
 use std::time::Duration;
 
 use i18n::LocalizedMessage;
@@ -25,47 +25,60 @@ pub enum WatchdogCommand {
 }
 
 pub(crate) fn parse_watchdog(args: &[String]) -> Result<WatchdogCommand, CliError> {
-    let invalid = CliError::InvalidWatchdogArgument;
     let mut options = match args {
         [] => return Ok(WatchdogCommand::Help),
         [verb] if verb == "list" => return Ok(WatchdogCommand::List),
-        [verb, options @ ..] if verb == "kill" => options.iter(),
-        _ => return Err(invalid),
+        [verb, _, ..] if verb == "list" => return Err(CliError::UnexpectedArgument(2)),
+        [verb, options @ ..] if verb == "kill" => options.iter().enumerate(),
+        _ => return Err(CliError::UnknownSubcommand(args[0].clone())),
     };
     let mut run = None;
     let mut target = None;
-    while let Some(option) = options.next() {
+    while let Some((offset, option)) = options.next() {
+        let index = offset + 2;
+        let mut value = || {
+            options
+                .next()
+                .map(|(_, value)| value)
+                .filter(|value| !value.starts_with("--") && !value.is_empty())
+                .ok_or(CliError::MissingValue(index))
+        };
         match option.as_str() {
             "--run" if run.is_none() => {
+                let value = value()?;
                 run = Some(
-                    options
-                        .next()
-                        .filter(|value| value.len() == 32)
-                        .and_then(|value| value.parse().ok())
-                        .ok_or(invalid.clone())?,
+                    value
+                        .parse()
+                        .ok()
+                        .filter(|_| value.len() == 32)
+                        .ok_or(CliError::InvalidValue(index + 1))?,
                 );
             }
             "--session" if target.is_none() => {
+                let value = value()?;
                 target = Some(Some(
-                    options
-                        .next()
-                        .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
-                        .and_then(|value| value.parse().ok())
-                        .ok_or(invalid.clone())?,
+                    value
+                        .parse()
+                        .ok()
+                        .filter(|_| value.bytes().all(|b| b.is_ascii_digit()))
+                        .ok_or(CliError::InvalidValue(index + 1))?,
                 ));
             }
             "--shell" if target.is_none() => target = Some(None),
-            _ => return Err(invalid),
+            "--session" if target == Some(None) => {
+                return Err(CliError::Conflict(index, "cli-watchdog-target"));
+            }
+            "--shell" if target != Some(None) => {
+                return Err(CliError::Conflict(index, "cli-watchdog-target"));
+            }
+            "--run" | "--session" | "--shell" => return Err(CliError::DuplicateOption(index)),
+            _ => return Err(CliError::UnknownOption(index)),
         }
     }
-    match (run, target) {
-        (Some(run), Some(session)) => Ok(WatchdogCommand::Kill { run, session }),
-        _ => Err(invalid),
-    }
-}
-
-pub(crate) fn help(output: &mut impl Write) -> io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("watchdog-cli-help"))
+    Ok(WatchdogCommand::Kill {
+        run: run.ok_or(CliError::MissingArgument("--run RUN_ID"))?,
+        session: target.ok_or(CliError::MissingArgument("--session NUMBER | --shell"))?,
+    })
 }
 
 pub(crate) fn run_watchdog(
@@ -75,7 +88,7 @@ pub(crate) fn run_watchdog(
     command: WatchdogCommand,
 ) -> i32 {
     if command == WatchdogCommand::Help {
-        return i32::from(help(stdout).is_err());
+        return i32::from(crate::cli::help_text::write_topic_help(stdout, "watchdog").is_err());
     }
     let result = platform
         .app_paths()

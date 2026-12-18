@@ -6,23 +6,33 @@ use std::path::{Path, PathBuf};
 use ascii_assets::{AssetKind, AssetResolver, DEFAULT_THEME_ID, RequiredAsset, required_assets};
 
 use crate::cli::arguments::{AssetAction, AssetOutput};
-use crate::cli::help_text::write_asset_help;
+use crate::cli::help_text::write_topic_help;
 
 pub(crate) fn run_asset<Stdout: Write, Stderr: Write>(
     stdout: &mut Stdout,
     stderr: &mut Stderr,
     action: AssetAction,
     asset_root: Option<&Path>,
+    input: crate::cli::diagnostic::Input<'_>,
 ) -> i32 {
     let result = match action {
-        AssetAction::Help => write_asset_help(stdout).map_err(AssetCommandError::Write),
+        AssetAction::Help => {
+            write_topic_help(stdout, "debug asset").map_err(AssetCommandError::Write)
+        }
         AssetAction::Show { name, output } => show_asset(stdout, &name, output, asset_root),
     };
 
     match result {
         Ok(()) => 0,
         Err(error) => {
-            let _ = writeln!(stderr, "ERROR: {error}");
+            let message = match error {
+                AssetCommandError::UnknownAsset { .. }
+                | AssetCommandError::AmbiguousAsset { .. } => input.error(2, &error.to_string()),
+                AssetCommandError::UnknownItem { .. }
+                | AssetCommandError::ItemNotSupported { .. } => input.error(3, &error.to_string()),
+                _ => i18n::tr!("cli-error", reason = error.to_string()),
+            };
+            let _ = writeln!(stderr, "{message}");
             1
         }
     }
@@ -354,16 +364,14 @@ impl fmt::Display for AssetCommandError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Resolve { source } => write!(formatter, "could not resolve asset root: {source}"),
-            Self::UnknownAsset { name } => write!(
-                formatter,
-                "unknown asset {name:?}; run `tundra-shell debug asset` to list available assets"
-            ),
-            Self::AmbiguousAsset { name, matches } => {
-                write!(
-                    formatter,
-                    "asset name {name:?} is ambiguous; use one of: {matches}"
-                )
+            Self::UnknownAsset { name } => {
+                formatter.write_str(&i18n::tr!("cli-unknown-asset", name = format!("{name:?}")))
             }
+            Self::AmbiguousAsset { name, matches } => formatter.write_str(&i18n::tr!(
+                "cli-ambiguous-asset",
+                name = format!("{name:?}"),
+                matches = matches
+            )),
             Self::Read {
                 asset,
                 path,
@@ -390,14 +398,17 @@ impl fmt::Display for AssetCommandError {
                 asset,
                 item,
                 available,
-            } => write!(
-                formatter,
-                "asset {asset:?} has no item {item:?}; available items: {available}"
-            ),
-            Self::ItemNotSupported { asset, item } => write!(
-                formatter,
-                "asset {asset:?} is a text file and does not support item selector --{item}"
-            ),
+            } => formatter.write_str(&i18n::tr!(
+                "cli-unknown-item",
+                asset = format!("{asset:?}"),
+                item = format!("{item:?}"),
+                available = available
+            )),
+            Self::ItemNotSupported { asset, item } => formatter.write_str(&i18n::tr!(
+                "cli-text-asset",
+                asset = format!("{asset:?}"),
+                item = item
+            )),
             Self::InvalidItem {
                 asset,
                 item,

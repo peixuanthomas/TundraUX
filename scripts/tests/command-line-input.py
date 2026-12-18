@@ -83,10 +83,15 @@ try:
     run_command("cd /tundra-path-that-does-not-exist || false", code=1)
     output.clear()
     os.write(master, b"/help\r")
-    wait_for(b"Usage: tundra-shell <command> [options]")
-    wait_for(b"Use <command> --help for subcommands and options.")
+    wait_for(b"TundraUX commands")
+    wait_for(b"Tab to accept the gray text.")
     wait_for_prompt(0)
-    for invalid in ("invalid-command", "/help '", "/repl", "/", "/echo MUST_NOT_RUN"):
+    for request in (b"\r", b"/\r"):
+        output.clear()
+        os.write(master, request)
+        wait_for(b"TundraUX commands")
+        wait_for_prompt(0)
+    for invalid in ("invalid-command", "/help '", "/repl", "/echo MUST_NOT_RUN"):
         output.clear()
         os.write(master, invalid.encode() + b"\r")
         wait_for_prompt(1)
@@ -98,7 +103,7 @@ try:
     run_command("export PATH=" + shlex.quote(str(folder)) + ':"$PATH"')
     output.clear()
     os.write(master, b"/doctor --help\r")
-    wait_for(b"Usage: tundra-shell doctor")
+    wait_for(b"Usage: /doctor")
     wait_for_prompt(0)
     assert b"SYSTEM_DOCTOR_RAN" not in output, bytes(output)
     run_command("doctor", b"SYSTEM_DOCTOR_RAN")

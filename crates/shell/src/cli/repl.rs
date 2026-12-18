@@ -167,7 +167,7 @@ impl Highlighter for PromptDisplay {
 }
 
 use crate::cli::lifecycle;
-use crate::cli::{CliCommand, parse_args};
+use crate::cli::{CliCommand, CliError, diagnostic, help_text, parse_args};
 
 /// Reserved process status used by the embedded REPL to ask its parent Shell
 /// to perform the destructive storage reset and restart itself.
@@ -265,20 +265,18 @@ where
         println!("{hint}");
     } else {
         #[cfg(target_os = "linux")]
-        println!(
-            "System commands use your default shell. /help: UX help; help: shell help (if supported); exit: leave."
-        );
+        let hint = i18n::tr!("cli-start-linux");
         #[cfg(windows)]
-        println!("System commands use cmd.exe. /help: UX help; help: cmd help; exit: leave.");
+        let hint = i18n::tr!("cli-start-windows");
         #[cfg(not(any(target_os = "linux", windows)))]
-        println!("System commands use /bin/sh. /help: UX help; exit: leave.");
+        let hint = i18n::tr!("cli-start-unix");
+        println!("{hint}");
     }
     let mut separate_next_prompt = false;
 
     loop {
         if separate_next_prompt {
             println!();
-            separate_next_prompt = false;
         }
         // Only copy lookup settings here. Never wait for filesystem reads
         // before showing the prompt or handling a key.
@@ -316,42 +314,34 @@ where
             }
         };
         let line = line.trim_start();
-        if line.is_empty() {
-            continue;
-        }
         separate_next_prompt = true;
         if is_exit_line(&line) {
             report_command_status(embedded, 0);
             return 0;
         }
-        let _ = editor.add_history_entry(line);
+        if !line.is_empty() {
+            let _ = editor.add_history_entry(line);
+        }
 
         let Some(ux_command) = ux_command_input(line) else {
             let code = run_system_command(&mut system_session, shell, line, embedded);
             if code != 0 && !is_system_help(line) && is_likely_ux_command(line) {
                 eprintln!(
-                    "This looks like a UX command. Prefix it with '/': /{}",
-                    visible_command(line)
+                    "{}",
+                    i18n::tr!("cli-ux-command", command = visible_command(line))
                 );
             }
             report_command_status(embedded, code);
             continue;
         };
-        if ux_command.trim().is_empty() {
-            eprintln!("ERROR: '/' must be followed by a UX command; use /help");
+        let mut lexer = shlex::Shlex::new(ux_command);
+        let mut arguments = lexer.by_ref().collect::<Vec<_>>();
+        if lexer.had_error {
+            eprintln!(
+                "{}",
+                diagnostic::describe(&arguments, &CliError::InvalidSyntax, "/")
+            );
             report_command_status(embedded, 2);
-            continue;
-        }
-
-        let mut arguments = match shlex::split(ux_command) {
-            Some(arguments) => arguments,
-            None => {
-                eprintln!("ERROR: could not parse command line: unmatched quote");
-                report_command_status(embedded, 1);
-                continue;
-            }
-        };
-        if arguments.is_empty() {
             continue;
         }
 
@@ -392,8 +382,20 @@ where
             continue;
         }
 
+        let parsed = parse_args(&arguments);
+        if let Ok(command) = &parsed
+            && let Some(topic) = command.help_topic()
+        {
+            println!("{}", help_text::render(topic, "/"));
+            if topic.is_empty() && embedded {
+                println!("{}", i18n::tr!("shell-lifecycle-help"));
+            }
+            report_command_status(embedded, 0);
+            continue;
+        }
+
         if matches!(
-            parse_args(&arguments),
+            parsed,
             Ok(CliCommand::Launcher(crate::cli::LauncherAction::Pin(_)))
         ) {
             if let Some(session) = system_session.as_ref() {
@@ -408,16 +410,9 @@ where
             }
         }
 
-        let code = match parse_args(&arguments) {
-            Ok(CliCommand::Help) if embedded => {
-                let code = execute_cli(&arguments);
-                println!("{}", i18n::tr!("shell-lifecycle-help"));
-                code
-            }
+        let code = match parsed {
             Ok(CliCommand::ScreenKeyboard) if embedded => {
-                eprintln!(
-                    "ERROR: screen keyboard requires an external terminal. Run: tundra-shell debug screen-keyboard"
-                );
+                eprintln!("{}", i18n::tr!("cli-external-keyboard"));
                 1
             }
             Ok(CliCommand::TestWatchdogPanic) if embedded => {
@@ -425,7 +420,10 @@ where
                 return crate::COMMAND_LINE_PANIC_EXIT_CODE as i32;
             }
             Ok(CliCommand::Repl { .. }) => {
-                eprintln!("ERROR: repl cannot be started from inside repl");
+                eprintln!(
+                    "{}",
+                    diagnostic::marked(&arguments, 0, "/", &i18n::tr!("cli-nested-repl"))
+                );
                 1
             }
             Ok(CliCommand::Reset) => {
@@ -442,7 +440,7 @@ where
             }
             Ok(_) => execute_cli(&arguments),
             Err(error) => {
-                eprintln!("ERROR: {error}");
+                eprintln!("{}", diagnostic::describe(&arguments, &error, "/"));
                 let likely_system_command =
                     matches!(error, crate::cli::CliError::UnknownCommand(_))
                         && system_session
@@ -454,8 +452,8 @@ where
                             });
                 if likely_system_command {
                     eprintln!(
-                        "This looks like a system command. Remove the '/' prefix: {}",
-                        visible_command(ux_command)
+                        "{}",
+                        i18n::tr!("cli-system-command", command = visible_command(ux_command))
                     );
                 }
                 2
@@ -466,6 +464,9 @@ where
 }
 
 fn ux_command_input(line: &str) -> Option<&str> {
+    if line.is_empty() {
+        return Some("");
+    }
     let command = line.strip_prefix('/')?;
     let name = command.split_whitespace().next().unwrap_or_default();
     // An absolute executable path such as /usr/bin/ls is ordinary system
@@ -487,7 +488,7 @@ fn is_likely_ux_command(line: &str) -> bool {
     })
 }
 
-fn visible_command(command: &str) -> String {
+pub(super) fn visible_command(command: &str) -> String {
     let mut visible = String::new();
     for character in command.chars() {
         if character.is_control() {

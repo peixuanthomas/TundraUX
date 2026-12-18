@@ -12,10 +12,10 @@ pub struct UiScript {
 
 pub(super) fn parse(args: &[String]) -> Result<UiScript, UiArgumentError> {
     use UiArgumentError::*;
-    let mut args = args.iter();
+    let mut args = args.iter().enumerate();
     let mut path = None;
     let mut session = None;
-    while let Some(arg) = args.next() {
+    while let Some((offset, arg)) = args.next() {
         match arg.as_str() {
             "--" => break,
             "--session" => {
@@ -24,23 +24,24 @@ pub(super) fn parse(args: &[String]) -> Result<UiScript, UiArgumentError> {
                 }
                 session = Some(
                     args.next()
+                        .map(|(_, value)| value)
                         .filter(|value| !value.is_empty() && !value.starts_with("--"))
                         .ok_or(MissingValue("--session"))?
                         .clone(),
                 );
             }
-            _ if arg.starts_with('-') => return Err(UnknownOption("run".into())),
+            _ if arg.starts_with('-') => return Err(UnknownOption("run".into(), offset + 2)),
             "" if path.is_none() => return Err(MissingArgument("SCRIPT.py")),
             _ if path.is_none() => {
                 path = Some(arg.clone());
             }
-            _ => return Err(UnexpectedArgument("run".into())),
+            _ => return Err(UnexpectedArgument("run".into(), offset + 2)),
         }
     }
     Ok(UiScript {
         path: path.ok_or(MissingArgument("SCRIPT.py"))?,
         session,
-        args: args.cloned().collect(),
+        args: args.map(|(_, arg)| arg.clone()).collect(),
     })
 }
 

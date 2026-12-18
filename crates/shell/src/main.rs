@@ -7,6 +7,14 @@ use std::sync::Arc;
 use watchdog::{ProcessWatchdog, WatchdogConfig, WatchdogRuntime};
 use workspace_protocol::{ShellCompletion, WorkerRole};
 
+fn install_options(options: platform::LaunchOptions) {
+    if let Err(reason) = shell::install_launch_options(options) {
+        let args = std::env::args().skip(1).collect::<Vec<_>>();
+        eprintln!("{}", shell::cli::launch_failure(&args, &reason));
+        std::process::exit(2);
+    }
+}
+
 fn main() {
     if let Some(error) = terminal_runtime::run_pty_exec_shim() {
         exit_with_error("shell-entry-failed", error, 1);
@@ -23,8 +31,11 @@ fn main() {
             .unwrap_or_else(|error| exit_with_error("shell-entry-failed", error, 2));
         std::process::exit(run_worker(connection));
     }
-    let (mut options, command) = platform::LaunchOptions::parse_prefix(&args)
-        .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+    let (mut options, command) = platform::LaunchOptions::parse_prefix_indexed(&args)
+        .unwrap_or_else(|(index, reason)| {
+            eprintln!("{}", shell::cli::launch_error(&args, index, &reason));
+            std::process::exit(2);
+        });
     if !command.is_empty() {
         return command_entry::run(options, command);
     }
@@ -50,8 +61,7 @@ fn main() {
         }
     }
 
-    shell::install_launch_options(options)
-        .unwrap_or_else(|e| exit_with_error("shell-entry-failed", e, 2));
+    install_options(options);
 
     // RPM replaces the running inode during an update. On Linux current_exe()
     // then ends in " (deleted)"; retain the original path to exec the new file.

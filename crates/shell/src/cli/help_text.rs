@@ -1,308 +1,171 @@
+use super::{
+    AssetAction, ClearLogsAction, CliCommand, CliError, LogsAction, UiCommand, WatchdogCommand,
+};
 use std::io::Write;
 
-pub(crate) fn write_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("launch-shell-help"))?;
-    writeln!(output, "{}", i18n::tr!("startup-cli-help"))?;
-    writeln!(output, "{}", i18n::tr!("startup-shell-ui-automation-help"))
+pub(super) const PROGRAM: &str = "tundra-shell ";
+
+fn topic_key(topic: &str) -> Option<&'static str> {
+    Some(match topic {
+        "config" => "startup-cli-config-help",
+        "config get" => "cli-config-get",
+        "config set" => "cli-config-set",
+        "config reset" => "cli-config-reset",
+        "config options" => "cli-config-options",
+        "launcher" => "startup-cli-launcher-help",
+        "launcher list" => "cli-launcher-list",
+        "launcher pin" => "cli-launcher-pin",
+        "launcher unpin" => "cli-launcher-unpin",
+        "logs" => "cli-logs",
+        "logs query" => "cli-logs-query",
+        "logs incidents" => "cli-logs-incidents",
+        "logs follow" => "cli-logs-follow",
+        "logs export" => "cli-logs-export",
+        "watchdog" => "watchdog-cli-help",
+        "watchdog list" => "cli-watchdog-list",
+        "watchdog kill" => "cli-watchdog-kill",
+        "ui" => "ui-control-help",
+        "ui sessions" => "cli-ui-sessions",
+        "ui snapshot" => "cli-ui-snapshot",
+        "ui wake" => "cli-ui-wake",
+        "ui click" => "cli-ui-click",
+        "ui move" => "cli-ui-move",
+        "ui drag" => "cli-ui-drag",
+        "ui scroll" => "cli-ui-scroll",
+        "ui key" => "cli-ui-key",
+        "ui text" => "cli-ui-text",
+        "ui wait" => "cli-ui-wait",
+        "ui run" => "cli-ui-run",
+        "debug" => "startup-cli-debug-help",
+        "debug asset" => "cli-asset",
+        "debug clear-logs" => "cli-clear-logs",
+        "debug view-ui-style" => "cli-ui-style",
+        "debug test-rainbow-text" => "rainbow-text-help",
+        "debug ui-test" => "ui-test-help",
+        "debug screen-keyboard" => "startup-cli-screen-keyboard-help",
+        "debug paths" => "cli-paths",
+        "debug test-frost" | "debug test-matrix" => "cli-animation",
+        "debug test-aa-style1" | "debug test-aa-style2" | "debug test-aa-style3" => "cli-aa-style",
+        "debug test-watchdog-error" | "debug test-watchdog-critical" => "cli-watchdog-test",
+        "debug test-watchdog-panic" => "cli-watchdog-panic",
+        "doctor" => "startup-cli-doctor-help",
+        "repl" => "startup-cli-repl-help",
+        "cls" => "cli-cls",
+        "reset" => "startup-brand-reset-help",
+        "help" => "cli-help",
+        _ => return None,
+    })
 }
 
-pub(crate) fn write_debug_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("startup-cli-debug-help"))
-}
-
-pub(crate) fn write_ui_style_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "Usage: tundra-shell debug view-ui-style <1|2|3>")?;
-    for style in crate::UiStyleVersion::ALL {
-        writeln!(
-            output,
-            "  {}  {}: {}",
-            style.number(),
-            style.title(),
-            style.description()
-        )?;
-    }
-    writeln!(
-        output,
-        "All versions use Rust/Ratatui and existing Tundra components; Tea is inspired by Bubble Tea, not a Go integration."
-    )?;
-    writeln!(
-        output,
-        "F1-F3 switch styles; F4 toggles motion; F5 replays; Tab moves focus; Esc closes the dialog or exits; Ctrl-C exits."
-    )?;
-    writeln!(
-        output,
-        "Use arrows or mouse to select, type in the text field, and activate the buttons. Demo progress is simulated; preferences are not saved."
-    )
-}
-
-pub(crate) fn write_explain(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("startup-brand-explain"))?;
-    writeln!(output)?;
-    writeln!(output, "Startup flow:")?;
-    writeln!(
-        output,
-        "  1. User starts tundra-shell from a crossterm-compatible terminal."
-    )?;
-    writeln!(output, "{}", i18n::tr!("startup-cli-explain-commands"))?;
-    writeln!(
-        output,
-        "  3. tundra-shell shows the banner, initializes the UX shell, then enters the main loop."
-    )?;
-    writeln!(
-        output,
-        "  4. The main loop reads keyboard/mouse input, runs the selected action, and redraws the UI."
-    )?;
-    writeln!(output)?;
-    writeln!(output, "Kernel boundary:")?;
-    writeln!(
-        output,
-        "  - platform reads OS facts and paths, checks the terminal, and calls OS services."
-    )?;
-    writeln!(
-        output,
-        "  - storage reads and writes TOML configuration and versioned JSON state."
-    )?;
-    writeln!(
-        output,
-        "  - UI and app code must call these crates instead of touching platform APIs or storage paths directly."
-    )?;
-    writeln!(output)?;
-    writeln!(output, "UI boundary:")?;
-    writeln!(
-        output,
-        "  - tundra-shell owns startup visuals, application sessions, and the event/render loop."
-    )?;
-    writeln!(
-        output,
-        "  - UI code consumes view state and commands; it should not create platform-specific paths or call platform APIs directly."
-    )
-}
-
-pub(crate) fn write_asset_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("startup-brand-asset-help"))?;
-    writeln!(output, "Usage:")?;
-    writeln!(output, "  tundra-shell debug asset <name>")?;
-    writeln!(output, "  tundra-shell debug asset <name> -a")?;
-    writeln!(output, "  tundra-shell debug asset <name> --<item>")?;
-    writeln!(output)?;
-    writeln!(output, "Options:")?;
-    writeln!(
-        output,
-        "  -a          Print the complete original asset file"
-    )?;
-    writeln!(
-        output,
-        "  --<item>    Print one item from a TOML art set, such as --builtin.launcher"
-    )?;
-    writeln!(output)?;
-    writeln!(output, "Examples:")?;
-    writeln!(output, "  tundra-shell debug asset banner")?;
-    writeln!(output, "  tundra-shell debug asset explorer_icons -a")?;
-    writeln!(output, "  tundra-shell debug asset explorer_icons --folder")?;
-    writeln!(
-        output,
-        "  tundra-shell debug asset app_icons --builtin.command-line"
-    )?;
-    writeln!(output)?;
-    writeln!(output, "Available assets:")?;
-    for asset in ascii_assets::required_assets() {
-        writeln!(output, "  {}", asset.key)?;
-    }
-    Ok(())
-}
-
-// Recognize command paths, not arbitrary option values, so a help request can
-// never accidentally perform a reset, start a preview, or edit configuration.
-pub(crate) fn parse_help_topic(
-    args: &[String],
-) -> Result<crate::cli::CliCommand, crate::cli::CliError> {
-    use crate::cli::{AssetAction, ClearLogsAction, CliCommand, LogsAction};
+pub(super) fn parse_help_topic(args: &[String]) -> Result<CliCommand, CliError> {
     let topic = args.join(" ");
-    if args.first().is_some_and(|group| group == "ui")
-        && (args.len() == 1
-            || (args.len() == 2 && crate::cli::ui_command::VERBS.contains(&args[1].as_str())))
-    {
-        return Ok(CliCommand::Ui(crate::cli::UiCommand::Help));
-    }
     Ok(match topic.as_str() {
         "" => CliCommand::Help,
         "debug" => CliCommand::DebugHelp,
         "debug asset" => CliCommand::Asset(AssetAction::Help),
         "debug view-ui-style" => CliCommand::UiStyleHelp,
         "debug clear-logs" => CliCommand::ClearLogs(ClearLogsAction::Help),
-        "logs" | "logs query" | "logs incidents" | "logs export" | "logs follow" => {
-            CliCommand::Logs(LogsAction::Help)
+        "logs" => CliCommand::Logs(LogsAction::Help),
+        "ui" => CliCommand::Ui(UiCommand::Help),
+        "watchdog" => CliCommand::Watchdog(WatchdogCommand::Help),
+        _ if topic_key(&topic).is_some() => CliCommand::TopicHelp(topic),
+        _ if matches!(args, [group, verb, _, ..] if group == "config" && verb == "set") => {
+            super::arguments::check_set_field(&args[2])?;
+            if args.len() > 3 {
+                return Err(CliError::UnexpectedArgument(3));
+            }
+            CliCommand::TopicHelp(topic)
         }
-        "watchdog" | "watchdog list" | "watchdog kill" => {
-            CliCommand::Watchdog(crate::cli::WatchdogCommand::Help)
+        _ => {
+            let group = &args[0];
+            if args.len() == 1 || topic_key(group).is_none() {
+                return Err(CliError::UnknownCommand(group.clone()));
+            }
+            if topic_key(&args[..2].join(" ")).is_some() {
+                return Err(CliError::UnexpectedArgument(2));
+            }
+            return Err(match group.as_str() {
+                "debug" => CliError::UnknownDebugCommand(args[1].clone()),
+                "config" => CliError::UnknownConfigCommand(args[1].clone()),
+                _ => CliError::UnknownSubcommand(args[1].clone()),
+            });
         }
-        "config"
-        | "config get"
-        | "config set"
-        | "config reset"
-        | "config options"
-        | "launcher"
-        | "launcher list"
-        | "launcher pin"
-        | "launcher unpin"
-        | "reset"
-        | "cls"
-        | "repl"
-        | "doctor"
-        | "debug paths"
-        | "debug explain"
-        | "debug test-frost"
-        | "debug test-aa-style1"
-        | "debug test-aa-style2"
-        | "debug test-aa-style3"
-        | "debug screen-keyboard"
-        | "debug ui-test"
-        | "debug test-rainbow-text"
-        | "debug test-matrix"
-        | "debug test-watchdog-error"
-        | "debug test-watchdog-critical"
-        | "debug test-watchdog-panic" => CliCommand::TopicHelp(topic),
-        _ => return Err(crate::cli::CliError::UnknownCommand(topic)),
     })
 }
 
-pub(crate) fn write_config_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("launch-cli-help"))?;
-    writeln!(output, "{}", i18n::tr!("startup-cli-config-help"))
-}
-
-pub(crate) fn write_topic_help(output: &mut impl Write, topic: &str) -> std::io::Result<()> {
-    if topic == "debug test-rainbow-text" {
-        return writeln!(output, "{}", i18n::tr!("rainbow-text-help"));
-    }
-    if topic == "debug ui-test" {
-        return writeln!(output, "{}", i18n::tr!("ui-test-help"));
-    }
-    if topic == "config" || topic.starts_with("config ") {
-        return write_config_help(output);
-    }
-    let localized = match topic {
-        "doctor" => Some("startup-cli-doctor-help"),
-        "repl" => Some("startup-cli-repl-help"),
-        "launcher" | "launcher list" | "launcher pin" | "launcher unpin" => {
-            Some("startup-cli-launcher-help")
-        }
-        "debug screen-keyboard" => Some("startup-cli-screen-keyboard-help"),
-        _ => None,
+pub(super) fn context(args: &[String]) -> String {
+    let args = match args {
+        [group, rest @ ..] if group == "help" => rest,
+        _ => args,
     };
-    if let Some(message) = localized {
-        return writeln!(output, "{}", i18n::tr!(message));
+    if let [group, verb, field, ..] = args
+        && group == "config"
+        && verb == "set"
+        && super::arguments::check_set_field(field).is_ok()
+    {
+        return args[..3].join(" ");
     }
-    writeln!(output, "Usage: tundra-shell {topic}")?;
-    if topic == "reset" {
-        return writeln!(output, "{}", i18n::tr!("startup-brand-reset-help"));
+    for len in (1..=args.len().min(2)).rev() {
+        let topic = args[..len].join(" ");
+        if topic_key(&topic).is_some() {
+            return topic;
+        }
     }
-    let detail = match topic {
-        "debug paths" => {
-            "Show path templates and the resolved config, data, state, logs, cache, and temporary paths."
-        }
-        "debug explain" => {
-            "Describe CLI startup and which parts handle storage, OS calls, and the UI."
-        }
-        "cls" => {
-            "Clear terminal scrollback and screen, then move the cursor home. Saved logs are kept."
-        }
-        "debug test-frost" | "debug test-matrix" => {
-            "Play an animation preview in the current terminal; settings are not changed."
-        }
-        "debug test-aa-style1" | "debug test-aa-style2" | "debug test-aa-style3" => {
-            "Preview an AutoAdmin (AA) warning style without running operations or saving settings. Requires an interactive terminal. C: confirmation; R: running; F: finished; B: compare the background before/after dimming. Tab/arrow keys and mouse select buttons; Enter activates; Esc/Ctrl+C returns."
-        }
-        "debug test-watchdog-error" | "debug test-watchdog-critical" => {
-            "Write an intentional diagnostic report and print its JSON/text paths. Requires the normal CLI watchdog runtime."
-        }
-        "debug test-watchdog-panic" => {
-            "Trigger a real panic and discard the current session. Embedded Command Line asks Shell to panic. This is an intentional failure test."
-        }
-        _ => "Use help for the command list.",
-    };
-    writeln!(output, "{detail}")
+    String::new()
 }
 
-pub(crate) fn write_error_help(output: &mut impl Write, args: &[String]) -> std::io::Result<()> {
-    match args.first().map(String::as_str) {
-        Some("config") => write_config_help(output),
-        Some("ui") => crate::cli::ui_command::help(output),
-        Some("watchdog") => crate::cli::watchdog_command::help(output),
-        Some("launcher") => write_topic_help(output, "launcher"),
-        Some("debug") => match args.get(1).map(String::as_str) {
-            Some("asset") => write_asset_help(output),
-            Some("view-ui-style") => write_ui_style_help(output),
-            Some("clear-logs") => crate::cli::clear_logs_command::help(output),
-            Some(
-                "paths"
-                | "explain"
-                | "test-frost"
-                | "test-aa-style1"
-                | "test-aa-style2"
-                | "test-aa-style3"
-                | "screen-keyboard"
-                | "ui-test"
-                | "test-rainbow-text"
-                | "test-matrix"
-                | "test-watchdog-error"
-                | "test-watchdog-critical"
-                | "test-watchdog-panic",
-            ) => write_topic_help(output, &format!("debug {}", args[1])),
-            _ => write_debug_help(output),
-        },
-        Some("doctor") => write_topic_help(output, "doctor"),
-        Some("logs") => crate::cli::logs_command::write_logs_help(output),
-        _ => write_help(output),
+pub(super) fn render(topic: &str, prefix: &str) -> String {
+    if topic.is_empty() {
+        return if prefix == "/" {
+            i18n::tr!("cli-interactive-help")
+        } else {
+            format!(
+                "{}\n{}",
+                i18n::tr!("launch-shell-help"),
+                i18n::tr!("startup-cli-help")
+            )
+        };
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chinese_root_debug_and_config_help_keep_command_syntax() {
-        let language = i18n::LanguageSnapshotData {
-            code: "zh-CN".into(),
-            generation: 1,
-            current: vec![
-                include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../ascii-assets/assets/locales/zh-CN/modules/regression-startup.ftl"
-                ))
-                .into(),
-                include_str!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../ascii-assets/assets/locales/zh-CN/modules/ui-test.ftl"
-                ))
-                .into(),
-            ],
-            english: vec![],
-        }
-        .restore()
-        .unwrap();
-        i18n::with_snapshot(&std::sync::Arc::new(language), || {
-            for (writer, expected, syntax) in [
-                (
-                    write_help as fn(&mut Vec<u8>) -> std::io::Result<()>,
-                    "命令行",
-                    "doctor",
-                ),
-                (write_debug_help, "资源", "paths"),
-                (
-                    write_config_help,
-                    "字段与取值",
-                    "config set animation-speed 125",
-                ),
-            ] {
-                let mut output = Vec::new();
-                writer(&mut output).unwrap();
-                let text = String::from_utf8(output).unwrap();
-                assert!(text.contains(expected), "{text}");
-                assert!(text.contains(syntax), "{text}");
-                assert!(!text.contains("[startup-cli"));
+    let command = format!("{prefix}{}", super::repl::visible_command(topic));
+    if let Some(field) = topic.strip_prefix("config set ") {
+        return i18n::tr!(
+            "cli-config-value",
+            command = command,
+            values = super::config_command::value_help(field, prefix)
+        );
+    }
+    let key = topic_key(topic).expect("known help topic");
+    let mut text = i18n::tr!(key, command = command, prefix = prefix);
+    match topic {
+        "debug view-ui-style" => {
+            for style in crate::UiStyleVersion::ALL {
+                text.push_str(&format!(
+                    "\n  {}  {}  {}",
+                    style.number(),
+                    style.title(),
+                    style.description()
+                ));
             }
-        });
+        }
+        "debug asset" => {
+            for asset in ascii_assets::required_assets() {
+                text.push_str(&format!("\n  {}", asset.key));
+            }
+        }
+        "logs query" | "logs follow" | "logs export" => {
+            text.push('\n');
+            text.push_str(&i18n::tr!("cli-log-filters"));
+        }
+        "ui sessions" | "ui run" => {}
+        _ if topic.starts_with("ui ") => {
+            text.push('\n');
+            text.push_str(&i18n::tr!("cli-ui-common"));
+        }
+        _ => {}
     }
+    text
+}
+
+pub(super) fn write_topic_help(output: &mut impl Write, topic: &str) -> std::io::Result<()> {
+    writeln!(output, "{}", render(topic, PROGRAM))
 }

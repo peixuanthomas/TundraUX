@@ -290,32 +290,27 @@ ui-control-stale = The interface changed. Run tundra-shell ui snapshot again bef
 ui-control-target = The target does not exist or cannot receive this input.
 ui-control-protocol = Unsupported control protocol version.
 ui-control-timeout = Timed out waiting for the Shell or target.
-ui-control-help = Usage: tundra-shell ui <sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run> [options]
-    Common: --session ID, --snapshot NUMBER, --timeout MS (default 5000)
-    click/move/scroll: --id ID or --x COL --y ROW; click: --button left|right|middle, --double
-    drag: --from-id ID or --from-x COL --from-y ROW; --to-id ID or --to-x COL --to-y ROW; --duration MS
-    scroll: --direction up|down|left|right, --count N
-    key KEY: --modifiers ctrl,alt,shift,super,hyper,meta; --phase press|repeat|release
-    text TEXT or text --stdin: enter text at the current focus
-    wait --id ID: --state present|absent|actionable (default actionable)
-    wake: close idle weather; return the resulting Shell snapshot.
-    run SCRIPT.py [--session ID] [-- ARGS...]: run a Python 3.7+ script with tundra_ui.
-    drag also accepts --button; duration is 16..10000 ms, scroll count is 1..1000.
-    Multiple sessions require --session. Timeouts never replay input.
-    After user operations, run snapshot or wait again, including with --snapshot.
-    Pointer movement or automatic updates do not invalidate snapshots.
-    text -- TEXT accepts text starting with a dash; sessions takes no options.
-    Coordinates start at (0,0). Output is JSON, protocol version 1, except for run, which uses the script's output.
-    Enable in Settings > System or config set automation.enabled true before starting Shell.
+ui-control-help = Usage: { $command } <command> [options]
+    sessions          List running desktops that accept input
+    snapshot          Read the screen, control IDs and snapshot number
+    wake              Close idle weather and return a snapshot
+    click, move       Click a control or move the pointer
+    drag, scroll      Drag between two targets or scroll in a direction
+    key, text         Send a key or paste text at the current focus
+    wait              Wait for a control to appear, disappear or accept input
+    run SCRIPT.py     Run a tundra_ui script with Python 3.7 or newer
+    Use --session ID if several sessions are available. Coordinates start at (0,0).
+    Enable control in Settings > System or run { $prefix }config set automation.enabled true before startup.
+    Use { $command } click --help for target options. Commands return JSON. Scripts use their own output.
 
 ui-control-disabled = Shell UI commands are disabled. Enable them in Settings > System.
 ui-control-no-session = No controllable Shell is running. Enable Shell UI commands and start Shell.
 ui-control-many-sessions = Multiple Shell sessions are running. Select one with --session.
 ui-control-session-missing = The selected Shell session is unavailable.
 ui-control-invalid-arguments = Invalid UI command arguments. See tundra-shell ui --help.
-ui-control-unknown-command = Unknown UI command. Run tundra-shell ui --help for available commands.
-ui-control-unknown-option = Unsupported option for ui { $command }. Run tundra-shell ui { $command } --help for valid options.
-ui-control-unexpected-argument = Unexpected argument for ui { $command }. Check its syntax with tundra-shell ui { $command } --help.
+ui-control-unknown-command = Unknown UI command.
+ui-control-unknown-option = Unsupported option for ui { $command }.
+ui-control-unexpected-argument = Unexpected argument for ui { $command }.
 ui-control-missing-argument = Missing required argument { $argument }.
 ui-control-missing-value = Missing value for { $option }.
 ui-control-duplicate-option = Option { $option } was provided more than once.

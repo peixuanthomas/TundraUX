@@ -9,20 +9,35 @@ tundra-shell
 tundra-shell <command> [options]
 ```
 
-`tundra-shell` with no arguments enters the full-screen UI; `--help` and `--version` print the requested information. `tundra-shell` provides standalone commands and can also use `ui` to send normal input to a Shell with external control enabled.
+`tundra-shell` with no arguments opens the desktop. The guardian starts Shell, shared services and a separate AppHost for each window. Shell handles terminal input and combines the windows. The services manage shared settings and state.
 
-Shell/CLI help and version queries do not start watchdog, read configuration, or enter the full-screen interface.
+Use `tundra-shell --help` to review startup options and commands, or `--version` to print the version. Place `--user`, `--config` and any `--set` options before the command. Help and version queries skip the desktop and watchdog. Explicit launch options still apply.
+
+## Finding the next argument
+
+In Command Line or standalone `repl`, press Enter on an empty line, enter `/` or use `/help` to see the command list. System commands such as `help` still go to the system shell.
+
+| Standalone | Interactive | Result |
+| --- | --- | --- |
+| `tundra-shell config` | `/config` | List configuration commands |
+| `tundra-shell config set` | `/config set` | Show the field and value syntax |
+| `tundra-shell config set motion` | `/config set motion` | Show the choices `full` and `reduced` |
+| `tundra-shell config set motion reduced` | `/config set motion reduced` | Save the setting |
+
+Use `help` before a command path or append `-h` or `--help` to read the same instructions without running the command. For example, `/help logs query` and `/logs query --help` show the available filters.
+
+An input error identifies the problem and marks the argument with `^` under the command. The marker follows terminal cell widths, including wide characters. The relevant usage follows the marker. Setting values and pasted UI text are masked. Standalone [UI control](ui-control.md) keeps its JSON error format.
 
 ## Public commands
 
 | Command | Purpose |
 | --- | --- |
 | `doctor` | Check the system, terminal, permissions, paths, storage, and assets |
-| `config` / `config get [field]` | View all public configuration or a specified field |
+| `config get [field]` | View all public configuration or a specified field |
 | `config set <field> <value>` | Change public configuration |
 | `config reset <field>` | Restore a field's default value |
 | `config options [field]` | List the available values for fields |
-| `launcher [list]` | List pinned applications and their status |
+| `launcher list` | List pinned applications and their status |
 | `launcher pin <path>` | Check and pin an executable target |
 | `launcher unpin <id>` | Remove a pinned entry while keeping the application files |
 | `ui …` | Shell sessions, snapshots, and input control; see [UI control](ui-control.md) |
@@ -30,7 +45,8 @@ Shell/CLI help and version queries do not start watchdog, read configuration, or
 | `logs …` | Query, follow, and export logs |
 | `repl` | Start the interactive command line; exit with `exit` or EOF |
 | `debug asset …` | Inspect, render, or output embedded assets unchanged |
-| `debug paths` / `debug explain` | View resolved paths or an explanation of startup boundaries |
+| `debug paths` | View configured and resolved paths |
+| `debug clear-logs …` | Preview matching logs, or clear them with `--yes` |
 | `debug ui-test` / `debug screen-keyboard` | Preview shared controls and the on-screen keyboard |
 | `debug view-ui-style [1\|2\|3]` | Preview interface and animation styles |
 | `debug test-rainbow-text` | Preview rainbow text |
@@ -41,7 +57,7 @@ Shell/CLI help and version queries do not start watchdog, read configuration, or
 | `help [command …]` | View command help |
 | `reset` | Reset Tundra user configuration and state |
 
-Use `tundra-shell <command> --help` or `tundra-shell help <command>` for the arguments accepted by command groups with topic help. For debug previews, see [Shell debug previews](previews.md).
+For debug previews, see [Shell debug previews](previews.md).
 
 Manage system services, accounts, packages, network settings, SSH and other device settings in their corresponding applications, or use the operating system's commands directly in Command Line.
 

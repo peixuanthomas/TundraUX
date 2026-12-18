@@ -36,8 +36,8 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
                 )
         })
     {
-        shell::install_launch_options(options).unwrap_or_else(|e| fail(e));
-        let _language = info.then(shell::enter_launch_language);
+        crate::install_options(options);
+        let _language = (info || parsed.is_err()).then(shell::enter_launch_language);
         std::process::exit(cli::run(
             args,
             &mut std::io::stdout(),
@@ -112,6 +112,8 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
     // Reject malformed operation requests before any startup prompt or runtime.
     // They cannot execute and must retain the public argument-error exit code.
     if parsed.is_err() {
+        crate::install_options(options);
+        let _language = shell::enter_launch_language();
         std::process::exit(cli::run(
             args,
             &mut std::io::stdout(),
@@ -138,7 +140,7 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
         }
     }
 
-    shell::install_launch_options(options).unwrap_or_else(|e| fail(e));
+    crate::install_options(options);
     let _language = shell::enter_launch_language();
     if matches!(
         parsed,

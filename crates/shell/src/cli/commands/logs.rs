@@ -26,6 +26,25 @@ pub enum LogsAction {
     },
 }
 
+pub(crate) const FILTERS: &[&str] = &[
+    "--source",
+    "--since",
+    "--until",
+    "--level",
+    "--module",
+    "--unit",
+    "--scope",
+    "--boot",
+    "--invocation",
+    "--file",
+    "--run-id",
+    "--operation-id",
+    "--task-id",
+    "--incident-id",
+    "--limit",
+    "--format",
+];
+
 pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
     let Some((verb, args)) = args.split_first() else {
         return Ok(LogsAction::Help);
@@ -38,23 +57,18 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
         "follow" => LogsVerb::Follow,
         "incidents" => LogsVerb::Incidents,
         "export" => LogsVerb::Export,
-        _ => {
-            return Err(CliError::InvalidLogsArgument(
-                "expected query, follow, incidents, or export".into(),
-            ));
-        }
+        _ => return Err(CliError::UnknownSubcommand(verb.clone())),
     };
     let mut query = LogQuery::default();
     let mut format = LogsFormat::Text;
     let mut output = None;
     let mut seen = std::collections::HashSet::new();
     let mut explicit_source = None;
-    let mut options = args.iter();
-    while let Some(flag) = options.next() {
+    let mut options = args.iter().enumerate();
+    while let Some((offset, flag)) = options.next() {
+        let index = offset + 2;
         if !seen.insert(flag.as_str()) {
-            return Err(CliError::InvalidLogsArgument(format!(
-                "duplicate option {flag}"
-            )));
+            return Err(CliError::DuplicateOption(index));
         }
         if flag == "--json" {
             format = LogsFormat::Jsonl;
@@ -63,10 +77,21 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
         if matches!(flag.as_str(), "--yes" | "--non-interactive") {
             continue;
         }
-        let value = options
+        if !FILTERS.contains(&flag.as_str()) && !(flag == "--output" && verb == LogsVerb::Export) {
+            return Err(CliError::UnknownOption(index));
+        }
+        let (_, value) = options
             .next()
-            .ok_or_else(|| CliError::InvalidLogsArgument(format!("missing value for {flag}")))?;
-        let bad = || CliError::InvalidLogsArgument(format!("invalid {flag} value"));
+            .filter(|(_, value)| !value.starts_with("--"))
+            .ok_or(CliError::MissingValue(index))?;
+        let bad = || CliError::InvalidValue(index + 1);
+        let identifier = || {
+            if value.is_empty() || value.len() > 2048 || value.chars().any(char::is_control) {
+                Err(bad())
+            } else {
+                Ok(value.clone())
+            }
+        };
         match flag.as_str() {
             "--source" => {
                 query.source = match value.as_str() {
@@ -101,9 +126,9 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
                     _ => return Err(bad()),
                 })
             }
-            "--module" => query.module = Some(identifier(value)?),
+            "--module" => query.module = Some(identifier()?),
             "--unit" => {
-                let unit = identifier(value)?;
+                let unit = identifier()?;
                 if !unit.ends_with(".service")
                     || unit.starts_with('-')
                     || unit.bytes().any(|byte| {
@@ -148,10 +173,10 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
                 }
                 query.file_path = Some(path);
             }
-            "--run-id" => query.run_id = Some(identifier(value)?),
-            "--operation-id" => query.operation_id = Some(identifier(value)?),
-            "--task-id" => query.task_id = Some(identifier(value)?),
-            "--incident-id" => query.incident_id = Some(identifier(value)?),
+            "--run-id" => query.run_id = Some(identifier()?),
+            "--operation-id" => query.operation_id = Some(identifier()?),
+            "--task-id" => query.task_id = Some(identifier()?),
+            "--incident-id" => query.incident_id = Some(identifier()?),
             "--limit" => {
                 query.limit = value.parse().map_err(|_| bad())?;
                 if !(1..=10_000).contains(&query.limit) {
@@ -165,22 +190,26 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
                     _ => return Err(bad()),
                 }
             }
-            "--output" if verb == LogsVerb::Export => output = Some(PathBuf::from(value)),
-            _ => {
-                return Err(CliError::InvalidLogsArgument(format!(
-                    "unknown option {flag}"
-                )));
-            }
+            "--output" if !value.is_empty() => output = Some(PathBuf::from(value)),
+            _ => return Err(bad()),
         }
     }
+    let conflict = |flags: &[&str], reason| {
+        let offset = args
+            .iter()
+            .rposition(|arg| flags.contains(&arg.as_str()))
+            .unwrap();
+        CliError::Conflict(offset + 2, reason)
+    };
     if explicit_source == Some(LogSource::Ux)
         && (query.systemd_unit.is_some()
             || query.systemd_scope.is_some()
             || query.systemd_boot.is_some()
             || query.systemd_invocation.is_some())
     {
-        return Err(CliError::InvalidLogsArgument(
-            "Journal filters require --source linux".into(),
+        return Err(conflict(
+            &["--source", "--unit", "--scope", "--boot", "--invocation"],
+            "cli-journal-source",
         ));
     }
     if query.file_path.is_some()
@@ -193,13 +222,25 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
             || query.task_id.is_some()
             || query.incident_id.is_some())
     {
-        return Err(CliError::InvalidLogsArgument(
-            "--file cannot be combined with journal or UX correlation filters".into(),
+        return Err(conflict(
+            &[
+                "--file",
+                "--unit",
+                "--scope",
+                "--boot",
+                "--invocation",
+                "--run-id",
+                "--operation-id",
+                "--task-id",
+                "--incident-id",
+            ],
+            "cli-file-filters",
         ));
     }
     if verb == LogsVerb::Incidents && query.source != LogSource::Ux {
-        return Err(CliError::InvalidLogsArgument(
-            "Incidents belong to the UX source".into(),
+        return Err(conflict(
+            &["--source", "--unit", "--scope", "--boot", "--invocation"],
+            "cli-incident-source",
         ));
     }
     if query
@@ -207,9 +248,7 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
         .zip(query.until)
         .is_some_and(|(since, until)| since > until)
     {
-        return Err(CliError::InvalidLogsArgument(
-            "--since is after --until".into(),
-        ));
+        return Err(conflict(&["--since", "--until"], "cli-date-order"));
     }
     if verb == LogsVerb::Export && output.as_ref().is_none_or(|p| p.as_os_str().is_empty()) {
         return Err(CliError::MissingArgument("--output NEW_DIRECTORY"));
@@ -221,16 +260,6 @@ pub(crate) fn parse_logs(args: &[String]) -> Result<LogsAction, CliError> {
         output,
     })
 }
-fn identifier(value: &str) -> Result<String, CliError> {
-    if value.is_empty() || value.len() > 2048 || value.chars().any(char::is_control) {
-        Err(CliError::InvalidLogsArgument(
-            "invalid empty, oversized, or control-containing filter".into(),
-        ))
-    } else {
-        Ok(value.into())
-    }
-}
-
 pub(crate) fn run_logs(
     platform: &dyn platform::Platform,
     stdout: &mut impl Write,
@@ -244,7 +273,7 @@ pub(crate) fn run_logs(
         output,
     } = action
     else {
-        return if write_logs_help(stdout).is_ok() {
+        return if crate::cli::help_text::write_topic_help(stdout, "logs").is_ok() {
             0
         } else {
             1
@@ -461,57 +490,6 @@ fn logs_exit_code(result: &runtime_log::LogQueryResult) -> i32 {
         LogSourceState::Ready => 0,
     }
 }
-pub(crate) fn write_logs_help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(
-        output,
-        "Usage: tundra-shell logs <query|follow|incidents|export> [options]"
-    )?;
-    writeln!(
-        output,
-        "  --source ux|linux          UX is default; Linux source requires Linux"
-    )?;
-    writeln!(
-        output,
-        "  --since RFC3339 --until RFC3339 --level trace|debug|info|warning|error|critical"
-    )?;
-    writeln!(
-        output,
-        "  --module NAME --run-id ID --operation-id ID --task-id ID --incident-id ID"
-    )?;
-    writeln!(
-        output,
-        "  --unit SERVICE --scope system|user --boot 0|-1|BOOT_ID --invocation ID"
-    )?;
-    writeln!(
-        output,
-        "  --file ABSOLUTE_PATH        Read/follow a selected text file, including rotation"
-    )?;
-    writeln!(
-        output,
-        "  follow --json              Stream JSONL; Ctrl+C stops following"
-    )?;
-    writeln!(
-        output,
-        "  --limit N                  Latest records, default 200, maximum 10000"
-    )?;
-    writeln!(
-        output,
-        "  --format text|jsonl        Query and incident output, default text"
-    )?;
-    writeln!(
-        output,
-        "  export --output NEW_DIRECTORY  Private diagnostic package; never overwrites"
-    )?;
-    writeln!(
-        output,
-        "Access follows the current OS identity and filesystem permissions."
-    )?;
-    writeln!(
-        output,
-        "Exit codes: 0 complete, 1 failed/partial/truncated, 2 invalid arguments, 3 permission denied, 4 unsupported, 130 cancelled."
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

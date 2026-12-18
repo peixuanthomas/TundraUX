@@ -1,6 +1,8 @@
 # Shell UI commands
 
-`tundra-shell ui` reads the interface of a running Shell and sends normal keyboard, mouse, and paste input. Page commands, confirmation dialogs, and system authorization use the same interface as local input.
+Run `tundra-shell ui` for the command list. Enter an action that requires arguments, such as `tundra-shell ui click`, to see its syntax before connecting. Append `--help` to any action for the same instructions.
+
+The UI commands read the interface of a running Shell and send normal keyboard, mouse, and paste input. Page commands, confirmation dialogs, and system authorization use the same interface as local input.
 
 ## Enabling control and selecting a session
 
@@ -127,7 +129,7 @@ Programs that report controls expose them under the terminal node. Their IDs are
 
 ## JSON output
 
-Except for executed Python scripts, each result is one JSON line, including argument errors from `run`.
+Help prints plain text. Executed Python scripts use their own standard output. Other results each occupy one JSON line, including argument errors from `run`. The error message identifies the argument by number, counting `ui` as the first argument, and includes the usage for the action. Pasted text and script arguments stay out of the message.
 
 ```json
 {"protocol":1,"ok":true,"snapshot":{"session":"SESSION_ID","number":42,"page":"home","width":120,"height":30,"animation_running":false,"background_tasks_running":false,"nodes":[],"lines":[]}}

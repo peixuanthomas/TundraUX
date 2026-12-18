@@ -220,7 +220,8 @@ fn information(
             .join(" | ")
     ));
     if choices.len() > 5 {
-        hint.display.push_str(&i18n::tr!("shell-command-line-cycle-more"));
+        hint.display
+            .push_str(&i18n::tr!("shell-command-line-cycle-more"));
     }
     Some(hint)
 }
@@ -405,8 +406,14 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
         if topic.is_empty() {
             return commands.map(str::to_owned).collect();
         }
+        if topic.len() > 1 && topic != ["config", "set"] {
+            return Vec::new();
+        }
         topic[0].insert(0, '/');
-        return next_words(&topic, embedded);
+        return next_words(&topic, embedded)
+            .into_iter()
+            .filter(|word| word != "help" && !word.starts_with('-'))
+            .collect();
     }
     if embedded && matches!(group, "shutdown" | "reboot") {
         if matches!(
@@ -440,7 +447,6 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 "asset",
                 "clear-logs",
                 "paths",
-                "explain",
                 "test-frost",
                 "test-aa-style1",
                 "test-aa-style2",
@@ -473,17 +479,7 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 .collect();
         }
         ["/config", "set", field] => {
-            return strings(match *field {
-                "automation.enabled" => &["true", "false"],
-                "border-shape" | "border_shape" => &["rounded", "square"],
-                "icon-mode" | "icon_mode" => &["ascii", "image"],
-                "motion" => &["full", "reduced"],
-                "animation-speed" | "animation_speed" => {
-                    &["50", "75", "100", "125", "150", "175", "200"]
-                }
-                "update-mode" | "update_mode" => &["release", "beta"],
-                _ => &[],
-            });
+            return strings(crate::cli::config_command::value_choices(field));
         }
         ["/watchdog", "kill", ..] => {
             if matches!(words.last(), Some(&("--run" | "--session"))) {
@@ -548,27 +544,10 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
         return strings(&["--yes"]);
     }
     if group == "logs" {
-        let mut flags = strings(&[
-            "--source",
-            "--since",
-            "--until",
-            "--level",
-            "--module",
-            "--unit",
-            "--scope",
-            "--boot",
-            "--invocation",
-            "--file",
-            "--run-id",
-            "--operation-id",
-            "--task-id",
-            "--incident-id",
-            "--limit",
-            "--format",
-            "--json",
-        ]);
+        let mut flags = strings(crate::cli::logs_command::FILTERS);
+        flags.extend(strings(&["--json", "--yes", "--non-interactive"]));
         if words.get(1) == Some(&"export") {
-            flags.extend(strings(&["--output", "--yes", "--non-interactive"]));
+            flags.push("--output".into());
         }
         return flags;
     }

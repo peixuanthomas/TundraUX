@@ -19,55 +19,49 @@ pub(crate) fn parse_clear_logs(args: &[String]) -> Result<ClearLogsAction, CliEr
     }
     let mut target = None;
     let mut confirmed = false;
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
+    let mut args = args.iter().enumerate();
+    while let Some((offset, arg)) = args.next() {
+        let index = offset + 2;
         if arg == "--yes" {
             if confirmed {
-                return Err(bad("duplicate --yes"));
+                return Err(CliError::DuplicateOption(index));
             }
             confirmed = true;
             continue;
         }
         if target.is_some() {
-            return Err(bad(
-                "choose exactly one target: all, a type, or --file PATH",
-            ));
+            return Err(CliError::Conflict(index, "cli-log-target"));
         }
         target = Some(match arg.as_str() {
-            "--file" => {
-                let path = args
+            "--file" | "--type" => {
+                let (_, value) = args
                     .next()
-                    .filter(|p| !p.is_empty() && !p.starts_with("--"))
-                    .ok_or_else(|| bad("--file requires a path"))?;
-                LogClearTarget::File(PathBuf::from(path))
+                    .filter(|(_, value)| !value.is_empty() && !value.starts_with("--"))
+                    .ok_or(CliError::MissingValue(index))?;
+                if arg == "--file" {
+                    LogClearTarget::File(PathBuf::from(value))
+                } else {
+                    parse_type(value, index + 1)?
+                }
             }
-            "--type" => parse_type(
-                args.next()
-                    .ok_or_else(|| bad("--type requires a log type"))?,
-            )?,
             "all" | "--all" => LogClearTarget::All,
-            value => parse_type(value)?,
+            value if value.starts_with('-') => return Err(CliError::UnknownOption(index)),
+            value => parse_type(value, index)?,
         });
     }
     Ok(ClearLogsAction::Run {
-        target: target.ok_or_else(|| bad("missing log target"))?,
+        target: target.ok_or(CliError::MissingArgument("TARGET"))?,
         confirmed,
     })
 }
-fn bad(message: &str) -> CliError {
-    CliError::InvalidLogsArgument(message.into())
-}
-fn parse_type(value: &str) -> Result<LogClearTarget, CliError> {
+
+fn parse_type(value: &str, index: usize) -> Result<LogClearTarget, CliError> {
     Ok(LogClearTarget::Type(match value {
         "runtime" => LogFileType::Runtime,
         "incidents" => LogFileType::Incidents,
         "snapshots" => LogFileType::Snapshots,
         "legacy" => LogFileType::Legacy,
-        _ => {
-            return Err(bad(
-                "expected all, runtime, incidents, snapshots, legacy, or --file PATH",
-            ));
-        }
+        _ => return Err(CliError::InvalidValue(index)),
     }))
 }
 
@@ -78,7 +72,11 @@ pub(crate) fn run_clear_logs(
     action: ClearLogsAction,
 ) -> i32 {
     let ClearLogsAction::Run { target, confirmed } = action else {
-        return if help(stdout).is_ok() { 0 } else { 1 };
+        return if crate::cli::help_text::write_topic_help(stdout, "debug clear-logs").is_ok() {
+            0
+        } else {
+            1
+        };
     };
     let root = match platform.app_paths() {
         Ok(paths) => paths.logs_path().to_path_buf(),
@@ -162,35 +160,4 @@ pub(crate) fn run_clear_logs(
     } else {
         3
     }
-}
-
-pub(crate) fn help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(
-        output,
-        "Usage: tundra-shell debug clear-logs <all|TYPE|--type TYPE|--file PATH> [--yes]"
-    )?;
-    writeln!(
-        output,
-        "Types: runtime, incidents (crashes/*.json, *.txt, *.log), snapshots, legacy (root *.log)."
-    )?;
-    writeln!(
-        output,
-        "PATH is relative to the configured logs directory, or an absolute path inside it."
-    )?;
-    writeln!(
-        output,
-        "Without --yes, list files without changing them. --yes permanently clears the selected files."
-    )?;
-    writeln!(
-        output,
-        "Active runtime logs are emptied safely; subsequent events may appear. Incidents clears report files, not their runtime-event references."
-    )?;
-    writeln!(
-        output,
-        "Only configured Tundra logs are included; system journals, temporary fallback reports, exported bundles, configuration and watchdog state are excluded."
-    )?;
-    writeln!(
-        output,
-        "Exit codes: 0 complete, 1 failed, 2 invalid arguments, 3 partial failure."
-    )
 }

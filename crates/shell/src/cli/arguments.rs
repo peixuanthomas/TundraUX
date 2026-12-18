@@ -12,7 +12,6 @@ pub enum CliCommand {
     Launcher(crate::cli::launcher_command::LauncherAction),
     TopicHelp(String),
     Doctor,
-    Explain,
     Reset,
     Paths,
     /// Starts the interactive command line. `embedded` is reserved for the
@@ -47,19 +46,22 @@ pub enum CliCommand {
 impl CliCommand {
     /// These commands only print built-in text and need no startup runtime.
     pub fn is_help_or_version(&self) -> bool {
-        matches!(
-            self,
-            Self::Help
-                | Self::Version
-                | Self::TopicHelp(_)
-                | Self::DebugHelp
-                | Self::UiStyleHelp
-                | Self::Asset(AssetAction::Help)
-                | Self::ClearLogs(crate::cli::ClearLogsAction::Help)
-                | Self::Logs(crate::cli::LogsAction::Help)
-                | Self::Ui(crate::cli::UiCommand::Help)
-                | Self::Watchdog(crate::cli::WatchdogCommand::Help)
-        )
+        self.help_topic().is_some() || matches!(self, Self::Version)
+    }
+
+    pub(super) fn help_topic(&self) -> Option<&str> {
+        Some(match self {
+            Self::Help => "",
+            Self::TopicHelp(topic) => topic,
+            Self::DebugHelp => "debug",
+            Self::UiStyleHelp => "debug view-ui-style",
+            Self::Asset(AssetAction::Help) => "debug asset",
+            Self::ClearLogs(crate::cli::ClearLogsAction::Help) => "debug clear-logs",
+            Self::Logs(crate::cli::LogsAction::Help) => "logs",
+            Self::Ui(crate::cli::UiCommand::Help) => "ui",
+            Self::Watchdog(crate::cli::WatchdogCommand::Help) => "watchdog",
+            _ => return None,
+        })
     }
 }
 
@@ -122,62 +124,49 @@ pub enum ConfigUpdate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliError {
     InvalidUiArgument(crate::cli::UiArgumentError),
-    InvalidWatchdogArgument,
-    InvalidLogsArgument(String),
+    UnknownSubcommand(String),
+    UnknownOption(usize),
+    DuplicateOption(usize),
+    MissingValue(usize),
+    InvalidValue(usize),
+    Conflict(usize, &'static str),
     MissingArgument(&'static str),
     ReadOnlyConfigField(String),
     UnknownCommand(String),
     UnknownDebugCommand(String),
     UnknownConfigCommand(String),
     UnsupportedConfigField(String),
-    UnexpectedArgument(String),
+    UnexpectedArgument(usize),
     InvalidReplArgument(String),
     InvalidProcessId(String),
     InvalidUiStyle(String),
-    InvalidLauncherArgument(String),
+    InvalidSyntax,
 }
 
 impl fmt::Display for CliError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidUiArgument(error) => write!(formatter, "{error}"),
-            Self::InvalidWatchdogArgument => {
-                write!(formatter, "{}", i18n::tr!("watchdog-cli-invalid-arguments"))
+        let message = match self {
+            Self::InvalidUiArgument(error) => return write!(formatter, "{error}"),
+            Self::UnknownOption(_) => i18n::tr!("cli-unknown-option"),
+            Self::DuplicateOption(_) => i18n::tr!("cli-duplicate-option"),
+            Self::MissingValue(_) => i18n::tr!("cli-missing-value"),
+            Self::InvalidValue(_) => i18n::tr!("cli-invalid-value"),
+            Self::Conflict(_, reason) => i18n::tr!("cli-conflict", reason = i18n::tr!(*reason)),
+            Self::MissingArgument(argument) => {
+                i18n::tr!("cli-missing-argument", argument = *argument)
             }
-            Self::InvalidLauncherArgument(message) => {
-                write!(formatter, "{message}; run launcher help")
-            }
-            Self::InvalidLogsArgument(message) => {
-                write!(formatter, "invalid logs arguments: {message}")
-            }
-            Self::MissingArgument(argument) => write!(formatter, "missing argument: {argument}"),
-            Self::ReadOnlyConfigField(field) => write!(
-                formatter,
-                "config field {field:?} is read-only. Choose a color scheme in Appearance settings"
-            ),
-            Self::UnknownCommand(command) => write!(formatter, "unknown command: {command}"),
-            Self::UnknownDebugCommand(command) => write!(
-                formatter,
-                "unknown debug command: {command}; run debug help"
-            ),
-            Self::UnknownConfigCommand(command) => {
-                write!(formatter, "unknown config command: {command}")
-            }
-            Self::UnsupportedConfigField(field) => {
-                write!(formatter, "unsupported config field: {field}")
-            }
-            Self::UnexpectedArgument(argument) => {
-                write!(formatter, "unexpected argument: {argument}")
-            }
-            Self::InvalidReplArgument(argument) => {
-                write!(formatter, "unsupported repl argument: {argument}")
-            }
-            Self::InvalidProcessId(value) => write!(formatter, "invalid process id: {value}"),
-            Self::InvalidUiStyle(value) => write!(
-                formatter,
-                "unknown UI style: {value}; use 1, 2, or 3 (debug view-ui-style for details)"
-            ),
-        }
+            Self::ReadOnlyConfigField(_) => i18n::tr!("cli-value-read-only"),
+            Self::UnknownCommand(command) => i18n::tr!("cli-unknown-command", name = command),
+            Self::UnknownDebugCommand(command) => i18n::tr!("cli-unknown-debug", name = command),
+            Self::UnknownConfigCommand(command) => i18n::tr!("cli-unknown-config", name = command),
+            Self::UnknownSubcommand(command) => i18n::tr!("cli-unknown-subcommand", name = command),
+            Self::UnsupportedConfigField(field) => i18n::tr!("cli-unknown-field", name = field),
+            Self::UnexpectedArgument(_) => i18n::tr!("cli-extra-argument"),
+            Self::InvalidReplArgument(_) => i18n::tr!("cli-unknown-option"),
+            Self::InvalidProcessId(_) | Self::InvalidUiStyle(_) => i18n::tr!("cli-invalid-value"),
+            Self::InvalidSyntax => i18n::tr!("cli-invalid-syntax"),
+        };
+        formatter.write_str(&message)
     }
 }
 
@@ -188,51 +177,70 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let mut args = args
+    use super::help_text::parse_help_topic;
+    let args = args
         .into_iter()
-        .map(|arg| arg.as_ref().to_string())
+        .map(|arg| arg.as_ref().to_owned())
         .collect::<Vec<_>>();
-    if args.is_empty() {
+    let Some((command, rest)) = args.split_first() else {
         return Ok(CliCommand::Help);
     };
-    let command = args.remove(0);
-
-    // UI text values can be "help" or contain command-like text.
-    if command == "ui" {
-        return crate::cli::ui_command::parse_ui(&args)
-            .map(CliCommand::Ui)
-            .map_err(CliError::InvalidUiArgument);
+    if command == "help" {
+        return parse_help_topic(rest);
     }
-
-    if command == "help" && !args.is_empty() {
-        return crate::cli::help_text::parse_help_topic(&args);
-    }
-    if args
-        .last()
-        .is_some_and(|arg| matches!(arg.as_str(), "help" | "--help" | "-h"))
-    {
-        let mut topic = vec![command.clone()];
-        topic.extend_from_slice(&args[..args.len() - 1]);
-        if let Ok(help) = crate::cli::help_text::parse_help_topic(&topic) {
-            return Ok(help);
+    let words = args.iter().map(String::as_str).collect::<Vec<_>>();
+    // Keep positional text and arguments after -- literal.
+    let help = match words.as_slice() {
+        [.., "-h" | "--help"] => !words.contains(&"--"),
+        ["ui", "key" | "run" | "text", "help"] => false,
+        [_, "help"] | [_, _, "help"] | ["debug", "asset", _, "help"] => true,
+        _ => false,
+    };
+    if help && args.len() > 1 {
+        let path = &args[..args.len() - 1];
+        if matches!(words.as_slice(), ["config", "set", _, _, ..]) {
+            return parse_help_topic(&path[..3]);
+        }
+        if let Ok(command) = parse_help_topic(&path[..path.len().min(2)]) {
+            return Ok(command);
         }
     }
 
+    match words.as_slice() {
+        ["config" | "launcher"]
+        | ["config", "set" | "reset"]
+        | ["config", "set", _]
+        | ["launcher", "pin" | "unpin"]
+        | ["logs", "export"]
+        | ["watchdog", "kill"]
+        | [
+            "ui",
+            "click" | "move" | "drag" | "scroll" | "key" | "text" | "wait" | "run",
+        ] => {
+            return parse_help_topic(&args);
+        }
+        _ => {}
+    }
+    let args = rest;
     match command.as_str() {
-        "launcher" => crate::cli::launcher_command::parse_launcher(&args).map(CliCommand::Launcher),
-        "logs" => crate::cli::logs_command::parse_logs(&args).map(CliCommand::Logs),
-        "watchdog" => crate::cli::watchdog_command::parse_watchdog(&args).map(CliCommand::Watchdog),
-        "debug" => parse_debug_args(&args),
-        "doctor" => parse_no_extra_args(&args, CliCommand::Doctor),
-        "cls" => parse_no_extra_args(&args, CliCommand::Cls),
-        "config" => parse_config_args(&args).map(CliCommand::Config),
-        "reset" => parse_no_extra_args(&args, CliCommand::Reset),
-        "repl" => parse_repl_args(&args),
-        "__update-probe" => parse_no_extra_args(&args, CliCommand::UpdateProbe),
-        "__apply-update" => parse_internal_update_args(&args, false),
-        "__recover-update" => parse_internal_update_args(&args, true),
-        "-h" | "--help" | "help" => parse_no_extra_args(&args, CliCommand::Help),
-        "-V" | "--version" => parse_no_extra_args(&args, CliCommand::Version),
+        "ui" => super::ui_command::parse_ui(args)
+            .map(CliCommand::Ui)
+            .map_err(CliError::InvalidUiArgument),
+        "launcher" => crate::cli::launcher_command::parse_launcher(args).map(CliCommand::Launcher),
+        "logs" => crate::cli::logs_command::parse_logs(args).map(CliCommand::Logs),
+        "watchdog" => crate::cli::watchdog_command::parse_watchdog(args).map(CliCommand::Watchdog),
+        "debug" => parse_debug_args(args),
+        "doctor" => parse_no_extra_args(args, CliCommand::Doctor),
+        "cls" => parse_no_extra_args(args, CliCommand::Cls),
+        "config" => parse_config_args(args).map(CliCommand::Config),
+        "reset" => parse_no_extra_args(args, CliCommand::Reset),
+        "repl" => parse_repl_args(args),
+        "__update-probe" => parse_no_extra_args(args, CliCommand::UpdateProbe),
+        "__apply-update" => parse_internal_update_args(args, false),
+        "__recover-update" => parse_internal_update_args(args, true),
+        "-h" | "--help" | "help" => parse_no_extra_args(args, CliCommand::Help),
+        "-V" | "--version" => parse_no_extra_args(args, CliCommand::Version),
+        flag if flag.starts_with('-') => Err(CliError::UnknownOption(0)),
         other => Err(CliError::UnknownCommand(other.to_string())),
     }
 }
@@ -249,7 +257,6 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
                 .map(CliCommand::ClearLogs);
         }
         "paths" => CliCommand::Paths,
-        "explain" => CliCommand::Explain,
         "test-frost" => CliCommand::TestFrost,
         "test-aa-style1" => CliCommand::TestAaStyle(crate::AutoAdminPreviewStyle::Caution),
         "test-aa-style2" => CliCommand::TestAaStyle(crate::AutoAdminPreviewStyle::Danger),
@@ -264,7 +271,10 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
         "test-watchdog-panic" => CliCommand::TestWatchdogPanic,
         other => return Err(CliError::UnknownDebugCommand(other.to_string())),
     };
-    parse_no_extra_args(rest, command)
+    if !rest.is_empty() {
+        return Err(CliError::UnexpectedArgument(2));
+    }
+    Ok(command)
 }
 
 fn parse_ui_style_args(args: &[String]) -> Result<CliCommand, CliError> {
@@ -276,7 +286,7 @@ fn parse_ui_style_args(args: &[String]) -> Result<CliCommand, CliError> {
             .find(|style| style.number().to_string() == *version)
             .map(CliCommand::ViewUiStyle)
             .ok_or_else(|| CliError::InvalidUiStyle(version.clone())),
-        [_, extra, ..] => Err(CliError::UnexpectedArgument(extra.clone())),
+        [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
     }
 }
 
@@ -313,12 +323,10 @@ fn parse_asset_args(args: &[String]) -> Result<AssetAction, CliError> {
             name: name.clone(),
             output: AssetOutput::Item(option[2..].to_string()),
         }),
-        [_, option, unexpected, ..]
-            if option == "-a" || (option.starts_with("--") && option.len() > 2) =>
-        {
-            Err(CliError::UnexpectedArgument(unexpected.clone()))
+        [_, option, _, ..] if option == "-a" || (option.starts_with("--") && option.len() > 2) => {
+            Err(CliError::UnexpectedArgument(4))
         }
-        [_, unexpected, ..] => Err(CliError::UnexpectedArgument(unexpected.clone())),
+        [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
     }
 }
 
@@ -326,22 +334,24 @@ fn parse_repl_args(args: &[String]) -> Result<CliCommand, CliError> {
     match args {
         [] => Ok(CliCommand::Repl { embedded: false }),
         [flag] if flag == "--embedded" => Ok(CliCommand::Repl { embedded: true }),
+        [flag, _, ..] if flag == "--embedded" => Err(CliError::UnexpectedArgument(2)),
         [argument, ..] => Err(CliError::InvalidReplArgument(argument.clone())),
     }
 }
 
 fn parse_no_extra_args(args: &[String], command: CliCommand) -> Result<CliCommand, CliError> {
-    if let Some(extra) = args.first() {
-        return Err(CliError::UnexpectedArgument(extra.clone()));
+    if !args.is_empty() {
+        return Err(CliError::UnexpectedArgument(1));
     }
 
     Ok(command)
 }
 
 fn parse_config_args(args: &[String]) -> Result<ConfigAction, CliError> {
-    let Some(command) = args.first().map(String::as_str) else {
-        return Ok(ConfigAction::Get(None));
-    };
+    let command = args[0].as_str();
+    if !matches!(command, "get" | "set" | "reset" | "options") {
+        return Err(CliError::UnknownConfigCommand(command.to_owned()));
+    }
 
     if let Some(key) = args.get(1)
         && (parse_config_field(key).is_err()
@@ -354,8 +364,8 @@ fn parse_config_args(args: &[String]) -> Result<ConfigAction, CliError> {
             ("reset", []) => Ok(ConfigAction::FieldReset(key.clone())),
             ("set", values) => joined_config_value(values)
                 .map(|v| ConfigAction::FieldSet(key.clone(), v))
-                .ok_or(CliError::MissingArgument("config value")),
-            (_, [extra, ..]) => Err(CliError::UnexpectedArgument(extra.clone())),
+                .ok_or(CliError::MissingArgument("VALUE")),
+            (_, [_, ..]) => Err(CliError::UnexpectedArgument(3)),
             _ => Err(CliError::UnknownConfigCommand(command.to_owned())),
         };
     }
@@ -373,13 +383,13 @@ fn parse_config_args(args: &[String]) -> Result<ConfigAction, CliError> {
                 }
                 Ok(ConfigAction::Reset(parsed))
             }
-            [] => Err(CliError::MissingArgument("config field; run config help")),
-            [_, extra, ..] => Err(CliError::UnexpectedArgument(extra.clone())),
+            [] => Err(CliError::MissingArgument("FIELD")),
+            [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
         },
         "options" => match &args[1..] {
             [] => Ok(ConfigAction::Options(None)),
             [field] => parse_config_field(field).map(|field| ConfigAction::Options(Some(field))),
-            [_, extra, ..] => Err(CliError::UnexpectedArgument(extra.clone())),
+            [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
         },
         other => Err(CliError::UnknownConfigCommand(other.to_string())),
     }
@@ -389,15 +399,13 @@ fn parse_config_get(args: &[String]) -> Result<ConfigAction, CliError> {
     match args {
         [] => Ok(ConfigAction::Get(None)),
         [field] => parse_config_field(field).map(|field| ConfigAction::Get(Some(field))),
-        [_, extra, ..] => Err(CliError::UnexpectedArgument(extra.clone())),
+        [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
     }
 }
 
 fn parse_config_set(args: &[String]) -> Result<ConfigAction, CliError> {
-    let field = args
-        .first()
-        .ok_or(CliError::MissingArgument("config field"))?;
-    let value = joined_config_value(&args[1..]).ok_or(CliError::MissingArgument("config value"))?;
+    let field = args.first().ok_or(CliError::MissingArgument("FIELD"))?;
+    let value = joined_config_value(&args[1..]).ok_or(CliError::MissingArgument("VALUE"))?;
 
     match parse_config_field(field)? {
         ConfigField::AutomationEnabled => {
@@ -428,6 +436,17 @@ fn joined_config_value(args: &[String]) -> Option<String> {
         None
     } else {
         Some(value)
+    }
+}
+
+pub(super) fn check_set_field(field: &str) -> Result<(), CliError> {
+    match parse_config_field(field) {
+        Ok(ConfigField::BorderColor | ConfigField::AccentColor) => {
+            Err(CliError::ReadOnlyConfigField(field.into()))
+        }
+        Ok(_) => Ok(()),
+        Err(_) if storage::fields::supported(field) => Ok(()),
+        Err(error) => Err(error),
     }
 }
 

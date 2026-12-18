@@ -72,33 +72,44 @@ impl LaunchOptions {
     }
 
     pub fn parse_prefix(args: &[String]) -> Result<(Self, &[String]), String> {
+        Self::parse_prefix_indexed(args).map_err(|(_, reason)| reason)
+    }
+
+    /// Errors include the zero-based position of the offending option or value.
+    pub fn parse_prefix_indexed(args: &[String]) -> Result<(Self, &[String]), (usize, String)> {
         let mut options = Self::default();
         let mut rest = args;
         while let Some(flag) = rest.first().map(String::as_str) {
             if !matches!(flag, "--user" | "--config" | "--set") {
                 break;
             }
+            let index = args.len() - rest.len();
             let Some(value) = rest
                 .get(1)
                 .filter(|s| !s.trim().is_empty() && !s.starts_with("--"))
             else {
-                return Err(i18n::tr!("launch-missing-value", flag = flag));
+                return Err((index, i18n::tr!("launch-missing-value", flag = flag)));
             };
             match flag {
-                "--user" if options.user.is_none() && !value.chars().any(char::is_control) => {
+                "--user" if options.user.is_none() => {
+                    if value.chars().any(char::is_control) {
+                        return Err((index + 1, i18n::tr!("launch-invalid-user")));
+                    }
                     options.user = Some(value.clone())
                 }
                 "--config" if options.config.is_none() => {
-                    options.config = Some(std::path::absolute(value).map_err(|e| e.to_string())?);
+                    options.config =
+                        Some(std::path::absolute(value).map_err(|e| (index + 1, e.to_string()))?);
                 }
                 "--set" => {
-                    let (field, value) = value
-                        .split_once('=')
-                        .filter(|(key, _)| !key.is_empty())
-                        .ok_or_else(|| i18n::tr!("launch-setting-syntax"))?;
+                    let (field, value) =
+                        value
+                            .split_once('=')
+                            .filter(|(key, _)| !key.is_empty())
+                            .ok_or_else(|| (index + 1, i18n::tr!("launch-setting-syntax")))?;
                     options.settings.push((field.to_owned(), value.to_owned()));
                 }
-                _ => return Err(i18n::tr!("launch-invalid-flag", flag = flag)),
+                _ => return Err((index, i18n::tr!("launch-invalid-flag", flag = flag))),
             }
             rest = &rest[2..];
         }

@@ -22,7 +22,6 @@ fn simple_commands_dispatch_from_a_table() {
         (&["-V"], CliCommand::Version),
         (&["doctor"], CliCommand::Doctor),
         (&["debug", "paths"], CliCommand::Paths),
-        (&["debug", "explain"], CliCommand::Explain),
         (&["reset"], CliCommand::Reset),
         (&["debug"], CliCommand::DebugHelp),
         (&["debug", "help"], CliCommand::DebugHelp),
@@ -100,7 +99,7 @@ fn root_help_lists_every_public_command_and_doctor_is_outside_debug() {
     assert!(!text.contains("/<command>"));
     assert_eq!(
         parse_args(["doctor", "extra"]),
-        Err(CliError::UnexpectedArgument("extra".into()))
+        Err(CliError::UnexpectedArgument(1))
     );
     assert_eq!(
         parse_args(["debug", "doctor"]),
@@ -135,7 +134,7 @@ fn version_prints_the_package_version_without_platform_support() {
         assert!(stderr.is_empty());
         assert_eq!(
             parse_args([flag, "extra"]),
-            Err(CliError::UnexpectedArgument("extra".into()))
+            Err(CliError::UnexpectedArgument(1))
         );
     }
 }
@@ -158,7 +157,7 @@ fn debug_commands_reject_old_entries_unknown_names_and_extra_arguments() {
             Err(CliError::UnknownCommand(name.to_string()))
         );
     }
-    for name in ["weathr", "unknown", "reset", "doctor"] {
+    for name in ["weathr", "unknown", "reset", "doctor", "explain"] {
         assert_eq!(
             parse_args(["debug", name]),
             Err(CliError::UnknownDebugCommand(name.to_string()))
@@ -169,7 +168,6 @@ fn debug_commands_reject_old_entries_unknown_names_and_extra_arguments() {
         "test-frost",
         "test-matrix",
         "paths",
-        "explain",
         "test-watchdog-error",
         "test-watchdog-critical",
         "test-watchdog-panic",
@@ -180,7 +178,7 @@ fn debug_commands_reject_old_entries_unknown_names_and_extra_arguments() {
     ] {
         assert_eq!(
             parse_args(["debug", name, "extra"]),
-            Err(CliError::UnexpectedArgument("extra".to_string()))
+            Err(CliError::UnexpectedArgument(2))
         );
     }
     let mut stdout = Vec::new();
@@ -351,7 +349,7 @@ fn asset_args_select_help_rendered_source_and_named_item_output() {
     );
     assert_eq!(
         parse_args(["debug", "asset", "banner", "unexpected"]),
-        Err(CliError::UnexpectedArgument("unexpected".to_string()))
+        Err(CliError::UnexpectedArgument(3))
     );
 }
 
@@ -403,7 +401,7 @@ fn internal_update_commands_are_parsed_but_not_advertised() {
 #[test]
 fn config_args_parse_safe_get_and_set_commands() {
     assert_eq!(
-        parse_args(["config"]),
+        parse_args(["config", "get"]),
         Ok(CliCommand::Config(ConfigAction::Get(None)))
     );
     assert_eq!(
@@ -461,7 +459,7 @@ fn unknown_and_extra_arguments_are_errors() {
     );
     assert_eq!(
         parse_args(["doctor", "--json"]),
-        Err(CliError::UnexpectedArgument("--json".to_string()))
+        Err(CliError::UnexpectedArgument(1))
     );
 }
 
@@ -822,6 +820,7 @@ fn config_set_password_is_rejected_and_leaves_profile_unchanged() {
     assert!(stdout.is_empty());
     let stderr = String::from_utf8(stderr).expect("config error output should be utf8");
     assert!(stderr.contains("unsupported config field"));
+    assert!(!stderr.contains("new-password"));
     assert_eq!(
         opened
             .manager
@@ -1161,17 +1160,13 @@ fn help_is_contextual_and_never_runs_the_command() {
         );
     }
     assert!(parse_args(["help", "made-up-command"]).is_err());
-    let mut stderr = Vec::new();
+    assert!(parse_args(["config", "set"]).unwrap().is_help_or_version());
     assert_eq!(
-        run_with_platform(
-            ["config", "set"],
-            &UnsupportedPlatform,
-            &mut Vec::new(),
-            &mut stderr
-        ),
-        2
+        parse_args(["config", "set", "address", "help"]),
+        Ok(CliCommand::Config(ConfigAction::Set(
+            ConfigUpdate::Address("help".into())
+        )))
     );
-    assert!(String::from_utf8_lossy(&stderr).contains("config [get"));
 }
 
 #[test]

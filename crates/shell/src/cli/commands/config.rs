@@ -10,6 +10,7 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
     stdout: &mut Stdout,
     stderr: &mut Stderr,
     action: ConfigAction,
+    input: crate::cli::diagnostic::Input<'_>,
 ) -> i32 {
     if let ConfigAction::FieldOptions(key) = &action {
         let _ = writeln!(stdout, "{key}: {}", storage::fields::options(key));
@@ -21,7 +22,7 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
         return 0;
     }
     if let ConfigAction::Options(field) = action {
-        write_config_options(stdout, field);
+        write_config_options(stdout, field, input.prefix);
         return 0;
     }
     if platform.kind() != platform::PlatformKind::Linux
@@ -31,7 +32,11 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
                 | ConfigAction::Reset(ConfigField::UpdateMode)
         )
     {
-        let _ = writeln!(stderr, "ERROR: update-mode is only supported on Linux");
+        let _ = writeln!(
+            stderr,
+            "{}",
+            input.error(2, &i18n::tr!("launch-linux-only", field = "update-mode"))
+        );
         return 1;
     }
     let storage = match config_storage(platform) {
@@ -85,7 +90,7 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
                 let _ = writeln!(
                     stderr,
                     "{}",
-                    i18n::tr!("launch-linux-only", field = key.as_str())
+                    input.error(2, &i18n::tr!("launch-linux-only", field = key.as_str()))
                 );
                 return 1;
             }
@@ -94,7 +99,12 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
                 _ => None,
             };
             if let Err(e) = change_field(&mut config, key, value) {
-                let _ = writeln!(stderr, "{e}");
+                let index = if value.is_some() && !storage::fields::locked(key) {
+                    3
+                } else {
+                    2
+                };
+                let _ = writeln!(stderr, "{}", input.error(index, &e));
                 return 1;
             }
             return save_config(platform, &storage, key, &config, stdout, stderr);
@@ -103,7 +113,7 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
     }
     let action = if let ConfigAction::Reset(field) = action {
         if let Err(error) = change_field(&mut config, field_key(field), None) {
-            let _ = writeln!(stderr, "{error}");
+            let _ = writeln!(stderr, "{}", input.error(2, &error));
             return 1;
         }
         return save_config(
@@ -142,7 +152,12 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
                 code
             }
             Err(error) => {
-                let _ = writeln!(stderr, "ERROR: {error}");
+                let index = if storage::fields::locked(storage::fields::canonical(&input.args[2])) {
+                    2
+                } else {
+                    3
+                };
+                let _ = writeln!(stderr, "{}", input.error(index, &error));
                 1
             }
         },
@@ -286,10 +301,12 @@ fn change_field(config: &mut StorageConfig, key: &str, value: Option<&str>) -> R
     if storage::fields::locked(key) {
         return Err(i18n::tr!("launch-locked"));
     }
-    let input = value
+    // TOML and serde errors can include the raw value. Supply the field's usage instead.
+    value
         .map(|text| crate::normalize_setting_value(key, text))
-        .transpose()?;
-    storage::fields::set(config, key, input.as_deref())
+        .transpose()
+        .and_then(|input| storage::fields::set(config, key, input.as_deref()))
+        .map_err(|_| i18n::tr!("launch-invalid-setting", field = key))
 }
 
 fn apply_config_update(
@@ -405,7 +422,41 @@ fn save_config(
     }
 }
 
-fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
+pub(crate) fn value_choices(field: &str) -> &'static [&'static str] {
+    match storage::fields::canonical(field) {
+        "automation.enabled" => &["true", "false"],
+        "appearance.border_shape" => &["rounded", "square"],
+        "appearance.icon_display_mode" => &["ascii", "image"],
+        "appearance.motion_preference" => &["full", "reduced"],
+        "appearance.animation_speed_percent" => &["50", "75", "100", "125", "150", "175", "200"],
+        "linux_update_mode" => &["release", "beta"],
+        _ => &[],
+    }
+}
+
+pub(crate) fn value_help(field: &str, prefix: &str) -> String {
+    match storage::fields::canonical(field) {
+        "language" => i18n::tr!("cli-value-language", prefix = prefix),
+        "timezone" => i18n::tr!("cli-value-timezone", prefix = prefix),
+        "weather_location" => i18n::tr!("cli-value-weather"),
+        "linux_update_mode" => i18n::tr!(
+            "cli-value-update",
+            choices = value_choices(field).join(", ")
+        ),
+        "appearance.animation_speed_percent" => {
+            i18n::tr!("cli-value-speed", choices = value_choices(field).join(", "))
+        }
+        "appearance.color_scheme" => ascii_assets::color_schemes()
+            .iter()
+            .map(|scheme| scheme.id.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        key if !value_choices(key).is_empty() => value_choices(key).join(" | "),
+        key => storage::fields::options(key),
+    }
+}
+
+fn write_config_options(output: &mut impl Write, field: Option<ConfigField>, prefix: &str) {
     match field {
         Some(ConfigField::Language) => {
             let catalog = ascii_assets::asset_root_for_recovery_from_env_or_current_exe()
@@ -423,29 +474,23 @@ fn write_config_options(output: &mut impl Write, field: Option<ConfigField>) {
         }
         Some(field) => {
             let values = match field {
-                ConfigField::AutomationEnabled => "true, false".into(),
-                ConfigField::BorderShape => "rounded, square".to_string(),
                 ConfigField::BorderColor | ConfigField::AccentColor => {
-                    "Read-only legacy value. Choose a color scheme in Appearance settings".into()
+                    i18n::tr!("cli-value-read-only")
                 }
-                ConfigField::IconMode => "ascii, image".into(),
-                ConfigField::Motion => "full, reduced".into(),
-                ConfigField::AnimationSpeed => {
-                    "50, 75, 100, 125, 150, 175, 200 (percent; default 100)".into()
-                }
-                ConfigField::WeatherLocation => {
-                    "English address (max 120 characters), auto (follow timezone location)".into()
-                }
-                ConfigField::UpdateMode => "release, beta (Linux only)".into(),
-                ConfigField::Theme => storage::fields::options("theme"),
-                ConfigField::Language | ConfigField::Timezone | ConfigField::Address => {
-                    unreachable!()
-                }
+                ConfigField::AutomationEnabled
+                | ConfigField::BorderShape
+                | ConfigField::IconMode
+                | ConfigField::Motion => value_choices(field_key(field)).join(", "),
+                _ => value_help(field_key(field), prefix),
             };
             let _ = writeln!(output, "{values}");
         }
         None => {
-            let _ = crate::cli::help_text::write_config_help(output);
+            let _ = writeln!(
+                output,
+                "{}",
+                crate::cli::help_text::render("config options", prefix)
+            );
             for key in storage::fields::fields() {
                 let _ = writeln!(output, "{key}: {}", storage::fields::options(&key));
             }

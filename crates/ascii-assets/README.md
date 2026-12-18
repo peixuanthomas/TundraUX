@@ -61,7 +61,8 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-editor.ftl` | Editor controls, including the Markdown reading and editing actions. |
 | `sdk-ui.ftl`, `sdk-operation.ftl` | Shared list summaries, selection counts, shortcuts, service progress and confirmation dialogs. |
 | `ui-launcher.ftl` | Launcher search hints, empty results, instructions for drawing text icons, ICO file prompts and errors, and actions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
-| `regression-startup.ftl` | CLI command list, data reset help and confirmation |
+| `regression-startup.ftl` | Desktop startup, launch flags, command groups, data reset help and confirmation |
+| `cli.ftl` | Interactive command list, help for individual actions and setting values, and input errors. Help examples use the active command prefix. |
 | [Home messages](../../apps/home/locales/) | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
 | `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF, image and video previews |

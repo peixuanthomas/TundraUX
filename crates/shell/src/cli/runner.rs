@@ -10,8 +10,9 @@ use crate::cli::arguments::{CliCommand, parse_args};
 use crate::cli::asset_command::run_asset;
 use crate::cli::config_command::run_config;
 use crate::cli::debug_command::{drain_watchdog_incidents, run_watchdog_test};
+use crate::cli::diagnostic::Input;
 use crate::cli::doctor::run_doctor;
-use crate::cli::help_text::{write_debug_help, write_explain, write_help, write_ui_style_help};
+use crate::cli::help_text::{self, write_topic_help};
 use crate::cli::path_report::run_paths;
 use crate::cli::storage_reset::run_reset;
 
@@ -70,9 +71,9 @@ where
         .into_iter()
         .map(|arg| arg.as_ref().to_string())
         .collect::<Vec<_>>();
-    let mut execute = |command: &[String]| {
+    let mut execute = |args: &[String], prefix: &str| {
         let code = dispatch(
-            command,
+            Input { args, prefix },
             platform,
             stdout,
             stderr,
@@ -83,9 +84,11 @@ where
         code
     };
     if let Ok(CliCommand::Repl { embedded }) = parse_args(&args) {
-        crate::cli::repl::run_repl(embedded, Some(&cli_watchdog), execute)
+        crate::cli::repl::run_repl(embedded, Some(&cli_watchdog), |command| {
+            execute(command, "/")
+        })
     } else {
-        execute(&args)
+        execute(&args, help_text::PROGRAM)
     }
 }
 
@@ -107,10 +110,30 @@ where
         .collect::<Vec<_>>();
     if let Ok(CliCommand::Repl { embedded }) = parse_args(&args) {
         return crate::cli::repl::run_repl(embedded, None, |command| {
-            dispatch(command, platform, stdout, stderr, None, None)
+            dispatch(
+                Input {
+                    args: command,
+                    prefix: "/",
+                },
+                platform,
+                stdout,
+                stderr,
+                None,
+                None,
+            )
         });
     }
-    dispatch(args, platform, stdout, stderr, None, None)
+    dispatch(
+        Input {
+            args: &args,
+            prefix: help_text::PROGRAM,
+        },
+        platform,
+        stdout,
+        stderr,
+        None,
+        None,
+    )
 }
 
 #[doc(hidden)]
@@ -127,28 +150,33 @@ where
     Stdout: Write,
     Stderr: Write,
 {
-    dispatch(args, platform, stdout, stderr, Some(asset_root), None)
+    let args = args
+        .into_iter()
+        .map(|arg| arg.as_ref().to_owned())
+        .collect::<Vec<_>>();
+    dispatch(
+        Input {
+            args: &args,
+            prefix: help_text::PROGRAM,
+        },
+        platform,
+        stdout,
+        stderr,
+        Some(asset_root),
+        None,
+    )
 }
 
-fn dispatch<I, S, Stdout, Stderr>(
-    args: I,
+fn dispatch<Stdout: Write, Stderr: Write>(
+    input: Input<'_>,
     platform: &dyn Platform,
     stdout: &mut Stdout,
     stderr: &mut Stderr,
     asset_root: Option<&Path>,
     managed: Option<(&ProcessWatchdog, &AppWatchdog)>,
-) -> i32
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<str>,
-    Stdout: Write,
-    Stderr: Write,
-{
-    let args = args
-        .into_iter()
-        .map(|arg| arg.as_ref().to_string())
-        .collect::<Vec<_>>();
-    match parse_args(&args) {
+) -> i32 {
+    let args = input.args;
+    match parse_args(args) {
         Ok(CliCommand::Ui(action)) => {
             crate::cli::ui_command::run_ui(platform, stdout, stderr, action)
         }
@@ -156,11 +184,11 @@ where
             crate::cli::watchdog_command::run_watchdog(platform, stdout, stderr, command)
         }
         Ok(CliCommand::TopicHelp(topic)) => {
-            let _ = crate::cli::help_text::write_topic_help(stdout, &topic);
+            let _ = write_topic_help(stdout, &topic);
             0
         }
         Ok(CliCommand::Launcher(action)) => {
-            crate::cli::launcher_command::run_launcher(platform, stdout, stderr, action)
+            crate::cli::launcher_command::run_launcher(platform, stdout, stderr, action, input)
         }
         Ok(CliCommand::ClearLogs(action)) => {
             crate::cli::clear_logs_command::run_clear_logs(platform, stdout, stderr, action)
@@ -168,11 +196,11 @@ where
         Ok(CliCommand::Logs(action)) => {
             crate::cli::logs_command::run_logs(platform, stdout, stderr, action)
         }
-        Ok(CliCommand::Asset(action)) => run_asset(stdout, stderr, action, asset_root),
+        Ok(CliCommand::Asset(action)) => run_asset(stdout, stderr, action, asset_root, input),
         Ok(CliCommand::Cls) => run_cls(stdout, stderr),
-        Ok(CliCommand::Config(action)) => run_config(platform, stdout, stderr, action),
+        Ok(CliCommand::Config(action)) => run_config(platform, stdout, stderr, action, input),
         Ok(CliCommand::Help) => {
-            let _ = write_help(stdout);
+            let _ = write_topic_help(stdout, "");
             0
         }
         Ok(CliCommand::Version) => {
@@ -183,10 +211,6 @@ where
                     1
                 }
             }
-        }
-        Ok(CliCommand::Explain) => {
-            let _ = write_explain(stdout);
-            0
         }
         Ok(CliCommand::Reset) => run_reset(platform, stdout, stderr),
         Ok(CliCommand::Repl { .. }) => {
@@ -234,7 +258,7 @@ where
         Ok(CliCommand::TestMatrix) => run_animation_preview(stderr, "Matrix", || {
             crate::run_matrix_animation_preview(stdout)
         }),
-        Ok(CliCommand::UiStyleHelp) => match write_ui_style_help(stdout) {
+        Ok(CliCommand::UiStyleHelp) => match write_topic_help(stdout, "debug view-ui-style") {
             Ok(()) => 0,
             Err(error) => {
                 let _ = writeln!(stderr, "ERROR: could not print UI style catalogue: {error}");
@@ -255,7 +279,7 @@ where
             crate::run_ui_style_preview(stdout, version, &appearance)
         }),
         Ok(CliCommand::DebugHelp) => {
-            let _ = write_debug_help(stdout);
+            let _ = write_topic_help(stdout, "debug");
             0
         }
         Ok(
@@ -270,11 +294,14 @@ where
             recover_only,
         }) => run_update_helper(&manifest, parent_pid, recover_only, stderr),
         Err(crate::cli::CliError::InvalidUiArgument(error)) => {
-            crate::cli::ui_command::argument_error(stdout, &error)
+            crate::cli::ui_command::argument_error(stdout, &error, args)
         }
         Err(error) => {
-            let _ = writeln!(stderr, "ERROR: {error}");
-            let _ = crate::cli::help_text::write_error_help(stderr, &args);
+            let _ = writeln!(
+                stderr,
+                "{}",
+                super::diagnostic::describe(args, &error, input.prefix)
+            );
             2
         }
     }

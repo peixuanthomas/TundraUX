@@ -64,7 +64,7 @@ fn embedded_repl_screen_keyboard_points_to_external_terminal_and_keeps_reading()
         "{stderr}"
     );
     assert!(
-        stdout.contains("Usage: tundra-shell"),
+        stdout.contains("TundraUX commands"),
         "the REPL should process the next command: {stdout}"
     );
     assert!(!stdout.contains("Typed text"));
@@ -126,10 +126,7 @@ fn repl_defaults_to_system_commands_and_hints_do_not_execute_alternatives() {
             stderr.contains("repl cannot be started from inside repl"),
             "{stderr}"
         );
-        assert!(
-            stderr.contains("'/' must be followed by a UX command"),
-            "{stderr}"
-        );
+        assert_eq!(stdout.matches("TundraUX commands").count(), 2, "{stdout}");
         assert_eq!(stdout.matches("Type RESET").count(), 1, "{stdout}");
         assert!(stdout.contains("doctor"), "{stdout}");
         assert!(!stdout.contains("scheduled-tasks"), "{stdout}");
@@ -224,29 +221,38 @@ fn bare_help_is_passed_to_the_system_without_ux_interception() {
             );
         }
         assert!(stdout.contains("AFTER_SYSTEM_HELP"), "{stdout}");
-        assert!(!stdout.contains("Usage: tundra-shell"), "{stdout}");
+        assert!(!stdout.contains("TundraUX commands"), "{stdout}");
         assert!(!stderr.contains("Prefix it with '/'"), "{stderr}");
     }
 }
 
 #[test]
-fn ux_errors_stay_brief_and_explicit_help_still_works() {
+fn ux_errors_and_help_follow_the_current_step() {
     run_child_if_requested();
     let output = run_repl(
-        "ux_errors_stay_brief_and_explicit_help_still_works",
-        "/config invalid\n/not-a-ux-command\n/config set\n/help config\nexit\n",
+        "ux_errors_and_help_follow_the_current_step",
+        "\n   \n/\n/config invalid\n/not-a-ux-command\n/config set\n/help config\n/config set motion\n/config set 'unclosed\n/ui text private --bad\nexit\n",
         true,
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stdout}\n{stderr}");
-    assert_eq!(stderr.matches("ERROR:").count(), 3, "{stderr}");
-    assert!(!stderr.contains("Usage:"), "{stderr}");
-    assert_eq!(
-        stdout.matches("Usage: tundra-shell config").count(),
-        1,
+    assert_eq!(stdout.matches("TundraUX commands").count(), 3, "{stdout}");
+    assert_eq!(stderr.matches("ERROR:").count(), 4, "{stderr}");
+    assert!(
+        stderr.contains("/config invalid\n        ^^^^^^^"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("unfinished quote") && stderr.contains("Usage: /config set"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("private"), "{stderr}");
+    assert!(
+        stdout.contains("Usage: /config set motion <value>") && stdout.contains("full | reduced"),
         "{stdout}"
     );
+    assert_eq!(stdout.matches("Usage: /config").count(), 3, "{stdout}");
 }
 
 #[test]
@@ -268,7 +274,7 @@ fn repl_reuses_system_command_state_across_builtin_commands() {
         assert!(output.status.success(), "{stdout}\n{stderr}");
         assert!(stdout.contains("result:kept"), "{stdout}\n{stderr}");
         assert!(stdout.contains("removed"), "{stdout}\n{stderr}");
-        assert!(stdout.contains("Usage: tundra-shell"), "{stdout}\n{stderr}");
+        assert!(stdout.contains("TundraUX commands"), "{stdout}\n{stderr}");
         assert!(
             !stderr.contains("could not retain command state"),
             "{stderr}"

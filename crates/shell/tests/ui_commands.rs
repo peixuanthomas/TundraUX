@@ -189,7 +189,6 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
         ),
         (&["ui", "snapshot", "--session", ""], "missing_argument"),
         (&["ui", "snapshot", "--double"], "unknown_option"),
-        (&["ui", "click"], "missing_argument"),
         (&["ui", "click", "--x", "1"], "missing_argument"),
         (
             &["ui", "click", "--x", "65536", "--y", "1"],
@@ -269,7 +268,6 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
             ],
             "invalid_value",
         ),
-        (&["ui", "key"], "missing_argument"),
         (&["ui", "key", "F25"], "invalid_value"),
         (&["ui", "key", "Ctrl+S"], "invalid_value"),
         (&["ui", "key", "enter", "extra"], "unexpected_argument"),
@@ -284,16 +282,13 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
             "invalid_value",
         ),
         (&["ui", "key", "s", "--phase", "down"], "invalid_value"),
-        (&["ui", "text"], "missing_argument"),
         (&["ui", "text", "a", "b"], "unexpected_argument"),
         (&["ui", "text", "a", "--stdin"], "conflicting_arguments"),
-        (&["ui", "wait"], "missing_argument"),
         (
             &["ui", "wait", "--id", "a", "--state", "visible"],
             "invalid_value",
         ),
         (&["ui", "snapshot", "--json"], "unknown_option"),
-        (&["ui", "run"], "missing_argument"),
         (&["ui", "run", "--", "flow.py"], "missing_argument"),
         (&["ui", "run", ""], "missing_argument"),
         (&["ui", "run", "flow.py", "extra"], "unexpected_argument"),
@@ -319,8 +314,11 @@ fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
 #[test]
 fn ui_argument_errors_describe_the_required_syntax() {
     let cases: &[(&[&str], &[&str])] = &[
-        (&["ui", "unknown"], &["Unknown UI command", "ui --help"]),
-        (&["ui", "click"], &["--id", "--x", "--y"]),
+        (
+            &["ui", "unknown"],
+            &["Unknown UI command", "Usage: tundra-shell ui "],
+        ),
+        (&["ui", "click", "--double"], &["--id", "--x", "--y"]),
         (
             &["ui", "drag", "--from-id", "source"],
             &["--to-id", "--to-x", "--to-y"],
@@ -350,7 +348,7 @@ fn ui_argument_errors_describe_the_required_syntax() {
         ),
         (
             &["ui", "text", "private text", "--unknown"],
-            &["Unsupported option", "ui text --help"],
+            &["Unsupported option", "Usage: tundra-shell ui text"],
         ),
         (&["ui", "run", "--session", "id"], &["SCRIPT.py"]),
     ];
@@ -453,6 +451,7 @@ fn ui_help_and_argument_errors_need_no_platform_and_never_echo_text() {
     );
     let text = String::from_utf8(output).unwrap();
     assert!(!text.contains("private text"));
+    assert!(text.contains("Argument 4"));
     assert_eq!(
         serde_json::from_str::<Response>(&text)
             .unwrap()
@@ -499,7 +498,7 @@ fn ui_help_and_errors_follow_the_current_chinese_language() {
         let mut output = Vec::new();
         assert_eq!(
             shell::cli::run_with_platform(
-                ["ui", "click"],
+                ["ui", "click", "--double"],
                 &UnsupportedPlatform,
                 &mut output,
                 &mut error

@@ -1438,7 +1438,7 @@ def main() -> int:
         if not wait_for_output(master, output, "●".encode(), child, 5.0, cd_offset):
             raise SystemExit("successful cd did not render a completed command marker")
         wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
-        # Keep the command and its completion marker in view when /help prints over 40 lines.
+        # Keep the command and its completion marker in view when displaying /help.
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 96, 140, 0, 0))
         os.kill(child.pid, signal.SIGWINCH)
         wait_for_snapshot(master, output, child, cli, env, "Command Line did not expand for /help",
@@ -1447,7 +1447,7 @@ def main() -> int:
         wait_for_terminal_prompt(master, output, child, cli, env, command_directory, launcher_terminal)
         help_offset = len(output)
         os.write(master, b"/help\r")
-        for marker in (b"Usage: tundra-shell", b"Use <command> --help for subcommands and options.", "●".encode()):
+        for marker in (b"TundraUX commands", b"Tab to accept the gray text.", "●".encode()):
             if not wait_for_output(master, output, marker, child, 5.0, help_offset, ignore_spaces=True):
                 frame = control_snapshot(master, output, child, cli, env)
                 raise SystemExit(f"embedded CLI help omitted {marker!r}: {json.dumps(frame, ensure_ascii=False)}\n"

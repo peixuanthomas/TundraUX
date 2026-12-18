@@ -38,6 +38,8 @@ Explorer moves, renames, and undo share `file_operations`: Linux uses `renameat2
 
 System command sessions use a fixed interpreter after its first execution. Windows supports CMD, Windows PowerShell, and PowerShell 7. Unix supports the platform default, sh, Bash, Zsh, and Fish. The session reads the working directory and exported environment after each command. Launcher uses the same executable lookup for each new custom command and passes the command through the selected interpreter's command switch.
 
+The [launch option parser](src/launch.rs) reports which argument failed so the executable and the built-in reboot command can identify the same invalid flag or value.
+
 Named TundraUX users have independent application paths. Their names never select an operating-system account or change its home directory or permissions.
 
 ## Management interfaces

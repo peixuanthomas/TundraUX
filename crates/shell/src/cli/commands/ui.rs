@@ -44,31 +44,57 @@ pub enum WaitState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UiArgumentError {
     UnknownCommand,
-    UnknownOption(String),
-    UnexpectedArgument(String),
+    UnknownOption(String, usize),
+    UnexpectedArgument(String, usize),
     MissingArgument(&'static str),
     MissingValue(&'static str),
     DuplicateOption(&'static str),
     InvalidValue(&'static str, &'static str),
-    InvalidKey,
+    InvalidKey(usize),
     InvalidModifiers,
     MissingTarget(&'static str, &'static str, &'static str),
     ConflictingTarget(&'static str, &'static str, &'static str),
-    ConflictingText,
+    ConflictingText(usize),
 }
 
 impl UiArgumentError {
+    pub(crate) fn index(&self, args: &[String]) -> usize {
+        let flags = &args[..args
+            .iter()
+            .position(|arg| arg == "--")
+            .unwrap_or(args.len())];
+        let option = |name: &str| flags.iter().position(|arg| arg == name).unwrap();
+        match self {
+            Self::UnknownCommand => 1,
+            Self::UnknownOption(_, index)
+            | Self::UnexpectedArgument(_, index)
+            | Self::InvalidKey(index) => *index,
+            Self::DuplicateOption(name) => flags.iter().rposition(|arg| arg == name).unwrap(),
+            Self::MissingValue(name) => option(name),
+            Self::InvalidValue(name, _) => option(name) + 1,
+            Self::InvalidModifiers => option("--modifiers") + 1,
+            Self::ConflictingText(index) => (*index).max(option("--stdin")),
+            Self::ConflictingTarget(id, x, y) => {
+                let coordinates = flags.iter().position(|arg| arg == x || arg == y).unwrap();
+                option(id).max(coordinates)
+            }
+            Self::MissingArgument(_) | Self::MissingTarget(..) => args.len(),
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::UnknownCommand => "unknown_command",
-            Self::UnknownOption(_) => "unknown_option",
-            Self::UnexpectedArgument(_) => "unexpected_argument",
+            Self::UnknownOption(..) => "unknown_option",
+            Self::UnexpectedArgument(..) => "unexpected_argument",
             Self::MissingArgument(_) | Self::MissingValue(_) | Self::MissingTarget(..) => {
                 "missing_argument"
             }
             Self::DuplicateOption(_) => "duplicate_option",
-            Self::InvalidValue(..) | Self::InvalidKey | Self::InvalidModifiers => "invalid_value",
-            Self::ConflictingTarget(..) | Self::ConflictingText => "conflicting_arguments",
+            Self::InvalidValue(..) | Self::InvalidKey(_) | Self::InvalidModifiers => {
+                "invalid_value"
+            }
+            Self::ConflictingTarget(..) | Self::ConflictingText(_) => "conflicting_arguments",
         }
     }
 }
@@ -77,10 +103,10 @@ impl std::fmt::Display for UiArgumentError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match self {
             Self::UnknownCommand => i18n::tr!("ui-control-unknown-command"),
-            Self::UnknownOption(command) => {
+            Self::UnknownOption(command, _) => {
                 i18n::tr!("ui-control-unknown-option", command = command)
             }
-            Self::UnexpectedArgument(command) => {
+            Self::UnexpectedArgument(command, _) => {
                 i18n::tr!("ui-control-unexpected-argument", command = command)
             }
             Self::MissingArgument(argument) => {
@@ -97,7 +123,7 @@ impl std::fmt::Display for UiArgumentError {
                     expected = *expected
                 )
             }
-            Self::InvalidKey => i18n::tr!("ui-control-invalid-key"),
+            Self::InvalidKey(_) => i18n::tr!("ui-control-invalid-key"),
             Self::InvalidModifiers => i18n::tr!("ui-control-invalid-modifiers"),
             Self::MissingTarget(id, x, y) => {
                 i18n::tr!("ui-control-missing-target", id = *id, x = *x, y = *y)
@@ -105,7 +131,7 @@ impl std::fmt::Display for UiArgumentError {
             Self::ConflictingTarget(id, x, y) => {
                 i18n::tr!("ui-control-conflicting-target", id = *id, x = *x, y = *y)
             }
-            Self::ConflictingText => i18n::tr!("ui-control-conflicting-text"),
+            Self::ConflictingText(_) => i18n::tr!("ui-control-conflicting-text"),
         };
         formatter.write_str(&message)
     }
@@ -131,7 +157,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
         return if args.is_empty() {
             Ok(UiCommand::Sessions)
         } else {
-            Err(UnexpectedArgument(verb.clone()))
+            Err(UnexpectedArgument(verb.clone(), 2))
         };
     }
     if verb == "run" {
@@ -140,18 +166,18 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
 
     let mut options = BTreeMap::new();
     let mut value = None;
-    let mut args = args.iter();
+    let mut args = args.iter().enumerate();
     let allowed = allowed_options(verb);
-    while let Some(arg) = args.next() {
+    while let Some((offset, arg)) = args.next() {
         if arg == "--" {
-            for arg in args.by_ref() {
-                if value.replace(arg.clone()).is_some() {
-                    return Err(UnexpectedArgument(verb.clone()));
+            for (offset, arg) in args.by_ref() {
+                if value.replace((offset + 2, arg.clone())).is_some() {
+                    return Err(UnexpectedArgument(verb.clone(), offset + 2));
                 }
             }
         } else if arg.starts_with('-') {
             let Some(flag) = allowed.iter().copied().find(|flag| *flag == arg) else {
-                return Err(UnknownOption(verb.clone()));
+                return Err(UnknownOption(verb.clone(), offset + 2));
             };
             if options.contains_key(flag) {
                 return Err(DuplicateOption(flag));
@@ -160,17 +186,20 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
                 String::new()
             } else {
                 args.next()
+                    .map(|(_, value)| value)
                     .filter(|value| !value.is_empty() && !value.starts_with("--"))
                     .ok_or(MissingValue(flag))?
                     .clone()
             };
             options.insert(flag, option);
-        } else if value.replace(arg.clone()).is_some() {
-            return Err(UnexpectedArgument(verb.clone()));
+        } else if value.replace((offset + 2, arg.clone())).is_some() {
+            return Err(UnexpectedArgument(verb.clone(), offset + 2));
         }
     }
-    if value.is_some() && !matches!(verb.as_str(), "key" | "text") {
-        return Err(UnexpectedArgument(verb.clone()));
+    if let Some((index, _)) = &value
+        && !matches!(verb.as_str(), "key" | "text")
+    {
+        return Err(UnexpectedArgument(verb.clone(), *index));
     }
     let session = options.remove("--session");
     let snapshot = options
@@ -228,9 +257,9 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
             })
         }
         "key" => {
-            let key = value.ok_or(MissingArgument("KEY"))?;
+            let (index, key) = value.ok_or(MissingArgument("KEY"))?;
             if !valid_key(&key) {
-                return Err(InvalidKey);
+                return Err(InvalidKey(index));
             }
             let mut modifiers = Vec::new();
             if let Some(value) = options.remove("--modifiers") {
@@ -264,10 +293,10 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
             })
         }
         "text" => match (value, options.remove("--stdin").is_some()) {
-            (Some(text), false) => UiAction::Input(Action::Text { text }),
+            (Some((_, text)), false) => UiAction::Input(Action::Text { text }),
             (None, true) => UiAction::Stdin,
             (None, false) => return Err(MissingArgument("TEXT / --stdin")),
-            (Some(_), true) => return Err(ConflictingText),
+            (Some((index, _)), true) => return Err(ConflictingText(index)),
         },
         "wait" => {
             let id = options.remove("--id").ok_or(MissingArgument("--id"))?;
@@ -386,14 +415,21 @@ fn valid_key(key: &str) -> bool {
         .is_some_and(|value| number::<u8>(value).is_some_and(|value| (1..=24).contains(&value)))
 }
 
-pub(crate) fn help(output: &mut impl Write) -> std::io::Result<()> {
-    writeln!(output, "{}", i18n::tr!("ui-control-help"))
-}
-
-pub(crate) fn argument_error(output: &mut impl Write, error: &UiArgumentError) -> i32 {
+pub(crate) fn argument_error(
+    output: &mut impl Write,
+    error: &UiArgumentError,
+    args: &[String],
+) -> i32 {
+    let position = i18n::tr!(
+        "cli-argument-number",
+        number = (error.index(args) + 1).to_string(),
+        reason = error.to_string()
+    );
+    let topic = crate::cli::help_text::context(args);
+    let usage = crate::cli::help_text::render(&topic, crate::cli::help_text::PROGRAM);
     write_response(
         output,
-        &Response::failure(error.code(), error.to_string()),
+        &Response::failure(error.code(), format!("{position}\n{usage}")),
         2,
     )
 }
@@ -405,7 +441,9 @@ pub(crate) fn run_ui(
     command: UiCommand,
 ) -> i32 {
     let command = match command {
-        UiCommand::Help => return i32::from(help(output).is_err()),
+        UiCommand::Help => {
+            return i32::from(crate::cli::help_text::write_topic_help(output, "ui").is_err());
+        }
         UiCommand::Run(script) => return script::run(script, stderr),
         command => command,
     };

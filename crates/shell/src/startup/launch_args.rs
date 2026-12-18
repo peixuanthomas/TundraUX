@@ -25,31 +25,55 @@ pub fn normalize_setting_value(name: &str, text: &str) -> Result<String, String>
     }
 }
 
-fn normalize_launch_options(options: &mut platform::LaunchOptions) -> Result<(), String> {
-    for (field, value) in &mut options.settings {
+fn normalize_launch_options(options: &mut platform::LaunchOptions) -> Result<(), (usize, String)> {
+    for (n, (field, value)) in options.settings.iter_mut().enumerate() {
         *field = storage::fields::canonical(field).to_owned();
         if field == "linux_update_mode" && !cfg!(target_os = "linux") {
-            return Err(i18n::tr!("launch-linux-only", field = field.as_str()));
+            return Err((n, i18n::tr!("launch-linux-only", field = field.as_str())));
         }
-        *value = normalize_setting_value(field, value)?;
+        *value = normalize_setting_value(field, value).map_err(|_| {
+            (
+                n,
+                i18n::tr!("launch-invalid-setting", field = field.as_str()),
+            )
+        })?;
     }
     Ok(())
 }
 
-pub(crate) fn prepare_restart_options(options: &mut platform::LaunchOptions) -> Result<(), String> {
-    normalize_launch_options(options)?;
+pub(crate) fn prepare_restart_options(
+    options: &mut platform::LaunchOptions,
+    args: &[String],
+) -> Result<(), (usize, String)> {
+    let value_index = |flag: &str, n: usize| {
+        args.chunks_exact(2)
+            .enumerate()
+            .filter(|(_, pair)| pair[0] == flag)
+            .nth(n)
+            .map(|(i, _)| i * 2 + 1)
+            .expect("parsed launch option")
+    };
+    normalize_launch_options(options).map_err(|(n, reason)| (value_index("--set", n), reason))?;
     let mut config = match options.config.as_deref() {
-        Some(path) => storage::read_selected_config(path).map_err(|error| error.to_string())?,
+        Some(path) => storage::read_selected_config(path)
+            .map_err(|error| (value_index("--config", 0), error.to_string()))?,
         None => storage::StorageConfig::default(),
     };
-    for (key, value) in &options.settings {
-        storage::fields::set(&mut config, key, Some(value))?;
+    for (n, (key, value)) in options.settings.iter().enumerate() {
+        if storage::fields::set(&mut config, key, Some(value)).is_err() {
+            let reason = if storage::fields::supported(key) {
+                i18n::tr!("launch-invalid-setting", field = key)
+            } else {
+                i18n::tr!("launch-unknown-setting", field = key)
+            };
+            return Err((value_index("--set", n), reason));
+        }
     }
     Ok(())
 }
 
 pub fn install_launch_options(mut options: platform::LaunchOptions) -> Result<(), String> {
-    normalize_launch_options(&mut options)?;
+    normalize_launch_options(&mut options).map_err(|(_, reason)| reason)?;
     let check_config = options.config.is_some() || !options.settings.is_empty();
     let platform = platform::native_platform();
     options.install(platform.as_ref())?;
