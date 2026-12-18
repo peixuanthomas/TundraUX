@@ -110,7 +110,7 @@ First-run setup displays which settings are fixed by launch options. Settings ro
 | `dialog`, `form_dialog`, `context_menu`, `picker`, `text_input` | Shared modal layout, form events, menus, value selection, and text editing or masking |
 | `data_table`, `list`, `selection_list`, `command_palette`, `sidebar_workspace`, `scrollbar`, `grid_reorder` | Table/list layout and selection, searchable options, sidebar composition, scrolling, and grid insertion |
 | `metric_card`, `progress_gauge`, `update_activity`, `command_status`, `toast` | Present metrics, execution or download progress, command results, and transient feedback |
-| `empty_state`, `skeleton`, `busy_indicator`, `rainbow_text`, `big_text` | Empty/loading states, motion and color affordances, and larger text for supported terminals |
+| `empty_state`, `skeleton`, `busy_indicator`, `rainbow_text`, `roll_text`, `big_text` | Empty/loading states, motion and color affordances, and larger text for supported terminals |
 
 `ProgressGauge` paints the fill and track with terminal cell backgrounds. The fill rounds to the nearest column, and the centered label uses contrast colors for the background beneath each character.
 
@@ -201,6 +201,7 @@ Shared animations include:
 - Pages, dialogs, and menus keep their final layout and readable body from the first frame, using short color transitions.
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with shared geometry during reversal.
 - Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
+- [`RollText`](src/components/roll_text.rs) starts each printable ASCII position at a random character and advances it every 20 ms until it matches. Keep one instance and draw `frame(elapsed)` until `duration()`. A line containing non-ASCII text is ready immediately.
 - `RainbowText`: continuous rainbow text colored by terminal character width.
 - `BusyIndicator`: An eight-frame rotating dot and a 1200ms text sweep with a cosine brightness profile. Wide and combining characters are colored by grapheme and terminal column.
 

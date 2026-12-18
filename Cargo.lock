@@ -8044,6 +8044,7 @@ dependencies = [
  "base64-simd",
  "browser-runtime",
  "document-engine",
+ "fastrand",
  "flate2",
  "geojson",
  "i18n",

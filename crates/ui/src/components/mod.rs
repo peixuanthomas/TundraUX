@@ -25,6 +25,7 @@ mod page_action_bar;
 mod picker;
 mod progress_gauge;
 mod rainbow_text;
+mod roll_text;
 mod scrollbar;
 mod selection_list;
 pub use selection_list::{
@@ -69,6 +70,7 @@ pub use picker::Picker;
 pub use progress_gauge::ProgressGauge;
 pub(crate) use progress_gauge::{render_media_slider, seek_position, slider_ratio, timeline};
 pub use rainbow_text::RainbowText;
+pub use roll_text::RollText;
 pub use scrollbar::{Scrollbar, ScrollbarLayout, ScrollbarOrientation};
 pub use sidebar_workspace::{SidebarWorkspaceLayout, WorkspaceFocus};
 pub use skeleton::Skeleton;

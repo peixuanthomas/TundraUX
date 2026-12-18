@@ -2,6 +2,7 @@ mod components;
 mod fill_contrast;
 mod form_dialog;
 mod rainbow_text;
+mod roll_text;
 mod selection_list;
 mod sidebar_workspace;
 mod table_sort;

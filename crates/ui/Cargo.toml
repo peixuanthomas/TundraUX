@@ -18,6 +18,7 @@ workspace-protocol = { path = "../workspace-protocol" }
 serde = { version = "1", features = ["derive"] }
 animate.workspace = true
 base64-simd = "0.8"
+fastrand = "2"
 flate2 = "1"
 i18n = { path = "../i18n" }
 geojson = "1.0"
