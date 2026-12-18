@@ -1,5 +1,4 @@
 pub(crate) mod banner;
-pub(crate) mod first_run_banner;
 pub(crate) mod launch_args;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux_startup;

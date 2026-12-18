@@ -20,13 +20,8 @@ pub enum CliCommand {
         embedded: bool,
     },
     TestFrost,
-    TestAaStyle(crate::AutoAdminPreviewStyle),
     ScreenKeyboard,
     UiTest,
-    TestRainbowText,
-    TestMatrix,
-    ViewUiStyle(crate::UiStyleVersion),
-    UiStyleHelp,
     DebugHelp,
     TestWatchdogError,
     TestWatchdogCritical,
@@ -54,7 +49,6 @@ impl CliCommand {
             Self::Help => "",
             Self::TopicHelp(topic) => topic,
             Self::DebugHelp => "debug",
-            Self::UiStyleHelp => "debug view-ui-style",
             Self::Asset(AssetAction::Help) => "debug asset",
             Self::ClearLogs(crate::cli::ClearLogsAction::Help) => "debug clear-logs",
             Self::Logs(crate::cli::LogsAction::Help) => "logs",
@@ -139,7 +133,6 @@ pub enum CliError {
     UnexpectedArgument(usize),
     InvalidReplArgument(String),
     InvalidProcessId(String),
-    InvalidUiStyle(String),
     InvalidSyntax,
 }
 
@@ -163,7 +156,7 @@ impl fmt::Display for CliError {
             Self::UnsupportedConfigField(field) => i18n::tr!("cli-unknown-field", name = field),
             Self::UnexpectedArgument(_) => i18n::tr!("cli-extra-argument"),
             Self::InvalidReplArgument(_) => i18n::tr!("cli-unknown-option"),
-            Self::InvalidProcessId(_) | Self::InvalidUiStyle(_) => i18n::tr!("cli-invalid-value"),
+            Self::InvalidProcessId(_) => i18n::tr!("cli-invalid-value"),
             Self::InvalidSyntax => i18n::tr!("cli-invalid-syntax"),
         };
         formatter.write_str(&message)
@@ -258,14 +251,8 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
         }
         "paths" => CliCommand::Paths,
         "test-frost" => CliCommand::TestFrost,
-        "test-aa-style1" => CliCommand::TestAaStyle(crate::AutoAdminPreviewStyle::Caution),
-        "test-aa-style2" => CliCommand::TestAaStyle(crate::AutoAdminPreviewStyle::Danger),
-        "test-aa-style3" => CliCommand::TestAaStyle(crate::AutoAdminPreviewStyle::Authorization),
         "screen-keyboard" => CliCommand::ScreenKeyboard,
         "ui-test" => CliCommand::UiTest,
-        "test-rainbow-text" => CliCommand::TestRainbowText,
-        "test-matrix" => CliCommand::TestMatrix,
-        "view-ui-style" => return parse_ui_style_args(rest),
         "test-watchdog-error" => CliCommand::TestWatchdogError,
         "test-watchdog-critical" => CliCommand::TestWatchdogCritical,
         "test-watchdog-panic" => CliCommand::TestWatchdogPanic,
@@ -275,19 +262,6 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
         return Err(CliError::UnexpectedArgument(2));
     }
     Ok(command)
-}
-
-fn parse_ui_style_args(args: &[String]) -> Result<CliCommand, CliError> {
-    match args {
-        [] => Ok(CliCommand::UiStyleHelp),
-        [help] if matches!(help.as_str(), "help" | "-h" | "--help") => Ok(CliCommand::UiStyleHelp),
-        [version] => crate::UiStyleVersion::ALL
-            .into_iter()
-            .find(|style| style.number().to_string() == *version)
-            .map(CliCommand::ViewUiStyle)
-            .ok_or_else(|| CliError::InvalidUiStyle(version.clone())),
-        [_, _, ..] => Err(CliError::UnexpectedArgument(3)),
-    }
 }
 
 fn parse_internal_update_args(args: &[String], recover_only: bool) -> Result<CliCommand, CliError> {

@@ -233,7 +233,7 @@ fn authorization_layout(
     )
 }
 
-pub(super) fn auto_admin_terminal_layout(
+fn auto_admin_terminal_layout(
     area: Rect,
     model: &AutoAdminViewModel,
 ) -> (Rect, Option<crate::CommandLineScrollbarLayout>) {
@@ -334,15 +334,14 @@ fn render_auto_admin_dialog(
             warning,
         );
     }
-    render_auto_admin_contents(frame, &layout, model, context, None, target_confirmation);
+    render_auto_admin_contents(frame, &layout, model, context, target_confirmation);
 }
 
-pub(super) fn render_auto_admin_contents(
+fn render_auto_admin_contents(
     frame: &mut Frame<'_>,
     layout: &AutoAdminLayout,
     model: &AutoAdminViewModel,
     context: &RenderContext,
-    hint_override: Option<&str>,
     target_confirmation: bool,
 ) {
     let (scope, title) = if target_confirmation {
@@ -395,9 +394,7 @@ pub(super) fn render_auto_admin_contents(
             .style(Style::default().fg(context.theme.text)),
         layout.status,
     );
-    let hint = hint_override
-        .map(str::to_owned)
-        .unwrap_or_else(|| auto_admin_hint(model));
+    let hint = auto_admin_hint(model);
     if let Some(value) = &model.input
         && model.stop != AutoAdminStopState::Warning
     {

@@ -28,10 +28,6 @@ name = "embedded_children_linux"
 required-features = ["native-tests"]
 
 [[test]]
-name = "rainbow_text_pty"
-required-features = ["native-tests"]
-
-[[test]]
 name = "repl_cursor"
 required-features = ["native-tests"]
 

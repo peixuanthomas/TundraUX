@@ -131,11 +131,6 @@ management-touch-next-action = [Alt+→] Next
 
 aa-policy = Administrator operations
 aa-preview-warning = ELEVATED PRIVILEGES / DANGEROUS OPERATION
-aa-preview-review = Review the target and impact.
-aa-preview-operation = Operation: Disable login for sample-user. Requires administrator privileges; the user will no longer be able to sign in.
-aa-preview-controls = AA PREVIEW | C/R/F: Confirm/Run/Finish | B: Backdrop comparison | Tab: Select  Enter: Use  Esc: Exit
-aa-preview-gate = PRIVILEGED
-aa-preview-page = User management - sample page
 aa-preview-page-content = Accounts                                    Role          Status
     ------------------------------------------------------------------
     administrator                               Admin         Active
@@ -149,7 +144,6 @@ aa-preview-page-content = Accounts                                    Role      
     Action: Disable login
 
     Account changes require administrator authorization.
-aa-preview-safe = DEMO ONLY - no system changes. Click buttons or use the keyboard.
 aa-policy-automatic = Always allow
 aa-policy-manual = Ask every time (default)
 aa-policy-deny = Deny all

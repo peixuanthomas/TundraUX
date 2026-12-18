@@ -29,11 +29,7 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
     // Help and previews also work without storage or watchdog initialization.
     if matches!(args.first().map(String::as_str), Some("ui" | "watchdog"))
         || parsed.as_ref().is_ok_and(|command| {
-            command.is_help_or_version()
-                || matches!(
-                    command,
-                    cli::CliCommand::UiTest | cli::CliCommand::TestRainbowText
-                )
+            command.is_help_or_version() || matches!(command, cli::CliCommand::UiTest)
         })
     {
         crate::install_options(options);

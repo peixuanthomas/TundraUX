@@ -27,14 +27,6 @@ F1–F6, PageUp/PageDown, or the bottom buttons switch pages. Tab/Shift+Tab move
 
 The entry point is `crates/shell/src/previews/ui_test.rs`, and the control compositions are in `crates/ui/src/ui_test.rs`.
 
-## Rainbow text
-
-```sh
-tundra-shell debug test-rainbow-text
-```
-
-This preview shows continuous rainbow coloring of Chinese text, combining characters, and emoji. Esc, Ctrl+C, Enter, or the Exit button ends it.
-
 ## On-screen keyboard
 
 ```sh
@@ -53,23 +45,3 @@ This demo only edits sample text for the current session. Test AA only displays 
 | Settings | Read the current theme, animation speed, and reduced-motion setting |
 
 Physical-key highlighting and mouse-latched states are stored separately and cleared on focus loss, collapse, or resize. Dialogs and the keyboard use the same layout calculation for rendering and click positions.
-
-## Interface and animation styles
-
-```sh
-tundra-shell debug view-ui-style 2
-# Use in Command Line
-/debug view-ui-style 2
-```
-
-Tea requires at least 60 × 20; Glacier and Spring require 60 × 24. A 100 × 35 terminal or larger is recommended for comparing all styles.
-
-| Version | Style |
-| --- | --- |
-| `1` Glacier | Bordered components, direct progress updates, and sweep-in effects |
-| `2` Tea | Neutral surfaces, compact borderless lists and forms, clear focus, and one-character task status |
-| `3` Spring | Cards, spring progress, and gentle entrances for comparison |
-
-F1–F3 switches versions, F4 toggles reduced motion, F5 replays, Tab moves focus, and Esc closes a dialog before exiting. The preview only changes demonstration state for the current session. Entry points are `crates/shell/src/previews/style.rs` and `crates/ui/src/style_preview.rs`.
-
-The Spring comparison retains its demonstration spring model. Production progress uses a 200ms tween without overshoot and shows the real numeric value immediately. Production page/dialog/menu transitions use fixed layout and readable content from the first frame, with defaults of 160/180/120ms; details and the keyboard use clipped expansion. See [UI requirements](../../../docs/UI-requirements.md) and the [testing matrix](../../../docs/testing.md#compact-ui-and-motion-acceptance) for acceptance criteria.

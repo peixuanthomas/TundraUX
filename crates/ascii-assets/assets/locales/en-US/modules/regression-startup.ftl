@@ -40,17 +40,11 @@ startup-cli-help = TundraUX CLI
 startup-cli-debug-help = Usage: { $command } <command>
     { cli-startup-summary }
     { "  " }ui-test  { ui-test-summary }
-    { "  " }test-rainbow-text  { rainbow-text-summary }
     { "  " }screen-keyboard  Try an English QWERTY keyboard with temporary text
-    { "  " }test-aa-style1  AA preview: dimmed page + centered caution frame
-    { "  " }test-aa-style2  AA preview: dimmed page + wide hazard banner
-    { "  " }test-aa-style3  AA preview: dimmed page + split AA authorization panel
     { "  " }clear-logs <all|TYPE|--type TYPE|--file PATH> [--yes]  Preview or clear runtime, incidents, snapshots, or legacy logs
-    { "  " }view-ui-style [1|2|3]  Compare interactive UI styles and animations
     { "  " }asset   Print test assets or their original source files
     { "  " }paths   Print configured and resolved app paths
     { "  " }test-frost  Play only the startup frost banner animation
-    { "  " }test-matrix Preview the Matrix banner animation
     { "  " }test-watchdog-error    Write an intentional error report
     { "  " }test-watchdog-critical Write an intentional critical error report
     { "  " }test-watchdog-panic    Trigger a real panic; the current session is discarded

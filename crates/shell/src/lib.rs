@@ -3,14 +3,10 @@ pub use process_host::registry::explorer_rules;
 pub mod host_state;
 mod input;
 mod previews;
-pub use auto_admin_preview::run_auto_admin_style_preview;
-pub(crate) use previews::auto_admin as auto_admin_preview;
-pub use previews::rainbow_text::run_rainbow_text_preview;
 pub(crate) use previews::screen_keyboard;
 pub use previews::ui_test::run_ui_test;
 pub use screen_keyboard::run_screen_keyboard;
 pub(crate) use system_services::clock as clock_scheduler;
-pub use ui::AutoAdminPreviewStyle;
 
 use std::time::Duration;
 
@@ -30,26 +26,19 @@ const BANNER_ASSET_KEY: &str = "tundraux";
 // preserve the crate-root API used by the binary and integration tests.
 pub(crate) use input::input_events;
 pub(crate) use startup::banner;
-pub(crate) use startup::first_run_banner;
 pub(crate) use startup::launch_args;
 pub(crate) use terminal_runtime::ansi_foreground;
 mod notification_center;
 pub(crate) use input::shell_commands;
 pub(crate) use input::shell_components;
 pub(crate) use input::shortcuts;
-mod spring_style;
 mod startup;
 pub(crate) use input::terminal_events;
-pub(crate) use previews::style as style_preview;
 pub(crate) use startup::startup_banner;
 pub(crate) use startup::terminal_size;
 pub(crate) use terminal_runtime::session as terminal_session;
 
-pub use style_preview::run_ui_style_preview;
-pub use ui::style_preview::UiStyleVersion;
-
 pub use banner::*;
-pub use first_run_banner::*;
 pub use input_events::*;
 pub use launch_args::*;
 pub use notification_center::*;

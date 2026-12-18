@@ -4,9 +4,9 @@ use std::collections::VecDeque;
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, Clear, Paragraph},
 };
 use unicode_width::UnicodeWidthStr;
 
@@ -871,30 +871,24 @@ fn render_screen_keyboard_keys(
     }
 }
 
-/// A harmless AA input exercise using the same AA frame as real requests.
+/// A harmless AA input exercise for the keyboard demo.
 pub fn render_screen_keyboard_aa_test(
     frame: &mut Frame<'_>,
     layout: &ScreenKeyboardLayout,
     model: &ScreenKeyboardViewModel<'_>,
     context: &RenderContext,
 ) {
-    let aa = crate::AutoAdminLayout {
-        terminal_scrollbar: None,
-        dialog: layout.aa_dialog,
-        description: layout.title,
-        terminal: Rect::default(),
-        status: layout.status,
-        input: layout.text,
-        buttons: [Rect::default(); 4],
+    let (border, background) = match context.capabilities.color {
+        crate::ColorCapability::Ansi => (context.theme.border, context.theme.canvas),
+        _ => (Color::LightCyan, Color::Rgb(14, 27, 38)),
     };
-    super::auto_admin_preview::render_auto_admin_frame_in_area(
-        frame,
+    frame.render_widget(Clear, layout.aa_dialog);
+    frame.render_widget(
+        Block::bordered()
+            .title(format!(" {} ", i18n::tr!("aa-title")))
+            .border_style(Style::default().fg(border))
+            .style(Style::default().fg(Color::White).bg(background)),
         layout.aa_dialog,
-        &aa,
-        Rect::default(),
-        crate::AutoAdminPreviewStyle::Authorization,
-        Some(" AutoAdmin (AA) "),
-        context,
     );
     let theme = context.compatibility_theme();
     frame.render_widget(

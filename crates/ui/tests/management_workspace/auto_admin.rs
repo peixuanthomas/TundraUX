@@ -273,23 +273,17 @@ fn classic_admin_dialogs_keep_white_borders_on_black() {
         RenderCapabilities::ansi(),
     );
     let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
-    for style in [
-        ui::AutoAdminPreviewStyle::Caution,
-        ui::AutoAdminPreviewStyle::Danger,
-        ui::AutoAdminPreviewStyle::Authorization,
-    ] {
-        terminal
-            .draw(|frame| ui::render_auto_admin_preview(frame, bounds, &model, style, &context))
-            .unwrap();
-        let (layout, _) = ui::auto_admin_preview_layout(bounds, &model, style);
-        let corner = &terminal.backend().buffer()[(layout.dialog.x, layout.dialog.y)];
-        assert_eq!(corner.fg, ratatui::style::Color::White);
-        assert_eq!(corner.bg, ratatui::style::Color::Black);
-    }
+    terminal
+        .draw(|frame| ui::render_auto_admin(frame, bounds, &model, &context))
+        .unwrap();
+    let layout = ui::auto_admin_layout(bounds, &model);
+    let corner = &terminal.backend().buffer()[(layout.dialog.x, layout.dialog.y)];
+    assert_eq!(corner.fg, ratatui::style::Color::White);
+    assert_eq!(corner.bg, ratatui::style::Color::Black);
 }
 
 #[test]
-fn auto_admin_and_previews_show_close_only_after_the_task_ends() {
+fn auto_admin_shows_close_only_after_the_task_ends() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let bounds = Rect::new(0, 0, 120, 40);
     for language in ["en-US", "zh-CN"] {
@@ -305,48 +299,32 @@ fn auto_admin_and_previews_show_close_only_after_the_task_ends() {
             (false, true, &["aa.close"][..]),
         ] {
             let model = model(confirming, finished);
-            for style in [
-                None,
-                Some(ui::AutoAdminPreviewStyle::Caution),
-                Some(ui::AutoAdminPreviewStyle::Danger),
-                Some(ui::AutoAdminPreviewStyle::Authorization),
-            ] {
-                let theme = TundraTheme::default();
-                let buttons = ui::components::ButtonFrame::new(None, None, &theme);
-                let mut context =
-                    RenderContext::from_theme(&theme, Default::default(), Default::default());
-                context.buttons = Some(buttons.clone());
-                let mut terminal =
-                    Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
-                terminal
-                    .draw(|frame| {
-                        if let Some(style) = style {
-                            ui::render_auto_admin_preview(frame, bounds, &model, style, &context);
-                        } else {
-                            ui::render_auto_admin(frame, bounds, &model, &context);
-                        }
-                    })
-                    .unwrap();
-                let layout = style.map_or_else(
-                    || ui::auto_admin_layout(bounds, &model),
-                    |style| ui::auto_admin_preview_layout(bounds, &model, style).0,
-                );
-                let regions = buttons.regions();
-                assert_eq!(
-                    regions
-                        .iter()
-                        .map(|region| region.id.as_str())
-                        .collect::<Vec<_>>(),
-                    expected,
-                    "{language}, {style:?}, confirming={confirming}, finished={finished}"
-                );
-                for (region, area) in regions.iter().zip(layout.buttons) {
-                    assert_eq!(region.area, area);
-                    assert!(!region.disabled);
-                }
-                for area in layout.buttons.iter().skip(expected.len()) {
-                    assert_eq!(*area, Rect::default());
-                }
+            let theme = TundraTheme::default();
+            let buttons = ui::components::ButtonFrame::new(None, None, &theme);
+            let mut context =
+                RenderContext::from_theme(&theme, Default::default(), Default::default());
+            context.buttons = Some(buttons.clone());
+            let mut terminal =
+                Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
+            terminal
+                .draw(|frame| ui::render_auto_admin(frame, bounds, &model, &context))
+                .unwrap();
+            let layout = ui::auto_admin_layout(bounds, &model);
+            let regions = buttons.regions();
+            assert_eq!(
+                regions
+                    .iter()
+                    .map(|region| region.id.as_str())
+                    .collect::<Vec<_>>(),
+                expected,
+                "{language}, confirming={confirming}, finished={finished}"
+            );
+            for (region, area) in regions.iter().zip(layout.buttons) {
+                assert_eq!(region.area, area);
+                assert!(!region.disabled);
+            }
+            for area in layout.buttons.iter().skip(expected.len()) {
+                assert_eq!(*area, Rect::default());
             }
         }
     }

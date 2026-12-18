@@ -128,20 +128,6 @@ pub fn run_frost_animation_preview_with_color(
     })
 }
 
-pub fn run_matrix_animation_preview(output: &mut impl Write) -> io::Result<()> {
-    run_matrix_animation_preview_with_color(output, storage::BorderColor::White)
-}
-
-pub fn run_matrix_animation_preview_with_color(
-    output: &mut impl Write,
-    color: storage::BorderColor,
-) -> io::Result<()> {
-    let ascii_assets = load_validated_runtime_ascii_assets()?;
-    with_fullscreen(output, |output| {
-        display_first_run_banner_with_assets_colored(output, &ascii_assets, ui_theme_color(color))
-    })
-}
-
 pub fn run_fullscreen_blocking_managed(
     output: &mut impl Write,
     process: ProcessWatchdog,

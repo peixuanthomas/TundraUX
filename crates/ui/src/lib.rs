@@ -27,8 +27,6 @@ pub use table_sort::{
 pub mod components;
 pub mod list_detail;
 pub mod player;
-pub mod rainbow_text_preview;
-pub mod style_preview;
 pub mod ui_test;
 mod workspace;
 pub use workspace::*;

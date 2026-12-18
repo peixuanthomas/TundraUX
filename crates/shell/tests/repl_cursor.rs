@@ -320,8 +320,8 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
         "clear-logs",
         "paths",
         "test-frost",
-        "test-aa-style1",
-        "test-aa-style2",
+        "screen-keyboard",
+        "ui-test",
     ]
     .into_iter()
     .enumerate()
@@ -344,7 +344,7 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
         }
     }
     send(b"\t");
-    wait_for(">> /debug test-aa-style2", 0);
+    wait_for(">> /debug ui-test", 0);
     send(b"\x15/config get border-\x1b[C");
     wait_for_preview(">> /config get border-color", 5);
     send(b"\x1b[D");

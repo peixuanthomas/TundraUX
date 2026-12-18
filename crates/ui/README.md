@@ -46,7 +46,7 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 | [`workspace/`](src/workspace/) | `tree` stores splits; `layout` calculates pane geometry; `chrome`, `panel`, `split_menu`, and `taskbar` draw global window controls. `frame` translates and clips AppHost frame data. |
 | [`editor_media`](src/editor_media.rs), [`terminal_images`](src/terminal_images.rs) | Detect and prepare graphics and fallbacks; crop, cache, and place images from the child terminal. |
 | [`assets/`](src/assets/) | Accesses the shared application icon catalog and setup preview assets. See [asset sources](assets/README.md) for the included icons and timezone map. |
-| [`ui_test`](src/ui_test.rs), [`style_preview`](src/style_preview.rs), [`rainbow_text_preview`](src/rainbow_text_preview.rs) | Provide demo data and renderers for interactive previews owned by Shell. |
+| [`ui_test`](src/ui_test.rs) | Provides the renderer and sample data for the shared controls demo. |
 | [`build.rs`](build.rs) | Copies the active checkout's resources to the build output for renderers and previews. |
 
 ### Screen modules
@@ -56,7 +56,7 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 | `shell/`, `context`, `home/`, `auth/` | Shared frame and header, render context, Home catalog, and first-run setup |
 | `explorer/`, `launcher`, `launcher/edit` | Browser, save picker, grids and lists, entry editor, and run-settings dialogs |
 | `editor/`, `script/`, `command_line` | Document canvas and controls, Vim viewport or installation progress, debugger panes, and terminal area |
-| `management`, `management_workspace`, `management_touch`, `auto_admin`, `auto_admin_preview` | Management lists, details, form/actions layouts and touch affordances, plus approval and interactive task surfaces |
+| `management`, `management_workspace`, `management_touch`, `auto_admin` | Management lists, details, form/actions layouts and touch affordances, plus approval and interactive task surfaces |
 | `settings`, `timezone_map`, `clock/`, `system_status/` | Configuration controls, update and timezone screens, clock forms, and dashboard widgets |
 | `logs/`, `diagnostics/`, `notifications/`, `help`, `panic`, `screen_keyboard` | Log browsing, check and repair results, notifications, localized F1 shortcuts, fatal-error display, and virtual keyboard geometry |
 

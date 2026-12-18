@@ -95,16 +95,10 @@ cli-clear-logs = Usage: { $command } <all|TYPE|--type TYPE|--file PATH> [--yes]
     Types: runtime, incidents, snapshots, legacy. PATH must be inside the configured logs directory.
     Preview matching files first. --yes permanently clears the selection, including active log contents.
     The system journal, exported bundles, configuration and watchdog state are preserved.
-cli-ui-style = Usage: { $command } <1|2|3>
-    F1–F3 switch styles. F4 toggles motion, F5 replays, Tab moves focus and Esc exits.
-    These previews use sample data and keep your settings unchanged.
 cli-paths = Usage: { $command }
     Show the configured paths for settings, data, state, logs, cache and temporary files.
 cli-animation = Usage: { $command }
     Play the banner animation in the terminal without changing settings.
-cli-aa-style = Usage: { $command }
-    Preview an AutoAdmin warning without running an operation. Use C, R and F to switch stages.
-    B toggles dimming. Tab or arrows select a button, Enter activates it and Esc exits.
 cli-watchdog-test = Usage: { $command }
     Write an intentional diagnostic report and print its JSON and text paths.
 cli-watchdog-panic = Usage: { $command }

@@ -28,21 +28,7 @@ fn simple_commands_dispatch_from_a_table() {
         (&["debug", "--help"], CliCommand::DebugHelp),
         (&["debug", "-h"], CliCommand::DebugHelp),
         (&["debug", "test-frost"], CliCommand::TestFrost),
-        (&["debug", "test-matrix"], CliCommand::TestMatrix),
         (&["debug", "screen-keyboard"], CliCommand::ScreenKeyboard),
-        (&["debug", "test-rainbow-text"], CliCommand::TestRainbowText),
-        (
-            &["debug", "test-aa-style1"],
-            CliCommand::TestAaStyle(shell::AutoAdminPreviewStyle::Caution),
-        ),
-        (
-            &["debug", "test-aa-style2"],
-            CliCommand::TestAaStyle(shell::AutoAdminPreviewStyle::Danger),
-        ),
-        (
-            &["debug", "test-aa-style3"],
-            CliCommand::TestAaStyle(shell::AutoAdminPreviewStyle::Authorization),
-        ),
         (
             &["debug", "test-watchdog-error"],
             CliCommand::TestWatchdogError,
@@ -157,7 +143,19 @@ fn debug_commands_reject_old_entries_unknown_names_and_extra_arguments() {
             Err(CliError::UnknownCommand(name.to_string()))
         );
     }
-    for name in ["weathr", "unknown", "reset", "doctor", "explain"] {
+    for name in [
+        "weathr",
+        "unknown",
+        "reset",
+        "doctor",
+        "explain",
+        "test-rainbow-text",
+        "view-ui-style",
+        "test-matrix",
+        "test-aa-style1",
+        "test-aa-style2",
+        "test-aa-style3",
+    ] {
         assert_eq!(
             parse_args(["debug", name]),
             Err(CliError::UnknownDebugCommand(name.to_string()))
@@ -166,14 +164,10 @@ fn debug_commands_reject_old_entries_unknown_names_and_extra_arguments() {
     for name in [
         "help",
         "test-frost",
-        "test-matrix",
         "paths",
         "test-watchdog-error",
         "test-watchdog-critical",
         "test-watchdog-panic",
-        "test-aa-style1",
-        "test-aa-style2",
-        "test-aa-style3",
         "screen-keyboard",
     ] {
         assert_eq!(

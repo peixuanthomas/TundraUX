@@ -32,7 +32,6 @@ fn help_and_version_work_without_startup_or_writable_watchdog_paths() {
         &["debug", "clear-logs", "all", "--yes", "--help"],
         &["logs", "query", "--limit", "10", "-h"],
         &["debug", "clear-logs"],
-        &["debug", "view-ui-style"],
         &["debug", "test-watchdog-panic", "--help"],
     ];
     for args in cases {

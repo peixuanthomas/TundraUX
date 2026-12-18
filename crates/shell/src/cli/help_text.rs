@@ -39,13 +39,10 @@ fn topic_key(topic: &str) -> Option<&'static str> {
         "debug" => "startup-cli-debug-help",
         "debug asset" => "cli-asset",
         "debug clear-logs" => "cli-clear-logs",
-        "debug view-ui-style" => "cli-ui-style",
-        "debug test-rainbow-text" => "rainbow-text-help",
         "debug ui-test" => "ui-test-help",
         "debug screen-keyboard" => "startup-cli-screen-keyboard-help",
         "debug paths" => "cli-paths",
-        "debug test-frost" | "debug test-matrix" => "cli-animation",
-        "debug test-aa-style1" | "debug test-aa-style2" | "debug test-aa-style3" => "cli-aa-style",
+        "debug test-frost" => "cli-animation",
         "debug test-watchdog-error" | "debug test-watchdog-critical" => "cli-watchdog-test",
         "debug test-watchdog-panic" => "cli-watchdog-panic",
         "doctor" => "startup-cli-doctor-help",
@@ -63,7 +60,6 @@ pub(super) fn parse_help_topic(args: &[String]) -> Result<CliCommand, CliError> 
         "" => CliCommand::Help,
         "debug" => CliCommand::DebugHelp,
         "debug asset" => CliCommand::Asset(AssetAction::Help),
-        "debug view-ui-style" => CliCommand::UiStyleHelp,
         "debug clear-logs" => CliCommand::ClearLogs(ClearLogsAction::Help),
         "logs" => CliCommand::Logs(LogsAction::Help),
         "ui" => CliCommand::Ui(UiCommand::Help),
@@ -137,16 +133,6 @@ pub(super) fn render(topic: &str, prefix: &str) -> String {
     let key = topic_key(topic).expect("known help topic");
     let mut text = i18n::tr!(key, command = command, prefix = prefix);
     match topic {
-        "debug view-ui-style" => {
-            for style in crate::UiStyleVersion::ALL {
-                text.push_str(&format!(
-                    "\n  {}  {}  {}",
-                    style.number(),
-                    style.title(),
-                    style.description()
-                ));
-            }
-        }
         "debug asset" => {
             for asset in ascii_assets::required_assets() {
                 text.push_str(&format!("\n  {}", asset.key));

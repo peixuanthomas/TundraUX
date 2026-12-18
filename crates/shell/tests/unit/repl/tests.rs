@@ -108,7 +108,6 @@ fn path_commands_join_prefix_completion_and_typo_correction_without_entering_ux_
 fn suggestions_continue_through_debug_config_help_and_log_arguments() {
     for (line, expected) in [
         ("/debug scr", "screen-keyboard"),
-        ("/debug view-ui-style ", "2"),
         ("/debug clear-logs --type sn", "snapshots"),
         ("/debug clear-logs runtime --y", "--yes"),
         ("/config set mo", "motion"),

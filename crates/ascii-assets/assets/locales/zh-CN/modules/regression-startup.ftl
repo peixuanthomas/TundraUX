@@ -35,15 +35,11 @@ startup-cli-help = TundraUX 命令行
 startup-cli-debug-help = 用法：{ $command } <子命令>
     { cli-startup-summary }
     { "  " }ui-test  { ui-test-summary }
-    { "  " }test-rainbow-text  { rainbow-text-summary }
     screen-keyboard：试用英文 QWERTY 屏幕键盘，文字仅临时保存。
-    test-aa-style1 / test-aa-style2 / test-aa-style3：预览三种 AA 授权警告样式。
     clear-logs <all|TYPE|--type TYPE|--file PATH> [--yes]：预览或清理运行、故障、快照及旧日志。
-    view-ui-style [1|2|3]：对比可交互的界面样式及动画。
     asset：输出测试资源或原始资源文件。
     paths：输出已配置和已解析的应用路径。
     test-frost：预览启动时的冰霜横幅动画。
-    test-matrix：预览 Matrix 横幅动画。
     test-watchdog-error / test-watchdog-critical：主动生成错误或严重错误报告。
     test-watchdog-panic：触发真实 panic，丢弃当前会话。
 startup-cli-config-help = 用法：{ $command } <get|set|reset|options> [字段] [值]

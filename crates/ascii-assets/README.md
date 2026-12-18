@@ -6,7 +6,7 @@ Shared catalogs contain common key names and interaction hints. Each application
 
 The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
-Both locales label the minimal style preview as Tea. Music and Packages keep their existing icon identities. The [application crates](../../apps) supply their own catalog labels, commands and business messages. Shared components and host messages live in the base packs.
+Music and Packages keep their existing icon identities. The [application crates](../../apps) supply their own catalog labels, commands and business messages. Shared components and host messages live in the base packs.
 
 ## Modules
 
@@ -86,7 +86,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `help.ftl` | Keyboard navigation between settings categories and page controls |
 | `settings.ftl` | Color scheme names, labels for the current border, accent, and background colors, text icon descriptions, and reset confirmations |
 | `shell-messages.ftl` | Startup notice when the terminal only offers classic colors |
-| `ui-style-preview.ftl`, `ui-test.ftl` | Neutral compact Tea preview, one-character task feedback, and primary and danger sample-action labels |
+| `ui-test.ftl` | One-character task feedback and labels for sample actions |
 | `music.ftl` | Shared playback labels for the notification panel and video controls |
 | `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |

@@ -448,14 +448,8 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 "clear-logs",
                 "paths",
                 "test-frost",
-                "test-aa-style1",
-                "test-aa-style2",
-                "test-aa-style3",
                 "screen-keyboard",
                 "ui-test",
-                "test-rainbow-text",
-                "test-matrix",
-                "view-ui-style",
                 "test-watchdog-error",
                 "test-watchdog-critical",
                 "test-watchdog-panic",
@@ -498,7 +492,6 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 .map(str::to_string)
                 .collect();
         }
-        ["/debug", "view-ui-style"] => return strings(&["1", "2", "3", "help"]),
         ["/debug", "asset"] => {
             return ascii_assets::required_assets()
                 .into_iter()

@@ -65,13 +65,13 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | Location | Responsibility |
 | --- | --- |
 | [`src/main.rs`](src/main.rs) | Binary entry: arguments, Linux identity checks, interrupted update recovery, worker dispatch, restart, reset, and updater handoff |
-| [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner` and `startup_banner` draw the startup logo. `first_run_banner` provides the manual Matrix preview. |
+| [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner` and `startup_banner` draw the startup logo. |
 | [`process_host/`](src/process_host/) | `guardian` creates workers and recovers the terminal; `client` connects each worker; `transport` handles managed IPC and bounded window codecs; `event_loop` wakes hosts. `delegated` registers Linux CLI children; `desktop` delegates Windows desktop opens to the guardian. |
 | [`input/`](src/input/) | `terminal_events` maps Crossterm into UI events; `terminal_batch` drains and coalesces them. `input_events`, `shell_commands`, `shell_components`, and `shortcuts` define Shell routing vocabulary. |
 | [`session/`](src/session/) | Interactive Shell and AppHost business loops, window and page state, controllers, and frame composition; see the breakdown below. |
 | [`session_services/`](src/session_services/) | `server` and `state` own shared revisions, persist writes, and handle file-operation requests. `clock` manages shared clock state. `client`, `client_worker`, and `client_jobs` exchange requests and publish cached snapshots or completion receipts. |
-| [`notification_center`](src/notification_center.rs), [`spring_style`](src/spring_style.rs) | Shell-facing notification types and shared animation style integration |
-| [`previews/`](src/previews/) | Local debug programs for common controls, styles, rainbow text, AA, and the on-screen keyboard |
+| [`notification_center`](src/notification_center.rs) | Shell-facing notification types |
+| [`previews/`](src/previews/) | Local debug programs for common controls and the on-screen keyboard |
 | [`build.rs`](build.rs) | Copies the active checkout's UI resources beside `tundra-shell`. |
 
 ### Session modules

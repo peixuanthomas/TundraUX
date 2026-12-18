@@ -222,9 +222,6 @@ fn dispatch<Stdout: Write, Stderr: Write>(
         Ok(CliCommand::TestFrost) => run_animation_preview(stderr, "frost", || {
             crate::run_frost_animation_preview(stdout)
         }),
-        Ok(CliCommand::TestAaStyle(style)) => run_animation_preview(stderr, "AA style", || {
-            crate::run_auto_admin_style_preview(stdout, style)
-        }),
         Ok(CliCommand::ScreenKeyboard) => run_animation_preview(stderr, "screen keyboard", || {
             let paths = platform.app_paths().map_err(std::io::Error::other)?;
             let storage = StorageManager::from_layout(StorageLayout::from_app_paths(&paths));
@@ -248,36 +245,6 @@ fn dispatch<Stdout: Write, Stderr: Write>(
                 1
             }
         },
-        Ok(CliCommand::TestRainbowText) => match crate::run_rainbow_text_preview(stdout) {
-            Ok(()) => 0,
-            Err(error) => {
-                let _ = writeln!(stderr, "{error}");
-                1
-            }
-        },
-        Ok(CliCommand::TestMatrix) => run_animation_preview(stderr, "Matrix", || {
-            crate::run_matrix_animation_preview(stdout)
-        }),
-        Ok(CliCommand::UiStyleHelp) => match write_topic_help(stdout, "debug view-ui-style") {
-            Ok(()) => 0,
-            Err(error) => {
-                let _ = writeln!(stderr, "ERROR: could not print UI style catalogue: {error}");
-                1
-            }
-        },
-        Ok(CliCommand::ViewUiStyle(version)) => run_animation_preview(stderr, "UI style", || {
-            let paths = platform.app_paths().map_err(std::io::Error::other)?;
-            let storage = StorageManager::from_layout(StorageLayout::from_app_paths(&paths));
-            let appearance = if storage.layout().config_path.exists() {
-                storage
-                    .load_config()
-                    .map_err(std::io::Error::other)?
-                    .appearance
-            } else {
-                StorageConfig::default().appearance
-            };
-            crate::run_ui_style_preview(stdout, version, &appearance)
-        }),
         Ok(CliCommand::DebugHelp) => {
             let _ = write_topic_help(stdout, "debug");
             0

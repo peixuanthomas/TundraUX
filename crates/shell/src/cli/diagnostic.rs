@@ -9,7 +9,7 @@ pub(super) fn describe(args: &[String], error: &CliError, prefix: &str) -> Strin
         | CliError::UnknownDebugCommand(_)
         | CliError::UnknownSubcommand(_) => offset + 1,
         CliError::UnsupportedConfigField(_) | CliError::ReadOnlyConfigField(_) => offset + 2,
-        CliError::InvalidUiStyle(_) | CliError::InvalidProcessId(_) => 2,
+        CliError::InvalidProcessId(_) => 2,
         CliError::InvalidReplArgument(_) => 1,
         CliError::InvalidUiArgument(error) => error.index(args),
         CliError::UnknownOption(index)

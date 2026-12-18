@@ -95,16 +95,10 @@ cli-clear-logs = 用法：{ $command } <all|类型|--type 类型|--file 路径> 
     类型有 runtime、incidents、snapshots、legacy。文件必须位于配置的日志目录内。
     默认仅预览匹配文件。加 --yes 会永久清除所选日志，包括正在写入的日志内容。
     系统日志、导出的诊断包、配置和看门狗状态会保留。
-cli-ui-style = 用法：{ $command } <1|2|3>
-    F1–F3 切换样式，F4 开关动效，F5 重播，Tab 移动焦点，Esc 退出。
-    预览使用示例数据，不会修改设置。
 cli-paths = 用法：{ $command }
     显示配置、数据、状态、日志、缓存和临时文件的实际路径。
 cli-animation = 用法：{ $command }
     在终端中预览启动动画，不会修改设置。
-cli-aa-style = 用法：{ $command }
-    预览 AutoAdmin 警告，不执行操作。按 C、R、F 切换阶段。
-    B 切换背景明暗，Tab 或方向键选择按钮，Enter 确认，Esc 退出。
 cli-watchdog-test = 用法：{ $command }
     主动写入测试故障报告并显示 JSON 和文本文件路径。
 cli-watchdog-panic = 用法：{ $command }

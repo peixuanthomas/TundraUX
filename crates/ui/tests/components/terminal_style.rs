@@ -336,63 +336,6 @@ fn busy_indicator_uses_one_cell_eighty_millisecond_frames_and_static_reduced_mot
 }
 
 #[test]
-fn tea_preview_at_minimum_size_keeps_single_line_actions_and_input_boundary() {
-    use ui::{
-        components::{Dialog, TextInput},
-        style_preview::{PreviewView, UiStyleVersion, preview_layout, render_preview},
-    };
-    let bounds = Rect::new(0, 0, 108, 20);
-    let layout = preview_layout(bounds, UiStyleVersion::Tea);
-    assert!(layout.usable);
-    assert_eq!(layout.replay.height, 1);
-    assert_eq!(layout.inspect.height, 1);
-    assert_eq!(layout.input.height, 3);
-    assert!(!layout.progress.intersects(layout.replay));
-    let list = List::new("items", vec![ListItem::new("first", "First")]);
-    let input = TextInput::new("query");
-    let replay = Button::new("replay", "Replay");
-    let inspect = Button::new("inspect", "Inspect");
-    let dialog = Dialog::new("dialog", "Details", "Body", Vec::new());
-    let context = RenderContext::default();
-    let capture = FrameCapture::begin(bounds, "preview");
-    capture.set_group("page", "page", bounds, false);
-    let mut terminal = Terminal::new(TestBackend::new(bounds.width, bounds.height)).unwrap();
-    terminal
-        .draw(|frame| {
-            render_preview(
-                frame,
-                &PreviewView {
-                    version: UiStyleVersion::Tea,
-                    list: &list,
-                    input: &input,
-                    replay: &replay,
-                    inspect: &inspect,
-                    dialog: &dialog,
-                    displayed: 0.5,
-                    target: 1.0,
-                    running: true,
-                },
-                &context,
-            )
-        })
-        .unwrap();
-    let snapshot = capture.finish(terminal.backend().buffer());
-    let field = snapshot
-        .nodes
-        .iter()
-        .find(|node| node.id.ends_with("/query"))
-        .unwrap();
-    assert_eq!(field.rect.height, 3);
-    assert_eq!(
-        terminal.backend().buffer()[(layout.replay.x, layout.replay.y)].bg,
-        context.theme.accent
-    );
-    let title = terminal.backend().buffer()[(layout.header.x, layout.header.y)].clone();
-    assert_eq!(title.fg, context.theme.text);
-    assert!(title.modifier.contains(Modifier::BOLD));
-}
-
-#[test]
 fn neutral_titles_do_not_remove_accent_from_the_active_text_field_or_cursor() {
     let theme = TundraTheme::default().with_accent_color(Color::LightMagenta);
     let area = Rect::new(0, 0, 12, 3);
