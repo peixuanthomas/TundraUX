@@ -494,6 +494,8 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 .map(str::to_string)
                 .collect();
         }
+        ["/debug", "rolltext"] => return strings(&["--color", "--help"]),
+        ["/debug", "rolltext", "--color"] => return strings(storage::AccentColor::NAMED_VALUES),
         ["/debug", "asset"] => {
             return ascii_assets::required_assets()
                 .into_iter()

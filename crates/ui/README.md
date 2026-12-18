@@ -201,7 +201,7 @@ Shared animations include:
 - Pages, dialogs, and menus keep their final layout and readable body from the first frame, using short color transitions.
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with shared geometry during reversal.
 - Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
-- [`RollText`](src/components/roll_text.rs) starts each printable ASCII position at a random character and advances it every 20 ms until it matches. Keep one instance and draw `frame(elapsed)` until `duration()`. A line containing non-ASCII text is ready immediately.
+- [`RollText`](src/components/roll_text.rs) starts each printable ASCII position at a random character and advances it every 20 ms until it matches. Keep one instance and draw `frame(elapsed)` until `duration()`. A line containing non-ASCII text is ready immediately. The `color` field applies to every frame and the final line. It starts with the default theme accent. Set it to the active theme's accent or a chosen foreground when rendering in another theme.
 - `RainbowText`: continuous rainbow text colored by terminal character width. `into_text()` exposes each styled grapheme for inline terminal output. Use `TerminalColors::nearest_ansi` to match the terminal palette in classic mode.
 - `BusyIndicator`: An eight-frame rotating dot and a 1200ms text sweep with a cosine brightness profile. Wide and combining characters are colored by grapheme and terminal column.
 

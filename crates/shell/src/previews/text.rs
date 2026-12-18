@@ -7,16 +7,25 @@ use crossterm::{cursor, event, execute, style::ResetColor, terminal};
 use ratatui::style::Color;
 use ui::components::{RainbowText, RollText};
 
-use crate::{ansi_foreground, cli::TextEffect, terminal_session};
+use crate::{
+    ansi_foreground,
+    cli::{self, TextEffect, config_command},
+    startup, terminal_session,
+};
 
-pub(crate) fn run(output: &mut impl Write, effect: TextEffect, text: &str) -> io::Result<()> {
+pub(crate) fn run(
+    platform: &dyn platform::Platform,
+    output: &mut impl Write,
+    effect: TextEffect,
+    text: &str,
+) -> io::Result<()> {
     if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
         return writeln!(output, "{text}");
     }
     let mut raw = terminal_session::TemporaryRawMode::enter().map_err(io::Error::other)?;
     execute!(output, cursor::Hide)?;
     let result = match effect {
-        TextEffect::Roll => roll(output, text),
+        TextEffect::Roll(color) => roll(output, text, roll_color(platform, color)),
         TextEffect::Rainbow => rainbow(output, text),
     };
     let restore = execute!(
@@ -28,9 +37,52 @@ pub(crate) fn run(output: &mut impl Write, effect: TextEffect, text: &str) -> io
     result.and(restore).and(raw.restore())
 }
 
-fn roll(output: &mut impl Write, text: &str) -> io::Result<()> {
-    let animation = RollText::new(text);
-    write!(output, "{}", ansi_foreground(Color::Green))?;
+fn roll_color(platform: &dyn platform::Platform, color: Option<storage::AccentColor>) -> Color {
+    let capabilities = terminal_session::text_render_capabilities();
+    if let Some(color) = color {
+        let color = startup::ui_theme_color(color);
+        return if capabilities.color == ui::ColorCapability::Ansi {
+            capabilities.terminal_colors.nearest_ansi(color)
+        } else {
+            color
+        };
+    }
+
+    // Settings can change after the host supplied the prompt color.
+    let storage = config_command::config_storage(platform).ok();
+    let user = std::env::var(cli::COMMAND_LINE_USERNAME_ENV).ok();
+    let profile = storage.as_ref().and_then(|storage| {
+        config_command::profile_appearance(platform, storage, user)
+            .ok()
+            .flatten()
+    });
+    if profile.is_none()
+        && let Some(accent) = cli::inherited_accent()
+    {
+        return accent;
+    }
+    let appearance = profile.unwrap_or_else(|| {
+        storage
+            .and_then(|storage| storage.load_config().ok())
+            .or_else(|| crate::launch_args::launch_defaults().ok())
+            .unwrap_or_default()
+            .appearance
+    });
+    let mode = if appearance.color_mode == storage::ColorMode::Classic {
+        ui::ColorCapability::Ansi
+    } else {
+        capabilities.color
+    };
+    startup::appearance_theme(&appearance)
+        .tokens()
+        .for_capability(mode)
+        .accent
+}
+
+fn roll(output: &mut impl Write, text: &str, color: Color) -> io::Result<()> {
+    let mut animation = RollText::new(text);
+    animation.color = color;
+    write!(output, "{}", ansi_foreground(animation.color))?;
     let start = Instant::now();
     while start.elapsed() < animation.duration() {
         let elapsed = start.elapsed();

@@ -27,8 +27,8 @@ pub use arguments::{
     AssetAction, AssetOutput, CliCommand, CliError, ConfigAction, ConfigField, ConfigUpdate,
     TextEffect, parse_args,
 };
-pub(crate) use repl::COMMAND_LINE_LANGUAGE_ENV;
 pub use repl::EMBEDDED_RESET_EXIT_CODE;
+pub(crate) use repl::{COMMAND_LINE_LANGUAGE_ENV, COMMAND_LINE_USERNAME_ENV, inherited_accent};
 pub use runner::{
     run, run_managed, run_with_platform, run_with_platform_and_asset_root,
     run_with_platform_and_watchdog,

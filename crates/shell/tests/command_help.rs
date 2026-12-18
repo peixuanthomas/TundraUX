@@ -103,7 +103,11 @@ fn incomplete_commands_offer_only_the_current_step_without_running() {
         ("launcher pin", "launcher pin <path>", "launcher unpin"),
         ("logs export", "--output", "logs follow"),
         ("watchdog kill", "--run", "config get"),
-        ("debug rolltext", "rolltext <string>", "rainbowtext"),
+        (
+            "debug rolltext",
+            "rolltext [--color COLOR] <string>",
+            "rainbowtext",
+        ),
         ("debug rainbowtext", "rainbowtext <string>", "rolltext"),
         ("ui click", "--double", "--direction"),
         ("ui drag", "--from-id", "--direction"),

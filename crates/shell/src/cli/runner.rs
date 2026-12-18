@@ -220,7 +220,7 @@ fn dispatch<Stdout: Write, Stderr: Write>(
         Ok(CliCommand::Paths) => run_paths(platform, stdout, stderr),
         Ok(CliCommand::Doctor) => run_doctor(platform, stdout, stderr, asset_root),
         Ok(CliCommand::DebugText(effect, text)) => {
-            match crate::previews::text::run(stdout, effect, &text) {
+            match crate::previews::text::run(platform, stdout, effect, &text) {
                 Ok(()) => 0,
                 Err(error) => {
                     let _ = writeln!(

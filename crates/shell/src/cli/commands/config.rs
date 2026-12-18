@@ -55,19 +55,9 @@ pub(crate) fn run_config<Stdout: Write, Stderr: Write>(
         }
     };
 
-    if matches!(action, ConfigAction::FieldGet(_) | ConfigAction::Get(_))
-        && storage.layout().profiles_path.exists()
-    {
-        let name = platform::LaunchOptions::current()
-            .user
-            .clone()
-            .map(Ok)
-            .unwrap_or_else(|| platform.current_username());
-        match name
-            .map_err(|e| e.to_string())
-            .and_then(|user| storage.load_profile(&user).map_err(|e| e.to_string()))
-        {
-            Ok(Some(profile)) => config.appearance = profile.appearance,
+    if matches!(action, ConfigAction::FieldGet(_) | ConfigAction::Get(_)) {
+        match profile_appearance(platform, &storage, None) {
+            Ok(Some(appearance)) => config.appearance = appearance,
             Ok(None) => {}
             Err(e) => {
                 let _ = writeln!(stderr, "{e}");
@@ -169,6 +159,25 @@ pub(crate) fn config_storage(platform: &dyn Platform) -> Result<StorageManager, 
         .app_paths()
         .map(|paths| StorageManager::from_layout(StorageLayout::from_app_paths(&paths)))
         .map_err(|error| error.to_string())
+}
+
+pub(crate) fn profile_appearance(
+    platform: &dyn Platform,
+    storage: &StorageManager,
+    username: Option<String>,
+) -> Result<Option<storage::AppearanceConfig>, String> {
+    if !storage.layout().profiles_path.exists() {
+        return Ok(None);
+    }
+    let user = username
+        .or_else(|| platform::LaunchOptions::current().user.clone())
+        .map(Ok)
+        .unwrap_or_else(|| platform.current_username())
+        .map_err(|e| e.to_string())?;
+    storage
+        .load_profile(&user)
+        .map(|profile| profile.map(|profile| profile.appearance))
+        .map_err(|e| e.to_string())
 }
 
 pub(crate) fn load_or_default_config(storage: &StorageManager) -> Result<StorageConfig, String> {

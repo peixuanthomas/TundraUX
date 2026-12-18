@@ -97,7 +97,8 @@ cli-clear-logs = Usage: { $command } <all|TYPE|--type TYPE|--file PATH> [--yes]
     The system journal, exported bundles, configuration and watchdog state are preserved.
 cli-paths = Usage: { $command }
     Show the configured paths for settings, data, state, logs, cache and temporary files.
-cli-rolltext = Usage: { $command } <string>
+cli-rolltext = Usage: { $command } [--color COLOR] <string>
+    Defaults to the theme accent. Use a color name such as cyan or a quoted hex value such as '#FF8800'.
     Roll printable ASCII characters in place until they match. A line with non-ASCII text appears immediately.
 cli-rainbowtext = Usage: { $command } <string>
     Cycle the text colors in place. Press any key to stop.

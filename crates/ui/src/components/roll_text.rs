@@ -1,12 +1,14 @@
 use std::time::Duration;
 
-use ratatui::text::Line;
+use ratatui::{style::Color, text::Line};
 
 const COUNT: u8 = b'~' - b' ' + 1;
 
 /// Rolls printable ASCII characters independently until they match the target.
 /// Keep the same instance for the entire animation. Non-ASCII lines are static.
 pub struct RollText<'a> {
+    /// Foreground for both the animation and the completed line.
+    pub color: Color,
     text: &'a str,
     steps: Vec<u8>,
     duration: Duration,
@@ -25,6 +27,7 @@ impl<'a> RollText<'a> {
         };
         let duration = Self::FRAME_INTERVAL * u32::from(steps.iter().copied().max().unwrap_or(0));
         Self {
+            color: crate::ThemeTokens::default().accent,
             text,
             steps,
             duration,
@@ -37,7 +40,7 @@ impl<'a> RollText<'a> {
 
     pub fn frame(&self, elapsed: Duration) -> Line<'a> {
         if elapsed >= self.duration {
-            return Line::raw(self.text);
+            return Line::styled(self.text, self.color);
         }
         let tick = (elapsed.as_millis() / Self::FRAME_INTERVAL.as_millis()) as u8;
         let text = self
@@ -49,6 +52,6 @@ impl<'a> RollText<'a> {
                 char::from(b' ' + (target - b' ' + COUNT - remaining) % COUNT)
             })
             .collect::<String>();
-        Line::raw(text)
+        Line::styled(text, self.color)
     }
 }

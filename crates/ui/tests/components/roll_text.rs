@@ -2,6 +2,21 @@ use std::time::Duration;
 use ui::components::RollText;
 
 #[test]
+fn rolling_and_final_frames_use_the_same_foreground() {
+    for text in ["Tundra", "中文"] {
+        let mut roll = RollText::new(text);
+        assert_eq!(
+            roll.frame(Duration::ZERO).style.fg,
+            Some(ui::ThemeTokens::default().accent)
+        );
+        roll.color = ratatui::style::Color::Cyan;
+        for elapsed in [Duration::ZERO, roll.duration()] {
+            assert_eq!(roll.frame(elapsed).style.fg, Some(roll.color));
+        }
+    }
+}
+
+#[test]
 fn printable_positions_advance_every_twenty_ms_and_stop_on_their_target() {
     let target = "Welcome, TundraUX! ~";
     let roll = RollText::new(target);

@@ -109,6 +109,8 @@ fn suggestions_continue_through_debug_config_help_and_log_arguments() {
     for (line, expected) in [
         ("/debug scr", "screen-keyboard"),
         ("/debug roll", "rolltext"),
+        ("/debug rolltext --co", "--color"),
+        ("/debug rolltext --color light-c", "light-cyan"),
         ("/debug rain", "rainbowtext"),
         ("/debug clear-logs --type sn", "snapshots"),
         ("/debug clear-logs runtime --y", "--yes"),
@@ -219,8 +221,14 @@ fn ux_completion_keeps_logs_and_system_commands_intact() {
 
 #[test]
 fn prompt_color_accepts_only_foreground_sequences() {
-    for sequence in ["\x1b[95m", "\x1b[38;5;200m", "\x1b[38;2;12;34;56m"] {
-        assert_eq!(validated_foreground(sequence).as_deref(), Some(sequence));
+    for (sequence, color) in [
+        ("\x1b[32m", Color::Indexed(2)),
+        ("\x1b[95m", Color::Indexed(13)),
+        ("\x1b[39m", Color::Reset),
+        ("\x1b[38;5;200m", Color::Indexed(200)),
+        ("\x1b[38;2;12;34;56m", Color::Rgb(12, 34, 56)),
+    ] {
+        assert_eq!(validated_foreground(sequence), Some(color));
     }
     for sequence in ["\x1b[2J", "\x1b[0m", "\x1b[38;2;256;0;0m", "\x1b[95m\n"] {
         assert_eq!(validated_foreground(sequence), None);

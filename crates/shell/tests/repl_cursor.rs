@@ -74,6 +74,7 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
     command.env("TUNDRA_COMMAND_LINE_USERNAME", "cursor-test");
     command.env("TUNDRA_COMMAND_LINE_ACCENT", "\x1b[38;2;12;34;56m");
     command.env("TERM", "xterm-256color");
+    command.env("COLORTERM", "truecolor");
     // Isolate names from installed tools (e.g. Windows HelpPane also matches
     // hel). SystemCommandSession resolves the interpreter independently.
     command.env("PATH", fixture.0.join("first"));
@@ -424,6 +425,10 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
             screen.rows(0, 160).nth(row.into()).unwrap(),
             "Welcome,  TundraUX!"
         );
+        assert_eq!(
+            screen.cell(row, 0).unwrap().fgcolor(),
+            vt100::Color::Rgb(12, 34, 56)
+        );
         assert!(!screen.hide_cursor());
         assert!(!screen.alternate_screen());
     }
@@ -447,15 +452,21 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
     send(b"x");
     wait_for(">>", 0);
     assert!(!parser.lock().unwrap().screen().hide_cursor());
-    submit("/debug rolltext 中文", false);
-    assert!(
-        parser
-            .lock()
-            .unwrap()
-            .screen()
-            .rows(0, 160)
-            .any(|line| line == "中文")
-    );
+    for (command, expected) in [
+        ("/debug rolltext --color red 中文", vt100::Color::Idx(1)),
+        (
+            "/debug rolltext --color '#12ABEF' 中文",
+            vt100::Color::Rgb(18, 171, 239),
+        ),
+        ("/debug rolltext 中文", vt100::Color::Rgb(12, 34, 56)),
+    ] {
+        submit(command, false);
+        let parser = parser.lock().unwrap();
+        let screen = parser.screen();
+        let row = screen.cursor_position().0 - 2;
+        assert_eq!(screen.rows(0, 160).nth(row.into()).unwrap(), "中文");
+        assert_eq!(screen.cell(row, 0).unwrap().fgcolor(), expected);
+    }
     for (command, code) in [("echo SPACING_TEST", 0), ("/", 0), ("/help '", 1)] {
         // Clear old output so the final block is easy to locate without
         // depending on platform-specific shell errors or help length.

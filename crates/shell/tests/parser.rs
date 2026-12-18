@@ -55,7 +55,7 @@ fn simple_commands_dispatch_from_a_table() {
 #[test]
 fn text_effects_take_literal_text_only_under_debug() {
     for (name, effect) in [
-        ("rolltext", TextEffect::Roll),
+        ("rolltext", TextEffect::Roll(None)),
         ("rainbowtext", TextEffect::Rainbow),
     ] {
         assert_eq!(
@@ -67,6 +67,7 @@ fn text_effects_take_literal_text_only_under_debug() {
             (vec!["中文  e\u{301} 🌈"], "中文  e\u{301} 🌈"),
             (vec!["help"], "help"),
             (vec!["--", "--help"], "--help"),
+            (vec!["--", "--color", "red"], "--color red"),
         ] {
             assert_eq!(
                 parse_args(["debug", name].into_iter().chain(words)),
@@ -78,6 +79,54 @@ fn text_effects_take_literal_text_only_under_debug() {
             Err(CliError::InvalidValue(3))
         );
     }
+}
+
+#[test]
+fn rolltext_accepts_a_leading_theme_color_and_keeps_the_rest_literal() {
+    use storage::AccentColor;
+    for (value, color) in [
+        ("light-cyan", AccentColor::LightCyan),
+        ("#1234ab", AccentColor::Rgb(18, 52, 171)),
+    ] {
+        assert_eq!(
+            parse_args(["debug", "rolltext", "--color", value, "Hello", "中文"]),
+            Ok(CliCommand::DebugText(
+                TextEffect::Roll(Some(color)),
+                "Hello 中文".into()
+            ))
+        );
+    }
+    let parse = |words: &[&str]| {
+        parse_args(
+            ["debug", "rolltext", "--color"]
+                .into_iter()
+                .chain(words.iter().copied()),
+        )
+    };
+    assert_eq!(parse(&[]), Err(CliError::MissingValue(2)));
+    assert_eq!(parse(&["#xyz", "test"]), Err(CliError::InvalidValue(3)));
+    assert_eq!(
+        parse(&["red", "--color", "blue", "test"]),
+        Err(CliError::DuplicateOption(4))
+    );
+    assert_eq!(
+        parse(&["red", "--help"]),
+        Ok(CliCommand::TopicHelp("debug rolltext".into()))
+    );
+    assert_eq!(
+        parse(&["red", "--", "--help"]),
+        Ok(CliCommand::DebugText(
+            TextEffect::Roll(Some(AccentColor::Red)),
+            "--help".into()
+        ))
+    );
+    assert_eq!(
+        parse_args(["debug", "rainbowtext", "--color", "red"]),
+        Ok(CliCommand::DebugText(
+            TextEffect::Rainbow,
+            "--color red".into()
+        ))
+    );
 }
 
 #[test]

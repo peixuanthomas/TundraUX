@@ -33,10 +33,14 @@ In Command Line, run either command with your own text.
 
 ```text
 /debug rolltext "Welcome, TundraUX!"
+/debug rolltext --color cyan "Welcome, TundraUX!"
+/debug rolltext --color "#FF8800" "你好，冰原！"
 /debug rainbowtext "彩虹文字 · é · 🌈"
 ```
 
-From a terminal, use `tundra-shell debug rolltext "Welcome, TundraUX!"` or `tundra-shell debug rainbowtext "Hello"`. Quote the text to preserve repeated spaces. Use `--` before a literal `--help` or `-h`.
+Rolltext uses the current theme accent by default. Place `--color` before the text to override it for one run. Choose a named color with Tab or quote a hex code such as `"#FF8800"` so the command line reads the leading `#` as part of the value.
+
+From a terminal, use `tundra-shell debug rolltext "Welcome, TundraUX!"` or `tundra-shell debug rainbowtext "Hello"`. Quote the text to preserve repeated spaces. Use `--` before a literal `--color`, `--help` or `-h`.
 
 Both commands draw on the current line. Rolltext advances each printable ASCII character every 20 ms and returns when all positions match. Press Ctrl+C to end the animation early and show the final text. A line containing any non-ASCII character appears immediately. Rainbowtext cycles colors every three seconds. Press any key to stop it. Redirected input or output prints the text once without animation.
 

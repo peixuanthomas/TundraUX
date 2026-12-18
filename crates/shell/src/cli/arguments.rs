@@ -41,7 +41,7 @@ pub enum CliCommand {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextEffect {
-    Roll,
+    Roll(Option<storage::AccentColor>),
     Rainbow,
 }
 
@@ -191,6 +191,8 @@ where
     let words = args.iter().map(String::as_str).collect::<Vec<_>>();
     // Keep positional text and arguments after -- literal.
     let help = match words.as_slice() {
+        ["debug", "rolltext", "--color", "-h" | "--help"]
+        | ["debug", "rolltext", "--color", _, "-h" | "--help"] => true,
         ["debug", "rolltext" | "rainbowtext", text @ ..] => matches!(text, ["-h" | "--help"]),
         [.., "-h" | "--help"] => !words.contains(&"--"),
         ["ui", "key" | "run" | "text", "help"] => false,
@@ -262,17 +264,24 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
         "screen-keyboard" => CliCommand::ScreenKeyboard,
         "ui-test" => CliCommand::UiTest,
         "rolltext" | "rainbowtext" => {
-            let effect = if command == "rolltext" {
-                TextEffect::Roll
-            } else {
-                TextEffect::Rainbow
-            };
             if let Some(index) = rest
                 .iter()
                 .position(|word| word.chars().any(char::is_control))
             {
                 return Err(CliError::InvalidValue(2 + index));
             }
+            let (effect, rest) = match command.as_str() {
+                "rainbowtext" => (TextEffect::Rainbow, rest),
+                _ if rest.first().is_some_and(|word| word == "--color") => {
+                    let value = rest.get(1).ok_or(CliError::MissingValue(2))?;
+                    let color = value.parse().map_err(|_| CliError::InvalidValue(3))?;
+                    if rest.get(2).is_some_and(|word| word == "--color") {
+                        return Err(CliError::DuplicateOption(4));
+                    }
+                    (TextEffect::Roll(Some(color)), &rest[2..])
+                }
+                _ => (TextEffect::Roll(None), rest),
+            };
             let skip = usize::from(rest.first().is_some_and(|word| word == "--"));
             let text = rest[skip..].join(" ");
             if text.is_empty() {

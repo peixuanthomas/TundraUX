@@ -5,6 +5,7 @@ use std::{
 };
 
 use platform::{SystemCommandSession, SystemCommandShell};
+use ratatui::style::Color;
 use rustyline::error::ReadlineError;
 use rustyline::history::MemHistory;
 use rustyline::{
@@ -77,28 +78,36 @@ impl PromptDisplay {
     fn new(watchdog: Option<&watchdog::AppWatchdog>, embedded: bool) -> Self {
         Self {
             embedded,
-            accent: std::env::var("TUNDRA_COMMAND_LINE_ACCENT")
-                .ok()
-                .and_then(|value| validated_foreground(&value))
-                .unwrap_or_else(|| "\x1b[38;2;99;211;229m".to_string()),
+            accent: crate::ansi_foreground(
+                inherited_accent().unwrap_or_else(|| ui::ThemeTokens::default().accent),
+            ),
             path_commands: PathCommands::new(watchdog),
             selection: Arc::default(),
         }
     }
 }
 
-fn validated_foreground(value: &str) -> Option<String> {
+pub(crate) fn inherited_accent() -> Option<Color> {
+    std::env::var("TUNDRA_COMMAND_LINE_ACCENT")
+        .ok()
+        .and_then(|value| validated_foreground(&value))
+}
+
+fn validated_foreground(value: &str) -> Option<Color> {
     let parameters = value.strip_prefix("\x1b[")?.strip_suffix('m')?;
     let values = parameters
         .split(';')
         .map(str::parse::<u8>)
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
-    matches!(
-        values.as_slice(),
-        [30..=37 | 39 | 90..=97] | [38, 5, _] | [38, 2, _, _, _]
-    )
-    .then(|| value.to_string())
+    match *values.as_slice() {
+        [n @ 30..=37] => Some(Color::Indexed(n - 30)),
+        [n @ 90..=97] => Some(Color::Indexed(n - 90 + 8)),
+        [39] => Some(Color::Reset),
+        [38, 5, n] => Some(Color::Indexed(n)),
+        [38, 2, r, g, b] => Some(Color::Rgb(r, g, b)),
+        _ => None,
+    }
 }
 
 impl Completer for PromptDisplay {
@@ -174,7 +183,7 @@ use crate::cli::{CliCommand, CliError, diagnostic, help_text, parse_args};
 pub const EMBEDDED_RESET_EXIT_CODE: i32 = 75;
 
 /// Private environment contract with the Shell's embedded Command Line host.
-const COMMAND_LINE_USERNAME_ENV: &str = "TUNDRA_COMMAND_LINE_USERNAME";
+pub(crate) const COMMAND_LINE_USERNAME_ENV: &str = "TUNDRA_COMMAND_LINE_USERNAME";
 const COMMAND_LINE_STARTUP_HINT_ENV: &str = "TUNDRA_COMMAND_LINE_STARTUP_HINT";
 const COMMAND_LINE_SHELL_ENV: &str = "TUNDRA_COMMAND_LINE_SHELL";
 pub(crate) const COMMAND_LINE_LANGUAGE_ENV: &str = "TUNDRA_COMMAND_LINE_LANGUAGE";

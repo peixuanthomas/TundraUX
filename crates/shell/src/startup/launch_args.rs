@@ -87,13 +87,18 @@ pub fn install_launch_options(mut options: platform::LaunchOptions) -> Result<()
         if paths.config_path().exists() || platform::LaunchOptions::current().config.is_some() {
             manager.load_config().map_err(|e| e.to_string())?;
         } else {
-            let mut config = storage::StorageConfig::default();
-            for (key, value) in &platform::LaunchOptions::current().settings {
-                storage::fields::set(&mut config, key, Some(value))?;
-            }
+            launch_defaults()?;
         }
     }
     Ok(())
+}
+
+pub(crate) fn launch_defaults() -> Result<storage::StorageConfig, String> {
+    let mut config = storage::StorageConfig::default();
+    for (key, value) in &platform::LaunchOptions::current().settings {
+        storage::fields::set(&mut config, key, Some(value))?;
+    }
+    Ok(config)
 }
 
 pub fn enter_launch_language() -> Option<i18n::SnapshotGuard> {
