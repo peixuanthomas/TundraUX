@@ -127,7 +127,7 @@ Programs that report controls expose them under the terminal node. Their IDs are
 
 ## JSON output
 
-Except for `run`, each result is one JSON line:
+Except for executed Python scripts, each result is one JSON line, including argument errors from `run`.
 
 ```json
 {"protocol":1,"ok":true,"snapshot":{"session":"SESSION_ID","number":42,"page":"home","width":120,"height":30,"animation_running":false,"background_tasks_running":false,"nodes":[],"lines":[]}}
@@ -155,7 +155,14 @@ Scripts should check `ok` and `error.code`, without depending on the translatabl
 
 | Error code | Meaning |
 | --- | --- |
-| `invalid_arguments` | Invalid arguments or request limits exceeded |
+| `unknown_command` | Unrecognized UI command |
+| `unknown_option` | Option is unsupported by the selected command |
+| `unexpected_argument` | Command received an extra argument |
+| `missing_argument` | Required argument, option value, or target is missing |
+| `duplicate_option` | Option was supplied more than once |
+| `invalid_value` | Argument value has an invalid format or is outside its allowed range |
+| `conflicting_arguments` | Two arguments specify incompatible input sources or targets |
+| `invalid_arguments` | Request or input exceeds supported limits, or a runtime argument is invalid |
 | `automation_disabled` | The target Shell could not confirm that UI commands are enabled |
 | `no_session` | No Shell available to connect to |
 | `session_required` | Multiple sessions require `--session` |

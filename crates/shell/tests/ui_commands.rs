@@ -168,100 +168,211 @@ fn parses_every_ui_action_and_common_options() {
 
 #[test]
 fn rejects_missing_conflicting_duplicate_unknown_and_out_of_range_arguments() {
-    let cases: &[&[&str]] = &[
-        &["ui", "unknown"],
-        &["ui", "sessions", "--session", "a"],
-        &["ui", "snapshot", "extra"],
-        &["ui", "wake", "extra"],
-        &["ui", "wake", "--id", "start"],
-        &["ui", "snapshot", "--timeout", "0"],
-        &["ui", "snapshot", "--timeout", "+1"],
-        &["ui", "snapshot", "--timeout", "-1"],
-        &["ui", "snapshot", "--snapshot", "1.0"],
-        &["ui", "snapshot", "--timeout"],
-        &["ui", "snapshot", "--timeout", "18446744073709551616"],
-        &["ui", "snapshot", "--timeout", "1", "--timeout", "2"],
-        &["ui", "snapshot", "--session", ""],
-        &["ui", "snapshot", "--double"],
-        &["ui", "click"],
-        &["ui", "click", "--x", "1"],
-        &["ui", "click", "--x", "65536", "--y", "1"],
-        &["ui", "click", "--id", "a", "--x", "1", "--y", "2"],
-        &["ui", "click", "--id", "a", "--button", "secondary"],
-        &["ui", "click", "--id", "a", "--double", "--double"],
-        &["ui", "move", "--id", "a", "--button", "left"],
-        &[
-            "ui",
-            "drag",
-            "--from-id",
-            "a",
-            "--to-id",
-            "b",
-            "--duration",
-            "15",
-        ],
-        &[
-            "ui",
-            "drag",
-            "--from-id",
-            "a",
-            "--to-id",
-            "b",
-            "--duration",
-            "10001",
-        ],
-        &["ui", "drag", "--from-id", "a"],
-        &["ui", "scroll", "--id", "a"],
-        &["ui", "scroll", "--id", "a", "--direction", "diagonal"],
-        &[
-            "ui",
-            "scroll",
-            "--id",
-            "a",
-            "--direction",
-            "down",
-            "--count",
-            "0",
-        ],
-        &[
-            "ui",
-            "scroll",
-            "--id",
-            "a",
-            "--direction",
-            "down",
-            "--count",
-            "1001",
-        ],
-        &["ui", "key"],
-        &["ui", "key", "F25"],
-        &["ui", "key", "Ctrl+S"],
-        &["ui", "key", "enter", "extra"],
-        &["ui", "key", "\n"],
-        &["ui", "key", "s", "--modifiers", "ctrl,control"],
-        &["ui", "key", "s", "--modifiers", "ctrl,"],
-        &["ui", "key", "s", "--modifiers", "capslock"],
-        &["ui", "key", "s", "--phase", "down"],
-        &["ui", "text"],
-        &["ui", "text", "a", "b"],
-        &["ui", "text", "a", "--stdin"],
-        &["ui", "wait"],
-        &["ui", "wait", "--id", "a", "--state", "visible"],
-        &["ui", "snapshot", "--json"],
-        &["ui", "run"],
-        &["ui", "run", "--", "flow.py"],
-        &["ui", "run", ""],
-        &["ui", "run", "flow.py", "extra"],
-        &["ui", "run", "flow.py", "--session"],
-        &["ui", "run", "flow.py", "--session", "a", "--session", "b"],
-        &["ui", "run", "flow.py", "--timeout", "10"],
+    let cases: &[(&[&str], &str)] = &[
+        (&["ui", "unknown"], "unknown_command"),
+        (&["ui", "sessions", "--session", "a"], "unexpected_argument"),
+        (&["ui", "snapshot", "extra"], "unexpected_argument"),
+        (&["ui", "wake", "extra"], "unexpected_argument"),
+        (&["ui", "wake", "--id", "start"], "unknown_option"),
+        (&["ui", "snapshot", "--timeout", "0"], "invalid_value"),
+        (&["ui", "snapshot", "--timeout", "+1"], "invalid_value"),
+        (&["ui", "snapshot", "--timeout", "-1"], "invalid_value"),
+        (&["ui", "snapshot", "--snapshot", "1.0"], "invalid_value"),
+        (&["ui", "snapshot", "--timeout"], "missing_argument"),
+        (
+            &["ui", "snapshot", "--timeout", "18446744073709551616"],
+            "invalid_value",
+        ),
+        (
+            &["ui", "snapshot", "--timeout", "1", "--timeout", "2"],
+            "duplicate_option",
+        ),
+        (&["ui", "snapshot", "--session", ""], "missing_argument"),
+        (&["ui", "snapshot", "--double"], "unknown_option"),
+        (&["ui", "click"], "missing_argument"),
+        (&["ui", "click", "--x", "1"], "missing_argument"),
+        (
+            &["ui", "click", "--x", "65536", "--y", "1"],
+            "invalid_value",
+        ),
+        (
+            &["ui", "click", "--id", "a", "--x", "1", "--y", "2"],
+            "conflicting_arguments",
+        ),
+        (
+            &["ui", "click", "--id", "a", "--button", "secondary"],
+            "invalid_value",
+        ),
+        (
+            &["ui", "click", "--id", "a", "--double", "--double"],
+            "duplicate_option",
+        ),
+        (
+            &["ui", "move", "--id", "a", "--button", "left"],
+            "unknown_option",
+        ),
+        (
+            &[
+                "ui",
+                "drag",
+                "--from-id",
+                "a",
+                "--to-id",
+                "b",
+                "--duration",
+                "15",
+            ],
+            "invalid_value",
+        ),
+        (
+            &[
+                "ui",
+                "drag",
+                "--from-id",
+                "a",
+                "--to-id",
+                "b",
+                "--duration",
+                "10001",
+            ],
+            "invalid_value",
+        ),
+        (&["ui", "drag", "--from-id", "a"], "missing_argument"),
+        (&["ui", "scroll", "--id", "a"], "missing_argument"),
+        (
+            &["ui", "scroll", "--id", "a", "--direction", "diagonal"],
+            "invalid_value",
+        ),
+        (
+            &[
+                "ui",
+                "scroll",
+                "--id",
+                "a",
+                "--direction",
+                "down",
+                "--count",
+                "0",
+            ],
+            "invalid_value",
+        ),
+        (
+            &[
+                "ui",
+                "scroll",
+                "--id",
+                "a",
+                "--direction",
+                "down",
+                "--count",
+                "1001",
+            ],
+            "invalid_value",
+        ),
+        (&["ui", "key"], "missing_argument"),
+        (&["ui", "key", "F25"], "invalid_value"),
+        (&["ui", "key", "Ctrl+S"], "invalid_value"),
+        (&["ui", "key", "enter", "extra"], "unexpected_argument"),
+        (&["ui", "key", "\n"], "invalid_value"),
+        (
+            &["ui", "key", "s", "--modifiers", "ctrl,control"],
+            "invalid_value",
+        ),
+        (&["ui", "key", "s", "--modifiers", "ctrl,"], "invalid_value"),
+        (
+            &["ui", "key", "s", "--modifiers", "capslock"],
+            "invalid_value",
+        ),
+        (&["ui", "key", "s", "--phase", "down"], "invalid_value"),
+        (&["ui", "text"], "missing_argument"),
+        (&["ui", "text", "a", "b"], "unexpected_argument"),
+        (&["ui", "text", "a", "--stdin"], "conflicting_arguments"),
+        (&["ui", "wait"], "missing_argument"),
+        (
+            &["ui", "wait", "--id", "a", "--state", "visible"],
+            "invalid_value",
+        ),
+        (&["ui", "snapshot", "--json"], "unknown_option"),
+        (&["ui", "run"], "missing_argument"),
+        (&["ui", "run", "--", "flow.py"], "missing_argument"),
+        (&["ui", "run", ""], "missing_argument"),
+        (&["ui", "run", "flow.py", "extra"], "unexpected_argument"),
+        (&["ui", "run", "flow.py", "--session"], "missing_argument"),
+        (
+            &["ui", "run", "flow.py", "--session", "a", "--session", "b"],
+            "duplicate_option",
+        ),
+        (
+            &["ui", "run", "flow.py", "--timeout", "10"],
+            "unknown_option",
+        ),
     ];
-    for args in cases {
+    for (args, code) in cases {
+        let Err(CliError::InvalidUiArgument(error)) = shell::cli::parse_args(args.iter().copied())
+        else {
+            panic!("expected a UI argument error for {args:?}");
+        };
+        assert_eq!(error.code(), *code, "{args:?}");
+    }
+}
+
+#[test]
+fn ui_argument_errors_describe_the_required_syntax() {
+    let cases: &[(&[&str], &[&str])] = &[
+        (&["ui", "unknown"], &["Unknown UI command", "ui --help"]),
+        (&["ui", "click"], &["--id", "--x", "--y"]),
+        (
+            &["ui", "drag", "--from-id", "source"],
+            &["--to-id", "--to-x", "--to-y"],
+        ),
+        (&["ui", "click", "--x", "3"], &["Missing", "--y"]),
+        (&["ui", "click", "--id"], &["Missing value", "--id"]),
+        (
+            &["ui", "key", "enter", "--phase", "other"],
+            &["--phase", "press|repeat|release"],
+        ),
+        (
+            &[
+                "ui",
+                "scroll",
+                "--direction",
+                "up",
+                "--id",
+                "a",
+                "--count",
+                "1001",
+            ],
+            &["--count", "1..1000"],
+        ),
+        (
+            &["ui", "text", "private text", "--stdin"],
+            &["TEXT", "--stdin"],
+        ),
+        (
+            &["ui", "text", "private text", "--unknown"],
+            &["Unsupported option", "ui text --help"],
+        ),
+        (&["ui", "run", "--session", "id"], &["SCRIPT.py"]),
+    ];
+    for (args, expected) in cases {
+        let mut output = Vec::new();
+        let mut stderr = Vec::new();
         assert_eq!(
-            shell::cli::parse_args(args.iter().copied()),
-            Err(CliError::InvalidUiArgument),
-            "{args:?}"
+            shell::cli::run_with_platform(
+                args.iter().copied(),
+                &UnsupportedPlatform,
+                &mut output,
+                &mut stderr
+            ),
+            2
         );
+        assert!(stderr.is_empty());
+        let response: Response = serde_json::from_slice(&output).unwrap();
+        let message = response.error.unwrap().message;
+        for part in *expected {
+            assert!(message.contains(part), "{args:?}: {message}");
+        }
+        assert!(!message.contains("private text"));
     }
 }
 
@@ -348,7 +459,7 @@ fn ui_help_and_argument_errors_need_no_platform_and_never_echo_text() {
             .error
             .unwrap()
             .code,
-        "invalid_arguments"
+        "unexpected_argument"
     );
     assert!(error.is_empty());
 }
@@ -397,8 +508,11 @@ fn ui_help_and_errors_follow_the_current_chinese_language() {
         );
         let response: Response = serde_json::from_slice(&output).unwrap();
         let error = response.error.unwrap();
-        assert_eq!(error.code, "invalid_arguments");
+        assert_eq!(error.code, "missing_argument");
         assert!(error.message.contains("参数"));
+        assert!(error.message.contains("--id"));
+        assert!(error.message.contains("--x"));
+        assert!(error.message.contains("--y"));
     });
 }
 
@@ -700,7 +814,7 @@ fn binary_ui_argument_errors_skip_startup_and_redact_text() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stderr.is_empty());
     let response: Response = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(response.error.unwrap().code, "invalid_arguments");
+    assert_eq!(response.error.unwrap().code, "unknown_option");
     assert!(
         !String::from_utf8(output.stdout)
             .unwrap()

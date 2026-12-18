@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::{Command, ExitStatus, Stdio};
 
-use crate::cli::CliError;
+use super::UiArgumentError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UiScript {
@@ -10,29 +10,35 @@ pub struct UiScript {
     pub args: Vec<String>,
 }
 
-pub(super) fn parse(args: &[String]) -> Result<UiScript, CliError> {
+pub(super) fn parse(args: &[String]) -> Result<UiScript, UiArgumentError> {
+    use UiArgumentError::*;
     let mut args = args.iter();
     let mut path = None;
     let mut session = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--" => break,
-            "--session" if session.is_none() => {
+            "--session" => {
+                if session.is_some() {
+                    return Err(DuplicateOption("--session"));
+                }
                 session = Some(
                     args.next()
                         .filter(|value| !value.is_empty() && !value.starts_with("--"))
-                        .ok_or(CliError::InvalidUiArgument)?
+                        .ok_or(MissingValue("--session"))?
                         .clone(),
                 );
             }
-            _ if path.is_none() && !arg.is_empty() && !arg.starts_with('-') => {
+            _ if arg.starts_with('-') => return Err(UnknownOption("run".into())),
+            "" if path.is_none() => return Err(MissingArgument("SCRIPT.py")),
+            _ if path.is_none() => {
                 path = Some(arg.clone());
             }
-            _ => return Err(CliError::InvalidUiArgument),
+            _ => return Err(UnexpectedArgument("run".into())),
         }
     }
     Ok(UiScript {
-        path: path.ok_or(CliError::InvalidUiArgument)?,
+        path: path.ok_or(MissingArgument("SCRIPT.py"))?,
         session,
         args: args.cloned().collect(),
     })

@@ -123,7 +123,7 @@ pub enum ConfigUpdate {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliError {
-    InvalidUiArgument,
+    InvalidUiArgument(crate::cli::UiArgumentError),
     InvalidWatchdogArgument,
     InvalidManagementArgument(String),
     InvalidLogsArgument(String),
@@ -143,9 +143,7 @@ pub enum CliError {
 impl fmt::Display for CliError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidUiArgument => {
-                write!(formatter, "{}", i18n::tr!("ui-control-invalid-arguments"))
-            }
+            Self::InvalidUiArgument(error) => write!(formatter, "{error}"),
             Self::InvalidWatchdogArgument => {
                 write!(formatter, "{}", i18n::tr!("watchdog-cli-invalid-arguments"))
             }
@@ -205,7 +203,9 @@ where
 
     // UI text values can be "help" or contain command-like text.
     if command == "ui" {
-        return crate::cli::ui_command::parse_ui(&args).map(CliCommand::Ui);
+        return crate::cli::ui_command::parse_ui(&args)
+            .map(CliCommand::Ui)
+            .map_err(CliError::InvalidUiArgument);
     }
 
     if command == "help" && !args.is_empty() {

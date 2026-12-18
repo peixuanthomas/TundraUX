@@ -272,8 +272,8 @@ where
             parent_pid,
             recover_only,
         }) => run_update_helper(&manifest, parent_pid, recover_only, stderr),
-        Err(crate::cli::CliError::InvalidUiArgument) => {
-            crate::cli::ui_command::invalid_arguments(stdout)
+        Err(crate::cli::CliError::InvalidUiArgument(error)) => {
+            crate::cli::ui_command::argument_error(stdout, &error)
         }
         Err(error) => {
             let _ = writeln!(stderr, "ERROR: {error}");

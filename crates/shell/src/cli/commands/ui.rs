@@ -4,8 +4,6 @@ use std::time::{Duration, Instant};
 
 use shell_control::{Action, Button, Phase, Request, Response, SessionInfo, Target};
 
-use crate::cli::CliError;
-
 mod script;
 pub use script::UiScript;
 
@@ -43,7 +41,78 @@ pub enum WaitState {
     Actionable,
 }
 
-pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UiArgumentError {
+    UnknownCommand,
+    UnknownOption(String),
+    UnexpectedArgument(String),
+    MissingArgument(&'static str),
+    MissingValue(&'static str),
+    DuplicateOption(&'static str),
+    InvalidValue(&'static str, &'static str),
+    InvalidKey,
+    InvalidModifiers,
+    MissingTarget(&'static str, &'static str, &'static str),
+    ConflictingTarget(&'static str, &'static str, &'static str),
+    ConflictingText,
+}
+
+impl UiArgumentError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::UnknownCommand => "unknown_command",
+            Self::UnknownOption(_) => "unknown_option",
+            Self::UnexpectedArgument(_) => "unexpected_argument",
+            Self::MissingArgument(_) | Self::MissingValue(_) | Self::MissingTarget(..) => {
+                "missing_argument"
+            }
+            Self::DuplicateOption(_) => "duplicate_option",
+            Self::InvalidValue(..) | Self::InvalidKey | Self::InvalidModifiers => "invalid_value",
+            Self::ConflictingTarget(..) | Self::ConflictingText => "conflicting_arguments",
+        }
+    }
+}
+
+impl std::fmt::Display for UiArgumentError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let message = match self {
+            Self::UnknownCommand => i18n::tr!("ui-control-unknown-command"),
+            Self::UnknownOption(command) => {
+                i18n::tr!("ui-control-unknown-option", command = command)
+            }
+            Self::UnexpectedArgument(command) => {
+                i18n::tr!("ui-control-unexpected-argument", command = command)
+            }
+            Self::MissingArgument(argument) => {
+                i18n::tr!("ui-control-missing-argument", argument = *argument)
+            }
+            Self::MissingValue(option) => i18n::tr!("ui-control-missing-value", option = *option),
+            Self::DuplicateOption(option) => {
+                i18n::tr!("ui-control-duplicate-option", option = *option)
+            }
+            Self::InvalidValue(argument, expected) => {
+                i18n::tr!(
+                    "ui-control-invalid-value",
+                    argument = *argument,
+                    expected = *expected
+                )
+            }
+            Self::InvalidKey => i18n::tr!("ui-control-invalid-key"),
+            Self::InvalidModifiers => i18n::tr!("ui-control-invalid-modifiers"),
+            Self::MissingTarget(id, x, y) => {
+                i18n::tr!("ui-control-missing-target", id = *id, x = *x, y = *y)
+            }
+            Self::ConflictingTarget(id, x, y) => {
+                i18n::tr!("ui-control-conflicting-target", id = *id, x = *x, y = *y)
+            }
+            Self::ConflictingText => i18n::tr!("ui-control-conflicting-text"),
+        };
+        formatter.write_str(&message)
+    }
+}
+
+pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, UiArgumentError> {
+    use UiArgumentError::*;
     let Some((verb, args)) = args.split_first() else {
         return Ok(UiCommand::Help);
     };
@@ -51,7 +120,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         return Ok(UiCommand::Help);
     }
     if !VERBS.contains(&verb.as_str()) {
-        return Err(CliError::InvalidUiArgument);
+        return Err(UnknownCommand);
     }
     if matches!(args, [help] if matches!(help.as_str(), "--help" | "-h")
         || (help == "help" && !matches!(verb.as_str(), "key" | "text" | "run")))
@@ -62,7 +131,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         return if args.is_empty() {
             Ok(UiCommand::Sessions)
         } else {
-            Err(CliError::InvalidUiArgument)
+            Err(UnexpectedArgument(verb.clone()))
         };
     }
     if verb == "run" {
@@ -72,49 +141,51 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
     let mut options = BTreeMap::new();
     let mut value = None;
     let mut args = args.iter();
+    let allowed = allowed_options(verb);
     while let Some(arg) = args.next() {
         if arg == "--" {
             for arg in args.by_ref() {
                 if value.replace(arg.clone()).is_some() {
-                    return Err(CliError::InvalidUiArgument);
+                    return Err(UnexpectedArgument(verb.clone()));
                 }
             }
         } else if arg.starts_with('-') {
-            if !allowed_options(verb).contains(&arg.as_str()) {
-                return Err(CliError::InvalidUiArgument);
+            let Some(flag) = allowed.iter().copied().find(|flag| *flag == arg) else {
+                return Err(UnknownOption(verb.clone()));
+            };
+            if options.contains_key(flag) {
+                return Err(DuplicateOption(flag));
             }
-            let option = if matches!(arg.as_str(), "--double" | "--stdin") {
+            let option = if matches!(flag, "--double" | "--stdin") {
                 String::new()
             } else {
                 args.next()
                     .filter(|value| !value.is_empty() && !value.starts_with("--"))
-                    .ok_or(CliError::InvalidUiArgument)?
+                    .ok_or(MissingValue(flag))?
                     .clone()
             };
-            if options.insert(arg.as_str(), option).is_some() {
-                return Err(CliError::InvalidUiArgument);
-            }
+            options.insert(flag, option);
         } else if value.replace(arg.clone()).is_some() {
-            return Err(CliError::InvalidUiArgument);
+            return Err(UnexpectedArgument(verb.clone()));
         }
     }
     if value.is_some() && !matches!(verb.as_str(), "key" | "text") {
-        return Err(CliError::InvalidUiArgument);
+        return Err(UnexpectedArgument(verb.clone()));
     }
     let session = options.remove("--session");
     let snapshot = options
         .remove("--snapshot")
-        .map(|value| number(&value))
+        .map(|value| number(&value).ok_or(InvalidValue("--snapshot", "0..18446744073709551615")))
         .transpose()?;
-    let timeout_ms = option_number(&mut options, "--timeout", 5000)?;
+    let timeout_ms = option_number(&mut options, "--timeout", 5000, "1..18446744073709551615")?;
     if timeout_ms == 0 {
-        return Err(CliError::InvalidUiArgument);
+        return Err(InvalidValue("--timeout", "1..18446744073709551615"));
     }
     let button = match options.remove("--button").as_deref().unwrap_or("left") {
         "left" => Button::Left,
         "right" => Button::Right,
         "middle" => Button::Middle,
-        _ => return Err(CliError::InvalidUiArgument),
+        _ => return Err(InvalidValue("--button", "left|right|middle")),
     };
     let action = match verb.as_str() {
         "snapshot" => UiAction::Input(Action::Snapshot),
@@ -128,9 +199,9 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
             target: target(&mut options, "--id", "--x", "--y")?,
         }),
         "drag" => {
-            let duration_ms = option_number(&mut options, "--duration", 300)?;
+            let duration_ms = option_number(&mut options, "--duration", 300, "16..10000")?;
             if !(16..=10_000).contains(&duration_ms) {
-                return Err(CliError::InvalidUiArgument);
+                return Err(InvalidValue("--duration", "16..10000"));
             }
             UiAction::Input(Action::Drag {
                 from: target(&mut options, "--from-id", "--from-x", "--from-y")?,
@@ -142,12 +213,13 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         "scroll" => {
             let direction = options
                 .remove("--direction")
-                .ok_or(CliError::InvalidUiArgument)?;
-            let count = option_number(&mut options, "--count", 1)?;
-            if !matches!(direction.as_str(), "up" | "down" | "left" | "right")
-                || !(1..=1000).contains(&count)
-            {
-                return Err(CliError::InvalidUiArgument);
+                .ok_or(MissingArgument("--direction"))?;
+            if !matches!(direction.as_str(), "up" | "down" | "left" | "right") {
+                return Err(InvalidValue("--direction", "up|down|left|right"));
+            }
+            let count = option_number(&mut options, "--count", 1, "1..1000")?;
+            if !(1..=1000).contains(&count) {
+                return Err(InvalidValue("--count", "1..1000"));
             }
             UiAction::Input(Action::Scroll {
                 target: target(&mut options, "--id", "--x", "--y")?,
@@ -156,9 +228,9 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
             })
         }
         "key" => {
-            let key = value.ok_or(CliError::InvalidUiArgument)?;
+            let key = value.ok_or(MissingArgument("KEY"))?;
             if !valid_key(&key) {
-                return Err(CliError::InvalidUiArgument);
+                return Err(InvalidKey);
             }
             let mut modifiers = Vec::new();
             if let Some(value) = options.remove("--modifiers") {
@@ -174,7 +246,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
                         "ctrl" | "alt" | "shift" | "super" | "hyper" | "meta"
                     ) || modifiers.contains(&modifier)
                     {
-                        return Err(CliError::InvalidUiArgument);
+                        return Err(InvalidModifiers);
                     }
                     modifiers.push(modifier);
                 }
@@ -183,7 +255,7 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
                 "press" => Phase::Press,
                 "repeat" => Phase::Repeat,
                 "release" => Phase::Release,
-                _ => return Err(CliError::InvalidUiArgument),
+                _ => return Err(InvalidValue("--phase", "press|repeat|release")),
             };
             UiAction::Input(Action::Key {
                 key,
@@ -194,19 +266,20 @@ pub(crate) fn parse_ui(args: &[String]) -> Result<UiCommand, CliError> {
         "text" => match (value, options.remove("--stdin").is_some()) {
             (Some(text), false) => UiAction::Input(Action::Text { text }),
             (None, true) => UiAction::Stdin,
-            _ => return Err(CliError::InvalidUiArgument),
+            (None, false) => return Err(MissingArgument("TEXT / --stdin")),
+            (Some(_), true) => return Err(ConflictingText),
         },
         "wait" => {
-            let id = options.remove("--id").ok_or(CliError::InvalidUiArgument)?;
+            let id = options.remove("--id").ok_or(MissingArgument("--id"))?;
             let state = match options.remove("--state").as_deref().unwrap_or("actionable") {
                 "present" => WaitState::Present,
                 "absent" => WaitState::Absent,
                 "actionable" => WaitState::Actionable,
-                _ => return Err(CliError::InvalidUiArgument),
+                _ => return Err(InvalidValue("--state", "present|absent|actionable")),
             };
             UiAction::Wait { id, state }
         }
-        _ => return Err(CliError::InvalidUiArgument),
+        _ => return Err(UnknownCommand),
     };
     Ok(UiCommand::Control(UiRequest {
         session,
@@ -246,36 +319,41 @@ pub(crate) fn allowed_options(verb: &str) -> Vec<&'static str> {
     flags
 }
 
-fn number<T: std::str::FromStr>(value: &str) -> Result<T, CliError> {
+fn number<T: std::str::FromStr>(value: &str) -> Option<T> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(CliError::InvalidUiArgument);
+        return None;
     }
-    value.parse().map_err(|_| CliError::InvalidUiArgument)
+    value.parse().ok()
 }
 
 fn option_number<T: std::str::FromStr>(
     options: &mut BTreeMap<&str, String>,
-    name: &str,
+    name: &'static str,
     default: T,
-) -> Result<T, CliError> {
-    options
-        .remove(name)
-        .map_or(Ok(default), |value| number(&value))
+    expected: &'static str,
+) -> Result<T, UiArgumentError> {
+    options.remove(name).map_or(Ok(default), |value| {
+        number(&value).ok_or(UiArgumentError::InvalidValue(name, expected))
+    })
 }
 
 fn target(
     options: &mut BTreeMap<&str, String>,
-    id: &str,
-    x: &str,
-    y: &str,
-) -> Result<Target, CliError> {
+    id: &'static str,
+    x: &'static str,
+    y: &'static str,
+) -> Result<Target, UiArgumentError> {
+    use UiArgumentError::*;
     match (options.remove(id), options.remove(x), options.remove(y)) {
-        (Some(id), None, None) => Ok(Target::Id { id }),
-        (None, Some(x), Some(y)) => Ok(Target::Position {
-            x: number(&x)?,
-            y: number(&y)?,
+        (Some(value), None, None) => Ok(Target::Id { id: value }),
+        (None, Some(col), Some(row)) => Ok(Target::Position {
+            x: number(&col).ok_or(InvalidValue(x, "0..65535"))?,
+            y: number(&row).ok_or(InvalidValue(y, "0..65535"))?,
         }),
-        _ => Err(CliError::InvalidUiArgument),
+        (None, None, Some(_)) => Err(MissingArgument(x)),
+        (None, Some(_), None) => Err(MissingArgument(y)),
+        (None, None, None) => Err(MissingTarget(id, x, y)),
+        _ => Err(ConflictingTarget(id, x, y)),
     }
 }
 
@@ -305,20 +383,17 @@ fn valid_key(key: &str) -> bool {
             | "pagedown"
     ) || key
         .strip_prefix('f')
-        .is_some_and(|value| number::<u8>(value).is_ok_and(|value| (1..=24).contains(&value)))
+        .is_some_and(|value| number::<u8>(value).is_some_and(|value| (1..=24).contains(&value)))
 }
 
 pub(crate) fn help(output: &mut impl Write) -> std::io::Result<()> {
     writeln!(output, "{}", i18n::tr!("ui-control-help"))
 }
 
-pub(crate) fn invalid_arguments(output: &mut impl Write) -> i32 {
+pub(crate) fn argument_error(output: &mut impl Write, error: &UiArgumentError) -> i32 {
     write_response(
         output,
-        &Response::failure(
-            "invalid_arguments",
-            i18n::tr!("ui-control-invalid-arguments"),
-        ),
+        &Response::failure(error.code(), error.to_string()),
         2,
     )
 }

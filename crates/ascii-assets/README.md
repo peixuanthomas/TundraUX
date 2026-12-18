@@ -46,6 +46,8 @@ Asset roots are resolved in this order:
 
 English and Chinese startup messages describe user selection, configuration files, temporary settings and locked controls.
 
+Both language packs provide specific UI command argument messages with the required option, target syntax or accepted value range.
+
 ## Interface language resources
 
 The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/modules/`](assets/locales/en-US/modules/) and [`assets/locales/zh-CN/modules/`](assets/locales/zh-CN/modules/) for UI text. For example:
