@@ -77,6 +77,14 @@ try:
     folder = fixture / "space and 中文"
     folder.mkdir()
     run_command("export PERSISTED='kept=value'")
+    output.clear()
+    os.write(master, b"echo INTERRUPT_READY; sleep 30\r")
+    wait_for(b"\r\nINTERRUPT_READY\r\n")
+    os.write(master, b"\x03")
+    wait_for_prompt(1)
+    assert b"[system exit code: 130]" in output, bytes(output)
+    assert b"could not retain command state" not in output, bytes(output)
+    run_command('echo "$PERSISTED"', b"kept=value")
     current_directory = folder
     run_command("cd " + shlex.quote(str(folder)))
     # cd's failure status depends on the selected shell, not the host OS.
@@ -131,7 +139,7 @@ try:
     current_directory = long_folder
     run_command("cd " + shlex.quote(str(long_folder)))
     run_command("pwd", str(long_folder).encode())
-    print("PASS: system default, UX prefix/hints, command name collisions, absolute executables/prompts, environment, cwd, failure recovery, and terminal stdin")
+    print("PASS: system default, UX prefix/hints, command name collisions, absolute executables/prompts, environment, cwd, Ctrl+C, failure recovery, and terminal stdin")
     output.clear()
     os.write(master, b"\x1b")
     time.sleep(0.25)  # A standalone Escape, not an Alt chord.

@@ -418,7 +418,7 @@ impl SystemCommandSession {
     fn run_unix(&mut self, command: &str) -> io::Result<SystemCommandResult> {
         use std::io::{Read, Seek, SeekFrom};
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-        use std::os::unix::process::CommandExt;
+        use std::os::unix::process::{CommandExt, ExitStatusExt};
 
         let shell = self.shell_program()?;
         let fish = shell.file_name() == Some(OsStr::new("fish"));
@@ -486,6 +486,7 @@ impl SystemCommandSession {
         }
         let status = child.status_managed()?;
         self.initialized = true;
+        let interrupted = status.signal() == Some(libc::SIGINT);
         let snapshot = (|| {
             let mut environment_bytes = Vec::new();
             let mut directory_bytes = Vec::new();
@@ -501,10 +502,16 @@ impl SystemCommandSession {
                 self.directory = directory;
                 None
             }
+            // Ctrl+C can stop the shell before its EXIT trap saves the session.
+            Err(_) if interrupted => None,
             Err(error) => Some(error),
         };
         Ok(SystemCommandResult {
-            exit_code: status.code().unwrap_or(1),
+            exit_code: if interrupted {
+                128 + libc::SIGINT
+            } else {
+                status.code().unwrap_or(1)
+            },
             state_error,
         })
     }

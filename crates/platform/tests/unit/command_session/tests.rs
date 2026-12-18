@@ -348,6 +348,8 @@ fn unix_exit_and_missing_snapshots_preserve_the_last_complete_state() {
     let mut session = SystemCommandSession::new().unwrap();
     run(&mut session, "export SAVED=before; exit 7", 7);
     run(&mut session, "test \"$SAVED\" = before", 0);
+    run(&mut session, "exec /bin/sh -c 'kill -INT $$'", 130);
+    run(&mut session, "test \"$SAVED\" = before", 0);
     for command in [
         "export SAVED=lost; exec /usr/bin/true",
         "export SAVED=lost; trap - EXIT",

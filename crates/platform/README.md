@@ -36,7 +36,7 @@ Hosts can install one process-local `task_events` notifier. Result channels noti
 
 Explorer moves, renames, and undo share `file_operations`: Linux uses `renameat2(RENAME_NOREPLACE)`, macOS uses `renamex_np(RENAME_EXCL)`, and Windows uses `MoveFileExW` without replacement. An existing destination preserves both files. File identities serialize over authenticated session IPC so the shared undo service can validate the same object and parent directories across app processes.
 
-System command sessions use a fixed interpreter after its first execution. Windows supports CMD, Windows PowerShell, and PowerShell 7. Unix supports the platform default, sh, Bash, Zsh, and Fish. The session reads the working directory and exported environment after each command. Launcher uses the same executable lookup for each new custom command and passes the command through the selected interpreter's command switch.
+System command sessions use a fixed interpreter after its first execution. Windows supports CMD, Windows PowerShell, and PowerShell 7. Unix supports the platform default, sh, Bash, Zsh, and Fish. The session reads the working directory and exported environment after each command. If SIGINT stops a Unix shell before it can save them, the session keeps its last complete state and reports exit code 130. Launcher uses the same executable lookup for each new custom command and passes the command through the selected interpreter's command switch.
 
 The [launch option parser](src/launch.rs) reports which argument failed so the executable and the built-in reboot command can identify the same invalid flag or value.
 
