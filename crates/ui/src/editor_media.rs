@@ -254,6 +254,7 @@ impl EditorImagePicker {
         let Some(kind) = self.protocol else {
             return Ok(PreparedEditorImage {
                 image: PreparedImage::Workspace(WorkspaceIcon {
+                    preview_id: ICON_PREVIEW_FLAG | u64::from(next_kitty_image_id()),
                     source: image.into_rgba8(),
                     size,
                     cell_size: [self.font_size.width, self.font_size.height],
@@ -388,7 +389,11 @@ impl PreparedEditorImage {
     }
 }
 
+// The preview ID follows the artwork. Only the pixel ID changes with the button background.
+pub(crate) const ICON_PREVIEW_FLAG: u64 = 1 << 63;
+
 struct WorkspaceIcon {
+    preview_id: u64,
     source: RgbaImage,
     size: Size,
     cell_size: [u16; 2],
@@ -464,7 +469,7 @@ impl WorkspaceIcon {
             images.push(CapturedWorkspaceIcon {
                 image: workspace_protocol::Image {
                     image_id: cached.image_id,
-                    preview_id: None,
+                    preview_id: Some(self.preview_id),
                     rows: None,
                     width,
                     height,

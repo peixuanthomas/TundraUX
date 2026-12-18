@@ -126,6 +126,76 @@ fn workspace_icons_center_and_capture_the_same_pixels_as_the_fallback() {
 }
 
 #[test]
+fn workspace_icon_hover_keeps_the_last_native_image_until_the_background_is_ready() {
+    let area = Rect::new(0, 0, 4, 2);
+    let picker = EditorImagePicker::for_workspace(2, 4);
+    let icon = picker
+        .prepare_rgba(8, 8, [220, 100, 40, 128].repeat(64), area)
+        .unwrap();
+    let other = picker
+        .prepare_rgba(8, 8, [10, 40, 90, 255].repeat(64), area)
+        .unwrap();
+    let native =
+        EditorImagePicker::from_terminal_capabilities(EditorGraphicsProtocol::Iterm2, 2, 4, false);
+    let mut worker = Terminal::new(TestBackend::new(4, 2)).unwrap();
+    let mut host = Terminal::new(TestBackend::new(4, 2)).unwrap();
+    let mut cache = crate::TerminalImageCache::default();
+    let mut pending: Option<crate::WorkspaceImageRequest> = None;
+    let mut draw = |icon: &PreparedEditorImage, background, finish_previous: bool| {
+        if finish_previous {
+            let request = pending.take().unwrap();
+            let encoded = request.encode();
+            assert!(cache.finish_workspace_image(request, encoded).is_none());
+        }
+        let capture = WorkspaceIconCapture::begin(area);
+        let rendered = worker
+            .draw(|frame| {
+                frame
+                    .buffer_mut()
+                    .set_style(area, Style::new().bg(background));
+                icon.render(frame, area);
+            })
+            .unwrap();
+        let source =
+            crate::capture_workspace_frame(LayoutGeneration(1), rendered.buffer, area, None);
+        let images = capture.finish(&source);
+        let output = host
+            .draw(|frame| {
+                frame.buffer_mut().clone_from(rendered.buffer);
+                cache.render_workspace_with(
+                    frame,
+                    area,
+                    &images,
+                    &native,
+                    Color::Black,
+                    Some(&mut |request| {
+                        pending = Some(request.clone());
+                        None
+                    }),
+                );
+            })
+            .unwrap();
+        output.buffer[(0, 0)].clone()
+    };
+
+    draw(&icon, Color::Black, false);
+    let normal = draw(&icon, Color::Black, true);
+    assert!(normal.symbol().contains("\x1b]1337;File="));
+    assert_eq!(draw(&icon, Color::Blue, false), normal);
+    // The pointer has left by the time the first hover finishes encoding.
+    assert_eq!(draw(&icon, Color::Black, true), normal);
+    assert_eq!(draw(&icon, Color::Blue, false), normal);
+    let hovered = draw(&icon, Color::Blue, true);
+    assert!(hovered.symbol().contains("\x1b]1337;File="));
+    assert_ne!(hovered.symbol(), normal.symbol());
+    assert_eq!(draw(&icon, Color::Black, false), hovered);
+    assert_eq!(draw(&icon, Color::Black, true), normal);
+    let replacement = draw(&other, Color::Black, false);
+    assert!(!replacement.symbol().contains('\x1b'));
+    assert_eq!(replacement.bg, Color::Rgb(10, 40, 90));
+}
+
+#[test]
 fn workspace_icon_visibility_keeps_final_text_and_styles_uncovered() {
     let content = Rect::new(2, 1, 12, 8);
     let area = Rect::new(5, 3, 4, 3);

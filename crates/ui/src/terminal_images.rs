@@ -13,6 +13,7 @@ use ratatui_image::Image;
 use ratatui_image::protocol::{Protocol, halfblocks::Halfblocks, sixel::Sixel};
 use ratatui_image::sliced::{SlicedImage, SlicedProtocol};
 
+use crate::editor_media::ICON_PREVIEW_FLAG;
 use crate::{
     CommandLineColor, CommandLineTerminalSnapshot, EDITOR_IMAGE_MAX_PIXELS, EditorGraphicsProtocol,
     EditorImagePicker, TerminalImageFragment,
@@ -689,6 +690,9 @@ impl TerminalImageCache {
                 z_index: asset.z_index,
             };
             let placement = image.area;
+            let is_icon = asset
+                .preview_id
+                .is_some_and(|id| id & ICON_PREVIEW_FLAG != 0);
             let rows = asset.rows.filter(|rows| {
                 asset.preview_id.is_some()
                     && image.padding == [0; 4]
@@ -741,6 +745,7 @@ impl TerminalImageCache {
                     key.data = 0;
                 } else if !key.tmux
                     && encode.is_some()
+                    && !is_icon
                     && asset.preview_id.is_some()
                     && images.len() == 1
                     && asset.visible == [asset.area]
@@ -773,15 +778,20 @@ impl TerminalImageCache {
                 budget_blocked |= status == PieceStatus::OverBudget;
                 if let Some(preview) = preview {
                     if status == PieceStatus::Pending {
-                        clear_preview(frame, piece, background);
-                        if let Some(old) = previous_previews.iter().rev().find(|old| {
+                        let previous = previous_previews.iter().rev().find(|old| {
                             old.id == preview.id
                                 && old.key.backend == preview.key.backend
                                 && old.key.cell_size == preview.key.cell_size
                                 && old.key.tmux == preview.key.tmux
-                                && old.area.intersection(piece) == old.area
+                                && (old.area == piece
+                                    || !is_icon && old.area.intersection(piece) == old.area)
                                 && self.entries.contains_key(&old.key)
-                        }) {
+                        });
+                        // A new icon keeps its cell drawing until the first native image arrives.
+                        if !is_icon || previous.is_some() {
+                            clear_preview(frame, piece, background);
+                        }
+                        if let Some(old) = previous {
                             self.entries
                                 .get_mut(&old.key)
                                 .unwrap()
@@ -860,8 +870,9 @@ impl TerminalImageCache {
             let prepared = if let Some(encode) = encode {
                 let request = WorkspaceImageRequest {
                     replacing: false,
+                    // A late hover color must never replace the last displayed icon.
                     preview: preview
-                        .filter(|_| !key.scrolling)
+                        .filter(|(id, _)| !key.scrolling && id & ICON_PREVIEW_FLAG == 0)
                         .map(|(id, _)| (id, target)),
                     key: key.clone(),
                     image: image.clone(),
