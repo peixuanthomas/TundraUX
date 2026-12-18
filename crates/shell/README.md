@@ -18,7 +18,7 @@ Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) su
 
 [Shell UI commands](docs/ui-control.md) return distinct argument errors for unknown commands, unsupported options, missing values, duplicate options, invalid values and conflicting targets. Messages name the required option or syntax in the active language.
 
-The built-in management apps provide device administration and task interaction. Command Line also accepts native system commands directly.
+The built-in management apps provide device administration and task interaction. Command Line also accepts native system commands directly. Press Tab to accept the gray completion at the cursor. The hint in parentheses disappears when the text is inserted.
 
 The built-in `/shutdown` and `/reboot` commands request a normal workspace close, optionally after a delay. Reboot accepts new launch options for the replacement Shell, with validation before the current session closes.
 

@@ -76,7 +76,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-shell.ftl`, `ui-auth.ftl`, `account.ftl` | Global Tasks button, the terminal-size prompt, the three-step setup wizard with time and appearance previews, terminal image messages, the default-appearance shortcut, the setup completion message and the first-run guide to the top bar |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |
 | `ui-command-line.ftl`, `terminal-launcher.ftl` | Retry and return shortcuts after a terminal failure. The workspace header shows the cause. |
-| `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, completion candidates, typo suggestions, and Right-key cycling guidance |
+| `shell-command-line.ftl` | Command Line startup hint, missing interpreter message, close confirmation, inline Tab hint, completion candidates, typo suggestions, and Right-key cycling guidance |
 | `management-network-disks.ftl` | Connection states and reasons configuration is unavailable or read-only |
 | `settings.ftl` | Top bar contents and alignment, Command Line and third-party app shell choices, animation phase fields, validation, reset, save, and cancel actions |
 | `settings.ftl` | External control settings, CLI help, and Python runner diagnostics |

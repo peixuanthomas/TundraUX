@@ -137,7 +137,7 @@ fn suggestions_continue_through_debug_config_help_and_log_arguments() {
         assert!(hint.completion().is_none());
     }
     let hint = command_hint("/debug scr", 10).unwrap();
-    assert_eq!(hint.display(), "een-keyboard");
+    assert_eq!(hint.display(), "een-keyboard (Press Tab to accept)");
     assert_eq!(hint.completion(), Some("een-keyboard"));
 }
 

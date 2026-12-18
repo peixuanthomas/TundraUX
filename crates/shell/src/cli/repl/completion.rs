@@ -38,13 +38,22 @@ pub(super) struct CommandHint {
     suffix: Option<String>,
 }
 
+impl CommandHint {
+    fn new(suffix: Option<String>) -> Self {
+        let display = suffix.as_deref().map_or_else(String::new, |text| {
+            i18n::tr!("shell-command-line-accept", suffix = text)
+        });
+        Self { display, suffix }
+    }
+}
+
 impl Hint for CommandHint {
     fn display(&self) -> &str {
         &self.display
     }
 
     fn completion(&self) -> Option<&str> {
-        // Information on a separate row must never be inserted into the input.
+        // Rustyline must insert only the suffix, never the label or candidate list.
         self.suffix.as_deref()
     }
 }
@@ -147,10 +156,7 @@ pub(super) fn command_hint(
     };
     if choices.len() == 1 && separator.is_empty() {
         let suffix = choices[0].get(partial.len()..)?.to_string();
-        return Some(CommandHint {
-            display: suffix.clone(),
-            suffix: Some(suffix),
-        });
+        return Some(CommandHint::new(Some(suffix)));
     }
     if !choices.is_empty() {
         let selected = selected.map(|index| index % choices.len());
@@ -195,9 +201,9 @@ fn information(
     }
     // Bound the hint height even for groups with many operations.
     let page = selected.unwrap_or_default() / 5 * 5;
-    let mut display = format!(
-        "{}\n{label}: {}",
-        suffix.as_deref().unwrap_or_default(),
+    let mut hint = CommandHint::new(suffix);
+    hint.display.push_str(&format!(
+        "\n{label}: {}",
         choices
             .iter()
             .enumerate()
@@ -212,11 +218,11 @@ fn information(
             })
             .collect::<Vec<_>>()
             .join(" | ")
-    );
+    ));
     if choices.len() > 5 {
-        display.push_str(&i18n::tr!("shell-command-line-cycle-more"));
+        hint.display.push_str(&i18n::tr!("shell-command-line-cycle-more"));
     }
-    Some(CommandHint { display, suffix })
+    Some(hint)
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

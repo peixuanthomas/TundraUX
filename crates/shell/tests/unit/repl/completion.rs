@@ -14,7 +14,7 @@ fn selected_candidates_preview_only_the_suffix_and_wrap() {
         assert_eq!(hint.completion(), Some(suffix));
         assert!(
             hint.display()
-                .starts_with(&format!("{suffix}\nSuggestions: "))
+                .starts_with(&format!("{suffix} (Press Tab to accept)\nSuggestions: "))
         );
         assert!(hint.display().contains(&format!("[border-{suffix}]")));
     }
