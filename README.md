@@ -10,9 +10,9 @@ TundraUX lets you split one terminal into up to four windows for files, apps and
 
 ## Make Home your own
 
-Pin apps and your own programs to Home from Launcher, then drag the shortcuts into place.
+Home starts with five shortcuts, and you can pin more apps from Launcher or drag the icons to rearrange them.
 
-![A customized Home screen with Browser, Music and Linux system tools](docs/screenshots/en-US/home.png)
+![The default Linux Home screen with Explorer, Launcher, Browser, Settings and Packages](docs/screenshots/en-US/home.png)
 
 ## Keep your files and notes together
 
