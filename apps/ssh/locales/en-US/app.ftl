@@ -18,6 +18,7 @@ app-ssh-field-username = System account
 app-ssh-field-port = TCP port
 app-ssh-field-public-key = SSH public key
 app-ssh-field-fingerprint = Key fingerprint (SHA256:…)
+app-ssh-field-transaction-id = Transaction ID
 app-ssh-column-port = Port
 app-ssh-column-password = Password
 app-ssh-column-public-key = Public key

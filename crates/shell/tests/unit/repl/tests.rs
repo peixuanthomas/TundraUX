@@ -112,7 +112,6 @@ fn suggestions_continue_through_debug_config_help_and_log_arguments() {
         ("/logs query --sou", "--source"),
         ("/logs query --source l", "linux"),
         ("/logs export --out", "--output"),
-        ("/packages sources add --signed", "--signed-by"),
     ] {
         assert!(
             command_completions(line, line.len())
@@ -201,28 +200,14 @@ fn system_suggestions_match_the_platform_and_use_general_typo_matching() {
 }
 
 #[test]
-fn ux_completion_covers_formal_operations_and_keeps_system_commands_intact() {
-    assert_eq!(
-        command_completions("/serv", 5),
-        (0, vec!["/services".into()])
-    );
-    let (start, values) = command_completions("/services sta", 13);
-    assert_eq!(start, 10);
-    assert_eq!(values, ["start"]);
+fn ux_completion_keeps_logs_and_system_commands_intact() {
     assert!(
         command_completions("/logs f", 7)
             .1
             .contains(&"follow".into())
     );
-    assert_eq!(command_completions("/packages sources e", 19).1, ["enable"]);
     assert!(command_completions("services sta", 12).1.is_empty());
     assert!(command_completions("/usr/bin/ls", 11).1.is_empty());
-    let line = "/users primary-group demo --pri";
-    assert!(
-        command_completions(line, line.len())
-            .1
-            .contains(&"--primary-group".into())
-    );
 }
 
 #[test]

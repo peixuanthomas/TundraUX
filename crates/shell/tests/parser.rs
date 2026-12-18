@@ -81,28 +81,7 @@ fn root_help_lists_every_public_command_and_doctor_is_outside_debug() {
     );
     let text = String::from_utf8(stdout).unwrap();
     for command in [
-        "config",
-        "doctor",
-        "launcher",
-        "services",
-        "processes",
-        "packages",
-        "network",
-        "disks",
-        "users",
-        "firewall",
-        "ssh",
-        "backups",
-        "scheduled-tasks",
-        "system-config",
-        "operations",
-        "logs",
-        "ui",
-        "watchdog",
-        "debug",
-        "cls",
-        "reset",
-        "repl",
+        "config", "doctor", "launcher", "logs", "ui", "watchdog", "debug", "cls", "reset", "repl",
         "help",
     ] {
         assert!(
@@ -816,23 +795,6 @@ fn config_set_address_by_label_updates_timezone() {
     assert_eq!(
         opened.manager.load_config().expect("config").timezone,
         "America/New_York"
-    );
-}
-
-#[cfg(not(target_os = "linux"))]
-#[test]
-fn system_user_management_is_unavailable_on_this_platform() {
-    let tree = TempTree::new("users-platform-disabled");
-    let platform = mock_macos_platform(tree.path());
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let code = run_with_platform(["users", "list"], &platform, &mut stdout, &mut stderr);
-    assert_eq!(code, 4);
-    assert!(stdout.is_empty());
-    assert!(
-        String::from_utf8(stderr)
-            .unwrap()
-            .contains("Linux management is unavailable")
     );
 }
 

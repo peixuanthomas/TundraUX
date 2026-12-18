@@ -48,6 +48,8 @@ English and Chinese startup messages describe user selection, configuration file
 
 Both language packs provide specific UI command argument messages with the required option, target syntax or accepted value range.
 
+SSH change messages direct users to the SSH service app in a new connection for transaction confirmation.
+
 ## Interface language resources
 
 The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/modules/`](assets/locales/en-US/modules/) and [`assets/locales/zh-CN/modules/`](assets/locales/zh-CN/modules/) for UI text. For example:

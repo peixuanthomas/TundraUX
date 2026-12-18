@@ -29,7 +29,7 @@ Start with the [user guide](user-guide.md) to install TundraUX, open apps, and a
 | Accounts and files | [Users and groups](../crates/platform/docs/user-management.md) · [File permissions and ownership](../crates/platform/docs/file-permissions.md) |
 | Host settings and backups | [Operating-system settings](../crates/platform/docs/system-settings.md) · [System configuration files](../crates/platform/docs/system-config.md) · [Configuration backups](../crates/platform/docs/config-backups.md) |
 | Service access and schedules | [Firewall and ports](../crates/platform/docs/firewall.md) · [SSH settings](../crates/platform/docs/ssh-management.md) · [Scheduled tasks](../crates/platform/docs/scheduled-tasks.md) |
-| Script system operations or control a running UI | [Operations CLI](../crates/shell/docs/operations.md) · [External UI control](../crates/shell/docs/ui-control.md) |
+| Use UX commands or control a running UI | [Command Line](../crates/shell/docs/commands.md) · [External UI control](../crates/shell/docs/ui-control.md) |
 
 ## Develop and maintain the workspace
 

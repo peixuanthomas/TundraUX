@@ -3610,11 +3610,6 @@ fn scheduled_task_name_and_account_source_keep_their_context_in_chinese() {
             .into(),
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../ascii-assets/assets/locales/zh-CN/modules/management-cli-administration.ftl"
-            ))
-            .into(),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
                 "/../ascii-assets/assets/locales/zh-CN/modules/management-users.ftl"
             ))
             .into(),

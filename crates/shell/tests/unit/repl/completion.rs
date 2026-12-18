@@ -93,30 +93,30 @@ fn ui_commands_complete_only_their_options_and_known_values() {
 }
 
 #[test]
-fn new_management_commands_complete_verbs_and_only_supported_flags() {
-    for (line, expected) in [
-        ("/firewall ", "allow"),
-        ("/ssh ", "confirm"),
-        ("/backups ", "restore"),
-        ("/scheduled-tasks ", "run-now"),
+fn removed_device_commands_have_no_ux_completions() {
+    let roots = command_completions("/", 1, &[]).1;
+    for command in [
+        "services",
+        "processes",
+        "packages",
+        "network",
+        "disks",
+        "users",
+        "system-config",
+        "operations",
+        "firewall",
+        "ssh",
+        "backups",
+        "scheduled-tasks",
     ] {
+        assert!(!roots.contains(&format!("/{command}")));
+        let line = format!("/{command} ");
         assert!(
-            command_completions(line, line.len(), &[])
-                .1
-                .contains(&expected.to_string())
+            command_completions(&line, line.len(), &[]).1.is_empty(),
+            "{line}"
         );
     }
-    let line = "/firewall allow --";
-    let flags = command_completions(line, line.len(), &[]).1;
-    assert!(flags.contains(&"--port".into()));
-    assert!(!flags.contains(&"--command".into()));
-    assert!(!flags.contains(&"--decision".into()));
-    let line = "/backups restore --";
-    assert!(
-        command_completions(line, line.len(), &[])
-            .1
-            .contains(&"--allow-unvalidated".into())
-    );
+    assert!(system_candidates(vec!["ssh".into()]).contains(&"ssh".into()));
 }
 
 #[test]

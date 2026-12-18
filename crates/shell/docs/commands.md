@@ -27,9 +27,6 @@ Shell/CLI help and version queries do not start watchdog, read configuration, or
 | `launcher unpin <id>` | Remove a pinned entry while keeping the application files |
 | `ui …` | Shell sessions, snapshots, and input control; see [UI control](ui-control.md) |
 | `watchdog list/kill` | List managed processes or force kill a specified window or Shell run |
-| `services` / `processes` / `packages` / `network` / `disks` | Linux management commands |
-| `users` / `system-config` / `operations` | Account, configuration, and task commands |
-| `firewall` / `ssh` / `backups` / `scheduled-tasks` | Firewall, SSH, backups, and scheduled tasks |
 | `logs …` | Query, follow, and export logs |
 | `repl` | Start the interactive command line; exit with `exit` or EOF |
 | `debug asset …` | Inspect, render, or output embedded assets unchanged |
@@ -45,6 +42,8 @@ Shell/CLI help and version queries do not start watchdog, read configuration, or
 | `reset` | Reset Tundra user configuration and state |
 
 Use `tundra-shell <command> --help` or `tundra-shell help <command>` for the arguments accepted by command groups with topic help. For debug previews, see [Shell debug previews](previews.md).
+
+Manage system services, accounts, packages, network settings, SSH and other device settings in their corresponding applications, or use the operating system's commands directly in Command Line.
 
 ## Configuration
 

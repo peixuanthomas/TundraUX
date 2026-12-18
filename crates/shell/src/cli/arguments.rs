@@ -4,7 +4,6 @@ use std::fmt;
 pub enum CliCommand {
     Ui(crate::cli::UiCommand),
     Watchdog(crate::cli::WatchdogCommand),
-    Management(crate::cli::ManagementCli),
     ClearLogs(crate::cli::ClearLogsAction),
     Logs(crate::cli::logs_command::LogsAction),
     Asset(AssetAction),
@@ -58,7 +57,6 @@ impl CliCommand {
                 | Self::Asset(AssetAction::Help)
                 | Self::ClearLogs(crate::cli::ClearLogsAction::Help)
                 | Self::Logs(crate::cli::LogsAction::Help)
-                | Self::Management(crate::cli::ManagementCli::Help(_))
                 | Self::Ui(crate::cli::UiCommand::Help)
                 | Self::Watchdog(crate::cli::WatchdogCommand::Help)
         )
@@ -125,7 +123,6 @@ pub enum ConfigUpdate {
 pub enum CliError {
     InvalidUiArgument(crate::cli::UiArgumentError),
     InvalidWatchdogArgument,
-    InvalidManagementArgument(String),
     InvalidLogsArgument(String),
     MissingArgument(&'static str),
     ReadOnlyConfigField(String),
@@ -147,7 +144,6 @@ impl fmt::Display for CliError {
             Self::InvalidWatchdogArgument => {
                 write!(formatter, "{}", i18n::tr!("watchdog-cli-invalid-arguments"))
             }
-            Self::InvalidManagementArgument(message) => write!(formatter, "{message}"),
             Self::InvalidLauncherArgument(message) => {
                 write!(formatter, "{message}; run launcher help")
             }
@@ -223,11 +219,6 @@ where
     }
 
     match command.as_str() {
-        "services" | "processes" | "packages" | "network" | "disks" | "users" | "system-config"
-        | "operations" | "firewall" | "ssh" | "backups" | "scheduled-tasks" => {
-            crate::cli::management_command::parse_management(&command, &args)
-                .map(CliCommand::Management)
-        }
         "launcher" => crate::cli::launcher_command::parse_launcher(&args).map(CliCommand::Launcher),
         "logs" => crate::cli::logs_command::parse_logs(&args).map(CliCommand::Logs),
         "watchdog" => crate::cli::watchdog_command::parse_watchdog(&args).map(CliCommand::Watchdog),

@@ -155,9 +155,6 @@ where
         Ok(CliCommand::Watchdog(command)) => {
             crate::cli::watchdog_command::run_watchdog(platform, stdout, stderr, command)
         }
-        Ok(CliCommand::Management(action)) => {
-            crate::cli::management_client::run(action, stdout, stderr)
-        }
         Ok(CliCommand::TopicHelp(topic)) => {
             let _ = crate::cli::help_text::write_topic_help(stdout, &topic);
             0

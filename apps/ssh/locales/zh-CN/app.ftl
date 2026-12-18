@@ -18,6 +18,7 @@ app-ssh-field-username = 系统账户
 app-ssh-field-port = TCP 端口
 app-ssh-field-public-key = SSH 公钥
 app-ssh-field-fingerprint = 公钥指纹（SHA256:…）
+app-ssh-field-transaction-id = 修改任务编号
 app-ssh-column-port = 端口
 app-ssh-column-password = 密码认证
 app-ssh-column-public-key = 公钥认证

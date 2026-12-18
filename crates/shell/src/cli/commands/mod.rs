@@ -6,7 +6,6 @@ pub(crate) mod debug;
 pub(crate) mod doctor;
 pub(crate) mod launcher;
 pub(crate) mod logs;
-pub(crate) mod management;
 pub(crate) mod path_report;
 pub(crate) mod storage_reset;
 pub(crate) mod ui;

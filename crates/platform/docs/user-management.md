@@ -21,13 +21,3 @@ Linux supports changing display names, passwords, primary groups, supplementary 
 - If setting a new account's password fails, the account is retained and the page provides an action to continue setting the password.
 
 Each change writes a protected operation record, which can be viewed and restored in [Configuration backups and recovery](config-backups.md). Passwords are stored only as hashes; recovery preserves home directories, unrelated attributes, and unrelated members.
-
-## CLI
-
-The page and CLI share operations and input checks from `platform::management::users`:
-
-```sh
-tundra-shell users --help
-```
-
-Queries support JSON; passwords are passed through hidden input or a specified input descriptor.

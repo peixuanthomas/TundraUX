@@ -36,22 +36,10 @@ startup-shell-ui-automation-help = UI automation（供 agent 使用）：
     用 tundra-shell ui wake 关闭空闲天气。
     点击、拖动、滚动、按键、文字输入和等待的完整用法见 tundra-shell ui --help。
 startup-cli-help = TundraUX 命令行
-    { cli-administration-root-usage }
+    用法：tundra-shell <command> [options]
     { "  " }config [get|set|reset|options]  设置
     { "  " }doctor                        检查运行环境
     { "  " }launcher [list|pin|unpin]       应用快捷入口
-    { "  " }services                      系统服务
-    { "  " }processes                     运行中的进程
-    { "  " }packages                      软件包、更新和软件源
-    { "  " }network                       网络连接
-    { "  " }disks                         磁盘和挂载点
-    { "  " }users                         账户和用户组
-    { "  " }firewall                      端口和防火墙规则
-    { "  " }ssh                           SSH 设置和密钥
-    { "  " }backups                       配置备份与恢复
-    { "  " }scheduled-tasks               定时任务
-    { "  " }system-config                 系统配置文件
-    { "  " }operations                    操作状态与授权
     { "  " }logs [query|incidents|export|follow]  日志与诊断
     { "  " }ui [sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run]  操作 Shell
     { "  " }watchdog [list|kill]          查看或强制终止受管进程
@@ -99,11 +87,6 @@ startup-cli-config-help = 用法：tundra-shell config [get [field] | set <field
     tundra-shell config reset weather-location
     tundra-shell config get theme
     修改当前操作系统用户的配置；运行中的 TundraUX 需重启后生效。
-startup-cli-packages-help = list [--scope installed|search|updates] 列出已安装、搜索或可更新的软件包；search TEXT 搜索。
-    source-add --name NAME --url URL 添加软件源；APT 另需 --suite SUITE --components main --signed-by /key，DNF 使用 --gpgkey URL。
-    sources add/enable/disable/remove 为添加、启用、禁用、删除软件源的别名。修改软件源先生成草稿，经审阅后使用 --apply --expected-version 保存。
-    脚本修改默认保留现有配置；--config-policy replace 仅支持 APT。Arch 的安装和升级始终升级整个系统。
-
 startup-cli-doctor-help = 用法：tundra-shell doctor
     检查终端、权限、路径、存储和资源。
     存储检查可能创建或恢复应用文件。退出码：0 通过，1 失败。

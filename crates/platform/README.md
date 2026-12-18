@@ -2,7 +2,7 @@
 
 Linux management operations launch the current Shell executable in helper mode.
 
-`platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands. Shell and CLI select those operations, and platform backends own native file, process, authorization, and command handling.
+`platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands used by the built-in management apps. Platform backends own native file, process, authorization, and command handling.
 
 ## Module structure
 
@@ -112,7 +112,6 @@ Homebrew and Linux package backends disable Upgrade all in a truncated Updates l
 | Homebrew Formulae and Casks | [Homebrew packages](docs/homebrew.md) |
 | WinGet packages | [Windows packages](docs/windows-packages.md) |
 | Process, log, and directory performance | [Performance and retesting](docs/performance.md) |
-| Operations commands, task IDs, and exit codes | [Operations CLI](../shell/docs/operations.md) |
 
 ## Validation
 

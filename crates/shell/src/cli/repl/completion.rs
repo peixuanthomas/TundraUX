@@ -14,28 +14,7 @@ pub(super) fn system_candidates(mut names: Vec<String>) -> Vec<String> {
 }
 
 const COMMANDS: &[&str] = &[
-    "help",
-    "ui",
-    "watchdog",
-    "config",
-    "doctor",
-    "launcher",
-    "services",
-    "processes",
-    "packages",
-    "network",
-    "disks",
-    "users",
-    "system-config",
-    "operations",
-    "firewall",
-    "ssh",
-    "backups",
-    "scheduled-tasks",
-    "logs",
-    "debug",
-    "cls",
-    "reset",
+    "help", "ui", "watchdog", "config", "doctor", "launcher", "logs", "debug", "cls", "reset",
 ];
 const CONFIG_FIELDS: &[&str] = &[
     "automation.enabled",
@@ -444,13 +423,7 @@ fn next_words(words: &[String]) -> Vec<String> {
             "logs" => strings(&["query", "follow", "incidents", "export", "help"]),
             "config" => strings(&["get", "set", "reset", "options", "help"]),
             "launcher" => strings(&["list", "pin", "unpin", "help"]),
-            _ => {
-                let mut verbs = strings(crate::cli::management_command::verbs(group));
-                if !verbs.is_empty() {
-                    verbs.push("help".into());
-                }
-                verbs
-            }
+            _ => Vec::new(),
         };
     }
     match words.as_slice() {
@@ -477,7 +450,6 @@ fn next_words(words: &[String]) -> Vec<String> {
                 _ => &[],
             });
         }
-        ["/packages", "sources"] => return strings(&["add", "enable", "disable", "remove"]),
         ["/watchdog", "kill", ..] => {
             if matches!(words.last(), Some(&("--run" | "--session"))) {
                 return Vec::new();
@@ -526,24 +498,14 @@ fn next_words(words: &[String]) -> Vec<String> {
             return strings(&["trace", "debug", "info", "warning", "error", "critical"]);
         }
         ("logs", "--format") => return strings(&["text", "jsonl"]),
-        ("logs" | "services", "--scope") => return strings(&["system", "user"]),
-        ("network", "--decision") => return strings(&["keep", "revert"]),
+        ("logs", "--scope") => return strings(&["system", "user"]),
         ("debug", "--type") if words.get(1) == Some(&"clear-logs") => {
             return strings(&["runtime", "incidents", "snapshots", "legacy"]);
         }
         _ => {}
     }
     if words.last().is_some_and(|word| {
-        word.starts_with("--")
-            && !matches!(
-                *word,
-                "--json"
-                    | "--yes"
-                    | "--non-interactive"
-                    | "--apply"
-                    | "--allow-unvalidated"
-                    | "--reload-service"
-            )
+        word.starts_with("--") && !matches!(*word, "--json" | "--yes" | "--non-interactive")
     }) {
         return Vec::new();
     }
@@ -573,44 +535,6 @@ fn next_words(words: &[String]) -> Vec<String> {
         if words.get(1) == Some(&"export") {
             flags.extend(strings(&["--output", "--yes", "--non-interactive"]));
         }
-        return flags;
-    }
-    if !crate::cli::management_command::verbs(group).is_empty() {
-        let verb = if group == "packages" && words.get(1) == Some(&"sources") {
-            format!("source-{}", words.get(2).copied().unwrap_or_default())
-        } else {
-            words[1].to_string()
-        };
-        if !crate::cli::management_command::verbs(group).contains(&verb.as_str()) {
-            return Vec::new();
-        }
-        let mut flags = strings(&[
-            "--json",
-            "--yes",
-            "--non-interactive",
-            "--wait",
-            "--password-fd",
-            "--authorization-fd",
-        ]);
-        flags.extend(
-            crate::cli::management_command::allowed_values(group, &verb)
-                .into_iter()
-                .map(|value| format!("--{}", value.replace('_', "-"))),
-        );
-        if group == "system-config" {
-            flags.extend(strings(&["--input", "--allow-unvalidated"]));
-            if verb == "reload" {
-                flags.push("--reload-service".into());
-            }
-        }
-        if group == "backups" && verb == "restore" {
-            flags.push("--allow-unvalidated".into());
-        }
-        if crate::cli::management_command::is_draft(group, &verb) {
-            flags.extend(strings(&["--apply", "--allow-unvalidated"]));
-        }
-        flags.sort();
-        flags.dedup();
         return flags;
     }
     Vec::new()

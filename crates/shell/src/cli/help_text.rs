@@ -124,18 +124,6 @@ pub(crate) fn parse_help_topic(
     {
         return Ok(CliCommand::Ui(crate::cli::UiCommand::Help));
     }
-    if args.first().is_some_and(|group| {
-        crate::cli::management_command::kind(group).is_some() || group == "operations"
-    }) {
-        if args.len() == 1
-            || (args.len() == 2
-                && crate::cli::management_command::verbs(&args[0]).contains(&args[1].as_str()))
-        {
-            return Ok(CliCommand::Management(crate::cli::ManagementCli::Help(
-                args[0].clone(),
-            )));
-        }
-    }
     Ok(match topic.as_str() {
         "" => CliCommand::Help,
         "debug" => CliCommand::DebugHelp,
@@ -238,11 +226,6 @@ pub(crate) fn write_topic_help(output: &mut impl Write, topic: &str) -> std::io:
 
 pub(crate) fn write_error_help(output: &mut impl Write, args: &[String]) -> std::io::Result<()> {
     match args.first().map(String::as_str) {
-        Some(group)
-            if crate::cli::management_command::kind(group).is_some() || group == "operations" =>
-        {
-            crate::cli::management_command::help(output, group)
-        }
         Some("config") => write_config_help(output),
         Some("ui") => crate::cli::ui_command::help(output),
         Some("watchdog") => crate::cli::watchdog_command::help(output),
@@ -279,13 +262,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn chinese_root_debug_config_and_packages_help_keep_command_syntax() {
+    fn chinese_root_debug_and_config_help_keep_command_syntax() {
         let language = i18n::LanguageSnapshotData {
             code: "zh-CN".into(),
             generation: 1,
-            current: vec![include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ascii-assets/assets/locales/zh-CN/modules/regression-startup.ftl")).into(), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ascii-assets/assets/locales/zh-CN/modules/management-cli-administration.ftl")).into(), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../ascii-assets/assets/locales/zh-CN/modules/ui-test.ftl")).into()],
+            current: vec![
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../ascii-assets/assets/locales/zh-CN/modules/regression-startup.ftl"
+                ))
+                .into(),
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../ascii-assets/assets/locales/zh-CN/modules/ui-test.ftl"
+                ))
+                .into(),
+            ],
             english: vec![],
-        }.restore().unwrap();
+        }
+        .restore()
+        .unwrap();
         i18n::with_snapshot(&std::sync::Arc::new(language), || {
             for (writer, expected, syntax) in [
                 (
@@ -307,11 +303,6 @@ mod tests {
                 assert!(text.contains(syntax), "{text}");
                 assert!(!text.contains("[startup-cli"));
             }
-            let mut output = Vec::new();
-            crate::cli::management_command::help(&mut output, "packages").unwrap();
-            let text = String::from_utf8(output).unwrap();
-            assert!(text.contains("软件源"));
-            assert!(text.contains("--apply --expected-version"));
         });
     }
 }

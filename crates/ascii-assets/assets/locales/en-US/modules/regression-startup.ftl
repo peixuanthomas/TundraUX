@@ -36,22 +36,10 @@ startup-shell-ui-automation-help = UI automation (for agents):
     Run tundra-shell ui wake to close idle weather.
     See tundra-shell ui --help for click, drag, scroll, key, text, and wait commands.
 startup-cli-help = TundraUX CLI
-    { cli-administration-root-usage }
+    Usage: tundra-shell <command> [options]
     { "  " }config [get|set|reset|options]  Settings
     { "  " }doctor                        Check the runtime environment
     { "  " }launcher [list|pin|unpin]       Application shortcuts
-    { "  " }services                      System services
-    { "  " }processes                     Running processes
-    { "  " }packages                      Installed packages, updates and sources
-    { "  " }network                       Network connections
-    { "  " }disks                         Disks and mount points
-    { "  " }users                         Accounts and groups
-    { "  " }firewall                      Ports and firewall rules
-    { "  " }ssh                           SSH settings and keys
-    { "  " }backups                       Configuration backups and restore
-    { "  " }scheduled-tasks               Scheduled tasks
-    { "  " }system-config                 System configuration files
-    { "  " }operations                    Operation status and authorization
     { "  " }logs [query|incidents|export|follow]  Logs and diagnostics
     { "  " }ui [sessions|snapshot|wake|click|move|drag|scroll|key|text|wait|run]  Shell control
     { "  " }watchdog [list|kill]          List or force kill managed processes
@@ -102,8 +90,6 @@ startup-cli-config-help = Usage: tundra-shell config [get [field] | set <field> 
     { "  " }tundra-shell config reset weather-location
     { "  " }tundra-shell config get theme
     Changes use the current OS user's config. Restart a running TundraUX UI to apply them.
-startup-cli-packages-help = list [--scope installed|search|updates]; search TEXT; source-add --name NAME --url URL [APT: --suite SUITE --components main --signed-by /key; DNF: --gpgkey URL]. sources add/enable/disable/remove are aliases. Source changes output drafts; --apply --expected-version saves. Script changes retain current config; --config-policy replace is APT-only. Arch install/upgrade always upgrades the full system.
-
 startup-cli-doctor-help = Usage: tundra-shell doctor
     Check terminal, permissions, paths, storage and assets.
     Storage checks may create or recover application files. Exit: 0 passed, 1 failed.

@@ -70,6 +70,7 @@ impl App<ManagementTemplate> for Ssh {
                 ("port", "app-ssh-field-port"),
                 ("public_key", "app-ssh-field-public-key"),
                 ("fingerprint", "app-ssh-field-fingerprint"),
+                ("transaction_id", "app-ssh-field-transaction-id"),
             ],
             columns: &[
                 ("Port", "app-ssh-column-port"),
@@ -133,6 +134,7 @@ impl App<ManagementTemplate> for Ssh {
                 "ssh_configure",
                 "user_ssh_add",
                 "user_ssh_remove",
+                "ssh_confirm",
             ],
 
             ..Page::new("ssh", msg!("app-ssh-title"), &self.state)

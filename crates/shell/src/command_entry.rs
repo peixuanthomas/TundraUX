@@ -119,8 +119,8 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
         ));
     }
     #[cfg(target_os = "linux")]
-    match if confirmed_management_script(args) {
-        // The operation parser supplies the explicit startup confirmation.
+    match if confirmed_log_script(args) {
+        // The log command supplies the explicit startup confirmation.
         // Real authorization and each backend's forbidden actions still apply.
         platform::linux::identity::LinuxUserContext::current()
     } else {
@@ -233,11 +233,8 @@ pub(super) fn run(mut options: platform::LaunchOptions, args: &[String]) {
 }
 
 #[cfg(target_os = "linux")]
-fn confirmed_management_script(args: &[String]) -> bool {
+fn confirmed_log_script(args: &[String]) -> bool {
     match cli::parse_args(args) {
-        Ok(cli::CliCommand::Management(cli::ManagementCli::Run(request))) => {
-            request.yes && request.non_interactive
-        }
         Ok(cli::CliCommand::Logs(cli::LogsAction::Run { .. })) => {
             args.iter().any(|arg| arg == "--yes")
                 && args.iter().any(|arg| arg == "--non-interactive")

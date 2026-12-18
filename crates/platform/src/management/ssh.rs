@@ -423,6 +423,25 @@ pub fn query(
             ..Default::default()
         });
     }
+    for (id, label) in [
+        ("ssh_confirm", "management-action-ssh-confirm"),
+        ("ssh_cancel", "management-action-ssh-cancel"),
+        ("ssh_status", "management-action-ssh-status"),
+    ] {
+        let mut entry = action(
+            id,
+            i18n::tr!(label),
+            vec![field(
+                "transaction_id",
+                i18n::tr!("platform-ssh-transaction"),
+                "",
+                &[],
+            )],
+            None,
+        );
+        entry.confirm = id != "ssh_status";
+        snapshot.actions.push(entry);
+    }
     Ok(snapshot)
 }
 
@@ -1060,34 +1079,21 @@ pub fn execute(
             flag,
         ),
         "user_ssh_add" | "user_ssh_remove" => execute_key_change(command, context, io, flag),
-        "ssh_confirm" => transaction::confirm(
-            command
-                .target
-                .as_deref()
-                .ok_or_else(|| invalid(&i18n::tr!("platform-ssh-choose-an-ssh-transaction")))?,
-            context,
-            true,
-            flag,
-        ),
-        "ssh_cancel" => transaction::confirm(
-            command
-                .target
-                .as_deref()
-                .ok_or_else(|| invalid(&i18n::tr!("platform-ssh-choose-an-ssh-transaction")))?,
-            context,
-            false,
-            flag,
-        ),
-        "ssh_status" => {
-            io.emit(OperationEvent::Snapshot {
-                snapshot: transaction::status(
-                    command.target.as_deref().ok_or_else(|| {
-                        invalid(&i18n::tr!("platform-ssh-choose-an-ssh-transaction"))
-                    })?,
-                    context.actor_uid,
-                )?,
-            });
-            Ok(i18n::tr!("platform-ssh-ssh-transaction-status-read").into())
+        "ssh_confirm" | "ssh_cancel" | "ssh_status" => {
+            let id = command
+                .values
+                .get("transaction_id")
+                .map(String::as_str)
+                .or(command.target.as_deref())
+                .ok_or_else(|| invalid(&i18n::tr!("platform-ssh-choose-an-ssh-transaction")))?;
+            if command.action == "ssh_status" {
+                io.emit(OperationEvent::Snapshot {
+                    snapshot: transaction::status(id, context.actor_uid)?,
+                });
+                Ok(i18n::tr!("platform-ssh-ssh-transaction-status-read").into())
+            } else {
+                transaction::confirm(id, context, command.action == "ssh_confirm", flag)
+            }
         }
         _ => Err(invalid(&i18n::tr!("platform-ssh-unknown-ssh-operation"))),
     }

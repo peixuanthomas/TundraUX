@@ -1,6 +1,6 @@
 # Linux management authorization and helper connections
 
-`platform::management::client` and `authorization` provide Shell and CLI with fixed operations, event reception, retained authorization, and task reconnection. AA decides whether to approve an operation; the operating system determines the process's actual permissions.
+`platform::management::client` and `authorization` provide the management apps with fixed operations, event reception, retained authorization, and task reconnection. AA decides whether to approve an operation; the operating system determines the process's actual permissions.
 
 ## Initial authorization
 
