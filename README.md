@@ -26,6 +26,12 @@ Follow a link from your notes, compare pages in separate tabs and choose where t
 
 ![Browser with the Moon and Earth pages from NASA Science open in two tabs](docs/screenshots/en-US/browser.png)
 
+## Pick up where you left off
+
+Turn on **Restore previous tabs** in Browser settings to reopen your pages the next time you launch Browser.
+
+![Browser settings with Restore previous tabs turned on](docs/screenshots/en-US/tabs.png)
+
 ## Keep music playing
 
 Shuffle a folder of songs and control playback from the notification panel while Music is minimized.
@@ -37,6 +43,18 @@ Shuffle a folder of songs and control playback from the notification panel while
 Drag the timeline in [NASA’s Moon phase animation](https://svs.gsfc.nasa.gov/5415/) to a scene you like, then watch it at half speed.
 
 ![The Moon animation paused in Editor with the timeline and playback speed controls visible](docs/screenshots/en-US/video.png)
+
+## Get help as you type
+
+Type `/config set motion r` and press **Tab** to complete the suggested value, `reduced`.
+
+![Command Line showing colorful text from rolltext and rainbowtext, motion options and a Tab completion hint](docs/screenshots/en-US/command-line.png)
+
+## Find a software package
+
+Filter installed packages by name and select one to see its version and description alongside the results.
+
+![Packages filtered by alsa with the version and description of alsa-utils on the right](docs/screenshots/en-US/packages.png)
 
 ## Schedule tasks on Linux
 

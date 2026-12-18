@@ -24,6 +24,12 @@ TundraUX 可以把一个终端分成最多四个窗口，方便你一边查资�
 
 ![浏览器在两个标签页中打开 NASA 的月球和地球介绍页](screenshots/zh-CN/browser.png)
 
+## 继续浏览上次的网页
+
+在浏览器设置里打开「自动恢复上次的标签页」，下次启动浏览器就能接着看。
+
+![浏览器设置中的「自动恢复上次的标签页」已开启](screenshots/zh-CN/tabs.png)
+
 ## 让音乐在后台播放
 
 随机播放整个文件夹里的歌曲，最小化音乐窗口后，仍能在通知面板里暂停、切歌或拖动进度条。
@@ -35,6 +41,18 @@ TundraUX 可以把一个终端分成最多四个窗口，方便你一边查资�
 打开 [NASA 的月相动画](https://svs.gsfc.nasa.gov/5415/)，把进度条拖到想看的片段，再用半速播放看细节。
 
 ![编辑器中暂停的月相动画，下方是进度条和播放速度控件](screenshots/zh-CN/video.png)
+
+## 边输入边看命令提示
+
+输入 `/config set motion r`，按 **Tab** 键就能把 `r` 补全为提示里的 `reduced`。
+
+![命令行里 rolltext 和 rainbowtext 显示的彩色文字、动效选项和补全提示](screenshots/zh-CN/command-line.png)
+
+## 查找软件包
+
+按名称筛选已安装的软件包，选中一项就能在右侧查看版本和简介。
+
+![用 alsa 筛选软件包，右侧显示 alsa-utils 的版本和简介](screenshots/zh-CN/packages.png)
 
 ## 在 Linux 上安排定时任务
 
