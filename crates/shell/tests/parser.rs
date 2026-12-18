@@ -6,7 +6,7 @@ use platform::mock::{MockCall, MockPlatform, UnsupportedPlatform};
 use platform::{Platform, PlatformKind, UserDirs, build_macos_app_paths, build_windows_app_paths};
 use shell::cli::{
     AssetAction, AssetOutput, CliCommand, CliError, ConfigAction, ConfigField, ConfigUpdate,
-    parse_args, run, run_with_platform, run_with_platform_and_asset_root,
+    TextEffect, parse_args, run, run_with_platform, run_with_platform_and_asset_root,
     run_with_platform_and_watchdog,
 };
 use storage::{BorderShape, StorageLayout, StorageManager};
@@ -48,6 +48,34 @@ fn simple_commands_dispatch_from_a_table() {
             parse_args(args.iter().copied()),
             Ok(expected.clone()),
             "unexpected dispatch for {args:?}"
+        );
+    }
+}
+
+#[test]
+fn text_effects_take_literal_text_only_under_debug() {
+    for (name, effect) in [
+        ("rolltext", TextEffect::Roll),
+        ("rainbowtext", TextEffect::Rainbow),
+    ] {
+        assert_eq!(
+            parse_args([name, "test"]),
+            Err(CliError::UnknownCommand(name.into()))
+        );
+        for (words, expected) in [
+            (vec!["Welcome,", "TundraUX!"], "Welcome, TundraUX!"),
+            (vec!["中文  e\u{301} 🌈"], "中文  e\u{301} 🌈"),
+            (vec!["help"], "help"),
+            (vec!["--", "--help"], "--help"),
+        ] {
+            assert_eq!(
+                parse_args(["debug", name].into_iter().chain(words)),
+                Ok(CliCommand::DebugText(effect, expected.into()))
+            );
+        }
+        assert_eq!(
+            parse_args(["debug", name, "hello", "\x1b[2J"]),
+            Err(CliError::InvalidValue(3))
         );
     }
 }
@@ -101,7 +129,17 @@ fn root_help_lists_every_public_command_and_doctor_is_outside_debug() {
         ),
         0
     );
-    assert!(!String::from_utf8(stdout).unwrap().contains("doctor"));
+    let debug = String::from_utf8(stdout).unwrap();
+    assert!(debug.contains("rolltext") && debug.contains("rainbowtext"));
+    for removed in [
+        "doctor",
+        "test-rainbow-text",
+        "view-ui-style",
+        "test-matrix",
+        "test-aa-style",
+    ] {
+        assert!(!debug.contains(removed), "{debug}");
+    }
 }
 
 #[test]

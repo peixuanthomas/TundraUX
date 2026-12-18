@@ -97,6 +97,10 @@ cli-clear-logs = Usage: { $command } <all|TYPE|--type TYPE|--file PATH> [--yes]
     The system journal, exported bundles, configuration and watchdog state are preserved.
 cli-paths = Usage: { $command }
     Show the configured paths for settings, data, state, logs, cache and temporary files.
+cli-rolltext = Usage: { $command } <string>
+    Roll printable ASCII characters in place until they match. A line with non-ASCII text appears immediately.
+cli-rainbowtext = Usage: { $command } <string>
+    Cycle the text colors in place. Press any key to stop.
 cli-animation = Usage: { $command }
     Play the banner animation in the terminal without changing settings.
 cli-watchdog-test = Usage: { $command }

@@ -57,7 +57,7 @@ impl TerminalColors {
         }
     }
 
-    pub(crate) fn nearest_ansi(self, color: Color) -> Color {
+    pub fn nearest_ansi(self, color: Color) -> Color {
         let Color::Rgb(red, green, blue) = color else {
             return color;
         };

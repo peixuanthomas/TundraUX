@@ -35,6 +35,8 @@ startup-cli-help = TundraUX 命令行
 startup-cli-debug-help = 用法：{ $command } <子命令>
     { cli-startup-summary }
     { "  " }ui-test  { ui-test-summary }
+    rolltext <字符串>：原地滚动字符，逐个停在输入的文字上。
+    rainbowtext <字符串>：原地显示变色的彩虹字，按任意键退出。
     screen-keyboard：试用英文 QWERTY 屏幕键盘，文字仅临时保存。
     clear-logs <all|TYPE|--type TYPE|--file PATH> [--yes]：预览或清理运行、故障、快照及旧日志。
     asset：输出测试资源或原始资源文件。

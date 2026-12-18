@@ -24,7 +24,7 @@ impl<'a> RainbowText<'a> {
         }
     }
 
-    pub(super) fn into_text(mut self) -> Text<'a> {
+    pub fn into_text(mut self) -> Text<'a> {
         let phase = (self.elapsed.as_millis() % 3_000) as f32 * 360.0 / 3_000.0;
         for line in &mut self.text.lines {
             let mut column = 0;

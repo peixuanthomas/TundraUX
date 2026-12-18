@@ -25,7 +25,7 @@ pub use watchdog_command::WatchdogCommand;
 
 pub use arguments::{
     AssetAction, AssetOutput, CliCommand, CliError, ConfigAction, ConfigField, ConfigUpdate,
-    parse_args,
+    TextEffect, parse_args,
 };
 pub(crate) use repl::COMMAND_LINE_LANGUAGE_ENV;
 pub use repl::EMBEDDED_RESET_EXIT_CODE;

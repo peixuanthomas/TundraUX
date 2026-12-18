@@ -202,7 +202,7 @@ Shared animations include:
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with shared geometry during reversal.
 - Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
 - [`RollText`](src/components/roll_text.rs) starts each printable ASCII position at a random character and advances it every 20 ms until it matches. Keep one instance and draw `frame(elapsed)` until `duration()`. A line containing non-ASCII text is ready immediately.
-- `RainbowText`: continuous rainbow text colored by terminal character width.
+- `RainbowText`: continuous rainbow text colored by terminal character width. `into_text()` exposes each styled grapheme for inline terminal output. Use `TerminalColors::nearest_ansi` to match the terminal palette in classic mode.
 - `BusyIndicator`: An eight-frame rotating dot and a 1200ms text sweep with a cosine brightness profile. Wide and combining characters are colored by grapheme and terminal column.
 
 `ui::animate` exports `Tween`, `Spring`, `Clock`, and macros from animate 0.8, with support for Ratatui types such as `Rect`, `Color`, and `Style`:

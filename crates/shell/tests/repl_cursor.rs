@@ -194,7 +194,10 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
     wait_for(">>", 0);
     let wait_for_preview = |line: &str, suffix_length: u16| {
         let label = " (Press Tab to accept)";
-        wait_for(&format!("{line}{label}"), suffix_length + label.len() as u16);
+        wait_for(
+            &format!("{line}{label}"),
+            suffix_length + label.len() as u16,
+        );
     };
     for (input, rendered, suffix_length) in [("/he", "/help", 2), ("hel", "help", 1)] {
         send(input.as_bytes());
@@ -411,6 +414,48 @@ fn embedded_prompt_cursor_tracks_visible_text_and_editing() {
     wait_for(">> 中文", 0);
     send(b"\x15/help\r");
     wait_for(">>", 0);
+    submit("/cls", false);
+    submit("/debug rolltext 'Welcome,  TundraUX!'", false);
+    {
+        let parser = parser.lock().unwrap();
+        let screen = parser.screen();
+        let row = screen.cursor_position().0 - 2;
+        assert_eq!(
+            screen.rows(0, 160).nth(row.into()).unwrap(),
+            "Welcome,  TundraUX!"
+        );
+        assert!(!screen.hide_cursor());
+        assert!(!screen.alternate_screen());
+    }
+    send("/debug rainbowtext 'Color 彩虹 e\u{301}'\r".as_bytes());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut initial = None;
+    loop {
+        let parser = parser.lock().unwrap();
+        let screen = parser.screen();
+        if let Some(row) = screen.rows(0, 160).position(|s| s == "Color 彩虹 e\u{301}") {
+            assert!(!screen.alternate_screen());
+            let color = screen.cell(row as u16, 0).unwrap().fgcolor();
+            if *initial.get_or_insert(color) != color {
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "{}", screen.contents());
+        drop(parser);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    send(b"x");
+    wait_for(">>", 0);
+    assert!(!parser.lock().unwrap().screen().hide_cursor());
+    submit("/debug rolltext 中文", false);
+    assert!(
+        parser
+            .lock()
+            .unwrap()
+            .screen()
+            .rows(0, 160)
+            .any(|line| line == "中文")
+    );
     for (command, code) in [("echo SPACING_TEST", 0), ("/", 0), ("/help '", 1)] {
         // Clear old output so the final block is easy to locate without
         // depending on platform-specific shell errors or help length.

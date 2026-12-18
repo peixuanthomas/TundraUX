@@ -40,6 +40,8 @@ startup-cli-help = TundraUX CLI
 startup-cli-debug-help = Usage: { $command } <command>
     { cli-startup-summary }
     { "  " }ui-test  { ui-test-summary }
+    { "  " }rolltext <string>  Roll characters until they match the input
+    { "  " }rainbowtext <string>  Cycle text colors until you press a key
     { "  " }screen-keyboard  Try an English QWERTY keyboard with temporary text
     { "  " }clear-logs <all|TYPE|--type TYPE|--file PATH> [--yes]  Preview or clear runtime, incidents, snapshots, or legacy logs
     { "  " }asset   Print test assets or their original source files

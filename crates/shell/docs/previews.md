@@ -27,6 +27,19 @@ F1–F6, PageUp/PageDown, or the bottom buttons switch pages. Tab/Shift+Tab move
 
 The entry point is `crates/shell/src/previews/ui_test.rs`, and the control compositions are in `crates/ui/src/ui_test.rs`.
 
+## Inline text effects
+
+In Command Line, run either command with your own text.
+
+```text
+/debug rolltext "Welcome, TundraUX!"
+/debug rainbowtext "彩虹文字 · é · 🌈"
+```
+
+From a terminal, use `tundra-shell debug rolltext "Welcome, TundraUX!"` or `tundra-shell debug rainbowtext "Hello"`. Quote the text to preserve repeated spaces. Use `--` before a literal `--help` or `-h`.
+
+Both commands draw on the current line. Rolltext advances each printable ASCII character every 20 ms and returns when all positions match. A line containing any non-ASCII character appears immediately. Rainbowtext cycles colors every three seconds. Press any key to stop it. Redirected input or output prints the text once without animation.
+
 ## On-screen keyboard
 
 ```sh

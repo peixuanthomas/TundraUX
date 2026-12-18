@@ -219,6 +219,19 @@ fn dispatch<Stdout: Write, Stderr: Write>(
         }
         Ok(CliCommand::Paths) => run_paths(platform, stdout, stderr),
         Ok(CliCommand::Doctor) => run_doctor(platform, stdout, stderr, asset_root),
+        Ok(CliCommand::DebugText(effect, text)) => {
+            match crate::previews::text::run(stdout, effect, &text) {
+                Ok(()) => 0,
+                Err(error) => {
+                    let _ = writeln!(
+                        stderr,
+                        "{}",
+                        i18n::tr!("cli-error", reason = error.to_string())
+                    );
+                    1
+                }
+            }
+        }
         Ok(CliCommand::TestFrost) => run_animation_preview(stderr, "frost", || {
             crate::run_frost_animation_preview(stdout)
         }),

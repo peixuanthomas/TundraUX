@@ -48,6 +48,8 @@ An input error identifies the problem and marks the argument with `^` under the 
 | `debug paths` | View configured and resolved paths |
 | `debug clear-logs …` | Preview matching logs, or clear them with `--yes` |
 | `debug ui-test` / `debug screen-keyboard` | Preview shared controls and the on-screen keyboard |
+| `debug rolltext <string>` | Roll printable ASCII characters in place until they match the input |
+| `debug rainbowtext <string>` | Cycle text colors in place until a key is pressed |
 | `debug test-frost` | Preview the startup frost animation |
 | `debug test-watchdog-error/critical/panic` | Deliberately generate test failures |
 | `cls` | Clear terminal history and visible contents |

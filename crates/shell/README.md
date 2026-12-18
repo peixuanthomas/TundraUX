@@ -71,7 +71,7 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | [`session/`](src/session/) | Interactive Shell and AppHost business loops, window and page state, controllers, and frame composition; see the breakdown below. |
 | [`session_services/`](src/session_services/) | `server` and `state` own shared revisions, persist writes, and handle file-operation requests. `clock` manages shared clock state. `client`, `client_worker`, and `client_jobs` exchange requests and publish cached snapshots or completion receipts. |
 | [`notification_center`](src/notification_center.rs) | Shell-facing notification types |
-| [`previews/`](src/previews/) | Local debug programs for common controls and the on-screen keyboard |
+| [`previews/`](src/previews/) | Local debug programs for common controls, the on-screen keyboard and [inline text effects](docs/previews.md#inline-text-effects) |
 | [`build.rs`](build.rs) | Copies the active checkout's UI resources beside `tundra-shell`. |
 
 ### Session modules

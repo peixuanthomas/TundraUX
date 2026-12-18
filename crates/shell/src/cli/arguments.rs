@@ -22,6 +22,7 @@ pub enum CliCommand {
     TestFrost,
     ScreenKeyboard,
     UiTest,
+    DebugText(TextEffect, String),
     DebugHelp,
     TestWatchdogError,
     TestWatchdogCritical,
@@ -36,6 +37,12 @@ pub enum CliCommand {
         parent_pid: u32,
         recover_only: bool,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextEffect {
+    Roll,
+    Rainbow,
 }
 
 impl CliCommand {
@@ -184,6 +191,7 @@ where
     let words = args.iter().map(String::as_str).collect::<Vec<_>>();
     // Keep positional text and arguments after -- literal.
     let help = match words.as_slice() {
+        ["debug", "rolltext" | "rainbowtext", text @ ..] => matches!(text, ["-h" | "--help"]),
         [.., "-h" | "--help"] => !words.contains(&"--"),
         ["ui", "key" | "run" | "text", "help"] => false,
         [_, "help"] | [_, _, "help"] | ["debug", "asset", _, "help"] => true,
@@ -253,6 +261,25 @@ fn parse_debug_args(args: &[String]) -> Result<CliCommand, CliError> {
         "test-frost" => CliCommand::TestFrost,
         "screen-keyboard" => CliCommand::ScreenKeyboard,
         "ui-test" => CliCommand::UiTest,
+        "rolltext" | "rainbowtext" => {
+            let effect = if command == "rolltext" {
+                TextEffect::Roll
+            } else {
+                TextEffect::Rainbow
+            };
+            if let Some(index) = rest
+                .iter()
+                .position(|word| word.chars().any(char::is_control))
+            {
+                return Err(CliError::InvalidValue(2 + index));
+            }
+            let skip = usize::from(rest.first().is_some_and(|word| word == "--"));
+            let text = rest[skip..].join(" ");
+            if text.is_empty() {
+                return super::help_text::parse_help_topic(&["debug".into(), command.clone()]);
+            }
+            return Ok(CliCommand::DebugText(effect, text));
+        }
         "test-watchdog-error" => CliCommand::TestWatchdogError,
         "test-watchdog-critical" => CliCommand::TestWatchdogCritical,
         "test-watchdog-panic" => CliCommand::TestWatchdogPanic,

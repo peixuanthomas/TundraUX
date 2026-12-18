@@ -32,6 +32,8 @@ fn help_and_version_work_without_startup_or_writable_watchdog_paths() {
         &["debug", "clear-logs", "all", "--yes", "--help"],
         &["logs", "query", "--limit", "10", "-h"],
         &["debug", "clear-logs"],
+        &["debug", "rolltext"],
+        &["debug", "rainbowtext"],
         &["debug", "test-watchdog-panic", "--help"],
     ];
     for args in cases {
@@ -101,6 +103,8 @@ fn incomplete_commands_offer_only_the_current_step_without_running() {
         ("launcher pin", "launcher pin <path>", "launcher unpin"),
         ("logs export", "--output", "logs follow"),
         ("watchdog kill", "--run", "config get"),
+        ("debug rolltext", "rolltext <string>", "rainbowtext"),
+        ("debug rainbowtext", "rainbowtext <string>", "rolltext"),
         ("ui click", "--double", "--direction"),
         ("ui drag", "--from-id", "--direction"),
         ("ui key", "--phase", "--duration"),

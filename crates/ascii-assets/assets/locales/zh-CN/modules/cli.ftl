@@ -97,6 +97,10 @@ cli-clear-logs = 用法：{ $command } <all|类型|--type 类型|--file 路径> 
     系统日志、导出的诊断包、配置和看门狗状态会保留。
 cli-paths = 用法：{ $command }
     显示配置、数据、状态、日志、缓存和临时文件的实际路径。
+cli-rolltext = 用法：{ $command } <字符串>
+    可打印的 ASCII 字符会在原地滚动，匹配后逐个停下。含非 ASCII 字符时直接显示整行。
+cli-rainbowtext = 用法：{ $command } <字符串>
+    在原地循环变换文字颜色。按任意键退出。
 cli-animation = 用法：{ $command }
     在终端中预览启动动画，不会修改设置。
 cli-watchdog-test = 用法：{ $command }

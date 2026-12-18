@@ -39,6 +39,8 @@ fn topic_key(topic: &str) -> Option<&'static str> {
         "debug" => "startup-cli-debug-help",
         "debug asset" => "cli-asset",
         "debug clear-logs" => "cli-clear-logs",
+        "debug rolltext" => "cli-rolltext",
+        "debug rainbowtext" => "cli-rainbowtext",
         "debug ui-test" => "ui-test-help",
         "debug screen-keyboard" => "startup-cli-screen-keyboard-help",
         "debug paths" => "cli-paths",

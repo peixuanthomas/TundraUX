@@ -450,6 +450,8 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
                 "test-frost",
                 "screen-keyboard",
                 "ui-test",
+                "rolltext",
+                "rainbowtext",
                 "test-watchdog-error",
                 "test-watchdog-critical",
                 "test-watchdog-panic",
