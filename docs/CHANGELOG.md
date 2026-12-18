@@ -14,10 +14,10 @@
 
 ### 破坏性更新
 
-- 移除独立的 `tundra-cli` 程序。命令、脚本和快捷方式改用 `tundra-shell <command>`。
+- 移除独立的 `tundra-cli` 程序。命令、脚本和快捷方式改用 `tundra-shell <command>`。单独输入 `config` 或 `launcher` 改为显示帮助，原有的查询功能使用 `config get` 和 `launcher list`。
 - 移除软件包、服务、进程、网络、磁盘、用户、系统配置、任务、防火墙、SSH、备份和计划任务等设备管理 CLI 命令。对应的内置应用仍可执行这些操作，也可以使用操作系统自己的命令。
 - 更新协议变为 5，与早期 v2 更新协议不兼容。Windows 和 Linux 便携版的原地升级以 V2.3.0 为兼容版本。Linux 便携包文件名改为以 `-portable.tar.gz` 结尾。
-- 移除 Matrix 动画、旧版界面和 AutoAdmin 样式预览以及原有的彩虹文字预览命令。
+- 移除 Matrix 动画、`debug explain`、旧版界面和 AutoAdmin 样式预览以及原有的彩虹文字预览命令。
 
 ### 新增与调整
 
