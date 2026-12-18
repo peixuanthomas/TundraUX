@@ -76,7 +76,7 @@ Trusted native adapters can use `PtyProcess::set_reported_controls` with the dec
 
 Shell launches `tundra-shell repl --embedded` from its own binary directory, using `xterm-256color` and 2,000 lines of scrollback. Each page instance has an independent PTY and continues reading output while covered.
 
-Shell handles Ctrl+C as copy and Ctrl+V as paste in the built-in Command Line, Launcher terminals, and script output. Ctrl+\ and the terminal menu's Interrupt action send the original `0x03` byte to the child. Esc and Ctrl+Shift+X go to the child CLI. The top-right Back button cleans up the current instance after confirmation. Vim uses its ordinary PTY input and native editing keys.
+In the built-in Command Line, Launcher terminals and script output, Ctrl+C copies selected text and Ctrl+V pastes. Only the built-in Command Line sends Ctrl+C to the child when no text is selected. Ctrl+\ and the terminal menu's Interrupt action send the original `0x03` byte to the child. Esc and Ctrl+Shift+X go to the child CLI. The top-right Back button cleans up the current instance after confirmation. Vim uses its ordinary PTY input and native editing keys.
 
 The [Command Line App](../../apps/command-line/README.md) decides whether to request confirmation, return to the previous page or offer a restart. The host handles special exit codes from the embedded CLI.
 

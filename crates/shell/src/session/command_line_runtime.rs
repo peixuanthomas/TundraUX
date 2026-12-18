@@ -1052,9 +1052,10 @@ impl CommandLineHosts {
             let area = host.view_model().output_area(area);
             let content = ui::command_line_content_area(area, &host.ui_snapshot);
             let running = host.is_running();
+            let embedded = host.app.page().program.is_none();
             if let Some(action) =
                 host.clipboard
-                    .handle_shortcut(input, content, &host.ui_snapshot, running)
+                    .handle_shortcut(input, content, &host.ui_snapshot, running, embedded)
             {
                 if matches!(
                     action,

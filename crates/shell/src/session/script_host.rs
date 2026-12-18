@@ -555,7 +555,8 @@ impl ScriptHosts {
             .get(&state.content_page_id())
             .map(|host| host.session.terminal());
         let clipboard = &mut state.pages.editor.script.terminal_clipboard;
-        if let Some(action) = clipboard.handle_shortcut(input, area, &output, pty.is_some()) {
+        if let Some(action) = clipboard.handle_shortcut(input, area, &output, pty.is_some(), false)
+        {
             state.perform_terminal_clipboard_action(action, |input| {
                 pty.map_or(Ok(()), |pty| input.send(pty))
             });

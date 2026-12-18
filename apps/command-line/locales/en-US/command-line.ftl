@@ -11,4 +11,5 @@ app-command-line-terminate = Terminate and return
 app-command-line-help-title = { app-command-line-name }
 app-command-line-help-actions = Page actions
 app-command-line-help-close = Close the command line window
+app-command-line-help-interrupt = Interrupt the built-in command line's current command when no text is selected
 app-command-line-help-terminal-native = F1 and Esc go to the program in the terminal

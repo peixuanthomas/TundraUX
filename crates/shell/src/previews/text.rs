@@ -39,9 +39,14 @@ fn roll(output: &mut impl Write, text: &str) -> io::Result<()> {
         write!(output, "\r{:.width$}", animation.frame(elapsed).to_string())?;
         output.flush()?;
         let next = elapsed.as_millis() / RollText::FRAME_INTERVAL.as_millis() + 1;
-        std::thread::sleep(
-            (RollText::FRAME_INTERVAL * next as u32).saturating_sub(start.elapsed()),
-        );
+        let delay = (RollText::FRAME_INTERVAL * next as u32).saturating_sub(start.elapsed());
+        if event::poll(delay)?
+            && let Some(key) = event::read()?.as_key_press_event()
+            && key.modifiers == event::KeyModifiers::CONTROL
+            && matches!(key.code, event::KeyCode::Char('c' | 'C'))
+        {
+            break;
+        }
     }
     write!(output, "\r{text}")
 }

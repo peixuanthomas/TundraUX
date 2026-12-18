@@ -75,15 +75,22 @@ impl TerminalClipboard {
         content: Rect,
         snapshot: &CommandLineTerminalSnapshot,
         running: bool,
+        embedded: bool,
     ) -> Option<TerminalClipboardAction> {
         use TerminalClipboardAction as Action;
         if let InputEvent::Key(key) = input {
             if key.modifiers.is_control_only() || key.modifiers == ui::KeyModifiers::CTRL_SHIFT {
                 let action = match key.key {
-                    InputKey::Char('c' | 'C') => Some(if key.phase == InputPhase::Press {
-                        self.copy_selection(snapshot)
-                    } else {
+                    InputKey::Char('c' | 'C') => Some(if key.phase != InputPhase::Press {
                         Action::Consumed
+                    } else if embedded
+                        && running
+                        && !key.modifiers.shift
+                        && self.view.selection.is_none()
+                    {
+                        Action::Interrupt
+                    } else {
+                        self.copy_selection(snapshot)
                     }),
                     InputKey::Char('v' | 'V') => {
                         Some(if running && key.phase == InputPhase::Press {

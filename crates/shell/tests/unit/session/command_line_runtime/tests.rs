@@ -415,7 +415,7 @@ fn command_line_clipboard_keys_and_menus_send_only_the_intended_pty_bytes() {
     let fixture = PtyFixture::new("clipboard-bytes");
     let unicode = "e\u{301}中文🙂";
     let host_paste = "外";
-    let expected = format!("{host_paste}{unicode}{unicode}\u{3}\u{3}");
+    let expected = format!("\u{3}{host_paste}{unicode}{unicode}\u{3}\u{3}");
     let expected_hex = expected
         .as_bytes()
         .iter()
@@ -455,6 +455,10 @@ fn command_line_clipboard_keys_and_menus_send_only_the_intended_pty_bytes() {
         state.text_clipboard().read().unwrap()
     };
 
+    assert_eq!(
+        input(key(InputKey::Char('c'), KeyModifiers::CTRL_SHIFT)),
+        ""
+    );
     assert_eq!(input(key(InputKey::Char('c'), KeyModifiers::CTRL)), "");
     for mouse in [
         MouseEvent::down(0, 0, MouseButton::Left),
@@ -486,7 +490,7 @@ fn command_line_clipboard_keys_and_menus_send_only_the_intended_pty_bytes() {
         running_pty(hosts.visible_host(&state)),
         &format!("BYTES:{expected_hex}"),
         Duration::from_secs(5),
-        "host paste, clipboard paste, and two interrupts in order",
+        "Ctrl+C, host paste, clipboard pastes, Ctrl+\\ and menu interrupt in order",
     );
 }
 

@@ -38,7 +38,7 @@ In Command Line, run either command with your own text.
 
 From a terminal, use `tundra-shell debug rolltext "Welcome, TundraUX!"` or `tundra-shell debug rainbowtext "Hello"`. Quote the text to preserve repeated spaces. Use `--` before a literal `--help` or `-h`.
 
-Both commands draw on the current line. Rolltext advances each printable ASCII character every 20 ms and returns when all positions match. A line containing any non-ASCII character appears immediately. Rainbowtext cycles colors every three seconds. Press any key to stop it. Redirected input or output prints the text once without animation.
+Both commands draw on the current line. Rolltext advances each printable ASCII character every 20 ms and returns when all positions match. Press Ctrl+C to end the animation early and show the final text. A line containing any non-ASCII character appears immediately. Rainbowtext cycles colors every three seconds. Press any key to stop it. Redirected input or output prints the text once without animation.
 
 ## On-screen keyboard
 

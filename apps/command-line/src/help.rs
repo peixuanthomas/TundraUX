@@ -9,6 +9,7 @@ pub fn help() -> Help {
                 msg!("app-command-line-help-actions"),
                 vec![
                     row("Ctrl+Q", msg!("app-command-line-help-close")),
+                    row("Ctrl+C", msg!("app-command-line-help-interrupt")),
                     row("", msg!("app-command-line-help-terminal-native")),
                 ],
             ),
