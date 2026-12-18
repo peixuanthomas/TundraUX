@@ -271,6 +271,7 @@ impl ShellSession {
             latest_watchdog_summary: None,
             shutdown_requested: false,
             restart_requested: false,
+            restart_arguments: None,
             requested_reset: None,
             last_command: None,
             last_routed_target: None,

@@ -1,0 +1,245 @@
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use workspace_protocol::SessionLifecycle;
+
+pub(crate) const REQUEST_ENV: &str = "TUNDRA_COMMAND_LINE_LIFECYCLE_REQUEST";
+pub(crate) const EXIT_CODE: u32 = 77;
+const MAX_REQUEST_BYTES: u64 = 64 * 1024;
+
+pub(crate) enum Command {
+    Help(&'static str),
+    Request(SessionLifecycle, Duration),
+}
+
+pub(crate) fn parse(args: &[String], directory: Option<&Path>) -> Option<Result<Command, String>> {
+    let (verb, rest) = args.split_first()?;
+    let verb = match verb.as_str() {
+        "shutdown" => "shutdown",
+        "reboot" => "reboot",
+        "help" => match rest {
+            [verb] if verb == "shutdown" => return Some(Ok(Command::Help("shutdown"))),
+            [verb] if verb == "reboot" => return Some(Ok(Command::Help("reboot"))),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    if matches!(rest, [help] if matches!(help.as_str(), "help" | "--help" | "-h")) {
+        return Some(Ok(Command::Help(verb)));
+    }
+    Some(parse_request(verb, rest, directory))
+}
+
+fn parse_request(verb: &str, args: &[String], directory: Option<&Path>) -> Result<Command, String> {
+    let reboot = verb == "reboot";
+    let mut delay = None;
+    let mut launch = Vec::new();
+    let mut launch_only = false;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--delay" if !launch_only => {
+                if delay.is_some() {
+                    return Err(i18n::tr!("shell-lifecycle-duplicate-delay"));
+                }
+                delay = Some(
+                    args.next()
+                        .filter(|value| {
+                            !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
+                        })
+                        .and_then(|value| value.parse::<u32>().ok())
+                        .ok_or_else(|| i18n::tr!("shell-lifecycle-invalid-delay"))?,
+                );
+            }
+            "--" if reboot && !launch_only => launch_only = true,
+            "--user" | "--config" | "--set" if reboot => {
+                let value = args
+                    .next()
+                    .filter(|value| !value.trim().is_empty() && !value.starts_with("--"))
+                    .ok_or_else(|| i18n::tr!("launch-missing-value", flag = arg))?;
+                launch.push(arg.clone());
+                if arg == "--config"
+                    && let Some(directory) = directory
+                {
+                    launch.push(directory.join(value).to_string_lossy().into_owned());
+                } else {
+                    launch.push(value.clone());
+                }
+            }
+            _ => {
+                return Err(i18n::tr!(
+                    "shell-lifecycle-unexpected-argument",
+                    command = verb
+                ));
+            }
+        }
+    }
+    let request = if !reboot {
+        SessionLifecycle::Shutdown
+    } else if launch.is_empty() && !launch_only {
+        SessionLifecycle::Reboot(None)
+    } else {
+        let (mut options, _) = platform::LaunchOptions::parse_prefix(&launch)?;
+        crate::launch_args::prepare_restart_options(&mut options)?;
+        SessionLifecycle::Reboot(Some(options.arguments()))
+    };
+    Ok(Command::Request(
+        request,
+        Duration::from_secs(u64::from(delay.unwrap_or(0))),
+    ))
+}
+
+pub(crate) fn help(verb: &str) -> String {
+    if verb == "shutdown" {
+        i18n::tr!("shell-lifecycle-shutdown-help")
+    } else {
+        i18n::tr!("shell-lifecycle-reboot-help")
+    }
+}
+
+pub(crate) fn request_path() -> Option<PathBuf> {
+    std::env::var_os(REQUEST_ENV).map(PathBuf::from)
+}
+
+pub(crate) fn send(path: &Path, request: &SessionLifecycle, delay: Duration) -> io::Result<()> {
+    let bytes = serde_json::to_vec(request)?;
+    if bytes.len() as u64 > MAX_REQUEST_BYTES {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    if !delay.is_zero() {
+        let message = match request {
+            SessionLifecycle::Shutdown => i18n::tr!(
+                "shell-lifecycle-shutdown-delayed",
+                seconds = delay.as_secs().to_string()
+            ),
+            SessionLifecycle::Reboot(_) => i18n::tr!(
+                "shell-lifecycle-reboot-delayed",
+                seconds = delay.as_secs().to_string()
+            ),
+        };
+        println!("{message}");
+        io::stdout().flush()?;
+        std::thread::sleep(delay);
+    }
+    std::fs::write(path, bytes)
+}
+
+pub(crate) fn read(path: &Path) -> io::Result<SessionLifecycle> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(MAX_REQUEST_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_REQUEST_BYTES {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let request = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+    if let SessionLifecycle::Reboot(Some(args)) = &request {
+        let (mut options, rest) =
+            platform::LaunchOptions::parse_prefix(args).map_err(io::Error::other)?;
+        if !rest.is_empty() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        crate::launch_args::prepare_restart_options(&mut options).map_err(io::Error::other)?;
+    }
+    Ok(request)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse_command(args: &[&str], directory: Option<&Path>) -> Result<Command, String> {
+        parse(
+            &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(),
+            directory,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn lifecycle_parses_delay_and_explicit_restart_options() {
+        assert!(
+            matches!(parse_command(&["shutdown"], None).unwrap(), Command::Request(SessionLifecycle::Shutdown, delay) if delay.is_zero())
+        );
+        assert!(
+            matches!(parse_command(&["reboot", "--delay", "3"], None).unwrap(), Command::Request(SessionLifecycle::Reboot(None), delay) if delay == Duration::from_secs(3))
+        );
+        assert!(
+            matches!(parse_command(&["reboot", "--"], None).unwrap(), Command::Request(SessionLifecycle::Reboot(Some(args)), delay) if args.is_empty() && delay.is_zero())
+        );
+        let dir =
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+        let config = dir.path().join("new config.toml");
+        std::fs::write(&config, "schema_version = 3\n").unwrap();
+        let Command::Request(SessionLifecycle::Reboot(Some(args)), delay) = parse_command(
+            &[
+                "reboot",
+                "--user",
+                "another user",
+                "--delay",
+                "2",
+                "--config",
+                "new config.toml",
+                "--set",
+                "top_bar.show_time=false",
+            ],
+            Some(dir.path()),
+        )
+        .unwrap() else {
+            panic!("invalid reboot request")
+        };
+        assert_eq!(delay, Duration::from_secs(2));
+        assert_eq!(
+            args,
+            [
+                "--user",
+                "another user",
+                "--config",
+                config.to_str().unwrap(),
+                "--set",
+                "top_bar.show_time=false"
+            ]
+        );
+        assert_eq!(
+            std::fs::read_to_string(&config).unwrap(),
+            "schema_version = 3\n"
+        );
+    }
+
+    #[test]
+    fn invalid_lifecycle_options_are_rejected_before_waiting() {
+        let directory =
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+        for args in [
+            &["shutdown", "--delay"][..],
+            &["shutdown", "--delay", "-1"],
+            &["shutdown", "--delay", "1.5"],
+            &["shutdown", "--delay", "1", "--delay", "2"],
+            &["shutdown", "--user", "a"],
+            &["reboot", "--user", "a", "--user", "b"],
+            &["reboot", "--set", "top_bar.show_time=invalid"],
+            &["reboot", "--set", "not-a-setting=true"],
+            &["reboot", "--config", "missing-config-file.toml"],
+            &["reboot", "--", "reset"],
+        ] {
+            assert!(
+                parse_command(args, Some(directory.path())).is_err(),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_valid_request_is_read_from_the_child_handoff() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let request = SessionLifecycle::Reboot(Some(vec!["--user".into(), "other".into()]));
+        send(file.path(), &request, Duration::ZERO).unwrap();
+        assert_eq!(read(file.path()).unwrap(), request);
+        std::fs::write(
+            file.path(),
+            serde_json::to_vec(&SessionLifecycle::Reboot(Some(vec!["reset".into()]))).unwrap(),
+        )
+        .unwrap();
+        assert!(read(file.path()).is_err());
+    }
+}

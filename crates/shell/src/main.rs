@@ -89,7 +89,15 @@ fn main() {
     }
 
     let exit_code = match guardian.completion {
-        Some(ShellCompletion::Restart) => match restart_current_executable(restart_executable) {
+        Some(
+            completion @ (ShellCompletion::Restart | ShellCompletion::RestartWithArguments(_)),
+        ) => match restart_current_executable(
+            restart_executable,
+            match &completion {
+                ShellCompletion::RestartWithArguments(args) => Some(args.as_slice()),
+                _ => None,
+            },
+        ) {
             Ok(code) => code,
             Err(error) => {
                 eprintln!(
@@ -193,15 +201,25 @@ fn reset_storage_and_restart(
         }
     }
 
-    restart_current_executable(executable)
+    restart_current_executable(executable, None)
 }
 
 fn restart_current_executable(
     executable: std::io::Result<std::path::PathBuf>,
+    arguments: Option<&[String]>,
 ) -> Result<i32, std::io::Error> {
     let executable = executable?;
     let mut command = std::process::Command::new(&executable);
-    command.args(platform::LaunchOptions::current().arguments());
+    if let Some(arguments) = arguments {
+        let (options, rest) =
+            platform::LaunchOptions::parse_prefix(arguments).map_err(std::io::Error::other)?;
+        if !rest.is_empty() {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        command.args(options.arguments());
+    } else {
+        command.args(platform::LaunchOptions::current().arguments());
+    }
     update_service::clear_update_environment(&mut command);
 
     #[cfg(unix)]

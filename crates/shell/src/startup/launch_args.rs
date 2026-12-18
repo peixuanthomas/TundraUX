@@ -25,7 +25,7 @@ pub fn normalize_setting_value(name: &str, text: &str) -> Result<String, String>
     }
 }
 
-pub fn install_launch_options(mut options: platform::LaunchOptions) -> Result<(), String> {
+fn normalize_launch_options(options: &mut platform::LaunchOptions) -> Result<(), String> {
     for (field, value) in &mut options.settings {
         *field = storage::fields::canonical(field).to_owned();
         if field == "linux_update_mode" && !cfg!(target_os = "linux") {
@@ -33,6 +33,23 @@ pub fn install_launch_options(mut options: platform::LaunchOptions) -> Result<()
         }
         *value = normalize_setting_value(field, value)?;
     }
+    Ok(())
+}
+
+pub(crate) fn prepare_restart_options(options: &mut platform::LaunchOptions) -> Result<(), String> {
+    normalize_launch_options(options)?;
+    let mut config = match options.config.as_deref() {
+        Some(path) => storage::read_selected_config(path).map_err(|error| error.to_string())?,
+        None => storage::StorageConfig::default(),
+    };
+    for (key, value) in &options.settings {
+        storage::fields::set(&mut config, key, Some(value))?;
+    }
+    Ok(())
+}
+
+pub fn install_launch_options(mut options: platform::LaunchOptions) -> Result<(), String> {
+    normalize_launch_options(&mut options)?;
     let check_config = options.config.is_some() || !options.settings.is_empty();
     let platform = platform::native_platform();
     options.install(platform.as_ref())?;

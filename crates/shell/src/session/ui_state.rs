@@ -647,6 +647,7 @@ pub struct UiSessionState {
     pub(super) latest_watchdog_summary: Option<String>,
     pub(super) shutdown_requested: bool,
     pub(super) restart_requested: bool,
+    pub(super) restart_arguments: Option<Vec<String>>,
     pub(super) requested_reset: Option<workspace_protocol::ResetTarget>,
     pub(super) last_command: Option<ShellCommand>,
     pub(super) last_routed_target: Option<RoutedTarget>,

@@ -106,6 +106,24 @@ Select a shell for new built-in sessions under **Settings → Applications → C
 
 Each embedded Command Line page has its own child terminal and directory. The prompt shows the current absolute path, and command-completion markers remain in scrollback. A normal `exit` closes the current page; the Back button only cleans up the current instance.
 
+## Closing and restarting TundraUX
+
+In the built-in Command Line, use the following commands to close or restart the current TundraUX session.
+
+```sh
+/shutdown
+/shutdown --delay 10
+/reboot
+/reboot --delay 5 --user demo --config "next config.toml" --set language=zh-CN
+/reboot --
+```
+
+`--delay` is a number of whole seconds and defaults to zero. During the delay, other windows remain usable and closing the initiating Command Line cancels the command. When the delay expires, the workspace requests a normal close of its windows, including their usual save or task confirmations.
+
+`/reboot` reuses the current launch options unless new options are supplied. Explicit `--user`, `--config` and repeated `--set` options replace the current launch options for the next run. Relative configuration paths follow the Command Line directory. `/reboot --` launches with default options. The selected file and settings are checked before closing the session.
+
+These commands appear in the built-in `/help`. Use `/shutdown --help` or `/reboot --help` for their syntax.
+
 ## Watchdog
 
 Use another terminal under the same OS account when a window or Shell stops responding. The commands connect to its independent watchdog, including with **Shell UI commands** disabled.

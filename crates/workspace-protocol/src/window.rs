@@ -157,11 +157,19 @@ pub enum ShellAction {
     LanguageReloaded { code: String },
     ClockChanged,
     Restart,
+    SessionLifecycle(SessionLifecycle),
     Reset(crate::ResetTarget),
     Exit,
     PowerOff,
     Reboot,
     UpdatePrepared(#[serde(with = "super::native_path")] PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionLifecycle {
+    Shutdown,
+    Reboot(Option<Vec<String>>),
 }
 
 /// A persisted external-control setting, scoped to its authorization revision.

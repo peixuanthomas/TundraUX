@@ -539,6 +539,11 @@ impl AppHostSession {
                         workspace_protocol::ResetTarget::UserData,
                     )));
             }
+            CommandLineHostEvent::LifecycleRequested(request) => {
+                self.window.output.push_back(AppToShell::ShellAction(
+                    HostAction::SessionLifecycle(request),
+                ));
+            }
             CommandLineHostEvent::None => {}
         }
     }
@@ -927,6 +932,9 @@ impl HostSession for AppHostSession {
                 .output
                 .push_back(AppToShell::ShellAction(match request {
                     ShellCommand::Restart => HostAction::Restart,
+                    ShellCommand::RestartWithArguments(args) => HostAction::SessionLifecycle(
+                        workspace_protocol::SessionLifecycle::Reboot(Some(args)),
+                    ),
                     _ => HostAction::Exit,
                 }));
         }

@@ -178,6 +178,7 @@ pub enum ResetTarget {
 pub enum ShellCompletion {
     Exit,
     Restart,
+    RestartWithArguments(Vec<String>),
     Reset(ResetTarget),
     UpdatePrepared(#[serde(with = "super::service::native_path")] PathBuf),
 }

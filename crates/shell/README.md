@@ -20,6 +20,8 @@ Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) su
 
 The built-in management apps provide device administration and task interaction. Command Line also accepts native system commands directly.
 
+The built-in `/shutdown` and `/reboot` commands request a normal workspace close, optionally after a delay. Reboot accepts new launch options for the replacement Shell, with validation before the current session closes.
+
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. Shell returns the result to the requesting window only after a clean picker exit.
 
 [Music](../../apps/music/README.md) runs in one SDK AppHost. Explorer sends native audio paths to the registered player. The first and subsequent file selections use the same message, including when the window is minimized. Its audio worker stops when the host exits. Old Music (New) pins restore Music.

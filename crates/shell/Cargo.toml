@@ -108,6 +108,7 @@ weathr = { path = "../weathr" }
 system-services = { path = "../system-services", features = ["runtime"] }
 time = { path = "../time" }
 unicode-segmentation = "1.12"
+tempfile = "3.27"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -121,7 +122,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["ico"] }
 portable-pty = "0.9"
-tempfile = "3.27"
 auto-admin = { path = "../auto-admin", features = ["test-support"] }
 watchdog = { path = "../watchdog", features = ["test-support", "tokio"] }
 

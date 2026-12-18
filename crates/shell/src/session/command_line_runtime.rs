@@ -45,12 +45,13 @@ impl ExternalTerminalLaunch {
             .collect()
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandLineHostEvent {
     None,
     ExitToCaller,
     ResetRequested,
     PanicRequested,
+    LifecycleRequested(workspace_protocol::SessionLifecycle),
 }
 
 #[derive(Debug)]
@@ -75,6 +76,7 @@ pub struct CommandLineHost {
     child_mouse_buttons: Vec<ui::MouseButton>,
     reader_tasks: ManagedTaskGroup,
     history: Option<platform::task_history::TaskRecorder>,
+    lifecycle_file: Option<tempfile::TempPath>,
 }
 
 impl CommandLineHost {
@@ -95,6 +97,7 @@ impl CommandLineHost {
             clipboard: TerminalClipboard::default(),
             child_mouse_buttons: Vec::new(),
             history: None,
+            lifecycle_file: None,
             reader_tasks: watchdog
                 .child_component(ComponentId::from_static("command-line"))
                 .task_group("pty-reader"),
@@ -126,6 +129,7 @@ impl CommandLineHost {
         self.child_mouse_buttons.clear();
         self.clipboard.clear();
         self.focused = false;
+        self.lifecycle_file = None;
         let size = (self.ui_snapshot.columns, self.ui_snapshot.rows);
         let platform = Arc::clone(platform);
         let username = username.to_owned();
@@ -148,6 +152,7 @@ impl CommandLineHost {
     }
 
     fn start_failed(&mut self, error: io::Error) {
+        self.lifecycle_file = None;
         self.app_mut().update(TerminalEvent::Failed);
         let program = self.app.page().program.unwrap_or("tundra-shell").to_owned();
         if let Some(history) = &self.history {
@@ -174,10 +179,11 @@ impl CommandLineHost {
         };
         self.history = history;
         match result {
-            Ok(pty) => {
+            Ok((pty, lifecycle_file)) => {
                 let pending = std::mem::take(&mut start.input);
                 let (snapshot, revision) = pty.ui_snapshot_with_revision();
                 self.install_snapshot(snapshot, revision);
+                self.lifecycle_file = lifecycle_file;
                 self.state = CommandLineHostState::Running(pty);
                 let focused = std::mem::take(&mut self.focused);
                 self.set_focused(focused);
@@ -263,6 +269,39 @@ impl CommandLineHost {
                 Err(error) => {
                     self.fail_running(i18n::tr!(
                         "shell-terminal-output-failed",
+                        reason = error.to_string()
+                    ));
+                    return CommandLineHostEvent::None;
+                }
+            }
+        }
+
+        let lifecycle_file = self.lifecycle_file.take();
+        if self.app.page().program.is_none() && status.code == crate::cli::lifecycle::EXIT_CODE {
+            let result = lifecycle_file
+                .as_ref()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))
+                .and_then(|path| crate::cli::lifecycle::read(path));
+            match result {
+                Ok(request) => {
+                    if let Some(history) = &self.history {
+                        history.finish(
+                            platform::task_history::TaskStatus::Succeeded,
+                            i18n::tr!("task-exit-code", code = 0),
+                        );
+                    }
+                    self.app_mut().update(TerminalEvent::Exited {
+                        code: 0,
+                        success: true,
+                    });
+                    self.state = CommandLineHostState::Stopped {
+                        pending_error: None,
+                    };
+                    return CommandLineHostEvent::LifecycleRequested(request);
+                }
+                Err(error) => {
+                    self.fail_running(i18n::tr!(
+                        "shell-lifecycle-request-failed",
                         reason = error.to_string()
                     ));
                     return CommandLineHostEvent::None;
@@ -445,6 +484,7 @@ impl CommandLineHost {
         }
         let previous = std::mem::replace(&mut self.state, CommandLineHostState::Inactive);
         drop(previous);
+        self.lifecycle_file = None;
         self.output = None;
         self.child_mouse_buttons.clear();
         self.install_blank_snapshot();
@@ -603,6 +643,7 @@ impl CommandLineHost {
                 self.output = Some(output);
             }
         }
+        self.lifecycle_file = None;
     }
 
     fn refresh_snapshot(&mut self) {
@@ -920,6 +961,12 @@ impl CommandLineHosts {
                     shell_event = CommandLineHostEvent::ResetRequested;
                 }
                 CommandLineHostEvent::ResetRequested => {}
+                CommandLineHostEvent::LifecycleRequested(request)
+                    if shell_event == CommandLineHostEvent::None =>
+                {
+                    shell_event = CommandLineHostEvent::LifecycleRequested(request);
+                }
+                CommandLineHostEvent::LifecycleRequested(_) => {}
             }
         }
         for id in completed {

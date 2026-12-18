@@ -4,6 +4,8 @@
 
 Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch.
 
+`read_selected_config` reads and validates a proposed launch configuration without changing the active selection or saved fields. Command Line uses it before requesting a reboot with a new configuration file.
+
 ## Modules
 
 | Location | Responsibility |

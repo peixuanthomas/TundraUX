@@ -22,6 +22,10 @@ pub fn read_selected_file_fields(path: &Path) -> Result<(), StorageError> {
     Ok(())
 }
 
+pub fn read_selected_config(path: &Path) -> Result<StorageConfig, StorageError> {
+    Ok(SelectedConfig::read(path)?.config)
+}
+
 pub fn selected_at_launch(path: &str) -> bool {
     fields::locked(path)
         || EXPLICIT_FIELDS.get().is_some_and(|keys| {

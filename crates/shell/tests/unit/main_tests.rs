@@ -13,7 +13,7 @@ fn restart_uses_pre_update_executable_path() {
         fs::rename(replacement, &original).unwrap();
         assert_ne!(std::env::current_exe().unwrap(), original);
         // A successful exec exits through /bin/true, replacing this test runner.
-        restart_current_executable(Ok(original)).unwrap();
+        restart_current_executable(Ok(original), None).unwrap();
         unreachable!("exec returned without an error");
     }
 

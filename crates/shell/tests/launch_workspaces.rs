@@ -224,6 +224,157 @@ impl Drop for User {
 }
 
 #[test]
+fn command_line_restarts_with_new_launch_options_and_shuts_down_only_its_session() {
+    let source = User::new("lifecycle-source");
+    let target = User::new("lifecycle-target");
+    let independent = User::new("lifecycle-independent");
+    let mut terminal = source.start(None);
+    let _other_terminal = independent.start(None);
+    let source_session = source.home()["session"].clone();
+    let independent_session = independent.home()["session"].clone();
+    let open_command_line = |user: &User| {
+        user.home();
+        user.until("Launcher entry", |frame| {
+            frame["nodes"].as_array().is_some_and(|nodes| {
+                nodes
+                    .iter()
+                    .any(|node| node["name"] == "Launcher" && node["actionable"] == true)
+            })
+        });
+        user.open("Launcher", false);
+        user.until("Command Line entry", |frame| {
+            frame["page"] == "Launcher"
+                && frame["nodes"].as_array().is_some_and(|nodes| {
+                    nodes
+                        .iter()
+                        .any(|node| node["name"] == "Command Line" && node["actionable"] == true)
+                })
+        });
+        user.open("Command Line", true);
+        user.until("Command Line prompt", |frame| {
+            frame["page"] == "CommandLine" && frame["lines"].to_string().contains(" >>")
+        });
+    };
+    let submit = |user: &User, command: &str| {
+        assert_eq!(user.ui(&["text", command])["ok"], true);
+        assert_eq!(user.ui(&["key", "Enter"])["ok"], true);
+    };
+    open_command_line(&source);
+    submit(&source, "/reboot --delay -1");
+    source.until("invalid delay", |frame| {
+        frame["lines"].to_string().contains("--delay requires")
+    });
+    assert_eq!(source.snapshot()["session"], source_session);
+
+    let cancel_start = Instant::now();
+    submit(&source, "/shutdown --delay 10");
+    let waiting = source.until("cancelable shutdown delay", |frame| {
+        frame["lines"]
+            .to_string()
+            .contains("Closing TundraUX in 10 seconds")
+    });
+    let close = waiting["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| {
+            node["actionable"] == true
+                && node["id"]
+                    .as_str()
+                    .is_some_and(|id| id.contains("workspace.close."))
+        })
+        .unwrap();
+    assert_eq!(
+        source.ui(&["click", "--id", close["id"].as_str().unwrap()])["ok"],
+        true
+    );
+    let confirmation = source.until("Command Line close confirmation", |frame| {
+        frame["nodes"].as_array().is_some_and(|nodes| {
+            nodes.iter().any(|node| {
+                node["id"]
+                    .as_str()
+                    .is_some_and(|id| id.ends_with(".action.stop-and-close"))
+                    && node["actionable"] == true
+            })
+        })
+    });
+    let confirm = confirmation["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| {
+            node["id"]
+                .as_str()
+                .is_some_and(|id| id.ends_with(".action.stop-and-close"))
+        })
+        .unwrap();
+    assert_eq!(
+        source.ui(&["click", "--id", confirm["id"].as_str().unwrap()])["ok"],
+        true
+    );
+    source.until("Command Line closed", |frame| {
+        !frame.is_null() && frame["page"] != "CommandLine"
+    });
+    std::thread::sleep(Duration::from_secs(11).saturating_sub(cancel_start.elapsed()));
+    assert_eq!(source.snapshot()["session"], source_session);
+    open_command_line(&source);
+
+    let start = Instant::now();
+    submit(&source, "/reboot --delay 2");
+    source.until("restart delay", |frame| {
+        frame["lines"]
+            .to_string()
+            .contains("Restarting TundraUX in 2 seconds")
+    });
+    let restarted = source.until("restarted session", |frame| {
+        !frame["session"].is_null() && frame["session"] != source_session
+    });
+    assert!(start.elapsed() >= Duration::from_secs(2));
+    assert_ne!(restarted["session"], independent_session);
+    assert_eq!(independent.snapshot()["session"], independent_session);
+
+    fs::create_dir_all(&target.root).unwrap();
+    let path = target.root.join("next config.toml");
+    fs::write(&path, "schema_version = 3\n").unwrap();
+    open_command_line(&source);
+    let quoted_path = shlex::try_quote(path.to_str().unwrap()).unwrap();
+    submit(
+        &source,
+        &format!(
+            "/reboot --delay 2 --user {} --config {} --set automation.enabled=true --set language=en-US --set appearance.motion_preference=reduced --set top_bar.show_time=false",
+            target.name, quoted_path
+        ),
+    );
+    target.home();
+    assert!(source.snapshot().is_null());
+    assert_eq!(independent.snapshot()["session"], independent_session);
+    open_command_line(&target);
+    submit(&target, "/config get top_bar.show_time");
+    target.until("next-run override", |frame| {
+        let lines = frame["lines"].to_string();
+        lines.contains("false") && lines.contains("Set by launch options")
+    });
+
+    submit(&target, "/shutdown --delay 2");
+    target.until("shutdown delay", |frame| {
+        frame["lines"]
+            .to_string()
+            .contains("Closing TundraUX in 2 seconds")
+    });
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(status) = terminal.child.try_wait().unwrap() {
+            assert!(status.success(), "{status:?}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "TundraUX did not shut down");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(target.snapshot().is_null());
+    assert_eq!(independent.snapshot()["session"], independent_session);
+}
+
+#[test]
 fn browser_settings_open_with_pending_status_and_return_to_the_browser() {
     let user = User::new("browser-settings");
     let terminal = user.start(None);

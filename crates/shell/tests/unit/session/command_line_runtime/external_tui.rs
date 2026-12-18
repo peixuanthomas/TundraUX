@@ -115,9 +115,9 @@ fn custom_terminal_retains_success_and_failure_output_until_a_new_enter_press() 
 }
 
 #[test]
-fn external_exit_codes_75_and_76_keep_output_without_shell_control_effects() {
+fn external_reserved_exit_codes_keep_output_without_shell_control_effects() {
     let fixture = PtyFixture::new("external-exit-codes");
-    for code in ["75", "76"] {
+    for code in ["75", "76", "77"] {
         let launch = external_shell("printf 'FINAL-OUTPUT-%s\\n' \"$1\"; exit \"$1\"", &[code]);
         let mut host = start_external(&fixture, &launch, &fixture.root);
         assert_eq!(wait_for_exit(&mut host), CommandLineHostEvent::None);

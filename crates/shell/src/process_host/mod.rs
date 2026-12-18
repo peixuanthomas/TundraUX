@@ -44,6 +44,9 @@ pub fn run_worker(
             match result {
                 Ok(crate::ShellRunOutcome::Exit) => ShellCompletion::Exit,
                 Ok(crate::ShellRunOutcome::RestartRequested) => ShellCompletion::Restart,
+                Ok(crate::ShellRunOutcome::RestartWithArguments(args)) => {
+                    ShellCompletion::RestartWithArguments(args)
+                }
                 Ok(crate::ShellRunOutcome::ResetRequested(target)) => {
                     ShellCompletion::Reset(target)
                 }

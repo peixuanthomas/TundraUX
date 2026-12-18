@@ -51,7 +51,7 @@ pub use manager::{RecoveredFile, StorageLoadReport, StorageManager, StorageOpen}
 pub use profile_document::UserProfile;
 pub use reset::{StorageResetReport, reset_saved_content};
 pub use schema::{SCHEMA_VERSION, StorageFormat, VersionedDocument};
-pub use selected_config::{read_selected_file_fields, selected_at_launch};
+pub use selected_config::{read_selected_config, read_selected_file_fields, selected_at_launch};
 pub use session_store::{SessionConfigStore, install_session_config_store};
 pub use state_documents::{RecentFilesDocument, SessionsDocument, StateDocument};
 pub use system_status_dashboard::{

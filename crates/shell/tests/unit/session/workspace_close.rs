@@ -444,6 +444,54 @@ fn ordinary_app_exits_including_76_keep_other_windows_alive() {
     }
 }
 
+#[test]
+fn lifecycle_requests_use_normal_workspace_close_and_respect_cancellation() {
+    use workspace_protocol::SessionLifecycle;
+    let mut state = shell_state();
+    let mut workspace = Workspace::new(None, false);
+    let (command_line, other) = (SessionId(1), SessionId(2));
+    let mut app = window(Size::new(106, 16));
+    app.launch = WindowLaunch::command_line();
+    workspace.windows.insert(command_line, app);
+    workspace.windows.insert(other, window(Size::new(106, 16)));
+    let reboot = SessionLifecycle::Reboot(Some(vec!["--user".into(), "next".into()]));
+    workspace
+        .receive(
+            other,
+            AppToShell::ShellAction(HostAction::SessionLifecycle(reboot.clone())),
+            &mut state,
+        )
+        .unwrap();
+    assert!(workspace.pending_global.is_none());
+    workspace
+        .receive(
+            command_line,
+            AppToShell::ShellAction(HostAction::SessionLifecycle(reboot)),
+            &mut state,
+        )
+        .unwrap();
+    assert_eq!(
+        workspace.pending_global,
+        Some(ShellCommand::RestartWithArguments(vec![
+            "--user".into(),
+            "next".into()
+        ]))
+    );
+    workspace
+        .receive(other, AppToShell::CloseCancelled, &mut state)
+        .unwrap();
+    assert!(workspace.pending_global.is_none());
+    assert!(!workspace.shutdown_requested());
+    workspace
+        .receive(
+            command_line,
+            AppToShell::ShellAction(HostAction::SessionLifecycle(SessionLifecycle::Shutdown)),
+            &mut state,
+        )
+        .unwrap();
+    assert_eq!(workspace.pending_global, Some(ShellCommand::ConfirmExit));
+}
+
 fn pointer(
     workspace: &mut Workspace,
     state: &mut ShellSession,

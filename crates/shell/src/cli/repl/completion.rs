@@ -15,6 +15,7 @@ pub(super) fn system_candidates(mut names: Vec<String>) -> Vec<String> {
 
 const COMMANDS: &[&str] = &[
     "help", "ui", "watchdog", "config", "doctor", "launcher", "logs", "debug", "cls", "reset",
+    "shutdown", "reboot",
 ];
 const CONFIG_FIELDS: &[&str] = &[
     "automation.enabled",
@@ -52,6 +53,7 @@ fn completion_context<'a>(
     line: &'a str,
     pos: usize,
     system_commands: &'a [String],
+    embedded: bool,
 ) -> Option<(usize, &'a str, Cow<'a, [String]>)> {
     // Pasted scripts/long values are valid input, but need no expensive hints.
     if line.len() > 4096 {
@@ -74,7 +76,7 @@ fn completion_context<'a>(
             Cow::Borrowed(system_commands)
         } else {
             let mut candidates = if ux {
-                next_words(&words)
+                next_words(&words, embedded)
             } else {
                 system_words(std::env::consts::OS, &words)
             };
@@ -96,8 +98,10 @@ pub(super) fn command_completions(
     line: &str,
     pos: usize,
     path_commands: &[String],
+    embedded: bool,
 ) -> (usize, Vec<String>) {
-    let Some((start, partial, candidates)) = completion_context(line, pos, path_commands) else {
+    let Some((start, partial, candidates)) = completion_context(line, pos, path_commands, embedded)
+    else {
         return (pos, Vec::new());
     };
     let partial = matching_word(line, partial);
@@ -114,6 +118,7 @@ pub(super) fn command_hint(
     pos: usize,
     path_commands: &[String],
     selected: Option<usize>,
+    embedded: bool,
 ) -> Option<CommandHint> {
     if pos != line.len()
         || line.is_empty()
@@ -122,7 +127,7 @@ pub(super) fn command_hint(
     {
         return None;
     }
-    let (start, partial, candidates) = completion_context(line, pos, path_commands)?;
+    let (start, partial, candidates) = completion_context(line, pos, path_commands, embedded)?;
     let partial = matching_word(line, partial);
     let choices = prefix_choices(&partial, &candidates);
     let (choices, partial, separator) = if choices
@@ -132,7 +137,7 @@ pub(super) fn command_hint(
         // /debug (without a trailing space) should already show its subcommands.
         let words = shlex::split(line)?;
         let next = if line.starts_with('/') {
-            next_words(&words)
+            next_words(&words, embedded)
         } else {
             system_words(std::env::consts::OS, &words)
         };
@@ -377,10 +382,14 @@ pub(super) fn system_words(os: &str, words: &[String]) -> Vec<String> {
     }
 }
 
-fn next_words(words: &[String]) -> Vec<String> {
+fn next_words(words: &[String], embedded: bool) -> Vec<String> {
+    let commands = COMMANDS
+        .iter()
+        .copied()
+        .filter(|name| embedded || !matches!(*name, "shutdown" | "reboot"));
     let words = words.iter().map(String::as_str).collect::<Vec<_>>();
     let Some(group) = words.first().map(|word| word.trim_start_matches('/')) else {
-        return COMMANDS.iter().map(|name| format!("/{name}")).collect();
+        return commands.map(|name| format!("/{name}")).collect();
     };
     if group == "help" {
         let mut topic = words[1..]
@@ -388,10 +397,30 @@ fn next_words(words: &[String]) -> Vec<String> {
             .map(|word| word.to_string())
             .collect::<Vec<_>>();
         if topic.is_empty() {
-            return strings(COMMANDS);
+            return commands.map(str::to_owned).collect();
         }
         topic[0].insert(0, '/');
-        return next_words(&topic);
+        return next_words(&topic, embedded);
+    }
+    if embedded && matches!(group, "shutdown" | "reboot") {
+        if matches!(
+            words.last(),
+            Some(&("--delay" | "--user" | "--config" | "--set"))
+        ) {
+            return Vec::new();
+        }
+        let mut flags = vec!["--delay", "--help"];
+        if group == "reboot" {
+            flags.extend(["--user", "--config", "--set"]);
+        }
+        if words.contains(&"--") {
+            flags.retain(|flag| !matches!(*flag, "--delay" | "--help"));
+        }
+        return flags
+            .into_iter()
+            .filter(|flag| *flag == "--set" || !words.contains(flag))
+            .map(str::to_owned)
+            .collect();
     }
     if words.len() == 1 {
         return match group {

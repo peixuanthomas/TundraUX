@@ -68,7 +68,9 @@ pub fn run_shell_blocking_managed(
 ) -> io::Result<()> {
     match run_shell_blocking_managed_with_outcome(output, process)? {
         ShellRunOutcome::Exit => Ok(()),
-        ShellRunOutcome::RestartRequested => Err(restart_requires_binary_entrypoint()),
+        ShellRunOutcome::RestartRequested | ShellRunOutcome::RestartWithArguments(_) => {
+            Err(restart_requires_binary_entrypoint())
+        }
         ShellRunOutcome::ResetRequested(_) => Err(reset_requires_binary_entrypoint()),
         ShellRunOutcome::UpdatePrepared(_) => Err(update_requires_binary_entrypoint()),
     }
@@ -78,6 +80,7 @@ pub fn run_shell_blocking_managed(
 pub enum ShellRunOutcome {
     Exit,
     RestartRequested,
+    RestartWithArguments(Vec<String>),
     ResetRequested(workspace_protocol::ResetTarget),
     UpdatePrepared(std::path::PathBuf),
 }
@@ -145,7 +148,9 @@ pub fn run_fullscreen_blocking_managed(
 ) -> io::Result<()> {
     match run_fullscreen_blocking_managed_with_outcome(output, process)? {
         ShellRunOutcome::Exit => Ok(()),
-        ShellRunOutcome::RestartRequested => Err(restart_requires_binary_entrypoint()),
+        ShellRunOutcome::RestartRequested | ShellRunOutcome::RestartWithArguments(_) => {
+            Err(restart_requires_binary_entrypoint())
+        }
         ShellRunOutcome::ResetRequested(_) => Err(reset_requires_binary_entrypoint()),
         ShellRunOutcome::UpdatePrepared(_) => Err(update_requires_binary_entrypoint()),
     }
@@ -309,6 +314,9 @@ pub fn run_fullscreen_blocking_managed_with_outcome(
         Ok(Ok(FullscreenShellSessionOutcome::RestartRequested)) => {
             Ok(ShellRunOutcome::RestartRequested)
         }
+        Ok(Ok(FullscreenShellSessionOutcome::RestartWithArguments(args))) => {
+            Ok(ShellRunOutcome::RestartWithArguments(args))
+        }
         Ok(Ok(FullscreenShellSessionOutcome::ResetRequested(target))) => {
             Ok(ShellRunOutcome::ResetRequested(target))
         }
@@ -332,6 +340,7 @@ pub fn run_fullscreen_blocking_managed_with_outcome(
 pub(super) enum FullscreenShellSessionOutcome {
     Exit,
     RestartRequested,
+    RestartWithArguments(Vec<String>),
     ResetRequested(workspace_protocol::ResetTarget),
     UpdatePrepared(std::path::PathBuf),
     Panic(String),
@@ -1205,6 +1214,17 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     state.requested_reset = Some(workspace_protocol::ResetTarget::UserData);
                     break;
                 }
+                CommandLineHostEvent::LifecycleRequested(request) => {
+                    state.apply_routed_event(
+                        RoutedEvent {
+                            input: InputEvent::Tick,
+                            target: RoutedTarget::Global,
+                            command: request.into(),
+                        },
+                        platform.as_ref(),
+                        Instant::now(),
+                    );
+                }
             }
             if terminal_changed {
                 redraw.request_redraw();
@@ -1693,6 +1713,17 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                                     Some(workspace_protocol::ResetTarget::UserData);
                                 break;
                             }
+                            CommandLineHostEvent::LifecycleRequested(request) => {
+                                state.apply_routed_event(
+                                    RoutedEvent {
+                                        input: InputEvent::Tick,
+                                        target: RoutedTarget::Global,
+                                        command: request.into(),
+                                    },
+                                    platform.as_ref(),
+                                    received_at,
+                                );
+                            }
                         }
                         action = Some(ShellAction::Redraw);
                     } else {
@@ -1825,7 +1856,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
     } else if let Some(target) = state.requested_reset.take() {
         FullscreenShellSessionOutcome::ResetRequested(target)
     } else if state.restart_requested {
-        FullscreenShellSessionOutcome::RestartRequested
+        match state.restart_arguments.take() {
+            Some(args) => FullscreenShellSessionOutcome::RestartWithArguments(args),
+            None => FullscreenShellSessionOutcome::RestartRequested,
+        }
     } else {
         FullscreenShellSessionOutcome::Exit
     };

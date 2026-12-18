@@ -5,3 +5,5 @@ Command Line binds a [terminal session](../../crates/sdk/src/terminal.rs) to the
 Run `cargo test --locked -p app-command-line` without a terminal or subprocess.
 
 [Keyboard help](src/help.rs) covers closing a session and passing keys to the terminal. F1 itself stays with the child process.
+
+Built-in UX commands `/shutdown` and `/reboot` close or restart the current workspace through its normal close flow. Use `--delay SECONDS` to wait, and pass launch options to `/reboot` to select the next run. See the [command reference](../../crates/shell/docs/commands.md#closing-and-restarting-tundraux).

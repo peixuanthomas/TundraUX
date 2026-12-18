@@ -29,6 +29,7 @@ pub enum ShellCommand {
     RequestExit,
     ConfirmExit,
     Restart,
+    RestartWithArguments(Vec<String>),
     RepairResourcesAndRestart,
     PowerOff,
     Reboot,
@@ -431,6 +432,17 @@ impl ShellCommand {
     }
 }
 
+impl From<workspace_protocol::SessionLifecycle> for ShellCommand {
+    fn from(request: workspace_protocol::SessionLifecycle) -> Self {
+        use workspace_protocol::SessionLifecycle;
+        match request {
+            SessionLifecycle::Shutdown => Self::ConfirmExit,
+            SessionLifecycle::Reboot(None) => Self::Restart,
+            SessionLifecycle::Reboot(Some(args)) => Self::RestartWithArguments(args),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShellTerminalFlags {
     pub raw_mode: bool,
@@ -480,6 +492,7 @@ impl crate::NotificationTarget for ShellCommand {
                 | ConfirmExit
                 | RequestExit
                 | Restart
+                | RestartWithArguments(_)
         )
     }
 }

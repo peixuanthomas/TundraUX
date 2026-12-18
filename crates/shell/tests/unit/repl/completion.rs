@@ -4,13 +4,13 @@ use super::*;
 fn selected_candidates_preview_only_the_suffix_and_wrap() {
     let line = "/config get border-";
     assert_eq!(
-        command_hint(line, line.len(), &[], None)
+        command_hint(line, line.len(), &[], None, true)
             .unwrap()
             .completion(),
         None
     );
     for (index, suffix) in [(0, "color"), (1, "shape"), (2, "color")] {
-        let hint = command_hint(line, line.len(), &[], Some(index)).unwrap();
+        let hint = command_hint(line, line.len(), &[], Some(index), true).unwrap();
         assert_eq!(hint.completion(), Some(suffix));
         assert!(
             hint.display()
@@ -18,7 +18,7 @@ fn selected_candidates_preview_only_the_suffix_and_wrap() {
         );
         assert!(hint.display().contains(&format!("[border-{suffix}]")));
     }
-    let hint = command_hint("/debug", 6, &[], Some(0)).unwrap();
+    let hint = command_hint("/debug", 6, &[], Some(0), true).unwrap();
     assert_eq!(hint.completion(), Some(" asset"));
     assert!(hint.display().contains("[asset]"));
 }
@@ -27,7 +27,7 @@ fn selected_candidates_preview_only_the_suffix_and_wrap() {
 fn cycling_keeps_candidates_beyond_the_first_page_visible() {
     let commands = system_candidates((0..7).map(|index| format!("tundra-tool-{index}")).collect());
     for index in [0, 5, 6, 7] {
-        let hint = command_hint("tundra-tool-", 12, &commands, Some(index)).unwrap();
+        let hint = command_hint("tundra-tool-", 12, &commands, Some(index), true).unwrap();
         let expected = format!("{}", index % 7);
         assert_eq!(hint.completion(), Some(expected.as_str()));
         assert!(
@@ -37,12 +37,12 @@ fn cycling_keeps_candidates_beyond_the_first_page_visible() {
         assert!(hint.display().contains("Right to cycle"));
     }
     let typo = "tundra-tool-x";
-    let hint = command_hint(typo, typo.len(), &commands, Some(0)).unwrap();
+    let hint = command_hint(typo, typo.len(), &commands, Some(0), true).unwrap();
     assert!(hint.completion().is_none());
     assert!(!hint.display().contains("Right to cycle"));
     let commands = system_candidates(vec!["中文工具一".into(), "中文工具二".into()]);
     for index in 0..2 {
-        let hint = command_hint("中文工", "中文工".len(), &commands, Some(index)).unwrap();
+        let hint = command_hint("中文工", "中文工".len(), &commands, Some(index), true).unwrap();
         assert!(hint.completion().unwrap().starts_with('具'));
     }
 }
@@ -64,19 +64,19 @@ fn ui_commands_complete_only_their_options_and_known_values() {
         ("/config set automation.enabled ", "true"),
     ] {
         assert!(
-            command_completions(line, line.len(), &[])
+            command_completions(line, line.len(), &[], true)
                 .1
                 .contains(&expected.to_string()),
             "{line}"
         );
     }
     let line = "/ui move --";
-    let flags = command_completions(line, line.len(), &[]).1;
+    let flags = command_completions(line, line.len(), &[], true).1;
     assert!(flags.contains(&"--id".into()));
     assert!(!flags.contains(&"--button".into()));
     let line = "/ui run flow.py --";
     assert_eq!(
-        command_completions(line, line.len(), &[]).1,
+        command_completions(line, line.len(), &[], true).1,
         vec!["--session"]
     );
     for line in [
@@ -86,7 +86,9 @@ fn ui_commands_complete_only_their_options_and_known_values() {
         "/ui run flow.py -- --state ",
     ] {
         assert!(
-            command_completions(line, line.len(), &[]).1.is_empty(),
+            command_completions(line, line.len(), &[], true)
+                .1
+                .is_empty(),
             "{line}"
         );
     }
@@ -94,7 +96,7 @@ fn ui_commands_complete_only_their_options_and_known_values() {
 
 #[test]
 fn removed_device_commands_have_no_ux_completions() {
-    let roots = command_completions("/", 1, &[]).1;
+    let roots = command_completions("/", 1, &[], true).1;
     for command in [
         "services",
         "processes",
@@ -112,11 +114,41 @@ fn removed_device_commands_have_no_ux_completions() {
         assert!(!roots.contains(&format!("/{command}")));
         let line = format!("/{command} ");
         assert!(
-            command_completions(&line, line.len(), &[]).1.is_empty(),
+            command_completions(&line, line.len(), &[], true)
+                .1
+                .is_empty(),
             "{line}"
         );
     }
     assert!(system_candidates(vec!["ssh".into()]).contains(&"ssh".into()));
+}
+
+#[test]
+fn lifecycle_commands_complete_only_for_the_embedded_repl() {
+    for embedded in [false, true] {
+        let roots = command_completions("/", 1, &[], embedded).1;
+        assert_eq!(roots.contains(&"/shutdown".into()), embedded);
+        assert_eq!(roots.contains(&"/reboot".into()), embedded);
+    }
+    for (line, expected) in [
+        ("/shutdown --", "--delay"),
+        ("/reboot --", "--user"),
+        ("/reboot --delay 2 --", "--config"),
+        ("/reboot --set language=en-US --", "--set"),
+        ("/reboot -- --", "--set"),
+    ] {
+        assert!(
+            command_completions(line, line.len(), &[], true)
+                .1
+                .contains(&expected.into())
+        );
+    }
+    let line = "/reboot --delay 2 --";
+    assert!(
+        !command_completions(line, line.len(), &[], true)
+            .1
+            .contains(&"--delay".into())
+    );
 }
 
 #[test]
@@ -126,10 +158,10 @@ fn large_candidate_lists_do_not_delay_each_typed_character() {
     let pasted = "x".repeat(100_000);
     let start = Instant::now();
     for _ in 0..20 {
-        let hint = command_hint("command-", 8, &commands, None).unwrap();
+        let hint = command_hint("command-", 8, &commands, None, true).unwrap();
         assert!(hint.display().contains("Right to cycle"));
-        assert!(command_hint(&typo, typo.len(), &commands, None).is_none());
-        assert!(command_hint(&pasted, pasted.len(), &commands, None).is_none());
+        assert!(command_hint(&typo, typo.len(), &commands, None, true).is_none());
+        assert!(command_hint(&pasted, pasted.len(), &commands, None, true).is_none());
     }
     assert!(
         start.elapsed() < Duration::from_secs(2),

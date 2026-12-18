@@ -20,6 +20,7 @@ use path_commands::PathCommands;
 
 struct PromptDisplay {
     accent: String,
+    embedded: bool,
     path_commands: PathCommands,
     selection: Arc<Mutex<CompletionSelection>>,
 }
@@ -73,8 +74,9 @@ impl ConditionalEventHandler for CompletionKeys {
 }
 
 impl PromptDisplay {
-    fn new(watchdog: Option<&watchdog::AppWatchdog>) -> Self {
+    fn new(watchdog: Option<&watchdog::AppWatchdog>, embedded: bool) -> Self {
         Self {
+            embedded,
             accent: std::env::var("TUNDRA_COMMAND_LINE_ACCENT")
                 .ok()
                 .and_then(|value| validated_foreground(&value))
@@ -111,6 +113,7 @@ impl Completer for PromptDisplay {
             line,
             pos,
             &self.path_commands.commands(),
+            self.embedded,
         ))
     }
 }
@@ -124,7 +127,13 @@ impl Hinter for PromptDisplay {
     ) -> Option<CommandHint> {
         let mut selection = self.selection.lock().unwrap();
         selection.update_context(line, pos);
-        command_hint(line, pos, &self.path_commands.commands(), selection.index)
+        command_hint(
+            line,
+            pos,
+            &self.path_commands.commands(),
+            selection.index,
+            self.embedded,
+        )
     }
 }
 impl Validator for PromptDisplay {}
@@ -157,6 +166,7 @@ impl Highlighter for PromptDisplay {
     }
 }
 
+use crate::cli::lifecycle;
 use crate::cli::{CliCommand, parse_args};
 
 /// Reserved process status used by the embedded REPL to ask its parent Shell
@@ -167,6 +177,7 @@ pub const EMBEDDED_RESET_EXIT_CODE: i32 = 75;
 const COMMAND_LINE_USERNAME_ENV: &str = "TUNDRA_COMMAND_LINE_USERNAME";
 const COMMAND_LINE_STARTUP_HINT_ENV: &str = "TUNDRA_COMMAND_LINE_STARTUP_HINT";
 const COMMAND_LINE_SHELL_ENV: &str = "TUNDRA_COMMAND_LINE_SHELL";
+pub(crate) const COMMAND_LINE_LANGUAGE_ENV: &str = "TUNDRA_COMMAND_LINE_LANGUAGE";
 
 /// Runs an interactive Tundra command loop. The callback is deliberately the
 /// normal CLI dispatcher, so REPL input cannot drift from the regular CLI
@@ -179,6 +190,17 @@ pub(crate) fn run_repl<F>(
 where
     F: FnMut(&[String]) -> i32,
 {
+    let _language = if embedded {
+        std::env::var(COMMAND_LINE_LANGUAGE_ENV)
+            .ok()
+            .and_then(|code| {
+                let root = i18n::default_asset_root().ok()?;
+                let language = i18n::LanguageSnapshot::load_startup(root, &code, 1).snapshot;
+                Some(i18n::enter_snapshot(Arc::new(language)))
+            })
+    } else {
+        None
+    };
     let config = match Config::builder().history_ignore_dups(true) {
         // Emacs mode otherwise waits indefinitely after Escape and consumes
         // the next ordinary character as an Alt binding (e.g. the e in exit).
@@ -205,7 +227,7 @@ where
                 return 1;
             }
         };
-    let helper = PromptDisplay::new(watchdog);
+    let helper = PromptDisplay::new(watchdog, embedded);
     editor.bind_sequence(KeyEvent(KeyCode::BackTab, Modifiers::NONE), Cmd::Noop);
     // Windows reports the Tab key separately from Ctrl+I.
     for key in [
@@ -333,6 +355,43 @@ where
             continue;
         }
 
+        if embedded
+            && let Some(command) = lifecycle::parse(
+                &arguments,
+                system_session.as_ref().map(|session| session.current_dir()),
+            )
+        {
+            let code = match command {
+                Ok(lifecycle::Command::Help(verb)) => {
+                    println!("{}", lifecycle::help(verb));
+                    0
+                }
+                Ok(lifecycle::Command::Request(request, delay)) => {
+                    if let Some(path) = lifecycle::request_path() {
+                        match lifecycle::send(&path, &request, delay) {
+                            Ok(()) => return lifecycle::EXIT_CODE as i32,
+                            Err(error) => eprintln!(
+                                "{}",
+                                i18n::tr!(
+                                    "shell-lifecycle-request-failed",
+                                    reason = error.to_string()
+                                )
+                            ),
+                        }
+                    } else {
+                        eprintln!("{}", i18n::tr!("shell-lifecycle-unavailable"));
+                    }
+                    1
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    2
+                }
+            };
+            report_command_status(embedded, code);
+            continue;
+        }
+
         if matches!(
             parse_args(&arguments),
             Ok(CliCommand::Launcher(crate::cli::LauncherAction::Pin(_)))
@@ -350,6 +409,11 @@ where
         }
 
         let code = match parse_args(&arguments) {
+            Ok(CliCommand::Help) if embedded => {
+                let code = execute_cli(&arguments);
+                println!("{}", i18n::tr!("shell-lifecycle-help"));
+                code
+            }
             Ok(CliCommand::ScreenKeyboard) if embedded => {
                 eprintln!(
                     "ERROR: screen keyboard requires an external terminal. Run: tundra-shell debug screen-keyboard"

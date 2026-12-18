@@ -4,6 +4,7 @@ pub(crate) use commands::clear_logs as clear_logs_command;
 pub(crate) use commands::logs as logs_command;
 pub use logs_command::{LogsAction, LogsFormat, LogsVerb};
 mod arguments;
+pub(crate) mod lifecycle;
 pub(crate) use commands::asset as asset_command;
 pub(crate) use commands::config as config_command;
 pub(crate) use commands::debug as debug_command;
@@ -24,6 +25,7 @@ pub use arguments::{
     AssetAction, AssetOutput, CliCommand, CliError, ConfigAction, ConfigField, ConfigUpdate,
     parse_args,
 };
+pub(crate) use repl::COMMAND_LINE_LANGUAGE_ENV;
 pub use repl::EMBEDDED_RESET_EXIT_CODE;
 pub use runner::{
     run, run_managed, run_with_platform, run_with_platform_and_asset_root,

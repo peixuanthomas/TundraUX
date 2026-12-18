@@ -335,6 +335,7 @@ fn windows_conpty_receives_initial_and_typed_output() {
         scrollbar_drag_offset: None,
         child_mouse_buttons: Vec::new(),
         history: None,
+        lifecycle_file: None,
         clipboard: Default::default(),
         reader_tasks,
     };

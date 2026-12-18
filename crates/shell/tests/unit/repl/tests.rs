@@ -3,16 +3,22 @@ use rustyline::hint::Hint;
 
 // Keep syntax-only tests independent of the developer machine's PATH.
 fn command_completions(line: &str, pos: usize) -> (usize, Vec<String>) {
-    completion::command_completions(line, pos, &completion::system_candidates(Vec::new()))
+    completion::command_completions(line, pos, &completion::system_candidates(Vec::new()), true)
 }
 
 fn command_hint(line: &str, pos: usize) -> Option<CommandHint> {
-    completion::command_hint(line, pos, &completion::system_candidates(Vec::new()), None)
+    completion::command_hint(
+        line,
+        pos,
+        &completion::system_candidates(Vec::new()),
+        None,
+        true,
+    )
 }
 
 #[test]
 fn editing_or_moving_the_cursor_resets_the_selected_completion() {
-    let helper = PromptDisplay::new(None);
+    let helper = PromptDisplay::new(None, true);
     let history = MemHistory::new();
     let context = rustyline::Context::new(&history);
     let line = "/config get border-";
@@ -66,32 +72,32 @@ fn path_commands_join_prefix_completion_and_typo_correction_without_entering_ux_
         "中文工具".into(),
     ]);
     assert_eq!(
-        completion::command_completions("tundra-path-t", 13, &names).1,
+        completion::command_completions("tundra-path-t", 13, &names, true).1,
         ["tundra-path-tool"]
     );
     let typo = "tundra-path-tolo";
-    let hint = completion::command_hint(typo, typo.len(), &names, None).unwrap();
+    let hint = completion::command_hint(typo, typo.len(), &names, None, true).unwrap();
     assert_eq!(hint.display(), "\nDid you mean: tundra-path-tool");
     assert!(hint.completion().is_none());
     assert_eq!(
-        completion::command_completions("hel", 3, &names).1,
+        completion::command_completions("hel", 3, &names, true).1,
         ["help"]
     );
     assert!(
-        completion::command_completions("/tundra-path-t", 14, &names)
+        completion::command_completions("/tundra-path-t", 14, &names, true)
             .1
             .is_empty()
     );
     let typo = "中文工县";
     assert!(
-        completion::command_hint(typo, typo.len(), &names, None)
+        completion::command_hint(typo, typo.len(), &names, None, true)
             .unwrap()
             .display()
             .contains("中文工具")
     );
     #[cfg(windows)]
     assert_eq!(
-        completion::command_hint("TUNDRA-PATH-T", 13, &names, None)
+        completion::command_hint("TUNDRA-PATH-T", 13, &names, None, true)
             .unwrap()
             .completion(),
         Some("ool")

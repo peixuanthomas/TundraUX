@@ -5,7 +5,10 @@ use watchdog::{TaskId, TaskSpec};
 
 const MAX_PENDING_INPUT_BYTES: usize = 4 * 1024 * 1024;
 
-type StartResult = (Option<TaskRecorder>, io::Result<PtyProcess>);
+type StartResult = (
+    Option<TaskRecorder>,
+    io::Result<(PtyProcess, Option<tempfile::TempPath>)>,
+);
 
 #[derive(Debug)]
 pub(super) struct PendingStart {
@@ -20,7 +23,7 @@ impl PendingStart {
         tasks: &ManagedTaskGroup,
         history: Option<HistoryStore>,
         launch: Option<&ExternalTerminalLaunch>,
-        config: impl FnOnce() -> io::Result<PtyConfig> + Send + 'static,
+        config: impl FnOnce() -> io::Result<(PtyConfig, Option<tempfile::TempPath>)> + Send + 'static,
     ) -> io::Result<Self> {
         let record = history.map(|store| {
             let (source, name) = match launch {
@@ -56,11 +59,12 @@ impl PendingStart {
                     )
                     .ok()
                 });
-                let process = config().and_then(|config| {
+                let process = config().and_then(|(config, lifecycle_file)| {
                     if stop.load(Ordering::Acquire) {
                         return Err(io::ErrorKind::Interrupted.into());
                     }
                     PtyProcess::spawn_recorded(config, &readers, history.clone())
+                        .map(|process| (process, lifecycle_file))
                 });
                 platform::task_events::notify();
                 if let Err(mpsc::SendError((history, process))) = tx.send((history, process)) {
@@ -118,7 +122,7 @@ pub(super) fn pty_config(
     directory: Option<&Path>,
     external: Option<&ExternalTerminalLaunch>,
     size: (u16, u16),
-) -> io::Result<PtyConfig> {
+) -> io::Result<(PtyConfig, Option<tempfile::TempPath>)> {
     let program = match external {
         Some(launch) => launch.program.clone(),
         None => std::env::current_exe()?,
@@ -126,8 +130,9 @@ pub(super) fn pty_config(
     let mut config = PtyConfig::new(program);
     config.columns = size.0;
     config.rows = size.1;
-    if let Some(external) = external {
+    let lifecycle_file = if let Some(external) = external {
         config.args = external.args.iter().map(Into::into).collect();
+        None
     } else {
         config.args = vec!["repl".into(), "--embedded".into()];
         config.env = vec![
@@ -146,6 +151,10 @@ pub(super) fn pty_config(
                     .into_owned()
                     .into(),
             ),
+            (
+                crate::cli::COMMAND_LINE_LANGUAGE_ENV.into(),
+                i18n::current_snapshot().code().into(),
+            ),
         ];
         if let Some((key, value)) = platform::LaunchOptions::current().child_environment() {
             config.env.push((key.into(), value.into()));
@@ -156,7 +165,24 @@ pub(super) fn pty_config(
         {
             config.env.push(worker.embedded_cli_resource_environment()?);
         }
-    }
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("tundra-command-line-");
+        #[cfg(unix)]
+        let file = if let Some(directory) = crate::process_host::WorkerConnection::current()
+            .and_then(|worker| worker.private_directory())
+        {
+            builder.tempfile_in(directory)?
+        } else {
+            builder.tempfile()?
+        };
+        #[cfg(not(unix))]
+        let file = builder.tempfile()?;
+        config.env.push((
+            crate::cli::lifecycle::REQUEST_ENV.into(),
+            file.path().as_os_str().to_owned(),
+        ));
+        Some(file.into_temp_path())
+    };
     if let Some(directory) = directory {
         config.cwd = Some(directory.to_path_buf());
     } else {
@@ -171,5 +197,5 @@ pub(super) fn pty_config(
             config.cwd = Some(documents.to_path_buf());
         }
     }
-    Ok(config)
+    Ok((config, lifecycle_file))
 }

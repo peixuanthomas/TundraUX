@@ -286,6 +286,7 @@ impl ShellSession {
                 routed.command,
                 ShellCommand::ConfirmExit
                     | ShellCommand::Restart
+                    | ShellCommand::RestartWithArguments(_)
                     | ShellCommand::PowerOff
                     | ShellCommand::Reboot
             )
@@ -316,6 +317,7 @@ impl ShellSession {
                 ShellCommand::Shutdown
                     | ShellCommand::ConfirmExit
                     | ShellCommand::Restart
+                    | ShellCommand::RestartWithArguments(_)
                     | ShellCommand::RepairResourcesAndRestart
                     | ShellCommand::PowerOff
                     | ShellCommand::Reboot
@@ -453,18 +455,23 @@ impl ShellSession {
                 }
                 ShellAction::Redraw
             }
-            ShellCommand::Restart => {
+            command @ (ShellCommand::Restart | ShellCommand::RestartWithArguments(_)) => {
                 if !self.persist_all_editor_recovery_now(received_at) {
                     self.shutdown_requested = false;
                     self.restart_requested = false;
+                    self.restart_arguments = None;
                     return ShellAction::Redraw;
                 }
                 if !self.stop_session_tasks(false) {
                     return ShellAction::Redraw;
                 }
-                if self.wait_for_session_exit(ShellCommand::Restart) {
+                if self.wait_for_session_exit(command.clone()) {
                     return ShellAction::Redraw;
                 }
+                self.restart_arguments = match command {
+                    ShellCommand::RestartWithArguments(args) => Some(args),
+                    _ => None,
+                };
                 self.restart_requested = true;
                 self.shutdown_requested = true;
                 self.app

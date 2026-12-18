@@ -1081,6 +1081,17 @@ impl Workspace {
             AppToShell::ShellAction(HostAction::Restart) => {
                 self.pending_global = Some(ShellCommand::Restart);
             }
+            AppToShell::ShellAction(HostAction::SessionLifecycle(request)) => {
+                if matches!(
+                    window.launch,
+                    WindowLaunch::CommandLine { external: None, .. }
+                ) && window.close == CloseProgress::Idle
+                    && self.pending_update.is_none()
+                    && self.pending_reset.is_none()
+                {
+                    self.pending_global.get_or_insert(request.into());
+                }
+            }
             AppToShell::ShellAction(HostAction::Exit) => {
                 if foreground == Some(id) {
                     state.apply_routed_event(

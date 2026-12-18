@@ -28,6 +28,8 @@ fn run_repl(test: &str, input: &str, embedded: bool) -> Output {
         .args(["--exact", test, "--nocapture"])
         .env(CHILD, if embedded { "embedded" } else { "standalone" })
         .env_remove("TUNDRA_COMMAND_LINE_STARTUP_HINT")
+        .env_remove("TUNDRA_COMMAND_LINE_LANGUAGE")
+        .env_remove("TUNDRA_COMMAND_LINE_LIFECYCLE_REQUEST")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -70,12 +72,12 @@ fn embedded_repl_screen_keyboard_points_to_external_terminal_and_keeps_reading()
 
 #[cfg(unix)]
 #[test]
-fn a_system_command_exit_76_does_not_become_an_embedded_debug_request() {
+fn system_command_exit_codes_do_not_become_embedded_session_requests() {
     run_child_if_requested();
     for embedded in [false, true] {
         let output = run_repl(
-            "a_system_command_exit_76_does_not_become_an_embedded_debug_request",
-            "/bin/sh -c 'exit 76'\nprintf 'AFTER_STATUS_76\\n'\nexit\n",
+            "system_command_exit_codes_do_not_become_embedded_session_requests",
+            "/bin/sh -c 'exit 76'\nprintf 'AFTER_STATUS_76\\n'\n/bin/sh -c 'exit 77'\nprintf 'AFTER_STATUS_77\\n'\nexit\n",
             embedded,
         );
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -83,6 +85,8 @@ fn a_system_command_exit_76_does_not_become_an_embedded_debug_request() {
         assert!(output.status.success(), "{stdout}\n{stderr}");
         assert!(stdout.contains("[system exit code: 76]"), "{stdout}");
         assert!(stdout.contains("AFTER_STATUS_76"), "{stdout}");
+        assert!(stdout.contains("[system exit code: 77]"), "{stdout}");
+        assert!(stdout.contains("AFTER_STATUS_77"), "{stdout}");
         assert!(
             !stdout.contains("Triggering a real Shell panic"),
             "{stdout}"
@@ -128,9 +132,41 @@ fn repl_defaults_to_system_commands_and_hints_do_not_execute_alternatives() {
         );
         assert_eq!(stdout.matches("Type RESET").count(), 1, "{stdout}");
         assert!(stdout.contains("doctor"), "{stdout}");
-        assert!(stdout.contains("scheduled-tasks"), "{stdout}");
+        assert!(!stdout.contains("scheduled-tasks"), "{stdout}");
+        assert_eq!(
+            stdout.contains("/shutdown [--delay SECONDS]"),
+            embedded,
+            "{stdout}"
+        );
         assert!(!stdout.contains("默认执行系统命令"), "{stdout}");
         assert!(!stderr.contains("这可能是"), "{stderr}");
+    }
+}
+
+#[test]
+fn lifecycle_help_and_invalid_requests_keep_the_repl_open() {
+    run_child_if_requested();
+    for embedded in [false, true] {
+        let output = run_repl(
+            "lifecycle_help_and_invalid_requests_keep_the_repl_open",
+            "/shutdown --delay -1\n/reboot --delay nope\n/reboot --help\n/help shutdown\n/shutdown\necho REPL_STILL_OPEN\nexit\n",
+            embedded,
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success());
+        assert!(stdout.contains("REPL_STILL_OPEN"));
+        if embedded {
+            assert_eq!(stderr.matches("--delay requires").count(), 2, "{stderr}");
+            assert!(stderr.contains("not connected to a TundraUX session"));
+            assert!(stdout.contains("Usage: /reboot"));
+            assert!(stdout.contains("Usage: /shutdown"));
+        } else {
+            assert!(!stdout.contains("Usage: /reboot"));
+            assert!(!stdout.contains("Usage: /shutdown"));
+            assert!(stderr.contains("unknown command: shutdown"));
+            assert!(stderr.contains("unknown command: reboot"));
+        }
     }
 }
 
