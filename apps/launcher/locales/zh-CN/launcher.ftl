@@ -82,3 +82,13 @@ app-launcher-help-remove = 在整理模式下移除选中的外部快捷方式
 app-launcher-help-refresh = 刷新列表
 app-launcher-help-organize = 开始或结束整理
 app-launcher-help-reorder = 清空搜索后，在整理模式下移动图标
+
+app-launcher-application = 应用程序
+app-launcher-application-bundle = 应用程序包
+app-launcher-installer = 安装程序
+app-launcher-script = 脚本
+app-launcher-launch = 启动
+app-launcher-confirm-launch = 确认启动
+app-launcher-open-with-handler = 使用系统默认程序打开 { $path }（{ $kind }）？
+app-launcher-shortcut = 快捷方式
+app-launcher-unknown = 未知

@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod entries;
 mod help;
 pub use help::help;
 
@@ -215,6 +216,11 @@ impl App<GridTemplate> for Launcher {
                 self.project(false);
             }
             Event::Catalog(mut catalog) => {
+                for entry in &mut catalog.entries {
+                    if !entry.builtin && entry.category.is_empty() {
+                        entry.category = entries::category(entry.kind);
+                    }
+                }
                 if let Some(sort) = catalog.sort {
                     use tundra_sdk::grid::compare_table_cells;
                     catalog.entries.sort_by(|a, b| {

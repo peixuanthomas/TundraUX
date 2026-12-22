@@ -6,6 +6,8 @@ Locating a file matches the catalog's native path. A command can prefill the add
 
 The App chooses menu actions, validates names and commands, and keeps the name, text icon and exit behavior when converting a program to a command. Its launch policy handles direct launches, confirmation, embedded terminals and the choice of interpreter. Home and workspace requests use the same policy while Launcher is closed. The launch service reads the current record, verifies access and paths, and persists accepted changes.
 
+[Entry editing](src/entries.rs) prepares icon rows, rejects pastes that overflow the drawing and decides when to switch between icons and details. Search, the list and launch confirmations use the same localized categories. The host supplies the same terminal width check as the launch service.
+
 Run `cargo test --locked -p app-launcher` without a terminal or Shell process.
 
 Launcher chooses which toolbar actions to show and enable for the current selection and account. The toolbar, [keyboard help](src/help.rs) and keyboard input use the same SDK grid action keys. Typing into Search still edits the query.

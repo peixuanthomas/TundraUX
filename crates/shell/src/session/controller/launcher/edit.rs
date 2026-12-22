@@ -1,3 +1,4 @@
+use crate::process_host::registry::launcher_entries;
 use crate::session::*;
 use tundra_sdk::grid::{Edit, Effect, Event};
 use ui::LauncherEntryAction;
@@ -62,7 +63,7 @@ impl ShellSession {
         };
         self.notify_modal_with_options(
             ShellNotification::modal(
-                i18n::msg!("shell-confirm-launch"),
+                i18n::msg!("app-launcher-confirm-launch"),
                 message,
                 ui::NotificationTone::Warning,
                 vec![
@@ -257,25 +258,7 @@ impl ShellSession {
             LauncherEntryAction::IcoPath => vec![record.ico_path.clone().unwrap_or_default()],
             LauncherEntryAction::Icon => {
                 let icon = launch_service::launcher_text_icon(record).unwrap_or_default();
-                let mut lines = icon.split('\n');
-                (0..launch_service::LAUNCHER_ICON_HEIGHT)
-                    .map(|_| {
-                        let mut line = String::new();
-                        for character in lines
-                            .next()
-                            .unwrap_or_default()
-                            .chars()
-                            .filter(|c| !c.is_control())
-                        {
-                            line.push(character);
-                            if !launch_service::validate_launcher_icon(&line) {
-                                line.pop();
-                                break;
-                            }
-                        }
-                        line
-                    })
-                    .collect()
+                launcher_entries::icon_rows(icon, launch_service::validate_launcher_icon)
             }
             LauncherEntryAction::Toolbar(_)
             | LauncherEntryAction::AddToHome
@@ -514,18 +497,14 @@ impl ShellSession {
         if editor.action == LauncherEntryAction::Icon
             && let InputEvent::Paste(value) = &input
         {
-            let value = value.replace("\r\n", "\n");
-            let lines = value.split('\n').collect::<Vec<_>>();
-            if editor.selected + lines.len() > editor.inputs.len()
-                || value.chars().any(|c| c.is_control() && c != '\n')
-            {
+            let Some(lines) = launcher_entries::paste_rows(editor.selected, value) else {
                 editor.error = Some(i18n::tr!("launcher-service-icon-bounds"));
                 return;
-            }
-            for (index, line) in lines.iter().enumerate() {
+            };
+            for (index, line) in lines.into_iter().enumerate() {
                 let field = &mut editor.inputs[editor.selected + index];
                 field.set_focused(true);
-                field.handle_event_borderless(InputEvent::Paste((*line).to_owned()), area);
+                field.handle_event_borderless(InputEvent::Paste(line), area);
             }
         } else {
             let field = &mut editor.inputs[editor.selected];

@@ -64,6 +64,23 @@ impl LauncherState {
         }
     }
 
+    pub fn refreshed(&self, config: &LauncherConfig) -> Self {
+        let mut next = Self::from_config(config);
+        for item in &mut next.items {
+            if let Some(previous) = self.items.iter().find(|old| {
+                old.record.id == item.record.id
+                    && old.record.path == item.record.path
+                    && old.record.executable_kind == item.record.executable_kind
+                    && old.record.custom.is_some() == item.record.custom.is_some()
+            }) {
+                item.status = previous.status;
+            }
+        }
+        next.error = self.error.clone();
+        next.message = self.message.clone();
+        next
+    }
+
     fn reset(&mut self, config: &LauncherConfig) {
         *self = Self::from_config(config);
     }
@@ -913,7 +930,11 @@ pub fn target_kind(record: &LauncherEntryRecord) -> TargetKind {
     if record.custom.is_some() {
         return TargetKind::Command;
     }
-    match record.executable_kind {
+    executable_target_kind(record.executable_kind)
+}
+
+pub fn executable_target_kind(kind: Option<LauncherExecutableKind>) -> TargetKind {
+    match kind {
         Some(LauncherExecutableKind::NativeBinary) => TargetKind::NativeBinary,
         Some(LauncherExecutableKind::Installer) => TargetKind::Installer,
         Some(LauncherExecutableKind::Script) => TargetKind::Script,

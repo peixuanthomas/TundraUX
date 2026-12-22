@@ -85,3 +85,13 @@ app-launcher-help-remove = Remove the selected external shortcut in organize mod
 app-launcher-help-refresh = Refresh the list
 app-launcher-help-organize = Start or finish arranging icons
 app-launcher-help-reorder = Clear the search, then move icons in organize mode
+
+app-launcher-application = Application
+app-launcher-application-bundle = Application bundle
+app-launcher-installer = Installer
+app-launcher-script = Script
+app-launcher-launch = Launch
+app-launcher-confirm-launch = Confirm launch
+app-launcher-open-with-handler = Open { $path } ({ $kind }) with the system default handler?
+app-launcher-shortcut = shortcut
+app-launcher-unknown = Unknown

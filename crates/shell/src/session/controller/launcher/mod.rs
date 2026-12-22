@@ -3,6 +3,7 @@ mod grid;
 mod input;
 mod settings;
 pub(in crate::session) mod tasks;
+use crate::process_host::registry::launcher_entries;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::{
@@ -44,19 +45,7 @@ impl ShellSession {
                     .launcher_selected_index
                     .checked_sub(builtin_count)
                     .and_then(|index| previous.items.get(index));
-                let mut next = LauncherState::from_config(&config);
-                for item in &mut next.items {
-                    if let Some(previous) = previous.items.iter().find(|old| {
-                        old.record.id == item.record.id
-                            && old.record.path == item.record.path
-                            && old.record.executable_kind == item.record.executable_kind
-                            && old.record.custom.is_some() == item.record.custom.is_some()
-                    }) {
-                        item.status = previous.status;
-                    }
-                }
-                next.error = previous.error.clone();
-                next.message = previous.message.clone();
+                let next = previous.refreshed(&config);
                 if let Some(selected) = selected {
                     let index = next
                         .items
@@ -243,10 +232,7 @@ impl ShellSession {
         };
         if let Ok(state) = storage.load_state() {
             self.pages.launcher.launcher_view_mode =
-                match state.values.get(&key).map(String::as_str) {
-                    Some("details") => launch_service::LauncherViewMode::Details,
-                    _ => launch_service::LauncherViewMode::LargeIcons,
-                };
+                launcher_entries::view(state.values.get(&key).map(String::as_str));
         }
     }
 
@@ -305,9 +291,12 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn toggle_launcher_view(&mut self) {
-        if self.pages.launcher.organizing() {
+        let Some((mode, name)) = launcher_entries::toggle_view(
+            self.pages.launcher.launcher_view_mode,
+            self.pages.launcher.organizing(),
+        ) else {
             return;
-        }
+        };
         self.pages.launcher.launcher_drag = None;
         if matches!(
             self.scrollbar_drag,
@@ -315,14 +304,7 @@ impl ShellSession {
         ) {
             self.scrollbar_drag = None;
         }
-        self.pages.launcher.launcher_view_mode = match self.pages.launcher.launcher_view_mode {
-            launch_service::LauncherViewMode::LargeIcons => {
-                launch_service::LauncherViewMode::Details
-            }
-            launch_service::LauncherViewMode::Details => {
-                launch_service::LauncherViewMode::LargeIcons
-            }
-        };
+        self.pages.launcher.launcher_view_mode = mode;
         self.sync_launcher_viewport();
         let Some(key) = self.launcher_preference_key() else {
             return;
@@ -332,14 +314,7 @@ impl ShellSession {
         };
         match storage.load_state() {
             Ok(mut state) => {
-                state.values.insert(
-                    key,
-                    match self.pages.launcher.launcher_view_mode {
-                        launch_service::LauncherViewMode::LargeIcons => "large_icons",
-                        launch_service::LauncherViewMode::Details => "details",
-                    }
-                    .to_string(),
-                );
+                state.values.insert(key, name.to_owned());
                 if let Err(error) = storage.save_state(&state) {
                     self.notify_page_error(i18n::LocalizedText::from(i18n::msg!(
                         "shell-could-not-save-launcher-view-error",
@@ -1262,13 +1237,13 @@ impl ShellSession {
                 LauncherPendingConfirmation::Launch { path, kind, .. } => {
                     ui::LauncherConfirmationViewModel {
                         kind: ui::LauncherConfirmationKind::Launch,
-                        title: i18n::tr!("shell-confirm-launch"),
-                        message: i18n::tr!(
-                            "shell-open-arg1-kind-with-the-system-default-handler",
-                            arg1 = path.display().to_string(),
-                            kind = format!("{:?}", kind)
-                        ),
-                        confirm_label: i18n::tr!("shell-launch"),
+                        title: i18n::tr!("app-launcher-confirm-launch"),
+                        message: launcher_entries::confirm_launch(
+                            path,
+                            launch_service::executable_target_kind(Some(*kind)),
+                        )
+                        .render_current(),
+                        confirm_label: i18n::tr!("app-launcher-launch"),
                         cancel_label: i18n::tr!("shell-cancel"),
                         confirm_selected: self.pages.launcher.launcher_confirm_selected,
                     }

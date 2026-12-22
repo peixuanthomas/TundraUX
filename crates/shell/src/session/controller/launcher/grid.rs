@@ -32,16 +32,6 @@ impl ShellSession {
         if let Some(state) = self.app.launcher_state() {
             entries.extend(state.items.iter().map(|item| {
                 let record = &item.record;
-                let category = match record.executable_kind {
-                    Some(LauncherExecutableKind::NativeBinary) => i18n::tr!("shell-application"),
-                    Some(LauncherExecutableKind::Installer) => i18n::tr!("shell-installer"),
-                    Some(LauncherExecutableKind::Script) => i18n::tr!("shell-script"),
-                    Some(LauncherExecutableKind::Shortcut) => i18n::tr!("shell-shortcut"),
-                    Some(LauncherExecutableKind::ApplicationBundle) => {
-                        i18n::tr!("shell-application-bundle")
-                    }
-                    None => i18n::tr!("shell-unknown"),
-                };
                 Entry {
                     id: record.id.clone(),
                     name: launch_service::launcher_entry_name(record).to_owned(),
@@ -50,7 +40,6 @@ impl ShellSession {
                         .as_ref()
                         .map_or_else(|| record.path.clone(), |custom| custom.command.clone()),
                     location: record.custom.is_none().then(|| PathBuf::from(&record.path)),
-                    category,
                     status: item.status,
                     custom_icon: launch_service::launcher_text_icon(record).map(str::to_owned),
                     icon_path: record.ico_path.clone(),

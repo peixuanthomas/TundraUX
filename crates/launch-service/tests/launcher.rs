@@ -9,6 +9,37 @@ use launch_service::{
 use tundra_sdk::grid::{Command, LaunchPlan};
 
 #[test]
+fn launcher_reuses_checks_only_for_the_same_native_target() {
+    let mut config = storage::LauncherConfig {
+        entries: vec![storage::LauncherEntryRecord {
+            id: "one".into(),
+            path: "/one".into(),
+            executable_kind: Some(storage::LauncherExecutableKind::NativeBinary),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut state = LauncherState::from_config(&config);
+    state.set_item_status("one", LauncherItemStatus::Ready);
+    config.entries[0].name = Some("Renamed".into());
+    assert_eq!(
+        state.refreshed(&config).items[0].status,
+        LauncherItemStatus::Ready
+    );
+    config.entries[0].path = "/two".into();
+    assert_eq!(
+        state.refreshed(&config).items[0].status,
+        LauncherItemStatus::Checking
+    );
+    config.entries[0].path = "/one".into();
+    config.entries[0].executable_kind = Some(storage::LauncherExecutableKind::Script);
+    assert_eq!(
+        state.refreshed(&config).items[0].status,
+        LauncherItemStatus::Checking
+    );
+}
+
+#[test]
 fn launcher_exit_switch_is_saved_and_applied_only_to_embedded_launches() {
     let fixture = Fixture::new("exit-switch");
     let executable = fixture.file("terminal.exe", b"program");
