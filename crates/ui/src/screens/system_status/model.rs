@@ -400,43 +400,8 @@ pub enum SystemStatusContentViewModel {
     Admin(AdminSystemStatusViewModel),
     User(UserSystemStatusViewModel),
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SystemStatusProcessSortColumn {
-    Pid,
-    Name,
-    #[default]
-    Cpu,
-    Memory,
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SystemStatusProcessSort {
-    pub column: SystemStatusProcessSortColumn,
-    pub descending: bool,
-}
-
-impl Default for SystemStatusProcessSort {
-    fn default() -> Self {
-        Self {
-            column: SystemStatusProcessSortColumn::Cpu,
-            descending: true,
-        }
-    }
-}
-
-impl SystemStatusProcessSort {
-    pub fn toggle(&mut self, column: SystemStatusProcessSortColumn) {
-        self.descending = if self.column == column {
-            !self.descending
-        } else {
-            matches!(
-                column,
-                SystemStatusProcessSortColumn::Cpu | SystemStatusProcessSortColumn::Memory
-            )
-        };
-        self.column = column;
-    }
-}
+pub use tundra_sdk::dashboard::{SystemStatusProcessSort, SystemStatusProcessSortColumn};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemStatusViewModel {

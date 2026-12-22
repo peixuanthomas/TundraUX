@@ -241,3 +241,96 @@ fn unsupported_checks_do_not_hide_warnings_or_failures() {
         })
         .unwrap();
 }
+
+#[test]
+fn process_ranking_limits_samples_before_merging_and_breaks_ties_by_pid() {
+    use app_system_status::metrics::{Process, ranked_processes};
+    use tundra_sdk::dashboard::{SystemStatusProcessSort, SystemStatusProcessSortColumn as Column};
+    let process = |pid| Process {
+        pid,
+        name: "name",
+        cpu_percent: 2.0,
+        memory_bytes: 20,
+    };
+    let cpu = (1..=21).rev().map(process);
+    let memory = [
+        Process {
+            memory_bytes: 500,
+            ..process(2)
+        },
+        Process {
+            memory_bytes: 100,
+            ..process(1)
+        },
+    ];
+    let mut sort = SystemStatusProcessSort::default();
+    let rows = ranked_processes(cpu.clone(), memory.into_iter(), sort);
+    assert_eq!(rows.len(), 21);
+    assert_eq!(rows[0].pid, 1);
+    assert_eq!(rows[1].memory_bytes, 20);
+    sort.toggle(Column::Memory);
+    let rows = ranked_processes(cpu, memory.into_iter(), sort);
+    assert_eq!(rows[0].memory_bytes, 100);
+    assert_eq!(rows[1].pid, 2);
+    sort.toggle(Column::Name);
+    let rows = ranked_processes(
+        [
+            Process {
+                name: "beta",
+                ..process(2)
+            },
+            Process {
+                name: "Zeta",
+                ..process(1)
+            },
+        ]
+        .into_iter(),
+        [].into_iter(),
+        sort,
+    );
+    assert_eq!(rows[0].pid, 2);
+}
+
+#[test]
+fn dashboard_readings_ignore_invalid_samples_and_share_the_history_rules() {
+    use app_system_status::metrics::*;
+    assert_eq!(
+        hottest([f32::NAN, -5.0, 12.0, f32::INFINITY].into_iter()),
+        Some((2, 12.0))
+    );
+    assert_eq!(hottest([f32::NAN].into_iter()), None);
+    assert_eq!(memory_percent(13, 0), 0);
+    assert_eq!(memory_percent(1, 3), 33);
+    assert_eq!(storage_percent(Some(10), Some(11)), None);
+    assert_eq!(storage_percent(Some(10), Some(2)), Some(80.0));
+    RESOURCES
+        .with_language("en-US", || {
+            assert_eq!(duration(90060).render_current(), "1d 1h 1m");
+            assert_eq!(sample_age(1).render_current(), "just now");
+            assert_eq!(sample_age(60).render_current(), "1m ago");
+            assert_eq!(sample_age(3600).render_current(), "1h ago");
+        })
+        .unwrap();
+}
+
+#[test]
+fn diagnostic_tile_counts_all_checks_and_previews_the_first_three_non_passes() {
+    use app_system_status::CheckSummary;
+    use tundra_sdk::dashboard::{CheckStatus::*, Severity};
+    let summary: CheckSummary = [Pass, Unsupported, Warning, Pass, Warning, Fail]
+        .into_iter()
+        .collect();
+    assert_eq!(summary.preview, [1, 2, 4]);
+    assert_eq!(summary.severity(), Severity::Critical);
+    let unsupported: CheckSummary = [Unsupported].into_iter().collect();
+    assert_eq!(unsupported.severity(), Severity::Healthy);
+    RESOURCES
+        .with_language("en-US", || {
+            assert_eq!(
+                summary.headline().render_current(),
+                "1 failures · 2 warnings"
+            );
+            assert_eq!(unsupported.headline().render_current(), "No issues");
+        })
+        .unwrap();
+}

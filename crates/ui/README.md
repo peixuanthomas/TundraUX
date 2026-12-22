@@ -62,6 +62,8 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 | `settings`, `timezone_map`, `clock/`, `system_status/` | Configuration controls, update and timezone screens, clock forms, and dashboard widgets |
 | `logs/`, `diagnostics/`, `notifications/`, `help`, `panic`, `screen_keyboard` | Log browsing, check and repair results, notifications, localized F1 shortcuts, fatal-error display, and virtual keyboard geometry |
 
+The dashboard uses SDK process sort keys and converts diagnostic row states to SDK check results for the application summary.
+
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
 
 Settings shows all switches with a known state as `[x]` for on and `[ ]` for off. The same state controls the checkbox in automation. File Explorer includes **Reopen last folder** in the Startup card.

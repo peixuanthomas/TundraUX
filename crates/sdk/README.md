@@ -54,7 +54,7 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 | Steps or groups of preferences | [Wizard](src/wizard.rs), [Settings](src/settings.rs) | [Setup](../../apps/setup/README.md), [Settings](../../apps/settings/README.md) |
 | Records, selection and actions | [List and details](src/list_detail.rs), [Management](src/management.rs), [Files](src/files.rs), [Logs](src/logs.rs) | Packages, system tools, Explorer and Logs |
 | Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
-| Samples, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
+| Samples, process sorting, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
 
 The Web template returns `ShowGraphics` for a temporary view change. Its `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 

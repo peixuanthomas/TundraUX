@@ -40,6 +40,17 @@ pub enum DiagnosticsStatus {
     Fail,
 }
 
+impl From<DiagnosticsStatus> for tundra_sdk::dashboard::CheckStatus {
+    fn from(status: DiagnosticsStatus) -> Self {
+        match status {
+            DiagnosticsStatus::Pass => Self::Pass,
+            DiagnosticsStatus::Unsupported => Self::Unsupported,
+            DiagnosticsStatus::Warning => Self::Warning,
+            DiagnosticsStatus::Fail => Self::Fail,
+        }
+    }
+}
+
 impl DiagnosticsStatus {
     pub fn label(self) -> String {
         match self {

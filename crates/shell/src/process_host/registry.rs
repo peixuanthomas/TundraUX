@@ -11,7 +11,9 @@ pub(crate) use app_launcher::plan_launch;
 pub(crate) use app_logs::merge_live_events;
 pub(crate) use app_scheduled_tasks::draft as schedule_draft;
 pub(crate) use app_settings::{forms as settings_forms, update as settings_update};
-pub(crate) use app_system_status::{diagnostics_summary, repair_plan};
+pub(crate) use app_system_status::{
+    CheckSummary, diagnostics_summary, metrics as status_metrics, repair_plan,
+};
 pub(crate) use app_tasks::history as task_history;
 use launch_service::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};

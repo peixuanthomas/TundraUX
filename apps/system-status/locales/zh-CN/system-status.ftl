@@ -55,3 +55,14 @@ app-system-status-report-fail = 状态：失败
 app-system-status-report-checks = 检查结果：{ $pass } 项通过，{ $unsupported } 项不支持，{ $warning } 项警告，{ $fail } 项失败
 app-system-status-report-logs = 日志文件：{ $count }
 app-system-status-report-incidents = 保留的事件报告：{ $count }
+
+app-system-status-duration-days = { $days } 天 { $hours } 小时 { $minutes } 分钟
+app-system-status-duration-hours = { $hours } 小时 { $minutes } 分钟
+app-system-status-duration-minutes = { $minutes } 分钟
+app-system-status-just-now = 刚刚
+app-system-status-seconds-ago = { $seconds } 秒前
+app-system-status-minutes-ago = { $arg1 } 分钟前
+app-system-status-hours-ago = { $arg1 } 小时前
+app-system-status-days-ago = { $arg1 } 天前
+app-system-status-no-issues = 无问题
+app-system-status-issues = { $failures } 项失败 · { $warnings } 项警告

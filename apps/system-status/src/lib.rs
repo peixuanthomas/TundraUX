@@ -1,8 +1,9 @@
 #![doc = include_str!("../README.md")]
 
 mod diagnostics;
-pub use diagnostics::{diagnostics_summary, repair_plan};
+pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
 mod help;
+pub mod metrics;
 pub use help::help;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,21 +136,13 @@ impl Dashboard {
             append(&mut h.cpu, cpu.round().clamp(0.0, 100.0) as u64);
         }
         if let Some((used, total)) = reading.memory_used_total {
-            append(
-                &mut h.memory,
-                used.saturating_mul(100).checked_div(total).unwrap_or(0),
-            );
+            append(&mut h.memory, metrics::memory_percent(used, total));
         }
         if let Some((received, sent)) = reading.bytes_per_second {
             append(&mut h.network_received, received.max(0.0).round() as u64);
             append(&mut h.network_transmitted, sent.max(0.0).round() as u64);
         }
-        if let Some(hottest) = reading
-            .temperatures_celsius
-            .into_iter()
-            .filter(|value| value.is_finite())
-            .max_by(f32::total_cmp)
-        {
+        if let Some((_, hottest)) = metrics::hottest(reading.temperatures_celsius.into_iter()) {
             append(&mut h.temperature, (hottest.max(0.0) * 10.0).round() as u64);
         }
     }

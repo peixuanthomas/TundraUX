@@ -1,6 +1,7 @@
 use super::super::controller::system_status::format_bytes;
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
+use crate::process_host::registry::{CheckSummary, status_metrics};
 
 #[cfg(test)]
 thread_local! {
@@ -421,6 +422,19 @@ impl ShellSession {
 
         let can_view_all = role != UserRole::Guest;
         let metrics = snapshot.map(|snapshot| &snapshot.metrics);
+        use tundra_sdk::dashboard::Severity;
+        let checks = || {
+            diagnostics
+                .checks
+                .iter()
+                .map(|check| check.status.into())
+                .collect::<CheckSummary>()
+        };
+        let tone = |severity| match severity {
+            Severity::Critical => ComponentTone::Danger,
+            Severity::Warning => ComponentTone::Warning,
+            Severity::Healthy => ComponentTone::Success,
+        };
         let kind = super::super::controller::system_status::ui_widget_kind(placement.kind);
         let size = super::super::controller::system_status::ui_widget_size(placement.size);
         let mut model = ui::SystemStatusWidgetViewModel {
@@ -442,15 +456,8 @@ impl ShellSession {
 
         match placement.kind {
             storage::SystemStatusWidgetKind::SystemOverview => {
-                let failed = diagnostics
-                    .checks
-                    .iter()
-                    .any(|check| check.status == ui::DiagnosticsStatus::Fail);
-                let warned = diagnostics
-                    .checks
-                    .iter()
-                    .any(|check| check.status == ui::DiagnosticsStatus::Warning);
-                use tundra_sdk::dashboard::{Health, Pressure, Severity};
+                use tundra_sdk::dashboard::{Health, Pressure};
+                let severity = checks().severity();
                 let storage = storage_snapshot.map(|storage| match storage.overall_pressure {
                     system_services::StoragePressure::Critical => Pressure::Critical,
                     system_services::StoragePressure::Low => Pressure::Low,
@@ -498,8 +505,8 @@ impl ShellSession {
                     let assessment = (self.dashboard_model().assess)(Health {
                         storage,
                         connected,
-                        failed,
-                        warned,
+                        failed: severity == Severity::Critical,
+                        warned: severity == Severity::Warning,
                         stale,
                         unavailable,
                     });
@@ -510,11 +517,7 @@ impl ShellSession {
                         None => ui::SystemStatusWidgetState::Ready,
                     };
                     model.primary = assessment.message.render_current();
-                    model.tone = match assessment.severity {
-                        Severity::Critical => ComponentTone::Danger,
-                        Severity::Warning => ComponentTone::Warning,
-                        Severity::Healthy => ComponentTone::Success,
-                    };
+                    model.tone = tone(assessment.severity);
                 }
                 if let Some(metrics) = metrics {
                     let mut core = Vec::new();
@@ -585,7 +588,7 @@ impl ShellSession {
                     if let Some(uptime) = metric_value(&metrics.uptime) {
                         model.compact_rows.push(vec![
                             i18n::tr!("shell-uptime"),
-                            format_duration(uptime.seconds),
+                            status_metrics::duration(uptime.seconds).render_current(),
                         ]);
                         let booted = metrics.sampled_at
                             - chrono::Duration::seconds(
@@ -695,11 +698,8 @@ impl ShellSession {
                 let (widget_state, memory) = metric_widget_state(state, can_view_all);
                 model.state = widget_state;
                 if let Some(memory) = memory {
-                    let percentage = if memory.total_bytes == 0 {
-                        0
-                    } else {
-                        memory.used_bytes.saturating_mul(100) / memory.total_bytes
-                    };
+                    let percentage =
+                        status_metrics::memory_percent(memory.used_bytes, memory.total_bytes);
                     model.primary = i18n::tr!("shell-percentage-used", percentage = percentage);
                     model.progress_percent = Some(percentage.min(100) as u16);
                     if memory.total_bytes > 0 {
@@ -858,16 +858,11 @@ impl ShellSession {
                     if sensors.is_empty() {
                         model.primary = i18n::tr!("startup-temperature-unavailable");
                     }
-                    let hottest = sensors
-                        .iter()
-                        .filter(|sensor| sensor.temperature_celsius.is_finite())
-                        .max_by(|left, right| {
-                            left.temperature_celsius
-                                .total_cmp(&right.temperature_celsius)
-                        });
-                    if let Some(hottest) = hottest {
-                        model.primary = format!("{:.1} °C", hottest.temperature_celsius);
-                        model.secondary.push(hottest.label.clone());
+                    if let Some((index, hottest)) = status_metrics::hottest(
+                        sensors.iter().map(|sensor| sensor.temperature_celsius),
+                    ) {
+                        model.primary = format!("{hottest:.1} °C");
+                        model.secondary.push(sensors[index].label.clone());
                     }
                     model.compact_rows = sensors
                         .iter()
@@ -916,7 +911,9 @@ impl ShellSession {
                             .time_to_empty_seconds
                             .or(battery.time_to_full_seconds);
                         if let Some(seconds) = time {
-                            model.secondary.push(format_duration(seconds));
+                            model
+                                .secondary
+                                .push(status_metrics::duration(seconds).render_current());
                         }
                     }
                     model.bars = batteries
@@ -950,7 +947,7 @@ impl ShellSession {
                 let (widget_state, uptime) = metric_widget_state(state, can_view_all);
                 model.state = widget_state;
                 if let Some(uptime) = uptime {
-                    model.primary = format_duration(uptime.seconds);
+                    model.primary = status_metrics::duration(uptime.seconds).render_current();
                     if let Some(metrics) = metrics {
                         let booted = metrics.sampled_at
                             - chrono::Duration::seconds(
@@ -1012,43 +1009,27 @@ impl ShellSession {
                             )
                         })
                         .collect();
-                    // The sampler supplies overlapping top CPU and memory lists.
-                    // Merge by PID before sorting raw values, never formatted units.
-                    let mut seen = std::collections::HashSet::new();
-                    let mut rows = processes
-                        .top_cpu
-                        .iter()
-                        .take(20)
-                        .chain(processes.top_memory.iter().take(20))
-                        .filter(|process| seen.insert(process.pid))
-                        .collect::<Vec<_>>();
-                    let sort = self.pages.system_status.system_status_process_sort;
-                    rows.sort_by(|a, b| {
-                        let order = match sort.column {
-                            ui::SystemStatusProcessSortColumn::Pid => a.pid.cmp(&b.pid),
-                            ui::SystemStatusProcessSortColumn::Name => {
-                                a.name.to_lowercase().cmp(&b.name.to_lowercase())
-                            }
-                            ui::SystemStatusProcessSortColumn::Cpu => {
-                                a.cpu_percent.total_cmp(&b.cpu_percent)
-                            }
-                            ui::SystemStatusProcessSortColumn::Memory => {
-                                a.memory_bytes.cmp(&b.memory_bytes)
-                            }
-                        };
-                        let order = if sort.descending {
-                            order.reverse()
-                        } else {
-                            order
-                        };
-                        order.then_with(|| a.pid.cmp(&b.pid))
-                    });
+                    fn sample(
+                        value: &system_services::ProcessMetricSnapshot,
+                    ) -> status_metrics::Process<'_> {
+                        status_metrics::Process {
+                            pid: value.pid,
+                            name: &value.name,
+                            cpu_percent: value.cpu_percent,
+                            memory_bytes: value.memory_bytes,
+                        }
+                    }
+                    let rows = status_metrics::ranked_processes(
+                        processes.top_cpu.iter().map(sample),
+                        processes.top_memory.iter().map(sample),
+                        self.pages.system_status.system_status_process_sort,
+                    );
                     model.compact_rows = rows
                         .into_iter()
                         .map(|process| {
                             vec![
                                 process.pid.to_string(),
-                                process.name.clone(),
+                                process.name.to_owned(),
                                 format!("{:.1}%", process.cpu_percent),
                                 format_bytes(process.memory_bytes),
                             ]
@@ -1068,44 +1049,19 @@ impl ShellSession {
                 } else {
                     ui::SystemStatusWidgetState::Ready
                 };
-                let warnings = diagnostics
-                    .checks
-                    .iter()
-                    .filter(|check| check.status == ui::DiagnosticsStatus::Warning)
-                    .count();
-                let failures = diagnostics
-                    .checks
-                    .iter()
-                    .filter(|check| check.status == ui::DiagnosticsStatus::Fail)
-                    .count();
-                model.primary = if failures == 0 && warnings == 0 {
-                    i18n::tr!("shell-no-issues")
-                } else {
-                    i18n::tr!(
-                        "shell-failures-failures-warnings-warnings",
-                        failures = failures,
-                        warnings = warnings
-                    )
-                };
-                model.secondary = diagnostics
-                    .checks
-                    .iter()
-                    .filter(|check| check.status != ui::DiagnosticsStatus::Pass)
-                    .take(3)
-                    .map(|check| check.summary.clone())
+                let summary = checks();
+                model.primary = summary.headline().render_current();
+                model.tone = tone(summary.severity());
+                model.secondary = summary
+                    .preview
+                    .into_iter()
+                    .map(|index| diagnostics.checks[index].summary.clone())
                     .collect();
                 model.compact_rows = diagnostics
                     .checks
                     .iter()
-                    .map(|check| vec![check.label.clone(), format!("{:?}", check.status)])
+                    .map(|check| vec![check.label.clone(), check.status.label()])
                     .collect();
-                model.tone = if failures > 0 {
-                    ComponentTone::Danger
-                } else if warnings > 0 {
-                    ComponentTone::Warning
-                } else {
-                    ComponentTone::Success
-                };
             }
         }
         model
@@ -2077,30 +2033,10 @@ fn format_rate(bytes_per_second: f64) -> String {
     )
 }
 
-fn format_duration(seconds: u64) -> String {
-    let days = seconds / 86_400;
-    let hours = seconds % 86_400 / 3_600;
-    let minutes = seconds % 3_600 / 60;
-    if days > 0 {
-        i18n::tr!(
-            "shell-daysd-hoursh-minutesm",
-            days = days,
-            hours = hours,
-            minutes = minutes
-        )
-    } else if hours > 0 {
-        i18n::tr!("shell-hoursh-minutesm", hours = hours, minutes = minutes)
-    } else {
-        i18n::tr!("shell-minutesm", minutes = minutes)
-    }
+fn used_percentage(v: &system_services::StorageVolumeSnapshot) -> Option<f64> {
+    status_metrics::storage_percent(v.total_bytes, v.available_bytes)
 }
 
-fn used_percentage(v: &system_services::StorageVolumeSnapshot) -> Option<f64> {
-    let (Some(total), Some(avail)) = (v.total_bytes, v.available_bytes) else {
-        return None;
-    };
-    (total > 0 && avail <= total).then(|| (total - avail) as f64 * 100.0 / total as f64)
-}
 fn successful_system_status_sampled_at(
     snapshot: &crate::host_state::StatusSnapshot,
 ) -> Option<chrono::DateTime<Utc>> {
@@ -2137,14 +2073,9 @@ fn format_sample_age(sampled_at: chrono::DateTime<Utc>) -> String {
         .signed_duration_since(sampled_at)
         .num_seconds()
         .max(0) as u64;
-    match seconds {
-        0..=1 => i18n::tr!("shell-just-now"),
-        2..=59 => i18n::tr!("shell-secondss-ago", seconds = seconds),
-        60..=3_599 => i18n::tr!("shell-arg1m-ago", arg1 = seconds / 60),
-        3_600..=86_399 => i18n::tr!("shell-arg1h-ago", arg1 = seconds / 3_600),
-        _ => i18n::tr!("shell-arg1d-ago", arg1 = seconds / 86_400),
-    }
+    status_metrics::sample_age(seconds).render_current()
 }
+
 fn volume_usage(v: &system_services::StorageVolumeSnapshot) -> String {
     match (v.total_bytes, v.available_bytes, used_percentage(v)) {
         (Some(total), Some(avail), Some(_)) => format!(

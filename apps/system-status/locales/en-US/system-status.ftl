@@ -55,3 +55,14 @@ app-system-status-report-fail = Status: Fail
 app-system-status-report-checks = Checks: { $pass } pass, { $unsupported } unsupported, { $warning } warning, { $fail } fail
 app-system-status-report-logs = Log files: { $count }
 app-system-status-report-incidents = Incidents retained: { $count }
+
+app-system-status-duration-days = { $days }d { $hours }h { $minutes }m
+app-system-status-duration-hours = { $hours }h { $minutes }m
+app-system-status-duration-minutes = { $minutes }m
+app-system-status-just-now = just now
+app-system-status-seconds-ago = { $seconds }s ago
+app-system-status-minutes-ago = { $arg1 }m ago
+app-system-status-hours-ago = { $arg1 }h ago
+app-system-status-days-ago = { $arg1 }d ago
+app-system-status-no-issues = No issues
+app-system-status-issues = { $failures } failures · { $warnings } warnings

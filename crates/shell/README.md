@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls.
+
 Management tables use the column limits declared by the active app. Shell does not infer the page from translated column headings.
 
 The Tasks app picks which system records to keep on a personal refresh. Shell retains their native identities and the previously authorized refresh action.

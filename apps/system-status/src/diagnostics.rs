@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use tundra_sdk::dashboard::{CheckStatus, RepairTarget};
+use tundra_sdk::dashboard::{CheckStatus, RepairTarget, Severity};
 use tundra_sdk::{Text, msg};
 
 /// Return indices from this scan only. The service retains the actual repair actions.
@@ -36,21 +36,71 @@ pub fn repair_plan(
     Ok(plan.into_iter().map(|(index, _)| index).collect())
 }
 
+#[derive(Default)]
+pub struct CheckSummary {
+    pass: usize,
+    unsupported: usize,
+    warning: usize,
+    fail: usize,
+    pub preview: Vec<usize>,
+}
+
+impl FromIterator<CheckStatus> for CheckSummary {
+    fn from_iter<T: IntoIterator<Item = CheckStatus>>(checks: T) -> Self {
+        let mut result = Self::default();
+        for (index, status) in checks.into_iter().enumerate() {
+            match status {
+                CheckStatus::Pass => result.pass += 1,
+                CheckStatus::Unsupported => result.unsupported += 1,
+                CheckStatus::Warning => result.warning += 1,
+                CheckStatus::Fail => result.fail += 1,
+            }
+            if status != CheckStatus::Pass && result.preview.len() < 3 {
+                result.preview.push(index);
+            }
+        }
+        result
+    }
+}
+
+impl CheckSummary {
+    pub fn severity(&self) -> Severity {
+        if self.fail > 0 {
+            Severity::Critical
+        } else if self.warning > 0 {
+            Severity::Warning
+        } else {
+            Severity::Healthy
+        }
+    }
+
+    pub fn headline(&self) -> Text {
+        if self.severity() == Severity::Healthy {
+            msg!("app-system-status-no-issues").into()
+        } else {
+            msg!(
+                "app-system-status-issues",
+                failures = self.fail,
+                warnings = self.warning
+            )
+            .into()
+        }
+    }
+}
+
 pub fn diagnostics_summary(
     checks: impl IntoIterator<Item = CheckStatus>,
     has_warnings: bool,
     log_count: usize,
     incident_count: usize,
 ) -> [Text; 4] {
-    let (mut pass, mut unsupported, mut warning, mut fail) = (0_usize, 0_usize, 0_usize, 0_usize);
-    for status in checks {
-        match status {
-            CheckStatus::Pass => pass += 1,
-            CheckStatus::Unsupported => unsupported += 1,
-            CheckStatus::Warning => warning += 1,
-            CheckStatus::Fail => fail += 1,
-        }
-    }
+    let CheckSummary {
+        pass,
+        unsupported,
+        warning,
+        fail,
+        ..
+    } = checks.into_iter().collect();
     let status = if fail > 0 {
         msg!("app-system-status-report-fail")
     } else if warning > 0 || has_warnings {
