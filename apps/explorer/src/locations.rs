@@ -1,0 +1,191 @@
+use std::path::{Path, PathBuf};
+use tundra_sdk::files::{
+    ExplorerQuickLocation as Location, ExplorerQuickLocationKind as Kind, PickMode,
+};
+use tundra_sdk::{msg, settings::ExplorerConfig};
+
+pub struct Folders<'a> {
+    pub desktop: &'a Path,
+    pub documents: &'a Path,
+    pub downloads: &'a Path,
+    pub pictures: &'a Path,
+    pub music: &'a Path,
+    pub videos: &'a Path,
+}
+
+pub fn reopen(
+    browsing: bool,
+    config: &ExplorerConfig,
+    load: impl FnOnce() -> Option<PathBuf>,
+    readable: impl FnOnce(&Path) -> bool,
+) -> Option<PathBuf> {
+    if !browsing || !config.reopen_last_directory {
+        return None;
+    }
+    load().filter(|path| path.is_absolute() && readable(path))
+}
+
+impl<'a> Folders<'a> {
+    pub fn start(
+        &self,
+        working: Option<&Path>,
+        readable: impl Fn(&Path) -> bool,
+    ) -> (PathBuf, bool) {
+        let path = [
+            self.documents,
+            self.desktop,
+            self.downloads,
+            self.pictures,
+            self.videos,
+            self.music,
+        ]
+        .into_iter()
+        .chain(working)
+        .find(|path| readable(path))
+        .unwrap_or_else(|| working.unwrap_or(self.documents));
+        (path.to_owned(), path != self.documents)
+    }
+
+    pub fn picker(&self, mode: &PickMode) -> Option<&'a Path> {
+        match mode {
+            PickMode::Download(_) => Some(self.downloads),
+            PickMode::Folder => Some(self.music),
+            _ => None,
+        }
+    }
+}
+
+pub fn shortcuts(
+    folders: Option<Folders<'_>>,
+    volumes: Option<impl Iterator<Item = (PathBuf, Option<String>)>>,
+    previous: &[Location],
+    available: impl Fn(&Path) -> bool,
+) -> Vec<Location> {
+    let mut locations = vec![];
+    if let Some(dirs) = folders {
+        for (id, label, path) in [
+            ("desktop", msg!("app-explorer-desktop"), dirs.desktop),
+            ("documents", msg!("app-explorer-documents"), dirs.documents),
+            ("downloads", msg!("app-explorer-downloads"), dirs.downloads),
+            ("pictures", msg!("app-explorer-pictures"), dirs.pictures),
+            ("music", msg!("app-explorer-music"), dirs.music),
+            ("videos", msg!("app-explorer-videos"), dirs.videos),
+        ] {
+            locations.push(Location::new(id, label, path, id));
+        }
+    }
+    if let Some(volumes) = volumes {
+        for (index, (root, label)) in volumes.enumerate() {
+            let path = root.display().to_string();
+            let label = label
+                .filter(|name| !name.trim().is_empty())
+                .map(|name| format!("{name} ({path})"))
+                .unwrap_or_else(|| path.clone());
+            locations.push(Location::volume(
+                format!("volume-{index}-{path}"),
+                label,
+                root,
+            ));
+        }
+    } else {
+        locations.extend(
+            previous
+                .iter()
+                .filter(|item| item.kind == Kind::Volume)
+                .cloned(),
+        );
+    }
+    let mut seen = std::collections::HashSet::new();
+    locations.retain_mut(|item| {
+        if !seen.insert(item.path.clone()) {
+            return false;
+        }
+        item.enabled = available(&item.path);
+        true
+    });
+    locations.push(Location::trash());
+    locations
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folders() -> Folders<'static> {
+        Folders {
+            desktop: Path::new("Desktop"),
+            documents: Path::new("Documents"),
+            downloads: Path::new("Downloads"),
+            pictures: Path::new("Pictures"),
+            music: Path::new("Music"),
+            videos: Path::new("Videos"),
+        }
+    }
+
+    #[test]
+    fn browser_and_pickers_keep_separate_start_locations() {
+        let dirs = folders();
+        let working = Some(Path::new("working"));
+        assert_eq!(
+            dirs.start(working, |_| true),
+            (dirs.documents.into(), false)
+        );
+        assert_eq!(
+            dirs.start(working, |path| path == dirs.downloads || path == dirs.music),
+            (dirs.downloads.into(), true)
+        );
+        assert_eq!(
+            dirs.start(working, |_| false),
+            (PathBuf::from("working"), true)
+        );
+        assert_eq!(dirs.picker(&PickMode::Folder), Some(dirs.music));
+        assert_eq!(
+            dirs.picker(&PickMode::Download("name".into())),
+            Some(dirs.downloads)
+        );
+        let config = ExplorerConfig {
+            reopen_last_directory: true,
+            ..Default::default()
+        };
+        assert!(reopen(false, &config, || panic!(), |_| panic!()).is_none());
+        assert!(reopen(true, &config, || Some("relative".into()), |_| panic!()).is_none());
+    }
+
+    #[test]
+    fn shortcuts_keep_the_first_duplicate_and_retain_volumes_only_on_failure() {
+        let dirs = Folders {
+            pictures: Path::new("Desktop"),
+            ..folders()
+        };
+        let volumes = [
+            (PathBuf::from("Desktop"), None),
+            (PathBuf::from("Drive"), Some("Local".into())),
+        ];
+        let previous = shortcuts(Some(dirs), Some(volumes.into_iter()), &[], |path| {
+            path != Path::new("Music")
+        });
+        let ids: Vec<_> = previous.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "desktop",
+                "documents",
+                "downloads",
+                "music",
+                "videos",
+                "volume-1-Drive",
+                "trash"
+            ]
+        );
+        assert!(!previous[3].enabled);
+        assert_eq!(previous[5].label.render_current(), "Local (Drive)");
+        let failed = shortcuts(None, None::<std::iter::Empty<_>>, &previous, |_| false);
+        assert_eq!(failed.len(), 2);
+        assert_eq!(failed[0].id, previous[5].id);
+        assert!(!failed[0].enabled);
+        assert!(failed[1].is_trash() && failed[1].enabled);
+        let empty = shortcuts(None, Some(std::iter::empty()), &previous, |_| true);
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0].is_trash());
+    }
+}

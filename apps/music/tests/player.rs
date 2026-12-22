@@ -43,7 +43,13 @@ fn only_the_pending_picker_can_append_files_or_a_folder() {
     let mut app = create();
     assert_eq!(
         app.update(Event::Activate(Control::Open)),
-        [Effect::Pick(1, Picker::Files)]
+        [Effect::Pick(
+            1,
+            Picker::Files {
+                multiple: true,
+                accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into()
+            }
+        )]
     );
     assert!(app.update(Event::Activate(Control::Folder)).is_empty());
     assert!(app.update(Event::Picked(1, vec![])).is_empty());

@@ -8,6 +8,7 @@ mod browser;
 pub use browser::{Rules, rules};
 
 mod commands;
+pub mod locations;
 mod options;
 
 use std::sync::Arc;

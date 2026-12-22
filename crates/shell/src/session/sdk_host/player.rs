@@ -1,6 +1,5 @@
 use super::*;
-use crate::session::window_launch::PickMode;
-use tundra_sdk::media::{Command, Control, Effect, Event, Picker, PlayerTemplate, Status};
+use tundra_sdk::media::{Command, Control, Effect, Event, PlayerTemplate, Status};
 use ui::player::PlayerController;
 use workspace_protocol::{MusicCommand, MusicPlayback};
 
@@ -41,11 +40,8 @@ impl PlayerHost {
     ) -> io::Result<()> {
         for effect in effects {
             match effect {
-                Effect::Pick(request, picker) => {
-                    let launch = WindowLaunch::ExplorerPicker {
-                        request,
-                        mode: PickMode::music(picker == Picker::Folder),
-                    };
+                Effect::Pick(request, mode) => {
+                    let launch = WindowLaunch::ExplorerPicker { request, mode };
                     window
                         .output
                         .push_back(AppToShell::OpenApp(WindowRequest::Open {

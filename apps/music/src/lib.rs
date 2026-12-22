@@ -54,10 +54,13 @@ impl Music {
                 let picker = if control == Folder {
                     Picker::Folder
                 } else {
-                    Picker::Files
+                    Picker::Files {
+                        multiple: true,
+                        accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into(),
+                    }
                 };
                 self.request += 1;
-                player.picker = Some(picker);
+                player.picker = Some(picker.clone());
                 return vec![Effect::Pick(self.request, picker)];
             }
             Output if !player.devices_open => {
@@ -131,7 +134,7 @@ impl App<PlayerTemplate> for Music {
                 return vec![Effect::Playback(Command::Open(paths))];
             }
             Event::Picked(id, paths) if id == self.request => match self.player.picker.take() {
-                Some(Picker::Files) if !paths.is_empty() => {
+                Some(Picker::Files { .. }) if !paths.is_empty() => {
                     return vec![Effect::Playback(Command::Open(paths))];
                 }
                 Some(Picker::Folder) if paths.len() == 1 => {

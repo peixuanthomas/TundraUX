@@ -259,7 +259,13 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
         else {
             panic!("expected file picker")
         };
-        assert_eq!(mode, PickMode::music(false));
+        assert_eq!(
+            mode,
+            PickMode::Files {
+                multiple: true,
+                accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into()
+            }
+        );
         let viewport = |generation, visible| ShellToApp::Viewport {
             layout: LayoutGeneration(generation),
             size: Some(MIN_CONTENT_SIZE),

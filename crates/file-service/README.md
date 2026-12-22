@@ -12,7 +12,7 @@ Shell queues clipboard mutations directly to the shared service and reads its au
 
 Foreground transfers and background jobs use the same conflict queue. Explorer decides which targets to prompt for and when to apply an answer to the remaining items.
 
-The SDK shares archive formats, input paths and conflict choices with Explorer. The file service creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
+The SDK supplies shortcut records for directory, volume and Trash entries. It also shares archive formats, input paths and conflict choices with Explorer. The file service creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
 
 Run the combined App and service tests with `cargo test --locked -p shell --test explorer_service`.
 

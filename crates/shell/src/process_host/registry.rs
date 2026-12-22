@@ -5,6 +5,7 @@ pub(crate) use app_editor::{
     cursor as editor_cursor, dialog as editor_dialog, recovery as editor_recovery,
 };
 pub(crate) use app_explorer::archive as explorer_archive;
+pub(crate) use app_explorer::locations as explorer_locations;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::plan_launch;
 pub(crate) use app_logs::merge_live_events;

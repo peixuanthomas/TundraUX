@@ -2,18 +2,21 @@
 pub mod archive;
 mod browser;
 pub use browser::*;
+mod locations;
+pub use locations::*;
 
 use crate::{Command, Template, Text};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ExplorerQuickLocationKind {
-    #[default]
-    Directory,
-    Volume,
-    Trash,
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum PickMode {
+    Editor(Option<String>),
+    Files { multiple: bool, accept: String },
+    Folder,
+    Download(String),
 }
 
 pub struct FileTemplate;

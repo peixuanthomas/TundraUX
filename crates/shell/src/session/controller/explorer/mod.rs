@@ -6,11 +6,23 @@ mod picker;
 mod save_picker;
 mod search;
 pub(in crate::session) mod tasks;
+use crate::process_host::registry::explorer_locations::{self, Folders};
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
 use file_service::ExplorerClipboardMode;
 use tundra_sdk::App as _;
 use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
+
+fn folders(dirs: &platform::UserDirs) -> Folders<'_> {
+    Folders {
+        desktop: dirs.desktop(),
+        documents: dirs.documents(),
+        downloads: dirs.downloads(),
+        pictures: dirs.pictures(),
+        music: dirs.music(),
+        videos: dirs.videos(),
+    }
+}
 
 impl ShellSession {
     pub(in crate::session) fn file_listing(&self, state: &ExplorerState) -> Listing {
@@ -345,13 +357,12 @@ impl ShellSession {
         if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::Explorer) {
             return;
         }
-        if purpose == ExplorerPurpose::Browse
-            && self.app.storage_config().explorer.reopen_last_directory
-            && let Some(session) = self.app.auth_session()
-            && let Some(path) = storage.load_explorer_directory(&session.user_id)
-            && path.is_absolute()
-            && std::fs::read_dir(&path).is_ok()
-        {
+        if let Some(path) = explorer_locations::reopen(
+            purpose == ExplorerPurpose::Browse,
+            &self.app.storage_config().explorer,
+            || storage.load_explorer_directory(&self.app.auth_session()?.user_id),
+            |path| std::fs::read_dir(path).is_ok(),
+        ) {
             self.open_explorer_at(platform, &storage, path, purpose);
             return;
         }
@@ -369,24 +380,10 @@ impl ShellSession {
             }
         };
         let working_directory = std::env::current_dir().ok();
-        let start_path = [
-            user_dirs.documents(),
-            user_dirs.desktop(),
-            user_dirs.downloads(),
-            user_dirs.pictures(),
-            user_dirs.videos(),
-            user_dirs.music(),
-        ]
-        .into_iter()
-        .chain(working_directory.as_deref())
-        .find(|path| std::fs::read_dir(path).is_ok())
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_else(|| {
-            working_directory
-                .clone()
-                .unwrap_or_else(|| user_dirs.documents().to_path_buf())
-        });
-        let used_fallback = start_path != user_dirs.documents();
+        let (start_path, used_fallback) = folders(&user_dirs)
+            .start(working_directory.as_deref(), |path| {
+                std::fs::read_dir(path).is_ok()
+            });
 
         self.open_explorer_at(platform, &storage, start_path, purpose);
         if used_fallback
@@ -505,101 +502,19 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn refresh_explorer_quick_locations(&mut self, platform: &dyn Platform) {
-        let retained_volumes = self
-            .app
-            .explorer_state()
-            .map(|state| {
-                state
-                    .quick_locations
-                    .iter()
-                    .filter(|location| {
-                        location.kind == file_service::ExplorerQuickLocationKind::Volume
-                    })
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let mut locations = Vec::new();
-        if let Ok(dirs) = self.explorer_user_dirs(platform) {
-            locations.extend([
-                file_service::ExplorerQuickLocation::new(
-                    "desktop",
-                    i18n::LocalizedText::from(i18n::msg!("shell-desktop")),
-                    dirs.desktop(),
-                    "desktop",
-                ),
-                file_service::ExplorerQuickLocation::new(
-                    "documents",
-                    i18n::LocalizedText::from(i18n::msg!("shell-documents")),
-                    dirs.documents(),
-                    "documents",
-                ),
-                file_service::ExplorerQuickLocation::new(
-                    "downloads",
-                    i18n::LocalizedText::from(i18n::msg!("shell-downloads")),
-                    dirs.downloads(),
-                    "downloads",
-                ),
-                file_service::ExplorerQuickLocation::new(
-                    "pictures",
-                    i18n::LocalizedText::from(i18n::msg!("shell-pictures")),
-                    dirs.pictures(),
-                    "pictures",
-                ),
-                file_service::ExplorerQuickLocation::new(
-                    "music",
-                    i18n::LocalizedText::from(i18n::msg!("shell-music")),
-                    dirs.music(),
-                    "music",
-                ),
-                file_service::ExplorerQuickLocation::new(
-                    "videos",
-                    i18n::LocalizedText::from(i18n::msg!("shell-videos")),
-                    dirs.videos(),
-                    "videos",
-                ),
-            ]);
-        }
-        let volumes = platform
-            .local_volumes()
-            .map_or(retained_volumes, |volumes| {
-                volumes
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, volume)| {
-                        let root_label = volume.root.display().to_string();
-                        let label = volume
-                            .label
-                            .filter(|label| !label.trim().is_empty())
-                            .map(|label| format!("{label} ({root_label})"))
-                            .unwrap_or_else(|| root_label.clone());
-                        file_service::ExplorerQuickLocation::volume(
-                            format!("volume-{index}-{root_label}"),
-                            label,
-                            volume.root,
-                        )
-                    })
-                    .collect()
-            });
-        locations.extend(volumes);
-        locations.push(file_service::ExplorerQuickLocation::trash());
-        let mut unique = Vec::with_capacity(locations.len());
-        for mut location in locations {
-            let duplicate = unique
-                .iter()
-                .any(|existing: &file_service::ExplorerQuickLocation| {
-                    (existing.is_trash() && location.is_trash())
-                        || (!existing.is_trash()
-                            && !location.is_trash()
-                            && existing.path == location.path)
-                });
-            if !duplicate {
-                location.enabled = location.is_trash() || location.path.is_dir();
-                unique.push(location);
-            }
-        }
+        let dirs = self.explorer_user_dirs(platform).ok();
+        let volumes = platform.local_volumes().ok().map(|volumes| {
+            volumes
+                .into_iter()
+                .map(|volume| (volume.root, volume.label))
+        });
         let _ = self.update_explorer_state(|state| {
-            state.quick_locations = unique;
+            state.quick_locations = explorer_locations::shortcuts(
+                dirs.as_ref().map(folders),
+                volumes,
+                &state.quick_locations,
+                |path| path.is_dir(),
+            );
         });
     }
 

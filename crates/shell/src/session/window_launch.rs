@@ -51,13 +51,7 @@ impl WindowOwner {
 
 pub(super) use crate::process_host::registry::Entry as WindowApplication;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum PickMode {
-    Editor(Option<String>),
-    Files { multiple: bool, accept: String },
-    Folder,
-    Download(String),
-}
+pub(crate) use tundra_sdk::files::PickMode;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PackageConfiguration {
@@ -127,19 +121,6 @@ pub(crate) enum WindowLaunch {
     Settings,
     BrowserSettings,
     SystemStatus,
-}
-
-impl PickMode {
-    pub(super) fn music(folder: bool) -> Self {
-        if folder {
-            PickMode::Folder
-        } else {
-            PickMode::Files {
-                multiple: true,
-                accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into(),
-            }
-        }
-    }
 }
 
 impl WindowLaunch {

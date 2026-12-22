@@ -15,14 +15,11 @@ impl ShellSession {
         } else {
             ExplorerPurpose::EditorOpen
         };
-        let preferred = self
-            .explorer_user_dirs(platform)
-            .ok()
-            .and_then(|dirs| match &mode {
-                PickMode::Download(_) => Some(dirs.downloads().to_owned()),
-                PickMode::Folder => Some(dirs.music().to_owned()),
-                _ => None,
-            });
+        let preferred = self.explorer_user_dirs(platform).ok().and_then(|dirs| {
+            super::folders(&dirs)
+                .picker(&mode)
+                .map(std::path::Path::to_owned)
+        });
         if let Some(path) = preferred.filter(|p| p.is_dir())
             && let Some(storage) = self.storage_manager.clone()
         {

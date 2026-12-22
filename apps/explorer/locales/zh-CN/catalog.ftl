@@ -111,3 +111,10 @@ app-explorer-archive-format = 格式
 app-explorer-archive-password = 密码（可选）
 app-explorer-archive-default-name = 归档
 app-explorer-archive-unsupported = 暂不支持这种压缩格式：{ $path }
+
+app-explorer-desktop = 桌面
+app-explorer-documents = 文档
+app-explorer-downloads = 下载
+app-explorer-pictures = 图片
+app-explorer-music = 音乐
+app-explorer-videos = 视频

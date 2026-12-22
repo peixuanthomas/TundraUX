@@ -253,11 +253,7 @@ pub struct Labels {
     pub help: Text,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Picker {
-    Files,
-    Folder,
-}
+pub use crate::files::PickMode as Picker;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {

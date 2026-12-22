@@ -66,7 +66,10 @@ fn keyboard_opens_files_and_folders_and_navigates_a_long_queue() {
         }
         effect
     };
-    assert_eq!(key(InputKey::Enter), Some(Effect::Pick(1, Picker::Files)));
+    assert!(matches!(
+        key(InputKey::Enter),
+        Some(Effect::Pick(1, Picker::Files { multiple: true, .. }))
+    ));
     key(InputKey::Tab);
     assert_eq!(key(InputKey::Enter), Some(Effect::Pick(2, Picker::Folder)));
     key(InputKey::End);

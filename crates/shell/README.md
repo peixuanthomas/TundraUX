@@ -102,6 +102,8 @@ Packages offers Add to Launcher after a successful install and for selected pack
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
+Shell forwards the file types and selection mode requested by Music. Shell supplies user directories, volume scans and saved paths to Explorer, which chooses startup and picker directories and builds the shortcut list.
+
 Opening an archive in Explorer prompts for an extraction folder. **More → Compress to…** creates an archive from selected files and folders. Explorer chooses the archive name, format and conflict action. Shell masks passwords, reopens the form after password errors and verifies permissions and the identity of a file selected for replacement. The Tasks view tracks progress and cancellation.
 
 Explorer resolves file conflicts for both direct and queued transfers. Shell presents each requested prompt and submits the completed transfer plan to the worker.

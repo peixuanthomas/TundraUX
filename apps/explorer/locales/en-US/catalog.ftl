@@ -111,3 +111,10 @@ app-explorer-archive-format = Format
 app-explorer-archive-password = Password (optional)
 app-explorer-archive-default-name = Archive
 app-explorer-archive-unsupported = This archive format is not supported: { $path }
+
+app-explorer-desktop = Desktop
+app-explorer-documents = Documents
+app-explorer-downloads = Downloads
+app-explorer-pictures = Pictures
+app-explorer-music = Music
+app-explorer-videos = Videos
