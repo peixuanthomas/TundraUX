@@ -77,6 +77,23 @@ pub struct LiveUpdate {
     pub notices: Vec<Text>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceState {
+    Ready,
+    Partial,
+    PermissionDenied,
+    Unavailable,
+    Unsupported,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WriterHealth {
+    pub dropped_events: u64,
+    pub write_failures: u64,
+    pub last_error: Option<String>,
+}
+
 pub enum Event {
     EditFilters,
     Refresh,
@@ -88,7 +105,16 @@ pub enum Event {
     NextModule,
     Clear,
     Related(String),
-    Records { records: Vec<Record>, added: usize },
+    Records {
+        records: Vec<Record>,
+        added: usize,
+    },
+    Completed {
+        state: SourceState,
+        notices: Vec<String>,
+        writer: Option<WriterHealth>,
+        background: bool,
+    },
     Follow(bool),
     OpenEvents,
     OpenIncident(String),
@@ -99,6 +125,7 @@ pub enum Effect {
     EditFilters { title: Text, fields: Vec<Field> },
     Query { reset: bool },
     Invalid(Text),
+    Notify(crate::Notification),
     OpenDocument { incident: Option<String> },
     FollowLatest,
 }

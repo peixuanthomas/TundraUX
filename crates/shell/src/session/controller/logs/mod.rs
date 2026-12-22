@@ -1,10 +1,13 @@
+use crate::process_host::registry::{log_live, log_query};
 use crate::session::page_state::LogsPageState;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use diagnostic_service::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
-use tundra_sdk::logs::{Effect, Event, Filters, Level, Record, Source};
+use tundra_sdk::Notification;
+use tundra_sdk::logs::{Effect, Event, Level, Record, Source};
+use tundra_sdk::logs::{SourceState, WriterHealth};
 use tundra_sdk::{App, Launch};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -16,7 +19,6 @@ pub(in crate::session) struct LogsUiState {
     pub(super) explicit_scroll: bool,
     detail_scroll: usize,
     detail_scrollbar_grab: Option<u16>,
-    last_notice: Option<String>,
     job: Option<LogsJob>,
     pub(super) revision: u64,
     pub(super) scrollbar_grab: Option<u16>,
@@ -168,6 +170,12 @@ impl ShellSession {
                     }
                     self.request_logs_job(None);
                 }
+                Effect::Notify(notification) => match notification {
+                    Notification::Error(message) => self.notify_page_error(message),
+                    Notification::Status(message) | Notification::Success(message) => {
+                        self.notify_status(message)
+                    }
+                },
                 Effect::Invalid(message) => {
                     let message = self.language.render_text(&message);
                     if let Some(form) = &mut self.pages.logs.logs_state.filter_form {
@@ -283,15 +291,13 @@ impl ShellSession {
         }
         let mut app = crate::process_host::registry::logs();
         app.start(Launch::default());
-        let effects = app.update(Event::Apply(Filters {
-            source: Source::Linux,
-            unit: Some(unit.to_owned()),
-            scope: Some(scope.to_owned()),
-            boot: Some(boot_id.unwrap_or("0").into()),
-            invocation: invocation_id.map(String::from),
+        let effects = app.update(Event::Apply(log_query::service(
+            unit,
+            scope,
+            boot_id,
+            invocation_id,
             since_usec,
-            ..Default::default()
-        }));
+        )));
         if !matches!(effects.as_slice(), [Effect::Query { .. }]) {
             return;
         }
@@ -426,7 +432,7 @@ impl ShellSession {
             && self.pages.logs.logs_state.job.is_none()
             && let Some(last) = self.pages.logs.logs_state.last_refresh
         {
-            return maximum.min((last + Duration::from_secs(1)).saturating_duration_since(now));
+            return maximum.min((last + log_live::REFRESH_INTERVAL).saturating_duration_since(now));
         }
         maximum
     }
@@ -529,79 +535,50 @@ impl ShellSession {
                 self.pages.logs.logs_state.snapshot = snapshot;
                 self.update_log_records(added);
                 self.apply_logs_sort();
-                if background && self.pages.logs.model().following {
-                    self.pages.logs.logs_state.selected = 0;
-                    self.pages.logs.logs_state.scroll = 0;
-                    self.pages.logs.logs_state.explicit_scroll = false;
-                } else {
-                    if let Some(index) = selected_id.and_then(|id| {
-                        (0..self.logs_count())
-                            .find(|index| self.logs_id_at(*index).as_ref() == Some(&id))
-                    }) {
-                        self.pages.logs.logs_state.selected = index;
-                    }
-                    if background
-                        && let Some(index) = top_id.and_then(|id| {
-                            (0..self.logs_count())
-                                .find(|index| self.logs_id_at(*index).as_ref() == Some(&id))
-                        })
-                    {
-                        self.pages.logs.logs_state.scroll = index;
-                    }
-                }
-                self.pages.logs.logs_state.selected = self
-                    .pages
-                    .logs
-                    .logs_state
-                    .selected
-                    .min(self.logs_count().saturating_sub(1));
-                let result = &self.pages.logs.logs_state.snapshot.result;
-                let mut feedback = Vec::new();
-                if result.state != runtime_log::LogSourceState::Ready {
-                    feedback.push(log_state_label(result.state));
-                }
-                if !result.notices.is_empty() {
-                    feedback.push(
-                        result
-                            .notices
-                            .iter()
-                            .map(|notice| log_notice_label(notice))
-                            .collect::<Vec<_>>()
-                            .join("; "),
-                    );
-                }
-                let mut notice = feedback.join(" — ");
-                if let Some(health) =
-                    ProcessWatchdog::global().map(|process| process.runtime_log_health())
-                    && (health.dropped_events > 0 || health.write_failures > 0)
-                {
-                    notice = i18n::tr!(
-                        "shell-arg1-writer-arg2-dropped-arg3-failuresarg4",
-                        arg1 = notice,
-                        arg2 = health.dropped_events,
-                        arg3 = health.write_failures,
-                        arg4 = health
-                            .last_error
-                            .map(|error| format!(" ({error})"))
-                            .unwrap_or_default()
-                    );
-                }
-                let failed = matches!(
-                    result.state,
-                    LogSourceState::PermissionDenied
-                        | LogSourceState::Unavailable
-                        | LogSourceState::Unsupported
+                let position = log_live::after_refresh(
+                    &self.pages.logs.model(),
+                    background,
+                    self.pages.logs.logs_state.selected,
+                    selected_id.as_deref(),
+                    top_id.as_deref(),
                 );
-                let previous = &mut self.pages.logs.logs_state.last_notice;
-                let notice = (!notice.is_empty()).then_some(notice);
-                if !background || *previous != notice {
-                    *previous = notice.clone();
-                    match notice {
-                        Some(message) if failed => self.notify_page_error(message),
-                        Some(message) => self.notify_status(message),
-                        None => self.notify_status(i18n::msg!("app-logs-name")),
+                let state = &mut self.pages.logs.logs_state;
+                match position {
+                    log_live::Position::Latest => {
+                        state.selected = 0;
+                        state.scroll = 0;
+                        state.explicit_scroll = false;
+                    }
+                    log_live::Position::Keep { selected, top } => {
+                        state.selected = selected;
+                        if let Some(top) = top {
+                            state.scroll = top;
+                        }
                     }
                 }
+                let result = &self.pages.logs.logs_state.snapshot.result;
+                let _language = i18n::enter_snapshot(self.language.clone());
+                let writer = ProcessWatchdog::global().map(|process| {
+                    let health = process.runtime_log_health();
+                    WriterHealth {
+                        dropped_events: health.dropped_events,
+                        write_failures: health.write_failures,
+                        last_error: health.last_error,
+                    }
+                });
+                self.logs_event(Event::Completed {
+                    state: match result.state {
+                        LogSourceState::Ready => SourceState::Ready,
+                        LogSourceState::Partial => SourceState::Partial,
+                        LogSourceState::PermissionDenied => SourceState::PermissionDenied,
+                        LogSourceState::Unavailable => SourceState::Unavailable,
+                        LogSourceState::Unsupported => SourceState::Unsupported,
+                        LogSourceState::Cancelled => SourceState::Cancelled,
+                    },
+                    notices: result.notices.clone(),
+                    writer,
+                    background,
+                });
             }
             LogsJobResult::Document(Ok(path)) => {
                 if visible {
@@ -784,7 +761,7 @@ impl ShellSession {
                 .logs
                 .logs_state
                 .last_refresh
-                .is_some_and(|time| time.elapsed() >= Duration::from_secs(1))
+                .is_some_and(|time| time.elapsed() >= log_live::REFRESH_INTERVAL)
         {
             self.pages.logs.logs_state.background_refresh = true;
             self.request_logs_job(None);
@@ -817,23 +794,12 @@ impl ShellSession {
         let Some(form) = self.pages.logs.logs_state.filter_form.as_ref() else {
             return;
         };
-        let value = |id: &str| {
+        let filters = log_query::form(|id| {
             form.fields
                 .iter()
                 .find(|field| field.id == id)
-                .map(|field| field.value.trim())
-                .filter(|text| !text.is_empty())
-                .map(String::from)
-        };
-        let filters = Filters {
-            source: Source::Linux,
-            unit: value("unit"),
-            scope: Some(value("scope").unwrap_or_default()),
-            boot: value("boot"),
-            invocation: value("invocation"),
-            file: value("file").map(PathBuf::from),
-            ..Default::default()
-        };
+                .map(|field| field.value.as_str())
+        });
         self.logs_event(Event::Apply(filters));
     }
 
@@ -1174,36 +1140,6 @@ fn log_level_label(level: LogLevel) -> String {
     })
 }
 
-fn log_state_label(state: runtime_log::LogSourceState) -> String {
-    i18n::tr!(match state {
-        runtime_log::LogSourceState::Ready => "ui-logs-state-ready",
-        runtime_log::LogSourceState::Partial => "ui-logs-state-partial",
-        runtime_log::LogSourceState::PermissionDenied => "ui-logs-state-permission",
-        runtime_log::LogSourceState::Unavailable => "ui-logs-state-unavailable",
-        runtime_log::LogSourceState::Unsupported => "ui-logs-state-unsupported",
-        runtime_log::LogSourceState::Cancelled => "ui-logs-state-cancelled",
-    })
-}
-fn log_notice_label(notice: &str) -> String {
-    let key = match notice {
-        "The log file is missing. Check the path or wait for rotation to finish." => {
-            "ui-logs-file-missing"
-        }
-        "Log access denied. Check the file permissions." => "ui-logs-file-denied",
-        "The log file could not be read. Check the file and refresh." => "ui-logs-file-unreadable",
-        "Showing a bounded tail of the file. Earlier records remain in the log file." => {
-            "ui-logs-file-tail"
-        }
-        "The log file was replaced. Refresh to read the new file." => "app-logs-file-replaced",
-        "Raw file records have no parsed event time or level. Clear event filters to inspect the file." => {
-            "ui-logs-file-unparsed"
-        }
-        "Permission denied reading the system journal" => "ui-logs-journal-denied",
-        _ => return notice.to_string(),
-    };
-    i18n::tr!(key)
-}
-
 fn live_batch(snapshot: &LogsSnapshot) -> tundra_sdk::logs::LiveBatch<'_> {
     tundra_sdk::logs::LiveBatch {
         rows: snapshot
@@ -1221,7 +1157,7 @@ fn live_batch(snapshot: &LogsSnapshot) -> tundra_sdk::logs::LiveBatch<'_> {
 }
 
 fn merge_live_events(new: &mut LogsSnapshot, old: &mut LogsSnapshot) -> usize {
-    let update = crate::process_host::registry::merge_live_events(live_batch(new), live_batch(old));
+    let update = log_live::merge_live_events(live_batch(new), live_batch(old));
     let mut events: Vec<_> = new
         .result
         .events

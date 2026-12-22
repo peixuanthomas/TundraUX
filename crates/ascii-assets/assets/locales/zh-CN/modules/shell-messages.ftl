@@ -44,7 +44,6 @@ shell-arg1-logs = { $arg1 } 个日志
 shell-arg1-stale = { $arg1 }（已过期）
 shell-arg1-supported-supported-best-effort-best-effort-unsupported-unsupported = { $arg1 }：{ $supported } 项支持，{ $best_effort } 项尽力支持，{ $unsupported } 项不支持
 shell-arg1-used = 已用 { $arg1 }%
-shell-arg1-writer-arg2-dropped-arg3-failuresarg4 = { $arg1 } | 写入器：丢弃 { $arg2 } 条，失败 { $arg3 } 次{ $arg4 }
 shell-at-least-one-enabled-admin-is-required = 至少需要一个已启用的管理员账户
 shell-at-least-password-min-len-characters = 至少 { $PASSWORD_MIN_LEN } 个字符
 shell-at-most-password-max-len-characters = 最多 { $PASSWORD_MAX_LEN } 个字符

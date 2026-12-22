@@ -44,7 +44,6 @@ shell-arg1-logs = { $arg1 } logs
 shell-arg1-stale = { $arg1 } (stale)
 shell-arg1-supported-supported-best-effort-best-effort-unsupported-unsupported = { $arg1 }: { $supported } supported, { $best_effort } best-effort, { $unsupported } unsupported
 shell-arg1-used = { $arg1 }% used
-shell-arg1-writer-arg2-dropped-arg3-failuresarg4 = { $arg1 } | Writer: { $arg2 } dropped, { $arg3 } failures{ $arg4 }
 shell-at-least-one-enabled-admin-is-required = At least one enabled admin is required
 shell-at-least-password-min-len-characters = At least { $PASSWORD_MIN_LEN } characters
 shell-at-most-password-max-len-characters = At most { $PASSWORD_MAX_LEN } characters

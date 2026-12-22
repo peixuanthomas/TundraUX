@@ -49,3 +49,18 @@ app-logs-help-events = 查看相关事件
 
 app-logs-file-replaced = 日志已轮转或截断。正在跟随当前文件。
 app-logs-buffer-limited = 日志太多，较早的记录已移出列表。缩小查询范围可查看。
+
+app-logs-state-ready = 已就绪
+app-logs-state-partial = 部分日志不可用。请查看详情。
+app-logs-state-permission = 无权读取日志。请检查系统权限。
+app-logs-state-unavailable = 日志不可用。请检查来源后刷新。
+app-logs-state-unsupported = 不支持此来源。请选择其他日志。
+app-logs-state-cancelled = 已取消查询。刷新可重新查询。
+app-logs-file-missing = 文件不存在。请检查路径或等待轮转完成。
+app-logs-file-denied = 无权读取文件。请检查文件权限。
+app-logs-file-unreadable = 无法读取文件。请检查后刷新。
+app-logs-file-tail = 正在显示文件末尾。
+app-logs-file-unparsed = 文件中的时间和等级未知。请清除事件筛选。
+app-logs-journal-denied = 无权读取系统日志。请检查日志访问权限。
+
+app-logs-writer-health = { $notice } | 写入器：丢弃 { $dropped } 条，失败 { $failures } 次{ $error }

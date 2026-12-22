@@ -49,3 +49,18 @@ app-logs-help-events = Show related events
 
 app-logs-file-replaced = File rotated or truncated. Following the current file.
 app-logs-buffer-limited = Earlier entries no longer fit in the log view. Narrow your search to see them.
+
+app-logs-state-ready = Ready
+app-logs-state-partial = Some logs are unavailable. Check the details.
+app-logs-state-permission = Log access denied. Check the system permissions.
+app-logs-state-unavailable = Logs unavailable. Check the source and refresh.
+app-logs-state-unsupported = Source unsupported. Choose another log source.
+app-logs-state-cancelled = Query canceled. Refresh to run it again.
+app-logs-file-missing = File missing. Check the path or wait for rotation.
+app-logs-file-denied = File access denied. Check the file permissions.
+app-logs-file-unreadable = File could not be read. Check it and refresh.
+app-logs-file-tail = Showing the end of the file.
+app-logs-file-unparsed = File event time and level are unknown. Clear event filters.
+app-logs-journal-denied = Journal access denied. Check system log permissions.
+
+app-logs-writer-health = { $notice } | Writer: { $dropped } dropped, { $failures } failures{ $error }

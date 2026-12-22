@@ -1,8 +1,10 @@
 # app-logs
 
-Logs uses the [Tundra SDK](../../crates/sdk/README.md) to keep the query, records, source form, module choices and unread count local to each window. It validates exact service names, boot and invocation IDs and absolute file paths. A record ID selects the related incident even when the list has been sorted.
+Logs uses the [Tundra SDK](../../crates/sdk/README.md) to keep the query, records, source form, module choices and unread count local to each window. [Filter values](src/query.rs) come from a source form or a service link. Service links default to the current boot. Logs validates exact service names, boot and invocation IDs and absolute file paths. A record ID selects the related incident even when the list has been sorted.
 
-[Live refresh](src/live.rs) compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The service retains the authorized log payloads. The application receives their IDs and timestamps and returns the order to show.
+[Live refresh](src/live.rs) chooses the polling interval, restores the selected and first visible records by ID when paused, compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The service retains the authorized log payloads. The application receives their IDs and timestamps and returns the order to show.
+
+[Refresh feedback](src/feedback.rs) translates source notices, reports writer failures and suppresses repeated background alerts.
 
 The host queries the log service using the current identity, binds records to the list, and opens the requested report in the read-only editor. Scrolling pauses following. Resuming clears the unread counter and asks the list to show the latest events.
 

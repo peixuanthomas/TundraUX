@@ -1,7 +1,9 @@
 #![doc = include_str!("../README.md")]
 
-mod live;
+pub mod live;
+pub mod query;
 pub use live::merge_live_events;
+mod feedback;
 mod help;
 pub use help::help;
 
@@ -24,6 +26,7 @@ struct Logs {
     records: Vec<Record>,
     paused: bool,
     unread: usize,
+    last_notice: Option<String>,
 }
 
 fn validate(filters: &Filters) -> Result<(), Text> {
@@ -254,6 +257,14 @@ impl App<LogTemplate> for Logs {
                     incident: Some(incident),
                     ..Default::default()
                 };
+            }
+            Event::Completed {
+                state,
+                notices,
+                writer,
+                background,
+            } => {
+                return self.feedback(state, &notices, writer, background);
             }
             Event::Records { records, added } => {
                 self.records = records;

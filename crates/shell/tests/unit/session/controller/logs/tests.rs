@@ -1,4 +1,5 @@
 use super::*;
+use tundra_sdk::logs::Filters;
 
 #[test]
 fn opening_a_managed_log_document_keeps_the_logs_page_and_its_filters() {
@@ -172,6 +173,7 @@ fn log_refresh_feedback_keeps_notices_and_non_ready_source_states() {
     use runtime_log::LogSourceState;
 
     let mut state = state(UserRole::User);
+    let _language = i18n::enter_snapshot(state.language.clone());
     state.open_logs();
     let notice = "Showing a bounded tail of the file. Earlier records remain in the log file.";
     for source_state in [
@@ -190,14 +192,19 @@ fn log_refresh_feedback_keeps_notices_and_non_ready_source_states() {
         state.poll_logs_tasks();
         let header = state.to_shell_chrome_view_model().status;
         let feedback = header.error.unwrap_or(header.status);
-        let notice_label = log_notice_label(notice);
+        let notice_label = i18n::tr!("app-logs-file-tail");
         if source_state == LogSourceState::Ready {
             assert_eq!(feedback, notice_label);
         } else {
-            assert_eq!(
-                feedback,
-                format!("{} — {notice_label}", log_state_label(source_state))
-            );
+            let label = i18n::tr!(match source_state {
+                LogSourceState::Partial => "app-logs-state-partial",
+                LogSourceState::PermissionDenied => "app-logs-state-permission",
+                LogSourceState::Unavailable => "app-logs-state-unavailable",
+                LogSourceState::Unsupported => "app-logs-state-unsupported",
+                LogSourceState::Cancelled => "app-logs-state-cancelled",
+                LogSourceState::Ready => unreachable!(),
+            });
+            assert_eq!(feedback, format!("{label} — {notice_label}"));
         }
     }
 }

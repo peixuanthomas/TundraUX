@@ -226,3 +226,83 @@ fn live_refresh_bounds_the_history_and_reports_omitted_entries() {
     assert_eq!(update.order[999], 200);
     assert_eq!(update.notices.len(), 1);
 }
+
+#[test]
+fn follow_moves_to_newest_and_a_paused_list_restores_event_ids() {
+    use app_logs::live::{Position, after_refresh};
+    let mut app = create();
+    app.start(Launch::default());
+    app.update(Event::Records {
+        records: vec![
+            record("new", "one", None),
+            record("top", "one", None),
+            record("focus", "two", None),
+        ],
+        added: 1,
+    });
+    let position = |page: &tundra_sdk::logs::Page<'_>| {
+        after_refresh(page, true, 1, Some("focus"), Some("top"))
+    };
+    assert_eq!(position(&app.page()), Position::Latest);
+    app.update(Event::Follow(false));
+    assert_eq!(
+        position(&app.page()),
+        Position::Keep {
+            selected: 2,
+            top: Some(1)
+        }
+    );
+    assert_eq!(
+        after_refresh(&app.page(), false, 11, Some("gone"), None),
+        Position::Keep {
+            selected: 2,
+            top: None
+        }
+    );
+}
+
+#[test]
+fn query_feedback_avoids_repeated_background_messages_and_reports_writer_failures() {
+    use tundra_sdk::Notification;
+    use tundra_sdk::logs::{SourceState, WriterHealth};
+    RESOURCES
+        .with_language("en-US", || {
+            let mut app = create();
+            app.start(Launch::default());
+            let update = |state, background, writer| Event::Completed {
+                state,
+                background,
+                writer,
+                notices: Vec::new(),
+            };
+            assert!(matches!(
+                app.update(update(SourceState::PermissionDenied, true, None))
+                    .as_slice(),
+                [Effect::Notify(Notification::Error(_))]
+            ));
+            assert!(
+                app.update(update(SourceState::PermissionDenied, true, None))
+                    .is_empty()
+            );
+            assert!(matches!(
+                app.update(update(SourceState::Ready, true, None))
+                    .as_slice(),
+                [Effect::Notify(Notification::Status(_))]
+            ));
+            let effects = app.update(update(
+                SourceState::Partial,
+                false,
+                Some(WriterHealth {
+                    dropped_events: 3,
+                    write_failures: 1,
+                    last_error: Some("disk full".into()),
+                }),
+            ));
+            let [Effect::Notify(Notification::Status(message))] = effects.as_slice() else {
+                panic!()
+            };
+            let text = message.render_current();
+            assert!(text.contains("3 dropped") && text.contains("disk full"));
+        })
+        .unwrap();
+}
