@@ -81,7 +81,6 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     assert_eq!(defaults.search_engine, SearchEngine::Google);
     assert!(!defaults.restore_tabs);
     assert!(defaults.last_tabs.is_empty());
-    assert_eq!(defaults.graphics, None);
     assert_eq!(files(), before);
     let history: Vec<_> = (0..503)
         .rev()
@@ -94,7 +93,6 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
         bookmarks: vec![history[501].clone()],
         downloads: Vec::new(),
         history,
-        graphics: Some(true),
         search_engine: SearchEngine::Bing,
         restore_tabs: true,
         last_tabs: vec![
@@ -114,7 +112,6 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
     assert_eq!(manager.load_browser_data("reader").unwrap(), defaults);
     manager.save_browser_data("reader", &defaults).unwrap();
     data.history.clear();
-    data.graphics = Some(false);
     data.search_engine = SearchEngine::DuckDuckGo;
     data.restore_tabs = false;
     manager.save_browser_data(user, &data).unwrap();
@@ -125,17 +122,21 @@ fn browser_records_are_lazy_user_specific_and_keep_the_latest_500_visits() {
 }
 
 #[test]
-fn older_browser_records_follow_icons_unless_original_view_was_enabled() {
+fn older_browser_records_drop_saved_display_modes_and_keep_preferences() {
     let (base, manager) = browser_fixture("browser-view");
     let path = manager.browser_profile("reader").with_extension("v1.json");
-    for (previous, expected) in [(false, None), (true, Some(true))] {
+    for previous in [false, true] {
         let data = serde_json::json!({
             "schema_version": SCHEMA_VERSION,
-            "data": {"bookmarks":[], "history":[], "graphics":previous}
+            "view_selected": true,
+            "data": {"bookmarks":[], "history":[], "graphics":previous, "search_engine":"bing"}
         });
         fs::write(&path, data.to_string()).unwrap();
         let saved = manager.load_browser_data("reader").unwrap();
-        assert_eq!(saved.graphics, expected);
+        assert_eq!(saved.search_engine, SearchEngine::Bing);
+        manager.save_browser_data("reader", &saved).unwrap();
+        let record = fs::read_to_string(&path).unwrap();
+        assert!(!record.contains("graphics") && !record.contains("view_selected"));
         assert!(!saved.restore_tabs);
         assert!(saved.last_tabs.is_empty());
     }

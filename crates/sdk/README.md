@@ -52,6 +52,8 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 | Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
 | Samples, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
 
+The Web template returns `ShowGraphics` for a temporary view change. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
+
 ## Required localization boundary
 
 Every App owns its translations. Keep the App name, description, categories, actions, field names, help, validation messages, prompts, results and other business text in `apps/<name>/locales/{en-US,zh-CN}/*.ftl`. Use `app-<name>-` keys with identical arguments in both languages. Shared SDK resources are reserved for reusable controls and service messages. Keep application keys out of SDK language packs and keep the SDK independent of application files.

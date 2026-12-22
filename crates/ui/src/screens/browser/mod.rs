@@ -114,6 +114,7 @@ pub struct BrowserView {
     pub data: Arc<BrowserData>,
     pub image_support: bool,
     pub graphical_icons: bool,
+    pub graphics_override: Option<bool>,
     pub cell: [u16; 2],
     pub page: Arc<Page>,
     pub frame: Option<Frame>,
@@ -156,6 +157,7 @@ impl Default for BrowserView {
             data: Arc::default(),
             image_support: false,
             graphical_icons: false,
+            graphics_override: None,
             cell: [8, 16],
             page: Arc::default(),
             frame: None,
@@ -201,7 +203,7 @@ impl BrowserView {
         self.list_scroll = 0;
     }
     pub fn graphics(&self) -> bool {
-        self.image_support && self.data.graphics.unwrap_or(self.graphical_icons)
+        self.image_support && self.graphics_override.unwrap_or(self.graphical_icons)
     }
     pub fn resume_focus(&self) -> Control {
         if !self.graphics()

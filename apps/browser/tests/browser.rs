@@ -227,15 +227,15 @@ fn graphics_and_first_install_honor_the_hosts_capabilities() {
         }),
         [Effect::NoImages]
     );
-    assert_eq!(app.page().library.graphics, None);
+    let library = app.page().library.clone();
     assert_eq!(
         app.update(Event::SwitchMode {
             supported: true,
             graphics: false
         }),
-        [Effect::Save]
+        [Effect::ShowGraphics(true)]
     );
-    assert_eq!(app.page().library.graphics, Some(true));
+    assert_eq!(app.page().library, &library);
     app.update(Event::FirstRun {
         engine: Engine::default(),
         can_install: true,

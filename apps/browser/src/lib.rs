@@ -106,10 +106,7 @@ impl App<WebTemplate> for Browser {
             Event::SwitchMode {
                 supported: false, ..
             } => Effect::NoImages,
-            Event::SwitchMode { graphics, .. } => {
-                Arc::make_mut(&mut self.library).graphics = Some(!graphics);
-                Effect::Save
-            }
+            Event::SwitchMode { graphics, .. } => Effect::ShowGraphics(!graphics),
             Event::FirstRun {
                 engine,
                 can_install,

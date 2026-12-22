@@ -72,14 +72,15 @@ impl BrowserPageState {
                     supported: v.image_support,
                     graphics: v.graphics(),
                 };
-                if update_library(&mut self.app, &mut v.data, event) == Some(web::Effect::NoImages)
+                if let Some(web::Effect::ShowGraphics(graphics)) =
+                    application(&mut self.app).update(event).pop()
                 {
-                    self.feedback.notice(v.label(web::Label::NoImage), true);
-                } else {
-                    self.dirty = true;
+                    v.graphics_override = Some(graphics);
                     v.frame = None;
                     v.selection = None;
                     v.focus = v.resume_focus();
+                } else {
+                    self.feedback.notice(v.label(web::Label::NoImage), true);
                 }
             }
             ZoomIn | ZoomOut => {

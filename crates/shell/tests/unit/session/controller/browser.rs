@@ -356,6 +356,7 @@ fn graphics_browser() -> (ShellSession, (u16, u16)) {
     s.pages.browser.view.image_support = true;
     click(&mut s, Control::Mode);
     let bounds = area(&s);
+    assert!(!s.pages.browser.dirty);
     let v = &mut s.pages.browser.view;
     assert!(v.graphics());
     assert_eq!(v.page.tab, 1);

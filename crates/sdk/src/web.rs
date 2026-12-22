@@ -33,12 +33,6 @@ pub struct Library {
     /// Only published files are recorded, never temporary paths or signed source URLs.
     #[cfg_attr(feature = "serde", serde(default))]
     pub downloads: Vec<PathBuf>,
-    /// None follows the effective icon mode, even after a history or bookmark save.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
-    pub graphics: Option<bool>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub search_engine: Provider,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -312,6 +306,7 @@ pub enum Effect {
     Save,
     InvalidAddress,
     NoImages,
+    ShowGraphics(bool),
     Go(String),
     Open(Vec<String>),
     Zoom(u16),

@@ -480,7 +480,7 @@ fn browser_keyboard_types_into_the_address_and_releases_no_key_into_a_new_page()
         for graphics in [false, true] {
             let view = &mut state.pages.browser.view;
             view.image_support = true;
-            Arc::make_mut(&mut view.data).graphics = Some(graphics);
+            view.graphics_override = Some(graphics);
             view.focus = if graphics {
                 Control::Canvas
             } else {

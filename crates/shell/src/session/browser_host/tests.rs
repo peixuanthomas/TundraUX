@@ -133,16 +133,16 @@ fn browser_follows_the_effective_icons_until_the_user_selects_a_mode() {
         };
         assert!(state.graphical_icons_enabled());
         assert!(poll(&mut host, &mut state));
-        Arc::make_mut(&mut state.pages.browser.view.data).graphics = Some(false);
+        state.pages.browser.view.graphics_override = Some(false);
         assert!(!poll(&mut host, &mut state));
-        Arc::make_mut(&mut state.pages.browser.view.data).graphics = Some(true);
+        state.pages.browser.view.graphics_override = Some(true);
         state.default_icon_display_mode = storage::IconDisplayMode::Ascii;
         assert!(poll(&mut host, &mut state));
         state.set_terminal_image_support(false);
         assert!(!poll(&mut host, &mut state));
         state.set_terminal_image_support(true);
         assert!(poll(&mut host, &mut state));
-        Arc::make_mut(&mut state.pages.browser.view.data).graphics = None;
+        state.pages.browser.view.graphics_override = None;
         assert!(!poll(&mut host, &mut state));
     });
 }
@@ -754,7 +754,7 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
         let mut page = BrowserPageState::default();
         page.view.engine.directory = directory;
         let data = BrowserData {
-            graphics: Some(true),
+            restore_tabs: true,
             ..Default::default()
         };
         profile
@@ -769,14 +769,10 @@ fn uninstall_keeps_user_data_and_does_not_start_a_browser() {
             });
             assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
             assert!(host.browser.is_none());
-            assert_eq!(page.view.data.graphics, Some(true));
+            assert_eq!(*page.view.data, data);
             assert_eq!(
-                profile
-                    .storage
-                    .load_browser_data(&profile.user)
-                    .unwrap()
-                    .graphics,
-                Some(true)
+                profile.storage.load_browser_data(&profile.user).unwrap(),
+                data
             );
         }
         let controls = settings_controls(&page);
@@ -1026,7 +1022,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         });
         assert_eq!(page.view.address.value(), url);
         assert_eq!(page.view.wrap_width, 119);
-        Arc::make_mut(&mut page.view.data).graphics = Some(true);
+        page.view.graphics_override = Some(true);
         settle(|| {
             host.poll_browser(&mut page, watchdog, &clip, main, true);
             assert!(page.feedback.error.is_none(), "{:?}", page.feedback.error);
