@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+Shell forwards search actions, schedules previews and delivers edits to the document engine. Editor checks the current generation and revision for both search interfaces.
+
 For system configuration files, Shell handles authorization, private operation results and the document buffer. Editor decides which form or validation step follows each response.
 
 Editor and Explorer use the same file recognizers. Editor chooses the document access mode, checks pending work and restores log positions. Shell checks file permissions and applies revision and fingerprint checks when writing.

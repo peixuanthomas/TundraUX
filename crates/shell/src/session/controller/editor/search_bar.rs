@@ -1,8 +1,6 @@
+use crate::process_host::registry::editor_search::{self, Action};
 use crate::session::*;
-use document_engine::{
-    EditorCommand,
-    search::{PreviewTarget, SearchEngine},
-};
+use document_engine::{EditorCommand, search::SearchEngine};
 use ui::EditorSearchControl as Control;
 
 impl ShellSession {
@@ -14,11 +12,9 @@ impl ShellSession {
         {
             return;
         }
-        let selected = self
-            .app
-            .editor_state()
-            .and_then(EditorState::selected_text)
-            .filter(|s| !s.contains(['\r', '\n']));
+        let selected = editor_search::initial_query(
+            self.app.editor_state().and_then(EditorState::selected_text),
+        );
         let mut search = self
             .pages
             .editor
@@ -82,31 +78,16 @@ impl ShellSession {
             return;
         };
         search.focus = Some(control);
-        match control {
-            Control::Query | Control::Replacement => {}
-            Control::MatchCase => {
-                search.options.case_sensitive = !search.options.case_sensitive;
-                self.run_edit_search(false, false);
-            }
-            Control::WholeWord => {
-                search.options.whole_word = !search.options.whole_word;
-                self.run_edit_search(false, false);
-            }
-            Control::Regex => {
-                search.options.regex = !search.options.regex;
-                self.run_edit_search(false, false);
-            }
-            Control::Previous | Control::Next => {
-                self.run_edit_search(true, control == Control::Previous)
-            }
-            Control::Close => {
+        match editor_search::activate(control, &mut search.options) {
+            Action::Focus => {}
+            Action::Search => self.run_edit_search(false, false),
+            Action::Next { backwards } => self.run_edit_search(true, backwards),
+            Action::Close => {
                 self.cancel_inline_replacement();
                 self.pages.editor.editor_search_memory = self.pages.editor.editor_search_bar.take();
                 self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
             }
-            Control::Replace | Control::ReplaceAll => {
-                self.start_inline_replacement(control == Control::ReplaceAll)
-            }
+            Action::Replace { all } => self.start_inline_replacement(all),
         }
     }
 
@@ -230,23 +211,7 @@ impl ShellSession {
             || (key.key == InputKey::Char(' ')
                 && !matches!(control, Control::Query | Control::Replacement))
         {
-            let action = match control {
-                Control::Query => {
-                    if key.modifiers.shift {
-                        Control::Previous
-                    } else {
-                        Control::Next
-                    }
-                }
-                Control::Replacement => {
-                    if key.modifiers.control {
-                        Control::ReplaceAll
-                    } else {
-                        Control::Replace
-                    }
-                }
-                _ => control,
-            };
+            let action = editor_search::enter(control, key.modifiers.shift, key.modifiers.control);
             self.activate_edit_search_control(action);
             // Enter keeps the text field focused for repeated searches/replacements.
             if matches!(control, Control::Query | Control::Replacement)
@@ -368,15 +333,18 @@ impl ShellSession {
         let Some(source) = state.source_rope_snapshot() else {
             return;
         };
-        let target = (!all).then(|| PreviewTarget {
-            selection: state.selected_range().map(std::ops::Range::from),
-            cursor: state.cursor.byte_offset,
-            backwards: false,
-        });
+        let target = editor_search::inline_target(
+            all,
+            state.selected_range().map(std::ops::Range::from),
+            state.cursor.byte_offset,
+        );
         let replacement = search.replacement.value().to_owned();
         let revision = state.revision();
-        self.pages.editor.editor_inline_replace_request =
-            Some((self.pages.editor.editor_document_generation, revision));
+        self.pages.editor.editor_inline_replace_request = Some(editor_search::Preview::new(
+            self.pages.editor.editor_document_generation,
+            revision,
+            (),
+        ));
         self.pages
             .editor
             .editor_preview_task
@@ -396,19 +364,18 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn poll_inline_replacement(&mut self) -> bool {
-        let Some((generation, revision)) = self.pages.editor.editor_inline_replace_request else {
+        let Some(request) = &self.pages.editor.editor_inline_replace_request else {
             return false;
         };
-        if generation != self.pages.editor.editor_document_generation
-            || self
-                .app
-                .editor_state()
-                .is_none_or(|s| s.revision() != revision)
-            || self.pages.editor.editor_search_bar.is_none()
+        if !request.current(
+            self.pages.editor.editor_document_generation,
+            self.app.editor_state().map(EditorState::revision),
+        ) || self.pages.editor.editor_search_bar.is_none()
         {
             self.cancel_inline_replacement();
             return true;
         }
+        let revision = request.revision;
         let Some(result) = self.pages.editor.editor_preview_task.take() else {
             return false;
         };
@@ -425,7 +392,7 @@ impl ShellSession {
                 );
                 self.run_edit_search(false, false);
             }
-            Err(_) => self.notify_status(i18n::msg!("editor-search-preview-limit")),
+            Err(_) => self.notify_status(i18n::msg!("app-editor-search-preview-limit")),
         }
         true
     }

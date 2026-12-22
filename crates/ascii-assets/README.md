@@ -50,6 +50,8 @@ Both language packs provide specific UI command argument messages with the requi
 
 SSH change messages direct users to the SSH service app in a new connection for transaction confirmation.
 
+Search form labels and preview instructions ship with Editor. The document engine retains the common messages for stale or invalid replacement ranges.
+
 Editor owns system configuration menus, validation, permission previews and recovery messages. General management fields remain available to other applications.
 
 The [Editor app](../../apps/editor/locales) supplies document access, reload and save-conflict messages. File errors shared with other windows stay in the common packs.

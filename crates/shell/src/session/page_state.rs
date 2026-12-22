@@ -1,5 +1,6 @@
 //! UI data belongs to a page instance, even while another page covers it.
 use super::*;
+use crate::process_host::registry::editor_search::Preview as SearchPreview;
 use session_core::PageInstances;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -400,7 +401,7 @@ pub(super) struct EditorPageState {
     pub(super) editor_exit_group: bool,
     pub(super) editor_search_bar: Option<ui::EditorSearchBar>,
     pub(super) editor_search_memory: Option<ui::EditorSearchBar>,
-    pub(super) editor_inline_replace_request: Option<(u64, u64)>,
+    pub(super) editor_inline_replace_request: Option<SearchPreview<()>>,
     pub(super) editor_load_state: Option<EditorLoadState>,
     pub(super) editor_save_state: Option<EditorSaveState>,
     pub(super) editor_vim_save_result: Option<Result<PathBuf, String>>,
@@ -432,9 +433,9 @@ pub(super) struct EditorPageState {
     pub(super) editor_search_fields: Vec<platform::management::ManagementField>,
     pub(super) editor_preview_task: document_engine::search::PreviewTask,
     pub(super) editor_preview_request:
-        Option<(u64, u64, Vec<platform::management::ManagementField>)>,
+        Option<SearchPreview<Vec<platform::management::ManagementField>>>,
     pub(super) editor_replace_preview:
-        Option<(u64, u64, Vec<document_engine::search::Replacement>)>,
+        Option<SearchPreview<Vec<document_engine::search::Replacement>>>,
     pub(super) editor_recovery_id: document_engine::recovery::RecoveryId,
     pub(super) editor_recovery_lease: Option<document_engine::recovery::EditorRecoveryLease>,
 }

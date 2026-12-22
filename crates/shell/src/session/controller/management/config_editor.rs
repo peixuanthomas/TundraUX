@@ -1,5 +1,6 @@
 use super::editor_config::Effect as ConfigEffect;
 use super::*;
+use crate::process_host::registry::editor_search;
 
 /// Private editor state. Configuration contents never enter recovery drafts or task output.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -9,16 +10,6 @@ pub(in crate::session) struct ConfigEditorState {
     pub(in crate::session) pending_action: Option<String>,
     privileged_read: bool,
     pub(super) history: ManagementSnapshot,
-}
-
-fn field(id: &str, value: String) -> ManagementField {
-    ManagementField {
-        id: id.into(),
-        label: management_text("field", id, id),
-        value,
-        required: true,
-        ..Default::default()
-    }
 }
 
 fn source_text(state: Option<&EditorState>) -> String {
@@ -68,64 +59,16 @@ impl ShellSession {
             .editor_state()
             .and_then(|s| s.selected_text())
             .unwrap_or_default();
-        let mut fields = Vec::new();
-        for (id, default) in [
-            ("text", selected.as_str()),
-            ("regex", "false"),
-            ("case_sensitive", "true"),
-            ("whole_word", "false"),
-            ("backwards", "false"),
-        ] {
-            let value = remembered
-                .iter()
-                .find(|f| f.id == id)
-                .map_or_else(|| default.to_owned(), |f| f.value.clone());
-            let mut input = field(id, value);
-            input.label = i18n::tr!(format!("editor-search-{id}"));
-            input.required = false;
-            if id != "text" {
-                input.choices = vec!["false".into(), "true".into()];
-            }
-            fields.push(input);
-        }
-        if replace {
-            let mut replacement = field(
-                "replacement",
-                remembered
-                    .iter()
-                    .find(|f| f.id == "replacement")
-                    .map_or_else(String::new, |f| f.value.clone()),
-            );
-            replacement.required = false;
-            replacement.label = i18n::tr!("editor-search-replacement");
-            fields.push(replacement);
-            fields.push(ManagementField {
-                id: "scope".into(),
-                label: i18n::tr!("editor-search-scope"),
-                value: i18n::tr!("editor-search-all"),
-                choices: vec![
-                    i18n::tr!("editor-search-all"),
-                    i18n::tr!("editor-search-current"),
-                ],
-                ..Default::default()
-            });
-        }
+        let fields = editor_search::fields(replace, &selected, remembered);
         self.config_form(
             if replace { "replace" } else { "find" },
-            i18n::tr!(
-                "editor-search-help",
-                next_key = ui::EditorMenuAction::FindNext.shortcut_label().unwrap(),
-                previous_key = ui::EditorMenuAction::FindPrevious.shortcut_label().unwrap()
-            ),
+            editor_search::help(),
             fields,
         );
     }
 
     fn submit_editor_search(&mut self, action: &str, fields: Vec<ManagementField>) {
-        use document_engine::{
-            EditorCommand,
-            search::{SearchEngine, SearchOptions},
-        };
+        use document_engine::{EditorCommand, search::SearchEngine};
         if self.pages.editor.editor_save_state.is_some()
             || self.pages.editor.editor_load_state.is_some()
             || self.pages.editor.editor_config.pending_action.is_some()
@@ -137,19 +80,17 @@ impl ShellSession {
         };
         if action == "replace-apply" {
             let before = state.revision();
-            let Some((generation, revision, replacements)) =
-                self.pages.editor.editor_replace_preview.take()
-            else {
+            let Some(preview) = self.pages.editor.editor_replace_preview.take() else {
                 return;
             };
-            if generation != self.pages.editor.editor_document_generation || revision != before {
+            if !preview.current(self.pages.editor.editor_document_generation, Some(before)) {
                 self.notify_status(i18n::msg!("editor-search-stale-preview"));
                 return;
             }
             self.app.dispatch_at(
                 crate::host_state::SessionCommand::Editor(EditorCommand::ReplaceMatches {
-                    revision,
-                    replacements,
+                    revision: preview.revision,
+                    replacements: preview.data,
                 }),
                 Instant::now(),
             );
@@ -167,20 +108,8 @@ impl ShellSession {
             self.reveal_source_caret();
             return;
         }
-        let value = |id: &str| {
-            fields
-                .iter()
-                .find(|f| f.id == id)
-                .map_or("", |f| f.value.as_str())
-        };
-        let query = value("text").to_owned();
-        let options = SearchOptions {
-            regex: value("regex") == "true",
-            case_sensitive: value("case_sensitive") != "false",
-            whole_word: value("whole_word") == "true",
-        };
-        let backwards = value("backwards") == "true";
-        let engine = match SearchEngine::new(&query, options) {
+        let query = editor_search::Query::read(&fields);
+        let engine = match SearchEngine::new(&query.text, query.options) {
             Ok(engine) => engine,
             Err(error) => {
                 self.config_form(action, error.to_string(), fields);
@@ -193,18 +122,15 @@ impl ShellSession {
             }
             let source = state.source_rope_snapshot().unwrap();
             let revision = state.revision();
-            let target = (value("scope") == i18n::tr!("editor-search-current")).then(|| {
-                document_engine::search::PreviewTarget {
-                    selection: state.selected_range().map(std::ops::Range::from),
-                    cursor: state.cursor.byte_offset,
-                    backwards,
-                }
-            });
+            let target = query.target(
+                state.selected_range().map(std::ops::Range::from),
+                state.cursor.byte_offset,
+            );
             self.pages.editor.editor_preview_task.cancel();
             self.pages.editor.editor_preview_request = None;
             self.pages.editor.editor_replace_preview = None;
-            if source.len_bytes() > 64 * 1024 {
-                self.pages.editor.editor_preview_request = Some((
+            if editor_search::background_preview(source.len_bytes()) {
+                self.pages.editor.editor_preview_request = Some(editor_search::Preview::new(
                     self.pages.editor.editor_document_generation,
                     revision,
                     fields.clone(),
@@ -212,21 +138,21 @@ impl ShellSession {
                 self.pages.editor.editor_preview_task.start(
                     engine,
                     source,
-                    value("replacement").to_owned(),
+                    query.replacement,
                     target,
                 );
-                self.config_form("replace", i18n::tr!("editor-search-working"), fields);
+                self.config_form("replace", i18n::tr!("app-editor-search-working"), fields);
             } else {
-                let result = engine.preview_for(&source, value("replacement"), target);
+                let result = engine.preview_for(&source, &query.replacement, target);
                 self.finish_editor_preview(result, fields);
             }
         } else {
             self.pages.editor.editor_search_fields = fields;
             self.app.dispatch_at(
                 crate::host_state::SessionCommand::Editor(EditorCommand::Find {
-                    query,
-                    options,
-                    backwards,
+                    query: query.text,
+                    options: query.options,
+                    backwards: query.backwards,
                 }),
                 Instant::now(),
             );
@@ -243,9 +169,9 @@ impl ShellSession {
     }
     pub(in crate::session) fn poll_editor_preview(&mut self) -> bool {
         let changed = self.poll_inline_replacement();
-        if self.pages.editor.editor_preview_request.is_none() {
+        let Some(request) = &self.pages.editor.editor_preview_request else {
             return changed;
-        }
+        };
         let valid_form = self
             .pages
             .management
@@ -254,32 +180,25 @@ impl ShellSession {
             .as_ref()
             .is_some_and(|form| {
                 matches!(&form.purpose, FormPurpose::Configuration(action) if action == "replace")
-                    && self
-                        .pages
-                        .editor
-                        .editor_preview_request
-                        .as_ref()
-                        .is_some_and(|(_, _, fields)| *fields == form.fields)
+                    && request.data == form.fields
             });
-        let valid_revision = self
-            .pages
-            .editor
-            .editor_preview_request
-            .as_ref()
-            .is_some_and(|(generation, revision, _)| {
-                *generation == self.pages.editor.editor_document_generation
-                    && self
-                        .app
-                        .editor_state()
-                        .is_some_and(|s| s.revision() == *revision)
-            });
+        let valid_revision = request.current(
+            self.pages.editor.editor_document_generation,
+            self.app.editor_state().map(EditorState::revision),
+        );
         if !valid_form || !valid_revision {
             self.pages.editor.editor_preview_task.cancel();
             self.pages.editor.editor_preview_request = None;
             return true;
         }
         if let Some(result) = self.pages.editor.editor_preview_task.take() {
-            let (_, _, fields) = self.pages.editor.editor_preview_request.take().unwrap();
+            let fields = self
+                .pages
+                .editor
+                .editor_preview_request
+                .take()
+                .unwrap()
+                .data;
             self.finish_editor_preview(result, fields);
             return true;
         }
@@ -295,27 +214,19 @@ impl ShellSession {
         fields: Vec<ManagementField>,
     ) {
         let Ok(replacements) = result else {
-            self.config_form("replace", i18n::tr!("editor-search-preview-limit"), fields);
+            self.config_form(
+                "replace",
+                i18n::tr!("app-editor-search-preview-limit"),
+                fields,
+            );
             return;
         };
         let Some(state) = self.app.editor_state() else {
             return;
         };
-        let mut message = i18n::tr!("editor-search-preview-count", count = replacements.len());
-        for edit in replacements.iter().take(40) {
-            let line = state
-                .source_position(edit.range.start)
-                .map_or(1, |(line, _)| line + 1);
-            let before: String = edit.original.chars().take(100).collect();
-            let after: String = edit.replacement.chars().take(100).collect();
-            message.push_str(&format!("\n{line}: {before:?} → {after:?}"));
-        }
-        if replacements.len() > 40 {
-            message.push_str(&format!(
-                "\n{}",
-                i18n::tr!("editor-search-preview-truncated")
-            ));
-        }
+        let message = editor_search::preview_message(&replacements, |offset| {
+            state.source_position(offset).map(|(line, _)| line)
+        });
         let revision = state.revision();
         self.pages.editor.editor_search_fields = fields;
         if replacements.is_empty() {
@@ -325,7 +236,7 @@ impl ShellSession {
                 self.pages.editor.editor_search_fields.clone(),
             );
         } else {
-            self.pages.editor.editor_replace_preview = Some((
+            self.pages.editor.editor_replace_preview = Some(editor_search::Preview::new(
                 self.pages.editor.editor_document_generation,
                 revision,
                 replacements,
@@ -668,6 +579,15 @@ mod save_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn field(id: &str, value: String) -> ManagementField {
+        ManagementField {
+            id: id.into(),
+            value,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn advanced_search_previews_before_applying_and_undoes_as_one_batch() {
         let mut s = loaded();
@@ -716,7 +636,7 @@ mod tests {
                 .editor_replace_preview
                 .as_ref()
                 .unwrap()
-                .2
+                .data
                 .len(),
             1
         );

@@ -3,6 +3,7 @@ use crate::{Close, Template, Text, msg};
 pub mod commands;
 pub mod config;
 pub mod script;
+pub mod search;
 pub mod text;
 pub mod video;
 use script::{

@@ -2,6 +2,8 @@
 
 An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
+The [search contract](src/document/search.rs) shares options, controls and UTF-8 byte ranges between Editor, the renderer and the document engine.
+
 [Configuration documents](src/document/config.rs) carry the source version, candidate text, file properties and validation result over a private connection. [Management fields](src/management.rs) preserve the service’s field IDs, controls and choices when an app asks for a review form.
 
 The configuration menu and forms use the same [document action](src/document/commands.rs) labels from Editor.

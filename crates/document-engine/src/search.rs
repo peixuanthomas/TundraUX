@@ -11,21 +11,7 @@ use std::sync::{
 };
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SearchOptions {
-    pub regex: bool,
-    pub case_sensitive: bool,
-    pub whole_word: bool,
-}
-impl Default for SearchOptions {
-    fn default() -> Self {
-        Self {
-            regex: false,
-            case_sensitive: true,
-            whole_word: false,
-        }
-    }
-}
+pub use tundra_sdk::document::search::{PreviewTarget, Replacement, SearchOptions};
 
 #[derive(Debug, Clone)]
 pub struct SearchEngine {
@@ -33,13 +19,6 @@ pub struct SearchEngine {
     literal: bool,
     empty: bool,
     literal_bytes: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Replacement {
-    pub range: Range<usize>,
-    pub original: String,
-    pub replacement: String,
 }
 
 impl SearchEngine {
@@ -504,10 +483,3 @@ impl PreviewTask {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PreviewLimitExceeded;
-
-#[derive(Debug, Clone)]
-pub struct PreviewTarget {
-    pub selection: Option<Range<usize>>,
-    pub cursor: usize,
-    pub backwards: bool,
-}

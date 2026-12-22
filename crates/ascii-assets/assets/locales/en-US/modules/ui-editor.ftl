@@ -123,22 +123,7 @@ ui-editor-wrap = Toggle soft wrap
 ui-editor-format-json = Format JSON
 editor-search-stale-preview = The document changed. Create a new replacement preview.
 editor-search-invalid-range = Replacement ranges are invalid or no longer match the document.
-editor-search-text = Find
-editor-search-regex = Regular expression
-editor-search-case_sensitive = Case sensitive
-editor-search-whole_word = Whole word
-editor-search-backwards = Search backwards
-editor-search-replacement = Replace with (empty deletes matches)
-editor-search-scope = Replace scope
-editor-search-all = All matches
-editor-search-current = Current / next match
-editor-search-help = { $next_key }: next · { $previous_key }: previous. Regex replacements support $1 and ${ "{" }name{ "}" }. Matches respect grapheme boundaries.
-editor-search-preview-count = Matches to replace: { $count }. Confirm to apply or press Esc to cancel. Undo reverts all replacements at once.
-editor-search-preview-truncated = Showing the first 40 replacements. Apply includes all matches.
-editor-search-count = Match { $current } / { $count } · { $next_key } / { $previous_key }
 
-editor-search-working = Searching…
-editor-search-preview-limit = The replacement preview exceeds 10,000 matches or 8 MiB. Narrow the query before applying.
 editor-wrap-working = Preparing wrapped lines…
 
 ui-editor-help = Help

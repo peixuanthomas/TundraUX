@@ -6,7 +6,8 @@ pub(crate) use app_command_line::{
 };
 pub(crate) use app_editor::{
     config as editor_config, cursor as editor_cursor, dialog as editor_dialog,
-    files as editor_files, pdf as editor_pdf, recovery as editor_recovery, video as editor_video,
+    files as editor_files, pdf as editor_pdf, recovery as editor_recovery, search as editor_search,
+    video as editor_video,
 };
 pub(crate) use app_explorer::archive as explorer_archive;
 pub(crate) use app_explorer::locations as explorer_locations;

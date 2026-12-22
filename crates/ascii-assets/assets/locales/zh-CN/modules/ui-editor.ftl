@@ -114,22 +114,7 @@ ui-editor-wrap = 切换软换行
 ui-editor-format-json = 格式化 JSON
 editor-search-stale-preview = 文档已更改，请重新生成替换预览。
 editor-search-invalid-range = 替换范围无效或与当前文档不一致。
-editor-search-text = 查找文本
-editor-search-regex = 正则表达式
-editor-search-case_sensitive = 区分大小写
-editor-search-whole_word = 整词匹配
-editor-search-backwards = 向前查找
-editor-search-replacement = 替换为（留空删除匹配内容）
-editor-search-scope = 替换范围
-editor-search-all = 全部匹配
-editor-search-current = 当前／下一个匹配
-editor-search-help = { $next_key }：下一个 · { $previous_key }：上一个。正则替换支持 $1 和 ${ "{" }name{ "}" }。匹配保留完整字素边界。
-editor-search-preview-count = 将替换 { $count } 处。确认后生效，按 Esc 取消。一次撤销可还原所有替换。
-editor-search-preview-truncated = 仅显示前 40 处预览，应用将处理全部匹配。
-editor-search-count = 匹配 { $current } / { $count } · { $next_key } / { $previous_key }
 
-editor-search-working = 正在搜索…
-editor-search-preview-limit = 替换预览超过 10,000 处匹配或 8 MiB，请缩小搜索范围后再应用。
 editor-wrap-working = 正在计算软换行…
 
 ui-editor-help = 帮助

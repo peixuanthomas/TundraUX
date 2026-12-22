@@ -32,19 +32,7 @@ pub enum EditorMenu {
     Help,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorSearchControl {
-    Query,
-    Replacement,
-    MatchCase,
-    WholeWord,
-    Regex,
-    Previous,
-    Next,
-    Replace,
-    ReplaceAll,
-    Close,
-}
+pub use tundra_sdk::document::search::EditorSearchControl;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorSearchBar {
@@ -93,9 +81,9 @@ pub fn editor_search_label(control: EditorSearchControl) -> String {
     let key = match control {
         Query => "ui-editor-find",
         Replacement => "ui-editor-replace",
-        MatchCase => "editor-search-case_sensitive",
-        WholeWord => "editor-search-whole_word",
-        Regex => "editor-search-regex",
+        MatchCase => "app-editor-search-case_sensitive",
+        WholeWord => "app-editor-search-whole_word",
+        Regex => "app-editor-search-regex",
         Previous => return super::layout::menu_action_label(EditorMenuAction::FindPrevious),
         Next => return super::layout::menu_action_label(EditorMenuAction::FindNext),
         Replace => "ui-editor-search-replace",

@@ -26,6 +26,8 @@ The [player template](src/player/mod.rs) handles focus, keyboard and media keys,
 
 Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
 
+The inline search bar renders the shared document controls. Editor supplies the option labels and decides what activating each control does.
+
 The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
 
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.

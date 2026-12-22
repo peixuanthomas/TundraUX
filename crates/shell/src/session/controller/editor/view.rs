@@ -446,7 +446,7 @@ impl ShellSession {
                         .editor
                         .editor_inline_replace_request
                         .as_ref()
-                        .map(|_| i18n::tr!("editor-search-working"))
+                        .map(|_| i18n::tr!("app-editor-search-working"))
                 })
         };
         if !reading
@@ -455,10 +455,10 @@ impl ShellSession {
             && search.revision == state.revision()
         {
             model.status_message = Some(if search.pending {
-                i18n::tr!("editor-search-working")
+                i18n::tr!("app-editor-search-working")
             } else {
                 i18n::tr!(
-                    "editor-search-count",
+                    "app-editor-search-count",
                     next_key = ui::EditorMenuAction::FindNext.shortcut_label().unwrap(),
                     previous_key = ui::EditorMenuAction::FindPrevious.shortcut_label().unwrap(),
                     current = search.current.map_or(0, |i| search.first_match + i + 1),
