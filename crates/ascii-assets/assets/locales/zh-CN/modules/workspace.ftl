@@ -46,6 +46,7 @@ workspace-close-wait-message = 窗口还在清理。强制关闭可能丢失未�
 workspace-close-size-message = 放大终端以确认保存或停止任务，也可以继续等待。强制关闭可能丢失未保存的内容。
 workspace-close-wait-continue = 继续等待
 workspace-close-wait-force = 强制终止
+workspace-storage-detail = { $detail }
 workspace-services-unavailable = 共享服务无响应。请稍后重试。
 workspace-services-conflict = 其他窗口已更新数据。请刷新后重试。
 workspace-services-forbidden = 权限不足，无法执行此操作。

@@ -47,3 +47,9 @@ app-clock-help-alarm = Create an alarm at the entered time
 app-clock-help-countdown = Start a countdown for the entered duration
 app-clock-help-confirm = Advance to the next field. In the seconds field, create the alarm
 app-clock-help-cancel = Cancel
+
+app-clock-load-failed = Clock data could not be loaded: { $reason }
+app-clock-save-failed = Clock data could not be saved: { $reason }
+app-clock-multiple-due = Multiple reminders are due
+app-clock-due-storage-error = { $due }. { $storage_error }
+app-clock-input-exhausted = No clock entry IDs remain

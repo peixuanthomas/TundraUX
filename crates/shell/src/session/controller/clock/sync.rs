@@ -95,7 +95,7 @@ impl ShellSession {
                 match self.persist_clock_scheduler_at(&snapshot, Instant::now()) {
                     Ok(()) => {
                         self.clock_persist_pending = false;
-                        self.clock_pending_due_summary = None;
+                        self.clock_reminders.clear();
                         self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                     }
                     Err(error) => {

@@ -191,7 +191,7 @@ impl ShellSession {
             workspace_clock: Default::default(),
 
             clock_persist_pending: false,
-            clock_pending_due_summary: None,
+            clock_reminders: Default::default(),
             clock_profile_pending_sync: None,
             time_sync_attempted: false,
             time_sync_dialog_visible: false,

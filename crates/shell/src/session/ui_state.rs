@@ -387,7 +387,7 @@ pub struct UiSessionState {
     pub(super) workspace_clock: super::clock_workspace::WorkspaceClock,
 
     pub(super) clock_persist_pending: bool,
-    pub(super) clock_pending_due_summary: Option<i18n::LocalizedText>,
+    pub(super) clock_reminders: crate::process_host::registry::PendingReminders,
     pub(super) clock_profile_pending_sync: Option<ClockProfile>,
     pub(super) time_sync_attempted: bool,
     pub(super) time_sync_dialog_visible: bool,

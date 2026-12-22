@@ -46,7 +46,7 @@ impl ShellSession {
         self.pages.clock.clock_entry_window_start = 0;
         self.pages.clock.clock_create_state = None;
         self.clock_persist_pending = false;
-        self.clock_pending_due_summary = None;
+        self.clock_reminders.clear();
         self.clock_profile_pending_sync = None;
 
         if SessionServicesClient::current().is_some() {
@@ -59,7 +59,11 @@ impl ShellSession {
         let document = match storage.load_clock() {
             Ok(document) => document,
             Err(error) => {
-                self.report_clock_storage_error(error.to_string());
+                self.notify_alert_with_key(
+                    CLOCK_STORAGE_ALERT_KEY,
+                    i18n::msg!("app-clock-load-failed", reason = error.to_string()),
+                    ui::NotificationTone::Error,
+                );
                 return;
             }
         };
@@ -86,14 +90,14 @@ impl ShellSession {
         self.sync_clock_selection_at(now);
         let ordinary_due = self.handle_clock_due_events(due);
         if let Some(summary) = ordinary_due {
-            self.remember_clock_due_summary(summary);
+            self.clock_reminders.remember(summary);
         }
 
         if let Err(error) = self.persist_clock_scheduler_at(&snapshot, now) {
             self.clock_persist_pending = true;
             self.report_clock_storage_error(error);
         } else {
-            self.clock_pending_due_summary = None;
+            self.clock_reminders.clear();
             self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
         }
     }
@@ -149,40 +153,7 @@ impl ShellSession {
         &mut self,
         message: impl Into<i18n::LocalizedText>,
     ) {
-        let ordinary_due = self.clock_pending_due_summary.clone();
-        self.report_clock_storage_error_with_due(message, ordinary_due.as_ref());
-    }
-
-    pub(in crate::session) fn remember_clock_due_summary(
-        &mut self,
-        summary: impl Into<i18n::LocalizedText>,
-    ) {
-        let summary = summary.into();
-        self.clock_pending_due_summary = Some(match self.clock_pending_due_summary.take() {
-            None => summary,
-            Some(previous) if previous == summary => previous,
-            Some(_) => i18n::LocalizedText::from(i18n::msg!("shell-multiple-reminders-are-due")),
-        });
-    }
-
-    pub(in crate::session) fn report_clock_storage_error_with_due(
-        &mut self,
-        message: impl Into<i18n::LocalizedText>,
-        ordinary_due: Option<&i18n::LocalizedText>,
-    ) {
-        let storage_error = i18n::LocalizedText::from(i18n::msg!(
-            "shell-clock-data-could-not-be-saved-arg1",
-            arg1 = i18n::LocalizedText::from(message.into())
-        ));
-        let message = ordinary_due
-            .map(|due| {
-                i18n::LocalizedText::from(i18n::msg!(
-                    "shell-due-storage-error",
-                    due = due.clone(),
-                    storage_error = storage_error.clone()
-                ))
-            })
-            .unwrap_or(storage_error);
+        let message = self.clock_reminders.save_failed(message.into());
         self.notify_alert_with_key(
             CLOCK_STORAGE_ALERT_KEY,
             message,
@@ -206,7 +177,7 @@ impl ShellSession {
             match &result {
                 Ok(()) => {
                     state.clock_persist_pending = false;
-                    state.clock_pending_due_summary = None;
+                    state.clock_reminders.clear();
                     state.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                 }
                 Err(error) => state.report_clock_storage_error(error.clone()),
@@ -269,14 +240,14 @@ impl ShellSession {
             None
         };
         if let Some(summary) = ordinary_due {
-            self.remember_clock_due_summary(summary);
+            self.clock_reminders.remember(summary);
         }
         let changed = changed || has_due || self.clock_persist_pending;
         if has_due || self.clock_persist_pending {
             match self.persist_clock_scheduler_at(snapshot, now) {
                 Ok(()) => {
                     self.clock_persist_pending = false;
-                    self.clock_pending_due_summary = None;
+                    self.clock_reminders.clear();
                     self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                 }
                 Err(error) => {
@@ -875,7 +846,7 @@ impl ShellSession {
 
 fn clock_scheduler_error_message(error: &ClockSchedulerError) -> i18n::LocalizedText {
     match error {
-        ClockSchedulerError::IdSpaceExhausted => i18n::msg!("shell-clock-input-exhausted").into(),
-        ClockSchedulerError::EntryNotFound => i18n::msg!("shell-clock-input-missing").into(),
+        ClockSchedulerError::IdSpaceExhausted => i18n::msg!("app-clock-input-exhausted").into(),
+        ClockSchedulerError::EntryNotFound => i18n::msg!("app-clock-entry-no-longer-exists").into(),
     }
 }

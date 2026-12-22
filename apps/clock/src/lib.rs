@@ -2,8 +2,11 @@
 
 mod help;
 mod input;
+mod reminders;
 pub use help::help;
 pub use input::TimeInput;
+pub use reminders::PendingReminders;
+use reminders::{can_snooze, due};
 
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, Page};
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
@@ -35,46 +38,6 @@ fn entry_label(entry: &Entry) -> Text {
         Kind::Alarm => msg!("app-clock-daily", time = &entry.time).into(),
         Kind::Countdown => msg!("app-clock-time-left", time = &entry.time).into(),
     }
-}
-
-fn can_snooze(entry: &Entry) -> bool {
-    entry.kind == Kind::Alarm && entry.strong
-}
-
-fn reminders(entries: Vec<Entry>) -> Vec<Effect> {
-    let mut effects = Vec::new();
-    let mut ordinary = Vec::new();
-    for entry in entries {
-        let snooze =
-            can_snooze(&entry).then(|| msg!("app-clock-snooze", minutes = SNOOZE_MINUTES).into());
-        let message = match entry.kind {
-            Kind::Alarm => msg!("app-clock-alarm-due", time = entry.time),
-            Kind::Countdown => msg!("app-clock-countdown-finished"),
-        };
-        if !entry.strong {
-            ordinary.push(message);
-            continue;
-        }
-        let title = match entry.kind {
-            Kind::Alarm => msg!("app-clock-alarm-reminder"),
-            Kind::Countdown => msg!("app-clock-countdown-reminder"),
-        };
-        effects.push(Effect::Remind {
-            id: entry.id,
-            title: title.into(),
-            message: message.into(),
-            snooze,
-            dismiss: msg!("app-clock-dismiss").into(),
-        });
-    }
-    match ordinary.len() {
-        0 => {}
-        1 => effects.push(Effect::Toast(ordinary.pop().unwrap().into())),
-        count => effects.push(Effect::Toast(
-            msg!("app-clock-due-count", count = count).into(),
-        )),
-    }
-    effects
 }
 
 impl Clock {
@@ -128,7 +91,7 @@ impl App<ClockTemplate> for Clock {
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::Due(entries) => return reminders(entries),
+            Event::Due(entries) => return due(entries),
             Event::Snapshot { entries, writable } => {
                 self.entries = entries;
                 self.writable = writable;
@@ -149,7 +112,7 @@ impl App<ClockTemplate> for Clock {
                 return self
                     .entry(id)
                     .filter(|entry| can_snooze(entry))
-                    .map_or_else(Vec::new, |entry| reminders(vec![entry.clone()]));
+                    .map_or_else(Vec::new, |entry| due(vec![entry.clone()]));
             }
             Event::Snooze(id) => {
                 let Some(entry) = self.entry(id) else {

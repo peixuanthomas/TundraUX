@@ -130,8 +130,8 @@ fn versioned(revision: u64, value: impl Serialize) -> Result<ServiceValue, Servi
 fn storage_error(error: storage::StorageError) -> ServiceError {
     ServiceError::OperationFailed {
         message: serde_json::to_value(i18n::msg!(
-            "shell-clock-data-could-not-be-saved-arg1",
-            arg1 = error.to_string()
+            "workspace-storage-detail",
+            detail = error.to_string()
         ))
         .expect("clock storage message serializes"),
     }

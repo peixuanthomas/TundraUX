@@ -47,3 +47,9 @@ app-clock-help-alarm = 按输入的时间创建闹钟
 app-clock-help-countdown = 按输入的时长开始倒计时
 app-clock-help-confirm = 跳到下一栏。在秒数栏按下会创建闹钟
 app-clock-help-cancel = 取消新建
+
+app-clock-load-failed = 无法读取时钟数据：{ $reason }
+app-clock-save-failed = 无法保存时钟数据：{ $reason }
+app-clock-multiple-due = 多项提醒已到时间
+app-clock-due-storage-error = { $due }。{ $storage_error }
+app-clock-input-exhausted = 时钟条目 ID 已用尽

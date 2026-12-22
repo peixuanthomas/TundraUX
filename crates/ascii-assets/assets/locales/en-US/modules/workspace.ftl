@@ -46,6 +46,7 @@ workspace-close-wait-message = The window is still closing. If you force quit, y
 workspace-close-size-message = Enlarge the terminal to confirm saving or stopping tasks, or keep waiting. If you force quit, you may lose unsaved work.
 workspace-close-wait-continue = Keep waiting
 workspace-close-wait-force = Force kill
+workspace-storage-detail = { $detail }
 workspace-services-unavailable = Shared services are unresponsive. Try again shortly.
 workspace-services-conflict = Another window made a change. Refresh and try again.
 workspace-services-forbidden = You do not have permission to perform this operation.
