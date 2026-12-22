@@ -14,7 +14,6 @@ shell-action-arg1-esc-cancel = { $action } · { $arg1 } · Esc 取消
 shell-add-to-launcher = 添加到启动器
 shell-add-widget = 添加组件
 shell-added = 添加
-shell-added-arg1-item-s-arg2 = 已添加 { $arg1 } 项{ $arg2 }
 shell-adjust-tundraux = 调整 TundraUX
 shell-admin-already-exists = 管理员已存在
 shell-administrator-access-required = 需要管理员权限
@@ -318,7 +317,6 @@ shell-recovered-as-an-unbound-draft-because-the-original-file-changed-use-save-a
 shell-recovered-with-warnings = 已恢复，但存在警告
 shell-refresh = 刷新
 shell-refreshing-log-query = 正在刷新日志查询…
-shell-rejected-skipped = ，跳过 { $rejected } 项
 shell-reload = 重新加载
 shell-reloading = 正在重新加载
 shell-reloading-arg1 = 正在重新加载 { $arg1 }

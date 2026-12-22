@@ -383,11 +383,13 @@ fn launcher_scrollbars_reach_tail_in_both_views_without_launch_or_reorder() {
 fn launcher_open_button_waits_for_release_and_drag_cancels_activation() {
     let mut state = state((72, 20));
     state.enter_screen(ShellScreen::Launcher);
-    state.pages.launcher.launcher_selected_index = state
-        .available_built_in_applications()
-        .iter()
-        .position(|app| app.id == launch_service::EDITOR_ID)
-        .unwrap();
+    state.select_launcher_index(
+        state
+            .available_built_in_applications()
+            .iter()
+            .position(|app| app.id == launch_service::EDITOR_ID)
+            .unwrap(),
+    );
     state.refresh_hit_map();
     draw_buttons(&mut state);
     let layout = ui::launcher_layout(main_area(&state), &state.to_launcher_view_model());

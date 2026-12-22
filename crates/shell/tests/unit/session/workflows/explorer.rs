@@ -1051,11 +1051,13 @@ fn explorer_blank_context_opens_terminal_at_directory_and_returns_without_reusin
 
         state.enter_screen(ShellScreen::Launcher);
         state.pages.common.focused_component = ShellComponent::Launcher;
-        state.pages.launcher.launcher_selected_index = state
-            .available_built_in_applications()
-            .iter()
-            .position(|application| application.id == launch_service::COMMAND_LINE_ID)
-            .unwrap();
+        state.select_launcher_index(
+            state
+                .available_built_in_applications()
+                .iter()
+                .position(|application| application.id == launch_service::COMMAND_LINE_ID)
+                .unwrap(),
+        );
         state.refresh_hit_map();
         state.apply_input_with_platform(InputEvent::from_key_label("Enter"), &platform);
         assert_eq!(state.active_screen(), ShellScreen::CommandLine);

@@ -33,35 +33,12 @@ impl ShellSession {
         }
         let config = self.app.storage_config().launcher.clone();
         let builtins = self.available_built_in_applications();
-        let builtin_count = builtins.len();
         for page in pages {
             self.with_page_context(page, |state| {
                 let Some(previous) = state.app.launcher_state() else {
                     return;
                 };
-                let selected = state
-                    .pages
-                    .launcher
-                    .launcher_selected_index
-                    .checked_sub(builtin_count)
-                    .and_then(|index| previous.items.get(index));
                 let next = previous.refreshed(&config);
-                if let Some(selected) = selected {
-                    let index = next
-                        .items
-                        .iter()
-                        .position(|item| item.record.id == selected.record.id);
-                    state.pages.launcher.launcher_selected_index = index.map_or_else(
-                        || {
-                            state
-                                .pages
-                                .launcher
-                                .launcher_selected_index
-                                .min((builtin_count + next.items.len()).saturating_sub(1))
-                        },
-                        |index| builtin_count + index,
-                    );
-                }
                 if let Some(menu) = &state.pages.launcher.context_menu
                     && let Some(id) = &menu.id
                     && !next.items.iter().any(|item| &item.record.id == id)
@@ -76,6 +53,7 @@ impl ShellSession {
                     crate::host_state::SessionCommand::SetLauncherState(Some(next)),
                     Instant::now(),
                 );
+                state.pages.launcher.app = Some(state.launcher_grid());
             });
         }
     }
@@ -107,6 +85,7 @@ impl ShellSession {
             .allowed
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn built_in_launcher_count(&self) -> usize {
         self.available_built_in_applications().len()
     }
@@ -122,6 +101,7 @@ impl ShellSession {
         .collect()
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn launcher_item_count(&self) -> usize {
         self.built_in_launcher_count()
             + self
@@ -129,13 +109,6 @@ impl ShellSession {
                 .launcher_state()
                 .map(|state| state.items.len())
                 .unwrap_or(0)
-    }
-
-    pub(in crate::session) fn selected_external_launcher_index(&self) -> Option<usize> {
-        let model = self.to_launcher_view_model();
-        let item = model.items.get(model.selected_index?)?;
-        self.canonical_launcher_index(&item.id)?
-            .checked_sub(self.built_in_launcher_count())
     }
 
     #[cfg(test)]
@@ -199,11 +172,6 @@ impl ShellSession {
         self.notify_status(i18n::msg!("app-launcher-name"));
         self.load_launcher_view_preference();
         self.refresh_launcher(platform);
-        self.pages.launcher.launcher_selected_index = self
-            .pages
-            .launcher
-            .launcher_selected_index
-            .min(self.launcher_item_count().saturating_sub(1));
         self.pages.launcher.launcher_pending_confirmation = None;
         self.pages.launcher.launcher_drag = None;
         self.refresh_hit_map();
@@ -329,27 +297,11 @@ impl ShellSession {
         }
     }
 
-    fn canonical_launcher_index(&self, id: &str) -> Option<usize> {
-        self.available_built_in_applications()
-            .iter()
-            .position(|app| app.id == id)
-            .or_else(|| {
-                self.app
-                    .launcher_state()?
-                    .items
-                    .iter()
-                    .position(|item| item.record.id == id)
-                    .map(|index| index + self.built_in_launcher_count())
-            })
-    }
-
     pub(in crate::session) fn selected_launcher_id(&self) -> Option<String> {
-        let external_index = self.selected_external_launcher_index()?;
-        self.app
-            .launcher_state()?
-            .items
-            .get(external_index)
-            .map(|item| item.record.id.clone())
+        let grid = self.launcher_grid();
+        let page = grid.page();
+        let item = page.item(page.selected?)?;
+        (!item.builtin).then(|| item.id.clone())
     }
 
     pub(in crate::session) fn update_launcher_state(
@@ -712,35 +664,18 @@ impl ShellSession {
                     });
             }
             LauncherEffect::Added(results) => {
-                let added_ids = results
-                    .iter()
-                    .filter_map(|result| match &result.outcome {
-                        LauncherAddOutcome::Added { id } => Some(id.clone()),
+                let (selected, message) = launcher_entries::additions(results.iter().map(
+                    |result| match &result.outcome {
+                        LauncherAddOutcome::Added { id } => Some(id.as_str()),
                         LauncherAddOutcome::Duplicate | LauncherAddOutcome::Rejected { .. } => None,
-                    })
-                    .collect::<Vec<_>>();
-                if let Some(id) = added_ids.last()
-                    && let Some(index) = self
-                        .app
-                        .launcher_state()
-                        .and_then(|state| state.items.iter().position(|item| &item.record.id == id))
-                {
-                    self.pages.launcher.launcher_selected_index =
-                        index.saturating_add(self.built_in_launcher_count());
-                }
-                let rejected = results.len().saturating_sub(added_ids.len());
-                self.notify_status(i18n::msg!(
-                    "shell-added-arg1-item-s-arg2",
-                    arg1 = added_ids.len(),
-                    arg2 = if rejected > 0 {
-                        i18n::LocalizedText::from(i18n::msg!(
-                            "shell-rejected-skipped",
-                            rejected = rejected
-                        ))
-                    } else {
-                        i18n::LocalizedText::from("")
-                    }
+                    },
                 ));
+                if let Some(id) = selected
+                    && self.active_screen() == ShellScreen::Launcher
+                {
+                    self.launcher_action(Event::Select(id.to_owned()));
+                }
+                self.notify_status(message);
             }
         }
     }

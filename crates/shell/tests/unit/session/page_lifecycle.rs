@@ -345,9 +345,9 @@ fn nested_background_delivery_restores_the_outer_owner_and_keeps_the_visible_pag
     state.enter_new_page(ShellScreen::Settings);
     let visible = state.active_page_id();
     state.with_page_context(first, |session| {
-        session.pages.launcher.launcher_selected_index = 11;
+        session.pages.launcher.launcher_viewport_offset = 11;
         session.with_page_context(second, |session| {
-            session.pages.launcher.launcher_selected_index = 22
+            session.pages.launcher.launcher_viewport_offset = 22
         });
         assert_eq!(session.pages.launcher.selected_id(), Some(first));
         session.pages.common.error_message = Some("outer owner".into());
@@ -359,7 +359,7 @@ fn nested_background_delivery_restores_the_outer_owner_and_keeps_the_visible_pag
             .launcher
             .get(first)
             .unwrap()
-            .launcher_selected_index,
+            .launcher_viewport_offset,
         11
     );
     assert_eq!(
@@ -368,7 +368,7 @@ fn nested_background_delivery_restores_the_outer_owner_and_keeps_the_visible_pag
             .launcher
             .get(second)
             .unwrap()
-            .launcher_selected_index,
+            .launcher_viewport_offset,
         22
     );
 }

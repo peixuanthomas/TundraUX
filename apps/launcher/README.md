@@ -1,6 +1,6 @@
 # app-launcher
 
-Launcher accepts the current account's catalog and returns matching grid IDs. It applies a saved order or column sort and keeps the selection by ID. Search checks the localized name, description and custom entry type. An exact name takes priority when searching. Empty results cannot activate a former selection. Organizing and entry changes require management access. Removing a saved entry asks for confirmation and keeps the file.
+Launcher accepts the current account's catalog and returns matching grid IDs. It applies a saved order or column sort and keeps the selection by ID across catalog refreshes. When an entry disappears, Launcher selects the closest remaining position. After a batch addition it reports skipped entries and selects the last successful addition. Search checks the localized name, description and custom entry type. An exact name takes priority when searching. Empty results cannot activate a former selection. Organizing and entry changes require management access. Removing a saved entry asks for confirmation and keeps the file.
 
 Locating a file matches the catalog's native path. A command can prefill the add form without saving. Pinning an item publishes the change only after the host confirms the new shortcut list.
 

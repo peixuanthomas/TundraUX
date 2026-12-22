@@ -191,6 +191,25 @@ fn launcher() -> Instance<GridTemplate> {
 }
 
 #[test]
+fn catalog_refresh_preserves_selection_by_id_until_the_entry_disappears() {
+    let mut app = launcher();
+    app.update(Event::Select("builtin.settings".into()));
+    let mut next = catalog();
+    next.order = vec!["missing".into(), "custom".into()];
+    app.update(Event::Catalog(next.clone()));
+    assert_eq!(app.page().selected, Some("builtin.settings"));
+    assert_eq!(app.page().selected_index(), Some(2));
+    next.entries.remove(0);
+    app.update(Event::Catalog(next));
+    assert_eq!(app.page().selected, Some("custom"));
+    app.update(Event::Catalog(Catalog {
+        selected: Some("missing".into()),
+        ..catalog()
+    }));
+    assert_eq!(app.page().selected, Some("missing"));
+}
+
+#[test]
 fn toolbar_keys_match_help_and_keyboard_bindings() {
     use tundra_sdk::grid::Action::*;
     use tundra_sdk::help::Section;
@@ -256,6 +275,7 @@ fn toolbar_follows_permissions_selection_and_organizing() {
         ]
     );
     app.update(Event::Catalog(Catalog {
+        selected: Some("custom".into()),
         can_execute: false,
         ..catalog()
     }));
@@ -284,6 +304,7 @@ fn toolbar_follows_permissions_selection_and_organizing() {
     app.update(Event::Select("missing".into()));
     assert!(app.page().toolbar.contains(&(Open, false)));
     let mut pending = catalog();
+    pending.selected = Some("custom".into());
     pending.entries[1].status = Status::NeedsApproval;
     app.update(Event::Catalog(pending));
     assert!(app.page().toolbar.contains(&(Open, true)));

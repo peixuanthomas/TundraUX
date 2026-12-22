@@ -95,3 +95,6 @@ app-launcher-confirm-launch = Confirm launch
 app-launcher-open-with-handler = Open { $path } ({ $kind }) with the system default handler?
 app-launcher-shortcut = shortcut
 app-launcher-unknown = Unknown
+
+app-launcher-added = Added { $count } item(s)
+app-launcher-added-skipped = Added { $count } item(s), { $skipped } skipped

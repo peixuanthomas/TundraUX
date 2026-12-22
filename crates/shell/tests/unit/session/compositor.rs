@@ -1242,7 +1242,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
         render(&mut state, &mut compositor, &mut terminal);
         let id = if launcher {
             let model = state.to_launcher_view_model();
-            let selected = state.pages.launcher.launcher_selected_index;
+            let selected = model.selected_index.unwrap();
             format!("launcher.item.{}", model.items[selected].id)
         } else {
             "home.entry.0".to_string()
@@ -1256,7 +1256,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
             ui::launcher_layout(main, &state.to_launcher_view_model())
                 .items
                 .into_iter()
-                .find(|item| item.index == state.pages.launcher.launcher_selected_index)
+                .find(|item| item.index == state.to_launcher_view_model().selected_index.unwrap())
                 .unwrap()
                 .area
         } else {
@@ -1283,7 +1283,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
         );
         let item_text = text(terminal.backend().buffer(), area);
         let selection = if launcher {
-            state.pages.launcher.launcher_selected_index
+            state.to_launcher_view_model().selected_index.unwrap()
         } else {
             state.selected_home_entry_index()
         };
@@ -1304,7 +1304,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
             assert_eq!(text(terminal.backend().buffer(), area), item_text);
             assert_eq!(
                 if launcher {
-                    state.pages.launcher.launcher_selected_index
+                    state.to_launcher_view_model().selected_index.unwrap()
                 } else {
                     state.selected_home_entry_index()
                 },

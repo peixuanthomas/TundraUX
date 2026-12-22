@@ -14,7 +14,6 @@ shell-action-arg1-esc-cancel = { $action } · { $arg1 } · Esc Cancel
 shell-add-to-launcher = Add to Launcher
 shell-add-widget = Add widget
 shell-added = added
-shell-added-arg1-item-s-arg2 = Added { $arg1 } item(s){ $arg2 }
 shell-adjust-tundraux = Adjust TundraUX
 shell-admin-already-exists = Admin already exists
 shell-administrator-access-required = Administrator access required
@@ -318,7 +317,6 @@ shell-recovered-as-an-unbound-draft-because-the-original-file-changed-use-save-a
 shell-recovered-with-warnings = Recovered with warnings
 shell-refresh = Refresh
 shell-refreshing-log-query = Refreshing log query…
-shell-rejected-skipped = , { $rejected } skipped
 shell-reload = reload
 shell-reloading = Reloading
 shell-reloading-arg1 = Reloading { $arg1 }

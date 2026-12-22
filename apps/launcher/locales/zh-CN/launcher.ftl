@@ -92,3 +92,6 @@ app-launcher-confirm-launch = 确认启动
 app-launcher-open-with-handler = 使用系统默认程序打开 { $path }（{ $kind }）？
 app-launcher-shortcut = 快捷方式
 app-launcher-unknown = 未知
+
+app-launcher-added = 已添加 { $count } 项
+app-launcher-added-skipped = 已添加 { $count } 项，跳过 { $skipped } 项

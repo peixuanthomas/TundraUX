@@ -72,7 +72,7 @@ impl Fixture {
             ))),
             Instant::now(),
         );
-        state.pages.launcher.launcher_selected_index = state.built_in_launcher_count();
+        state.select_launcher_index(state.built_in_launcher_count());
         state.pages.common.focused_component = ShellComponent::Launcher;
         state.refresh_hit_map();
         Self {
@@ -974,7 +974,7 @@ fn mouse_and_touch_can_open_edit_and_cancel_without_background_activation() {
 #[test]
 fn builtins_and_unattached_sessions_cannot_open_run_settings() {
     let mut fixture = Fixture::new();
-    fixture.state.pages.launcher.launcher_selected_index = 0;
+    fixture.state.select_launcher_index(0);
     fixture.input(InputEvent::from_key_label("F4"));
     assert!(fixture.state.pages.launcher.launcher_run_settings.is_none());
     let model = fixture.state.to_launcher_view_model();
@@ -986,7 +986,9 @@ fn builtins_and_unattached_sessions_cannot_open_run_settings() {
             .unwrap()
             .enabled
     );
-    fixture.state.pages.launcher.launcher_selected_index = fixture.state.built_in_launcher_count();
+    fixture
+        .state
+        .select_launcher_index(fixture.state.built_in_launcher_count());
     fixture.state.app.dispatch_at(
         crate::host_state::SessionCommand::SetAuthSession(None),
         Instant::now(),

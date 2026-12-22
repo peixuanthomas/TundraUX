@@ -54,6 +54,11 @@ impl Launcher {
     fn project(&mut self, prefer_exact: bool) {
         let query = self.catalog.query.trim().to_lowercase();
         let mut exact = None;
+        let previous = self
+            .catalog
+            .selected
+            .as_deref()
+            .and_then(|id| self.items.iter().position(|item| item.id == id));
         self.items.clear();
         for entry in &self.catalog.entries {
             if !query.is_empty() {
@@ -98,7 +103,17 @@ impl Launcher {
                 .take()
                 .filter(|id| self.items.iter().any(|entry| entry.id == *id))
         }
-        .or_else(|| self.items.first().map(|entry| entry.id.clone()));
+        .or_else(|| {
+            let index = if prefer_exact {
+                0
+            } else {
+                previous.unwrap_or(0)
+            };
+            self.items
+                .get(index)
+                .or_else(|| self.items.last())
+                .map(|entry| entry.id.clone())
+        });
     }
 
     fn entry(&self, id: &str) -> Option<&Entry> {
@@ -249,6 +264,7 @@ impl App<GridTemplate> for Launcher {
                     });
                 }
                 self.organizing &= catalog.can_manage;
+                catalog.selected = catalog.selected.or_else(|| self.catalog.selected.take());
                 self.catalog = catalog;
                 self.project(false);
             }

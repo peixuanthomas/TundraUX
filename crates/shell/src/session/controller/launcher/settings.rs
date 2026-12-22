@@ -61,24 +61,23 @@ impl ShellSession {
         if !self.can_manage_launcher() {
             return;
         }
-        let Some(index) = self.selected_external_launcher_index() else {
-            return;
-        };
-        let Some(item) = self
-            .app
-            .launcher_state()
-            .and_then(|state| state.items.get(index))
+        let grid = self.launcher_grid();
+        let page = grid.page();
+        let Some(selected) = page
+            .selected
+            .and_then(|id| page.item(id))
+            .filter(|item| item.actions.configure)
         else {
             return;
         };
-        if !self
-            .launcher_grid()
-            .page()
-            .item(&item.record.id)
-            .is_some_and(|item| item.actions.configure)
-        {
+        let Some(item) = self.app.launcher_state().and_then(|state| {
+            state
+                .items
+                .iter()
+                .find(|item| item.record.id == selected.id)
+        }) else {
             return;
-        }
+        };
         let mut arguments = TextInput::new("launcher.run.arguments").with_horizontal_scroll(true);
         let mut directory = TextInput::new("launcher.run.directory").with_horizontal_scroll(true);
         if let Some(settings) = &item.record.terminal {

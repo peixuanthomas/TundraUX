@@ -58,13 +58,10 @@ impl ShellSession {
                 }
             }));
         }
-        let selected = entries
-            .get(self.pages.launcher.launcher_selected_index)
-            .map(|item| item.id.clone());
         let sort = self.pages.common.table_sorts.get("launcher").copied();
         grid.update(Event::Catalog(Catalog {
             entries,
-            selected,
+            selected: None,
             sort: sort.map(|sort| tundra_sdk::grid::Sort {
                 column: sort.column,
                 descending: sort.descending,
@@ -95,13 +92,6 @@ impl ShellSession {
     pub(super) fn launcher_action(&mut self, event: Event) -> Option<Effect> {
         let mut grid = self.launcher_grid();
         let effect = grid.update(event).into_iter().next();
-        if let Some(selected) = grid
-            .page()
-            .selected
-            .and_then(|id| self.canonical_launcher_index(id))
-        {
-            self.pages.launcher.launcher_selected_index = selected;
-        }
         if grid.page().query != self.pages.launcher.search.value() {
             self.pages.launcher.search.set_value(grid.page().query);
         }
