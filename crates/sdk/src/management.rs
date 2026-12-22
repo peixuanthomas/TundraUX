@@ -8,6 +8,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Field/action IDs stay stable; labels may use the caller's language.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum FieldControl {
+    #[default]
+    Text,
+    Checkbox,
+    Permissions,
+    SearchableChoice,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ManagementField {
+    pub id: String,
+    pub label: String,
+    pub value: String,
+    pub secret: bool,
+    pub required: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub choices: Vec<String>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub control: FieldControl,
+}
+
 pub struct ManagementTemplate;
 pub type Application = Instance<ManagementTemplate>;
 

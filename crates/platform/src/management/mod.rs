@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 mod configuration;
-pub use configuration::{ConfigCandidate, ConfigCheck, ConfigDocument};
+pub use configuration::ConfigCandidate;
+pub use tundra_sdk::document::config::{ConfigCheck, ConfigDocument, ConfigDraft};
+pub use tundra_sdk::management::{FieldControl, ManagementField};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -101,30 +103,6 @@ impl ManagementQuery {
     }
 }
 
-/// Field/action IDs stay stable; labels may use the caller's language.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FieldControl {
-    #[default]
-    Text,
-    Checkbox,
-    Permissions,
-    SearchableChoice,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ManagementField {
-    pub id: String,
-    pub label: String,
-    pub value: String,
-    pub secret: bool,
-    pub required: bool,
-    #[serde(default)]
-    pub choices: Vec<String>,
-    #[serde(default)]
-    pub control: FieldControl,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManagementAction {
     pub id: String,
@@ -143,19 +121,6 @@ pub struct ManagementAction {
     pub group: String,
     #[serde(default)]
     pub primary: bool,
-}
-
-/// A proposed configuration, never an instruction to write it without review.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ConfigDraft {
-    /// Source used to build a draft. The editor compares this before applying it.
-    #[serde(default)]
-    pub expected_content: Option<String>,
-    pub path: PathBuf,
-    pub content: String,
-    pub validator: String,
-    pub service: Option<String>,
-    pub scope: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

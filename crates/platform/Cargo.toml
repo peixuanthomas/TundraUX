@@ -34,6 +34,7 @@ zeroize = "1"
 chrono = { version = "0.4", features = ["serde"] }
 runtime-log = { path = "../runtime-log" }
 i18n = { path = "../i18n" }
+tundra-sdk = { path = "../sdk", features = ["serde"] }
 ratatui-image.workspace = true
 same-file = "1"
 tempfile = "3.27"

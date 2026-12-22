@@ -1,6 +1,7 @@
 //! Document navigation and save results shared by document templates.
 use crate::{Close, Template, Text, msg};
 pub mod commands;
+pub mod config;
 pub mod script;
 pub mod text;
 pub mod video;

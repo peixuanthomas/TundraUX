@@ -2,6 +2,8 @@
 
 An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
+[Configuration documents](src/document/config.rs) carry the source version, candidate text, file properties and validation result over a private connection. [Management fields](src/management.rs) preserve the service’s field IDs, controls and choices when an app asks for a review form.
+
 The [terminal contract](src/terminal.rs) includes the shutdown and reboot requests shared by Command Line and the workspace. A restart can reuse, replace or clear launch options.
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
