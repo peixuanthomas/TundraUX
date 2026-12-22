@@ -28,6 +28,8 @@ static LABELS: std::sync::LazyLock<Labels> = std::sync::LazyLock::new(|| {
         (Label::NoText, msg!("app-browser-no-text").into()),
         (Label::ModeImage, msg!("app-browser-mode-image").into()),
         (Label::ModeText, msg!("app-browser-mode-text").into()),
+        (Label::Reading, msg!("app-browser-reading").into()),
+        (Label::ExitReading, msg!("app-browser-exit-reading").into()),
         (Label::NoImage, msg!("app-browser-no-image").into()),
         (Label::Filter, msg!("app-browser-filter").into()),
         (Label::Remove, msg!("app-browser-remove").into()),

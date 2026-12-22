@@ -180,14 +180,20 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             top += 1;
         }
         let bottom_actions = vec![
-            (Copy, i18n::tr!("web-copy")),
-            (Paste, i18n::tr!("web-paste")),
+            (
+                Reading,
+                v.label(if v.reading {
+                    Label::ExitReading
+                } else {
+                    Label::Reading
+                }),
+            ),
             (Find, i18n::tr!("web-find")),
             (ZoomOut, "−".into()),
             (ZoomIn, format!("{}% +", v.zoom)),
             (
                 Mode,
-                if v.graphics() {
+                if v.prefers_graphics() {
                     v.label(Label::ModeText)
                 } else {
                     v.label(Label::ModeImage)

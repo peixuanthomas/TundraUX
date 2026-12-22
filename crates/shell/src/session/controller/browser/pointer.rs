@@ -116,7 +116,8 @@ impl BrowserPageState {
             if let Some(Row(row)) = hit
                 && v.web()
             {
-                let origin = (row, point.0.saturating_sub(l.body.x));
+                let x = l.body.x + v.text_offset(row, l.body.width);
+                let origin = (row, point.0.saturating_sub(x));
                 v.selection = Some((origin, origin));
             }
         }
@@ -145,7 +146,8 @@ impl BrowserPageState {
             if drag || a != b {
                 let row = (v.scroll + usize::from(point.1.saturating_sub(l.body.y)))
                     .min(v.lines.len().saturating_sub(1));
-                v.selection = Some((a, (row, point.0.saturating_sub(l.body.x))));
+                let x = l.body.x + v.text_offset(row, l.body.width);
+                v.selection = Some((a, (row, point.0.saturating_sub(x))));
                 v.focus = Canvas;
                 v.editing = None;
                 return None;

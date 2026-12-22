@@ -83,11 +83,11 @@ impl Session<'_> {
             Command::Viewport {
                 width,
                 height,
-                graphics,
+                mode,
                 visible,
                 jpeg_height,
             } => {
-                self.set_view(width, height, graphics, visible, jpeg_height)?;
+                self.set_view(width, height, mode, visible, jpeg_height)?;
             }
             Command::Zoom(percent) => self.zoom(percent)?,
             Command::Activate(id) => self.resolve(id, Action::Activate(None))?,
@@ -100,7 +100,9 @@ impl Session<'_> {
                 self.resolve(id, Action::Key(key, modifiers))?
             }
             Command::InputCopy(id) => self.resolve(id, Action::Copy)?,
-            Command::Text(_) | Command::Key { .. } if !self.view.graphics => {
+            Command::Text(_) | Command::Key { .. }
+                if self.view.mode != crate::ViewMode::Graphics =>
+            {
                 self.events.push(Event::Error("STALE_INPUT".into()));
             }
             Command::Text(text) => {

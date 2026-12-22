@@ -67,6 +67,13 @@ detailed controls. A protocol message over 12 MiB is discarded. An empty or over
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
+In `ViewMode::Reading`, the same tree supplies headings, paragraph text, link
+labels and image descriptions. The traversal skips buttons and form subtrees.
+When the terminal supports pictures, the worker reads inline image data or
+asks Chromium for an already loaded page resource. It decodes up to 32 distinct
+sources per page, with a shared 32 MiB pixel limit. An unsupported or unavailable
+picture keeps its description. Changing pages or modes releases these pictures.
+
 Graphics mode samples the newest available Chromium frame up to 30 times
 per second at up to 1920 × 1200 pixels. For an inline JPEG viewport the worker
 checks the capture dimensions and keeps Chromium's compressed image. Other

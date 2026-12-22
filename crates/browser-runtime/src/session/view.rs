@@ -1,6 +1,6 @@
 use super::{Reply, Session};
 use crate::page::{self, TextPage};
-use crate::{Event, Frame, Item, Kind, Page, Pointer};
+use crate::{Event, Frame, Item, Kind, Page, Pointer, ViewMode};
 use base64_simd::STANDARD;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -27,7 +27,7 @@ pub(super) struct View {
     height: u32,
     zoom: u16,
     visible: bool,
-    pub(super) graphics: bool,
+    pub(super) mode: ViewMode,
     jpeg_height: Option<u16>,
     next_check: Instant,
     refresh: bool,
@@ -52,7 +52,7 @@ impl Default for View {
             height: 720,
             zoom: 100,
             visible: true,
-            graphics: false,
+            mode: ViewMode::Text,
             jpeg_height: None,
             next_check: Instant::now(),
             refresh: true,
@@ -138,7 +138,7 @@ impl View {
 
     pub(super) fn streaming(&self) -> bool {
         self.visible
-            && self.graphics
+            && self.mode == ViewMode::Graphics
             && (self.pending_image.is_some() || self.capture_due.elapsed() < FRAME_INTERVAL)
     }
 
@@ -164,20 +164,20 @@ impl Session<'_> {
         &mut self,
         width: u32,
         height: u32,
-        graphics: bool,
+        mode: ViewMode,
         visible: bool,
         jpeg_height: Option<u16>,
     ) -> io::Result<()> {
         let visible = visible && width > 0 && height > 0;
         let (width, height) = crate::viewport_size(width, height);
         let v = &self.view;
-        if (v.width, v.height, v.graphics, v.visible, v.jpeg_height)
-            == (width, height, graphics, visible, jpeg_height)
+        if (v.width, v.height, v.mode, v.visible, v.jpeg_height)
+            == (width, height, mode, visible, jpeg_height)
         {
             return Ok(());
         }
-        if (v.width, v.height, v.graphics, v.visible) == (width, height, true, true)
-            && graphics
+        if (v.width, v.height, v.mode, v.visible) == (width, height, ViewMode::Graphics, true)
+            && mode == ViewMode::Graphics
             && visible
             && v.jpeg_height.is_some()
             && jpeg_height.is_some()
@@ -198,7 +198,10 @@ impl Session<'_> {
         self.view.width = width;
         self.view.height = height;
         self.view.visible = visible;
-        self.view.graphics = graphics;
+        if self.view.mode != mode {
+            self.view.page.images.clear();
+        }
+        self.view.mode = mode;
         self.view.jpeg_height = jpeg_height;
         self.setup_view()
     }
@@ -225,7 +228,10 @@ impl Session<'_> {
     }
 
     pub(super) fn stop_capture(&mut self) -> io::Result<()> {
-        if self.view.graphics && self.view.visible && self.tab(self.active).is_some() {
+        if self.view.mode == ViewMode::Graphics
+            && self.view.visible
+            && self.tab(self.active).is_some()
+        {
             self.cancel_pointer()?;
             self.send(self.active, "Page.stopScreencast", json!({}))?;
         }
@@ -249,7 +255,7 @@ impl Session<'_> {
                 "mobile":false
             }),
         )?;
-        if self.view.graphics {
+        if self.view.mode == ViewMode::Graphics {
             self.view.start_attempts = 0;
             self.start_screencast()?;
         }
@@ -273,7 +279,7 @@ impl Session<'_> {
         if !self.view.visible || self.active == 0 {
             return Ok(());
         }
-        if self.view.graphics
+        if self.view.mode == ViewMode::Graphics
             && self.view.capture_due <= Instant::now()
             && !self
                 .pending
@@ -326,7 +332,7 @@ impl Session<'_> {
             && !self.pending.values().any(|v| v.reply.is_visual())
         {
             self.view.next_check = Instant::now() + Duration::from_millis(350);
-            let script = if self.view.graphics {
+            let script = if self.view.mode == ViewMode::Graphics {
                 "({title:document.title.slice(0,1024)})"
             } else {
                 page::OBSERVE
@@ -386,6 +392,7 @@ impl Session<'_> {
                         disabled: true,
                     })
                     .collect();
+                self.view.page.images.clear();
                 self.view.page.focused = None;
                 self.view.page.caret = None;
                 self.publish_page();
@@ -401,10 +408,13 @@ impl Session<'_> {
                     tab.info.title = title;
                     self.publish_tabs();
                 }
-                if self.view.graphics {
+                if self.view.mode == ViewMode::Graphics {
                     return Ok(());
                 }
-                self.view.caret = value["caret"].as_u64().map(|v| v as usize);
+                self.view.caret = value["caret"]
+                    .as_u64()
+                    .filter(|_| self.view.mode == ViewMode::Text)
+                    .map(|v| v as usize);
                 if self.view.refresh || value["changes"] == true {
                     self.view.refresh = false;
                     // Client-rendered pages can nest the whole timeline below dozens of containers.
@@ -421,9 +431,12 @@ impl Session<'_> {
                 let Some(tab) = self.tab(self.active) else {
                     return Ok(());
                 };
-                let text = TextPage::from_tree(data, tab.generation);
-                if text.items.is_empty() {
+                let text = TextPage::from_tree(data, tab.generation, self.view.mode);
+                if text.items.is_empty() && self.view.mode == ViewMode::Text {
                     return self.text_excerpt();
+                }
+                if self.view.mode == (ViewMode::Reading { images: true }) {
+                    self.reading_images(&text.items)?;
                 }
                 for &index in &text.describe {
                     let item = &text.items[index];
@@ -442,6 +455,14 @@ impl Session<'_> {
                     )?;
                 }
                 self.view.text = Some(text);
+            }
+            Reply::Image(url) => {
+                if data["base64Encoded"] == true
+                    && self.read_image(url, page::text(&data["content"])).is_some()
+                {
+                    self.publish_page();
+                }
+                return Ok(());
             }
             Reply::Element(index) => {
                 if let Some(text) = self.view.text.as_mut() {
@@ -475,6 +496,15 @@ impl Session<'_> {
     }
 
     pub(super) fn excerpt(&mut self) -> io::Result<()> {
+        if self
+            .pending
+            .values()
+            .any(|v| matches!(v.reply, Reply::Image(_)))
+        {
+            self.pending
+                .retain(|_, v| !matches!(v.reply, Reply::Image(_)));
+            return Ok(());
+        }
         self.events.push(Event::Error("PAGE_TRUNCATED".into()));
         if self.pending.values().any(|v| v.reply.is_visual()) {
             self.pending.retain(|_, v| !v.reply.is_visual());
@@ -485,17 +515,19 @@ impl Session<'_> {
 
     fn text_excerpt(&mut self) -> io::Result<()> {
         self.view.text = None;
-        self.evaluate(
-            "(document.body?.innerText || '').slice(0, 262144)",
-            Reply::Excerpt,
-        )
+        let script = if matches!(self.view.mode, ViewMode::Reading { .. }) {
+            page::READING_EXCERPT
+        } else {
+            "(document.body?.innerText || '').slice(0, 262144)"
+        };
+        self.evaluate(script, Reply::Excerpt)
     }
 
     pub(super) fn screencast(&mut self, tab: u64, data: &Value) -> io::Result<()> {
         let Some(session) = data["sessionId"].as_u64() else {
             return Ok(());
         };
-        if tab != self.active || !self.view.graphics || !self.view.visible {
+        if tab != self.active || self.view.mode != ViewMode::Graphics || !self.view.visible {
             self.send(tab, "Page.screencastFrameAck", json!({"sessionId":session}))?;
             return Ok(());
         }

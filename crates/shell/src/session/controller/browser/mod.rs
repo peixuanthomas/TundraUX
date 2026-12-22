@@ -63,7 +63,7 @@ impl ShellSession {
             InputEvent::Key(key) if key.phase.is_press_like() => page.key(main, key, &clipboard),
             InputEvent::Mouse(mouse) => page.mouse(main, mouse, double_press, &clipboard),
             InputEvent::Paste(text) => {
-                page.paste(main, text, false);
+                page.paste(main, text);
                 None
             }
             _ => None,

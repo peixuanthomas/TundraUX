@@ -90,7 +90,9 @@ Press **Ctrl+L**, enter a web address or keywords and press **Enter**. Search de
 | Copy, paste, find or zoom | Select text and use **Ctrl+C** or **Ctrl+V**. **Ctrl+F** opens Find. **F3** repeats the search. **Ctrl++/−** changes page zoom. |
 | Save or revisit a page | **Ctrl+D** edits a bookmark. Use **More** for bookmarks, history, downloads and copying the current address. |
 
-Graphical icons default to **Original view**. ASCII icons and terminals without image support default to **Text view**. With Sixel, Kitty or iTerm2 support you can switch views without losing form values. Manual choices are saved per account.
+Graphical icons default to **Original view**. ASCII icons and terminals without image support default to **Text view**. With Sixel, Kitty or iTerm2 support you can switch views without losing form values. The view switch applies to the current window. Reopening Browser uses the global icon setting again.
+
+Choose **Reading mode** in the footer to center each line with one blank row between lines. Links appear as plain text. Buttons and forms are hidden. Pictures are centered when the terminal supports them. Otherwise you see centered image descriptions. **Exit reading** returns to the previous view. Switching tabs or loading a new document also ends reading mode.
 
 Use **Original view** for embedded controls and manual verification. If a site refuses access (HTTP 403) or limits requests (HTTP 429), retry later or choose **More → Open in system browser**. This passes the current address only. The two browsers have separate sign-in sessions. The browser samples up to 30 frames per second. Actual video smoothness depends on terminal graphics throughput. DRM playback is unsupported.
 

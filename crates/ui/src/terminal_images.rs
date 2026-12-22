@@ -299,6 +299,17 @@ impl TerminalImageCache {
         terminal: &CommandLineTerminalSnapshot,
         picker: Option<&EditorImagePicker>,
     ) {
+        self.render_fragments(frame, area, &terminal.images, Some(terminal), picker);
+    }
+
+    pub(crate) fn render_fragments(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        fragments: &[TerminalImageFragment],
+        terminal: Option<&CommandLineTerminalSnapshot>,
+        picker: Option<&EditorImagePicker>,
+    ) {
         struct VisibleImage<'a> {
             image: &'a TerminalImageFragment,
             bounds: Rect,
@@ -314,12 +325,15 @@ impl TerminalImageCache {
             clipped.height,
         );
         let mut used = HashSet::new();
-        let mut images = terminal
-            .images
+        let mut images = fragments
             .iter()
             .filter_map(|image| {
                 let bounds = image.area.intersection(viewport);
-                let pieces = visible_pieces(image, bounds, terminal);
+                let pieces = match terminal {
+                    Some(terminal) => visible_pieces(image, bounds, terminal),
+                    None if bounds.is_empty() => return None,
+                    None => vec![bounds],
+                };
                 (!pieces.is_empty()).then_some(VisibleImage {
                     image,
                     bounds,
@@ -377,7 +391,7 @@ impl TerminalImageCache {
             let native = native_requested
                 && !overlaps
                 && image.padding == [0; 4]
-                && !self.resource_has_alpha(&image.rgba);
+                && (terminal.is_none() || !self.resource_has_alpha(&image.rgba));
             let picker = picker.filter(|_| native);
             if native && let Some(origin) = self.workspace_origin {
                 self.capture_workspace_image(area, origin, image, &pieces, None, None);

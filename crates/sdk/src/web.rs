@@ -182,6 +182,8 @@ pub enum Label {
     NoText,
     ModeImage,
     ModeText,
+    Reading,
+    ExitReading,
     NoImage,
     Filter,
     Remove,

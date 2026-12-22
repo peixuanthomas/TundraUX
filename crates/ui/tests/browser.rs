@@ -84,7 +84,7 @@ fn render(area: Rect, view: &BrowserView, context: &RenderContext) -> Snapshot {
             && view.web()
         {
             let item = &view.page.items[view.lines[*row].index];
-            if !item.interactive() {
+            if view.reading || !item.interactive() {
                 assert!(!snapshot.nodes.iter().any(|n| n.actionable
                     && n.rect.y == rect.y
                     && n.id.starts_with("screen/web.item.")));
@@ -97,6 +97,10 @@ fn render(area: Rect, view: &BrowserView, context: &RenderContext) -> Snapshot {
             .find(|n| n.id.starts_with("screen/web.") && n.rect.x == rect.x && n.rect.y == rect.y)
             .unwrap_or_else(|| panic!("missing {control:?} in {:?}", snapshot.lines));
         assert_eq!((n.rect.width, n.rect.height), (rect.width, rect.height));
+        if *control == Control::Reading && view.new_tab() {
+            assert!(!n.enabled && !n.actionable);
+            continue;
+        }
         assert!(n.enabled && n.actionable, "{control:?}");
         assert_eq!(n.focused, view.focus == *control, "{control:?}");
         if *control == Control::Address && n.focused && view.address.value().is_empty() {
@@ -131,6 +135,8 @@ fn labels() -> tundra_sdk::web::Labels {
         (Label::NoText, "No text".into()),
         (Label::ModeImage, "Original".into()),
         (Label::ModeText, "Text".into()),
+        (Label::Reading, "阅读模式".into()),
+        (Label::ExitReading, "Exit reading".into()),
         (Label::Remove, "Remove".into()),
         (Label::ClearHistory, "Clear".into()),
         (Label::ClearHistoryPrompt, "Clear all?".into()),
@@ -210,6 +216,102 @@ fn page(area: Rect) -> BrowserView {
     view.address.set_value(view.page.url.clone());
     view.reflow(area.width - 1);
     view
+}
+
+#[test]
+fn reading_centers_every_line_and_keeps_only_readable_content() {
+    matrix(|area, ctx| {
+        let mut v = page(area);
+        let normal = render(area, &v, ctx);
+        assert!(node(&normal, "reading").actionable);
+        assert!(
+            !normal
+                .nodes
+                .iter()
+                .any(|n| matches!(n.id.as_str(), "screen/web.copy" | "screen/web.paste"))
+        );
+        let title = "山e\u{301}海".repeat(19);
+        Arc::make_mut(&mut v.page).items[0].text = format!("  {title}\n\nshort  ");
+        v.set_reading(true, area);
+        assert_eq!(v.resume_focus(), Control::Canvas);
+        assert_eq!(v.lines.len(), 9);
+        let snap = render(area, &v, ctx);
+        let body = layout(area, &v).body;
+        for (row, line) in v.lines.iter().enumerate() {
+            let visible = &snap.lines[body.y as usize + row];
+            if row % 2 == 1 {
+                assert!(visible.trim().is_empty());
+            } else {
+                assert_eq!(visible.trim(), line.text);
+                let x = body.x as usize + (body.width as usize - line.text.width()) / 2;
+                assert_eq!(visible.find(line.text.as_str()), Some(x));
+            }
+        }
+        assert_eq!(v.lines[4].text, "short");
+        assert_eq!(v.lines[6].text, "下一页");
+        assert!(v.lines[8].text.contains("日落"));
+        assert!(node(&snap, "reading").text.contains("Exit reading"));
+        assert!(
+            !snap
+                .nodes
+                .iter()
+                .any(|n| n.id.starts_with("screen/web.item."))
+        );
+        assert!(v.find_text("提交", false).is_none());
+        assert_eq!(v.find_text(&title, false), Some(0));
+        assert_eq!(v.selected_text().as_deref(), Some(title.as_str()));
+        v.set_reading(false, area);
+        assert!(render(area, &v, ctx).nodes.iter().any(|n| {
+            n.id.starts_with("screen/web.item.") && n.text.contains("提交") && n.actionable
+        }));
+    });
+}
+
+#[test]
+fn reading_centers_loaded_pictures_and_crops_after_scrolling() {
+    matrix(|area, ctx| {
+        let mut v = page(area);
+        let page = Arc::make_mut(&mut v.page);
+        page.items = vec![
+            page.items[0].clone(),
+            page.items[9].clone(),
+            page.items[1].clone(),
+        ];
+        page.items[1].url = "https://example.test/lake.png".into();
+        page.images.insert(
+            page.items[1].url.clone(),
+            Frame {
+                id: 42,
+                tab: page.tab,
+                width: 320,
+                height: 256,
+                rgba: [20, 80, 130, 180].repeat(320 * 256).into(),
+                jpeg: None,
+            },
+        );
+        v.image_support = true;
+        v.set_reading(true, area);
+        let body = layout(area, &v).body;
+        let mut terminal =
+            Terminal::new(TestBackend::new(area.right() + 1, area.bottom() + 2)).unwrap();
+        let mut cache = TerminalImageCache::default();
+        for scroll in [0, 6] {
+            v.scroll = scroll;
+            cache.capture_workspace(area);
+            terminal
+                .draw(|f| render_browser_images(f, area, &v, ctx, &mut cache, None))
+                .unwrap();
+            let images = cache.take_workspace_images();
+            assert_eq!(images.len(), 1);
+            let img = &images[0];
+            assert_eq!(img.area.x, (body.width - 40) / 2);
+            assert_eq!(img.area.width, 40);
+            assert_eq!(img.area.y, if scroll == 0 { 4 } else { 2 });
+            assert_eq!(img.source[1], if scroll == 0 { 0 } else { 64 });
+            assert!(img.area.y + img.area.height <= body.bottom() - area.y);
+            assert_eq!(img.source[3], u32::from(img.area.height) * 16);
+        }
+    });
 }
 
 #[test]

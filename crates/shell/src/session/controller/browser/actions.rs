@@ -67,15 +67,23 @@ impl BrowserPageState {
                     v.focus = Address;
                 }
             }
+            Reading => {
+                if !v.new_tab() {
+                    v.set_reading(!v.reading, area);
+                }
+            }
             Mode => {
                 let event = web::Event::SwitchMode {
                     supported: v.image_support,
-                    graphics: v.graphics(),
+                    graphics: v.prefers_graphics(),
                 };
                 if let Some(web::Effect::ShowGraphics(graphics)) =
                     application(&mut self.app).update(event).pop()
                 {
                     v.graphics_override = Some(graphics);
+                    if v.reading {
+                        v.set_reading(false, area);
+                    }
                     v.frame = None;
                     v.selection = None;
                     v.focus = v.resume_focus();
@@ -114,6 +122,8 @@ impl BrowserPageState {
                     } else {
                         self.feedback.notice(i18n::tr!("web-clipboard-error"), true);
                     }
+                } else if v.reading {
+                    return None;
                 } else if !v.graphics()
                     && let Some(id) = v.editing.or(v.page.focused)
                     && let Some(item) = v.page.items.iter().find(|i| i.id == id && field(&i.kind))
@@ -125,7 +135,6 @@ impl BrowserPageState {
                     self.commands.push_back(Command::Copy);
                 }
             }
-            Paste => self.paste_clipboard(area, clipboard, true),
             More => v.panel_to(Panel::Menu, Bookmarks),
             Install if v.panel == Panel::Engine && v.offer_install && self.job.is_none() => {
                 if let Some(web::Effect::Manage(job)) =
@@ -278,6 +287,10 @@ impl BrowserPageState {
         let v = &mut self.view;
         let Some(line) = v.lines.get(row) else { return };
         let item = &v.page.items[line.index];
+        if v.reading {
+            v.focus = Control::Canvas;
+            return;
+        }
         if !item.interactive() {
             return;
         }

@@ -939,6 +939,7 @@ name = "browser-runtime"
 version = "3.0.0"
 dependencies = [
  "base64-simd",
+ "image",
  "libc",
  "percent-encoding",
  "platform",

@@ -1,4 +1,4 @@
-use crate::{Item, Kind};
+use crate::{Item, Kind, ViewMode};
 use serde_json::Value;
 use std::collections::HashMap;
 use url::Url;
@@ -68,7 +68,7 @@ pub(crate) struct TextPage {
 }
 
 impl TextPage {
-    pub fn from_tree(tree: &Value, generation: u64) -> Self {
+    pub fn from_tree(tree: &Value, generation: u64, mode: ViewMode) -> Self {
         let nodes = tree["nodes"]
             .as_array()
             .map(Vec::as_slice)
@@ -76,7 +76,7 @@ impl TextPage {
         let mut index: HashMap<_, _> = nodes.iter().map(|v| (text(&v["nodeId"]), v)).collect();
         let mut stack = Vec::new();
         if let Some(root) = nodes.first() {
-            stack.push((text(&root["nodeId"]), false));
+            stack.push((text(&root["nodeId"]), false, None));
         }
         let mut page = Self {
             items: Vec::new(),
@@ -86,7 +86,9 @@ impl TextPage {
             option_budget: MAX_TEXT,
         };
         let mut used = 0;
-        while let Some((id, suppress_text)) = stack.pop() {
+        let mut image_budget = MAX_TEXT;
+        let mut previous_block = None;
+        while let Some((id, suppress_text, mut block)) = stack.pop() {
             if used >= MAX_TEXT || page.items.len() >= MAX_ITEMS {
                 page.truncated = true;
                 break;
@@ -94,6 +96,100 @@ impl TextPage {
             let Some(node) = index.remove(id) else {
                 continue;
             };
+            let children = node["childIds"].as_array();
+            if let ViewMode::Reading { images } = mode {
+                let role = text(&node["role"]["value"]);
+                let kind = kind(node);
+                if matches!(
+                    role,
+                    "form"
+                        | "LabelText"
+                        | "option"
+                        | "tablist"
+                        | "menubar"
+                        | "menu"
+                        | "toolbar"
+                        | "search"
+                        | "slider"
+                        | "menuitemcheckbox"
+                        | "menuitemradio"
+                        | "popUpButton"
+                        | "popupButton"
+                        | "DisclosureTriangle"
+                ) || kind.as_ref().is_some_and(|k| !k.readable())
+                {
+                    continue;
+                }
+                if matches!(role, "paragraph" | "heading" | "listitem") {
+                    block = Some((id, role == "heading"));
+                }
+                if let Some(children) = children.filter(|c| !c.is_empty())
+                    && !matches!(kind, Some(Kind::Text | Kind::Image))
+                {
+                    // Descend into links and headings so their images and inline text stay in order.
+                    stack.extend(
+                        children
+                            .iter()
+                            .rev()
+                            .map(|child| (text(child), false, block)),
+                    );
+                    continue;
+                }
+                if node["ignored"] == true || (kind.is_none() && role != "LineBreak") {
+                    continue;
+                }
+                let image = kind == Some(Kind::Image);
+                let label = if role == "LineBreak" {
+                    "\n"
+                } else {
+                    text(&node["name"]["value"])
+                };
+                let remaining = MAX_TEXT - used;
+                let mut name = clean_text(label, remaining);
+                if name.len() > remaining || label.len() > remaining {
+                    name.truncate(name.floor_char_boundary(remaining));
+                    page.truncated = true;
+                }
+                let url = if image && images {
+                    let src = text(property(node, "url"));
+                    if src.len() <= image_budget {
+                        image_budget -= src.len();
+                        src.into()
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    String::new()
+                };
+                if name.is_empty() && url.is_empty() {
+                    continue;
+                }
+                used += name.len();
+                if !image
+                    && block.is_some()
+                    && previous_block == block
+                    && let Some(last) = page.items.last_mut()
+                {
+                    last.text.push_str(&name);
+                    continue;
+                }
+                previous_block = if image { None } else { block };
+                page.items.push(Item {
+                    id: (generation << 32) | node["backendDOMNodeId"].as_u64().unwrap_or_default(),
+                    kind: if image {
+                        Kind::Image
+                    } else if block.is_some_and(|(_, heading)| heading) {
+                        Kind::Heading
+                    } else {
+                        Kind::Text
+                    },
+                    text: name,
+                    value: String::new(),
+                    url,
+                    disabled: false,
+                });
+                continue;
+            }
             let mut suppress = suppress_text;
             if node["ignored"] != true
                 && let Some(kind) = kind(node)
@@ -101,12 +197,7 @@ impl TextPage {
             {
                 let label = text(&node["name"]["value"]);
                 let mut name = if kind == Kind::Text {
-                    label
-                        .chars()
-                        .take(8192)
-                        .filter(|&ch| ch == '\n' || ch == '\t' || !ch.is_control())
-                        .collect::<String>()
-                        .replace('\t', "    ")
+                    clean_text(label, 8192)
                 } else {
                     clean(label, 8192)
                 };
@@ -151,8 +242,13 @@ impl TextPage {
                     suppress = true;
                 }
             }
-            if let Some(children) = node["childIds"].as_array() {
-                stack.extend(children.iter().rev().map(|child| (text(child), suppress)));
+            if let Some(children) = children {
+                stack.extend(
+                    children
+                        .iter()
+                        .rev()
+                        .map(|child| (text(child), suppress, None)),
+                );
             }
         }
         page
@@ -173,6 +269,15 @@ impl TextPage {
             }
         }
     }
+}
+
+fn clean_text(label: &str, limit: usize) -> String {
+    label
+        .chars()
+        .take(limit)
+        .filter(|&ch| ch == '\n' || ch == '\t' || !ch.is_control())
+        .collect::<String>()
+        .replace('\t', "    ")
 }
 
 fn attr<'a>(node: &'a Value, key: &str) -> Option<&'a str> {
@@ -235,13 +340,25 @@ fn collect_options(node: &Value, options: &mut Vec<(String, String)>) {
     }
 }
 
+pub(crate) const READING_EXCERPT: &str = r#"(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let result = '';
+    while (result.length < 262144 && walker.nextNode()) {
+        const node = walker.currentNode, el = node.parentElement;
+        if (el?.getClientRects().length && !el.closest('button,form,label,input,select,textarea,script,style,[role=button],[role=tab],[role=menuitem],[aria-hidden=true]'))
+            result += node.textContent + '\n';
+    }
+    return result.slice(0, 262144);
+})()"#;
+
 pub(crate) const OBSERVE: &str = r#"(() => {
     if (!globalThis.uxChanges) {
         const changed = () => globalThis.uxDirty = true;
         globalThis.uxChanges = new MutationObserver(changed);
         uxChanges.observe(document, { subtree: true, childList: true, characterData: true,
             attributes: true, attributeFilter: ['hidden','class','aria-hidden','aria-label','aria-checked',
-                'aria-expanded','aria-selected','disabled','type','href','value','open'] });
+                'aria-expanded','aria-selected','disabled','type','href','value','open','src','srcset','alt','role'] });
+        document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) changed(); }, true);
         for (const e of ['input', 'change', 'focusin', 'focusout','selectionchange']) document.addEventListener(e, changed, true);
         changed();
     }
@@ -325,7 +442,7 @@ mod tests {
             {"nodeId":"caption", "role":{"value":"StaticText"}, "name":{"value":"点击"}},
             {"nodeId":"self","childIds":["self"]}
         ]});
-        let items = TextPage::from_tree(&tree, 4).items;
+        let items = TextPage::from_tree(&tree, 4, ViewMode::Text).items;
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].text, "标题");
         assert_eq!(items[1].id, 4 << 32 | 8);
@@ -336,7 +453,7 @@ mod tests {
     fn accessibility_combobox_distinguishes_autocomplete_and_submitted_option_values() {
         let tree = json!({"nodes":[{"nodeId":"1","role":{"value":"combobox"},
             "backendDOMNodeId":8, "value":{"value":"上海"}}]});
-        let mut page = TextPage::from_tree(&tree, 7);
+        let mut page = TextPage::from_tree(&tree, 7, ViewMode::Text);
         page.describe(
             0,
             &json!({"nodeName":"SELECT", "children":[
@@ -345,7 +462,7 @@ mod tests {
             ]}),
         );
         assert_eq!(page.items[0].value, "sh");
-        let mut page = TextPage::from_tree(&tree, 7);
+        let mut page = TextPage::from_tree(&tree, 7, ViewMode::Text);
         page.describe(
             0,
             &json!({"nodeName":"INPUT","attributes":["list","cities"]}),
@@ -358,8 +475,30 @@ mod tests {
     fn readable_text_preserves_line_breaks_without_terminal_escape_codes() {
         let tree = json!({"nodes":[{"nodeId":"1","role":{"value":"StaticText"},
             "name":{"value":"first\n\t中文\u{1b}[7m"}}]});
-        let page = TextPage::from_tree(&tree, 3);
+        let page = TextPage::from_tree(&tree, 3, ViewMode::Text);
         assert_eq!(page.items[0].text, "first\n    中文[7m");
+    }
+
+    #[test]
+    fn reading_keeps_long_paragraphs_and_skips_entire_controls() {
+        let body = "雪山".repeat(5000);
+        let tree = json!({"nodes":[
+            {"nodeId":"p","role":{"value":"paragraph"},"childIds":["body","button","link","br","form","end"]},
+            {"nodeId":"body","role":{"value":"StaticText"},"name":{"value":body}},
+            {"nodeId":"button","role":{"value":"button"},"childIds":["icon"]},
+            {"nodeId":"icon","role":{"value":"image"},"name":{"value":"icon"}},
+            {"nodeId":"link","role":{"value":"link"},"name":{"value":"链接"}},
+            {"nodeId":"br","role":{"value":"LineBreak"}},
+            {"nodeId":"form","role":{"value":"form"},"childIds":["hint"]},
+            {"nodeId":"hint","role":{"value":"StaticText"},"name":{"value":"hint"}},
+            {"nodeId":"end","role":{"value":"StaticText"},"name":{"value":"末尾"}}
+        ]});
+        let page = TextPage::from_tree(&tree, 3, ViewMode::Reading { images: false });
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.items[0].text.len(), body.len() + "链接\n末尾".len());
+        assert!(page.items[0].text.ends_with("雪山链接\n末尾"));
+        assert_eq!(page.items[0].kind, Kind::Text);
+        assert!(page.describe.is_empty());
     }
 
     #[test]
@@ -370,7 +509,7 @@ mod tests {
         nodes.extend((0..100).map(|id| json!({
             "nodeId":id.to_string(), "name":{"value":"w".repeat(8192)}, "role":{"value":"StaticText"}
         })));
-        let page = TextPage::from_tree(&json!({"nodes":nodes}), 5);
+        let page = TextPage::from_tree(&json!({"nodes":nodes}), 5, ViewMode::Text);
         assert!(page.truncated);
         assert_eq!(page.items.len(), MAX_TEXT / 8192);
     }

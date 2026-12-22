@@ -1,7 +1,7 @@
 //! Shared page geometry for terminal rendering, automation and pointer input.
 use crate::components::TextInput;
 use browser_runtime::{Dialog, Download, DownloadState, Frame, Kind, Page, Tab, Upload};
-use ratatui::layout::Rect;
+use ratatui::layout::{Rect, Size};
 use std::{path::PathBuf, sync::Arc};
 use tundra_sdk::install::{Progress, Recovery, Release};
 use tundra_sdk::web::{Label, Labels, Library as BrowserData};
@@ -9,6 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 mod layout;
+mod reading;
 mod render;
 pub use layout::{BrowserLayout, layout, tab_capacity};
 pub use render::{
@@ -54,8 +55,8 @@ pub enum Control {
     ZoomOut,
     ZoomIn,
     Find,
+    Reading,
     Copy,
-    Paste,
     CopyAddress,
     SystemBrowser,
     Bookmarks,
@@ -77,11 +78,12 @@ pub enum Control {
     Scroll,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BrowserLine {
     pub index: usize,
     wrapped: bool,
     pub text: String,
+    picture: Option<(Size, u16)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +117,7 @@ pub struct BrowserView {
     pub image_support: bool,
     pub graphical_icons: bool,
     pub graphics_override: Option<bool>,
+    pub reading: bool,
     pub cell: [u16; 2],
     pub page: Arc<Page>,
     pub frame: Option<Frame>,
@@ -158,6 +161,7 @@ impl Default for BrowserView {
             image_support: false,
             graphical_icons: false,
             graphics_override: None,
+            reading: false,
             cell: [8, 16],
             page: Arc::default(),
             frame: None,
@@ -202,11 +206,15 @@ impl BrowserView {
         self.selected = 0;
         self.list_scroll = 0;
     }
-    pub fn graphics(&self) -> bool {
+    pub fn prefers_graphics(&self) -> bool {
         self.image_support && self.graphics_override.unwrap_or(self.graphical_icons)
     }
+    pub fn graphics(&self) -> bool {
+        !self.reading && self.prefers_graphics()
+    }
     pub fn resume_focus(&self) -> Control {
-        if !self.graphics()
+        if !self.reading
+            && !self.graphics()
             && let Some(id) = self.editing.or(self.page.focused)
             && let Some(row) = self
                 .lines
@@ -335,6 +343,26 @@ impl BrowserView {
         self.wrap_width = width;
         let mut lines = Vec::new();
         for (index, item) in self.page.items.iter().enumerate() {
+            if self.reading {
+                if !item.kind.readable() {
+                    continue;
+                }
+                if item.kind == Kind::Image
+                    && self.image_support
+                    && let Some(image) = self.page.images.get(&item.url)
+                {
+                    let size = reading::picture_size(image, width, self.cell);
+                    for row in 0..size.height {
+                        lines.push(BrowserLine {
+                            index,
+                            wrapped: row != 0,
+                            picture: Some((size, row)),
+                            ..Default::default()
+                        });
+                    }
+                    continue;
+                }
+            }
             let text = match &item.kind {
                 Kind::Input | Kind::Textarea | Kind::Password => format!(
                     "{}  {}",
@@ -367,28 +395,30 @@ impl BrowserView {
                     format!("[{}] {}", if *on { "x" } else { " " }, item.text)
                 }
                 Kind::Image => format!("[{}] {}", i18n::tr!("web-image"), item.text),
-                Kind::Link if item.text.is_empty() => item.url.clone(),
+                Kind::Link if !self.reading && item.text.is_empty() => item.url.clone(),
                 _ => item.text.clone(),
             };
             if matches!(item.kind, Kind::Input | Kind::Password | Kind::Textarea) {
                 lines.push(BrowserLine {
                     index,
                     text,
-                    wrapped: false,
+                    ..Default::default()
                 });
                 continue;
             }
-            let limit = if matches!(item.kind, Kind::Button | Kind::File) {
+            let limit = if self.reading {
+                usize::from(width.min(reading::COLUMNS))
+            } else if matches!(item.kind, Kind::Button | Kind::File) {
                 usize::from(width - 2)
             } else {
                 usize::from(width)
             };
             for part in text.lines() {
+                let part = if self.reading { part.trim() } else { part };
                 let mut size = 0;
                 let mut row = BrowserLine {
                     index,
-                    text: String::new(),
-                    wrapped: false,
+                    ..Default::default()
                 };
                 for word in part.split_word_bounds() {
                     let w = word.width();
@@ -402,8 +432,8 @@ impl BrowserView {
                             lines.push(row);
                             row = BrowserLine {
                                 index,
-                                text: String::new(),
                                 wrapped: true,
+                                ..Default::default()
                             };
                             size = 0;
                         }
@@ -413,13 +443,16 @@ impl BrowserView {
                 }
                 lines.push(row);
             }
-            if text.is_empty() && item.interactive() {
+            if !self.reading && text.is_empty() && item.interactive() {
                 lines.push(BrowserLine {
                     index,
                     text: i18n::tr!("web-button"),
-                    wrapped: false,
+                    ..Default::default()
                 });
             }
+        }
+        if self.reading {
+            lines = reading::space_lines(lines);
         }
         if let Some(index) = focused
             && let Some(row) = lines.iter().position(|line| line.index == index)

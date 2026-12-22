@@ -1022,6 +1022,28 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
         });
         assert_eq!(page.view.address.value(), url);
         assert_eq!(page.view.wrap_width, 119);
+        page.view.set_reading(true, main);
+        settle(|| {
+            host.poll_browser(&mut page, watchdog, &clip, main, true);
+            page.view.page.items.len() == 1 && page.view.page.items[0].text == "Hello"
+        });
+        assert_eq!(page.view.lines.len(), 1);
+        assert!(matches!(
+            host.viewport,
+            Some(Command::Viewport {
+                mode: ViewMode::Reading { images: true },
+                ..
+            })
+        ));
+        page.view.set_reading(false, main);
+        settle(|| {
+            host.poll_browser(&mut page, watchdog, &clip, main, true);
+            page.view
+                .page
+                .items
+                .iter()
+                .any(|item| item.value == "sample")
+        });
         page.view.graphics_override = Some(true);
         settle(|| {
             host.poll_browser(&mut page, watchdog, &clip, main, true);
@@ -1031,7 +1053,7 @@ fn managed_engine_uses_private_profile_and_pauses_graphics_when_hidden() {
                 Some(Command::Viewport {
                     width: 960,
                     height: 528,
-                    graphics: true,
+                    mode: ViewMode::Graphics,
                     visible: true,
                     ..
                 })

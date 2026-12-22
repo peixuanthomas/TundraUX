@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use watchdog::ThreadCancellation;
 
 mod input;
+mod reading;
 mod upload;
 mod view;
 
@@ -45,6 +46,7 @@ enum Reply {
     Tree,
     Excerpt,
     Element(usize),
+    Image(String),
     Object(input::Action),
     Activated,
     Edited(Option<(String, u8)>),
@@ -67,6 +69,7 @@ impl Reply {
                 | Self::Tree
                 | Self::Excerpt
                 | Self::Element(_)
+                | Self::Image(_)
         )
     }
 }
@@ -690,7 +693,7 @@ impl<'a> Session<'a> {
             Reply::InputDispatched => {
                 if tab == self.active {
                     self.view.invalidate();
-                    if self.view.graphics {
+                    if self.view.mode == crate::ViewMode::Graphics {
                         self.view.await_paint();
                     }
                 }

@@ -32,6 +32,16 @@ impl Region {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewMode {
+    #[default]
+    Text,
+    Graphics,
+    Reading {
+        images: bool,
+    },
+}
+
 /// Commands use opaque tab and element IDs supplied by this browser instance.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {
@@ -49,7 +59,7 @@ pub enum Command {
     Viewport {
         width: u32,
         height: u32,
-        graphics: bool,
+        mode: ViewMode,
         visible: bool,
         jpeg_height: Option<u16>,
     },
@@ -144,6 +154,8 @@ pub struct Page {
     /// Unicode scalar index in the focused control.
     pub caret: Option<usize>,
     pub items: Vec<Item>,
+    /// Reading mode reuses the same decoded pixels for repeated image sources.
+    pub images: std::collections::HashMap<String, Frame>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -172,6 +184,12 @@ pub enum Kind {
     /// (label, value) pairs for a single selection.
     Select(Vec<(String, String)>),
     File,
+}
+
+impl Kind {
+    pub fn readable(&self) -> bool {
+        matches!(self, Self::Text | Self::Heading | Self::Image | Self::Link)
+    }
 }
 
 impl Item {

@@ -1,7 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use browser_runtime::{Browser, Command, DownloadState, Event, Region};
+use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, Launch, web};
 use ui::browser::{BrowserView, Control, Panel};
@@ -272,6 +272,9 @@ impl BrowserHost {
             page.view.image_support = images;
             page.view.graphical_icons = graphical_icons;
             page.view.cell = cell;
+            if page.view.reading {
+                page.view.wrap_width = 0;
+            }
             if graphics != page.view.graphics() && page.view.web() {
                 page.cancel_press();
                 page.view.selection = None;
@@ -557,11 +560,21 @@ impl BrowserHost {
             width,
             height,
             visible: visible && v.web() && !body.is_empty(),
-            graphics: v.graphics() && !v.new_tab(),
+            mode: if v.new_tab() {
+                ViewMode::Text
+            } else if v.reading {
+                ViewMode::Reading {
+                    images: v.image_support,
+                }
+            } else if v.graphics() {
+                ViewMode::Graphics
+            } else {
+                ViewMode::Text
+            },
         };
         if self.viewport.as_ref() != Some(&viewport) && browser.send(viewport.clone()).is_ok() {
             if !matches!(&self.viewport, Some(Command::Viewport {
-                width: w, height: h, graphics: true, visible: true, ..
+                width: w, height: h, mode: ViewMode::Graphics, visible: true, ..
             }) if (*w, *h) == (width, height) && visible && v.graphics() && v.web() && !v.new_tab())
             {
                 v.frame = None;
@@ -581,6 +594,7 @@ impl BrowserHost {
         let v = &mut page.view;
         self.cancel_downloads(v);
         v.page = Arc::default();
+        v.reading = false;
         v.tabs.clear();
         v.first_tab = 0;
         v.frame = None;
@@ -650,6 +664,7 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         v.address.set_value(display_address(&next.url));
     }
     if replaced {
+        v.reading = false;
         v.frame = None;
         v.scroll = 0;
         v.selection = None;
@@ -681,7 +696,7 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
     if old.focused != next.focused && v.editing == old.focused {
         v.editing = None;
     }
-    if !replaced && old.items == next.items {
+    if !replaced && old.items == next.items && old.images == next.images {
         v.page = Arc::new(next);
         return;
     }

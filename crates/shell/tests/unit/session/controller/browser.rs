@@ -311,7 +311,7 @@ fn tabbing_into_a_field_moves_copy_from_the_page_selection_to_that_field() {
         PointerButton::Left,
         (pos.x + 6, pos.y),
     ));
-    click(&mut s, Control::Copy);
+    shortcut(&mut s, 'c');
     assert_eq!(s.text_clipboard().read().unwrap(), "Welcome");
     key(&mut s, InputKey::Tab);
     assert!(s.pages.browser.view.selection.is_none());
@@ -341,9 +341,8 @@ fn copying_a_password_preserves_the_clipboard_and_never_requests_a_dom_copy() {
         Some(Command::Activate(3))
     );
     shortcut(&mut s, 'c');
-    click(&mut s, Control::Copy);
     s.pages.browser.view.selection = Some(((2, 0), (2, 7)));
-    click(&mut s, Control::Copy);
+    shortcut(&mut s, 'c');
     assert!(s.pages.browser.commands.is_empty());
     assert_eq!(s.text_clipboard().read().unwrap(), "previous");
 }
@@ -374,7 +373,7 @@ fn graphics_browser() -> (ShellSession, (u16, u16)) {
 }
 
 #[test]
-fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
+fn paste_requires_page_focus_in_both_modes() {
     for graphics in [false, true] {
         let mut s = if graphics {
             graphics_browser().0
@@ -400,16 +399,17 @@ fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
         shortcut(&mut s, 'v');
         s.handle_browser_input(InputEvent::paste("terminal"));
         assert!(s.pages.browser.feedback.error.is_some());
-        for _ in 0..layout(area(&s), &s.pages.browser.view).controls.len() {
-            if s.pages.browser.view.focus == Control::Paste {
-                break;
-            }
-            key(&mut s, InputKey::Tab);
-        }
-        assert_eq!(s.pages.browser.view.focus, Control::Paste);
-        shortcut(&mut s, 'v');
         assert!(s.pages.browser.commands.is_empty());
-        key(&mut s, InputKey::Enter);
+        if graphics {
+            key(&mut s, InputKey::Escape);
+        } else {
+            click(&mut s, Control::Row(1));
+            assert_eq!(
+                s.pages.browser.commands.pop_front(),
+                Some(Command::Activate(2))
+            );
+        }
+        shortcut(&mut s, 'v');
         let expected = if graphics {
             Command::Text("paste".into())
         } else {
@@ -420,10 +420,60 @@ fn toolbar_paste_requires_an_explicit_button_activation_in_both_modes() {
         };
         assert_eq!(s.pages.browser.commands, [expected]);
         s.pages.browser.view.frame = None;
-        Arc::make_mut(&mut s.pages.browser.view.page).focused = None;
-        key(&mut s, InputKey::Enter);
+        s.pages.browser.view.editing = None;
+        shortcut(&mut s, 'v');
         assert!(s.pages.browser.feedback.error.is_some());
         assert_eq!(s.pages.browser.commands.len(), 1);
+    }
+}
+
+#[test]
+fn reading_blocks_page_actions_and_copies_at_the_centered_position() {
+    for graphics in [false, true] {
+        let mut s = if graphics {
+            graphics_browser().0
+        } else {
+            browser()
+        };
+        let bounds = area(&s);
+        let view = &mut s.pages.browser.view;
+        Arc::make_mut(&mut view.page)
+            .items
+            .push(item(6, Kind::Link, "Read here"));
+        view.editing = Some(2);
+        click(&mut s, Control::Reading);
+        let v = &s.pages.browser.view;
+        assert!(v.reading && !v.graphics() && v.editing.is_none());
+        assert_eq!(v.lines.len(), 3);
+        assert_eq!(v.lines[2].text, "Read here");
+        let body = layout(bounds, v).body;
+        let x = body.x + (body.width - 10) / 2;
+        click(&mut s, Control::Row(2));
+        shortcut(&mut s, 'c');
+        s.handle_browser_input(InputEvent::paste("secret"));
+        assert!(s.pages.browser.commands.is_empty());
+        s.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, (x, body.y)));
+        s.handle_browser_input(InputEvent::Mouse(MouseInput::new(
+            x + 6,
+            body.y,
+            MouseEventKind::Drag(PointerButton::Left),
+        )));
+        s.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, (x + 6, body.y)));
+        shortcut(&mut s, 'c');
+        assert_eq!(s.text_clipboard().read().unwrap(), "Welcome");
+        for _ in 0..layout(bounds, &s.pages.browser.view).controls.len() {
+            key(&mut s, InputKey::Tab);
+            let focus = s.pages.browser.view.focus;
+            assert!(!matches!(focus, Control::Row(_)));
+            if focus == Control::Reading {
+                break;
+            }
+        }
+        assert_eq!(s.pages.browser.view.focus, Control::Reading);
+        key(&mut s, InputKey::Enter);
+        assert!(!s.pages.browser.view.reading);
+        assert_eq!(s.pages.browser.view.graphics(), graphics);
+        assert!(s.pages.browser.commands.is_empty());
     }
 }
 

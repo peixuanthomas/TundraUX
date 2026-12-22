@@ -1,4 +1,6 @@
-use browser_runtime::{Browser, Command, DownloadState, Event, Kind, Page, Pointer, Region};
+use browser_runtime::{
+    Browser, Command, DownloadState, Event, Kind, Page, Pointer, Region, ViewMode,
+};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -39,6 +41,14 @@ onclick="document.title='Clicked'">Click</button>
 <input aria-label="Note" style="position:fixed;left:0;top:100px;width:200px;height:50px"
 onkeydown="if(event.key=='Enter')document.title=this.value">
 <p id="cookie"></p><script>document.querySelector('#cookie').textContent=document.cookie||'Empty';</script>"#;
+const READING: &str = r#"<!doctype html><meta charset="utf-8"><title>Story</title>
+<h1>冬日</h1><p>Before <a href="/next">the link</a> after.</p>
+<button><span>Sign up</span><img src="/photo.gif" alt="Icon"></button>
+<form><p>Form help</p><label>Password<input type=password></label><input type=submit value=Send></form>
+<a href="/" role="button">Join now</a><button disabled>Unavailable</button>
+<img src="/photo.gif" alt="Snow"><a href="/next"><img src="/photo.gif" alt="Lake"></a>
+<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="Ice">
+<p>Last line</p>"#;
 const ANIMATED: &str = r#"<!doctype html><title>Animated</title><body><h1>Motion</h1>
 <button style="position:fixed;left:0;top:0;width:200px;height:80px" onclick="document.title='Clicked '+(++count)">Click</button>
 <script>let count=0;onkeydown=()=>document.title='Count '+count;
@@ -147,6 +157,19 @@ fn respond(mut stream: TcpStream) {
         }
     }
     let path = request.split_ascii_whitespace().nth(1);
+    if path == Some("/photo.gif") {
+        let image = base64_simd::STANDARD
+            .decode_to_vec(b"R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")
+            .unwrap();
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: image/gif\r\nContent-Length: {}\r\n\r\n",
+            image.len()
+        )
+        .unwrap();
+        stream.write_all(&image).unwrap();
+        return;
+    }
     let status = match path {
         Some("/limit") => "429 Too Many Requests",
         Some("/denied" | "/empty-denied") => "403 Forbidden",
@@ -172,6 +195,7 @@ fetch('/language-header').then(r => r.text()).then(header =>
         Some("/denied") => ("Content-Type: text/html", "<h1>Access denied</h1>"),
         Some("/") => ("Content-Type: text/html", MAIN),
         Some("/next") => ("Content-Type: text/html", NEXT),
+        Some("/reading") => ("Content-Type: text/html", READING),
         Some("/animated") => ("Content-Type: text/html", ANIMATED),
         Some("/dynamic") => ("Content-Type: text/html", DYNAMIC),
         Some("/guarded") => ("Content-Type: text/html", GUARDED),
@@ -313,6 +337,57 @@ fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
         );
     });
     runtime.shutdown().unwrap();
+}
+
+#[test]
+#[ignore = "requires a real Chromium executable and local loopback"]
+fn reading_mode_preserves_article_text_and_loaded_images() {
+    with_browser(|browser, url, _| {
+        let switch = |mode| {
+            browser
+                .send(Command::Viewport {
+                    width: 940,
+                    height: 500,
+                    visible: true,
+                    mode,
+                    jpeg_height: None,
+                })
+                .unwrap()
+        };
+        browser
+            .send(Command::Navigate(format!("{url}reading")))
+            .unwrap();
+        let original = page(browser, |p| has(p, "Sign up"));
+        switch(ViewMode::Reading { images: true });
+        let story = page(browser, |p| p.images.len() == 2);
+        assert_eq!(story.document, original.document);
+        assert_eq!(
+            story
+                .items
+                .iter()
+                .filter(|i| !i.text.trim().is_empty())
+                .map(|i| i.text.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "冬日",
+                "Before the link after.",
+                "Snow",
+                "Lake",
+                "Ice",
+                "Last line"
+            ]
+        );
+        assert!(story.items.iter().all(|i| !i.interactive()));
+        assert!(story.images.values().all(|image| image.rgba.len() == 4));
+        switch(ViewMode::Reading { images: false });
+        page(browser, |p| {
+            p.images.is_empty() && has(p, "Lake") && !has(p, "Sign up")
+        });
+        switch(ViewMode::Text);
+        page(browser, |p| {
+            p.document == original.document && has(p, "Sign up")
+        });
+    });
 }
 
 #[test]
@@ -566,7 +641,7 @@ fn interactive_page() {
             jpeg_height: None,
             width: 800,
             height: 480,
-            graphics: true,
+            mode: ViewMode::Graphics,
             visible: true,
         });
         let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
@@ -607,7 +682,7 @@ fn interactive_page() {
             jpeg_height: None,
             width: 800,
             height: 480,
-            graphics: false,
+            mode: ViewMode::Text,
             visible: true,
         });
         page(browser, |p| p.items.iter().any(|i| i.value == "山河l"));
@@ -648,7 +723,7 @@ fn iframe_upload_uses_the_requesting_origin_and_original_control() {
                 jpeg_height: None,
                 width: 800,
                 height: 480,
-                graphics: true,
+                mode: ViewMode::Graphics,
                 visible: true,
             });
             let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
@@ -833,7 +908,11 @@ fn activating_graphics_during_a_new_tab_navigation_keeps_frames_arriving() {
             jpeg_height,
             width: 944,
             height: 464,
-            graphics,
+            mode: if graphics {
+                ViewMode::Graphics
+            } else {
+                ViewMode::Text
+            },
             visible: true,
         };
         let mut tab = page(browser, |p| p.url == "about:blank").tab;
@@ -886,7 +965,11 @@ fn a_static_site_gets_a_frame_without_a_resize() {
             jpeg_height: None,
             width: 960,
             height: 528,
-            graphics,
+            mode: if graphics {
+                ViewMode::Graphics
+            } else {
+                ViewMode::Text
+            },
             visible,
         };
         send(Command::Navigate(format!("{url}static")));
@@ -975,7 +1058,7 @@ fn fullscreen_player_receives_double_click_mouse_motion_and_escape() {
             jpeg_height: None,
             width: 800,
             height: 480,
-            graphics: true,
+            mode: ViewMode::Graphics,
             visible: true,
         });
         let Event::Frame(frame) = wait(browser, |e| matches!(e, Event::Frame(_))) else {
@@ -1042,7 +1125,7 @@ fn viewport_and_errors() {
             jpeg_height: None,
             width: 800,
             height: 480,
-            graphics: true,
+            mode: ViewMode::Graphics,
             visible,
         };
         send(viewport(true));
@@ -1124,7 +1207,7 @@ fn viewport_and_errors() {
             jpeg_height: None,
             width: 800,
             height: 480,
-            graphics: false,
+            mode: ViewMode::Text,
             visible: true,
         });
         send(Command::Navigate(url.into()));

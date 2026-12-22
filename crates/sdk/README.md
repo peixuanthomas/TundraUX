@@ -52,7 +52,7 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 | Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
 | Samples, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
 
-The Web template returns `ShowGraphics` for a temporary view change. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
+The Web template returns `ShowGraphics` for a temporary view change. Its `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 
 ## Required localization boundary
 

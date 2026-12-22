@@ -61,7 +61,7 @@ impl BrowserPageState {
                 Some("back") => Some(Back),
                 Some("forward") => Some(Forward),
                 _ if ctrl && !local && matches!(key.key, K::Char('v' | 'V')) => {
-                    self.paste_clipboard(area, clipboard, false);
+                    self.paste_clipboard(area, clipboard);
                     return None;
                 }
                 _ if ctrl && !local && matches!(key.key, K::Char('c' | 'C')) => Some(Copy),
@@ -269,19 +269,14 @@ impl BrowserPageState {
         }
     }
 
-    pub(super) fn paste_clipboard(
-        &mut self,
-        area: Rect,
-        clipboard: &dyn TextClipboard,
-        from_button: bool,
-    ) {
+    fn paste_clipboard(&mut self, area: Rect, clipboard: &dyn TextClipboard) {
         match clipboard.read() {
-            Ok(text) if !text.is_empty() => self.paste(area, text, from_button),
+            Ok(text) if !text.is_empty() => self.paste(area, text),
             _ => self.feedback.notice(i18n::tr!("web-empty-clip"), true),
         }
     }
 
-    pub(super) fn paste(&mut self, area: Rect, text: String, from_button: bool) {
+    pub(super) fn paste(&mut self, area: Rect, text: String) {
         use Control::*;
         let v = &mut self.view;
         let focus = v.focus;
@@ -289,14 +284,13 @@ impl BrowserPageState {
             self.text_input(area, focus, InputEvent::Paste(text));
         } else if v.web() {
             // A shortcut on the toolbar must not send clipboard contents into the page.
-            if from_button || matches!(focus, Canvas | Row(_)) {
+            if !v.reading && matches!(focus, Canvas | Row(_)) {
                 if v.graphics() && v.frame.is_some() {
                     self.commands.push_back(Command::Text(text));
                     return;
                 }
-                let target = v.editing.or(v.page.focused.filter(|_| from_button));
                 if !v.graphics()
-                    && let Some(id) = target
+                    && let Some(id) = v.editing
                     && v.page
                         .items
                         .iter()
@@ -315,14 +309,16 @@ impl BrowserPageState {
         let l = layout(area, v);
         let mut order = Vec::new();
         for &(c, _, _) in &l.controls {
-            if matches!(c, Control::Row(_) | Control::Scroll | Control::Shortcut(_)) {
+            if matches!(c, Control::Row(_) | Control::Scroll | Control::Shortcut(_))
+                || (c == Control::Reading && v.new_tab())
+            {
                 continue;
             }
             order.push(c);
         }
         if v.new_tab() {
             order.extend((0..v.data.bookmarks.len()).map(Control::Shortcut));
-        } else if v.web() && !v.graphics() {
+        } else if v.web() && !v.graphics() && !v.reading {
             let mut previous = None;
             for (i, line) in v.lines.iter().enumerate() {
                 let item = &v.page.items[line.index];

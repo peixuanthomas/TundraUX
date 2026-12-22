@@ -121,7 +121,19 @@ pub fn render_browser_with_layout(
                 state,
                 &["click", "drag", "scroll"],
             ),
-            Control::Row(row) if v.web() => web_row(frame, rect, v, row, ctx, state),
+            Control::Row(row) if v.web() => {
+                let mut rect = rect;
+                if v.reading {
+                    let text = &v.lines[row].text;
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let offset = v.text_offset(row, l.body.width);
+                    rect.x += offset;
+                    rect.width = (text.width() as u16).min(rect.width.saturating_sub(offset));
+                }
+                web_row(frame, rect, v, row, ctx, state);
+            }
             Control::Row(row) => {
                 let Some(&index) = l.indices.get(row) else {
                     continue;
@@ -186,7 +198,10 @@ pub fn render_browser_with_layout(
                 if let Some(name) = name {
                     button = button.with_capture_name(name);
                 }
-                if let Control::CloseTab(id) = c {
+                if c == Control::Reading {
+                    button = button.with_current(v.reading);
+                    button.state = state.disabled(v.new_tab());
+                } else if let Control::CloseTab(id) = c {
                     button = button.with_current(id == v.page.tab);
                 } else if let Control::Tab(id) = c {
                     button = button
@@ -227,9 +242,10 @@ pub fn render_browser_with_layout(
         && let Some(bookmark) = v.data.bookmarks.get(i)
     {
         bookmark.url.clone()
-    } else if let Some(Control::Row(row)) = v.hover.filter(|_| v.web())
+    } else if let Some(Control::Row(row)) = v.hover.filter(|_| v.web() && !v.reading)
         && let Some(line) = v.lines.get(row)
         && let item = &v.page.items[line.index]
+        && item.kind == Kind::Link
         && !item.url.is_empty()
     {
         item.url.clone()
@@ -379,6 +395,7 @@ fn web_row(
     let mut style = match item.kind {
         Kind::Heading => theme.title_style().add_modifier(Modifier::BOLD),
         Kind::Image => theme.muted_style(),
+        _ if v.reading => theme.body_style(),
         _ if item.disabled => theme.disabled_style(),
         Kind::Link => theme
             .body_style()
@@ -424,7 +441,7 @@ fn web_row(
     }
     if state.focused {
         style = style.add_modifier(Modifier::REVERSED);
-    } else if state.hovered && item.interactive() {
+    } else if state.hovered && !v.reading && item.interactive() {
         style = style.bg(theme.button_hover_color());
     }
     frame.render_widget(Paragraph::new(line.text.as_str()).style(style), rect);
@@ -435,7 +452,7 @@ fn web_row(
             .buffer_mut()
             .set_style(selection, ctx.theme.filled_style(ctx.theme.accent));
     }
-    if item.interactive() {
+    if !v.reading && item.interactive() {
         let role = match item.kind {
             Kind::Link => "link",
             Kind::Checkbox(_) => "checkbox",
@@ -479,7 +496,9 @@ pub fn render_browser_images_with_layout(
 ) {
     render_browser_with_layout(frame, area, v, ctx, l);
     let body = l.body;
-    if v.web()
+    if v.web() && v.reading && v.image_support {
+        images.render_fragments(frame, body, &v.reading_pictures(body), None, picker);
+    } else if v.web()
         && !v.new_tab()
         && v.graphics()
         && let Some(pic) = &v.frame
