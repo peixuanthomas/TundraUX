@@ -28,6 +28,16 @@ pub enum Level {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ServiceLink {
+    pub unit: String,
+    pub scope: String,
+    pub boot_id: Option<String>,
+    pub invocation_id: Option<String>,
+    pub since_usec: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filters {
     pub source: Source,
     pub minimum: Option<Level>,

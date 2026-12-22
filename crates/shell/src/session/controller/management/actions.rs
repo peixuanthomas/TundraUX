@@ -575,19 +575,11 @@ impl ShellSession {
         }
         if effect == AppEffect::OpenLogs {
             if let Some(row) = row {
-                let unit = values.get("unit").unwrap_or(&row.id);
-                let scope = values
-                    .get("scope")
-                    .or(row.identity.get("scope"))
-                    .map(String::as_str)
-                    .unwrap_or("system");
-                self.open_related_logs(
-                    unit,
-                    scope,
-                    values.get("boot_id").map(String::as_str),
-                    values.get("invocation_id").map(String::as_str),
-                    values.get("since_usec").and_then(|s| s.parse().ok()),
-                );
+                self.open_related_logs(crate::process_host::registry::log_query::related_service(
+                    &row.id,
+                    row.identity.get("scope").map(String::as_str),
+                    |key| values.get(key).map(String::as_str),
+                ));
             }
             return;
         }

@@ -6,7 +6,7 @@ use diagnostic_service::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnap
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use tundra_sdk::Notification;
-use tundra_sdk::logs::{Effect, Event, Level, Record, Source};
+use tundra_sdk::logs::{Effect, Event, Level, Record, ServiceLink, Source};
 use tundra_sdk::logs::{SourceState, WriterHealth};
 use tundra_sdk::{App, Launch};
 
@@ -271,17 +271,14 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_service_logs(&mut self, unit: &str, scope: &str) {
-        self.open_related_logs(unit, scope, None, None, None);
+        self.open_related_logs(ServiceLink {
+            unit: unit.to_owned(),
+            scope: scope.to_owned(),
+            ..Default::default()
+        });
     }
 
-    pub(in crate::session) fn open_related_logs(
-        &mut self,
-        unit: &str,
-        scope: &str,
-        boot_id: Option<&str>,
-        invocation_id: Option<&str>,
-        since_usec: Option<u64>,
-    ) {
+    pub(in crate::session) fn open_related_logs(&mut self, link: ServiceLink) {
         if self
             .app
             .auth_session()
@@ -291,23 +288,11 @@ impl ShellSession {
         }
         let mut app = crate::process_host::registry::logs();
         app.start(Launch::default());
-        let effects = app.update(Event::Apply(log_query::service(
-            unit,
-            scope,
-            boot_id,
-            invocation_id,
-            since_usec,
-        )));
+        let effects = app.update(Event::Apply(log_query::service(&link)));
         if !matches!(effects.as_slice(), [Effect::Query { .. }]) {
             return;
         }
-        if self.route_window_launch(WindowLaunch::ServiceLogs {
-            unit: unit.to_owned(),
-            scope: scope.to_owned(),
-            boot_id: boot_id.map(String::from),
-            invocation_id: invocation_id.map(String::from),
-            since_usec,
-        }) {
+        if self.route_window_launch(WindowLaunch::ServiceLogs(link)) {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);

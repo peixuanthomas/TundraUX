@@ -108,13 +108,7 @@ pub(crate) enum WindowLaunch {
         open: bool,
     },
     Logs,
-    ServiceLogs {
-        unit: String,
-        scope: String,
-        boot_id: Option<String>,
-        invocation_id: Option<String>,
-        since_usec: Option<u64>,
-    },
+    ServiceLogs(tundra_sdk::logs::ServiceLink),
     PackageConfig(PackageConfiguration),
     Management(ManagementQuery),
     Script,
@@ -180,7 +174,7 @@ impl WindowLaunch {
             | Self::EditorReport { .. }
             | Self::ExplorerPicker { .. }
             | Self::ExplorerPath { .. }
-            | Self::ServiceLogs { .. }
+            | Self::ServiceLogs(_)
             | Self::PackageConfig(_) => false,
             Self::Management(query) => *query == ManagementQuery::new(query.kind),
             _ => true,
@@ -195,7 +189,7 @@ impl WindowLaunch {
             Self::CommandLine { external: None, .. } => Self::command_line(),
             Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
             Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::Explorer,
-            Self::ServiceLogs { .. } => Self::Logs,
+            Self::ServiceLogs(_) => Self::Logs,
             Self::PackageConfig(_) => {
                 Self::for_builtin("packages").expect("registered Packages app")
             }
@@ -222,7 +216,7 @@ impl WindowLaunch {
             Self::Explorer | Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => {
                 WindowApplication::Explorer
             }
-            Self::Logs | Self::ServiceLogs { .. } => WindowApplication::Logs,
+            Self::Logs | Self::ServiceLogs(_) => WindowApplication::Logs,
             Self::PackageConfig(_) => WindowApplication::Management(ManagementKind::Packages),
             Self::Management(query) => WindowApplication::Management(query.kind),
             Self::Settings | Self::BrowserSettings => WindowApplication::Settings,
@@ -354,21 +348,7 @@ impl WindowLaunch {
                 }
             }
             Self::Logs => state.open_logs(),
-            Self::ServiceLogs {
-                unit,
-                scope,
-                boot_id,
-                invocation_id,
-                since_usec,
-            } => {
-                state.open_related_logs(
-                    &unit,
-                    &scope,
-                    boot_id.as_deref(),
-                    invocation_id.as_deref(),
-                    since_usec,
-                );
-            }
+            Self::ServiceLogs(link) => state.open_related_logs(link),
             Self::PackageConfig(request) => state.open_package_configuration(request),
             Self::Management(query) => state.open_management_query(query),
             Self::Script => state.open_script_editor(),

@@ -1148,6 +1148,24 @@ fn service_logs_open_exact_linux_filter_and_return_to_the_previous_screen() {
 }
 
 #[test]
+fn a_service_link_preserves_the_window_payload_and_query_across_hosts() {
+    let payload = serde_json::json!({"ServiceLogs": {
+        "unit":"example.service","scope":"user","boot_id":"-1",
+        "invocation_id":null,"since_usec":24
+    }});
+    let launch: WindowLaunch = serde_json::from_value(payload.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&launch).unwrap(), payload);
+    let WindowLaunch::ServiceLogs(link) = launch else {
+        panic!()
+    };
+    let mut state = state(UserRole::Admin);
+    state.open_related_logs(link);
+    let filters = state.pages.logs.app_mut().page().filters;
+    assert_eq!(filters.boot.as_deref(), Some("-1"));
+    assert_eq!(filters.since_usec, Some(24));
+}
+
+#[test]
 fn guest_and_invalid_service_log_requests_do_not_change_navigation() {
     let mut guest = state(UserRole::Guest);
     guest.open_service_logs("example.service", "system");
