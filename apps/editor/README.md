@@ -14,7 +14,7 @@ The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Set
 
 The [recovery schedule](src/recovery.rs) tells the host when to write, retry or clear a draft. Undoing a saved draft back to the original document clears the stale copy. If edits arrive during a save, Editor requests an immediate write of the newer draft. The host keeps the file lease and can flush on exit.
 
-[Document dialogs](src/dialog.rs) define the choices for language, encoding, line endings and indentation. Editor parses line and column numbers, recognizes selected file IDs and supplies syntax highlighting paths for explicit language choices. Translated labels leave the selected values unchanged.
+[Document dialogs](src/dialog.rs) define the choices for language, encoding, line endings and indentation. Editor parses line and column numbers, uses document IDs for the file list and supplies syntax highlighting paths for explicit language choices. The host supplies file names and unsaved markers for display. Neither a duplicate name nor a translated label changes which document is selected.
 
 [PDF navigation](src/pdf.rs) validates one-based page numbers and orders prefetch requests under the page and memory limits. The renderer estimates image sizes and stores the results.
 

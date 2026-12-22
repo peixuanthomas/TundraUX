@@ -1696,6 +1696,24 @@ impl ShellSession {
         if let Some(selection) = &selection.batch {
             heading.push(i18n::tr!("selection-count", count = selection.len()));
         }
+        let file_list = matches!(s.form.as_ref().map(|form| &form.purpose),
+            Some(FormPurpose::Configuration(action)) if EditorDialog::from_id(action).is_some_and(EditorDialog::is_file_list));
+        let file_labels = file_list.then(|| {
+            self.editor_documents()
+                .map(|(id, doc)| {
+                    let name = doc.document.display_name();
+                    let dirty = if doc.is_dirty() { " *" } else { "" };
+                    (id.to_string(), format!("{id}: {name}{dirty}"))
+                })
+                .collect::<HashMap<_, _>>()
+        });
+        let label = |form: &ManagementEditor, field: &ManagementField, value: &str| {
+            file_labels
+                .as_ref()
+                .and_then(|labels| labels.get(value))
+                .cloned()
+                .unwrap_or_else(|| form_value_text(&page, &form.purpose, field, value))
+        };
         ui::ManagementViewModel {
             workspace: self.management_workspace_model(&actions),
             scope_id: format!("{:?}", s.kind),
@@ -1864,10 +1882,10 @@ impl ShellSession {
                     cancel_disabled: f.requires_answer(),
                     choice: s.choice_field.and_then(|index| {
                         f.fields.get(index).map(|field| {
-                            let menu = matches!(&f.purpose, FormPurpose::Menu(_))
-                                || matches!(&f.purpose, FormPurpose::Configuration(action) if action == "menu" || EditorDialog::from_id(action).is_some_and(EditorDialog::is_file_list));
+                            let menu = file_list || matches!(&f.purpose, FormPurpose::Menu(_))
+                                || matches!(&f.purpose, FormPurpose::Configuration(action) if action == "menu");
                             let options = field.choices.iter().enumerate()
-                                .map(|(index, value)| (index, form_value_text(&page, &f.purpose, field, value)))
+                                .map(|(index, value)| (index, label(f, field, value)))
                                 .filter(|(_, value)| menu || ui::components::selection_matches(&s.choice_search, [value.as_str()]))
                                 .collect::<Vec<_>>();
                             ui::ManagementChoices {
@@ -1906,7 +1924,7 @@ impl ShellSession {
                             value: if v.secret {
                                 "•".repeat(v.value.chars().count())
                             } else {
-                                form_value_text(&page, &f.purpose, v, &v.value)
+                                label(f, v, &v.value)
                             },
                             secret: v.secret,
                             choices: v.choices.clone(),

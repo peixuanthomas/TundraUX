@@ -978,6 +978,41 @@ fn new_management_choices_translate_only_defined_option_fields() {
 }
 
 #[test]
+fn editor_file_choices_keep_page_ids_separate_from_duplicate_titles() {
+    let mut session = state();
+    session.new_edit_document();
+    let first = session.content_page_id();
+    session.apply_editor_command(
+        document_engine::EditorCommand::InsertText("draft".into()),
+        &platform::mock::UnsupportedPlatform,
+    );
+    session.new_edit_document();
+    let second = session.content_page_id();
+    let name = session.app.editor_state().unwrap().document.display_name();
+    session.activate_editor_menu_action(
+        ui::EditorMenuAction::GoToFile,
+        &platform::mock::UnsupportedPlatform,
+    );
+
+    let form = session.to_management_view_model().form.unwrap();
+    let ids = [second.get().to_string(), first.get().to_string()];
+    assert_eq!(form.fields[0].choices, ids);
+    let labels = form.choice.unwrap().values;
+    assert_eq!(
+        labels,
+        [
+            format!("{}: {name}", ids[0]),
+            format!("{}: {name} *", ids[1])
+        ]
+    );
+    assert_eq!(form.fields[0].value, labels[0]);
+    session.handle_management_choice_key(&KeyInput::new(InputKey::Down));
+    session.handle_management_choice_key(&KeyInput::new(InputKey::Enter));
+    assert_eq!(session.content_page_id(), first);
+    assert!(session.app.editor_state().unwrap().is_dirty());
+}
+
+#[test]
 fn editor_dialogs_use_specific_translated_titles_and_actions() {
     let mut session = state();
     let _language = i18n::enter_snapshot(session.language.clone());

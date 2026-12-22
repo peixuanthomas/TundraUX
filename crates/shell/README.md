@@ -222,7 +222,7 @@ Split the focused pane incrementally: three-window T layouts are supported, with
 
 A new window opened from another app uses the first unfocused pane in layout order when the workspace is split. In a single pane, Shell tries left/right, then top/bottom, then temporarily replaces the current window. Closing or minimizing the new window restores the covered pane and returns focus to the app that opened it.
 
-The Editor opens File Explorer in a separate window for Open, first save and Save As. Once you choose a file or confirm a filename, the picker closes and sends the path back to the requesting Editor or Script Editor window. Esc or Close cancels the picker. The draft stays with the Editor.
+The Editor opens File Explorer in a separate window for Open, first save and Save As. Once you choose a file or confirm a filename, the picker closes and sends the path back to the requesting Editor or Script Editor window. Esc or Close cancels the picker. The draft stays with the Editor. In **Go to File**, Shell draws the name and unsaved marker for each open document and sends its page ID back to the App.
 
 Explorer and the Editor picker open Word, Excel, PowerPoint and supported image files in a read-only Editor window. The background loader prepares the text and embedded pictures together. Scrolling uses the in-memory image data. The [editor guide](../../docs/source-editor.md#documents-and-images) lists the supported extensions.
 

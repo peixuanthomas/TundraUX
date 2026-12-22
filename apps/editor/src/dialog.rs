@@ -217,7 +217,7 @@ impl Dialog {
         }
     }
 
-    pub fn values<I: Iterator<Item = (u64, String, bool)>>(
+    pub fn values<I: Iterator<Item = u64>>(
         self,
         options: &Options,
         position: impl FnOnce() -> Option<(usize, usize)>,
@@ -231,11 +231,7 @@ impl Dialog {
                 (format!("{}:{}", line + 1, column + 1), vec![])
             }
             Action::GoToFile => {
-                let files: Vec<_> = files()
-                    .map(|(id, name, dirty)| {
-                        format!("{id}: {name}{}", if dirty { " *" } else { "" })
-                    })
-                    .collect();
+                let files: Vec<_> = files().map(|id| id.to_string()).collect();
                 (files.first().cloned().unwrap_or_default(), files)
             }
             Action::Language => (
@@ -285,10 +281,7 @@ impl Dialog {
                 };
                 Some(Change::GoTo { line, column })
             }
-            Action::GoToFile => value
-                .split_once(':')
-                .and_then(|(id, _)| id.parse().ok())
-                .map(Change::File),
+            Action::GoToFile => value.parse().ok().map(Change::File),
             Action::Indentation => indentation(value).map(|(tabs, width)| {
                 options.tabs = tabs;
                 options.width = width;
@@ -334,9 +327,10 @@ mod tests {
         assert!(Dialog::open(Action::GoToLine, true).is_none());
         let files = Dialog::open(Action::GoToFile, true).unwrap();
         assert_eq!(
-            files.submit(&mut options, "12: a:文档 *").unwrap(),
+            files.submit(&mut options, "12").unwrap(),
             Some(Change::File(12))
         );
+        assert_eq!(files.submit(&mut options, "12: a:文档 *").unwrap(), None);
     }
 
     #[test]
@@ -351,7 +345,7 @@ mod tests {
                         let (_, choices) = dialog.values(
                             &options,
                             || None,
-                            || std::iter::empty(),
+                            || [304, 17].into_iter(),
                             || "LF".into(),
                             "UTF-8",
                         );
@@ -359,6 +353,7 @@ mod tests {
                             let label = dialog.value_label(&value);
                             assert!(!label.contains("app-editor-"));
                             match dialog.submit(&mut options, &value).unwrap().unwrap() {
+                                Change::File(id) => assert_eq!(id.to_string(), value),
                                 Change::Options if dialog.action == Action::Language => {
                                     assert_eq!(options.language_path().is_none(), value == "Auto");
                                     assert_eq!(

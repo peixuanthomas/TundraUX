@@ -328,6 +328,14 @@ impl ShellSession {
         self.pages.editor.editor_focus = ui::EditorFocus::MenuBar;
     }
 
+    pub(in crate::session) fn editor_documents(&self) -> impl Iterator<Item = (u64, &EditorState)> {
+        self.editor_document_pages().into_iter().filter_map(|id| {
+            self.app
+                .editor_state_for_page(id)
+                .map(|doc| (id.get(), doc))
+        })
+    }
+
     fn open_edit_dialog(&mut self, action: ui::EditorMenuAction) {
         let Some(state) = self.app.editor_state() else {
             return;
@@ -339,12 +347,7 @@ impl ShellSession {
         let (value, choices) = dialog.values(
             &self.pages.editor.editor_options,
             || state.source_display_position(state.cursor.byte_offset),
-            || {
-                self.editor_document_pages().into_iter().filter_map(|id| {
-                    let doc = self.app.editor_state_for_page(id)?;
-                    Some((id.get(), doc.document.display_name(), doc.is_dirty()))
-                })
-            },
+            || self.editor_documents().map(|(id, _)| id),
             || editor_line_ending_label(metadata),
             metadata.encoding.label(metadata.utf8_bom),
         );
