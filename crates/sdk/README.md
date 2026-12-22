@@ -1,26 +1,10 @@
 # Tundra SDK
 
-An application describes its data, actions and requests. The host supplies services and a renderer. The application does not own a terminal, platform client or window. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
-
-The [search contract](src/document/search.rs) shares options, controls and UTF-8 byte ranges between Editor, the renderer and the document engine. Replacement previews borrow edits and carry the app’s summary and optional notice.
-
-[Configuration documents](src/document/config.rs) carry the source version, candidate text, file properties and validation result over a private connection. [Management fields](src/management.rs) preserve the service’s field IDs, controls and choices when an app asks for a review form.
-
-The configuration menu and forms use the same [document action](src/document/commands.rs) labels from Editor.
-
-The [terminal contract](src/terminal.rs) includes the shutdown and reboot requests shared by Command Line and the workspace. A restart can reuse, replace or clear launch options.
+An application owns its state and operation rules. It supplies page data, available actions and service requests. Shell binds those requests to a [UI template](../ui/README.md), handles input, renders each window and composes the final screen. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
 
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
-
-The [video playback state](src/document/video.rs) keeps the position, rate and audio settings shared by Editor and the video controls. The [document commands](src/document/commands.rs) supply toolbar, menu and editor actions. [File actions](src/files.rs) can share a key when they apply in different folders. Pickers and file operations share the single filename check in that module. The [management list](src/management.rs) supplies keys for search, sorting, active tasks and input fields. Apps can describe a column’s meaning by service field ID. The host chooses its width. The [grid](src/grid.rs) provides Launcher actions for both the keyboard and the toolbar.
-
-Explorer, Tasks and System Status share [binary size units](src/files.rs). Explorer uses compact labels for the directory list. Music and Explorer share file selection modes. Pickers share [locations](src/files/locations.rs) with the file service. The [archive types](src/files/archive.rs) describe input paths, filename suffixes and password support. The [file browser contract](src/files/browser.rs) lets a directory service ask an App to filter, select, sort or open entries and resolve transfer conflicts without linking that App. [Document](src/document.rs) and [script](src/document/script.rs) types carry typed requests and revision data. Script tools declare the starter text, language and file extension together. Home and Launcher share [grid](src/grid.rs) entry IDs, ID-based selection, icon limits and launch plans. The [installation data](src/install.rs) carries progress, browser recovery choices and source history without a dependency on the updater.
-
-The [settings contract](src/settings.rs) shares the accepted format of one file suffix, the storage limits, the default screen timeout, and the alignment and administration policy types. [Installation data](src/install.rs) describes a checked release or source history and the events reported by the updater. Settings parses the editable list and reports input errors before requesting a write.
-
-The [document text contract](src/document/text.rs) also defines text encodings and line endings so a document App can request the exact format used by the engine. Editor, the document engine and the renderer share column edges and edit actions for Rich tables.
 
 ## First application
 
@@ -69,6 +53,14 @@ The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and p
 The Web template returns `ShowGraphics` for a temporary view change. The `ShowReading` request enters or leaves reading mode. The host controls picture support. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 
 A `ServiceLink` carries a unit, scope and optional journal identifiers between windows. The [Logs template](src/logs.rs) reports the source state and writer health to the app after each query. The app can return a notification or keep the current status.
+
+### Shared application data
+
+- The [document contract](src/document.rs) carries revisions and requests. [Text](src/document/text.rs) defines encodings, line endings and table edits. [Commands](src/document/commands.rs) provide shared toolbar, menu and form actions. [Search](src/document/search.rs) uses UTF-8 ranges and borrows complete replacements for preview. The UI template formats the sample.
+- [Configuration documents](src/document/config.rs) carry the source version, candidate text, file properties and validation result over a private connection. [Management forms](src/management.rs) preserve service field IDs and choices. Apps describe columns by field ID and meaning. The host chooses widths and wrapping.
+- [Scripts](src/document/script.rs) declare starter text, language and extension together. [Video playback](src/document/video.rs) shares position, speed and audio settings with the host controls. [Terminal requests](src/terminal.rs) include shutdown, reboot and restart options.
+- [File actions](src/files.rs) share filename checks, selection modes and binary size units. The [browser contract](src/files/browser.rs) lets Explorer handle listing order, activation and conflicts while the file service supplies [locations](src/files/locations.rs) and performs [archive operations](src/files/archive.rs).
+- Home and Launcher share [grid](src/grid.rs) entry IDs, ID-based selection, icon limits and launch plans. [Settings](src/settings.rs) declares storage limits, file suffix rules, screen timeouts and policy types. [Installation data](src/install.rs) describes checked releases, source history and progress without linking the updater.
 
 ## Required localization boundary
 

@@ -2,7 +2,9 @@
 
 [ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
 
-File rows, grid status, icon limits and installation progress use [SDK](../sdk/README.md) data. Management tables size columns by their declared meaning and measure translated headings and cells in the renderer. The Rich table template converts drag positions to column widths. Dragging and rendering share the same limit of 1 to 120 cells. The renderer can draw these without importing the file, launch, diagnostic or update services. Document previews use the [document engine](../document-engine/README.md) directly for shared text and image data.
+File rows, grid status, icon limits and installation progress use [SDK](../sdk/README.md) data. The renderer draws them without importing the file, launch, diagnostic or update services. Document previews use the [document engine](../document-engine/README.md) directly for shared text and image data.
+
+Management tables size columns by their declared meaning and measure translated headings and cells. The Rich table template converts drag positions to column widths. Dragging and rendering share the same limit of 1 to 120 cells.
 
 [TemplateLayout](src/screens/shell/geometry.rs) belongs to one page model at one window size. It measures each active content area on first use. Icons, text, images, overlay placement, button capture and the loading indicator can borrow the result. The directory renderer asks for file rows only after it knows the visible range.
 

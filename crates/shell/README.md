@@ -1,6 +1,6 @@
 # shell
 
-`shell` provides `tundra-shell` and coordinates the workspace. The entry process is the guardian; it supervises Shell, SessionServices, and one AppHost per managed window. The Shell worker reads the host terminal and writes the final display. AppHosts run controllers and render their own content. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
+`shell` provides `tundra-shell` and coordinates the workspace. The guardian supervises Shell, SessionServices and one AppHost per managed window. Each AppHost runs the Shell code that binds an application to UI templates and renders the window. The Shell worker reads the terminal, composes those frames and writes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
 The [host state](src/host_state/) stores session data and the service handles for each window. It uses [session-core](../session-core/README.md) for instance storage and notifications. The [App and service guide](docs/applications.md) identifies where edits, file operations, launches and diagnostics are decided and performed.
 
@@ -10,7 +10,7 @@ Opening a saved Launcher entry reads the current configuration asynchronously fr
 
 The [application registry](src/process_host/registry.rs) lists the services needed by each entry. For example, both editors use the document service, and only Script Editor needs a script worker. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
 
-Home and Launcher prepare the visible icon pixels inside their AppHost. Setup uses the same path for previews. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
+AppHost prepares the visible icon pixels for Home and Launcher. Setup previews use the same path. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
 
 AppHost prepares a [template layout](../ui/src/screens/shell/geometry.rs) for each frame. The icon loader, hit regions and renderer share the measured controls. A resized panel or a change to the current page creates a fresh layout. F1 reads localized descriptions from the active App. The host caches action IDs and keys separately so changing the language can refresh the text. Shared document and diagnostic views can show their own shortcuts while active. AppHost resolves editor search actions, Launcher buttons and management shortcuts from the SDK. Clock owns the time draft and digit editing rules. The host routes keyboard and pointer adjustments to that draft. The log viewer checks whether a record can be opened before accepting a double click. Shell completes overlay transitions even while a separate desktop process provides the underlying frame.
 
@@ -94,7 +94,7 @@ Packages offers Add to Launcher after a successful install and for selected pack
 | Modules under [`session/controller/`](src/session/controller/) | Responsibility |
 | --- | --- |
 | `input/`, `background` | Shared hit testing, focus traversal, pointer capture, Home viewport and navigation input, command dispatch, and polling of accepted results |
-| `editor/`, `script` | Document and settings actions, menus, find, save and recovery tasks, Vim switching, and run/pause/breakpoint controls |
+| `editor/`, `script` | Bind document commands and search fields, run file and recovery workers, and host Vim and script sessions |
 | `explorer/`, `launcher/`, `command_line/` | Browser and save picker, file tasks, launch/edit/reorder actions, and embedded CLI navigation |
 | `management/`, `auto_admin/`, `privilege_session` | System pages, selected targets, action forms, package and scheduled-task flows, configuration editing/backups, task output, AA prompts, and authorization lifetime |
 | `account/`, `settings/`, `clock/` | First-run setup and account actions, configuration and update dialogs, and clock-item editing and synchronization |
@@ -130,6 +130,23 @@ Explorer uses the file count to locate rows and the scrollbar. It formats names,
 
 Run the [application and workspace checks](../../docs/app-host-validation.md) after changing the registry or the window lifecycle.
 
+### What an App requests and what Shell draws
+
+An App accepts a typed event and returns a page or a request through the [SDK](../sdk/README.md). Record IDs and actions stay stable when the window changes size. [AppHost](src/session/app_host.rs) maps keyboard and pointer input to those actions and checks permissions before calling a service. [UI templates](../ui/src/screens/) measure, wrap, style and draw each page. The [workspace](src/session/workspace/) places the resulting frames, clips them to their windows and composes shared controls and overlays.
+
+| Application | App responsibilities | Host responsibilities |
+| --- | --- | --- |
+| Home and Launcher | Keep selection by ID, choose launch plans, check pasted rows and report batch additions | Fit text and image icons, manage focus and pass saved targets to the launch service for verification |
+| Explorer | Choose locations and file properties, validate destination names and resolve archive or transfer conflicts | Supply native metadata, present pickers for Save As and downloads, and verify paths and permissions |
+| Editor and Script Editor | Choose file access and syntax, check search revisions, supply replacement samples, review configuration edits and decide when to save | Run the document engine, draw previews, translate table drags into widths, retain recovery leases and check fingerprints on write |
+| Browser | Choose navigation, reading mode, history and download actions | Manage Chromium, select supported image output and lay out the current tab |
+| Setup and Settings | Choose fields and actions, validate drafts and interpret update results | Show locks, recheck provider and configuration versions, run workers and persist authorized changes |
+| Clock and System Status | Edit times, group reminders, manage dashboard drafts, rank samples and summarize diagnostic results | Advance the scheduler, translate card gestures, map samples into widgets, retain backup paths and authorize repairs |
+| Logs | Interpret process and service links, build filters, rank levels and decide when to refresh | Read authorized events, bind sort keys to table columns and keep selection on the same record |
+| Processes and other management apps | Describe column meanings, available actions, forms and target labels | Size and sort columns, bind controls and check native identities and approval requirements |
+| Tasks and Scheduled Tasks | Select cached history and validate preview results against the draft | Keep native records and run or cancel background work at the requested time |
+| Command Line | Parse and complete session commands | Validate launch arguments and restart requests, protect sensitive values and host the terminal |
+
 ## Worker lifecycle and shared state
 
 On Unix, each guardian holds a lock inside its private socket directory. The next guardian using that temporary location removes directories whose owner and run ID match and whose lock is no longer held. Concurrent sessions keep their own sockets and registrations.
@@ -150,45 +167,11 @@ When you choose **Exit TundraUX** with Command Line open, its close prompt takes
 
 Background controllers report whether they consumed content, layout, notification, or task changes. The Shell and AppHost merge those results into redraw requests without cloning the whole session or comparing hit maps. Input requests an immediate frame; unchanged polls keep the existing frame and controls. Shell checks the header clock once per second while it is visible and requests a frame when the displayed date or minute changes. Visible Clock pages redraw each second. Alarms, notifications, keyboard feedback, recovery, and live queries run on their own schedule. Hidden or undersized AppHosts continue tasks and child-terminal polling but skip rendering. Active background work and native child adapters retain a 16ms fallback alongside result notifications for completion and process-state checks; idle hosts do not use that timer. System metric snapshots redraw System Status and actual alert changes; unrelated static pages retain their existing frames.
 
-Shell supplies native file attributes and timestamps to Explorer. The App decides which properties to show, including the original location in Trash.
-
-System Status formats metric values, queues scans and summarizes repair outcomes. Shell retains backup paths, checks permissions before passing details to the report, and presents restart actions for repairs in an open window.
-
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
-Settings chooses the system clock action, form help and edited value. Shell checks the latest action and keeps its service identity and configuration version for authorization.
+Scheduled Tasks requests a preview deadline only on the time step while no preview is running. Going back preserves the draft and removes the deadline.
 
-Shell forwards search actions, schedules previews and delivers edits to the document engine. The template formats the sample returned by Editor. Editor checks the current generation and revision for both search interfaces. The UI template computes table widths from pointer movement. Editor reports the result of column edits.
-
-For system configuration files, Shell handles authorization, private operation results and the document buffer. Editor decides which form or validation step follows each response.
-
-Editor and Explorer use the same file recognizers. Editor chooses the document access mode, checks pending work and restores log positions. Shell checks file permissions and applies revision and fingerprint checks when writing.
-
-The embedded prompt asks Command Line to parse and complete its session commands. Shell validates launch arguments, hides sensitive values in diagnostics and rechecks restart requests received from the child.
-
-Setup declares the preference keys and the actions for Enter and Space. Shell reports locked keys and routes keyboard and pointer input.
-
-Logs provides severity labels, severity order and chronological ordering. The UI template builds display and sort rows in the same column order. The shared table control moves rows and keeps the selected event.
-
-Logs resolves service and process links, turns them and form values into queries and chooses the refresh interval and list position. Shell reads authorized events, forwards source and writer status to Logs and applies the result to the active list.
-
-Launcher keeps selection by ID and reports batch additions. It checks pasted rows and chooses the active view and category labels. The launch service checks whether a refreshed record can retain its last verification result. Shell owns the input controls and reads and writes the selected view for the current account.
-
-Packages provides its category and operation rules. Shell checks each action against the authorized native snapshot and keeps its identity, parameters and privilege requirements.
-
-The Explorer picker hosts both Save As and downloads. Explorer supplies the prompts and validates the destination name before Shell joins it to the selected directory.
-
-For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Script Editor chooses the syntax language for a new script and tells Shell when a document needs saving before a run. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
-
-System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls. Profile storage and the app share the SDK metric IDs. Shell translates gestures into layout changes and forwards save results. System Status owns the draft, checks outstanding saves and reports which widgets can be added.
-
-Management tables pass the app’s column types to UI before translating headings. Management forms follow the platform helper’s cancellation rules for required answers. Shell does not infer the page from translated column headings.
-
-The Tasks app picks which system records to keep on a personal refresh. Shell retains their native identities and the previously authorized refresh action.
-
-Scheduled Tasks supplies the preview deadline and verifies results against its draft. Shell wakes at that deadline and runs or cancels the native preview worker. Returning to an earlier step keeps the draft without leaving an expired timer in the event loop.
-
-Editor schedules draft recovery per document and sets the retry delay after failed writes. Shell holds the lease, wakes at the requested deadline and flushes on close.
+Editor schedules recovery for each document. A failed write retains the dirty draft and sets a ten-second retry delay. Shell wakes at the requested deadline and can flush immediately on close. If a save finishes after a new edit, Editor requests a fresh recovery copy.
 
 External input fences confirm file Copy/Cut after the shared clipboard service completes the corresponding change. Later file writes have their own receipts. Physical input feedback and other windows continue while a fence waits.
 
