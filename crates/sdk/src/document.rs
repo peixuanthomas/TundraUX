@@ -3,6 +3,7 @@ use crate::{Close, Template, Text, msg};
 pub mod commands;
 pub mod script;
 pub mod text;
+pub mod video;
 use script::{
     ScriptAction, ScriptBreakpoint, ScriptEvent as RuntimeEvent, ScriptField, ScriptHeader,
     ScriptLaunchSpec, ScriptLocation, ScriptSources, ScriptState,

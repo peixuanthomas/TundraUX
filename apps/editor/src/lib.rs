@@ -4,6 +4,7 @@ pub mod cursor;
 pub mod dialog;
 mod help;
 pub mod recovery;
+pub mod video;
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

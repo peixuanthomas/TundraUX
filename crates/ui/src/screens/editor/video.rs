@@ -6,6 +6,7 @@ use crate::components::{
 use crate::{EditorImagePicker, RenderContext, TerminalImageCache, TerminalImageFragment};
 use EditorVideoAction::*;
 use std::time::Duration;
+use tundra_sdk::document::video::Playback;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditorVideoAction {
@@ -44,16 +45,16 @@ impl EditorVideoAction {
     fn label(self, video: Option<&EditorVideoViewModel>) -> String {
         match self {
             Open => i18n::tr!("ui-editor-pdf-open"),
-            Mute if video.is_some_and(|v| !v.muted) => i18n::tr!("music-mute"),
+            Mute if video.is_some_and(|v| !v.playback.muted) => i18n::tr!("music-mute"),
             Mute => i18n::tr!("music-unmute"),
             Slower => i18n::tr!("ui-editor-video-slower"),
             Faster => i18n::tr!("ui-editor-video-faster"),
             Back => i18n::tr!("ui-editor-video-back"),
             Forward => i18n::tr!("ui-editor-video-forward"),
             Toggle | Canvas => match video {
-                Some(v) if v.failed => i18n::tr!("ui-editor-video-retry"),
-                Some(v) if v.playing => i18n::tr!("music-pause"),
-                Some(v) if v.position < v.duration => i18n::tr!("music-play"),
+                Some(v) if v.playback.failed => i18n::tr!("ui-editor-video-retry"),
+                Some(v) if v.playback.playing => i18n::tr!("music-pause"),
+                Some(v) if v.playback.position < v.playback.duration => i18n::tr!("music-play"),
                 _ => i18n::tr!("ui-editor-video-replay"),
             },
             Volume | Seek => unreachable!(),
@@ -65,14 +66,7 @@ impl EditorVideoAction {
 pub struct EditorVideoViewModel {
     pub preview_id: u64,
     pub image: Option<(u64, video_runtime::Frame)>,
-    pub position: Duration,
-    pub duration: Duration,
-    pub playing: bool,
-    pub speed_percent: u16,
-    pub audio: bool,
-    pub volume: u8,
-    pub muted: bool,
-    pub failed: bool,
+    pub playback: Playback,
     pub focus: EditorVideoAction,
     pub hover: Option<EditorVideoAction>,
     pub pressed: Option<EditorVideoAction>,
@@ -86,15 +80,8 @@ impl EditorVideoViewModel {
     pub fn new(preview_id: u64, duration: Duration, audio: bool) -> Self {
         Self {
             preview_id,
-            duration,
-            audio,
+            playback: Playback::new(duration, audio),
             image: None,
-            position: Duration::ZERO,
-            playing: true,
-            speed_percent: 100,
-            volume: 75,
-            muted: false,
-            failed: false,
             focus: Toggle,
             hover: None,
             pressed: None,
@@ -107,11 +94,11 @@ impl EditorVideoViewModel {
 
     pub fn enabled(&self, action: EditorVideoAction) -> bool {
         match action {
-            Mute | Volume => self.audio,
-            Slower => self.speed_percent > 50,
-            Faster => self.speed_percent < 200,
-            Back => !self.position.is_zero(),
-            Forward => self.position < self.duration,
+            Mute | Volume => self.playback.audio,
+            Slower => self.playback.speed_percent > Playback::MIN_SPEED,
+            Faster => self.playback.speed_percent < Playback::MAX_SPEED,
+            Back => !self.playback.position.is_zero(),
+            Forward => self.playback.position < self.playback.duration,
             _ => true,
         }
     }
@@ -274,12 +261,12 @@ pub(super) fn render(
                 &["click"],
             ),
             Seek => {
-                let at = v.seek_preview.unwrap_or(v.position);
+                let at = v.seek_preview.unwrap_or(v.playback.position);
                 let label = format!(
                     "{} / {}   {}×",
                     clock(at),
-                    clock(v.duration),
-                    f64::from(v.speed_percent) / 100.
+                    clock(v.playback.duration),
+                    f64::from(v.playback.speed_percent) / 100.
                 );
                 render_media_slider(
                     frame,
@@ -288,12 +275,12 @@ pub(super) fn render(
                     state,
                     action.id(),
                     label,
-                    at.as_secs_f64() / v.duration.as_secs_f64(),
+                    at.as_secs_f64() / v.playback.duration.as_secs_f64(),
                 );
             }
             Volume => {
-                let volume = v.volume_preview.unwrap_or(v.volume);
-                let label = if !v.audio {
+                let volume = v.volume_preview.unwrap_or(v.playback.volume);
+                let label = if !v.playback.audio {
                     i18n::tr!("ui-editor-video-silent")
                 } else if v
                     .image
@@ -354,7 +341,7 @@ pub(super) fn render(
         images.render_media_frame(frame, area, &fragment, v.preview_id, context, picker);
     } else {
         images.clear();
-        if v.failed {
+        if v.playback.failed {
             return true;
         }
         let label = i18n::tr!("ui-editor-video-loading");

@@ -9,7 +9,7 @@ fn poll_until(state: &mut ShellSession, done: impl Fn(&EditorVideoViewModel) -> 
         state.poll_editor_video(true);
         if let Some(video) = &state.pages.editor.editor_video {
             assert!(
-                !video.view.failed,
+                !video.view.playback.failed,
                 "{:?}",
                 state.to_shell_chrome_view_model().status.error
             );
@@ -48,7 +48,7 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     state
         .begin_editor_open_task(path.clone(), EditorTaskAccess::ReadOnly, None, false)
         .unwrap();
-    poll_until(&mut state, |v| v.position > Duration::ZERO);
+    poll_until(&mut state, |v| v.playback.position > Duration::ZERO);
     let moving = state.to_editor_view_model().video.unwrap().image.unwrap().1;
     assert!(moving.jpeg.is_some());
     assert_eq!(moving.size[1], 12);
@@ -58,7 +58,7 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     assert!(state.to_editor_view_model().cursor.is_none());
     key(&mut state, InputKey::Space);
     let paused = state.to_editor_view_model().video.unwrap();
-    assert!(paused.audio);
+    assert!(paused.playback.audio);
     let unavailable = paused.image.unwrap().1.audio_unavailable;
     poll_until(&mut state, |v| {
         v.image
@@ -79,7 +79,7 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     }
     let five = Duration::from_secs(5);
     poll_until(&mut state, |v| {
-        !v.playing && v.image.as_ref().is_some_and(|(_, f)| f.position == five)
+        !v.playback.playing && v.image.as_ref().is_some_and(|(_, f)| f.position == five)
     });
     let image = state.to_editor_view_model().video.unwrap().image.unwrap();
     assert_eq!(image.1.audio_unavailable, unavailable);
@@ -109,23 +109,30 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
         MouseEventKind::Up(PointerButton::Left),
     );
     let view = state.to_editor_view_model().video.unwrap();
-    assert_eq!(view.position, five);
+    assert_eq!(view.playback.position, five);
     assert_eq!(view.image.unwrap().0, image.0);
     assert!(view.seek_preview.is_none());
 
     key(&mut state, InputKey::End);
     poll_until(&mut state, |v| {
-        v.image.as_ref().unwrap().1.position == v.duration
+        v.image.as_ref().unwrap().1.position == v.playback.duration
     });
     for _ in 0..6 {
         key(&mut state, InputKey::Char(']'));
     }
     key(&mut state, InputKey::Char('k'));
     poll_until(&mut state, |v| {
-        v.playing && v.position > Duration::ZERO && v.position < v.duration
+        v.playback.playing
+            && v.playback.position > Duration::ZERO
+            && v.playback.position < v.playback.duration
     });
     assert_eq!(
-        state.to_editor_view_model().video.unwrap().speed_percent,
+        state
+            .to_editor_view_model()
+            .video
+            .unwrap()
+            .playback
+            .speed_percent,
         200
     );
     state.poll_editor_video(false);

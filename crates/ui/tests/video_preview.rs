@@ -12,15 +12,15 @@ fn preview(audio: bool) -> EditorViewModel {
     model.read_only = true;
     model.cursor = None;
     let mut video = EditorVideoViewModel::new(42, Duration::from_secs(3668), audio);
-    video.position = Duration::from_secs(65);
-    video.speed_percent = 125;
+    video.playback.position = Duration::from_secs(65);
+    video.playback.speed_percent = 125;
     video.image = Some((
         43,
         video_runtime::Frame {
             size: [16, 9],
             rgba: Arc::from([90, 120, 150, 255].repeat(16 * 9)),
             jpeg: None,
-            position: video.position,
+            position: video.playback.position,
             audio_unavailable: false,
         },
     ));
@@ -118,9 +118,9 @@ fn silent_videos_disable_audio_and_state_changes_do_not_move_click_targets() {
     let layout = editor_layout(area, &model);
     let video = model.video.as_mut().unwrap();
     assert!(!video.enabled(Volume) && !video.enabled(Mute));
-    video.playing = false;
-    video.position = video.duration;
-    video.speed_percent = 200;
+    video.playback.playing = false;
+    video.playback.position = video.playback.duration;
+    video.playback.speed_percent = 200;
     assert!(!video.enabled(Forward) && !video.enabled(Faster));
     assert_eq!(layout, editor_layout(area, &model));
 }

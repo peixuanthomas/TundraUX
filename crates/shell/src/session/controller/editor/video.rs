@@ -9,6 +9,7 @@ use ui::{
 use video_runtime::{Error, Frame, Request, Source};
 
 use super::tasks::next_editor_task_id;
+use crate::process_host::registry::editor_video::{self, Command, Effect};
 use crate::session::*;
 
 #[cfg(test)]
@@ -70,11 +71,12 @@ impl EditorVideoPreview {
         }
     }
 
-    fn update_volume(&self) {
-        self.task.volume.store(
-            if self.view.muted { 0 } else { self.view.volume },
-            Ordering::Relaxed,
-        );
+    fn apply(&mut self, command: Command) {
+        match editor_video::update(&mut self.view.playback, command) {
+            Effect::Restart => self.cancel(),
+            Effect::Volume(volume) => self.task.volume.store(volume, Ordering::Relaxed),
+            Effect::None => {}
+        }
     }
 
     fn ensure_started(
@@ -92,21 +94,25 @@ impl EditorVideoPreview {
         }
         self.cancel();
         self.task.size = Some(size);
-        if !self.view.playing
+        if !self.view.playback.playing
             && self.view.image.as_ref().is_some_and(|(_, image)| {
-                image.position == self.view.position && image.size == size && image.jpeg.is_none()
+                image.position == self.view.playback.position
+                    && image.size == size
+                    && image.jpeg.is_none()
             })
         {
             return Ok(());
         }
-        self.update_volume();
+        self.task
+            .volume
+            .store(self.view.playback.output_volume(), Ordering::Relaxed);
         let source = self.source.clone();
         let volume = self.task.volume.clone();
         let slot = self.task.latest.clone();
         let limit = jpeg_height.map(|_| self.task.jpeg_height.clone());
-        let position = self.view.position;
-        let speed_percent = self.view.speed_percent;
-        let playing = self.view.playing;
+        let position = self.view.playback.position;
+        let speed_percent = self.view.playback.speed_percent;
+        let playing = self.view.playback.playing;
         self.task
             .worker
             .submit_in(group, move |cancel| {
@@ -133,7 +139,7 @@ impl EditorVideoPreview {
         group: &ManagedTaskGroup,
         jpeg_height: Option<u16>,
     ) -> Result<bool, Error> {
-        if self.view.failed {
+        if self.view.playback.failed {
             return Ok(false);
         }
         self.ensure_started(bounds, group, jpeg_height)?;
@@ -142,90 +148,41 @@ impl EditorVideoPreview {
         let changed = image.is_some() || done.is_some();
         if let Some(mut frame) = image {
             // Seeking while paused decodes one still without reopening the audio device.
-            if !self.view.playing
+            if !self.view.playback.playing
                 && let Some((_, previous)) = &self.view.image
             {
                 frame.audio_unavailable = previous.audio_unavailable;
             }
-            self.view.position = frame.position;
+            self.view.playback.position = frame.position;
             self.view.image = Some((next_editor_task_id(), frame));
         }
         if let Some(result) = done {
-            match result {
-                Err(error) => return Err(error),
-                Ok(()) if self.view.playing => {
-                    self.view.position = self.view.duration;
-                    if self
-                        .view
-                        .image
-                        .as_ref()
-                        .is_some_and(|(_, f)| f.jpeg.is_some())
-                    {
-                        self.task.size = None;
-                    }
-                }
-                Ok(()) => {}
+            result?;
+            if self.view.playback.playing
+                && self
+                    .view
+                    .image
+                    .as_ref()
+                    .is_some_and(|(_, f)| f.jpeg.is_some())
+            {
+                self.task.size = None;
             }
-            self.view.playing = false;
+            self.apply(Command::Finished);
         }
         Ok(changed)
     }
 
-    fn seek(&mut self, position: Duration) {
-        self.cancel();
-        self.view.failed = false;
-        self.view.position = position.min(self.view.duration);
-        if self.view.position == self.view.duration {
-            self.view.playing = false;
-        }
-    }
-
-    fn skip(&mut self, seconds: i32) {
-        let delta = Duration::from_secs(seconds.unsigned_abs().into());
-        self.seek(if seconds < 0 {
-            self.view.position.saturating_sub(delta)
-        } else {
-            self.view.position.saturating_add(delta)
-        });
-    }
-
-    fn set_volume(&mut self, volume: u8) {
-        if self.view.audio {
-            self.view.volume = volume.min(100);
-            self.view.muted = false;
-            self.update_volume();
-        }
-    }
-
     fn activate(&mut self, action: EditorVideoAction) {
-        if !self.view.enabled(action) {
-            return;
-        }
-        match action {
-            Toggle | Canvas | Seek => {
-                if self.view.position == self.view.duration {
-                    self.seek(Duration::ZERO);
-                }
-                self.cancel();
-                self.view.failed = false;
-                self.view.playing = !self.view.playing;
-            }
-            Back => self.skip(-5),
-            Forward => self.skip(5),
-            Slower | Faster => {
-                self.view.speed_percent = self
-                    .view
-                    .speed_percent
-                    .saturating_add_signed(if action == Slower { -25 } else { 25 });
-                if self.view.playing {
-                    self.cancel();
-                }
-            }
-            Mute | Volume => {
-                self.view.muted = !self.view.muted;
-                self.update_volume();
-            }
-            Open => {}
+        if self.view.enabled(action) {
+            self.apply(match action {
+                Toggle | Canvas | Seek => Command::Toggle,
+                Back => Command::Back,
+                Forward => Command::Forward,
+                Slower => Command::Slower,
+                Faster => Command::Faster,
+                Mute | Volume => Command::Mute,
+                Open => return,
+            });
         }
     }
 
@@ -257,36 +214,33 @@ impl EditorVideoPreview {
                 }
             }
             InputKey::Left | InputKey::Right if self.view.focus == Volume => {
-                self.set_volume(
-                    self.view
-                        .volume
-                        .saturating_add_signed(if key.key == InputKey::Left { -5 } else { 5 }),
-                );
+                self.apply(if key.key == InputKey::Left {
+                    Command::Quieter
+                } else {
+                    Command::Louder
+                });
             }
             InputKey::Left | InputKey::Media(MediaKey::Rewind) => return Some(Back),
             InputKey::Right | InputKey::Media(MediaKey::FastForward) => return Some(Forward),
-            InputKey::Char('j' | 'J') => self.skip(-10),
-            InputKey::Char('l' | 'L') => self.skip(10),
-            InputKey::Home => self.seek(Duration::ZERO),
-            InputKey::End => self.seek(self.view.duration),
+            InputKey::Char('j' | 'J') => self.apply(Command::Rewind),
+            InputKey::Char('l' | 'L') => self.apply(Command::Advance),
+            InputKey::Home => self.apply(Command::Start),
+            InputKey::End => self.apply(Command::End),
             InputKey::Char('[' | '<') => return Some(Slower),
             InputKey::Char(']' | '>') => return Some(Faster),
             InputKey::Up | InputKey::Char('+' | '=') | InputKey::Media(MediaKey::RaiseVolume) => {
-                self.set_volume(self.view.volume.saturating_add(5));
+                self.apply(Command::Louder);
             }
             InputKey::Down | InputKey::Char('-') | InputKey::Media(MediaKey::LowerVolume) => {
-                self.set_volume(self.view.volume.saturating_sub(5));
+                self.apply(Command::Quieter);
             }
             _ if !pressed => {}
             InputKey::Space
             | InputKey::Char(' ' | 'k' | 'K')
             | InputKey::Media(MediaKey::PlayPause) => return Some(Toggle),
-            InputKey::Media(MediaKey::Play) if !self.view.playing => return Some(Toggle),
-            InputKey::Media(MediaKey::Pause) if self.view.playing => return Some(Toggle),
-            InputKey::Media(MediaKey::Stop) => {
-                self.view.playing = false;
-                self.seek(Duration::ZERO);
-            }
+            InputKey::Media(MediaKey::Play) => self.apply(Command::Play),
+            InputKey::Media(MediaKey::Pause) => self.apply(Command::Pause),
+            InputKey::Media(MediaKey::Stop) => self.apply(Command::Stop),
             InputKey::Char('m' | 'M') | InputKey::Media(MediaKey::MuteVolume) => return Some(Mute),
             InputKey::Enter => return Some(self.view.focus),
             _ => {}
@@ -314,8 +268,8 @@ impl EditorVideoPreview {
             MouseEventKind::Scroll(direction) => {
                 self.cancel_pointer();
                 match direction {
-                    ScrollDirection::Up => self.set_volume(self.view.volume.saturating_add(5)),
-                    ScrollDirection::Down => self.set_volume(self.view.volume.saturating_sub(5)),
+                    ScrollDirection::Up => self.apply(Command::Louder),
+                    ScrollDirection::Down => self.apply(Command::Quieter),
                     _ => {}
                 }
             }
@@ -341,7 +295,7 @@ impl EditorVideoPreview {
                     let ratio = f64::from(point.0 - rect.x)
                         / f64::from(rect.width.saturating_sub(1).max(1));
                     if control == Seek {
-                        self.view.seek_preview = Some(self.view.duration.mul_f64(ratio));
+                        self.view.seek_preview = Some(self.view.playback.duration.mul_f64(ratio));
                     } else {
                         self.view.volume_preview = Some((ratio * 100.).round() as u8);
                     }
@@ -352,9 +306,9 @@ impl EditorVideoPreview {
                     let level = self.view.volume_preview;
                     self.cancel_pointer();
                     if let Some(position) = seek {
-                        self.seek(position);
+                        self.apply(Command::Seek(position));
                     } else if let Some(level) = level {
-                        self.set_volume(level);
+                        self.apply(Command::Volume(level));
                     } else {
                         return action;
                     }
@@ -393,7 +347,8 @@ impl ShellSession {
             jpeg_height,
         ) {
             Ok(changed) => {
-                if !video.view.failed && self.page_alert_message_for_key("editor.preview").is_some()
+                if !video.view.playback.failed
+                    && self.page_alert_message_for_key("editor.preview").is_some()
                 {
                     self.resolve_page_alert("editor.preview");
                     return true;
@@ -401,8 +356,7 @@ impl ShellSession {
                 changed
             }
             Err(error) => {
-                video.view.failed = true;
-                video.view.playing = false;
+                video.apply(Command::Failed);
                 self.notify_page_alert_with_key(
                     "editor.preview",
                     message(error),
