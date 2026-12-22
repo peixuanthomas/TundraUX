@@ -80,25 +80,17 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_field_locks() -> impl Iterator<Item = (&'static str, Field)> {
-        [
-            ("language", Field::Language),
-            ("timezone", Field::Timezone),
-            ("appearance.color_mode", Field::ColorMode),
-            ("appearance.color_scheme", Field::Theme),
-            ("appearance.border_shape", Field::Border),
-            ("appearance.icon_display_mode", Field::Icons),
-            ("appearance.motion_preference", Field::Motion),
-        ]
-        .into_iter()
-        .filter(|(key, _)| storage::fields::locked(key))
+        crate::process_host::registry::SETUP_FIELDS
+            .into_iter()
+            .filter(|(key, _)| storage::fields::locked(key))
     }
 
     pub(in crate::session) fn setup_select_language_delta(&mut self, delta: isize) {
-        self.setup_input(Field::Language, Event::Adjust(Field::Language, delta));
+        self.setup_input(Event::Adjust(Field::Language, delta));
     }
 
     pub(in crate::session) fn setup_select_timezone_delta(&mut self, delta: isize) {
-        self.setup_input(Field::Timezone, Event::Adjust(Field::Timezone, delta));
+        self.setup_input(Event::Adjust(Field::Timezone, delta));
     }
 
     pub(in crate::session) fn sync_setup_list_window(&mut self) {
@@ -149,7 +141,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn setup_select_theme_delta(&mut self, delta: isize) {
-        self.setup_input(Field::Theme, Event::Adjust(Field::Theme, delta));
+        self.setup_input(Event::Adjust(Field::Theme, delta));
     }
 
     pub(in crate::session) fn setup_previous_step(&mut self) {
@@ -214,20 +206,15 @@ impl ShellSession {
 
     pub(in crate::session) fn setup_change_choice(&mut self, direction: isize) {
         let field = self.pages.setup.setup_focused_field;
-        self.setup_input(field, Event::Adjust(field, direction));
+        self.setup_input(Event::Adjust(field, direction));
     }
 
-    pub(in crate::session) fn setup_activate_focused(&mut self) {
-        let field = self.pages.setup.setup_focused_field;
-        match field {
-            ui::SetupField::ReviewLanguageTime | ui::SetupField::ReviewThemeFrame => {
-                self.activate_setup_option(field, 0);
-            }
-            ui::SetupField::Back => self.setup_previous_step(),
-            ui::SetupField::Next => self.setup_primary_action(),
-            ui::SetupField::Defaults => self.setup_use_defaults(),
-            ui::SetupField::Language | ui::SetupField::Timezone | ui::SetupField::Theme => {}
-            _ => self.setup_change_choice(1),
+    pub(in crate::session) fn setup_activate_focused(&mut self, enter: bool) {
+        if let Some(event) = crate::process_host::registry::activate_setup_field(
+            self.pages.setup.setup_focused_field,
+            enter,
+        ) {
+            self.setup_input(event);
         }
     }
 
@@ -248,10 +235,14 @@ impl ShellSession {
     }
 
     fn activate_setup_option(&mut self, field: ui::SetupField, index: usize) {
-        self.setup_input(field, Event::Choose { field, index });
+        self.setup_input(Event::Choose { field, index });
     }
 
-    fn setup_input(&mut self, field: Field, event: Event) {
+    fn setup_input(&mut self, event: Event) {
+        let field = match event {
+            Event::Choose { field, .. } | Event::Adjust(field, _) => field,
+            _ => return,
+        };
         if self.active_screen() != ShellScreen::FirstRunSetup {
             return;
         }

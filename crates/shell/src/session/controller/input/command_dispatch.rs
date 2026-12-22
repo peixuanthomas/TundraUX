@@ -626,8 +626,8 @@ impl ShellSession {
                 self.setup_change_choice(direction);
                 ShellAction::Redraw
             }
-            ShellCommand::SetupActivateFocused => {
-                self.setup_activate_focused();
+            ShellCommand::SetupActivateFocused { enter } => {
+                self.setup_activate_focused(enter);
                 ShellAction::Redraw
             }
             ShellCommand::ActivateSetup {

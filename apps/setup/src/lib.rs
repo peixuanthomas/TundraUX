@@ -14,6 +14,30 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/setup.ftl"),
 };
 
+pub const FIELD_KEYS: [(&str, Field); 7] = [
+    ("language", Field::Language),
+    ("timezone", Field::Timezone),
+    ("appearance.color_mode", Field::ColorMode),
+    ("appearance.color_scheme", Field::Theme),
+    ("appearance.border_shape", Field::Border),
+    ("appearance.icon_display_mode", Field::Icons),
+    ("appearance.motion_preference", Field::Motion),
+];
+
+pub fn activate(field: Field, enter: bool) -> Option<Event> {
+    use Field::*;
+    let target = match field {
+        ReviewLanguageTime | ReviewThemeFrame | Back | Next | Defaults => field,
+        _ if enter => Next,
+        Language | Timezone | Theme => return None,
+        _ => return Some(Event::Adjust(field, 1)),
+    };
+    Some(Event::Choose {
+        field: target,
+        index: 0,
+    })
+}
+
 pub fn create() -> Instance<WizardTemplate> {
     Instance::new(Setup {
         timezones: setup_timezone_options()

@@ -220,3 +220,29 @@ fn defaults_keep_locale_but_restore_appearance_and_use_safe_icons() {
         }]
     );
 }
+
+#[test]
+fn enter_advances_while_space_activates_the_current_field() {
+    use app_setup::activate;
+    assert_eq!(activate(Field::Language, false), None);
+    assert_eq!(activate(Field::Theme, true), Some(choose(Field::Next, 0)));
+    assert_eq!(
+        activate(Field::Icons, false),
+        Some(Event::Adjust(Field::Icons, 1))
+    );
+    for button in [
+        Field::ReviewLanguageTime,
+        Field::ReviewThemeFrame,
+        Field::Defaults,
+        Field::Back,
+        Field::Next,
+    ] {
+        assert_eq!(activate(button, true), Some(choose(button, 0)));
+        assert_eq!(activate(button, false), Some(choose(button, 0)));
+    }
+    let mut app = wizard();
+    app.update(activate(Field::Language, true).unwrap());
+    assert_eq!(app.page().step, Step::ThemeFrame);
+    app.update(activate(Field::Border, false).unwrap());
+    assert!(!app.page().draft.square);
+}

@@ -41,15 +41,8 @@ impl ShellSession {
             Some("submit") if pressing => ShellCommand::SetupPrimaryAction,
             Some("back") if pressing => ShellCommand::SetupPreviousStep,
             Some("defaults") if pressing => ShellCommand::SetupUseDefaults,
-            Some("activate") if pressing => ShellCommand::SetupActivateFocused,
-            Some("enter") if pressing => match component {
-                ShellComponent::SetupReviewLanguageTime | ShellComponent::SetupReviewThemeFrame => {
-                    ShellCommand::SetupActivateFocused
-                }
-                ShellComponent::SetupBack => ShellCommand::SetupPreviousStep,
-                ShellComponent::SetupDefaults => ShellCommand::SetupUseDefaults,
-                _ => ShellCommand::SetupPrimaryAction,
-            },
+            Some("activate") if pressing => ShellCommand::SetupActivateFocused { enter: false },
+            Some("enter") if pressing => ShellCommand::SetupActivateFocused { enter: true },
             Some("focus") => ShellCommand::SetupFocus(direction),
             Some("choice") => ShellCommand::SetupChoice(direction),
             Some("list") => match component {

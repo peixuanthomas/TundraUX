@@ -48,7 +48,9 @@ pub enum ShellCommand {
     SetupListPage(isize),
     SetupFocus(isize),
     SetupChoice(isize),
-    SetupActivateFocused,
+    SetupActivateFocused {
+        enter: bool,
+    },
     ActivateSetup {
         target: ShellComponent,
         coordinates: CellPosition,
