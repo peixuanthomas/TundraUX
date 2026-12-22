@@ -1,4 +1,4 @@
-use crate::process_host::registry::{FILE_TYPES, editor_config, editor_files};
+use crate::process_host::registry::{FILE_TYPES, editor_config, editor_files, editor_recovery};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::document::{
@@ -474,10 +474,7 @@ impl ShellSession {
                 {
                     self.editor_task_runtime.defer_recovery_cleanup(lease);
                     self.notify_alert_with_tone(
-                        i18n::msg!(
-                            "shell-could-not-clear-recovery-error",
-                            error = error.to_string()
-                        ),
+                        editor_recovery::clear_failed(error.to_string()),
                         ui::NotificationTone::Error,
                     );
                 }
@@ -553,13 +550,7 @@ impl ShellSession {
                     .app
                     .editor_state()
                     .is_none_or(|state| !state.is_dirty());
-                if clean {
-                    self.clear_editor_recovery();
-                } else {
-                    let now = Instant::now();
-                    self.pages.editor.editor_recovery_dirty_since = Some(now);
-                    let _ = self.persist_editor_recovery_now(now);
-                }
+                self.update_editor_recovery(editor_recovery::Change::Saved, !clean, Instant::now());
                 self.sync_document();
                 let active = self.pages.editor.selected_id() == Some(self.active_page_id());
                 for effect in self.pages.editor.document_event(DocumentEvent::Saved {
@@ -669,9 +660,7 @@ impl ShellSession {
                 self.pages.editor.editor_table_resize = None;
                 self.pages.editor.cancel_document_save();
                 self.pages.editor.close_document_picker();
-                self.pages.editor.editor_recovery_dirty_since = None;
-                self.pages.editor.editor_last_recovery_write = None;
-                self.pages.editor.editor_recovery_retry_after = None;
+                self.pages.editor.recovery = Default::default();
                 let read_only = self
                     .app
                     .editor_state()

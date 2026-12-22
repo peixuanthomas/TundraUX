@@ -2,7 +2,7 @@
 
 `ascii-assets` loads, validates, and repairs themes, ASCII artwork, icons, fonts, and language resource files, and calculates the dimensions needed for rendering. [i18n](../i18n/README.md) handles language loading and translation.
 
-Shared catalogs contain host and component messages, common key names and interaction hints. Each [application](../../apps) supplies its own commands, F1 text, validation, and status messages. The host combines these resources when loading a language. For example, [Clock](../../apps/clock/locales/) describes reminders and save failures. Shared services only supply the storage error detail.
+Shared catalogs contain host and component messages, common key names and interaction hints. Each [application](../../apps) supplies its own commands, F1 text, validation, and status messages. The host combines these resources when loading a language. For example, [Clock](../../apps/clock/locales/) describes reminders and save failures. Shared services only supply the storage error detail. [Editor](../../apps/editor/locales/) supplies separate messages for reading, saving and clearing a recovery file.
 
 Home and Launcher share ASCII artwork and 256 × 256 PNG icons. The picker catalog contains file and folder selection controls. Explorer supplies document hints, filename errors and file properties. Shortcuts for shared management hints and document search come from the active commands.
 

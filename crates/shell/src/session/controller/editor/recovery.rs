@@ -12,8 +12,6 @@ impl ShellSession {
         }
         self.pages.editor.editor_recovery_lease = None;
         self.pages.editor.editor_recovery_id = Default::default();
-        self.pages.editor.editor_recovery_dirty_since = None;
-        self.pages.editor.editor_last_recovery_write = None;
         true
     }
 
@@ -28,10 +26,7 @@ impl ShellSession {
             Ok(Some(record)) => record,
             Ok(None) => return,
             Err(error) => {
-                self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-could-not-read-the-editor-recovery-error",
-                    error = error.to_string()
-                )));
+                self.report_editor_error(editor_recovery::read_failed(error.to_string()));
                 return;
             }
         };
@@ -58,7 +53,7 @@ impl ShellSession {
         self.pages.editor.editor_table_column_widths.clear();
         self.pages.editor.editor_table_resize = None;
         self.pages.editor.editor_fingerprint = fingerprint;
-        self.pages.editor.editor_recovery_dirty_since = Some(Instant::now());
+        self.pages.editor.recovery.mark_dirty(Instant::now());
         self.sync_document();
         for effect in self
             .pages
@@ -71,6 +66,24 @@ impl ShellSession {
         }
     }
 
+    pub(super) fn update_editor_recovery(
+        &mut self,
+        change: editor_recovery::Change,
+        dirty: bool,
+        now: Instant,
+    ) {
+        use editor_recovery::Action;
+        match self.pages.editor.recovery.update(change, dirty, now) {
+            Action::Wait => {}
+            Action::Write => {
+                self.persist_editor_recovery_now(now);
+            }
+            Action::Clear => {
+                self.clear_editor_recovery();
+            }
+        }
+    }
+
     pub(in crate::session) fn persist_editor_recovery_if_due(&mut self, now: Instant) -> bool {
         if self
             .app
@@ -79,20 +92,7 @@ impl ShellSession {
         {
             return false;
         }
-        let Some(dirty_since) = self.pages.editor.editor_recovery_dirty_since else {
-            self.pages.editor.editor_recovery_dirty_since = Some(now);
-            return false;
-        };
-        if now
-            < editor_recovery::deadline(
-                dirty_since,
-                self.pages.editor.editor_last_recovery_write,
-                self.pages.editor.editor_recovery_retry_after,
-            )
-        {
-            return false;
-        }
-        !self.persist_editor_recovery_now(now)
+        self.pages.editor.recovery.due(now) && !self.persist_editor_recovery_now(now)
     }
 
     /// Writes the current dirty buffer without debounce. Interactive exit
@@ -141,12 +141,12 @@ impl ShellSession {
             ) {
                 Ok(lease) => self.pages.editor.editor_recovery_lease = Some(lease),
                 Err(error) => {
-                    self.pages.editor.editor_recovery_retry_after =
-                        Some(now + editor_recovery::INTERVAL);
-                    self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-could-not-save-recovery-error",
-                        error = error.to_string()
-                    )));
+                    let message = self
+                        .pages
+                        .editor
+                        .recovery
+                        .write_failed(now, error.to_string());
+                    self.report_editor_error(message);
                     return false;
                 }
             }
@@ -159,17 +159,16 @@ impl ShellSession {
             .expect("recovery was acquired");
         match document_engine::recovery::write_editor_recovery_v2(lease, &record) {
             Ok(()) => {
-                self.pages.editor.editor_last_recovery_write = Some(now);
-                self.pages.editor.editor_recovery_retry_after = None;
+                self.pages.editor.recovery.written(now);
                 true
             }
             Err(error) => {
-                self.pages.editor.editor_recovery_retry_after =
-                    Some(now + editor_recovery::INTERVAL);
-                self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-could-not-save-recovery-error",
-                    error = error.to_string()
-                )));
+                let message = self
+                    .pages
+                    .editor
+                    .recovery
+                    .write_failed(now, error.to_string());
+                self.report_editor_error(message);
                 false
             }
         }
@@ -203,15 +202,10 @@ impl ShellSession {
             && let Some(lease) = self.pages.editor.editor_recovery_lease.as_ref()
             && let Err(error) = document_engine::recovery::clear_editor_recovery(lease)
         {
-            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-could-not-clear-recovery-error",
-                error = error.to_string()
-            )));
+            self.report_editor_error(editor_recovery::clear_failed(error.to_string()));
             return false;
         }
-        self.pages.editor.editor_recovery_dirty_since = None;
-        self.pages.editor.editor_last_recovery_write = None;
-        self.pages.editor.editor_recovery_retry_after = None;
+        self.pages.editor.recovery = Default::default();
         true
     }
 }

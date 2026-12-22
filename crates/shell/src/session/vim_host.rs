@@ -1010,11 +1010,7 @@ fn mirror_buffer(state: &mut ShellSession, buffer: &VimBuffer) {
         Instant::now(),
     );
     if recovery_changed {
-        state
-            .pages
-            .editor
-            .editor_recovery_dirty_since
-            .get_or_insert_with(Instant::now);
+        state.pages.editor.recovery.mark_pending(Instant::now());
     }
 }
 

@@ -188,7 +188,7 @@ The Tasks app picks which system records to keep on a personal refresh. Shell re
 
 Scheduled Tasks supplies the preview deadline and verifies results against its draft. Shell wakes at that deadline and runs or cancels the native preview worker. Returning to an earlier step keeps the draft without leaving an expired timer in the event loop.
 
-Failed editor recovery writes retain the dirty draft and retry after ten seconds. Editing does not postpone that retry deadline; normal close can still request an immediate recovery write and require its actual result.
+Editor schedules draft recovery per document and sets the retry delay after failed writes. Shell holds the lease, wakes at the requested deadline and flushes on close.
 
 External input fences confirm file Copy/Cut after the shared clipboard service completes the corresponding change. Later file writes have their own receipts. Physical input feedback and other windows continue while a fence waits.
 

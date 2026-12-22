@@ -44,8 +44,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
             document_engine::EditorCommand::InsertText("dirty draft".into()),
             &platform::mock::UnsupportedPlatform,
         );
-        let failed_at =
-            state.pages.editor.editor_recovery_dirty_since.unwrap() + editor_recovery::IDLE;
+        let failed_at = state.pages.editor.recovery.deadline().unwrap();
         let blocked = if acquire_fails {
             let directory = document_engine::recovery::editor_recovery_directory(&paths, "alice");
             std::fs::create_dir_all(directory.parent().unwrap()).unwrap();
@@ -66,7 +65,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
 
         assert!(state.persist_editor_recovery_if_due(failed_at));
         let retry_at = failed_at + editor_recovery::INTERVAL;
-        assert!(state.pages.editor.editor_last_recovery_write.is_none());
+        assert!(state.pages.editor.recovery.last_write().is_none());
         assert!(state.app.editor_state().unwrap().is_dirty());
         assert!(state.pages.common.error_message.is_some());
         assert_eq!(
@@ -88,16 +87,13 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
         }
         let just_before = retry_at - Duration::from_millis(1);
         assert!(!state.persist_editor_recovery_if_due(just_before));
-        assert!(state.pages.editor.editor_last_recovery_write.is_none());
+        assert!(state.pages.editor.recovery.last_write().is_none());
         assert_eq!(
             state.background_timer_timeout(just_before, editor_recovery::INTERVAL),
             Duration::from_millis(1)
         );
         assert!(!state.persist_editor_recovery_if_due(retry_at));
-        assert_eq!(
-            state.pages.editor.editor_last_recovery_write,
-            Some(retry_at)
-        );
+        assert_eq!(state.pages.editor.recovery.last_write(), Some(retry_at));
         assert!(state.app.editor_state().unwrap().is_dirty());
         let recovery_path = state
             .pages
@@ -116,14 +112,11 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
         std::fs::remove_file(&recovery_path).unwrap();
         std::fs::create_dir(&recovery_path).unwrap();
         assert!(!state.persist_editor_recovery_now(retry_at));
-        assert_eq!(
-            state.pages.editor.editor_last_recovery_write,
-            Some(retry_at)
-        );
+        assert_eq!(state.pages.editor.recovery.last_write(), Some(retry_at));
         std::fs::remove_dir(&recovery_path).unwrap();
         assert!(state.persist_editor_recovery_now(retry_at + Duration::from_millis(1)));
         assert_eq!(
-            state.pages.editor.editor_last_recovery_write,
+            state.pages.editor.recovery.last_write(),
             Some(retry_at + Duration::from_millis(1))
         );
         drop(state);

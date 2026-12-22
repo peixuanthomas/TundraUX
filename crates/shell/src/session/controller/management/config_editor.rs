@@ -99,7 +99,7 @@ impl ShellSession {
                 .editor_state()
                 .is_some_and(|s| s.revision() != before)
             {
-                self.pages.editor.editor_recovery_dirty_since = Some(Instant::now());
+                self.pages.editor.recovery.mark_dirty(Instant::now());
                 self.rebuild_editor_rich_render_cache();
             }
             for document_engine::EditorEffect::Message(message) in self.app.take_editor_effects() {

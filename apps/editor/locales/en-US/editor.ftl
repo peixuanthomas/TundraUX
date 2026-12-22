@@ -157,3 +157,7 @@ app-editor-table-added = added
 app-editor-table-removed = removed
 app-editor-table-left = left
 app-editor-table-right = right
+
+app-editor-recovery-read-failed = Could not read the Editor recovery: { $error }
+app-editor-recovery-write-failed = Could not save recovery: { $error }
+app-editor-recovery-clear-failed = Could not clear recovery: { $error }

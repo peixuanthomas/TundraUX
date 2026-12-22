@@ -157,3 +157,7 @@ app-editor-table-added = 添加
 app-editor-table-removed = 移除
 app-editor-table-left = 左侧
 app-editor-table-right = 右侧
+
+app-editor-recovery-read-failed = 无法读取编辑器恢复数据：{ $error }
+app-editor-recovery-write-failed = 无法保存恢复数据：{ $error }
+app-editor-recovery-clear-failed = 无法清除恢复数据：{ $error }

@@ -72,14 +72,9 @@ impl ShellSession {
                 {
                     continue;
                 }
-                let Some(dirty) = page.editor_recovery_dirty_since else {
+                let Some(at) = page.recovery.deadline() else {
                     return Duration::ZERO;
                 };
-                let at = crate::process_host::registry::editor_recovery::deadline(
-                    dirty,
-                    page.editor_last_recovery_write,
-                    page.editor_recovery_retry_after,
-                );
                 timeout = timeout.min(at.saturating_duration_since(now));
             }
         }
