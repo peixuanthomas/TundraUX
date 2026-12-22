@@ -168,6 +168,47 @@ pub struct Tab {
     pub url: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Download {
+    pub id: String,
+    pub url: String,
+    pub name: String,
+    pub received: u64,
+    pub total: Option<u64>,
+    pub state: DownloadState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DownloadState {
+    InProgress,
+    /// The owner must confirm the final location and deliver this private file.
+    Finished(PathBuf),
+    Cancelled,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transfer {
+    pub info: Download,
+    pub target: Option<PathBuf>,
+    pub saved: Option<PathBuf>,
+    pub failure: Option<String>,
+    pub speed: u64,
+    pub saving: bool,
+}
+
+impl Transfer {
+    pub fn can_choose_path(&self) -> bool {
+        self.saved.is_none()
+            && self.target.is_none()
+            && !self.saving
+            && matches!(
+                self.info.state,
+                DownloadState::InProgress | DownloadState::Finished(_)
+            )
+    }
+}
+
 /// The Web template uses the application's own labels for its actions and prompts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Label {

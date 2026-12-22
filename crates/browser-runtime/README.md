@@ -34,7 +34,7 @@ and restarts the engine. Shell manages bookmarks, history and preferences separa
 
 ## Input and views
 
-The SDK supplies the shared tab record. The browser app receives only IDs, titles, and URLs for tab navigation. Chromium page contents and image buffers remain local to the web view.
+The SDK supplies the shared tab and download records. The browser app receives only IDs, titles, and URLs for tab navigation. Chromium page contents and image buffers remain local to the web view.
 
 Shell sends `Command` values and reads `Event` values after task notifications.
 The command and event queues are bounded. A full command queue reports

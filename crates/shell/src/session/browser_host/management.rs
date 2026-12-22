@@ -34,14 +34,7 @@ impl BrowserHost {
             .as_ref()
             .is_some_and(|op| op.plan.requested == Job::Install)
             || page.job == Some(Job::Install)
-            || page.view.transfers.iter().any(|transfer| {
-                transfer.target.is_some()
-                    && transfer.saved.is_none()
-                    && matches!(
-                        transfer.info.state,
-                        DownloadState::InProgress | DownloadState::Finished(_)
-                    )
-            })
+            || page.view.transfers.iter().any(browser_downloads::pending)
     }
 
     pub(super) fn manage(
@@ -231,7 +224,7 @@ impl BrowserHost {
                     page.links.clear();
                 }
                 if let Some(data) = data {
-                    v.transfers = downloads::saved_transfers(&data);
+                    v.transfers = browser_downloads::saved_transfers(&data);
                     v.data = Arc::new(data);
                     application(&mut page.app).update(web::Event::Library(v.data.clone()));
                 } else {

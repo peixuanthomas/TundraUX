@@ -139,7 +139,7 @@ pub fn render_browser_with_layout(
                     continue;
                 };
                 let text = match v.panel {
-                    Panel::Downloads => v.transfers[index].summary(),
+                    Panel::Downloads => transfer_summary(&v.transfers[index]),
                     Panel::Bookmarks | Panel::History => {
                         let entry = if v.panel == Panel::Bookmarks {
                             &v.data.bookmarks[index]

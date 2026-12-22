@@ -28,7 +28,7 @@ Command Line keeps the process exit code and restart controls visible. The works
 
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
 
-The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
+Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
 
 An empty address bar shows the blinking text cursor as soon as it gains focus. Its search hint returns when focus moves away.
 

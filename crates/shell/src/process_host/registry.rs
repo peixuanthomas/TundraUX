@@ -1,5 +1,5 @@
 //! This is the one place where the executable links concrete App crates.
-pub(crate) use app_browser::engine as browser_engine;
+pub(crate) use app_browser::{downloads as browser_downloads, engine as browser_engine};
 pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) use app_editor::{
     cursor as editor_cursor, dialog as editor_dialog, recovery as editor_recovery,

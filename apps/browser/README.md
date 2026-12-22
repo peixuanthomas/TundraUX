@@ -6,7 +6,7 @@ Browser starts in original view with image icons and text view with ASCII icons.
 
 The [engine rules](src/engine.rs) schedule version checks, reuse a running check on first install, and stop cancelled or superseded jobs from restarting. Browser selects notices for version changes and preserves network and renderer error codes in both languages. The host runs workers and uses the installation service.
 
-For a completed download, [Browser](src/downloads.rs) supplies a new filename if the destination already exists. The file service keeps the chosen directory and never overwrites an existing file. Only the published path enters the recent downloads list. Browser keeps the newest 100 paths and moves a repeat to the front.
+[Download tracking](src/downloads.rs) requests a destination once, samples transfer speeds and ignores late progress after cancellation or failure. For a completed download, [Browser](src/downloads.rs) supplies a new filename if the destination already exists. The file service keeps the chosen directory and never overwrites an existing file. Only the published path enters the recent downloads list. Browser keeps the newest 100 paths and moves a repeat to the front.
 
 The settings registry reads the fields in `PREFERENCES` without launching Chromium. Online and offline preference changes use the same App events. Only the provider, tab preference, engine status and errors go to Settings.
 

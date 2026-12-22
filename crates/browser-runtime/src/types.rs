@@ -140,7 +140,7 @@ pub enum Pointer {
     },
 }
 
-pub use tundra_sdk::web::Tab;
+pub use tundra_sdk::web::{Download, DownloadState, Tab};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
@@ -251,25 +251,6 @@ pub struct Dialog {
     pub kind: String,
     pub message: String,
     pub default: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Download {
-    pub id: String,
-    pub url: String,
-    pub name: String,
-    pub received: u64,
-    pub total: Option<u64>,
-    pub state: DownloadState,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DownloadState {
-    InProgress,
-    /// The owner must confirm the final location and deliver this private file.
-    Finished(PathBuf),
-    Cancelled,
-    Failed,
 }
 
 #[derive(Clone, Debug)]

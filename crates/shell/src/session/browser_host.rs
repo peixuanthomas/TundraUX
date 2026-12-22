@@ -1,7 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use crate::process_host::registry::browser_engine;
+use crate::process_host::registry::{browser_downloads, browser_engine};
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, Launch, web};
@@ -26,7 +26,7 @@ pub(super) struct BrowserHost {
     save: Option<Worker<()>>,
     pending_save: Option<Arc<BrowserData>>,
     deliveries: HashMap<String, Worker<PathBuf>>,
-    samples: HashMap<String, (Instant, u64)>,
+    downloads: browser_downloads::Downloads,
     prompts: VecDeque<Prompt>,
     viewport: Option<Command>,
     jpeg_height: Option<u16>,

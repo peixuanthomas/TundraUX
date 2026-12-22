@@ -8,7 +8,7 @@ use tundra_sdk::web::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg};
 
 mod address;
-mod downloads;
+pub mod downloads;
 pub mod engine;
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {

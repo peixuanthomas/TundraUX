@@ -1,83 +1,18 @@
 use super::*;
+use browser_downloads::Prompt as DownloadPrompt;
 use browser_runtime::Download;
-use ui::browser::Transfer;
-
-pub(super) fn saved_transfers(data: &BrowserData) -> Vec<Transfer> {
-    data.downloads
-        .iter()
-        .rev()
-        .enumerate()
-        .map(|(i, path)| Transfer {
-            info: Download {
-                id: format!("saved-{i}"),
-                url: String::new(),
-                name: path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned(),
-                received: 0,
-                total: None,
-                state: DownloadState::Finished(path.clone()),
-            },
-            saved: Some(path.clone()),
-            target: None,
-            saving: false,
-            speed: 0,
-            failure: None,
-        })
-        .collect()
-}
 
 impl BrowserHost {
     pub(super) fn download(&mut self, v: &mut BrowserView, info: Download) {
-        let now = Instant::now();
-        let index = if let Some(index) = v.transfers.iter().position(|t| t.info.id == info.id) {
-            let t = &mut v.transfers[index];
-            if t.saved.is_some()
-                || matches!(
-                    t.info.state,
-                    DownloadState::Cancelled | DownloadState::Failed
-                )
-            {
-                return;
-            }
-            let sample = self
-                .samples
-                .entry(info.id.clone())
-                .or_insert((now, info.received));
-            let elapsed = now.duration_since(sample.0);
-            if elapsed >= Duration::from_millis(250) {
-                t.speed =
-                    (info.received.saturating_sub(sample.1) as f64 / elapsed.as_secs_f64()) as u64;
-                *sample = (now, info.received);
-            }
-            t.info = info;
-            index
-        } else {
-            let index = v.transfers.len();
-            self.samples.insert(info.id.clone(), (now, info.received));
-            v.transfers.push(Transfer {
-                info,
-                target: None,
-                saved: None,
-                failure: None,
-                saving: false,
-                speed: 0,
-            });
-            self.prompts.push_back(Prompt::Save(index));
-            index
-        };
-        let t = &v.transfers[index];
-        if !matches!(t.info.state, DownloadState::InProgress) {
-            self.samples.remove(&t.info.id);
-        }
-        if matches!(
-            t.info.state,
-            DownloadState::Failed | DownloadState::Cancelled
-        ) && v.panel == Panel::Save(index)
+        match self
+            .downloads
+            .update(&mut v.transfers, info, Instant::now())
         {
-            v.panel_to(Panel::Downloads, Control::Close);
+            Some(DownloadPrompt::Save(i)) => self.prompts.push_back(Prompt::Save(i)),
+            Some(DownloadPrompt::Dismiss(i)) if v.panel == Panel::Save(i) => {
+                v.panel_to(Panel::Downloads, Control::Close);
+            }
+            _ => {}
         }
     }
 
@@ -158,23 +93,15 @@ impl BrowserHost {
     }
 
     pub(super) fn cancel_download(&mut self, v: &mut BrowserView, id: &str) -> bool {
-        self.samples.remove(id);
         if let Some(worker) = self.deliveries.get(id) {
             worker.cancel.cancel();
             return true;
         }
-        if let Some(t) = v
-            .transfers
-            .iter_mut()
-            .find(|t| t.info.id == id && t.saved.is_none() && t.info.state != DownloadState::Failed)
-        {
-            t.info.state = DownloadState::Cancelled;
-        }
+        self.downloads.cancel(&mut v.transfers, id);
         false
     }
 
     pub(super) fn cancel_downloads(&mut self, v: &mut BrowserView) {
-        self.samples.clear();
         for worker in self.deliveries.values() {
             worker.cancel.cancel();
         }
@@ -187,11 +114,6 @@ impl BrowserHost {
                 t.saving = false;
             }
         }
-        for transfer in &mut v.transfers {
-            if transfer.saved.is_none() && !matches!(transfer.info.state, DownloadState::Failed) {
-                transfer.info.state = DownloadState::Cancelled;
-                transfer.saving = false;
-            }
-        }
+        self.downloads.cancel_all(&mut v.transfers);
     }
 }

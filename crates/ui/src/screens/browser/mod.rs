@@ -1,9 +1,10 @@
 //! Shared page geometry for terminal rendering, automation and pointer input.
 use crate::components::TextInput;
-use browser_runtime::{Dialog, Download, DownloadState, Frame, Kind, Page, Tab, Upload};
+use browser_runtime::{Dialog, DownloadState, Frame, Kind, Page, Tab, Upload};
 use ratatui::layout::{Rect, Size};
 use std::{path::PathBuf, sync::Arc};
 use tundra_sdk::install::{Progress, Recovery, Release};
+pub use tundra_sdk::web::Transfer;
 use tundra_sdk::web::{Label, Labels, Library as BrowserData};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -84,16 +85,6 @@ pub struct BrowserLine {
     wrapped: bool,
     pub text: String,
     picture: Option<(Size, u16)>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Transfer {
-    pub info: Download,
-    pub target: Option<PathBuf>,
-    pub saved: Option<PathBuf>,
-    pub failure: Option<String>,
-    pub speed: u64,
-    pub saving: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -574,36 +565,24 @@ fn bytes(n: u64) -> String {
     }
 }
 
-impl Transfer {
-    pub fn can_choose_path(&self) -> bool {
-        self.saved.is_none()
-            && self.target.is_none()
-            && !self.saving
-            && matches!(
-                self.info.state,
-                DownloadState::InProgress | DownloadState::Finished(_)
-            )
+fn transfer_summary(transfer: &Transfer) -> String {
+    if let Some(path) = &transfer.saved {
+        return format!("{}  {}", i18n::tr!("web-saved"), path.display());
     }
-
-    pub fn summary(&self) -> String {
-        if let Some(path) = &self.saved {
-            return format!("{}  {}", i18n::tr!("web-saved"), path.display());
-        }
-        let status = match self.info.state {
-            DownloadState::Cancelled => i18n::tr!("web-cancelled"),
-            DownloadState::Failed => self
-                .failure
-                .clone()
-                .unwrap_or_else(|| i18n::tr!("web-download-failed")),
-            _ if self.saving => i18n::tr!("web-saving"),
-            _ if self.target.is_none() => i18n::tr!("web-waiting"),
-            _ => format!(
-                "{} / {}  {}/s",
-                bytes(self.info.received),
-                self.info.total.map_or("—".into(), bytes),
-                bytes(self.speed)
-            ),
-        };
-        format!("{}  {}", self.info.name, status)
-    }
+    let status = match transfer.info.state {
+        DownloadState::Cancelled => i18n::tr!("web-cancelled"),
+        DownloadState::Failed => transfer
+            .failure
+            .clone()
+            .unwrap_or_else(|| i18n::tr!("web-download-failed")),
+        _ if transfer.saving => i18n::tr!("web-saving"),
+        _ if transfer.target.is_none() => i18n::tr!("web-waiting"),
+        _ => format!(
+            "{} / {}  {}/s",
+            bytes(transfer.info.received),
+            transfer.info.total.map_or("—".into(), bytes),
+            bytes(transfer.speed)
+        ),
+    };
+    format!("{}  {}", transfer.info.name, status)
 }
