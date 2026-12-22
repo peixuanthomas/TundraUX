@@ -193,19 +193,7 @@ pub(super) struct SystemStatusWidgetDragState {
     pub(super) grab_row: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum EditorReloadPolicy {
-    Log { path: std::path::PathBuf },
-    DiagnosticsReport { path: std::path::PathBuf },
-}
-
-impl EditorReloadPolicy {
-    pub(in crate::session) fn path(&self) -> &std::path::Path {
-        match self {
-            Self::Log { path } | Self::DiagnosticsReport { path } => path,
-        }
-    }
-}
+pub(super) use crate::process_host::registry::editor_files::Reload as EditorReloadPolicy;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorReadSession {
@@ -227,15 +215,11 @@ pub(super) enum EditorLoadOperation {
         navigation: EditorLoadNavigation,
         rollback: NavigationCheckpoint,
         reload: Option<EditorReloadPolicy>,
-        replacing_dirty: bool,
     },
     Reload {
         session: EditorReadSession,
-        was_at_bottom: bool,
-        visible_capacity: usize,
-        old_top_line: usize,
+        position: crate::process_host::registry::editor_files::LogPosition,
         old_left_column: usize,
-        old_cursor: usize,
     },
 }
 

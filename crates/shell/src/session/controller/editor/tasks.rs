@@ -4,11 +4,9 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc as StdArc, Mutex as StdMutex, mpsc as std_mpsc};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::session) enum EditorTaskAccess {
-    Editable,
-    ReadOnly,
-}
+pub(in crate::session) use crate::process_host::registry::editor_files::{
+    Access as EditorTaskAccess, SaveError as EditorSaveTaskError,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::session) enum EditorTaskStage {
@@ -61,12 +59,6 @@ pub(in crate::session) struct EditorSaveTaskRequest {
     pub(in crate::session) expected: Option<DocumentFingerprint>,
     log_context: runtime_log::LogContext,
     failure: StdMutex<Option<EditorFailureMetadata>>,
-}
-
-#[derive(Debug)]
-pub(in crate::session) enum EditorSaveTaskError {
-    ExternalModification,
-    Write(String),
 }
 
 #[derive(Debug)]

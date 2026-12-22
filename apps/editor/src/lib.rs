@@ -2,6 +2,7 @@
 
 pub mod cursor;
 pub mod dialog;
+pub mod files;
 mod help;
 pub mod pdf;
 pub mod recovery;

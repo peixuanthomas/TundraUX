@@ -5,7 +5,7 @@ pub(crate) use app_command_line::{
     RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,
 };
 pub(crate) use app_editor::{
-    cursor as editor_cursor, dialog as editor_dialog, pdf as editor_pdf,
+    cursor as editor_cursor, dialog as editor_dialog, files as editor_files, pdf as editor_pdf,
     recovery as editor_recovery, video as editor_video,
 };
 pub(crate) use app_explorer::archive as explorer_archive;
@@ -28,14 +28,16 @@ use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use tundra_sdk::help::{Binding as CommandBinding, Key};
 
+pub(crate) const FILE_TYPES: tundra_sdk::files::FileTypes = tundra_sdk::files::FileTypes {
+    audio: audio_runtime::is_audio_path,
+    pdf: document_engine::is_pdf_path,
+    log: document_engine::is_log_document_path,
+    read_only: document_engine::is_read_only_preview_path,
+    named_document: document_engine::has_named_file_association,
+};
+
 pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
-    static RULES: app_explorer::Rules = app_explorer::rules(tundra_sdk::files::FileTypes {
-        audio: audio_runtime::is_audio_path,
-        pdf: document_engine::is_pdf_path,
-        log: document_engine::is_log_document_path,
-        read_only: document_engine::is_read_only_preview_path,
-        named_document: document_engine::has_named_file_association,
-    });
+    static RULES: app_explorer::Rules = app_explorer::rules(FILE_TYPES);
     &RULES
 }
 

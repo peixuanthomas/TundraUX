@@ -1,3 +1,4 @@
+use crate::process_host::registry::{FILE_TYPES, editor_files};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::document::{
@@ -25,33 +26,21 @@ impl ShellSession {
         }) {
             return Ok(());
         }
-        if self.editor_open_reuses_document()
-            && self.app.editor_state().is_some_and(EditorState::is_dirty)
-        {
-            return Err(i18n::LocalizedText::from(i18n::msg!(
-                "shell-the-current-editor-document-has-unsaved-changes-close-it-before-opening-diagnostics"
-            )));
-        }
         let path = reload.path().to_path_buf();
-        self.begin_editor_open_task(path, EditorTaskAccess::ReadOnly, Some(reload), false)
+        self.begin_editor_open_task(path, editor_files::Open::diagnostics(reload))
     }
 
     pub(in crate::session) fn begin_editor_open_task(
         &mut self,
         path: std::path::PathBuf,
-        access: EditorTaskAccess,
-        reload: Option<EditorReloadPolicy>,
-        replacing_dirty: bool,
+        request: editor_files::Open,
     ) -> Result<(), i18n::LocalizedText> {
-        if self.editor_open_reuses_document() && self.pages.editor.editor_load_state.is_some() {
-            return Err(i18n::LocalizedText::from(i18n::msg!(
-                "shell-another-editor-document-is-already-loading"
-            )));
-        }
-        if self.editor_open_reuses_document() && self.pages.editor.editor_save_state.is_some() {
-            return Err(i18n::LocalizedText::from(i18n::msg!(
-                "shell-the-current-editor-document-is-still-saving"
-            )));
+        if self.editor_open_reuses_document() {
+            request.check_replacement(
+                self.app.editor_state().is_some_and(EditorState::is_dirty),
+                self.pages.editor.editor_load_state.is_some(),
+                self.pages.editor.editor_save_state.is_some(),
+            )?;
         }
         self.initialize_editor_vim_mode();
         let navigation = match self.active_screen() {
@@ -85,14 +74,13 @@ impl ShellSession {
         let operation = EditorLoadOperation::Open {
             navigation,
             rollback,
-            reload,
-            replacing_dirty,
+            reload: request.reload,
         };
         let id = next_editor_task_id();
         if let Err(error) = self.editor_task_runtime.submit_load_with_owner(
             id,
             path.clone(),
-            access,
+            request.access,
             self.app.auth_session().map(|s| s.user_id.clone()),
             self.editor_reading_media_style(),
             self.terminal_text_sizing_support,
@@ -147,15 +135,17 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } => main,
         };
         let layout = ui::editor_layout(self.editor_content_area(editor_area), &model);
-        let visible_capacity = layout.visible_capacity.max(1);
-        let old_maximum = layout.document_line_count.saturating_sub(visible_capacity);
-        let was_at_bottom = layout.visible_start >= old_maximum;
-        let old_top_line = layout.visible_start;
         let (old_left_column, old_cursor) = self
             .app
             .editor_state()
             .map(|state| (state.viewport.left_column, state.cursor.byte_offset))
             .unwrap_or_default();
+        let position = editor_files::LogPosition::capture(
+            layout.document_line_count,
+            layout.visible_capacity,
+            layout.visible_start,
+            old_cursor,
+        );
         let id = next_editor_task_id();
         if let Err(error) = self.editor_task_runtime.submit_load_with_owner(
             id,
@@ -186,11 +176,8 @@ impl ShellSession {
             total_bytes: None,
             operation: EditorLoadOperation::Reload {
                 session,
-                was_at_bottom,
-                visible_capacity,
-                old_top_line,
+                position,
                 old_left_column,
-                old_cursor,
             },
         });
         self.refresh_hit_map();
@@ -494,24 +481,10 @@ impl ShellSession {
                         ui::NotificationTone::Error,
                     );
                 }
-                let message = i18n::msg!(
-                    "shell-saved-arg1",
-                    arg1 = completion.path.display().to_string()
-                );
-                self.notify_status(message);
+                self.notify_status(editor_files::saved(&completion.path));
             }
             Err(error) => {
-                let error = match error {
-                    EditorSaveTaskError::ExternalModification => i18n::tr!(
-                        "shell-the-file-changed-outside-the-editor-use-save-as-or-reload-it-before-saving"
-                    ),
-                    EditorSaveTaskError::Write(error) => error,
-                };
-                let message = i18n::msg!(
-                    "shell-could-not-save-arg1-error",
-                    arg1 = completion.path.display().to_string(),
-                    error = error
-                );
+                let message = error.message(&completion.path, true);
                 self.notify_status(i18n::msg!("shell-ready"));
                 self.notify_alert_with_tone(message, ui::NotificationTone::Error);
             }
@@ -528,13 +501,12 @@ impl ShellSession {
             return;
         }
         let path = save.path;
-        self.pages.editor.editor_vim_save_result = Some(match &result {
-            Ok(_) => Ok(path.clone()),
-            Err(EditorSaveTaskError::ExternalModification) => Err(i18n::tr!(
-                "shell-the-file-changed-outside-the-editor-use-save-as-or-reload-it-before-saving"
-            )),
-            Err(EditorSaveTaskError::Write(error)) => Err(error.clone()),
-        });
+        self.pages.editor.editor_vim_save_result = Some(
+            result
+                .as_ref()
+                .map(|_| path.clone())
+                .map_err(|error| error.reason().render_current()),
+        );
         if self.pages.editor.editor_vim_write_pending {
             if let Ok(fingerprint) = result {
                 if self
@@ -576,11 +548,7 @@ impl ShellSession {
                 self.pages.editor.editor_fingerprint = Some(fingerprint);
                 self.pages.common.error_message = None;
                 self.resolve_page_alert(EDITOR_ALERT_KEY);
-                let message = i18n::LocalizedText::from(i18n::msg!(
-                    "shell-saved-arg1",
-                    arg1 = path.display().to_string()
-                ));
-                self.notify_status(message);
+                self.notify_status(editor_files::saved(&path));
                 let clean = self
                     .app
                     .editor_state()
@@ -608,21 +576,9 @@ impl ShellSession {
                     }
                 }
             }
-            Err(EditorSaveTaskError::ExternalModification) => {
+            Err(error) => {
                 self.pages.editor.cancel_document_save();
-                let message = i18n::msg!(
-                    "shell-the-file-changed-outside-the-editor-use-save-as-or-reload-it-before-saving"
-                );
-                self.report_editor_error(message);
-            }
-            Err(EditorSaveTaskError::Write(error)) => {
-                self.pages.editor.cancel_document_save();
-                let message = i18n::msg!(
-                    "shell-could-not-save-arg1-error",
-                    arg1 = path.display().to_string(),
-                    error = error.to_string()
-                );
-                self.report_editor_error(message);
+                self.report_editor_error(error.message(&path, false));
             }
         }
     }
@@ -720,46 +676,32 @@ impl ShellSession {
                     .app
                     .editor_state()
                     .is_some_and(EditorState::is_read_only);
-                self.notify_status(if read_only {
-                    i18n::LocalizedText::from(i18n::msg!(
-                        "shell-read-only-arg1",
-                        arg1 = path.display().to_string()
-                    ))
-                } else {
-                    i18n::LocalizedText::from(i18n::msg!(
-                        "shell-opened-arg1",
-                        arg1 = path.display().to_string()
-                    ))
-                });
+                self.notify_status(editor_files::opened(&path, read_only));
             }
             EditorLoadOperation::Reload {
                 session,
-                was_at_bottom,
-                visible_capacity,
-                old_top_line,
+                position,
                 old_left_column,
-                old_cursor,
             } => {
                 let new_line_count = state
                     .source_line_count()
                     .unwrap_or_else(|| state.document.line_count())
                     .max(1);
-                let new_maximum = new_line_count.saturating_sub(visible_capacity);
+                let (top, cursor) = position.restore(new_line_count);
                 state.viewport.left_column = old_left_column;
                 state.selection = None;
-                if was_at_bottom {
-                    let _ = state.apply(document_engine::EditorCommand::MoveCursor {
+                let command = match cursor {
+                    Some(offset) => document_engine::EditorCommand::MoveTo {
+                        position: document_engine::EditorPosition::Source(offset),
+                        extend_selection: false,
+                    },
+                    None => document_engine::EditorCommand::MoveCursor {
                         movement: document_engine::CursorMove::DocumentEnd,
                         extend_selection: false,
-                    });
-                    state.viewport.top_line = new_maximum;
-                } else {
-                    let _ = state.apply(document_engine::EditorCommand::MoveTo {
-                        position: document_engine::EditorPosition::Source(old_cursor),
-                        extend_selection: false,
-                    });
-                    state.viewport.top_line = old_top_line.min(new_maximum);
-                }
+                    },
+                };
+                let _ = state.apply(command);
+                state.viewport.top_line = top;
                 self.app.dispatch_at(
                     crate::host_state::SessionCommand::SetEditorState(Some(state)),
                     Instant::now(),
@@ -776,10 +718,7 @@ impl ShellSession {
                 });
                 self.pages.editor.editor_quick_menu_anchor = None;
                 self.pages.editor.editor_drag_anchor = None;
-                self.notify_status(i18n::msg!(
-                    "shell-reloaded-arg1",
-                    arg1 = path.display().to_string()
-                ));
+                self.notify_status(editor_files::reloaded(&path));
             }
         }
         if self.active_screen() == ShellScreen::Editor {
@@ -806,23 +745,16 @@ impl ShellSession {
         if self.route_window_launch(WindowLaunch::EditorPath(path.as_os_str().to_owned())) {
             return true;
         }
-        let preview = document_engine::is_read_only_preview_path(&path);
-        if !preview && Self::is_system_config_path(&path) {
+        let editor_files::Target::Document(request) =
+            editor_files::Open::file(&path, FILE_TYPES, Self::is_system_config_path(&path))
+        else {
             self.begin_config_editor(path, None, None, None, "system".into());
             return self.config_editor_active();
-        }
-        let replacing_dirty = false;
+        };
         if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
             return false;
         }
-        let is_log = is_log_document_path(&path);
-        let access = if is_log || preview {
-            EditorTaskAccess::ReadOnly
-        } else {
-            EditorTaskAccess::Editable
-        };
-        let reload = is_log.then(|| EditorReloadPolicy::Log { path: path.clone() });
-        match self.begin_editor_open_task(path.clone(), access, reload, replacing_dirty) {
+        match self.begin_editor_open_task(path.clone(), request) {
             Ok(()) => true,
             Err(error) => {
                 self.report_editor_open_error(i18n::LocalizedText::from(i18n::msg!(
@@ -1057,11 +989,9 @@ impl ShellSession {
             self.app.auth_session().map(|s| s.user_id.clone()),
         ) {
             self.pages.editor.cancel_document_save();
-            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-could-not-save-arg1-error",
-                arg1 = path.display().to_string(),
-                error = error.to_string()
-            )));
+            self.report_editor_error(
+                EditorSaveTaskError::Write(error.to_string()).message(&path, false),
+            );
             return false;
         }
         self.register_page_task(

@@ -13,7 +13,6 @@ fn editor_load_allows_covering_page_and_failure_restores_only_its_origin() {
         navigation: EditorLoadNavigation::Explorer,
         rollback,
         reload: None,
-        replacing_dirty: false,
     };
     state.pages.editor.editor_load_state = Some(EditorLoadState {
         id: 17,

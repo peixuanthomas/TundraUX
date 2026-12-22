@@ -66,3 +66,13 @@ app-editor-apply = 应用
 
 app-editor-pdf-page-invalid = 请输入 1 到 { $total } 之间的页码。
 app-editor-pdf-page-number = 页码（1–{ $total }）
+
+app-editor-diagnostics-unsaved = 当前编辑器文档有未保存的更改。请先关闭它再打开诊断。
+app-editor-already-loading = 另一份编辑器文档正在加载
+app-editor-still-saving = 当前编辑器文档仍在保存
+app-editor-changed-externally = 文件已在编辑器外更改。请使用另存为，或重新加载后再保存。
+app-editor-saved = 已保存 { $path }
+app-editor-opened-read-only = 只读：{ $path }
+app-editor-reloaded = 已重新加载 { $path }
+app-editor-opened = 已打开 { $path }
+app-editor-save-failed = 无法保存 { $path }：{ $error }

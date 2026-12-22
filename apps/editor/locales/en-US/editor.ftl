@@ -66,3 +66,13 @@ app-editor-apply = Apply
 
 app-editor-pdf-page-invalid = Enter a page number from 1 to { $total }.
 app-editor-pdf-page-number = Page number (1–{ $total })
+
+app-editor-diagnostics-unsaved = The current Editor document has unsaved changes. Close it before opening Diagnostics.
+app-editor-already-loading = another Editor document is already loading
+app-editor-still-saving = The current Editor document is still saving.
+app-editor-changed-externally = The file changed outside the Editor. Use Save As or reload it before saving.
+app-editor-saved = Saved { $path }
+app-editor-opened-read-only = Read-only: { $path }
+app-editor-reloaded = Reloaded { $path }
+app-editor-opened = Opened { $path }
+app-editor-save-failed = Could not save { $path }: { $error }

@@ -170,7 +170,6 @@ fn editor_rollback_restores_picker_beneath_overlay_and_rejects_stale_results() {
         navigation: EditorLoadNavigation::EditorPicker,
         rollback,
         reload: None,
-        replacing_dirty: false,
     };
     state.restore_editor_load_navigation(&operation);
     state.restore_editor_load_navigation(&operation);
@@ -200,7 +199,6 @@ fn editor_rollback_restores_picker_beneath_overlay_and_rejects_stale_results() {
         navigation: EditorLoadNavigation::Editor,
         rollback,
         reload: None,
-        replacing_dirty: false,
     });
     assert_eq!(state.active_screen(), ShellScreen::Editor);
 }

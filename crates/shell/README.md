@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+Editor and Explorer use the same file recognizers. Editor chooses the document access mode, checks pending work and restores log positions. Shell checks file permissions and applies revision and fingerprint checks when writing.
+
 The embedded prompt asks Command Line to parse and complete its session commands. Shell validates launch arguments, hides sensitive values in diagnostics and rechecks restart requests received from the child.
 
 Setup declares the preference keys and the actions for Enter and Space. Shell reports locked keys and routes keyboard and pointer input.

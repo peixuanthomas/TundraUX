@@ -78,9 +78,7 @@ fn office_text_opens_before_its_graphics_finish() {
     state.open_editor();
     state.set_terminal_image_support(true);
     state.set_terminal_text_sizing_support(false);
-    state
-        .begin_editor_open_task(path, EditorTaskAccess::ReadOnly, None, false)
-        .unwrap();
+    assert!(state.open_editor_path(path));
     let platform = &platform::mock::UnsupportedPlatform;
     let deadline = Instant::now() + Duration::from_secs(10);
     while state.pages.editor.editor_load_state.is_some() {
@@ -378,16 +376,7 @@ fn failed_load_submission_restores_explorer_without_leaving_a_new_editor() {
     state.enter_screen(ShellScreen::Explorer);
     let pages = state.live_page_ids();
     state.editor_task_runtime = ShellEditorTaskRuntime::unavailable();
-    assert!(
-        state
-            .begin_editor_open_task(
-                PathBuf::from("unavailable.txt"),
-                EditorTaskAccess::Editable,
-                None,
-                false
-            )
-            .is_err()
-    );
+    assert!(!state.open_editor_path(PathBuf::from("unavailable.txt")));
     assert_eq!(state.active_screen(), ShellScreen::Explorer);
     assert_eq!(state.live_page_ids(), pages);
     assert!(state.app.editor_state().is_none());
@@ -404,16 +393,7 @@ fn failed_picker_submission_preserves_the_existing_draft_and_recovery_id() {
     state.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
     let pages = state.live_page_ids();
     state.editor_task_runtime = ShellEditorTaskRuntime::unavailable();
-    assert!(
-        state
-            .begin_editor_open_task(
-                PathBuf::from("unavailable.txt"),
-                EditorTaskAccess::Editable,
-                None,
-                true
-            )
-            .is_err()
-    );
+    assert!(!state.open_editor_path(PathBuf::from("unavailable.txt")));
     assert_eq!(state.active_screen(), ShellScreen::Explorer);
     assert_eq!(state.live_page_ids(), pages);
     assert_eq!(
@@ -498,7 +478,6 @@ fn hidden_load_failure_belongs_to_its_original_picker_not_the_covering_page() {
                     },
                     rollback,
                     reload: None,
-                    replacing_dirty: from_picker,
                 },
             });
             state.register_page_task(

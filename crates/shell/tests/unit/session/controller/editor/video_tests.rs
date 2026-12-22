@@ -45,9 +45,7 @@ fn video_file_opens_read_only_and_only_the_latest_seek_can_replace_a_paused_fram
     );
     state.jpeg_height = Some(12);
     state.open_editor();
-    state
-        .begin_editor_open_task(path.clone(), EditorTaskAccess::ReadOnly, None, false)
-        .unwrap();
+    assert!(state.open_editor_path(path.clone()));
     poll_until(&mut state, |v| v.playback.position > Duration::ZERO);
     let moving = state.to_editor_view_model().video.unwrap().image.unwrap().1;
     assert!(moving.jpeg.is_some());
