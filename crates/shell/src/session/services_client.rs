@@ -171,7 +171,7 @@ impl SessionServicesClient {
                     changed |= pending.task.is_some();
                     complete(state, result);
                 }
-            } else if result.is_err() {
+            } else if result.is_err() && !failed {
                 state.notify_status(i18n::msg!("workspace-services-unavailable"));
                 changed = true;
             }
@@ -182,23 +182,17 @@ impl SessionServicesClient {
         let Ok(mut sync) = self.sync.try_lock() else {
             return changed;
         };
-        if failed && !sync.failed {
-            state.notify_status(i18n::msg!("workspace-services-unavailable"));
-            changed = true;
-        }
-        sync.failed |= failed;
         sync.generation = generation;
-        match self.try_sync_session(state, &mut sync, &snapshot) {
+        let unavailable = match self.try_sync_session(state, &mut sync, &snapshot) {
             Ok(applied) => {
-                sync.failed = failed;
                 changed |= applied;
+                failed
             }
-            Err(_) if !sync.failed => {
-                sync.failed = true;
-                state.notify_status(i18n::msg!("workspace-services-unavailable"));
-                changed = true;
-            }
-            Err(_) => {}
+            Err(_) => true,
+        };
+        if state.services_unavailable != unavailable {
+            state.services_unavailable = unavailable;
+            changed = true;
         }
         if changed {
             state.refresh_hit_map();

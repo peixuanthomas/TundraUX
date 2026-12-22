@@ -51,6 +51,7 @@ pub(super) struct SdkHost {
     notifications: session_core::NotificationCenter,
     close_dialog: Option<FormDialog>,
     auth: AuthSession,
+    services_unavailable: bool,
     config_revision: u64,
     profile_revision: u64,
     language: Arc<i18n::LanguageSnapshot>,
@@ -192,6 +193,7 @@ impl SdkHost {
             notifications,
             close_dialog: None,
             auth,
+            services_unavailable: false,
             config_revision,
             profile_revision,
             language,
@@ -220,15 +222,18 @@ impl SdkHost {
         self.window.next_service_sync = now + SERVICE_TICK;
         self.window.services.acknowledge_updates();
         let (_, failed, snapshot) = self.window.services.snapshot()?;
-        if failed
-            || SessionServicesClient::decode::<Option<AuthSession>>(&snapshot.authorization)
-                .ok()
-                .and_then(|(_, auth)| auth)
-                .as_ref()
-                != Some(&self.auth)
+        if SessionServicesClient::decode::<Option<AuthSession>>(&snapshot.authorization)
+            .ok()
+            .and_then(|(_, auth)| auth)
+            .as_ref()
+            != Some(&self.auth)
         {
             self.stop();
             return Ok(());
+        }
+        if self.services_unavailable != failed {
+            self.services_unavailable = failed;
+            self.redraw = true;
         }
         if snapshot
             .profile

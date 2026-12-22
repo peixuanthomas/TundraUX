@@ -40,14 +40,22 @@ struct Authority {
 
 impl Authority {
     fn snapshot(&self) -> Result<(u64, Arc<ServiceSessionSnapshot>), Text> {
+        let (revision, failed, snapshot) = self.cached_session()?;
+        if failed {
+            return Err(i18n::msg!("workspace-services-unavailable").into());
+        }
+        Ok((revision, snapshot))
+    }
+
+    fn cached_session(&self) -> Result<(u64, bool, Arc<ServiceSessionSnapshot>), Text> {
         let denied = || Text::from(i18n::msg!("sdk-operation-session-denied"));
         let (_, failed, snapshot) = self.session.snapshot().map_err(|_| denied())?;
         let (revision, auth): (_, Option<AuthSession>) =
             SessionServicesClient::decode(&snapshot.authorization).map_err(|_| denied())?;
-        if failed || auth != self.auth || auth.is_none_or(|auth| auth.role == UserRole::Guest) {
+        if auth != self.auth || auth.is_none_or(|auth| auth.role == UserRole::Guest) {
             return Err(denied());
         }
-        Ok((revision, snapshot))
+        Ok((revision, failed, snapshot))
     }
 
     fn policy(snapshot: &ServiceSessionSnapshot) -> AutoAdminPolicy {
@@ -292,15 +300,12 @@ impl Services {
             if worker_cancelled.load(Ordering::Acquire) {
                 return;
             }
-            let reply = if authority
-                .snapshot()
-                .is_ok_and(|(revision, _)| revision == authorization)
-            {
-                read(&worker_cancelled)
-            } else {
-                ReadReply::Result(ServiceResult::Denied(
+            let reply = match authority.snapshot() {
+                Ok((revision, _)) if revision == authorization => read(&worker_cancelled),
+                Ok(_) => ReadReply::Result(ServiceResult::Denied(
                     i18n::msg!("sdk-operation-session-denied").into(),
-                ))
+                )),
+                Err(error) => ReadReply::Result(ServiceResult::Denied(error)),
             };
             if !worker_cancelled.load(Ordering::Acquire) {
                 let _ = sender.send(reply);
@@ -357,12 +362,14 @@ impl Services {
     }
 
     pub(super) fn poll(&mut self, now: Instant) -> Vec<Event> {
-        let authorization = if self.busy() {
-            self.authority.snapshot().ok().map(|(revision, _)| revision)
+        let (authorization, defer_results) = if self.busy()
+            && let Ok((revision, failed, _)) = self.authority.cached_session()
+        {
+            (Some(revision), failed && !self.stopping)
         } else {
-            None
+            (None, false)
         };
-        self.poll_operation(now, authorization);
+        self.poll_operation(now, authorization, defer_results);
         let mut replies = Vec::new();
         self.reads.retain(|&id, read| {
             let result = if authorization != Some(read.authorization) {
@@ -370,6 +377,8 @@ impl Services {
                 ReadReply::Result(ServiceResult::Denied(
                     i18n::msg!("sdk-operation-session-denied").into(),
                 ))
+            } else if defer_results {
+                return true;
             } else {
                 match read.result.try_recv() {
                     Ok(result) => result,

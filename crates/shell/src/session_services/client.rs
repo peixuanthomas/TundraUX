@@ -50,7 +50,6 @@ pub(crate) struct SyncState {
     pub home_revision: Option<u64>,
     pub published_system_revision: Option<u64>,
     pub pending_system_revision: Option<u64>,
-    pub failed: bool,
     pub system_active: bool,
     pub pending_authorization: bool,
     pub pending_profile: bool,
@@ -110,6 +109,14 @@ impl SessionServicesClient {
             sync: Mutex::new(SyncState::default()),
             completions: Mutex::new(Vec::new()),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refresh_for_test(&self, snapshot: Option<ServiceSessionSnapshot>) {
+        match snapshot {
+            Some(snapshot) => super::client_worker::publish(&self.shared, snapshot),
+            None => super::client_worker::failed(&self.shared),
+        }
     }
 
     pub(crate) fn connect(connection: &'static WorkerConnection) -> io::Result<Arc<Self>> {

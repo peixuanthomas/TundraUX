@@ -156,6 +156,50 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 }
 
 #[test]
+fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
+    let mut registration = SdkApp::Packages.registration();
+    registration.factory = Factory::List(|| {
+        Box::new(Probe {
+            seen: 0,
+            close: Close::Allow,
+        })
+    });
+    with_host(registration, |host| {
+        let client = host.window.services.clone();
+        let mut snapshot = (*client.snapshot().unwrap().2).clone();
+        let now = Instant::now();
+        host.poll(now).unwrap();
+        host.frame(now).unwrap().unwrap();
+
+        client.refresh_for_test(None);
+        host.poll(now).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Idle);
+        host.receive(key(1, 1, InputKey::F(5))).unwrap();
+        let Content::List(list) = &host.content else {
+            panic!()
+        };
+        assert_eq!(list.app.page().revision, 1);
+        let frame = host.frame(now).unwrap().unwrap();
+        assert_eq!(frame.processed_input_serial, 1);
+        assert_eq!(
+            frame.status,
+            host.language
+                .render(&i18n::msg!("workspace-services-unavailable"))
+        );
+
+        client.refresh_for_test(Some(snapshot.clone()));
+        host.poll(now).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Idle);
+        assert!(host.frame(now).unwrap().unwrap().status.is_empty());
+
+        snapshot.authorization = versioned(None::<AuthSession>);
+        client.refresh_for_test(Some(snapshot));
+        host.poll(now).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Confirmed);
+    });
+}
+
+#[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
     let mut registration = SdkApp::Packages.registration();
     registration.factory = Factory::List(|| {

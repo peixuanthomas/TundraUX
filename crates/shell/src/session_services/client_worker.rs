@@ -137,7 +137,7 @@ async fn transact<S: AsyncRead + AsyncWrite + Unpin>(
     .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
 }
 
-fn publish(shared: &Shared, snapshot: ServiceSessionSnapshot) {
+pub(super) fn publish(shared: &Shared, snapshot: ServiceSessionSnapshot) {
     let mut current = shared
         .snapshot
         .lock()
@@ -185,7 +185,7 @@ fn publish(shared: &Shared, snapshot: ServiceSessionSnapshot) {
     signal(shared);
 }
 
-fn failed(shared: &Shared) {
+pub(super) fn failed(shared: &Shared) {
     if let Ok(mut current) = shared.snapshot.lock()
         && let Some(current) = current.as_mut()
         && !current.failed

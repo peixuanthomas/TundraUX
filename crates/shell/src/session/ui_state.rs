@@ -443,6 +443,7 @@ pub struct UiSessionState {
     pub(super) frame_layout: Option<ui::ShellFrameLayout>,
     /// Last message actually painted, retained before click diagnostics change it.
     pub(super) displayed_status: Option<String>,
+    pub(super) services_unavailable: bool,
     pub(super) notification_history: super::notification_history::NotificationHistory,
     pub(super) hit_map: ShellHitMap,
     pub(super) hit_map_generation: u64,

@@ -140,7 +140,11 @@ impl SdkHost {
         frame.keyboard_available =
             keyboard.is_none() && !self.keyboard.open && self.accepts_keyboard();
         frame.status_report = self.notifications.active_report_id();
-        frame.status = self.notifications.status().render_current();
+        frame.status = if self.services_unavailable {
+            i18n::tr!("workspace-services-unavailable")
+        } else {
+            self.notifications.status().render_current()
+        };
         self.redraw = false;
         self.last_draw = now;
         Ok(frame)

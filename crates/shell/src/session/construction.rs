@@ -258,6 +258,7 @@ impl ShellSession {
 
             frame_layout: None,
             displayed_status: None,
+            services_unavailable: false,
             notification_history: Default::default(),
             hit_map: ShellHitMap::empty(terminal_size),
             hit_map_generation: 0,

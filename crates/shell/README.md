@@ -157,6 +157,8 @@ AppHost runs recovery and task cleanup once on normal close, supervisor shutdown
 
 SessionServices shares configuration, profile, clock, system status, and file operation state. It checks the profile revision and saves appearance and dashboard changes before publication. A background connection owns the I/O. AppHosts initialize from one coherent snapshot and reuse an immutable cached snapshot for reads.
 
+Packages and Music keep their windows open when a shared service request times out. The status bar shows the interruption until the connection recovers. In Packages, AutoAdmin continues to show output. New requests and approvals require a current session. When the same authorization returns, Packages receives pending results and can refresh its list without repeating the installation. Signing out still closes the window.
+
 Interactive saves deliver completion to the original session, page, and draft. Pending saves participate in the close check. A failure cancels an ordinary close and keeps its error visible. An explicit **Stop and close** applies to the current request. Dropping a shared operation's task owner cancels and wakes the worker without blocking the UI thread; the process waits for managed work after its event loop ends.
 
 Command Line shows its window while a background worker records the task, looks up the working directory, and starts the child terminal. You can switch or close the window during startup. Keys and pasted text sent to the window are delivered in order when its terminal is ready.

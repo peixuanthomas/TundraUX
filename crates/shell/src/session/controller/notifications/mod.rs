@@ -82,6 +82,11 @@ impl ShellSession {
 
     /// Render on demand using this session's snapshot, including outside a draw scope.
     pub fn status(&self) -> String {
+        if self.services_unavailable {
+            return self
+                .language
+                .render(&i18n::msg!("workspace-services-unavailable"));
+        }
         self.language.render_text(self.status_text())
     }
 

@@ -107,6 +107,71 @@ fn finish(services: &mut Services) -> Vec<Event> {
 }
 
 #[test]
+fn service_timeout_keeps_aa_open_but_does_not_allow_new_work_or_ignore_revocation() {
+    fixture(config(AutoAdminPolicy::Manual), |services| {
+        let session = services.authority.session.clone();
+        let mut snapshot = (*session.snapshot().unwrap().2).clone();
+        services.start_operation(1, 7, AutoAdminPolicy::Manual, prepared());
+        session.refresh_for_test(None);
+        assert!(services.poll(Instant::now()).is_empty());
+        assert!(services.awaiting_approval());
+        assert!(services.visible());
+        services.submit(
+            2,
+            SystemRequest::List {
+                scope: PackageScope::Installed,
+                filter: String::new(),
+            },
+        );
+        assert_eq!(
+            services.poll(Instant::now()),
+            [Event::Result(
+                2,
+                ServiceResult::Denied(i18n::msg!("workspace-services-unavailable").into())
+            )]
+        );
+
+        snapshot.authorization.as_mut().unwrap().revision += 1;
+        session.refresh_for_test(Some(snapshot));
+        assert_eq!(
+            finish(services),
+            [Event::Result(
+                1,
+                ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into())
+            )]
+        );
+    });
+}
+
+#[test]
+fn approval_during_an_outage_cannot_run_or_replay_an_operation() {
+    fixture(config(AutoAdminPolicy::Deny), |services| {
+        let session = services.authority.session.clone();
+        let snapshot = session.snapshot().unwrap().2;
+        services.start_operation(1, 7, AutoAdminPolicy::Manual, prepared());
+        session.refresh_for_test(None);
+        let job = services.operation.as_ref().unwrap().job.clone();
+        job.decide(true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while job.running() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(services.poll(Instant::now()).is_empty());
+        assert!(services.visible());
+        session.refresh_for_test(Some((*snapshot).clone()));
+        assert_eq!(
+            finish(services),
+            [Event::Result(
+                1,
+                ServiceResult::Denied(i18n::msg!("workspace-services-unavailable").into())
+            )]
+        );
+        assert!(services.poll(Instant::now()).is_empty());
+    });
+}
+
+#[test]
 fn cancelled_or_stale_read_cannot_replace_a_trusted_snapshot() {
     fixture(config(AutoAdminPolicy::Manual), |services| {
         let (send, result) = mpsc::channel();

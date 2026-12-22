@@ -573,6 +573,27 @@ fn a_config_candidate_cannot_be_reauthorized_by_a_newer_submission_snapshot() {
 }
 
 #[test]
+fn a_service_timeout_only_covers_the_status_until_reconnection() {
+    let mut state = state();
+    let client = SessionServicesClient::for_test(snapshot(None));
+    client.sync_session(&mut state);
+    state.notify_status("Ready");
+    client.refresh_for_test(None);
+    assert!(client.sync_session(&mut state));
+    assert_eq!(
+        state.status(),
+        state
+            .language
+            .render(&i18n::msg!("workspace-services-unavailable"))
+    );
+    assert!(!client.sync_session(&mut state));
+    client.refresh_for_test(Some(snapshot(None)));
+    assert!(client.sync_session(&mut state));
+    assert_eq!(state.status(), "Ready");
+    assert!(!client.sync_session(&mut state));
+}
+
+#[test]
 fn an_unchanged_unavailable_domain_does_not_repeat_feedback_or_redraw() {
     let mut state = state();
     let mut snapshot = snapshot(None);

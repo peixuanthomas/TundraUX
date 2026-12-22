@@ -168,7 +168,12 @@ impl Services {
         self.show_dialog();
     }
 
-    pub(super) fn poll_operation(&mut self, now: Instant, authorization: Option<u64>) {
+    pub(super) fn poll_operation(
+        &mut self,
+        now: Instant,
+        authorization: Option<u64>,
+        defer_results: bool,
+    ) {
         let Some(operation) = &mut self.operation else {
             return;
         };
@@ -192,6 +197,11 @@ impl Services {
         if operation.revision != revision {
             operation.revision = revision;
             self.redraw |= self.dialog.visible;
+        }
+        // Keep AA interactive, but wait for a fresh login check before delivering the
+        // result and triggering the app's automatic package list refresh.
+        if defer_results && !operation.revoked {
+            return;
         }
         let progress = operation
             .progress
@@ -286,7 +296,10 @@ impl Execution {
     ) -> ServiceResult {
         let snapshot = match self.authority.snapshot() {
             Ok((revision, snapshot)) if revision == self.authorization => snapshot,
-            _ => return ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into()),
+            Ok(_) => {
+                return ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into());
+            }
+            Err(error) => return ServiceResult::Denied(error),
         };
         let policy = Authority::policy(&snapshot);
         if policy != self.policy {
