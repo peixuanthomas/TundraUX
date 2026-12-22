@@ -3,6 +3,7 @@
 mod help;
 pub use help::help;
 
+pub mod archive;
 mod browser;
 pub use browser::{Rules, rules};
 

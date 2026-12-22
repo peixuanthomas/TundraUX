@@ -1,4 +1,5 @@
 //! File browser actions and native picker results.
+pub mod archive;
 mod browser;
 pub use browser::*;
 

@@ -1,27 +1,14 @@
+use crate::process_host::registry::explorer_archive::{Draft, FORMATS, Submission};
 use crate::session::*;
-use file_service::archive::{self, ArchiveFormat};
-use file_service::tasks::{
-    ArchiveInputs, ExplorerArchivePlan, ExplorerCollisionResolution, ExplorerTaskPlan,
-};
+use file_service::tasks::{ExplorerArchivePlan, ExplorerTaskPlan};
 use file_service::{ExplorerConflict, ExplorerConflictAction};
-use std::ffi::OsString;
 use std::path::PathBuf;
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};
-
-const FORMATS: [(ArchiveFormat, &str); 5] = [
-    (ArchiveFormat::Zip, "ZIP"),
-    (ArchiveFormat::SevenZip, "7z"),
-    (ArchiveFormat::Rar, "RAR"),
-    (ArchiveFormat::Tar, "TAR"),
-    (ArchiveFormat::TarGz, "TAR.GZ"),
-];
 
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::session) struct ExplorerArchiveDialog {
     pub(in crate::session) form: FormDialog,
-    inputs: ArchiveInputs,
-    format: ArchiveFormat,
-    original_target: PathBuf,
+    draft: Draft,
     replace_identity: Option<platform::FileIdentity>,
 }
 
@@ -29,8 +16,7 @@ impl std::fmt::Debug for ExplorerArchiveDialog {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ExplorerArchiveDialog")
-            .field("inputs", &self.inputs)
-            .field("format", &self.format)
+            .field("draft", &self.draft)
             .finish_non_exhaustive()
     }
 }
@@ -38,71 +24,24 @@ impl std::fmt::Debug for ExplorerArchiveDialog {
 fn password_field() -> FormField {
     FormField {
         secret: true,
-        ..FormField::text("password", i18n::tr!("explorer-archive-password"), "")
+        ..FormField::text("password", i18n::tr!("app-explorer-archive-password"), "")
     }
-}
-
-fn archive_output_path(target: PathBuf, format: ArchiveFormat) -> Option<PathBuf> {
-    let name = target.file_name()?;
-    if ArchiveFormat::from_path(&target) == Some(format) {
-        return Some(target);
-    }
-    let mut stem = archive::default_extract_name(&target).unwrap_or_else(|| name.to_owned());
-    stem.push(".");
-    stem.push(format.extension());
-    Some(target.with_file_name(stem))
 }
 
 impl ExplorerArchiveDialog {
-    fn destination(&self) -> Option<PathBuf> {
-        let value = &self.form.fields[0].value;
-        if value.is_empty() {
-            return None;
-        }
-        let target = if value == &self.original_target.to_string_lossy() {
-            self.original_target.clone()
-        } else {
-            self.original_target.parent()?.join(value)
-        };
-        match self.inputs {
-            ArchiveInputs::Create(_) => archive_output_path(target, self.format),
-            ArchiveInputs::Extract(_) => Some(target),
-        }
-    }
-
     fn update_format(&mut self) {
-        if !matches!(self.inputs, ArchiveInputs::Create(_)) {
-            return;
-        }
-        let Some(&(format, _)) = FORMATS
-            .iter()
-            .find(|(_, label)| *label == self.form.fields[1].value)
-        else {
+        let [field, choice, ..] = self.form.fields.as_mut_slice() else {
             return;
         };
-        if format == self.format {
+        if !self.draft.update_format(&choice.value, &mut field.value) {
             return;
         }
-        let field = &mut self.form.fields[0];
-        let unchanged = field.value == self.original_target.to_string_lossy();
-        let target = if unchanged {
-            self.original_target.clone()
-        } else {
-            PathBuf::from(&field.value)
-        };
-        if let Some(target) = archive_output_path(target, format) {
-            field.value = target.to_string_lossy().into_owned();
-            field.input = None;
-            if unchanged {
-                self.original_target = target;
-            }
-        }
-        if !format.supports_password() {
+        field.input = None;
+        if !self.draft.format.supports_password() {
             self.form.fields.truncate(2);
         } else if self.form.fields.len() == 2 {
             self.form.fields.push(password_field());
         }
-        self.format = format;
     }
 }
 
@@ -115,43 +54,38 @@ impl ShellSession {
         let Some(directory) = state.current_location.path() else {
             return;
         };
-        if paths.is_empty() || state.operation.is_some() {
+        if state.operation.is_some() {
             return;
         }
-        let mut name = if paths.len() == 1 {
-            paths[0].file_name()
-        } else {
-            directory.file_name()
-        }
-        .map(OsString::from)
-        .unwrap_or_else(|| OsString::from(i18n::tr!("explorer-archive-default-name")));
-        name.push(".zip");
-        let target = directory.join(name);
-        let mut format =
-            FormField::text("format", i18n::tr!("explorer-archive-format"), FORMATS[0].1);
+        let Some(draft) = Draft::create(paths, directory) else {
+            return;
+        };
+        let mut format = FormField::text(
+            "format",
+            i18n::tr!("app-explorer-archive-format"),
+            FORMATS[0].1,
+        );
         format.choices = FORMATS
             .iter()
             .map(|(_, label)| (*label).to_owned())
             .collect();
         let mut form = FormDialog::new(
             "explorer-archive-create",
-            i18n::tr!("explorer-archive-create-menu"),
+            i18n::tr!("app-explorer-compress"),
             vec![
                 FormField::text(
                     "destination",
-                    i18n::tr!("explorer-archive-save-as"),
-                    target.to_string_lossy(),
+                    i18n::tr!("app-explorer-archive-save-as"),
+                    draft.original_target.to_string_lossy(),
                 ),
                 format,
                 password_field(),
             ],
         );
-        form.submit_label = Some(i18n::tr!("explorer-archive-create"));
+        form.submit_label = Some(i18n::tr!("app-explorer-archive-create"));
         self.pages.explorer.archive_dialog = Some(ExplorerArchiveDialog {
             form,
-            inputs: ArchiveInputs::Create(paths),
-            format: ArchiveFormat::Zip,
-            original_target: target,
+            draft,
             replace_identity: None,
         });
     }
@@ -160,14 +94,14 @@ impl ShellSession {
         &mut self,
         source: PathBuf,
         destination: Option<PathBuf>,
-        password_retry: Option<bool>,
+        password_retry: Option<String>,
     ) {
-        let Some(format) = ArchiveFormat::from_path(&source) else {
-            self.report_explorer_task_error(i18n::msg!(
-                "explorer-archive-unsupported",
-                path = source.display().to_string()
-            ));
-            return;
+        let draft = match Draft::extract(source, destination) {
+            Ok(draft) => draft,
+            Err(message) => {
+                self.report_explorer_task_error(message);
+                return;
+            }
         };
         if self
             .app
@@ -179,39 +113,27 @@ impl ShellSession {
             ));
             return;
         }
-        let target = destination.unwrap_or_else(|| {
-            source.with_file_name(
-                archive::default_extract_name(&source)
-                    .unwrap_or_else(|| OsString::from(i18n::tr!("explorer-archive-default-name"))),
-            )
-        });
         let mut fields = vec![FormField::text(
             "destination",
-            i18n::tr!("explorer-archive-extract-to"),
-            target.to_string_lossy(),
+            i18n::tr!("app-explorer-archive-extract-to"),
+            draft.original_target.to_string_lossy(),
         )];
-        if format.supports_password() {
+        if draft.format.supports_password() {
             fields.push(password_field());
         }
         let mut form = FormDialog::new(
             "explorer-archive-extract",
-            i18n::tr!("explorer-archive-extract-menu"),
+            i18n::tr!("app-explorer-extract"),
             fields,
         );
-        form.submit_label = Some(i18n::tr!("explorer-archive-extract"));
-        if let Some(incorrect) = password_retry {
-            form.message = i18n::tr!(if incorrect {
-                "explorer-archive-wrong-password"
-            } else {
-                "explorer-archive-needs-password"
-            });
+        form.submit_label = Some(i18n::tr!("app-explorer-archive-extract"));
+        if let Some(message) = password_retry {
+            form.message = message;
             form.selected = 1;
         }
         self.pages.explorer.archive_dialog = Some(ExplorerArchiveDialog {
             form,
-            inputs: ArchiveInputs::Extract(source),
-            format,
-            original_target: target,
+            draft,
             replace_identity: None,
         });
     }
@@ -237,38 +159,39 @@ impl ShellSession {
 
     pub(in crate::session) fn resolve_archive_conflict(&mut self, action: ExplorerConflictAction) {
         let _ = self.update_explorer_state(|state| state.pending_conflict = None);
-        match action {
-            ExplorerConflictAction::KeepBoth => {
-                self.submit_archive_dialog(Some(ExplorerCollisionResolution::KeepBoth))
-            }
-            ExplorerConflictAction::Replace => {
-                self.submit_archive_dialog(Some(ExplorerCollisionResolution::Replace))
-            }
-            ExplorerConflictAction::Skip | ExplorerConflictAction::Cancel => {
-                self.pages.explorer.archive_dialog = None
-            }
-        }
+        self.submit_archive_dialog(Some(action));
     }
 
-    fn submit_archive_dialog(&mut self, decision: Option<ExplorerCollisionResolution>) {
-        let Some(dialog) = &self.pages.explorer.archive_dialog else {
+    fn submit_archive_dialog(&mut self, decision: Option<ExplorerConflictAction>) {
+        let confirm = self
+            .app
+            .explorer_state()
+            .is_some_and(|state| state.confirm_name_conflicts);
+        let Some(dialog) = &mut self.pages.explorer.archive_dialog else {
             return;
         };
-        let Some(target) = dialog
-            .destination()
-            .filter(|path| path.file_name().is_some())
-        else {
-            self.pages
-                .explorer
-                .archive_dialog
-                .as_mut()
-                .unwrap()
-                .form
-                .message = i18n::tr!("explorer-archive-destination");
-            return;
-        };
+        let (target, confirm, collision) =
+            match dialog
+                .draft
+                .submit(&dialog.form.fields[0].value, decision, confirm)
+            {
+                Submission::Cancel => {
+                    self.pages.explorer.archive_dialog = None;
+                    return;
+                }
+                Submission::Invalid => {
+                    dialog.form.message = i18n::tr!("explorer-archive-destination");
+                    return;
+                }
+                Submission::Ready {
+                    target,
+                    confirm,
+                    collision,
+                } => (target, confirm, collision),
+            };
+        let dialog = self.pages.explorer.archive_dialog.as_ref().unwrap();
         let checks = self
-            .preflight_explorer_permissions(PermissionAction::ReadFile, dialog.inputs.paths())
+            .preflight_explorer_permissions(PermissionAction::ReadFile, dialog.draft.inputs.paths())
             .and_then(|()| {
                 self.preflight_explorer_permissions(
                     PermissionAction::WriteFile,
@@ -279,7 +202,7 @@ impl ShellSession {
             self.report_explorer_task_error(error);
             return;
         }
-        if decision == Some(ExplorerCollisionResolution::Replace)
+        if collision == ExplorerConflictAction::Replace
             && let Err(error) = self.preflight_explorer_permissions(
                 PermissionAction::DeleteFile,
                 std::slice::from_ref(&target),
@@ -288,13 +211,7 @@ impl ShellSession {
             self.report_explorer_task_error(error);
             return;
         }
-        if decision.is_none()
-            && self
-                .app
-                .explorer_state()
-                .is_some_and(|state| state.confirm_name_conflicts)
-            && std::fs::symlink_metadata(&target).is_ok()
-        {
+        if confirm && std::fs::symlink_metadata(&target).is_ok() {
             let identity = match platform::file_identity(&target) {
                 Ok(identity) => identity,
                 Err(error) => {
@@ -302,7 +219,7 @@ impl ShellSession {
                     return;
                 }
             };
-            let source = dialog.inputs.paths()[0].clone();
+            let source = dialog.draft.inputs.paths()[0].clone();
             self.pages
                 .explorer
                 .archive_dialog
@@ -327,16 +244,15 @@ impl ShellSession {
             .into_iter()
             .find(|field| field.id == "password" && !field.value.is_empty())
             .map(|field| field.value);
-        let collision = decision.unwrap_or(ExplorerCollisionResolution::KeepBoth);
-        let replace_identity = if collision == ExplorerCollisionResolution::Replace {
+        let replace_identity = if collision == ExplorerConflictAction::Replace {
             dialog.replace_identity
         } else {
             None
         };
         self.submit_explorer_task(
             ExplorerTaskPlan::Archive(ExplorerArchivePlan {
-                inputs: dialog.inputs,
-                format: dialog.format,
+                inputs: dialog.draft.inputs,
+                format: dialog.draft.format,
                 target,
                 password,
                 collision,

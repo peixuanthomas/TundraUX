@@ -102,3 +102,12 @@ app-explorer-help-clear = 清除选择
 app-explorer-help-picker = 打开或另存为
 app-explorer-help-save = 在“另存为”中按输入的文件名保存
 app-explorer-help-picker-back = 取消选取，返回原页面
+
+app-explorer-archive-create = 压缩
+app-explorer-archive-extract = 解压
+app-explorer-archive-save-as = 保存路径（含文件名）
+app-explorer-archive-extract-to = 解压到文件夹
+app-explorer-archive-format = 格式
+app-explorer-archive-password = 密码（可选）
+app-explorer-archive-default-name = 归档
+app-explorer-archive-unsupported = 暂不支持这种压缩格式：{ $path }

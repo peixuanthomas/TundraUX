@@ -10,7 +10,7 @@ Copy planning rejects special files such as named pipes and sockets, including i
 
 Shell queues clipboard mutations directly to the shared service and reads its authoritative clipboard before planning Paste. File tasks wait for the shared busy reservation and publish their completed move records, consumed cut paths, and busy release together. Cached snapshots provide display state; operation requests and successful replies determine file-operation behavior.
 
-Explorer creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
+The SDK shares archive formats, input paths and conflict choices with Explorer. The file service creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.
 
 Run the combined App and service tests with `cargo test --locked -p shell --test explorer_service`.
 

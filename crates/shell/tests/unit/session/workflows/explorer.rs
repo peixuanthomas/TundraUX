@@ -1513,7 +1513,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
     assert_eq!(
         error.render_current(),
         i18n::tr!(
-            "explorer-archive-unsupported",
+            "app-explorer-archive-unsupported",
             path = unsupported.display().to_string()
         )
     );

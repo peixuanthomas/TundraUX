@@ -3,28 +3,6 @@ use crate::archive::{self, ArchiveError, ArchiveFormat};
 use platform::{FileIdentity, file_identity, rename_path_no_replace};
 use workspace_protocol::NativePath;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ArchiveInputs {
-    Create(Vec<PathBuf>),
-    Extract(PathBuf),
-}
-
-impl ArchiveInputs {
-    pub fn paths(&self) -> &[PathBuf] {
-        match self {
-            Self::Create(paths) => paths,
-            Self::Extract(path) => std::slice::from_ref(path),
-        }
-    }
-
-    pub fn operation(&self) -> ExplorerTaskOperation {
-        match self {
-            Self::Create(_) => ExplorerTaskOperation::Compress,
-            Self::Extract(_) => ExplorerTaskOperation::Extract,
-        }
-    }
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct ExplorerArchivePlan {
     pub inputs: ArchiveInputs,
@@ -33,6 +11,15 @@ pub struct ExplorerArchivePlan {
     pub password: Option<String>,
     pub collision: ExplorerCollisionResolution,
     pub replace_identity: Option<FileIdentity>,
+}
+
+impl ExplorerArchivePlan {
+    pub fn operation(&self) -> ExplorerTaskOperation {
+        match self.inputs {
+            ArchiveInputs::Create(_) => ExplorerTaskOperation::Compress,
+            ArchiveInputs::Extract(_) => ExplorerTaskOperation::Extract,
+        }
+    }
 }
 
 impl fmt::Debug for ExplorerArchivePlan {

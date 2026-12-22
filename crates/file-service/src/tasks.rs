@@ -24,7 +24,8 @@ use watchdog::{
     RecoveryOutcome, ReplaySafety, RestartPolicy, TaskId, TaskKind, TaskSpec, WatchdogError,
 };
 mod archive_job;
-pub use archive_job::{ArchiveInputs, ExplorerArchivePlan};
+pub use archive_job::ExplorerArchivePlan;
+pub use tundra_sdk::files::archive::ArchiveInputs;
 
 pub const DEFAULT_TRANSFER_CHUNK_SIZE: usize = 256 * 1024;
 static ENGINE_SEQUENCE: AtomicU64 = AtomicU64::new(1);
@@ -70,13 +71,7 @@ impl From<ExplorerTransferOperation> for ExplorerTaskOperation {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExplorerCollisionResolution {
-    KeepBoth,
-    Replace,
-    Skip,
-    Cancel,
-}
+pub use tundra_sdk::files::ExplorerConflictAction as ExplorerCollisionResolution;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplorerCollisionPolicy {
@@ -159,7 +154,7 @@ impl ExplorerTaskPlan {
         match self {
             Self::Transfer(plan) => plan.operation.into(),
             Self::DeleteToTrash(_) => ExplorerTaskOperation::DeleteToTrash,
-            Self::Archive(plan) => plan.inputs.operation(),
+            Self::Archive(plan) => plan.operation(),
         }
     }
 }
@@ -1061,8 +1056,8 @@ fn clear_active_task(active: &Mutex<Option<ActiveTask>>, busy: &AtomicBool) {
 fn operation_descriptor(id: ExplorerTaskId, plan: &ExplorerTaskPlan) -> OperationDescriptor {
     let (summary, payload) = match plan {
         ExplorerTaskPlan::Archive(plan) => (
-            format!("{:?} archive", plan.inputs.operation()),
-            serde_json::json!({ "task_id": id.0, "operation": format!("{:?}", plan.inputs.operation()) }),
+            format!("{:?} archive", plan.operation()),
+            serde_json::json!({ "task_id": id.0, "operation": format!("{:?}", plan.operation()) }),
         ),
         ExplorerTaskPlan::Transfer(plan) => (
             format!("{:?} {} item(s)", plan.operation, plan.sources.len()),

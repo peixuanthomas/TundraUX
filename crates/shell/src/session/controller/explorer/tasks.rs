@@ -665,10 +665,7 @@ impl ShellSession {
         let mut plan = ExplorerTransferPlan::new(operation, clipboard.paths, destination);
         plan.collisions = ExplorerCollisionPolicy {
             default: ExplorerCollisionResolution::KeepBoth,
-            overrides: resolutions
-                .into_iter()
-                .map(|(path, action)| (path, collision_resolution(action)))
-                .collect(),
+            overrides: resolutions,
         };
         let kind = match operation {
             ExplorerTransferOperation::Copy => ShellExplorerTaskKind::Copy,
@@ -1163,7 +1160,7 @@ impl ShellSession {
                 }
 
                 self.apply_explorer_command(ExplorerCommand::Refresh, platform);
-                if let Some(file_service::tasks::ExplorerTaskError::ArchivePassword { incorrect }) =
+                if let Some(error @ file_service::tasks::ExplorerTaskError::ArchivePassword { .. }) =
                     &summary.fatal_error
                     && let Some(destination) = context.extract_target
                     && let Some(source) = context.sources.first()
@@ -1175,7 +1172,7 @@ impl ShellSession {
                     self.open_archive_extraction(
                         source.original.clone(),
                         Some(destination),
-                        Some(*incorrect),
+                        Some(error.localized().message.render_current()),
                     );
                     return;
                 }
@@ -1337,17 +1334,6 @@ pub(in crate::session) fn waiting_for_conflict_progress(
         completed_bytes: 0,
         total_bytes: None,
         cancellable: true,
-    }
-}
-
-pub(in crate::session) fn collision_resolution(
-    action: ExplorerConflictAction,
-) -> ExplorerCollisionResolution {
-    match action {
-        ExplorerConflictAction::KeepBoth => ExplorerCollisionResolution::KeepBoth,
-        ExplorerConflictAction::Replace => ExplorerCollisionResolution::Replace,
-        ExplorerConflictAction::Skip => ExplorerCollisionResolution::Skip,
-        ExplorerConflictAction::Cancel => ExplorerCollisionResolution::Cancel,
     }
 }
 

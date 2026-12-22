@@ -69,7 +69,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `management-common.ftl` | Persistent expert areas on management pages |
 | `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, and the AutoAdmin dialog title |
 | `management-winget.ftl` | Windows package queries and actions, including why rows with repeated IDs or shortened versions are read-only |
-| `file-operation.ftl` | Archive creation and extraction, password retries, progress, and entry errors |
+| `file-operation.ftl` | Archive worker progress, password retries and entry errors. Explorer supplies its own archive dialog labels |
 | `file-task.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
 | `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |

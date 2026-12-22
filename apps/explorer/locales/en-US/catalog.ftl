@@ -102,3 +102,12 @@ app-explorer-help-clear = Clear the selection
 app-explorer-help-picker = Open or Save As
 app-explorer-help-save = Save under the name entered in Save As
 app-explorer-help-picker-back = Leave the file picker
+
+app-explorer-archive-create = Compress
+app-explorer-archive-extract = Extract
+app-explorer-archive-save-as = Save archive as
+app-explorer-archive-extract-to = Extract to folder
+app-explorer-archive-format = Format
+app-explorer-archive-password = Password (optional)
+app-explorer-archive-default-name = Archive
+app-explorer-archive-unsupported = This archive format is not supported: { $path }
