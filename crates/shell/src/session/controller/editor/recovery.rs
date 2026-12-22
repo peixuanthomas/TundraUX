@@ -83,17 +83,12 @@ impl ShellSession {
             self.pages.editor.editor_recovery_dirty_since = Some(now);
             return false;
         };
-        if now.saturating_duration_since(dirty_since) < EDITOR_RECOVERY_IDLE
-            || self
-                .pages
-                .editor
-                .editor_last_recovery_write
-                .is_some_and(|last| now.saturating_duration_since(last) < EDITOR_RECOVERY_INTERVAL)
-            || self
-                .pages
-                .editor
-                .editor_recovery_retry_after
-                .is_some_and(|retry_at| now < retry_at)
+        if now
+            < editor_recovery::deadline(
+                dirty_since,
+                self.pages.editor.editor_last_recovery_write,
+                self.pages.editor.editor_recovery_retry_after,
+            )
         {
             return false;
         }
@@ -147,7 +142,7 @@ impl ShellSession {
                 Ok(lease) => self.pages.editor.editor_recovery_lease = Some(lease),
                 Err(error) => {
                     self.pages.editor.editor_recovery_retry_after =
-                        Some(now + EDITOR_RECOVERY_INTERVAL);
+                        Some(now + editor_recovery::INTERVAL);
                     self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                         "shell-could-not-save-recovery-error",
                         error = error.to_string()
@@ -170,7 +165,7 @@ impl ShellSession {
             }
             Err(error) => {
                 self.pages.editor.editor_recovery_retry_after =
-                    Some(now + EDITOR_RECOVERY_INTERVAL);
+                    Some(now + editor_recovery::INTERVAL);
                 self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
                     "shell-could-not-save-recovery-error",
                     error = error.to_string()

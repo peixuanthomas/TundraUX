@@ -4,6 +4,8 @@ Editor selects the [document template](../../crates/sdk/src/document.rs). It tra
 
 The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Settings and calculate movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
 
+The [recovery deadline](src/recovery.rs) combines the idle delay, the interval since the last write and a pending retry. The host uses it for both the next wake-up and the write, and still flushes immediately on exit.
+
 Run `cargo test --locked -p app-editor`.
 
 [Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../crates/sdk/src/document/commands.rs). Search buttons, result counts and keyboard help use the same next and previous match bindings. The configuration menu shortcut is available on Linux. The host checks the current document mode and permissions on each action.

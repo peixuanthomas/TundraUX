@@ -20,6 +20,7 @@ pub(in crate::session) mod video;
 mod view;
 mod vim;
 use crate::process_host::registry::editor_cursor;
+use crate::process_host::registry::editor_recovery;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
 pub(in crate::session) use office_graphics::EditorOfficeGraphics;
@@ -27,8 +28,6 @@ pub(in crate::session) use preview_layout::EditorReadOnlyLayoutJob;
 pub(in crate::session) use rich_blocks::{
     editor_reading_render_blocks, editor_reading_text_blocks, editor_rich_render_blocks,
 };
-pub(in crate::session) const EDITOR_RECOVERY_IDLE: Duration = Duration::from_secs(2);
-pub(in crate::session) const EDITOR_RECOVERY_INTERVAL: Duration = Duration::from_secs(10);
 
 pub(in crate::session) fn editor_cursor_direction(key: &KeyInput) -> Option<EditorCursorDirection> {
     if key.has_non_shift_modifier() {

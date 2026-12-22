@@ -2,6 +2,7 @@
 
 pub mod cursor;
 mod help;
+pub mod recovery;
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

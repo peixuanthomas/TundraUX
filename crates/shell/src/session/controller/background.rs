@@ -75,13 +75,11 @@ impl ShellSession {
                 let Some(dirty) = page.editor_recovery_dirty_since else {
                     return Duration::ZERO;
                 };
-                let mut at = dirty + super::editor::EDITOR_RECOVERY_IDLE;
-                if let Some(last) = page.editor_last_recovery_write {
-                    at = at.max(last + super::editor::EDITOR_RECOVERY_INTERVAL);
-                }
-                if let Some(retry_at) = page.editor_recovery_retry_after {
-                    at = at.max(retry_at);
-                }
+                let at = crate::process_host::registry::editor_recovery::deadline(
+                    dirty,
+                    page.editor_last_recovery_write,
+                    page.editor_recovery_retry_after,
+                );
                 timeout = timeout.min(at.saturating_duration_since(now));
             }
         }
