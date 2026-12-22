@@ -1115,7 +1115,7 @@ impl ShellSession {
                 ui::EditorToolbarAction::New | ui::EditorToolbarAction::Open
             )
         {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
+            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
             return;
         }
         use document_engine::EditorCommand;

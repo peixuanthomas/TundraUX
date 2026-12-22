@@ -58,7 +58,7 @@ impl ShellSession {
             .recovery_cleanup_poll_timeout(now, timeout);
         if self.storage_manager.is_some() && self.app.auth_session().is_some() {
             for (id, page) in self.pages.editor.iter() {
-                if page.editor_config.path.is_some()
+                if page.editor_config.edit.path.is_some()
                     || page.editor_read_session.is_some()
                     || self.app.editor_state_for_page(id).is_none_or(|state| {
                         !state.is_dirty()
@@ -67,7 +67,7 @@ impl ShellSession {
                                 .document
                                 .path
                                 .as_deref()
-                                .is_some_and(Self::is_system_config_path)
+                                .is_some_and(platform::management::is_system_config_path)
                     })
                 {
                     continue;

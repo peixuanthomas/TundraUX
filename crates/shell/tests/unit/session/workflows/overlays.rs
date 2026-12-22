@@ -712,6 +712,7 @@ fn rendered_editor_menu_hit_surface_matches_editor_layout() {
     else {
         panic!("full layout");
     };
+    let _language = i18n::enter_snapshot(state.language.clone());
     let expected = ui::editor_layout(main, &state.to_editor_view_model())
         .menu_popup
         .expect("rendered menu popup");

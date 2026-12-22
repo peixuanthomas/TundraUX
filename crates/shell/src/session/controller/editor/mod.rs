@@ -126,7 +126,7 @@ impl ShellSession {
         }
         self.initialize_editor_vim_mode();
         if self.active_screen() == ShellScreen::Editor && self.config_editor_active() {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
+            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
             return;
         }
         if self.active_screen() == ShellScreen::Editor {

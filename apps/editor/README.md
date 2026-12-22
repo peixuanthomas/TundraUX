@@ -2,6 +2,8 @@
 
 Editor selects the [document template](../../crates/sdk/src/document.rs). It tracks the current document generation and decides whether to save, open the next file or close. The document template exposes the revision, preview type and available editing actions. Editor declares which file extensions and interpreter headers can switch to script editing. It also decides how to explain a draft recovered from a changed file. Both document Apps share the SDK request rules for Save As, unsaved changes and clipboard access. The host obtains a revision snapshot from the document engine only after the App requests a write or a save picker. It supplies the text buffer, file picker, recovery store, Vim session and previews. Settings reads the file association and cursor options declared in `PREFERENCES`. No terminal or user files are required for the App tests.
 
+[System configuration](src/config.rs) owns the review workflow. It shows content and file property differences, checks the reviewed text before saving, detaches edited recovery copies and selects the related service. The host sends private candidates to the platform for validation and authorized writes.
+
 [File handling](src/files.rs) selects read-only previews, log reloads and the protected configuration editor. Reloading a log follows the end if it was visible and otherwise keeps the reading position. Save conflicts use the same reason for foreground, background and Vim writes.
 
 The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Settings and calculate movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.

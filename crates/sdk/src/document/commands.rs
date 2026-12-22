@@ -21,6 +21,21 @@ pub enum EditorConfigAction {
     Logs,
 }
 
+impl EditorConfigAction {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Menu => "app-editor-config-menu",
+            Self::Open => "app-editor-config-open",
+            Self::Preview => "app-editor-config-preview",
+            Self::Check => "app-editor-config-check",
+            Self::Properties => "app-editor-config-properties",
+            Self::History => "app-editor-config-history",
+            Self::Reload => "app-editor-config-reload",
+            Self::Logs => "app-editor-config-logs",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditorMenuAction {
     ScriptWorkspace,
@@ -220,7 +235,7 @@ pub const COMMANDS: &[DocumentCommand] = {
         DocumentCommand {
             target: Config(EditorConfigAction::Menu),
             id: "editor.config-menu",
-            label: "config-editor-menu",
+            label: EditorConfigAction::Menu.label(),
             role: Role::Normal,
             keys: &[Key::CtrlFunction(10)],
         },

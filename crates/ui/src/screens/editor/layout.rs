@@ -1782,15 +1782,7 @@ pub(super) fn menu_action_label(action: EditorMenuAction) -> String {
         EditorMenuAction::Indentation => i18n::tr!("ui-editor-indentation"),
         EditorMenuAction::ZoomOut => i18n::tr!("ui-editor-preview-zoom-out"),
         EditorMenuAction::ZoomIn => i18n::tr!("ui-editor-preview-zoom-in"),
-        EditorMenuAction::Config(EditorConfigAction::Open) => i18n::tr!("config-editor-open"),
-        EditorMenuAction::Config(EditorConfigAction::Preview) => i18n::tr!("config-editor-preview"),
-        EditorMenuAction::Config(EditorConfigAction::Check) => i18n::tr!("config-editor-check"),
-        EditorMenuAction::Config(EditorConfigAction::Properties) => {
-            i18n::tr!("config-editor-properties")
-        }
-        EditorMenuAction::Config(EditorConfigAction::History) => i18n::tr!("config-editor-history"),
-        EditorMenuAction::Config(EditorConfigAction::Reload) => i18n::tr!("config-editor-reload"),
-        EditorMenuAction::Config(EditorConfigAction::Logs) => i18n::tr!("config-editor-logs"),
+        EditorMenuAction::Config(action) => i18n::tr!(action.label()),
         EditorMenuAction::Toolbar(EditorToolbarAction::ParagraphStyle) => {
             i18n::tr!("ui-editor-normal-text")
         }

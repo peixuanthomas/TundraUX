@@ -547,7 +547,7 @@ impl EditorVimHost {
                     let protected = buffer
                         .path
                         .as_deref()
-                        .is_some_and(ShellSession::is_system_config_path);
+                        .is_some_and(platform::management::is_system_config_path);
                     let _ = host.set_buffer_policy(buffer.number, buffer.read_only, protected);
                 }
                 self.pages.insert(buffer.number, page);
@@ -601,11 +601,11 @@ impl EditorVimHost {
                 .unwrap()
                 .respond_save(request.id, Err(i18n::tr!("shell-vim-file-name-required")));
         };
-        let protected = ShellSession::is_system_config_path(&path)
+        let protected = platform::management::is_system_config_path(&path)
             || state
                 .with_page_context(page, |session| {
                     session.config_editor_active()
-                        && session.pages.editor.editor_config.path.as_ref() == Some(&path)
+                        && session.pages.editor.editor_config.edit.path.as_ref() == Some(&path)
                 })
                 .unwrap_or(false);
         let mut bytes = request.bytes;
@@ -953,7 +953,7 @@ fn mirror_buffer(state: &mut ShellSession, buffer: &VimBuffer) {
     let content_changed = editor.source().as_ref() != buffer.text.as_ref();
     let path_changed = editor.document.path != buffer.path;
     let was_dirty = editor.is_dirty();
-    if state.config_editor_active() && state.pages.editor.editor_config.path != buffer.path {
+    if state.config_editor_active() && state.pages.editor.editor_config.edit.path != buffer.path {
         state.pages.editor.editor_config = Default::default();
     }
     if path_changed || (!buffer.modified && content_changed) {

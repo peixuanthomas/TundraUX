@@ -1,6 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// Paths that require the protected configuration workflow for both Editor and Vim.
+pub fn is_system_config_path(path: &std::path::Path) -> bool {
+    cfg!(target_os = "linux")
+        && (path.starts_with("/etc")
+            || path.starts_with("/usr/lib/systemd")
+            || path.starts_with("/lib/systemd")
+            || path.to_string_lossy().contains("/.config/systemd/user/"))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfigCandidate {
     pub path: PathBuf,
@@ -74,5 +83,26 @@ pub(crate) fn confirm_preview(
         } else {
             return Err(super::ManagementError::Cancelled);
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn protected_paths_match_whole_system_directories_and_user_units() {
+    use std::path::Path;
+    for path in [
+        "/etc/hosts",
+        "/usr/lib/systemd/system/demo.service",
+        "/lib/systemd/user/session.target",
+        "/home/user/.config/systemd/user/example.service.d/override.conf",
+    ] {
+        assert!(is_system_config_path(Path::new(path)));
+    }
+    for path in [
+        "/etc-other/test",
+        "/usr/lib/systemd-old/file",
+        "/home/user/test.conf",
+    ] {
+        assert!(!is_system_config_path(Path::new(path)));
     }
 }

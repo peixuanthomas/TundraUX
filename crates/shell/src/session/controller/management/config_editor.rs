@@ -1,102 +1,37 @@
+use super::editor_config::Effect as ConfigEffect;
 use super::*;
 
 /// Private editor state. Configuration contents never enter recovery drafts or task output.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::session) struct ConfigEditorState {
-    pub(super) document: Option<ConfigDocument>,
+    pub(in crate::session) edit: editor_config::State,
     pub(super) received: Option<ConfigDocument>,
     pub(in crate::session) pending_action: Option<String>,
-    draft: Option<ConfigDraft>,
-    pub(in crate::session) path: Option<PathBuf>,
-    properties: std::collections::BTreeMap<String, String>,
-    service: Option<String>,
-    scope: String,
-    restore_id: Option<String>,
-    restore_text: Option<String>,
-    restore_removes: bool,
     privileged_read: bool,
-    pub(super) compare_path: Option<String>,
-    checked_content: Option<String>,
-    pub(super) check: ConfigCheck,
     pub(super) history: ManagementSnapshot,
 }
 
 fn field(id: &str, value: String) -> ManagementField {
     ManagementField {
         id: id.into(),
-        label: match id {
-            "path" => i18n::tr!("config-editor-path"),
-            "mode" => i18n::tr!("config-editor-permissions"),
-            _ => management_text("field", id, id),
-        },
+        label: management_text("field", id, id),
         value,
         required: true,
         ..Default::default()
     }
 }
 
-fn difference(before: &str, after: &str) -> String {
-    if before == after {
-        return i18n::tr!("config-editor-no-content-change");
-    }
-    let a = before.split_inclusive('\n').collect::<Vec<_>>();
-    let b = after.split_inclusive('\n').collect::<Vec<_>>();
-    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let suffix = a[prefix..]
-        .iter()
-        .rev()
-        .zip(b[prefix..].iter().rev())
-        .take_while(|(x, y)| x == y)
-        .count();
-    let mut text = format!(
-        "--- {}\n+++ {}\n@@ {} @@\n",
-        i18n::tr!("config-editor-original"),
-        i18n::tr!("config-editor-candidate"),
-        prefix + 1
-    );
-    for (mark, lines) in [
-        ('-', &a[prefix..a.len() - suffix]),
-        ('+', &b[prefix..b.len() - suffix]),
-    ] {
-        for line in lines {
-            if text.len() > 64 * 1024 {
-                text.push_str(&i18n::tr!("config-editor-diff-truncated"));
-                return text;
-            }
-            text.push(mark);
-            text.push_str(line);
-            if !line.ends_with('\n') {
-                text.push_str("\n\\ No newline at end of file\n");
-            }
-        }
-    }
-    text
+fn source_text(state: Option<&EditorState>) -> String {
+    state.map(|s| s.source().into_owned()).unwrap_or_default()
 }
 
 impl ShellSession {
-    pub(in crate::session) fn is_system_config_path(path: &std::path::Path) -> bool {
-        cfg!(target_os = "linux")
-            && (path.starts_with("/etc")
-                || path.starts_with("/usr/lib/systemd")
-                || path.starts_with("/lib/systemd")
-                || path.to_string_lossy().contains("/.config/systemd/user/"))
-    }
     pub(in crate::session) fn begin_config_save(&mut self, path: PathBuf) {
         if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
             return;
         }
-        let draft = ConfigDraft {
-            path: path.clone(),
-            content: self.config_text(),
-            validator: "auto".into(),
-            service: None,
-            scope: "system".into(),
-            expected_content: None,
-        };
         self.pages.editor.editor_config = ConfigEditorState {
-            path: Some(path),
-            draft: Some(draft),
-            scope: "system".into(),
+            edit: editor_config::State::save_as(path, self.config_text()),
             ..Default::default()
         };
         self.config_operation("read", Default::default());
@@ -301,7 +236,7 @@ impl ShellSession {
                 .and_then(|s| s.search.as_ref())
                 .is_some_and(|s| !s.pending && s.total_matches == 0)
             {
-                self.notify_status(i18n::msg!("config-editor-not-found"));
+                self.notify_status(i18n::msg!("app-editor-config-not-found"));
             }
             self.reveal_source_caret();
         }
@@ -386,7 +321,7 @@ impl ShellSession {
         if replacements.is_empty() {
             self.config_form(
                 "replace",
-                i18n::tr!("config-editor-not-found"),
+                i18n::tr!("app-editor-config-not-found"),
                 self.pages.editor.editor_search_fields.clone(),
             );
         } else {
@@ -400,7 +335,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn config_editor_active(&self) -> bool {
-        self.pages.editor.editor_config.path.is_some()
+        self.pages.editor.editor_config.edit.path.is_some()
     }
     pub(in crate::session) fn config_editor_form_visible(&self) -> bool {
         self.active_screen() == ShellScreen::Editor
@@ -413,35 +348,15 @@ impl ShellSession {
                 .is_some_and(|f| matches!(f.purpose, FormPurpose::Configuration(_)))
     }
     fn config_text(&self) -> String {
-        self.app
-            .editor_state()
-            .map(|s| s.source().to_string())
-            .unwrap_or_default()
+        source_text(self.app.editor_state())
     }
 
     pub(in crate::session) fn config_form(
         &mut self,
         action: &str,
         message: String,
-        mut fields: Vec<ManagementField>,
+        fields: Vec<ManagementField>,
     ) {
-        if action == "result" && self.pages.editor.editor_config.document.is_some() {
-            let mut choices = vec![
-                i18n::tr!("config-editor-continue"),
-                i18n::tr!("config-editor-history"),
-            ];
-            if self.pages.editor.editor_config.service.is_some() {
-                choices.push(i18n::tr!("config-editor-logs"));
-                choices.push(i18n::tr!("config-editor-reload"));
-            }
-            fields.push(ManagementField {
-                id: "next".into(),
-                label: i18n::tr!("config-editor-next"),
-                value: choices[0].clone(),
-                choices,
-                ..Default::default()
-            });
-        }
         self.reset_management_form_view();
         let direct_choice = action.starts_with("edit-")
             && fields
@@ -453,8 +368,10 @@ impl ShellSession {
             input_states: Default::default(),
             title: if let Some(dialog) = EditorDialog::from_id(action) {
                 dialog.title()
-            } else {
+            } else if action.starts_with("edit-") {
                 i18n::tr!(format!("config-editor-{action}"))
+            } else {
+                editor_config::title(action)
             },
             message,
             message_scroll: 0,
@@ -475,176 +392,41 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_open_menu = None;
-        match action {
-            ui::EditorConfigAction::Menu => {
-                if !self.config_editor_active() {
-                    self.config_editor_action(ui::EditorConfigAction::Open);
-                    return;
-                }
-                let choices = {
-                    vec![
-                        "preview",
-                        "check",
-                        "properties",
-                        "history",
-                        "reload",
-                        "logs",
-                        "open",
-                    ]
-                };
-                let choices = choices
-                    .into_iter()
-                    .map(|key| i18n::tr!(format!("config-editor-{key}")))
-                    .collect::<Vec<_>>();
-                self.config_form(
-                    "menu",
-                    String::new(),
-                    vec![ManagementField {
-                        id: "action".into(),
-                        value: choices[0].clone(),
-                        choices,
-                        ..Default::default()
-                    }],
-                );
-                self.open_management_choice_field(0);
-            }
-            ui::EditorConfigAction::Open => {
-                self.config_form(
-                    "open",
-                    i18n::tr!("config-editor-open-help"),
-                    vec![field(
-                        "path",
-                        self.pages
-                            .editor
-                            .editor_config
-                            .path
-                            .as_ref()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_default(),
-                    )],
-                );
-            }
-            ui::EditorConfigAction::Preview => self.config_preview(),
-            ui::EditorConfigAction::Check => self.config_operation("check", Default::default()),
-            ui::EditorConfigAction::Properties => {
-                if let Some(d) = &self.pages.editor.editor_config.document {
-                    self.config_form(
-                        "properties",
-                        i18n::tr!("config-editor-properties-help"),
-                        vec![
-                            field(
-                                "uid",
-                                self.pages
-                                    .editor
-                                    .editor_config
-                                    .properties
-                                    .get("uid")
-                                    .cloned()
-                                    .unwrap_or_else(|| d.uid.to_string()),
-                            ),
-                            field(
-                                "gid",
-                                self.pages
-                                    .editor
-                                    .editor_config
-                                    .properties
-                                    .get("gid")
-                                    .cloned()
-                                    .unwrap_or_else(|| d.gid.to_string()),
-                            ),
-                            field(
-                                "mode",
-                                self.pages
-                                    .editor
-                                    .editor_config
-                                    .properties
-                                    .get("mode")
-                                    .cloned()
-                                    .unwrap_or_else(|| format!("{:04o}", d.mode)),
-                            ),
-                        ],
-                    );
-                }
-            }
-            ui::EditorConfigAction::History => self.config_operation("history", Default::default()),
-            ui::EditorConfigAction::Reload => {
-                if self
-                    .pages
-                    .editor
-                    .editor_config
-                    .document
-                    .as_ref()
-                    .is_some_and(|d| d.validator == "systemd")
-                {
-                    self.config_form(
-                        "reload",
-                        i18n::tr!("config-editor-reload-definitions"),
-                        vec![ManagementField {
-                            id: "reload_service".into(),
-                            label: i18n::tr!("config-editor-reload-service"),
-                            value: "false".into(),
-                            choices: vec!["false".into(), "true".into()],
-                            ..Default::default()
-                        }],
-                    );
-                } else {
-                    self.config_operation("reload", Default::default());
-                }
-            }
-            ui::EditorConfigAction::Logs => {
-                if let Some(unit) = self.pages.editor.editor_config.service.clone() {
-                    let scope = self.pages.editor.editor_config.scope.clone();
-                    self.open_service_logs(&unit, &scope);
-                } else {
-                    self.notify_status(i18n::msg!("config-editor-no-service"));
-                }
-            }
+        if let Some(effect) = self.pages.editor.editor_config.edit.activate(action) {
+            self.apply_config_effect(effect);
         }
     }
 
-    fn detach_edited_recovery(&mut self) {
-        if self.pages.editor.editor_config.restore_id.is_some()
-            && self.pages.editor.editor_config.restore_text.as_deref()
-                != Some(self.config_text().as_str())
-        {
-            self.pages.editor.editor_config.restore_id = None;
-            self.pages.editor.editor_config.restore_text = None;
-            self.pages.editor.editor_config.restore_removes = false;
+    fn apply_config_effect(&mut self, effect: ConfigEffect) {
+        match effect {
+            ConfigEffect::Form(action, message, fields) => {
+                self.config_form(action, message, fields);
+                if action == "menu" {
+                    self.open_management_choice_field(0);
+                }
+            }
+            ConfigEffect::Request(action, values) => self.config_operation(action, values),
+            ConfigEffect::Open(path) => self.begin_config_editor(editor_config::State::open(path)),
+            ConfigEffect::Logs(unit, scope) => self.open_service_logs(&unit, &scope),
+            ConfigEffect::Replace(text) => {
+                if let Some(document) = self.pages.editor.editor_config.edit.document.clone() {
+                    self.replace_config_text(&document, text);
+                }
+            }
+            ConfigEffect::Preview => self.config_preview(),
+            ConfigEffect::Status(message) => self.notify_status(message),
         }
     }
 
     pub(super) fn config_save_disabled(&self, fields: &[ManagementField]) -> bool {
-        match self.pages.editor.editor_config.check {
-            ConfigCheck::Failed(_) => true,
-            ConfigCheck::Passed => false,
-            _ => !fields
-                .iter()
-                .any(|f| f.id == "allow_unvalidated" && f.value == "true"),
-        }
+        self.pages.editor.editor_config.edit.save_disabled(fields)
     }
 
     fn config_preview(&mut self) {
-        self.detach_edited_recovery();
-        let Some(d) = &self.pages.editor.editor_config.document else {
-            return;
-        };
-        let mut text = difference(&d.content, &self.config_text());
-        if self.pages.editor.editor_config.restore_removes {
-            text.push_str(&format!("\n{}", i18n::tr!("config-editor-restore-absence")));
+        let text = self.config_text();
+        if let Some(effect) = self.pages.editor.editor_config.edit.preview(&text) {
+            self.apply_config_effect(effect);
         }
-        for (key, original) in [
-            ("uid", d.uid.to_string()),
-            ("gid", d.gid.to_string()),
-            ("mode", format!("{:04o}", d.mode)),
-        ] {
-            if let Some(value) = self.pages.editor.editor_config.properties.get(key) {
-                text.push_str(&format!(
-                    "\n{}: {original} → {value}",
-                    management_text("field", key, key)
-                ));
-            }
-        }
-        self.config_form("preview", text, vec![]);
     }
 
     pub(super) fn submit_config_form(&mut self, action: &str, fields: Vec<ManagementField>) {
@@ -656,133 +438,38 @@ impl ShellSession {
             self.submit_editor_search(action, fields);
             return;
         }
-        let values = fields
-            .into_iter()
-            .map(|f| (f.id, f.value))
-            .collect::<std::collections::BTreeMap<_, _>>();
-        match action {
-            "result" => {
-                if let Some(next) = values.get("next") {
-                    if next == &i18n::tr!("config-editor-history") {
-                        self.config_editor_action(ui::EditorConfigAction::History);
-                    } else if next == &i18n::tr!("config-editor-logs") {
-                        self.config_editor_action(ui::EditorConfigAction::Logs);
-                    } else if next == &i18n::tr!("config-editor-reload") {
-                        self.config_editor_action(ui::EditorConfigAction::Reload);
-                    }
-                }
-            }
-            "menu" => {
-                use ui::EditorConfigAction as A;
-                if let Some(value) = values.get("action") {
-                    for (key, action) in [
-                        ("open", A::Open),
-                        ("preview", A::Preview),
-                        ("check", A::Check),
-                        ("properties", A::Properties),
-                        ("history", A::History),
-                        ("reload", A::Reload),
-                        ("logs", A::Logs),
-                    ] {
-                        if value == &i18n::tr!(format!("config-editor-{key}")) {
-                            self.config_editor_action(action);
-                            break;
-                        }
-                    }
-                }
-            }
-            "open" => {
-                if let Some(path) = values.get("path") {
-                    self.begin_config_editor(
-                        PathBuf::from(path),
-                        None,
-                        None,
-                        None,
-                        "system".into(),
-                    );
-                }
-            }
-            "reload" => self.config_operation("reload", values),
-            "properties" => {
-                self.pages.editor.editor_config.properties = values;
-                self.config_preview();
-            }
-            "preview" => self.config_operation("check", Default::default()),
-            "check" => {
-                if self.pages.editor.editor_config.checked_content.as_deref()
-                    != Some(self.config_text().as_str())
-                {
-                    self.config_preview();
-                    return;
-                }
-                if matches!(
-                    self.pages.editor.editor_config.check,
-                    ConfigCheck::Failed(_)
-                ) {
-                    return;
-                }
-                let unchecked =
-                    !matches!(self.pages.editor.editor_config.check, ConfigCheck::Passed);
-                if unchecked && values.get("allow_unvalidated").map(String::as_str) != Some("true")
-                {
-                    return;
-                }
-                let command = if self.pages.editor.editor_config.restore_id.is_some() {
-                    "restore"
-                } else {
-                    "apply"
-                };
-                self.config_operation(command, values);
-            }
-            "history" => {
-                if let Some(id) = values.get("backup_id") {
-                    self.pages.editor.editor_config.restore_id = Some(id.clone());
-                    self.config_operation("preview_restore", Default::default());
-                }
-            }
-            "conflict" => self.config_operation("rebase", Default::default()),
-            _ => {}
+        let source = self.app.editor_state();
+        if let Some(effect) = self
+            .ui
+            .pages
+            .editor
+            .editor_config
+            .edit
+            .submit(action, fields, || source_text(source))
+        {
+            self.apply_config_effect(effect);
         }
     }
 
-    pub(in crate::session) fn begin_config_editor(
-        &mut self,
-        path: PathBuf,
-        draft: Option<ConfigDraft>,
-        validator: Option<String>,
-        service: Option<String>,
-        scope: String,
-    ) {
-        if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
+    pub(in crate::session) fn begin_config_editor(&mut self, edit: editor_config::State) {
+        if let Some(path) = &edit.path
+            && !self.authorize_editor_file(PermissionAction::ReadFile, path)
+        {
             return;
         }
-        if self.active_screen() == ShellScreen::Editor
+        let replacing_busy_document = self.active_screen() == ShellScreen::Editor
             && (self.app.editor_state().is_some_and(|s| s.is_dirty())
                 || self.pages.editor.editor_load_state.is_some()
-                || self.pages.editor.editor_save_state.is_some())
-        {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
-            return;
-        }
-        if !path.is_absolute() {
-            self.notify_toast(i18n::msg!("config-editor-absolute-path"));
+                || self.pages.editor.editor_save_state.is_some());
+        if let Err(message) = edit.check_open(replacing_busy_document) {
+            self.notify_toast(message);
             return;
         }
         self.enter_screen(ShellScreen::Editor);
         self.pages.editor.editor_config = ConfigEditorState {
-            path: Some(path),
-            draft,
-            service,
-            scope,
+            edit,
             ..Default::default()
         };
-        if let Some(validator) = validator {
-            self.pages
-                .editor
-                .editor_config
-                .properties
-                .insert("validator".into(), validator);
-        }
         self.config_operation("read", Default::default());
     }
 
@@ -791,10 +478,7 @@ impl ShellSession {
         action: &str,
         extra: std::collections::BTreeMap<String, String>,
     ) {
-        if matches!(action, "check" | "apply" | "restore") {
-            self.detach_edited_recovery();
-        }
-        let Some(path) = self.pages.editor.editor_config.path.clone() else {
+        let Some(path) = self.pages.editor.editor_config.edit.path.clone() else {
             return;
         };
         if matches!(action, "apply" | "permissions" | "restore")
@@ -812,41 +496,22 @@ impl ShellSession {
             self.notify_toast(i18n::msg!("management-operation-running"));
             return;
         }
-        let mut values = self.pages.editor.editor_config.properties.clone();
-        values.insert("path".into(), path.display().to_string());
-        values.insert(
-            "scope".into(),
-            self.pages.editor.editor_config.scope.clone(),
-        );
-        if let Some(d) = &self.pages.editor.editor_config.document {
-            values.insert("expected_version".into(), d.version.clone());
-            if action == "reload" && d.validator == "sshd" {
-                if let Some(id) = &d.backup_id {
-                    values.insert("backup_id".into(), id.clone());
-                }
-            }
-        }
-        if action == "compare" {
-            if let Some(path) = &self.pages.editor.editor_config.compare_path {
-                values.insert("path".into(), path.clone());
-            }
-        }
-        if let Some(unit) = &self.pages.editor.editor_config.service {
-            values.insert("service".into(), unit.clone());
-        }
-        if let Some(id) = &self.pages.editor.editor_config.restore_id
-            && action != "reload"
-        {
-            values.insert("backup_id".into(), id.clone());
-        }
-        if matches!(action, "check" | "apply" | "permissions") {
-            values.insert("content".into(), self.config_text());
-        }
-        values.extend(extra);
+        let source = self.app.editor_state();
+        let mut values =
+            self.ui
+                .pages
+                .editor
+                .editor_config
+                .edit
+                .request_values(action, extra, || source_text(source));
+        values
+            .entry("path".to_string())
+            .or_insert_with(|| path.display().to_string());
         self.pages.editor.editor_config.pending_action = Some(action.into());
         self.pages.editor.editor_config.received = None;
         self.pages.management.management_state.problem = None;
-        let user_reload = action == "reload" && self.pages.editor.editor_config.scope == "user";
+        let user_reload =
+            action == "reload" && self.pages.editor.editor_config.edit.scope == "user";
         let privileged = !user_reload
             && (!matches!(action, "read" | "rebase" | "compare")
                 || self.pages.editor.editor_config.privileged_read);
@@ -868,7 +533,7 @@ impl ShellSession {
             None,
             Some(format!(
                 "{}: {}",
-                i18n::tr!(format!("config-editor-{action}")),
+                editor_config::title(action),
                 path.display()
             )),
         );
@@ -935,29 +600,17 @@ impl ShellSession {
                 self.config_operation(&action, Default::default());
                 return;
             }
+            let message = format!(
+                "{}\n{}",
+                i18n::tr!(problem.summary_key.clone()),
+                problem.detail
+            );
             if self.pages.editor.editor_vim_write_pending {
-                self.pages.editor.editor_vim_save_result = Some(Err(format!(
-                    "{}\n{}",
-                    i18n::tr!(problem.summary_key.clone()),
-                    problem.detail,
-                )));
+                self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            if problem.exit_code == 5 {
-                self.config_form("conflict", i18n::tr!("config-editor-conflict-help"), vec![]);
-            } else {
-                self.config_form(
-                    "result",
-                    format!(
-                        "{}\n{}",
-                        i18n::tr!(problem.summary_key.clone()),
-                        problem.detail
-                    ),
-                    vec![],
-                );
-            }
-            if self.pages.editor.editor_config.document.is_none() {
-                self.pages.editor.editor_config.path = None;
-            }
+            let edit = &mut self.pages.editor.editor_config.edit;
+            let effect = edit.failure(problem.exit_code == 5, message);
+            self.apply_config_effect(effect);
             return;
         }
         if action == "history" {
@@ -969,23 +622,8 @@ impl ShellSession {
                 .rows
                 .iter()
                 .map(|r| r.id.clone())
-                .collect::<Vec<_>>();
-            if ids.is_empty() {
-                self.config_form("result", i18n::tr!("config-editor-no-history"), vec![]);
-            } else {
-                self.config_form(
-                    "history",
-                    String::new(),
-                    vec![ManagementField {
-                        id: "backup_id".into(),
-                        label: i18n::tr!("config-editor-history"),
-                        value: ids[0].clone(),
-                        choices: ids,
-                        required: true,
-                        ..Default::default()
-                    }],
-                );
-            }
+                .collect();
+            self.apply_config_effect(self.pages.editor.editor_config.edit.history(ids));
             return;
         }
         let Some(document) = self.pages.editor.editor_config.received.take() else {
@@ -999,184 +637,26 @@ impl ShellSession {
             if self.pages.editor.editor_vim_write_pending {
                 self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            if self.pages.editor.editor_config.document.is_none() {
-                self.pages.editor.editor_config.path = None;
-            }
+            let effect = self.pages.editor.editor_config.edit.failure(false, message);
             if action == "reload" {
-                self.config_form("result", message, vec![]);
+                self.apply_config_effect(effect);
             }
             return;
         };
-        match action.as_str() {
-            "read" | "rebase" => {
-                self.close_auto_admin();
-                let mut text = if action == "rebase" {
-                    self.config_text()
-                } else {
-                    document.content.clone()
-                };
-                if let Some(draft) = self.pages.editor.editor_config.draft.take() {
-                    if draft
-                        .expected_content
-                        .as_ref()
-                        .is_some_and(|s| s != &document.content)
-                    {
-                        self.pages.editor.editor_config.document = Some(document.clone());
-                        self.replace_config_text(&document, document.content.clone());
-                        self.config_form("result", i18n::tr!("config-editor-draft-stale"), vec![]);
-                        return;
-                    }
-                    text = draft.content;
-                    self.pages
-                        .editor
-                        .editor_config
-                        .properties
-                        .insert("validator".into(), draft.validator);
-                    self.pages.editor.editor_config.service = draft.service;
-                    self.pages.editor.editor_config.scope = draft.scope;
-                }
-                self.pages.editor.editor_config.document = Some(document.clone());
-                if self.pages.editor.editor_config.service.is_none() {
-                    if document.validator == "sshd" {
-                        self.pages.editor.editor_config.service =
-                            Some(
-                                if std::path::Path::new("/usr/lib/systemd/system/sshd.service")
-                                    .exists()
-                                {
-                                    "sshd.service"
-                                } else {
-                                    "ssh.service"
-                                }
-                                .into(),
-                            );
-                    } else if document.validator == "systemd" {
-                        self.pages.editor.editor_config.service = document
-                            .path
-                            .components()
-                            .filter_map(|c| c.as_os_str().to_str())
-                            .find_map(|s| {
-                                s.strip_suffix(".service.d").map(|n| format!("{n}.service"))
-                            })
-                            .or_else(|| {
-                                document
-                                    .path
-                                    .file_name()
-                                    .and_then(|n| n.to_str())
-                                    .filter(|n| n.ends_with(".service"))
-                                    .map(String::from)
-                            });
-                        if document.path.to_string_lossy().contains("/systemd/user/") {
-                            self.pages.editor.editor_config.scope = "user".into();
-                        }
-                    }
-                }
-                self.replace_config_text(&document, text);
-                self.notify_status(i18n::msg!("config-editor-loaded"));
-                if action == "read" && self.pages.editor.editor_config.compare_path.is_some() {
-                    self.config_operation("compare", Default::default());
-                }
-                if action == "rebase" {
-                    self.config_preview();
-                }
-            }
-            "compare" => {
-                self.close_auto_admin();
-                if let Some(original) = self.pages.editor.editor_config.document.clone() {
-                    self.replace_config_text(&original, document.content);
-                    self.config_preview();
-                }
-            }
-            "preview_restore" => {
-                self.pages.editor.editor_config.restore_text = Some(document.content.clone());
-                self.pages.editor.editor_config.restore_removes = !document.existed;
-                self.pages.editor.editor_config.properties.extend([
-                    ("uid".into(), document.uid.to_string()),
-                    ("gid".into(), document.gid.to_string()),
-                    ("mode".into(), format!("{:04o}", document.mode)),
-                ]);
-                if let Some(original) = self.pages.editor.editor_config.document.clone() {
-                    self.replace_config_text(&original, document.content);
-                    self.config_preview();
-                }
-            }
-            "check" => {
-                self.pages.editor.editor_config.checked_content = Some(document.content);
-                self.pages.editor.editor_config.check = document.check.clone();
-                let (message, fields) = match document.check {
-                    ConfigCheck::Passed => (i18n::tr!("config-editor-check-passed"), vec![]),
-                    ConfigCheck::Failed(reason) => (
-                        format!("{}\n{reason}", i18n::tr!("config-editor-check-failed")),
-                        vec![],
-                    ),
-                    other => (
-                        format!(
-                            "{}\n{}",
-                            i18n::tr!("config-editor-unchecked"),
-                            if let ConfigCheck::Unavailable(s) = other {
-                                s
-                            } else {
-                                String::new()
-                            }
-                        ),
-                        vec![ManagementField {
-                            id: "allow_unvalidated".into(),
-                            label: i18n::tr!("config-editor-allow-unvalidated"),
-                            value: "false".into(),
-                            choices: vec!["false".into(), "true".into()],
-                            ..Default::default()
-                        }],
-                    ),
-                };
-                let preview = self
-                    .pages
-                    .editor
-                    .editor_config
-                    .document
-                    .as_ref()
-                    .map(|d| difference(&d.content, &self.config_text()))
-                    .unwrap_or_default();
-                self.config_form("check", format!("{message}\n\n{preview}"), fields);
-            }
-            "apply" | "permissions" | "restore" => {
-                if self.pages.editor.editor_vim_write_pending {
-                    self.pages.editor.editor_vim_save_result = Some(Ok(document.path.clone()));
-                }
-                let old = self.pages.editor.editor_config.document.as_ref();
-                let content_changed = old.is_none_or(|old| {
-                    old.content != document.content || old.existed != document.existed
-                });
-                let properties_changed = old.is_none_or(|old| {
-                    (old.uid, old.gid, old.mode) != (document.uid, document.gid, document.mode)
-                });
-                let state = |changed| {
-                    if changed {
-                        i18n::tr!("config-editor-applied")
-                    } else {
-                        i18n::tr!("config-editor-unchanged")
-                    }
-                };
-                let report = format!(
-                    "{}: {}\n{}: {}\n{}",
-                    i18n::tr!("config-editor-content"),
-                    state(content_changed),
-                    i18n::tr!("config-editor-properties"),
-                    state(properties_changed),
-                    i18n::tr!("config-editor-saved")
-                );
-                self.replace_config_text(&document, document.content.clone());
-                self.pages.editor.editor_config.document = Some(document);
-                self.pages.editor.editor_config.restore_id = None;
-                self.pages.editor.editor_config.restore_text = None;
-                self.pages.editor.editor_config.restore_removes = false;
-                self.pages
-                    .editor
-                    .editor_config
-                    .properties
-                    .retain(|k, _| k == "validator");
-                self.notify_status(i18n::msg!("config-editor-saved"));
-                self.config_form("result", report, vec![]);
-            }
-            _ => {}
+        if self.pages.editor.editor_vim_write_pending
+            && matches!(action.as_str(), "apply" | "permissions" | "restore")
+        {
+            self.pages.editor.editor_vim_save_result = Some(Ok(document.path.clone()));
+        }
+        let source = self.app.editor_state();
+        let effects = self.ui.pages.editor.editor_config.edit.finish(
+            &action,
+            document,
+            || source_text(source),
+            || std::path::Path::new("/usr/lib/systemd/system/sshd.service").exists(),
+        );
+        for effect in effects {
+            self.apply_config_effect(effect);
         }
     }
 }
@@ -1331,17 +811,11 @@ mod tests {
     fn loaded() -> ShellSession {
         let mut s = session();
         s.enter_screen(ShellScreen::Editor);
-        s.pages.editor.editor_config.path = Some(PathBuf::from("/etc/test.conf"));
+        s.pages.editor.editor_config.edit.path = Some(PathBuf::from("/etc/test.conf"));
         s.pages.editor.editor_config.pending_action = Some("read".into());
         s.pages.editor.editor_config.received = Some(document("original\n"));
         s.finish_config_operation();
         s
-    }
-    #[test]
-    fn diff_keeps_newline_changes_and_bounds_output() {
-        assert!(difference("a\n", "a").contains("No newline"));
-        assert!(difference("same\nold\nend\n", "same\nnew\nend\n").contains("-old\n+new"));
-        assert!(difference("", &"a\n".repeat(200_000)).len() < 70_000);
     }
     #[test]
     fn private_configuration_uses_editor_without_ordinary_recovery_and_returns_to_services() {
@@ -1372,7 +846,8 @@ mod tests {
     #[test]
     fn failed_reload_keeps_saved_content_and_offers_recovery_and_logs() {
         let mut s = loaded();
-        s.pages.editor.editor_config.service = Some("sshd.service".into());
+        let _language = i18n::enter_snapshot(s.language.clone());
+        s.pages.editor.editor_config.edit.service = Some("sshd.service".into());
         s.pages.editor.editor_config.pending_action = Some("reload".into());
         s.pages.management.management_state.problem = Some(problem::OperationProblem::from_error(
             &ManagementError::Failed("reload failed".into()),
@@ -1388,8 +863,8 @@ mod tests {
             .unwrap()
             .fields[0]
             .choices;
-        assert!(choices.contains(&i18n::tr!("config-editor-history")));
-        assert!(choices.contains(&i18n::tr!("config-editor-logs")));
+        assert!(choices.contains(&i18n::tr!("app-editor-config-history")));
+        assert!(choices.contains(&i18n::tr!("app-editor-config-logs")));
     }
     #[test]
     fn comparison_keeps_original_for_preview_and_marks_editor_dirty() {
@@ -1401,6 +876,7 @@ mod tests {
             s.pages
                 .editor
                 .editor_config
+                .edit
                 .document
                 .as_ref()
                 .unwrap()
@@ -1434,23 +910,23 @@ mod tests {
     #[test]
     fn edited_recovery_becomes_a_normal_candidate_and_unchecked_save_needs_consent() {
         let mut s = loaded();
-        s.pages.editor.editor_config.restore_id = Some("1-2".into());
+        s.pages.editor.editor_config.edit.restore_id = Some("1-2".into());
         s.pages.editor.editor_config.pending_action = Some("preview_restore".into());
         s.pages.editor.editor_config.received = Some(document("recovered\n"));
         s.finish_config_operation();
         assert_eq!(
-            s.pages.editor.editor_config.restore_id.as_deref(),
+            s.pages.editor.editor_config.edit.restore_id.as_deref(),
             Some("1-2")
         );
         s.replace_config_text(&document("original\n"), "edited recovery\n".into());
         s.config_preview();
-        assert!(s.pages.editor.editor_config.restore_id.is_none());
-        assert!(!s.pages.editor.editor_config.restore_removes);
+        assert!(s.pages.editor.editor_config.edit.restore_id.is_none());
+        assert!(!s.pages.editor.editor_config.edit.restore_removes);
         assert_eq!(s.config_text(), "edited recovery\n");
-        s.pages.editor.editor_config.check = ConfigCheck::NotChecked;
+        s.pages.editor.editor_config.edit.check = ConfigCheck::NotChecked;
         assert!(s.config_save_disabled(&[]));
         assert!(!s.config_save_disabled(&[field("allow_unvalidated", "true".into())]));
-        s.pages.editor.editor_config.check = ConfigCheck::Failed("invalid".into());
+        s.pages.editor.editor_config.edit.check = ConfigCheck::Failed("invalid".into());
         assert!(s.config_save_disabled(&[field("allow_unvalidated", "true".into())]));
     }
 }

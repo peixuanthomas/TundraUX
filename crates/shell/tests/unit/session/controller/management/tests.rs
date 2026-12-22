@@ -1003,6 +1003,7 @@ fn editor_dialogs_use_specific_translated_titles_and_actions() {
 #[test]
 fn system_configuration_opens_the_path_form_without_a_single_item_menu() {
     let mut session = state();
+    let _language = i18n::enter_snapshot(session.language.clone());
     session.enter_screen(ShellScreen::Editor);
     session.config_editor_action(ui::EditorConfigAction::Menu);
     let form = session.to_management_view_model().form.unwrap();
@@ -1019,7 +1020,8 @@ fn system_configuration_opens_the_path_form_without_a_single_item_menu() {
     assert!(form.choice.is_none());
     assert!(!form.message.is_empty());
     assert_eq!(form.fields.len(), 1);
-    assert_eq!(form.fields[0].label, i18n::tr!("config-editor-path"));
+    assert_eq!(form.fields[0].label, i18n::tr!("app-editor-config-path"));
+    assert!(!form.fields[0].label.contains("app-editor-"));
     assert!(form.fields[0].value.is_empty());
 }
 

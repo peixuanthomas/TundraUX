@@ -514,33 +514,8 @@ impl ShellSession {
             return;
         }
         if effect == AppEffect::EditConfiguration {
-            if let Some(path) = values.get("path") {
-                let path = PathBuf::from(path);
-                let draft = values.get("content").map(|content| ConfigDraft {
-                    path: path.clone(),
-                    content: content.clone(),
-                    validator: values
-                        .get("validator")
-                        .cloned()
-                        .unwrap_or_else(|| "auto".into()),
-                    service: values.get("service").cloned(),
-                    scope: values
-                        .get("scope")
-                        .cloned()
-                        .unwrap_or_else(|| "system".into()),
-                    expected_content: values.get("expected_content").cloned(),
-                });
-                self.begin_config_editor(
-                    path,
-                    draft,
-                    values.get("validator").cloned(),
-                    values.get("service").cloned(),
-                    values
-                        .get("scope")
-                        .cloned()
-                        .unwrap_or_else(|| "system".into()),
-                );
-                self.pages.editor.editor_config.compare_path = values.get("compare_path").cloned();
+            if let Some(edit) = editor_config::State::from_fields(values) {
+                self.begin_config_editor(edit);
             }
             return;
         }

@@ -188,7 +188,7 @@ impl ShellSession {
                 .app
                 .editor_state()
                 .and_then(|s| s.document.path.as_deref())
-                .is_some_and(Self::is_system_config_path)
+                .is_some_and(platform::management::is_system_config_path)
         {
             return None;
         }

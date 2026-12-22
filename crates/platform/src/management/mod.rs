@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 mod configuration;
-pub use configuration::ConfigCandidate;
+pub use configuration::{ConfigCandidate, is_system_config_path};
 pub use tundra_sdk::document::config::{ConfigCheck, ConfigDocument, ConfigDraft};
 pub use tundra_sdk::management::{FieldControl, ManagementField};
 

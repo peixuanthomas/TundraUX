@@ -31,8 +31,11 @@ fn vim_write_copy_from_configuration_uses_the_requested_raw_file_target() {
     );
     state.open_editor();
     state.pages.editor.editor_config = ConfigEditorState {
-        path: Some(original.clone()),
-        document: Some(document.clone()),
+        edit: editor_config::State {
+            path: Some(original.clone()),
+            document: Some(document.clone()),
+            ..Default::default()
+        },
         ..Default::default()
     };
     state.replace_config_text(&document, "unsaved candidate\n".into());
@@ -66,7 +69,7 @@ fn vim_write_copy_from_configuration_uses_the_requested_raw_file_target() {
     assert_eq!(editor.document.path, Some(original.clone()));
     assert_eq!(editor.source(), "unsaved candidate\n");
     assert!(editor.is_dirty());
-    assert_eq!(state.pages.editor.editor_config.path, Some(original));
+    assert_eq!(state.pages.editor.editor_config.edit.path, Some(original));
     assert!(!state.config_editor_form_visible());
     assert!(state.pages.editor.editor_config.pending_action.is_none());
     drop(state);

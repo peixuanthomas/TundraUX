@@ -26,6 +26,8 @@ The [player template](src/player/mod.rs) handles focus, keyboard and media keys,
 
 Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
 
+The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
+
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
 
 Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.

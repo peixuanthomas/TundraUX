@@ -46,7 +46,7 @@ Named TundraUX users have independent application paths. Their names never selec
 
 `ManagementQuery`, `ManagementSnapshot`, `ManagementAction`, and `ManagementCommand` describe queries, page data, available operations, and execution requests. Action IDs, field IDs, and target identities remain stable; display text uses the caller's language.
 
-The platform and Editor share the SDK’s [configuration documents and checks](../sdk/src/document/config.rs) and [form fields](../sdk/src/management.rs). The platform re-exports these types with their existing serialized fields. It owns file access, validation, authorization and atomic writes.
+The platform and Editor share the SDK’s [configuration documents and checks](../sdk/src/document/config.rs) and [form fields](../sdk/src/management.rs). The platform re-exports these types with their existing serialized fields. It owns file access, validation, authorization and atomic writes. Editor and Vim use the same platform check for paths requiring protected configuration writes.
 
 Current management types cover services, processes, packages, networks, disks, users, system configuration, configuration backups, firewalls, SSH, scheduled tasks, task history, file permissions, and operating-system settings. User management is Linux-only.
 

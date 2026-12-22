@@ -1,4 +1,4 @@
-use crate::process_host::registry::{FILE_TYPES, editor_files};
+use crate::process_host::registry::{FILE_TYPES, editor_config, editor_files};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::document::{
@@ -739,16 +739,18 @@ impl ShellSession {
 
     pub(in crate::session) fn open_editor_path(&mut self, path: std::path::PathBuf) -> bool {
         if self.editor_open_reuses_document() && self.config_editor_active() {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
+            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
             return false;
         }
         if self.route_window_launch(WindowLaunch::EditorPath(path.as_os_str().to_owned())) {
             return true;
         }
-        let editor_files::Target::Document(request) =
-            editor_files::Open::file(&path, FILE_TYPES, Self::is_system_config_path(&path))
-        else {
-            self.begin_config_editor(path, None, None, None, "system".into());
+        let editor_files::Target::Document(request) = editor_files::Open::file(
+            &path,
+            FILE_TYPES,
+            platform::management::is_system_config_path(&path),
+        ) else {
+            self.begin_config_editor(editor_config::State::open(path));
             return self.config_editor_active();
         };
         if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
@@ -946,12 +948,12 @@ impl ShellSession {
             return false;
         }
         if self.config_editor_active()
-            && self.pages.editor.editor_config.path.as_ref() == Some(&path)
+            && self.pages.editor.editor_config.edit.path.as_ref() == Some(&path)
         {
             self.config_editor_action(ui::EditorConfigAction::Preview);
             return false;
         }
-        if Self::is_system_config_path(&path) {
+        if platform::management::is_system_config_path(&path) {
             self.begin_config_save(path);
             return false;
         }

@@ -126,7 +126,7 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         if save_as && self.config_editor_active() {
-            self.notify_toast(i18n::msg!("config-editor-finish-document"));
+            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
             return;
         }
         let Some(editor) = self.app.editor_state() else {
