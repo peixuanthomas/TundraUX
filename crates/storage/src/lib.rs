@@ -18,7 +18,6 @@ mod schema;
 mod selected_config;
 mod session_store;
 mod state_documents;
-mod system_status_dashboard;
 mod trash_document;
 
 pub use animation::{AnimationTimingsConfig, MAX_ANIMATION_PHASE_MS, MIN_ANIMATION_PHASE_MS};
@@ -54,8 +53,8 @@ pub use schema::{SCHEMA_VERSION, StorageFormat, VersionedDocument};
 pub use selected_config::{read_selected_config, read_selected_file_fields, selected_at_launch};
 pub use session_store::{SessionConfigStore, install_session_config_store};
 pub use state_documents::{RecentFilesDocument, SessionsDocument, StateDocument};
-pub use system_status_dashboard::{
-    DashboardLayout, DashboardProfile, SystemStatusDashboardConfig, SystemStatusWidgetKind,
-    SystemStatusWidgetSize, WidgetPlacement,
-};
 pub use trash_document::{TrashDocument, TrashRecord};
+pub use tundra_sdk::dashboard::{
+    DashboardLayout, DashboardProfile, Metric as SystemStatusWidgetKind,
+    SystemStatusDashboardConfig, SystemStatusWidgetSize, WidgetPlacement,
+};

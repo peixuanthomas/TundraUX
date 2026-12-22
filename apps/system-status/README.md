@@ -1,6 +1,6 @@
 # app-system-status
 
-System Status uses the [Tundra SDK](../../crates/sdk/README.md) to choose dashboard and detail pages, track metric history and control refresh and save requests. Selecting metrics belongs to the application. The dashboard template places and sizes them for the current window. The host saves the layout against the profile revision captured at the start of editing.
+System Status uses the [Tundra SDK](../../crates/sdk/README.md) to choose dashboard and detail pages, track metric history and control refresh and save requests. Selecting metrics belongs to the application. The SDK [dashboard layout](../../crates/sdk/src/dashboard/layout.rs) tracks wide and narrow placements using the same metric IDs as profile storage. The host saves the layout against the profile revision captured at the start of editing.
 
 [Metrics](src/metrics.rs) computes memory and storage usage, selects the hottest valid sensor, and formats durations, sample ages, network rates and storage totals. Process rankings take the first 20 entries per sample, prefer CPU readings for duplicate PIDs and use the PID to break ties. The dashboard and the [copied report](src/report.rs) count the same checks. Without permission to see details, the report uses a summary based on check category and status.
 

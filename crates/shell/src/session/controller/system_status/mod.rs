@@ -26,12 +26,7 @@ impl ShellSession {
     pub(in crate::session) fn system_status_widget_kinds(
         &self,
     ) -> Vec<storage::SystemStatusWidgetKind> {
-        self.dashboard_model()
-            .metrics
-            .iter()
-            .copied()
-            .map(metric_kind)
-            .collect()
+        self.dashboard_model().metrics.to_vec()
     }
 
     pub(in crate::session) fn system_status_history(&self) -> &History {
@@ -54,11 +49,7 @@ impl ShellSession {
     pub(in crate::session) fn system_status_overview_metrics(
         &self,
     ) -> impl Iterator<Item = storage::SystemStatusWidgetKind> + '_ {
-        self.dashboard_model()
-            .overview
-            .iter()
-            .copied()
-            .map(metric_kind)
+        self.dashboard_model().overview.iter().copied()
     }
 
     pub(in crate::session) fn dashboard_update(&mut self, event: Event) -> Option<Effect> {
@@ -69,7 +60,7 @@ impl ShellSession {
 
     fn navigate_dashboard(&mut self, detail: Option<Metric>) {
         self.dashboard_update(detail.map_or(Event::Back, Event::Open));
-        let kind = self.dashboard_model().detail.map(metric_kind);
+        let kind = self.dashboard_model().detail;
         self.pages.system_status.system_status_route = match kind {
             Some(kind) => ui::SystemStatusRoute::Detail(ui_widget_kind(kind).detail()),
             None => ui::SystemStatusRoute::Dashboard,
@@ -333,7 +324,7 @@ impl ShellSession {
             return;
         }
         self.pages.system_status.system_status_selected_widget = Some(kind);
-        self.navigate_dashboard(Some(metric(kind)));
+        self.navigate_dashboard(Some(kind));
         if let Some(tab) = ui_widget_kind(kind).detail().diagnostics_tab() {
             self.pages.diagnostics.diagnostics_tab = tab;
             self.clear_diagnostics_scrollbar_drag();
@@ -363,7 +354,7 @@ impl ShellSession {
         let dashboard = self.system_status_dashboard_config();
         let Some(Effect::Status(message)) = self.dashboard_update(Event::Edit {
             revision: self.workspace_profile_revision(),
-            metrics: dashboard.widgets.iter().copied().map(metric).collect(),
+            metrics: dashboard.widgets.clone(),
         }) else {
             return;
         };
@@ -706,14 +697,13 @@ impl ShellSession {
         {
             self.begin_system_status_dashboard_edit();
         }
-        if let Some(Effect::Include(target, message)) =
-            self.dashboard_update(Event::Include(metric(kind)))
+        if let Some(Effect::Include(target, message)) = self.dashboard_update(Event::Include(kind))
             && let Some(dashboard) = self
                 .pages
                 .system_status
                 .system_status_dashboard_draft
                 .as_mut()
-            && dashboard.add_widget(metric_kind(target))
+            && dashboard.add_widget(target)
         {
             self.pages.system_status.system_status_selected_widget = Some(kind);
             self.pages.system_status.system_status_dashboard_focus =
@@ -729,14 +719,13 @@ impl ShellSession {
         let Some(kind) = self.pages.system_status.system_status_selected_widget else {
             return;
         };
-        if let Some(Effect::Exclude(target, message)) =
-            self.dashboard_update(Event::Exclude(metric(kind)))
+        if let Some(Effect::Exclude(target, message)) = self.dashboard_update(Event::Exclude(kind))
             && let Some(dashboard) = self
                 .pages
                 .system_status
                 .system_status_dashboard_draft
                 .as_mut()
-            && dashboard.remove_widget(metric_kind(target))
+            && dashboard.remove_widget(target)
         {
             self.notify_status(message);
             self.pages.system_status.system_status_selected_widget = None;
@@ -1671,36 +1660,6 @@ impl ShellSession {
         } else {
             false
         }
-    }
-}
-
-fn metric(kind: storage::SystemStatusWidgetKind) -> Metric {
-    match kind {
-        storage::SystemStatusWidgetKind::SystemOverview => Metric::Overview,
-        storage::SystemStatusWidgetKind::Cpu => Metric::Cpu,
-        storage::SystemStatusWidgetKind::Memory => Metric::Memory,
-        storage::SystemStatusWidgetKind::Storage => Metric::Storage,
-        storage::SystemStatusWidgetKind::Network => Metric::Network,
-        storage::SystemStatusWidgetKind::Temperature => Metric::Temperature,
-        storage::SystemStatusWidgetKind::Battery => Metric::Battery,
-        storage::SystemStatusWidgetKind::UptimeLoad => Metric::UptimeLoad,
-        storage::SystemStatusWidgetKind::TopProcesses => Metric::TopProcesses,
-        storage::SystemStatusWidgetKind::Diagnostics => Metric::Diagnostics,
-    }
-}
-
-fn metric_kind(metric: Metric) -> storage::SystemStatusWidgetKind {
-    match metric {
-        Metric::Overview => storage::SystemStatusWidgetKind::SystemOverview,
-        Metric::Cpu => storage::SystemStatusWidgetKind::Cpu,
-        Metric::Memory => storage::SystemStatusWidgetKind::Memory,
-        Metric::Storage => storage::SystemStatusWidgetKind::Storage,
-        Metric::Network => storage::SystemStatusWidgetKind::Network,
-        Metric::Temperature => storage::SystemStatusWidgetKind::Temperature,
-        Metric::Battery => storage::SystemStatusWidgetKind::Battery,
-        Metric::UptimeLoad => storage::SystemStatusWidgetKind::UptimeLoad,
-        Metric::TopProcesses => storage::SystemStatusWidgetKind::TopProcesses,
-        Metric::Diagnostics => storage::SystemStatusWidgetKind::Diagnostics,
     }
 }
 

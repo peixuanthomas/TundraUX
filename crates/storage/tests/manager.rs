@@ -14,6 +14,26 @@ use storage::{
 };
 
 #[test]
+fn dashboard_keeps_existing_profile_field_names_and_layouts() {
+    let stored = serde_json::json!({
+        "widgets": ["system_overview", "top_processes", "uptime_load"],
+        "wide": {"placements": [
+            {"kind": "system_overview", "column": 0, "row": 2, "size": "wide"},
+            {"kind": "top_processes", "column": 4, "row": 0, "size": "large"},
+            {"kind": "uptime_load", "column": 0, "row": 0, "size": "small"}
+        ]},
+        "narrow": {"placements": [
+            {"kind": "top_processes", "column": 0, "row": 0, "size": "wide"},
+            {"kind": "system_overview", "column": 0, "row": 2, "size": "large"},
+            {"kind": "uptime_load", "column": 2, "row": 6, "size": "small"}
+        ]}
+    });
+    let config: storage::SystemStatusDashboardConfig =
+        serde_json::from_value(stored.clone()).unwrap();
+    assert_eq!(serde_json::to_value(config).unwrap(), stored);
+}
+
+#[test]
 fn first_open_creates_storage_directories_and_default_files() {
     let base = unique_temp_root("first-open");
     let paths = app_paths(&base);

@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SystemStatusWidgetKind {
     SystemOverview,
     Cpu,
@@ -17,8 +16,9 @@ pub enum SystemStatusWidgetKind {
     Diagnostics,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SystemStatusWidgetSize {
     Small,
     Wide,
@@ -49,7 +49,8 @@ impl SystemStatusWidgetSize {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WidgetPlacement {
     pub kind: SystemStatusWidgetKind,
     pub column: u8,
@@ -57,9 +58,10 @@ pub struct WidgetPlacement {
     pub size: SystemStatusWidgetSize,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DashboardLayout {
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub placements: Vec<WidgetPlacement>,
 }
 
@@ -78,13 +80,14 @@ impl DashboardProfile {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SystemStatusDashboardConfig {
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub widgets: Vec<SystemStatusWidgetKind>,
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub wide: DashboardLayout,
-    #[serde(default)]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub narrow: DashboardLayout,
 }
 
@@ -382,5 +385,4 @@ fn placement(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/system_status_dashboard/tests.rs"]
 mod tests;

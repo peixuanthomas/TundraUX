@@ -3,6 +3,12 @@ use crate::{RequestId, Template, Text};
 use std::collections::{BTreeMap, VecDeque};
 use std::time::SystemTime;
 
+mod layout;
+pub use layout::{
+    DashboardLayout, DashboardProfile, SystemStatusDashboardConfig,
+    SystemStatusWidgetKind as Metric, SystemStatusWidgetSize, WidgetPlacement,
+};
+
 pub struct DashboardTemplate;
 
 impl Template for DashboardTemplate {
@@ -24,20 +30,6 @@ pub struct Volume {
     pub id: String,
     pub pressure: Pressure,
     pub available: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Metric {
-    Overview,
-    Cpu,
-    Memory,
-    Storage,
-    Network,
-    Temperature,
-    Battery,
-    UptimeLoad,
-    TopProcesses,
-    Diagnostics,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

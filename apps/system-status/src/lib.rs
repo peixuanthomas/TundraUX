@@ -52,7 +52,7 @@ fn storage_key(id: &str) -> String {
 
 fn metric_label(metric: Metric) -> Text {
     match metric {
-        Metric::Overview => msg!("app-system-status-overview").into(),
+        Metric::SystemOverview => msg!("app-system-status-overview").into(),
         Metric::Cpu => msg!("app-system-status-cpu").into(),
         Metric::Memory => msg!("app-system-status-memory").into(),
         Metric::Storage => msg!("app-system-status-storage").into(),
@@ -339,7 +339,7 @@ impl App<DashboardTemplate> for Dashboard {
     fn page(&self) -> Page<'_> {
         Page {
             metrics: &[
-                Metric::Overview,
+                Metric::SystemOverview,
                 Metric::Cpu,
                 Metric::Memory,
                 Metric::Storage,
