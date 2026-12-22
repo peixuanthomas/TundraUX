@@ -7,13 +7,7 @@ const CASK: &str = "cask:demo";
 fn capability(operation: PackageOperation) -> Capability {
     Capability {
         operation,
-        label: Text::from(
-            OPERATIONS
-                .iter()
-                .find(|(candidate, ..)| *candidate == operation)
-                .map(|(_, _, label, _)| msg!(*label))
-                .unwrap(),
-        ),
+        label: operations::label(operation, ""),
         disabled: None,
         dangerous: operation == Remove,
         batch: operation != UpgradeAll,
@@ -656,4 +650,27 @@ fn repair_actions_require_status_and_a_current_enabled_capability() {
     assert!(!enabled(&*app, "check-database"));
     app.update(Event::Result(id, ServiceResult::Cancelled));
     assert!(enabled(&*app, "check-database"));
+}
+
+#[test]
+fn only_category_actions_are_offered_and_system_upgrades_remain_explicit() {
+    use operations::{in_scope, label, scope_id, target_label};
+    assert_eq!(scope_id(Updates), "updates");
+    assert_eq!(scope_id(Conflicts), "conflicts");
+    assert!(in_scope(UpgradeAll, Updates));
+    assert!(!in_scope(UpgradeAll, Installed));
+    assert!(!in_scope(Install, Installed));
+    assert!(in_scope(EnableSource, Sources));
+    assert!(!in_scope(CompareConfig, Sources));
+    assert_eq!(target_label("same", "same"), "same");
+    RESOURCES
+        .with_language("en-US", || {
+            assert_eq!(label(Install, "install").render_current(), "Install");
+            assert_eq!(
+                label(Upgrade, "pacman_upgrade").render_current(),
+                "Upgrade selected package and entire system"
+            );
+            assert_eq!(target_label("cask:demo", "Demo"), "Demo (cask:demo)");
+        })
+        .unwrap();
 }

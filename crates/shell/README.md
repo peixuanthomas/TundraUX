@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+Packages provides its category and operation rules. Shell checks each action against the authorized native snapshot and keeps its identity, parameters and privilege requirements.
+
 The Explorer picker hosts both Save As and downloads. Explorer supplies the prompts and validates the destination name before Shell joins it to the selected directory.
 
 For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.

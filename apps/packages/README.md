@@ -2,6 +2,8 @@
 
 The software packages app builds the categories, package records, details, actions and launcher choices from the native fields supplied through `tundra-sdk`. The host keeps native identities and rechecks targets, session permissions and supported operations before confirming and running changes.
 
+The category list and host adapter share [operation rules](src/operations.rs) for category IDs, available actions and confirmation labels. Launcher choices use the same target names as package confirmations. Whole-system upgrades keep their explicit wording.
+
 The configuration page declares which actions open Sources or Conflicts and whether each one needs a specific package record. The host checks that request against the declaration, then rechecks the record identity, enabled action and values in the new process.
 
 On supported systems, E refreshes software sources. F3 opens Conflicts from Installed, Status from Updates or Sources from Search. Sources opens the source editor, Conflicts compares the current file with a preserved copy, and Status reports locks and offers database checks or repairs. Source or conflict edits start with a fresh read and a comparison of the target and action. They use the existing configuration editor with its own review and authorization before saving. Opening a draft never counts as a successful write.

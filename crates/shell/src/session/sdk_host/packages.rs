@@ -1,3 +1,4 @@
+use crate::process_host::registry::package_operations::{self, in_scope};
 use platform::management::selection::{self, Target};
 use platform::management::{
     ManagementAction, ManagementCommand, ManagementKind, ManagementQuery, ManagementRow,
@@ -26,15 +27,7 @@ pub(super) fn query(
     ManagementQuery {
         kind: ManagementKind::Packages,
         filter,
-        scope: match scope {
-            Installed => "installed",
-            Updates => "updates",
-            Search => "search",
-            Sources => "sources",
-            Conflicts => "conflicts",
-            Status => "status",
-        }
-        .into(),
+        scope: package_operations::scope_id(scope).into(),
         target,
         options: BTreeMap::new(),
     }
@@ -110,18 +103,6 @@ fn record(row: &ManagementRow) -> Record {
     }
 }
 
-fn in_scope(operation: PackageOperation, scope: PackageScope) -> bool {
-    match operation {
-        Install => scope == Search,
-        Remove => matches!(scope, Installed | Search),
-        Upgrade | RefreshSources => matches!(scope, Installed | Search | Updates),
-        UpgradeAll => scope == Updates,
-        CheckDatabase | ConfigurePending | RepairDependencies => scope == Status,
-        CompareConfig => scope == Conflicts,
-        AddSource | EditSource | EnableSource | DisableSource | RemoveSource => scope == Sources,
-    }
-}
-
 fn operation(id: &str) -> Option<PackageOperation> {
     match id {
         "install" | "pacman_install" => Some(Install),
@@ -147,30 +128,9 @@ fn capability(action: &ManagementAction) -> Option<Capability> {
         return None;
     }
     let operation = operation(&action.id)?;
-    let label = match action.id.as_str() {
-        "pacman_install" => "app-packages-system-install",
-        "pacman_upgrade" => "app-packages-system-upgrade",
-        "pacman_upgrade_all" => "app-packages-system-upgrade-all",
-        _ => match operation {
-            Install => "app-packages-install",
-            Remove => "app-packages-remove",
-            Upgrade => "app-packages-upgrade",
-            UpgradeAll => "app-packages-upgrade-all",
-            RefreshSources => "app-packages-refresh-sources",
-            CheckDatabase => "app-packages-check-database",
-            ConfigurePending => "app-packages-configure-pending",
-            RepairDependencies => "app-packages-repair-dependencies",
-            AddSource => "app-packages-add-source",
-            EditSource => "app-packages-edit-source",
-            EnableSource => "app-packages-enable-source",
-            DisableSource => "app-packages-disable-source",
-            RemoveSource => "app-packages-remove-source",
-            CompareConfig => "app-packages-compare-config",
-        },
-    };
     Some(Capability {
         operation,
-        label: i18n::msg!(label).into(),
+        label: package_operations::label(operation, &action.id),
         disabled: action.disabled_reason.clone().map(Text::from),
         dangerous: action.dangerous,
         batch: selection::supports(ManagementKind::Packages, &action.id),
@@ -190,12 +150,7 @@ fn is_installed(row: &ManagementRow) -> bool {
 }
 
 fn target_label(row: &ManagementRow) -> String {
-    match row.cells.first() {
-        Some(name) if name != &row.id => {
-            i18n::tr!("app-packages-target-label", name = name, id = &row.id)
-        }
-        _ => row.id.clone(),
-    }
+    package_operations::target_label(&row.id, row.cells.first().unwrap_or(&row.id))
 }
 
 pub(super) fn prepare(

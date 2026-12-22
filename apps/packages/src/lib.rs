@@ -2,6 +2,7 @@
 
 mod configuration;
 mod launcher;
+pub mod operations;
 pub use configuration::configuration;
 mod records;
 
@@ -258,38 +259,23 @@ impl Packages {
     }
 
     fn operations(&self) -> impl Iterator<Item = Operation> {
-        let ordinary = matches!(self.scope, Installed | Updates | Search);
-        OPERATIONS
-            .into_iter()
-            .filter(move |(operation, ..)| match operation {
-                Install => self.scope == Search,
-                Remove => matches!(self.scope, Installed | Search),
-                Upgrade => ordinary,
-                UpgradeAll => self.scope == Updates,
-                RefreshSources | CheckDatabase | ConfigurePending | RepairDependencies
-                | AddSource => {
-                    let supported = match operation {
-                        RefreshSources => ordinary,
-                        AddSource => self.scope == Sources,
-                        _ => self.scope == Status,
-                    };
-                    supported
-                        && self
-                            .list
-                            .global
-                            .iter()
-                            .any(|capability| capability.operation == *operation)
+        OPERATIONS.into_iter().filter(move |(operation, ..)| {
+            operations::in_scope(*operation, self.scope)
+                && match operation {
+                    Install | Remove | Upgrade | UpgradeAll | CompareConfig => true,
+                    RefreshSources | CheckDatabase | ConfigurePending | RepairDependencies
+                    | AddSource => self
+                        .list
+                        .global
+                        .iter()
+                        .any(|capability| capability.operation == *operation),
+                    EditSource | EnableSource | DisableSource | RemoveSource => self
+                        .selection
+                        .current
+                        .as_deref()
+                        .is_some_and(|id| self.row_action(id, *operation).is_some()),
                 }
-                CompareConfig => self.scope == Conflicts,
-                _ => {
-                    self.scope == Sources
-                        && self
-                            .selection
-                            .current
-                            .as_deref()
-                            .is_some_and(|id| self.row_action(id, *operation).is_some())
-                }
-            })
+        })
     }
 
     fn row_action(&self, target: &str, operation: PackageOperation) -> Option<&Capability> {
@@ -583,13 +569,7 @@ impl App for Packages {
                     }),
             )
             .collect();
-        let active = CATEGORIES
-            .iter()
-            .map(|(scope, id, ..)| (scope, id))
-            .chain(MAINTENANCE.iter().map(|(scope, id, ..)| (scope, id)))
-            .find(|(scope, _)| **scope == self.scope)
-            .map(|(_, id)| *id)
-            .expect("package category");
+        let active = operations::scope_id(self.scope);
         let selected = self.selected();
         let mut actions: Vec<_> = self
             .operations()

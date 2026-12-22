@@ -19,16 +19,7 @@ impl LaunchTarget {
     }
 
     fn label(&self) -> String {
-        if self.name == self.id {
-            self.name.clone()
-        } else {
-            msg!(
-                "app-packages-target-label",
-                name = &self.name,
-                id = &self.id
-            )
-            .render_current()
-        }
+        super::operations::target_label(&self.id, &self.name)
     }
 }
 
