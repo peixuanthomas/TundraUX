@@ -58,8 +58,8 @@ impl BrowserPageState {
                 self.navigate(event);
             }
             Reading => {
-                if !v.new_tab() {
-                    v.set_reading(!v.reading, area);
+                if let Some(reading) = browser_host::display(v).toggle_reading() {
+                    v.set_reading(reading, area);
                 }
             }
             Mode => {

@@ -32,16 +32,6 @@ impl Region {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ViewMode {
-    #[default]
-    Text,
-    Graphics,
-    Reading {
-        images: bool,
-    },
-}
-
 /// Commands use opaque tab and element IDs supplied by this browser instance.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {
@@ -140,7 +130,7 @@ pub enum Pointer {
     },
 }
 
-pub use tundra_sdk::web::{Download, DownloadState, Tab};
+pub use tundra_sdk::web::{Download, DownloadState, Tab, ViewMode};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {

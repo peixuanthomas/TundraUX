@@ -168,6 +168,16 @@ pub struct Tab {
     pub url: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewMode {
+    #[default]
+    Text,
+    Graphics,
+    Reading {
+        images: bool,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Download {
     pub id: String,

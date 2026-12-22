@@ -1,7 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use crate::process_host::registry::{browser_downloads, browser_engine};
+use crate::process_host::registry::{browser_downloads, browser_engine, browser_view};
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, Launch, web};
@@ -548,17 +548,7 @@ impl BrowserHost {
             width,
             height,
             visible: visible && v.web() && !body.is_empty(),
-            mode: if v.new_tab() {
-                ViewMode::Text
-            } else if v.reading {
-                ViewMode::Reading {
-                    images: v.image_support,
-                }
-            } else if v.graphics() {
-                ViewMode::Graphics
-            } else {
-                ViewMode::Text
-            },
+            mode: display(v).mode(),
         };
         if self.viewport.as_ref() != Some(&viewport) && browser.send(viewport.clone()).is_ok() {
             if !matches!(&self.viewport, Some(Command::Viewport {
@@ -633,23 +623,41 @@ impl Drop for BrowserHost {
     }
 }
 
-fn display_address(url: &str) -> &str {
-    if url == "about:blank" { "" } else { url }
+pub(super) fn display(view: &BrowserView) -> browser_view::Display {
+    browser_view::Display {
+        new_tab: view.new_tab(),
+        reading: view.reading,
+        image_support: view.image_support,
+        prefers_graphics: view.prefers_graphics(),
+    }
+}
+
+fn document(page: &browser_runtime::Page) -> browser_view::Document<'_> {
+    browser_view::Document {
+        tab: page.tab,
+        document: page.document,
+        url: &page.url,
+        title: &page.title,
+        loading: page.loading,
+    }
 }
 
 fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: u16) {
     let v = &mut page.view;
     let old = &v.page;
-    let switched = old.tab != next.tab;
-    let replaced = switched || old.document != next.document;
-    let moved = replaced || old.url != next.url;
-    // Chromium can report its startup tab after the user has already submitted an address.
-    let initial_blank = v.new_tab() && (old.tab == 0 || !switched) && next.url == "about:blank";
-    if moved
-        && !initial_blank
-        && (v.focus != Control::Address || v.address.value() == display_address(&old.url))
-    {
-        v.address.set_value(display_address(&next.url));
+    let browser_view::Change {
+        replaced,
+        address,
+        focus_address,
+        visit,
+    } = browser_view::change(
+        document(old),
+        document(&next),
+        v.new_tab(),
+        (v.focus == Control::Address).then(|| v.address.value()),
+    );
+    if let Some(address) = address {
+        v.address.set_value(address);
     }
     if replaced {
         v.reading = false;
@@ -660,7 +668,7 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         if v.web() && matches!(v.focus, Control::Row(_) | Control::Shortcut(_)) {
             v.focus = Control::Canvas;
         }
-        if v.web() && next.url == "about:blank" && !initial_blank {
+        if v.web() && focus_address {
             v.focus = Control::Address;
         }
         if let Some(index) = v.tabs.iter().position(|tab| tab.id == next.tab) {
@@ -670,16 +678,10 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
                 .clamp((index + 1).saturating_sub(capacity), index);
         }
     }
-    if !next.loading && (moved || old.loading || (old.title.is_empty() && !next.title.is_empty())) {
-        let visit = web::Event::Visit {
-            tab: next.tab,
-            document: next.document,
-            url: next.url.clone(),
-            title: next.title.clone(),
-        };
-        if update_library(&mut page.app, &mut v.data, visit) == Some(web::Effect::Save) {
-            page.dirty = true;
-        }
+    if let Some(event) = visit
+        && update_library(&mut page.app, &mut v.data, event) == Some(web::Effect::Save)
+    {
+        page.dirty = true;
     }
     if old.focused != next.focused && v.editing == old.focused {
         v.editing = None;

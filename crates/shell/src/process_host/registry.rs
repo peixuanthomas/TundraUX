@@ -1,5 +1,7 @@
 //! This is the one place where the executable links concrete App crates.
-pub(crate) use app_browser::{downloads as browser_downloads, engine as browser_engine};
+pub(crate) use app_browser::{
+    downloads as browser_downloads, engine as browser_engine, view as browser_view,
+};
 pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) use app_command_line::{
     RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,

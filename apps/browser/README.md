@@ -2,6 +2,8 @@
 
 Browser implements the SDK [web template](../../crates/sdk/src/web.rs). It routes incoming links to the startup tab or new tabs, stops a load on refresh, interprets addresses and searches, restores tabs, checks tab identifiers, prepares bookmark drafts, checks saved addresses before navigation, updates bookmarks and history, and chooses whether a file selection can satisfy an upload or download. The host supplies the saved library, engine state and available display modes. The App returns navigation requests and tells the host when to save the updated library.
 
+[View rules](src/view.rs) keep the startup blank page from replacing a typed address. A completed navigation or a late title can update history. Reading mode applies only to a document and requests pictures when supported.
+
 Browser starts in original view with image icons and text view with ASCII icons. Changing the view applies to the current window until it closes. The footer has a separate **Reading mode** button. **Exit reading** returns to the previous view. Copy and paste remain available through their keyboard shortcuts.
 
 The [engine rules](src/engine.rs) schedule version checks, reuse a running check on first install, and stop cancelled or superseded jobs from restarting. Browser selects notices for version changes and preserves network and renderer error codes in both languages. The host runs workers and uses the installation service.
