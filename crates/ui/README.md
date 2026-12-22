@@ -32,7 +32,7 @@ The configuration menu reads Editor’s localized action labels through the docu
 
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
 
-Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
+Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Logs template uses a numeric severity rank for sorting and the localized level and status marker when drawing. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
 
 An empty address bar shows the blinking text cursor as soon as it gains focus. Its search hint returns when focus moves away.
 

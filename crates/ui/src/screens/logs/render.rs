@@ -148,10 +148,23 @@ fn logs_table_columns() -> [String; LogsViewModel::TABLE_COLUMNS] {
     ]
 }
 
+impl LogsViewModel {
+    pub fn sort_rows(&self) -> Vec<Vec<String>> {
+        self.events
+            .iter()
+            .map(|event| row_with_level(event, event.level_order.to_string()))
+            .collect()
+    }
+}
+
 fn logs_table_row(event: &LogsEventViewModel) -> Vec<String> {
+    row_with_level(event, format!("{} {}", event.status.marker(), event.level))
+}
+
+fn row_with_level(event: &LogsEventViewModel, level: String) -> Vec<String> {
     vec![
         event.time_label.clone(),
-        format!("{} {}", event.status.marker(), event.level),
+        level,
         event.module.clone(),
         event.operation.clone(),
         event.summary.clone(),

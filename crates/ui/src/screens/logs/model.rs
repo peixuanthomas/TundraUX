@@ -12,6 +12,7 @@ pub struct LogsEventViewModel {
     pub timestamp: String,
     pub time_label: String,
     pub level: String,
+    pub level_order: u8,
     pub status: crate::DiagnosticsStatus,
     pub module: String,
     pub operation: String,

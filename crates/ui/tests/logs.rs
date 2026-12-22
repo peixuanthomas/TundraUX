@@ -22,6 +22,7 @@ fn model() -> LogsViewModel {
             timestamp: "2026-09-11T00:00:00Z".into(),
             time_label: "00:00:00".into(),
             level: "Error".into(),
+            level_order: 4,
             status: ui::DiagnosticsStatus::Fail,
             module: "ux.explorer".into(),
             operation: "Copy".into(),
@@ -31,6 +32,18 @@ fn model() -> LogsViewModel {
         })
         .collect();
     model
+}
+
+#[test]
+fn sort_rows_keep_the_table_order_and_do_not_replace_display_labels() {
+    let mut logs = model();
+    logs.events[0].level = "错误".into();
+    let keys = logs.sort_rows();
+    let visible = ui::logs_content_model(&logs);
+    assert_eq!(keys[0][1], "4");
+    assert!(visible.table_rows[0][1].contains("错误"));
+    assert_eq!(keys[0][0], visible.table_rows[0][0]);
+    assert_eq!(keys[0][2..], visible.table_rows[0][2..]);
 }
 
 #[test]

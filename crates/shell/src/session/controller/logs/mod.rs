@@ -1075,6 +1075,7 @@ impl ShellSession {
                                     .to_string()
                             }),
                         level: log_live::level_label(record.level).render_current(),
+                        level_order: log_live::level_order(record.level),
                         status: match log_live::severity(record.level) {
                             tundra_sdk::dashboard::Severity::Critical => {
                                 ui::DiagnosticsStatus::Fail

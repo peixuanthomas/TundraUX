@@ -168,7 +168,7 @@ The embedded prompt asks Command Line to parse and complete its session commands
 
 Setup declares the preference keys and the actions for Enter and Space. Shell reports locked keys and routes keyboard and pointer input.
 
-Logs provides severity labels, severity order and chronological ordering. The shared table control moves rows and keeps the selected event.
+Logs provides severity labels, severity order and chronological ordering. The UI template builds display and sort rows in the same column order. The shared table control moves rows and keeps the selected event.
 
 Logs resolves service and process links, turns them and form values into queries and chooses the refresh interval and list position. Shell reads authorized events, forwards source and writer status to Logs and applies the result to the active list.
 

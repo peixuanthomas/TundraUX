@@ -356,14 +356,7 @@ impl ShellSession {
         else {
             return;
         };
-        let mut cells = ui::logs_content_model(&self.to_logs_view_model())
-            .table_data()
-            .1;
-        crate::process_host::registry::log_live::sort_cells(
-            sort.column,
-            &mut cells,
-            self.pages.logs.model().records,
-        );
+        let cells = self.to_logs_display_model().sort_rows();
         let state = &mut self.pages.logs.logs_state;
         reorder(
             &mut state.snapshot.result.events,

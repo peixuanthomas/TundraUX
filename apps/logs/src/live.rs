@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
-use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate, Record};
+use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate};
 use tundra_sdk::msg;
 use tundra_sdk::{Text, dashboard::Severity};
 
@@ -24,20 +24,14 @@ pub fn severity(level: Level) -> Severity {
     }
 }
 
-pub fn sort_cells(column: usize, cells: &mut [Vec<String>], records: &[Record]) {
-    if column != 1 {
-        return;
-    }
-    for (row, record) in cells.iter_mut().zip(records) {
-        row[column] = match record.level {
-            Level::Trace => "0",
-            Level::Debug => "1",
-            Level::Info => "2",
-            Level::Warning => "3",
-            Level::Error => "4",
-            Level::Critical => "5",
-        }
-        .into();
+pub fn level_order(level: Level) -> u8 {
+    match level {
+        Level::Trace => 0,
+        Level::Debug => 1,
+        Level::Info => 2,
+        Level::Warning => 3,
+        Level::Error => 4,
+        Level::Critical => 5,
     }
 }
 
@@ -130,38 +124,21 @@ mod ordering_tests {
 
     #[test]
     fn severity_order_does_not_depend_on_translated_labels() {
-        let records = [
+        let levels = [
             Level::Error,
             Level::Info,
             Level::Warning,
             Level::Critical,
             Level::Trace,
             Level::Debug,
-        ]
-        .map(|level| Record {
-            id: String::new(),
-            level,
-            module: String::new(),
-            operation: String::new(),
-            summary: String::new(),
-            incident: None,
-            timestamp_usec: 0,
-        });
+        ];
         for language in ["en-US", "zh-CN"] {
             crate::RESOURCES
                 .with_language(language, || {
-                    let mut cells = records
-                        .iter()
-                        .map(|r| vec![String::new(), level_label(r.level).render_current()])
-                        .collect::<Vec<_>>();
-                    let original = cells.clone();
-                    sort_cells(0, &mut cells, &records);
-                    assert_eq!(cells, original);
-                    sort_cells(1, &mut cells, &records);
-                    assert_eq!(
-                        cells.iter().map(|row| row[1].as_str()).collect::<Vec<_>>(),
-                        ["4", "2", "3", "5", "0", "1"]
-                    );
+                    for level in levels {
+                        assert!(!level_label(level).render_current().starts_with('['));
+                    }
+                    assert_eq!(levels.map(level_order), [4, 2, 3, 5, 0, 1]);
                     assert_eq!(severity(Level::Warning), Severity::Warning);
                     assert_eq!(severity(Level::Error), Severity::Critical);
                 })
