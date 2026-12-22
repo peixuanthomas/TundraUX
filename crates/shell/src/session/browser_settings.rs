@@ -1,5 +1,5 @@
 use super::*;
-use tundra_sdk::settings::{BrowserField, Effect, Event, Field};
+use tundra_sdk::settings::{Effect, Event};
 use tundra_sdk::web::{self, Request};
 use tundra_sdk::{App, Launch};
 pub(super) use web::Status as BrowserSettings;
@@ -91,45 +91,25 @@ impl ShellSession {
             .settings
             .settings_state
             .as_ref()
-            .filter(|s| s.application == ui::SettingsApplication::Browser);
-        let active = selected.is_some_and(|s| s.category == ui::SettingsCategory::Applications);
+            .filter(|s| s.application == ui::SettingsApplication::Browser)
+            .map(|s| (s.category, s.selected_field));
         let reload = status.is_none() && selected.is_some();
         self.pages.settings.update(Event::BrowserStatus(status));
         if reload {
             self.load_browser_settings();
         }
-        if !active {
+        let Some((ui::SettingsCategory::Applications, field)) = selected else {
             return;
-        }
+        };
         let Some(page) = self.pages.settings.browser_page() else {
             return;
         };
         let Some(settings) = page.browser else { return };
         let error = settings.error.clone().filter(|_| !settings.error_reported);
-        let fields = page
-            .groups
-            .into_iter()
-            .flat_map(|group| group.items)
-            .map(|item| item.field)
-            .collect::<Vec<_>>();
-        if let Some(s) = self.pages.settings.settings_state.as_mut()
-            && let Field::Browser(_) = s.selected_field
-            && !fields.contains(&s.selected_field)
-        {
-            s.selected_field = fields
-                .into_iter()
-                .find(|field| {
-                    !matches!(
-                        field,
-                        Field::Browser(
-                            BrowserField::SearchEngine
-                                | BrowserField::RestoreTabs
-                                | BrowserField::ClearSites
-                                | BrowserField::DeleteData
-                        )
-                    )
-                })
-                .unwrap_or(Field::Browser(BrowserField::SearchEngine));
+        let selection =
+            crate::process_host::registry::settings_forms::browser_selection(field, &page.groups);
+        if let Some(state) = &mut self.pages.settings.settings_state {
+            state.selected_field = selection;
         }
         if let Some(error) = error {
             self.notify_page_error(error);

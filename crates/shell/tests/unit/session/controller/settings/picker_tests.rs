@@ -14,6 +14,9 @@ fn picker(kind: ui::SettingsPickerKind, query: &str) -> SettingsPickerState {
 
 #[test]
 fn filtered_settings_keep_the_source_index_for_numeric_and_disabled_options() {
+    let mut snapshot = i18n::LanguageSnapshot::embedded(0);
+    crate::process_host::registry::add_resources(&mut snapshot).unwrap();
+    let _language = i18n::enter_snapshot(snapshot.into());
     let all = settings_picker_options(&picker(ui::SettingsPickerKind::ScreenTimeout, ""), &[]);
     let target = all.last().unwrap();
     let filtered = settings_picker_options(

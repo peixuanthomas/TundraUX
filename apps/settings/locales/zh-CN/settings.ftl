@@ -307,3 +307,22 @@ app-settings-help-update = 软件更新
 app-settings-help-update-refresh = 检查更新
 app-settings-help-update-tree = 在版本列表中选择提交
 app-settings-help-update-confirm = 查看所选版本的更新确认提示
+
+app-settings-invalid-custom-color = 请输入有效颜色，例如 #RRGGBB
+app-settings-weather-characters = 仅允许英文字母、数字及常用地址标点
+app-settings-weather-limit = 天气地点最多允许 { $limit } 个字符
+app-settings-suffix-characters = 请使用 ASCII 字母、数字、点、逗号、空格、+、- 或 _
+app-settings-suffix-limit = 后缀列表最多允许 { $limit } 个字符
+app-settings-invalid-suffix = 无效后缀 { $suffix }；请使用 .md、.rs 或 .d.ts 等格式
+app-settings-suffix-count-limit = 最多允许 { $limit } 个后缀
+app-settings-server-limit = 服务器地址最多允许 { $limit } 个字符
+app-settings-confirm-weather = 确认天气地点
+app-settings-weather-confirmation = 将天气地点设为 { $location }？
+app-settings-reset-all-confirm = 要恢复默认设置并重启 TundraUX 吗？闹钟、草稿、历史记录和已保存的启动器项目都会保留。
+app-settings-reset-data-confirm = 要清除 TundraUX 保存的全部设置、个人资料、闹钟、恢复草稿、历史记录、缓存和日志，并重新启动吗？此操作无法撤销。
+
+app-settings-icon-theme-only = 仅默认资源主题支持切换图标模式
+
+app-settings-top-bar-align-left = 左对齐
+app-settings-top-bar-align-center = 居中
+app-settings-top-bar-align-right = 右对齐

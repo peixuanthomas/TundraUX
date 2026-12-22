@@ -6,7 +6,7 @@ Shared catalogs contain common key names and interaction hints. Each application
 
 The shared Home and Launcher artwork includes ASCII and 256 × 256 PNG icons for Music and Browser. Both languages include the new tab hint, the More menu, and settings for search, reopening previous tabs, engine management and privacy. Browser supplies both labels for its reading button. The shared catalog retains feedback for clipboard shortcuts. Browser messages cover DNS errors, HTTP 403 refusals, HTTP 429 rate limits, manual verification and opening a page in the system browser. The picker language module contains the actions and validation messages shared by file and folder selection windows.
 
-Music and Packages keep their existing icon identities. The [application crates](../../apps) supply their own catalog labels, commands and business messages. Shared components and host messages live in the base packs.
+Music and Packages keep their existing icon identities. The [application crates](../../apps) supply their own catalog labels, commands and business messages. Shared components and host messages live in the base packs. Settings keeps the input limits, invalid-value messages and confirmation prompts for its forms in [its own catalog](../../apps/settings/locales/).
 
 ## Modules
 

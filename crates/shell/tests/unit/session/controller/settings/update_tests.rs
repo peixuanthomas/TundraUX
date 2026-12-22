@@ -200,7 +200,7 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
         category = format!("{:?}", ui::SettingsCategory::RegionTime)
     )
     .into();
-    let invalid = parse_editor_explorer_open_extensions("bad/suffix").unwrap_err();
+    let invalid = settings_forms::parse_extensions("bad/suffix").unwrap_err();
     let relation = update_relation_label(&update_service::UpdateRelation::Diverged {
         remote_ahead: 2,
         local_ahead: 3,

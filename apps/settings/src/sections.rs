@@ -493,18 +493,7 @@ impl Sections for super::Settings {
                         Item::new(
                             Field::ScreenTimeout,
                             msg!("app-settings-screen-timeout").render_current(),
-                            match timeout {
-                                0 => msg!("app-settings-screen-timeout-never").render_current(),
-                                seconds if seconds % 60 == 0 => msg!(
-                                    "app-settings-screen-timeout-minutes",
-                                    value = seconds / 60
-                                )
-                                .render_current(),
-                                seconds => {
-                                    msg!("app-settings-screen-timeout-seconds", value = seconds)
-                                        .render_current()
-                                }
-                            },
+                            super::forms::timeout_label(timeout),
                             msg!("app-settings-screen-timeout-help").render_current(),
                             Kind::Picker,
                         )
@@ -870,24 +859,16 @@ fn animation(enabled: bool, speed: u16) -> Vec<Item> {
     ]
 }
 
-fn format_editor_explorer_open_extensions(extensions: &[String]) -> String {
-    extensions
-        .iter()
-        .map(|extension| format!(".{extension}"))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 fn editor_extensions_summary(extensions: &[String]) -> String {
     if extensions.is_empty() {
         return msg!("app-settings-system-default").render_current();
     }
     if extensions.len() <= 4 {
-        return format_editor_explorer_open_extensions(extensions);
+        return super::forms::format_extensions(extensions);
     }
     msg!(
         "app-settings-more-suffixes",
-        suffixes = format_editor_explorer_open_extensions(&extensions[..3]),
+        suffixes = super::forms::format_extensions(&extensions[..3]),
         count = extensions.len() - 3
     )
     .render_current()

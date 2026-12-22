@@ -2,61 +2,7 @@ use super::*;
 use crate::session::*;
 
 pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
-    use ui::SettingsField::*;
-    storage::fields::locked(match field {
-        ColorScheme => "appearance.color_scheme",
-        Theme => "appearance.icon_display_mode",
-        CommandLineShell => "command_line.shell",
-        LauncherShell => "command_line.launcher_shell",
-        AutoAdmin => "auto_admin",
-        AutomationEnabled => "automation.enabled",
-        ScreenTimeout => "screen_timeout_seconds",
-        TopBarStatusAlignment => "top_bar.status_alignment",
-        TopBarHelp => "top_bar.show_help",
-        TopBarTime => "top_bar.show_time",
-        TopBarEsc => "top_bar.show_esc",
-        BorderShape => "appearance.border_shape",
-        BorderColor => "appearance.border_color",
-        AccentColor => "appearance.accent_color",
-        ColorMode => "appearance.color_mode",
-        MotionPreference => "appearance.motion_preference",
-        AnimationSpeed | ResetAnimationSpeed => "appearance.animation_speed_percent",
-        PageAcceleration | PageCruise | PageDeceleration => "appearance.animation_timings.page",
-        DialogAcceleration | DialogCruise | DialogDeceleration => {
-            "appearance.animation_timings.dialog"
-        }
-        MenuAcceleration | MenuCruise | MenuDeceleration => "appearance.animation_timings.menu",
-        Language => "language",
-        Timezone => "timezone",
-        TimeSyncSource => "time_sync.source",
-        TimeSyncServer => "time_sync.server_url",
-        WeatherLocation => "weather_location",
-        SystemLowAvailable => "system_status.low_available_gib",
-        SystemLowPercentage => "system_status.low_percentage",
-        SystemCriticalAvailable => "system_status.critical_available_gib",
-        SystemCriticalPercentage => "system_status.critical_percentage",
-        ExplorerOpenExtensions => "editor.explorer_open_extensions",
-        CursorAcceleration => "editor.cursor_acceleration_enabled",
-        CursorDelay => "editor.cursor_acceleration_delay_ms",
-        CursorRamp => "editor.cursor_acceleration_ramp_ms",
-        CursorHorizontalStep => "editor.cursor_horizontal_max_step",
-        CursorVerticalStep => "editor.cursor_vertical_max_step",
-        UpdateMode => "linux_update_mode",
-        ReopenLastDirectory => "explorer.reopen_last_directory",
-        ShowHidden => "explorer.show_hidden",
-        ShowSystem => "explorer.show_system",
-        ShowExtensions => "explorer.show_extensions",
-        FoldersFirst => "explorer.folders_first",
-        ShowSidebar => "explorer.show_sidebar",
-        CaseSensitiveSort => "explorer.case_sensitive_sort",
-        SizeFormat => "explorer.size_format",
-        DateZone => "explorer.date_zone",
-        SortField => "explorer.sort_field",
-        SortDirection => "explorer.sort_direction",
-        ConfirmDelete => "explorer.confirm_delete",
-        ConfirmNameConflicts => "explorer.confirm_name_conflicts",
-        _ => return false,
-    })
+    settings_forms::storage_key(field).is_some_and(storage::fields::locked)
 }
 
 impl ShellSession {
@@ -541,7 +487,7 @@ pub(in crate::session) fn settings_cards(
             low_percentage: config.system_status.low_percentage,
             critical_available_gib: config.system_status.critical_available_gib,
             critical_percentage: config.system_status.critical_percentage,
-            alignment: status_alignment_label(config.top_bar.status_alignment),
+            alignment: settings_forms::status_alignment_label(config.top_bar.status_alignment),
             show_help: config.top_bar.show_help,
             show_time: config.top_bar.show_time,
             show_esc: config.top_bar.show_esc,
@@ -594,21 +540,17 @@ pub(in crate::session) fn settings_picker_options(
             .collect(),
         ui::SettingsPickerKind::ScreenTimeout => SCREEN_TIMEOUT_OPTIONS
             .iter()
-            .map(|seconds| {
-                let label = match *seconds {
-                    0 => i18n::tr!("settings-screen-timeout-never"),
-                    seconds if seconds % 60 == 0 => {
-                        i18n::tr!("settings-screen-timeout-minutes", value = seconds / 60)
-                    }
-                    seconds => i18n::tr!("settings-screen-timeout-seconds", value = seconds),
-                };
-                ui::SettingsPickerOptionViewModel::new(label, "")
+            .map(|&seconds| {
+                ui::SettingsPickerOptionViewModel::new(settings_forms::timeout_label(seconds), "")
             })
             .collect(),
         ui::SettingsPickerKind::TopBarStatusAlignment => TOP_BAR_ALIGNMENTS
             .into_iter()
             .map(|alignment| {
-                ui::SettingsPickerOptionViewModel::new(status_alignment_label(alignment), "")
+                ui::SettingsPickerOptionViewModel::new(
+                    settings_forms::status_alignment_label(alignment),
+                    "",
+                )
             })
             .collect(),
         ui::SettingsPickerKind::BrowserSearchEngine => tundra_sdk::web::Provider::ALL
@@ -809,14 +751,6 @@ fn command_line_shell_label(shell: SystemCommandShell) -> String {
     }
 }
 
-fn status_alignment_label(alignment: storage::StatusTextAlignment) -> String {
-    match alignment {
-        storage::StatusTextAlignment::Left => i18n::tr!("settings-top-bar-align-left"),
-        storage::StatusTextAlignment::Center => i18n::tr!("settings-top-bar-align-center"),
-        storage::StatusTextAlignment::Right => i18n::tr!("settings-top-bar-align-right"),
-    }
-}
-
 pub(super) fn settings_saved_field(field: ui::SettingsField) -> i18n::LocalizedMessage {
     i18n::msg!("settings-saved-field", field = format!("{field:?}"))
 }
@@ -830,45 +764,6 @@ pub(super) fn settings_saved_picker(kind: ui::SettingsPickerKind) -> i18n::Local
     settings_saved_field(field)
 }
 
-pub(in crate::session) fn is_weather_location_character(character: char) -> bool {
-    character.is_ascii_alphanumeric()
-        || matches!(character, ' ' | ',' | '.' | '-' | '\'' | '/' | '(' | ')')
-}
-
-pub(in crate::session) fn is_editor_extension_input_character(character: char) -> bool {
-    character.is_ascii_alphanumeric()
-        || character.is_ascii_whitespace()
-        || matches!(character, '.' | ',' | ';' | '_' | '-' | '+')
-}
-
-pub(in crate::session) fn parse_editor_explorer_open_extensions(
-    value: &str,
-) -> Result<Vec<String>, i18n::LocalizedText> {
-    let mut extensions = Vec::new();
-    for raw in value.split(|character: char| {
-        character == ',' || character == ';' || character.is_ascii_whitespace()
-    }) {
-        if raw.is_empty() {
-            continue;
-        }
-        let Some(extension) = storage::normalize_editor_explorer_open_extension(raw) else {
-            return Err(i18n::msg!("settings-invalid-suffix", suffix = format!("{raw:?}")).into());
-        };
-        if extensions.contains(&extension) {
-            continue;
-        }
-        if extensions.len() >= storage::MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS {
-            return Err(i18n::msg!(
-                "settings-suffix-count-limit",
-                limit = storage::MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS
-            )
-            .into());
-        }
-        extensions.push(extension);
-    }
-    Ok(extensions)
-}
-
 pub(super) fn settings_scroll_offset(current: u16, delta: i16, maximum: u16) -> u16 {
     let next = if delta < 0 {
         current.saturating_sub(delta.unsigned_abs())
@@ -876,14 +771,6 @@ pub(super) fn settings_scroll_offset(current: u16, delta: i16, maximum: u16) -> 
         current.saturating_add(delta as u16)
     };
     next.min(maximum)
-}
-
-pub(in crate::session) fn format_editor_explorer_open_extensions(extensions: &[String]) -> String {
-    extensions
-        .iter()
-        .map(|extension| format!(".{extension}"))
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 #[cfg(test)]

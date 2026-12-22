@@ -11,7 +11,9 @@ pub const DEFAULT_ANIMATION_SPEED_PERCENT: u16 = 100;
 pub const MIN_ANIMATION_SPEED_PERCENT: u16 = 50;
 pub const MAX_ANIMATION_SPEED_PERCENT: u16 = 200;
 pub const ANIMATION_SPEED_STEP_PERCENT: u16 = 25;
-pub const DEFAULT_SCREEN_TIMEOUT_SECONDS: u64 = 300;
+pub use tundra_sdk::settings::{
+    AutoAdminPolicy, DEFAULT_SCREEN_TIMEOUT_SECONDS, StatusTextAlignment,
+};
 
 fn default_screen_timeout_seconds() -> u64 {
     DEFAULT_SCREEN_TIMEOUT_SECONDS
@@ -23,15 +25,6 @@ pub enum LinuxUpdateMode {
     #[default]
     Release,
     Beta,
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AutoAdminPolicy {
-    Automatic,
-    #[default]
-    Manual,
-    Deny,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -155,14 +148,6 @@ impl Default for TopBarConfig {
             show_esc: true,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum StatusTextAlignment {
-    Left,
-    Center,
-    Right,
 }
 
 pub const SYSTEM_STATUS_MIN_AVAILABLE_GIB: u16 = 1;
@@ -547,8 +532,10 @@ pub const EDITOR_VIDEO_EXTENSIONS: &[&str] = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENS
     .split_at(STORED_EDITOR_EXTENSIONS_V2.len())
     .1;
 const EDITOR_EXTENSIONS_VERSION: u8 = 3;
-pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS: usize = 256;
-pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN: usize = 64;
+pub use tundra_sdk::settings::{
+    MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN, MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS,
+    normalize_editor_explorer_open_extension,
+};
 
 pub fn uses_default_editor_explorer_extensions(extensions: &[impl AsRef<str>]) -> bool {
     extensions
@@ -638,24 +625,6 @@ impl EditorConfig {
             true
         }
     }
-}
-
-/// Normalizes one configurable Explorer suffix. The leading dot is optional;
-/// path separators and empty compound-extension components are rejected.
-pub fn normalize_editor_explorer_open_extension(value: &str) -> Option<String> {
-    let value = value.trim().trim_start_matches('.').to_ascii_lowercase();
-    if value.is_empty()
-        || value.len() > MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN
-        || value.starts_with('.')
-        || value.ends_with('.')
-        || value.contains("..")
-        || !value.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '+' | '.')
-        })
-    {
-        return None;
-    }
-    Some(value)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

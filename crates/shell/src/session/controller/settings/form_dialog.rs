@@ -60,12 +60,7 @@ impl ShellSession {
             editor.input.set_focused(form.selected == 0);
         } else if !busy {
             let (value, editing, error, invalid) = if let Some(editor) = &mut state.color_editor {
-                let invalid = (field.value.len() > 7
-                    || !field
-                        .value
-                        .chars()
-                        .all(|c| c == '#' || c.is_ascii_hexdigit()))
-                .then(|| i18n::msg!("settings-invalid-custom-color").into());
+                let invalid = settings_forms::validate_color(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -73,16 +68,7 @@ impl ShellSession {
                     invalid,
                 )
             } else if let Some(editor) = &mut state.weather_location_editor {
-                let invalid = if !field.value.chars().all(is_weather_location_character) {
-                    Some(i18n::msg!("settings-weather-characters").into())
-                } else if field.value.len() > WEATHER_LOCATION_MAX_LEN {
-                    Some(
-                        i18n::msg!("settings-weather-limit", limit = WEATHER_LOCATION_MAX_LEN)
-                            .into(),
-                    )
-                } else {
-                    None
-                };
+                let invalid = settings_forms::validate_weather(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -90,19 +76,7 @@ impl ShellSession {
                     invalid,
                 )
             } else if let Some(editor) = &mut state.file_extensions_editor {
-                let invalid = if !field.value.chars().all(is_editor_extension_input_character) {
-                    Some(i18n::msg!("settings-suffix-characters").into())
-                } else if field.value.len() > EDITOR_EXTENSIONS_INPUT_MAX_LEN {
-                    Some(
-                        i18n::msg!(
-                            "settings-suffix-limit",
-                            limit = EDITOR_EXTENSIONS_INPUT_MAX_LEN
-                        )
-                        .into(),
-                    )
-                } else {
-                    None
-                };
+                let invalid = settings_forms::validate_extensions(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -111,13 +85,8 @@ impl ShellSession {
                 )
             } else {
                 let editor = state.time_sync_server_editor.as_mut().unwrap();
-                let invalid = (field.value.len() > time::MAX_TIME_SERVER_URL_LEN).then(|| {
-                    i18n::msg!(
-                        "settings-server-limit",
-                        limit = time::MAX_TIME_SERVER_URL_LEN
-                    )
-                    .into()
-                });
+                let invalid =
+                    settings_forms::validate_server(&field.value, time::MAX_TIME_SERVER_URL_LEN);
                 (
                     &mut editor.value,
                     &mut editor.editing,

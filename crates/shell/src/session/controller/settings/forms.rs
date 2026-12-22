@@ -3,20 +3,20 @@ use crate::session::*;
 
 impl ShellSession {
     pub(in crate::session) fn open_settings_picker(&mut self, kind: ui::SettingsPickerKind) {
-        self.begin_workspace_draft();
-        if !matches!(
+        use settings_forms::PickerAccess;
+        match settings_forms::picker_access(
             kind,
-            ui::SettingsPickerKind::ColorScheme
-                | ui::SettingsPickerKind::BrowserSearchEngine
-                | ui::SettingsPickerKind::Theme
-                | ui::SettingsPickerKind::DefaultThemeIcons
-                | ui::SettingsPickerKind::BorderColor
-                | ui::SettingsPickerKind::AccentColor
-        ) && !self.can_change_global_settings()
-        {
-            self.set_settings_error(i18n::msg!("settings-admin-required"));
-            return;
+            self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID,
+            self.render_capabilities().color == ui::ColorCapability::TrueColor,
+        ) {
+            PickerAccess::Unavailable => return,
+            PickerAccess::Error(error) => return self.set_settings_error(error),
+            PickerAccess::Global if !self.can_change_global_settings() => {
+                return self.set_settings_error(i18n::msg!("settings-admin-required"));
+            }
+            _ => {}
         }
+        self.begin_workspace_draft();
         let selected_index = self.settings_picker_initial_index(kind);
         let image_icons_supported = self.terminal_capabilities.image_protocol;
         self.pages.settings.profile_draft_revision = self.workspace_profile_revision();
@@ -52,10 +52,9 @@ impl ShellSession {
                 .iter()
                 .position(|policy| *policy == config.auto_admin)
                 .unwrap(),
-            ui::SettingsPickerKind::ScreenTimeout => SCREEN_TIMEOUT_OPTIONS
-                .iter()
-                .position(|seconds| *seconds == config.screen_timeout_seconds)
-                .unwrap_or(4),
+            ui::SettingsPickerKind::ScreenTimeout => {
+                settings_forms::timeout_index(config.screen_timeout_seconds)
+            }
             ui::SettingsPickerKind::TopBarStatusAlignment => TOP_BAR_ALIGNMENTS
                 .iter()
                 .position(|alignment| *alignment == config.top_bar.status_alignment)
@@ -374,10 +373,6 @@ impl ShellSession {
                 self.edit_system_time_server(option.source_index.unwrap_or(picker.selected_index));
             }
             ui::SettingsPickerKind::Theme => {
-                if self.ascii_assets.theme_id() != ui::DEFAULT_THEME_ID {
-                    self.set_settings_error(i18n::msg!("settings-icon-theme-only"));
-                    return;
-                }
                 self.open_settings_picker(ui::SettingsPickerKind::DefaultThemeIcons);
             }
             ui::SettingsPickerKind::DefaultThemeIcons => {
@@ -617,7 +612,7 @@ impl ShellSession {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
-        let value = format_editor_explorer_open_extensions(
+        let value = settings_forms::format_extensions(
             &self.app.storage_config().editor.explorer_open_extensions,
         );
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
@@ -731,7 +726,7 @@ impl ShellSession {
         else {
             return;
         };
-        let extensions = match parse_editor_explorer_open_extensions(&value) {
+        let extensions = match settings_forms::parse_extensions(&value) {
             Ok(extensions) => extensions,
             Err(error) => {
                 if let Some(editor) = self
@@ -801,26 +796,22 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn request_settings_weather_location_confirmation(&mut self) {
-        let Some(value) = self
+        let Some(editor) = self
             .pages
             .settings
             .settings_state
             .as_ref()
             .and_then(|state| state.weather_location_editor.as_ref())
-            .map(|editor| editor.value.trim().to_string())
         else {
             return;
         };
-        if value.is_empty() {
+        let Some((title, message)) = settings_forms::weather_confirmation(&editor.value) else {
             self.save_settings_weather_location();
             return;
-        }
+        };
         let notification = ShellNotification::modal(
-            i18n::msg!("settings-confirm-weather"),
-            i18n::msg!(
-                "settings-weather-confirmation",
-                location = format!("{value:?}")
-            ),
+            title,
+            message,
             ui::NotificationTone::Info,
             vec![
                 ShellNotificationAction::new("save", i18n::msg!("settings-save"))
@@ -846,7 +837,7 @@ impl ShellSession {
             .settings_state
             .as_ref()
             .and_then(|state| state.weather_location_editor.as_ref())
-            .map(|editor| editor.value.trim().to_string())
+            .map(|editor| settings_forms::weather_location(&editor.value))
         else {
             return;
         };
@@ -864,7 +855,7 @@ impl ShellSession {
                 return;
             }
         };
-        config.weather_location = (!value.is_empty()).then_some(value);
+        config.weather_location = value;
         let draft = (
             self.pages.common.workspace_draft,
             self.pages.settings.settings_state.clone(),
@@ -921,7 +912,7 @@ impl ShellSession {
                 if let Some(state) = self.pages.settings.settings_state.as_mut()
                     && let Some(color_editor) = state.color_editor.as_mut()
                 {
-                    color_editor.error = Some(i18n::msg!("settings-invalid-custom-color").into());
+                    color_editor.error = Some(settings_forms::color_error());
                 }
                 return;
             }

@@ -2,7 +2,7 @@
 
 `storage` reads and saves application documents, validates format versions, and provides atomic writes, corruption recovery, and data reset. `platform` provides platform paths and low-level file operations.
 
-Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch.
+Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch. Storage re-exports the default screen timeout, administrator policy and status alignment from the [SDK](../sdk/src/settings.rs).
 
 `read_selected_config` reads and validates a proposed launch configuration without changing the active selection or saved fields. Command Line uses it before requesting a reboot with a new configuration file.
 
@@ -64,7 +64,7 @@ Browser preferences are created only on the first save. Searches default to Goog
 - `screen_timeout_seconds` stores the idle-weather timeout; `0` means never, and the default is 300 seconds.
 - `[explorer].reopen_last_directory` defaults to `false`. Explorer records the last closed folder in a separate atomic file per account, preserving native path names.
 - `[editor].vim_mode_enabled` stores the default for newly opened editor sessions, disabled by default. F8 changes only the current editor session.
-- `[editor].explorer_open_extensions` controls the suffixes handed to the built-in editor. The default includes Office files, raster images such as HEIC and common videos such as MP4, WebM, MOV and MKV for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists, including an empty list, so default associations follow future updates.
+- `[editor].explorer_open_extensions` controls the suffixes handed to the built-in editor. The default includes Office files, raster images such as HEIC and common videos such as MP4, WebM, MOV and MKV for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists, including an empty list, so default associations follow future updates. The SDK supplies the suffix limits and single-suffix normalization used by storage, file operations and the Settings form.
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.
 - `[command_line].launcher_shell` accepts the same choices. Missing or `default` follows `shell` each time a custom Launcher command starts.
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.

@@ -2,31 +2,23 @@ use super::*;
 use workspace_protocol::ResetTarget;
 
 impl ShellSession {
-    pub(super) fn request_settings_reset(&mut self, field: ui::SettingsField) {
+    pub(super) fn request_settings_reset(&mut self, reset: settings_forms::Reset) {
         if !self.can_change_global_settings() {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
-        let (target, title, body) = match field {
-            ui::SettingsField::ResetAllSettings => {
+        let (title, body) = reset.confirmation();
+        let target = match reset {
+            settings_forms::Reset::Settings => {
                 let Some(actor) = self.app.auth_session() else {
                     return;
                 };
-                (
-                    ResetTarget::Settings {
-                        username: actor.username.clone(),
-                        user_id: actor.user_id.clone(),
-                    },
-                    i18n::msg!("settings-reset-all"),
-                    i18n::msg!("settings-reset-all-confirm"),
-                )
+                ResetTarget::Settings {
+                    username: actor.username.clone(),
+                    user_id: actor.user_id.clone(),
+                }
             }
-            ui::SettingsField::ResetUserData => (
-                ResetTarget::UserData,
-                i18n::msg!("settings-reset-data"),
-                i18n::msg!("settings-reset-data-confirm"),
-            ),
-            _ => return,
+            settings_forms::Reset::UserData => ResetTarget::UserData,
         };
         self.notify_modal_with_options(
             ShellNotification::modal(

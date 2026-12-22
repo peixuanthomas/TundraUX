@@ -1,6 +1,27 @@
 //! Data and actions for the grouped settings template.
 use crate::{Template, Text, web};
 
+pub const DEFAULT_SCREEN_TIMEOUT_SECONDS: u64 = 300;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum AutoAdminPolicy {
+    Automatic,
+    #[default]
+    Manual,
+    Deny,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum StatusTextAlignment {
+    Left,
+    Center,
+    Right,
+}
+
 pub struct SettingsTemplate;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -280,6 +301,27 @@ pub struct ExplorerConfig {
     pub show_sidebar: bool,
     pub sort_field: ExplorerSortField,
     pub sort_direction: ExplorerSortDirection,
+}
+
+pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS: usize = 256;
+pub const MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN: usize = 64;
+
+/// Normalizes one configurable Explorer suffix. The leading dot is optional;
+/// path separators and empty compound-extension components are rejected.
+pub fn normalize_editor_explorer_open_extension(value: &str) -> Option<String> {
+    let value = value.trim().trim_start_matches('.').to_ascii_lowercase();
+    if value.is_empty()
+        || value.len() > MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN
+        || value.starts_with('.')
+        || value.ends_with('.')
+        || value.contains("..")
+        || !value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '+' | '.')
+        })
+    {
+        return None;
+    }
+    Some(value)
 }
 
 impl Default for ExplorerConfig {

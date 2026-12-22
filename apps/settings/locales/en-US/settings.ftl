@@ -311,3 +311,22 @@ app-settings-help-update = Software updates
 app-settings-help-update-refresh = Check for updates
 app-settings-help-update-tree = Select a commit in the version list
 app-settings-help-update-confirm = Open the update confirmation for that version
+
+app-settings-invalid-custom-color = Enter a valid color such as #RRGGBB
+app-settings-weather-characters = Only English letters, numbers and common address punctuation are allowed
+app-settings-weather-limit = Weather location is limited to { $limit } characters
+app-settings-suffix-characters = Use ASCII letters, numbers, dots, commas, spaces, +, - or _
+app-settings-suffix-limit = The suffix list is limited to { $limit } characters
+app-settings-invalid-suffix = Invalid suffix { $suffix }; use values such as .md, .rs or .d.ts
+app-settings-suffix-count-limit = At most { $limit } suffixes are allowed
+app-settings-server-limit = The server address is limited to { $limit } characters
+app-settings-confirm-weather = Confirm weather location
+app-settings-weather-confirmation = Set the weather location to { $location }?
+app-settings-reset-all-confirm = Restore the default settings and restart TundraUX? Your alarms, drafts, history and saved Launcher entries will be kept.
+app-settings-reset-data-confirm = Erase all saved TundraUX settings, profiles, alarms, recovery drafts, history, cache and logs, then restart? This cannot be undone.
+
+app-settings-icon-theme-only = Icon mode can only be changed for the Default asset theme
+
+app-settings-top-bar-align-left = Left
+app-settings-top-bar-align-center = Center
+app-settings-top-bar-align-right = Right

@@ -1,3 +1,6 @@
+use crate::process_host::registry::settings_forms::{
+    self, AUTO_ADMIN_POLICIES, SCREEN_TIMEOUT_OPTIONS, TOP_BAR_ALIGNMENTS,
+};
 use tundra_sdk::settings::Value as PreferenceValue;
 mod animation;
 mod applications;
@@ -15,22 +18,6 @@ use platform::SystemCommandShell;
 pub(in crate::session) const SETTINGS_RESTORE_NOTIFICATION_KEY: &str = "settings.restore-defaults";
 pub(in crate::session) const SETTINGS_WEATHER_LOCATION_NOTIFICATION_KEY: &str =
     "settings.weather-location";
-pub(in crate::session) const WEATHER_LOCATION_MAX_LEN: usize = 120;
-// The field displays each suffix with a leading dot and a comma-space separator.
-pub(in crate::session) const EDITOR_EXTENSIONS_INPUT_MAX_LEN: usize =
-    storage::MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS
-        * (storage::MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN + 3);
-const SCREEN_TIMEOUT_OPTIONS: &[u64] = &[0, 30, 60, 120, 300, 600, 1800];
-const TOP_BAR_ALIGNMENTS: [storage::StatusTextAlignment; 3] = [
-    storage::StatusTextAlignment::Left,
-    storage::StatusTextAlignment::Center,
-    storage::StatusTextAlignment::Right,
-];
-const AUTO_ADMIN_POLICIES: [storage::AutoAdminPolicy; 3] = [
-    storage::AutoAdminPolicy::Deny,
-    storage::AutoAdminPolicy::Manual,
-    storage::AutoAdminPolicy::Automatic,
-];
 
 impl page_state::SettingsPageState {
     pub(in crate::session) fn preferences(&self) -> &[tundra_sdk::settings::Preferences] {
@@ -719,15 +706,7 @@ impl ShellSession {
         }
         let app = self.pages.settings.model();
         if let Some(picker) = app.sections.picker(field) {
-            if field == ui::SettingsField::Theme
-                && self.ascii_assets.theme_id() != ui::DEFAULT_THEME_ID
-            {
-                self.set_settings_error(i18n::msg!("settings-icon-theme-only"));
-            } else if field != ui::SettingsField::ColorScheme
-                || self.render_capabilities().color == ui::ColorCapability::TrueColor
-            {
-                self.open_settings_picker(picker);
-            }
+            self.open_settings_picker(picker);
             return;
         }
         match field {
@@ -741,8 +720,11 @@ impl ShellSession {
             ui::SettingsField::ExplorerOpenExtensions => self.open_settings_file_extensions(),
             ui::SettingsField::ResetAnimationSpeed => self.reset_settings_animation_speed(),
             ui::SettingsField::RestoreDefaults => self.request_settings_restore_defaults(),
-            ui::SettingsField::ResetAllSettings | ui::SettingsField::ResetUserData => {
-                self.request_settings_reset(field);
+            ui::SettingsField::ResetAllSettings => {
+                self.request_settings_reset(settings_forms::Reset::Settings)
+            }
+            ui::SettingsField::ResetUserData => {
+                self.request_settings_reset(settings_forms::Reset::UserData)
             }
             ui::SettingsField::UpdateMode => self.switch_update_mode(),
             ui::SettingsField::CheckUpdates => self.begin_update_check(),

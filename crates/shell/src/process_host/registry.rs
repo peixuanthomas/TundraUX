@@ -3,6 +3,7 @@ pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::plan_launch;
 pub(crate) use app_logs::merge_live_events;
+pub(crate) use app_settings::forms as settings_forms;
 pub(crate) use app_system_status::{diagnostics_summary, repair_plan};
 use launch_service::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};
