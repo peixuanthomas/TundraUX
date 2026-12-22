@@ -62,7 +62,7 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
 
-The File Explorer application settings show **Reopen last folder** as a checkbox in the Startup card.
+Settings shows all switches with a known state as `[x]` for on and `[ ]` for off. The same state controls the checkbox in automation. File Explorer includes **Reopen last folder** in the Startup card.
 
 The package SDK host shares the AutoAdmin layout for both manual approval and target confirmation. Pointer input and scrolling use the dialog's window-local area.
 

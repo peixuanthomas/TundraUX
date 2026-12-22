@@ -158,19 +158,9 @@ impl Sections for super::Settings {
 
     fn groups(&self, section: Section, global_enabled: bool) -> Vec<Card> {
         let toggle = |field, label, value: bool, description, enabled| {
-            Item::new(
-                field,
-                label,
-                if value {
-                    msg!("app-settings-on").render_current()
-                } else {
-                    msg!("app-settings-off").render_current()
-                },
-                description,
-                Kind::Toggle,
-            )
-            .checked(value)
-            .enabled(enabled)
+            Item::new(field, label, "", description, Kind::Toggle)
+                .checked(value)
+                .enabled(enabled)
         };
         let reset = |enabled| {
             Item::new(
@@ -381,27 +371,26 @@ impl Sections for super::Settings {
                                 servers_unavailable,
                             } => vec![
                                 configure(
-                                    Item::new(
-                                        Field::TimeSyncSource,
-                                        msg!("app-settings-system-settings-automatic")
-                                            .render_current(),
-                                        match automatic {
-                                            Some(true) => msg!("app-settings-on").render_current(),
-                                            Some(false) => {
-                                                msg!("app-settings-off").render_current()
-                                            }
-                                            None if loading => {
-                                                msg!("app-settings-management-loading")
-                                                    .render_current()
-                                            }
-                                            None => msg!("app-settings-device-unavailable")
+                                    Item {
+                                        checked: automatic,
+                                        enabled: global_enabled && automatic.is_some(),
+                                        ..Item::new(
+                                            Field::TimeSyncSource,
+                                            msg!("app-settings-system-settings-automatic")
                                                 .render_current(),
-                                        },
-                                        msg!("app-settings-system-time-help").render_current(),
-                                        Kind::Toggle,
-                                    )
-                                    .checked(automatic.unwrap_or(false))
-                                    .enabled(global_enabled),
+                                            match automatic {
+                                                Some(_) => String::new(),
+                                                None if loading => {
+                                                    msg!("app-settings-management-loading")
+                                                        .render_current()
+                                                }
+                                                None => msg!("app-settings-device-unavailable")
+                                                    .render_current(),
+                                            },
+                                            msg!("app-settings-system-time-help").render_current(),
+                                            Kind::Toggle,
+                                        )
+                                    },
                                     source_unavailable,
                                 ),
                                 configure(
@@ -565,9 +554,7 @@ impl Sections for super::Settings {
                 ),
                 Card::new(msg!("app-settings-top-bar").render_current(), {
                     let checkbox = |field, label, checked| {
-                        Item::new(field, label, "", "", Kind::Toggle)
-                            .checked(checked)
-                            .enabled(global_enabled)
+                        toggle(field, label, checked, String::new(), global_enabled)
                     };
                     vec![
                         Item::new(

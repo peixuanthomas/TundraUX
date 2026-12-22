@@ -1147,7 +1147,7 @@ pub fn settings_text_input_area(dialog: Rect) -> Rect {
 
 fn settings_control_label(item: &SettingsItemViewModel) -> &str {
     match (item.kind, item.checked) {
-        (SettingsControlKind::Toggle, Some(checked)) if item.value.is_empty() => {
+        (SettingsControlKind::Toggle, Some(checked)) => {
             if checked {
                 "[x]"
             } else {

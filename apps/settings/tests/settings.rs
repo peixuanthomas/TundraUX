@@ -108,6 +108,9 @@ fn the_restore_toggle_is_derived_from_the_latest_snapshot() {
             restore_tabs: enabled,
             ..Default::default()
         })));
+        let restore = &app.page().groups[0].items[1];
+        assert_eq!(restore.checked, Some(enabled));
+        assert!(restore.value.is_empty());
         assert_eq!(
             app.update(event.clone()),
             [Effect::Apply(Request::SetRestoreTabs(!enabled))]
@@ -146,6 +149,7 @@ fn only_declared_fields_are_shown_and_the_app_converts_edits_to_typed_values() {
                 fields,
                 [Field::ShowHidden, Field::SortField, Field::RestoreDefaults]
             );
+            assert!(groups[0].items[0].value.is_empty());
             assert_eq!(groups[1].items[0].value, "Name");
             let Some(Value::Explorer(explorer)) = page
                 .sections

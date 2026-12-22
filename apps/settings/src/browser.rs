@@ -100,11 +100,7 @@ pub(super) fn groups(state: &Status) -> Vec<Group> {
     let restore = Item::new(
         Field::Browser(BrowserField::RestoreTabs),
         msg!("app-settings-browser-restore-tabs").render_current(),
-        if state.restore_tabs {
-            msg!("app-settings-on").render_current()
-        } else {
-            msg!("app-settings-off").render_current()
-        },
+        "",
         msg!("app-settings-browser-restore-tabs-help").render_current(),
         Kind::Toggle,
     )

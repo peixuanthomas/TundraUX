@@ -203,6 +203,31 @@ fn settings_navigation_contains_only_the_category_buttons_at_all_sizes() {
 }
 
 #[test]
+fn settings_switches_use_the_checked_state_in_both_languages() {
+    for (checked, value, expected) in [(true, "On", "[x]"), (false, "关", "[ ]")] {
+        let mut model = sample_model();
+        let toggle = &mut model.cards[1].items[0];
+        toggle.checked = Some(checked);
+        toggle.value = value.into();
+        let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+        terminal
+            .draw(|frame| {
+                render_settings(
+                    frame,
+                    frame.area(),
+                    &chrome(),
+                    &model,
+                    &TundraTheme::default_dark(),
+                );
+            })
+            .unwrap();
+        let output = terminal_output(&terminal);
+        assert!(output.contains(expected), "{output}");
+        assert!(!output.contains(value));
+    }
+}
+
+#[test]
 fn unavailable_settings_retain_gray_buttons_and_register_disabled_hit_regions() {
     use ui::components::ButtonFrame;
     for kind in [

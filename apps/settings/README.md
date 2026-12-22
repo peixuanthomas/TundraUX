@@ -6,6 +6,8 @@ Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls a
 
 Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
+Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.
+
 Run `cargo test --locked -p app-settings` without a Shell process.
 
 [Keyboard help](src/help.rs) covers navigating settings, editing numbers and reviewing updates. The bindings cover field activation, value changes and checking for updates. Text entry remains local to the active field.
