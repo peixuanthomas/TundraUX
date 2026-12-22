@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for locale-independent localization source decoding."""
+"""Regression tests for localization ownership and locale-independent decoding."""
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 from io import StringIO
@@ -68,6 +68,25 @@ class CheckLocalizationTests(unittest.TestCase):
         self.write_fixture(english="hello = 消息\nmissing = Missing\n", chinese="hello = 消息\n")
         self.assertEqual(self.run_checker(), (
             1, "", "zh-CN: missing bundled translation missing\n"))
+
+    def test_application_messages_belong_in_the_application_catalog(self):
+        self.write_fixture()
+        app = self.root / "apps/demo"
+        (app / "src").mkdir(parents=True)
+        (app / "Cargo.toml").touch()
+        (app / "src/lib.rs").write_text('tundra_sdk::msg!("app-demo-open");\n', encoding="utf-8")
+        for code in ("en-US", "zh-CN"):
+            directory = app / "locales" / code
+            directory.mkdir(parents=True)
+            (directory / "demo.ftl").write_text(
+                "app-demo-name = Demo\napp-demo-open = Open\n", encoding="utf-8")
+        self.assertEqual(self.run_checker(), (
+            0, "Validated 2 literal call sites and 3 paired en-US/zh-CN messages.\n", ""))
+
+        (app / "locales/en-US/demo.ftl").write_text("app-demo-name = Demo\n", encoding="utf-8")
+        (self.locales / "en-US/demo.ftl").write_text("app-demo-open = Open\n", encoding="utf-8")
+        expected = f"demo/en-US: app-demo-open belongs in {(app / 'locales').relative_to(self.root)}\n"
+        self.assertEqual(self.run_checker(), (1, "", expected))
 
     def test_unknown_call_still_reports_line(self):
         self.write_fixture(source='// 消息\ni18n::msg!("missing");\n')

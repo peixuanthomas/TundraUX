@@ -14,7 +14,7 @@ ENTRY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)\s*=", re.MULTILINE)
 CALL = re.compile(r'(?:(?:(?:i18n|tundra_sdk)::(?:msg|tr)|msg)!\s*\(\s*|localize!\s*\([^,]+,\s*)"([A-Za-z][A-Za-z0-9_-]*)"')
 
 
-def entries(code, root=LOCALES):
+def entries(code, root):
     result = set()
     for path in sorted((root / code).rglob("*.ftl")):
         for identifier in ENTRY.findall(path.read_text(encoding="utf-8")):
@@ -25,8 +25,8 @@ def entries(code, root=LOCALES):
 
 
 def main():
-    english = entries("en-US")
-    chinese = entries("zh-CN")
+    english = entries("en-US", LOCALES)
+    chinese = entries("zh-CN", LOCALES)
     errors = []
     for app_dir in sorted((ROOT / "apps").glob("*/Cargo.toml")):
         app = app_dir.parent.name
