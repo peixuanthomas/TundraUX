@@ -8,7 +8,7 @@ The [standalone template test](tests/template_backend.rs) uses only the Apps and
 
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
 
-The [application registry](src/process_host/registry.rs) lists the services needed by each entry. For example, both editors use the document service, and only Script Editor needs a script worker. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
+The [application registry](src/process_host/registry.rs) lists the services needed by each entry. Both editors use the document service. AppHost connects the script runtime when a document first requests a script workspace, including when a regular Editor window switches to that workspace. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
 
 AppHost prepares the visible icon pixels for Home and Launcher. Setup previews use the same path. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
 
@@ -222,7 +222,7 @@ Split the focused pane incrementally: three-window T layouts are supported, with
 
 A new window opened from another app uses the first unfocused pane in layout order when the workspace is split. In a single pane, Shell tries left/right, then top/bottom, then temporarily replaces the current window. Closing or minimizing the new window restores the covered pane and returns focus to the app that opened it.
 
-The Editor opens File Explorer in a separate window for Open, first save and Save As. Once you choose a file or confirm a filename, the picker closes and sends the path to the original Editor. Esc or Close cancels the picker. The draft stays with the Editor.
+The Editor opens File Explorer in a separate window for Open, first save and Save As. Once you choose a file or confirm a filename, the picker closes and sends the path back to the requesting Editor or Script Editor window. Esc or Close cancels the picker. The draft stays with the Editor.
 
 Explorer and the Editor picker open Word, Excel, PowerPoint and supported image files in a read-only Editor window. The background loader prepares the text and embedded pictures together. Scrolling uses the in-memory image data. The [editor guide](../../docs/source-editor.md#documents-and-images) lists the supported extensions.
 

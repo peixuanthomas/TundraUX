@@ -111,6 +111,24 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
     runtime.shutdown().unwrap();
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn script_service_follows_the_document_when_editor_switches_workspaces() {
+    with_browser_host(|host| {
+        host.state.window_owner = WindowOwner::App(WindowApplication::Editor);
+        host.state.enter_screen(ShellScreen::Editor);
+        host.scripts = None;
+        host.window.services.acknowledge_updates();
+        host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
+        host.poll(Instant::now()).unwrap();
+        assert!(host.scripts.is_none());
+
+        host.state.pages.editor.set_script_workspace(true);
+        host.poll(Instant::now()).unwrap();
+        assert!(host.scripts.is_some());
+    });
+}
+
 #[test]
 fn background_queries_have_a_worker_without_enabling_settings_updates_in_other_windows() {
     use platform::management::ManagementKind;

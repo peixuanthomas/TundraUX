@@ -335,9 +335,7 @@ impl AppHostSession {
                 .needs(HostService::Terminal)
                 .then(|| CommandLineHosts::new(watchdog.clone())),
             vim: document.then(|| vim_host::EditorVimHost::new(watchdog.clone())),
-            scripts: application
-                .needs(HostService::Script)
-                .then(|| script_host::ScriptHosts::new(watchdog.clone())),
+            scripts: None,
             browser: application
                 .needs(HostService::Web)
                 .then(|| Default::default()),
@@ -361,9 +359,6 @@ impl AppHostSession {
                 runtime.set_cell_size(width, height);
             }
             if let Some(runtime) = &mut host.vim {
-                runtime.set_cell_size(width, height);
-            }
-            if let Some(runtime) = &mut host.scripts {
                 runtime.set_cell_size(width, height);
             }
             host.enable_workspace_images(application, width, height);
@@ -900,6 +895,22 @@ impl HostSession for AppHostSession {
         }
         if let Some(vim) = &mut self.vim {
             changed |= vim.poll(&mut self.state, self.platform.as_ref());
+        }
+        if self.scripts.is_none()
+            && self
+                .state
+                .pages
+                .editor
+                .iter()
+                .any(|(_, page)| page.script_enabled())
+            && let WindowOwner::App(owner) = self.state.window_owner
+            && owner.needs(HostService::Script)
+        {
+            let mut scripts = script_host::ScriptHosts::new(self.watchdog.clone());
+            let [width, height] = self.state.terminal_image_cell_size;
+            scripts.set_cell_size(width, height);
+            scripts.observe_window_focus(&self.state, self.focused);
+            self.scripts = Some(scripts);
         }
         if let Some(scripts) = &mut self.scripts {
             changed |= scripts.poll(&mut self.state, self.platform.as_ref());

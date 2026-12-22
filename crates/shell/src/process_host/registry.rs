@@ -240,7 +240,7 @@ macro_rules! applications {
 
 applications! {
     "command-line", app_command_line, command_line, Entry::CommandLine, ALL => Preferences [Terminal];
-    "editor", app_editor, editor, Entry::Editor, ALL => Preferences [Document];
+    "editor", app_editor, editor, Entry::Editor, ALL => Preferences [Document, Script];
     "script-editor", app_script_editor, script_editor, Entry::ScriptEditor, LINUX [Document, Script];
     "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0 => Preferences [Directory];
     "settings", app_settings, settings, Entry::Settings, ALL, 13 [SystemSettings, Diagnostics];

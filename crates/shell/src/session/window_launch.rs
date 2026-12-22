@@ -406,6 +406,12 @@ impl ShellSession {
             WindowOwner::Shell => true,
             WindowOwner::App(_) if new_session => true,
             WindowOwner::App(owner) if owner == launch.application() => false,
+            WindowOwner::App(owner)
+                if matches!(launch, WindowLaunch::EditorPath(_))
+                    && owner.needs(HostService::Document) =>
+            {
+                false
+            }
             WindowOwner::App(Settings)
                 if launch.application() == Management(ManagementKind::SystemSettings) =>
             {

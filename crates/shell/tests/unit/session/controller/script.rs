@@ -567,6 +567,30 @@ fn unsaved_launch_waits_for_the_original_documents_save_picker() {
 }
 
 #[test]
+fn script_picker_returns_a_document_to_the_requesting_window() {
+    let platform = &platform::mock::UnsupportedPlatform;
+    let mut state = session();
+    state.window_owner =
+        window_launch::WindowOwner::App(window_launch::WindowApplication::ScriptEditor);
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("open.sh");
+    std::fs::write(&path, "#!/bin/sh\necho picked\n").unwrap();
+
+    state.open_editor_picker(platform);
+    let request = state.editor_file_picker.as_ref().unwrap().request;
+    assert_eq!(state.window_launches.len(), 1);
+    state.window_launches.clear();
+    state.finish_editor_file_picker(request, Some(path.clone()), platform);
+    assert!(state.window_launches.is_empty());
+    assert_eq!(
+        state.pages.editor.editor_load_state.as_ref().unwrap().path,
+        path
+    );
+    assert!(state.pages.editor.script_enabled());
+    assert!(state.route_window_request(WindowLaunch::EditorPath(path.into()), true));
+}
+
+#[test]
 fn managed_first_save_waits_for_the_picker_and_only_launches_after_a_successful_write() {
     let platform = &platform::mock::UnsupportedPlatform;
     let mut state = session();
