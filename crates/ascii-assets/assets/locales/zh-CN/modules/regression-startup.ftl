@@ -77,7 +77,6 @@ startup-brand-reset-cancelled = 已取消重置。
 startup-brand-reset-prompt = 输入 RESET 清除 TundraUX 数据，或按回车取消：
 startup-brand-smoke = TundraUX Shell 初步测试
 startup-brand-shell = TundraUX Shell
-startup-brand-diagnostics = TundraUX 诊断
 startup-brand-macos-trash = TundraUX 文件管理器需要访问系统废纸篓。请在“系统设置 > 隐私与安全性 > 完全磁盘访问权限”中启用 TundraUX，然后退出并重新打开应用。
 startup-brand-macos-access-title = TundraUX 需要完全磁盘访问权限
 startup-brand-macos-access-message = 文件管理器需要完全磁盘访问权限才能列出、恢复和清空 macOS 废纸篓。请在系统设置中添加并启用 TundraUX，然后退出并重新打开应用。

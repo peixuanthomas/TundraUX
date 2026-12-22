@@ -703,6 +703,25 @@ fn install_temporary_storage(state: &mut ShellSession) -> std::path::PathBuf {
 }
 
 #[test]
+fn copied_report_uses_only_authorized_diagnostic_details() {
+    for role in [UserRole::Guest, UserRole::User, UserRole::Admin] {
+        let mut state = state(role);
+        let _language = i18n::enter_snapshot(state.language_snapshot());
+        state.copy_diagnostics_summary();
+        let copied = state.text_clipboard().read().unwrap();
+        assert!(copied.contains("Data path"));
+        assert_eq!(
+            copied.contains("/private/example/data"),
+            role != UserRole::Guest
+        );
+        assert_eq!(
+            copied.contains("Application path needs attention"),
+            role == UserRole::Guest
+        );
+    }
+}
+
+#[test]
 fn system_users_can_read_and_repair_application_diagnostics() {
     let mut user_state = state(UserRole::User);
     let (private_log_directory, private_log_path) = temporary_document("private.log", b"private");

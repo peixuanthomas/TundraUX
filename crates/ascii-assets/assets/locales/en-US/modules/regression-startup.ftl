@@ -83,7 +83,6 @@ startup-brand-reset-cancelled = Reset cancelled.
 startup-brand-reset-prompt = Type RESET to erase TundraUX data, or press Enter to cancel:{ " " }
 startup-brand-smoke = TundraUX shell - Phase 0 smoke
 startup-brand-shell = TundraUX Shell
-startup-brand-diagnostics = TundraUX Diagnostics
 startup-brand-macos-trash = TundraUX Explorer needs access to the system Trash. Enable TundraUX in System Settings > Privacy & Security > Full Disk Access, then quit and reopen the application.
 startup-brand-macos-access-title = TundraUX needs Full Disk Access
 startup-brand-macos-access-message = Explorer needs Full Disk Access to list, restore, and empty the macOS Trash. Add and enable TundraUX in System Settings, then quit and reopen the application.

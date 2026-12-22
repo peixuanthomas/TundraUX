@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::process_host::registry::status_report;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/unit/session/presentation/view_helpers_tests.rs"]
 mod tests;
@@ -77,61 +78,26 @@ pub(in crate::session) fn diagnostics_recovery_label(
     }
 }
 
+pub(in crate::session) fn diagnostics_category(
+    category: diagnostic_service::DiagnosticCategory,
+) -> status_report::Category {
+    use diagnostic_service::DiagnosticCategory;
+    match category {
+        DiagnosticCategory::Environment => status_report::Category::Environment,
+        DiagnosticCategory::Paths => status_report::Category::Paths,
+        DiagnosticCategory::Storage => status_report::Category::Storage,
+        DiagnosticCategory::Assets => status_report::Category::Assets,
+    }
+}
+
 pub(in crate::session) fn diagnostics_public_check_summary(
     check: &diagnostic_service::DiagnosticCheck,
 ) -> String {
-    use diagnostic_service::{DiagnosticCategory, DiagnosticStatus};
-
-    match (check.category, check.status) {
-        (DiagnosticCategory::Environment, DiagnosticStatus::Pass) => {
-            i18n::tr!("shell-environment-check-passed")
-        }
-        (DiagnosticCategory::Environment, DiagnosticStatus::Unsupported) => {
-            i18n::tr!("shell-environment-capability-is-unsupported")
-        }
-        (DiagnosticCategory::Environment, DiagnosticStatus::Warning) => {
-            i18n::tr!("shell-environment-check-needs-review")
-        }
-        (DiagnosticCategory::Environment, DiagnosticStatus::Fail) => {
-            i18n::tr!("shell-environment-check-failed")
-        }
-        (DiagnosticCategory::Paths, DiagnosticStatus::Pass) => {
-            i18n::tr!("shell-application-path-is-accessible")
-        }
-        (DiagnosticCategory::Paths, DiagnosticStatus::Unsupported) => {
-            i18n::tr!("shell-application-path-capability-is-unsupported")
-        }
-        (DiagnosticCategory::Paths, DiagnosticStatus::Warning) => {
-            i18n::tr!("shell-application-path-needs-attention")
-        }
-        (DiagnosticCategory::Paths, DiagnosticStatus::Fail) => {
-            i18n::tr!("shell-application-path-check-failed")
-        }
-        (DiagnosticCategory::Storage, DiagnosticStatus::Pass) => {
-            i18n::tr!("shell-storage-document-is-healthy")
-        }
-        (DiagnosticCategory::Storage, DiagnosticStatus::Unsupported) => {
-            i18n::tr!("shell-storage-capability-is-unsupported")
-        }
-        (DiagnosticCategory::Storage, DiagnosticStatus::Warning) => {
-            i18n::tr!("shell-storage-document-needs-attention")
-        }
-        (DiagnosticCategory::Storage, DiagnosticStatus::Fail) => {
-            i18n::tr!("shell-storage-document-check-failed")
-        }
-        (DiagnosticCategory::Assets, DiagnosticStatus::Pass) => {
-            i18n::tr!("shell-required-asset-is-available")
-        }
-        (DiagnosticCategory::Assets, DiagnosticStatus::Unsupported) => {
-            i18n::tr!("shell-required-asset-capability-is-unsupported")
-        }
-        (DiagnosticCategory::Assets, DiagnosticStatus::Warning) => {
-            i18n::tr!("shell-required-asset-needs-attention")
-        }
-        (DiagnosticCategory::Assets, DiagnosticStatus::Fail) => {
-            i18n::tr!("shell-required-asset-check-failed")
-        }
-    }
+    status_report::public_summary(
+        diagnostics_category(check.category),
+        diagnostics_status_to_ui(check.status).into(),
+    )
+    .render_current()
 }
 
 pub(in crate::session) fn explorer_system_time_label(

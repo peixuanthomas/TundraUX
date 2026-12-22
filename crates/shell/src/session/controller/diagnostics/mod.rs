@@ -1,5 +1,6 @@
 mod input;
 use crate::process_host::registry::status_diagnostics::{self, RepairNotice};
+use crate::process_host::registry::status_report;
 use crate::session::*;
 #[derive(Clone)]
 pub(in crate::session) struct ShellDiagnosticsTaskRuntime {
@@ -1212,43 +1213,34 @@ impl ShellSession {
             return;
         };
         let full = self.diagnostics_can_view_details();
-        use diagnostic_service::DiagnosticStatus;
-        use tundra_sdk::dashboard::CheckStatus;
-        let checks = snapshot.checks.iter().map(|check| match check.status {
-            DiagnosticStatus::Pass => CheckStatus::Pass,
-            DiagnosticStatus::Unsupported => CheckStatus::Unsupported,
-            DiagnosticStatus::Warning => CheckStatus::Warning,
-            DiagnosticStatus::Fail => CheckStatus::Fail,
-        });
-        let summary = crate::process_host::registry::diagnostics_summary(
-            checks,
+        let checks = snapshot
+            .checks
+            .iter()
+            .map(|check| status_report::Check {
+                category: diagnostics_category(check.category),
+                status: diagnostics_status_to_ui(check.status).into(),
+                status_label: check.status.label(),
+                label: &check.label,
+                detail: full.then_some(check.detail.as_str()),
+            })
+            .collect::<Vec<_>>();
+        let incidents = if full {
+            snapshot.incidents.as_slice()
+        } else {
+            &[]
+        };
+        let text = status_report::copied_report(
+            &checks,
             !snapshot.warnings.is_empty(),
             snapshot.logs.len(),
             snapshot.incidents.len(),
+            incidents.iter().map(|incident| status_report::Incident {
+                severity: format!("{:?}", incident.severity),
+                time: incident.occurred_at.to_string(),
+                id: &incident.incident_id,
+                summary: &incident.summary,
+            }),
         );
-        let mut lines = vec![i18n::tr!("startup-brand-diagnostics")];
-        lines.extend(summary.into_iter().map(|line| line.render_current()));
-        for check in &snapshot.checks {
-            lines.push(format!(
-                "[{}] {}: {}",
-                check.status.label(),
-                check.label,
-                if full {
-                    check.detail.clone()
-                } else {
-                    diagnostics_public_check_summary(check)
-                }
-            ));
-        }
-        if full {
-            for incident in &snapshot.incidents {
-                lines.push(format!(
-                    "[{:?}] {} {}: {}",
-                    incident.severity, incident.occurred_at, incident.incident_id, incident.summary
-                ));
-            }
-        }
-        let text = lines.join("\n");
         match self.text_clipboard().write(text) {
             Ok(()) => {
                 self.notify_toast(i18n::LocalizedText::from(i18n::msg!(

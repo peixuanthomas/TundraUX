@@ -76,3 +76,22 @@ app-system-status-repair-backups = ，已创建 { $backups } 份备份
 app-system-status-repair-restart = 存储已修复。请重启 TundraUX 后继续。
 app-system-status-repair-failed = { $failed } 项诊断修复操作失败
 app-system-status-repair-completed = 诊断修复完成
+
+app-system-status-environment-check-passed = 环境检查通过
+app-system-status-environment-capability-is-unsupported = 不支持环境功能
+app-system-status-environment-check-needs-review = 环境检查需要复核
+app-system-status-environment-check-failed = 环境检查失败
+app-system-status-application-path-is-accessible = 应用路径可访问
+app-system-status-application-path-capability-is-unsupported = 不支持应用路径功能
+app-system-status-application-path-needs-attention = 应用路径需要处理
+app-system-status-application-path-check-failed = 应用路径检查失败
+app-system-status-storage-document-is-healthy = 存储文档正常
+app-system-status-storage-capability-is-unsupported = 不支持存储功能
+app-system-status-storage-document-needs-attention = 存储文档需要处理
+app-system-status-storage-document-check-failed = 存储文档检查失败
+app-system-status-required-asset-is-available = 所需资源可用
+app-system-status-required-asset-capability-is-unsupported = 不支持所需资源功能
+app-system-status-required-asset-needs-attention = 所需资源需要处理
+app-system-status-required-asset-check-failed = 所需资源检查失败
+
+app-system-status-report-title = TundraUX 诊断

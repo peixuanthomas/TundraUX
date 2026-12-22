@@ -76,3 +76,22 @@ app-system-status-repair-backups = , { $backups } backup(s) created
 app-system-status-repair-restart = Storage was repaired. Restart TundraUX to continue.
 app-system-status-repair-failed = { $failed } diagnostics repair action(s) failed
 app-system-status-repair-completed = Diagnostics repair completed
+
+app-system-status-environment-check-passed = Environment check passed
+app-system-status-environment-capability-is-unsupported = Environment capability is unsupported
+app-system-status-environment-check-needs-review = Environment check needs review
+app-system-status-environment-check-failed = Environment check failed
+app-system-status-application-path-is-accessible = Application path is accessible
+app-system-status-application-path-capability-is-unsupported = Application path capability is unsupported
+app-system-status-application-path-needs-attention = Application path needs attention
+app-system-status-application-path-check-failed = Application path check failed
+app-system-status-storage-document-is-healthy = Storage document is healthy
+app-system-status-storage-capability-is-unsupported = Storage capability is unsupported
+app-system-status-storage-document-needs-attention = Storage document needs attention
+app-system-status-storage-document-check-failed = Storage document check failed
+app-system-status-required-asset-is-available = Required asset is available
+app-system-status-required-asset-capability-is-unsupported = Required asset capability is unsupported
+app-system-status-required-asset-needs-attention = Required asset needs attention
+app-system-status-required-asset-check-failed = Required asset check failed
+
+app-system-status-report-title = TundraUX Diagnostics

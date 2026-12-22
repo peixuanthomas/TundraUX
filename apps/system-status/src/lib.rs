@@ -4,6 +4,7 @@ pub mod diagnostics;
 pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
 mod help;
 pub mod metrics;
+pub mod report;
 pub use help::help;
 
 use std::collections::{BTreeMap, BTreeSet};
