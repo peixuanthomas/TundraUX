@@ -30,11 +30,21 @@ fn result(session_id: u64, stop_id: u64, kind: Kind) -> Event {
 }
 
 #[test]
+fn only_saved_scripts_have_a_runnable_path() {
+    use app_script_editor::runnable_path;
+    let path = std::path::Path::new("脚本.sh");
+    assert_eq!(runnable_path(None, false), None);
+    assert_eq!(runnable_path(Some(path), true), None);
+    assert_eq!(runnable_path(Some(path), false), Some(path));
+}
+
+#[test]
 fn script_run_waits_for_a_real_save_and_can_be_cancelled() {
     let mut app = create();
     app.start(Launch::default());
     let tools = app.page().script.unwrap();
     assert_eq!(tools.initial_text, "#!/usr/bin/env bash\n");
+    assert_eq!(tools.initial_language, "Shell");
     assert_eq!(tools.extension, "sh");
     app.update(Event::Script(Input::Run { debug: true }));
     let save = Event::Script(Input::Unsaved { active: true });

@@ -1,4 +1,5 @@
 //! Connects script controls to the existing document and save workflow.
+use crate::process_host::registry::runnable_script_path;
 use crate::session::terminal_clipboard::TerminalClipboard;
 use crate::session::*;
 use script_runtime::RuntimeCommand;
@@ -167,7 +168,11 @@ impl ShellSession {
             .editor_state()
             .is_some_and(|editor| editor.document.path.is_none())
         {
-            self.pages.editor.editor_options.language = Some("Shell");
+            self.pages.editor.editor_options.language = self
+                .pages
+                .editor
+                .script_tools()
+                .map(|tools| tools.initial_language);
         }
         self.app.set_editor_source_change_tracking(true);
         self.pages.editor.editor_open_menu = None;
@@ -187,10 +192,9 @@ impl ShellSession {
     pub(in crate::session) fn editor_content_area(&self, main: Rect) -> Rect {
         if self.pages.editor.script_enabled() {
             let page = &self.pages.editor.script;
-            let dirty = self
-                .app
-                .editor_state()
-                .is_some_and(|editor| editor.is_dirty() || editor.document.path.is_none());
+            let dirty = self.app.editor_state().is_some_and(|editor| {
+                runnable_script_path(editor.document.path.as_deref(), editor.is_dirty()).is_none()
+            });
             ui::script_editor_area_with_state(
                 main,
                 self.pages.editor.script_tools().unwrap().actions,
@@ -242,10 +246,9 @@ impl ShellSession {
             .script_tools()
             .map(|tools| tools.actions)
             .unwrap_or_default();
-        model.editor.dirty = self
-            .app
-            .editor_state()
-            .is_some_and(|editor| editor.is_dirty() || editor.document.path.is_none());
+        model.editor.dirty = self.app.editor_state().is_some_and(|editor| {
+            runnable_script_path(editor.document.path.as_deref(), editor.is_dirty()).is_none()
+        });
         model.output = page.output.clone();
         model.output_clipboard = page.terminal_clipboard.view();
         model.expression = page.expression.clone();
@@ -323,8 +326,8 @@ impl ShellSession {
         let Some(editor) = self.app.editor_state() else {
             return false;
         };
-        let input = if let Some(path) = &editor.document.path
-            && !editor.is_dirty()
+        let input = if let Some(path) =
+            runnable_script_path(editor.document.path.as_deref(), editor.is_dirty())
         {
             let changed = self
                 .pages
@@ -340,7 +343,7 @@ impl ShellSession {
                     shell_words::split(body).ok()
                 });
             Input::Ready {
-                path: path.clone(),
+                path: path.to_owned(),
                 header,
                 interpreter: shell_words::split(&settings.interpreter).ok(),
                 arguments: shell_words::split(&settings.arguments).ok(),

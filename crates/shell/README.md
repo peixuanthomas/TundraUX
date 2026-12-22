@@ -156,7 +156,7 @@ Packages provides its category and operation rules. Shell checks each action aga
 
 The Explorer picker hosts both Save As and downloads. Explorer supplies the prompts and validates the destination name before Shell joins it to the selected directory.
 
-For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
+For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Script Editor chooses the syntax language for a new script and tells Shell when a document needs saving before a run. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
 
 System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls.
 

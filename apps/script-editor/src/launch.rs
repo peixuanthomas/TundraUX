@@ -9,6 +9,10 @@ use tundra_sdk::{
     msg,
 };
 
+pub fn runnable_path(path: Option<&Path>, dirty: bool) -> Option<&Path> {
+    path.filter(|_| !dirty)
+}
+
 impl ScriptEditor {
     pub(super) fn settings_form(&self) -> Effect {
         let settings = &self.state.settings;
