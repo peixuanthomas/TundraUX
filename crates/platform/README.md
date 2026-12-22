@@ -1,6 +1,6 @@
 # platform
 
-Linux management operations launch the current Shell executable in helper mode.
+Linux management operations launch the current Shell executable in helper mode. The helper and Shell use the same rule for package configuration questions that require a reply after cancellation.
 
 `platform` is the operating-system boundary. Its `Platform` trait provides the common native interface; `management` describes system administration in typed queries and commands used by the built-in management apps. Platform backends own native file, process, authorization, and command handling.
 

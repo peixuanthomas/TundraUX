@@ -106,7 +106,7 @@ struct ManagementEditor {
 
 impl ManagementEditor {
     fn requires_answer(&self) -> bool {
-        matches!(&self.purpose, FormPurpose::Answer(id) if id.starts_with("package-config-"))
+        matches!(&self.purpose, FormPurpose::Answer(id) if question_requires_answer(id))
     }
 
     fn edit_field(&mut self, index: usize, event: InputEvent, area: Rect) {

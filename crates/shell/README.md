@@ -182,7 +182,7 @@ For PDF previews, Shell supplies raster size estimates to Editor and retains its
 
 System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls. Profile storage and the app share the SDK metric IDs. Shell translates gestures into layout changes and forwards save results. System Status owns the draft, checks outstanding saves and reports which widgets can be added.
 
-Management tables use the column limits declared by the active app. Shell does not infer the page from translated column headings.
+Management tables use the column limits declared by the active app. Management forms follow the platform helper’s cancellation rules for required answers. Shell does not infer the page from translated column headings.
 
 The Tasks app picks which system records to keep on a personal refresh. Shell retains their native identities and the previously authorized refresh action.
 

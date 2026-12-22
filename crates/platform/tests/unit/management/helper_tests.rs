@@ -492,3 +492,30 @@ fn only_network_changes_stage_a_stable_recovery_binary() {
         assert!(!needs_stable_recovery_binary(&command));
     }
 }
+
+#[test]
+fn cancellation_still_accepts_a_required_configuration_answer() {
+    let (events, _events) = mpsc::sync_channel(2);
+    let (send, inputs) = mpsc::channel();
+    let mut worker = WorkerInteraction {
+        events,
+        inputs,
+        cancelled: Arc::new(AtomicBool::new(true)),
+        terminal: VecDeque::new(),
+        size: None,
+    };
+    send.send(OperationInput::Answer {
+        id: "package-config-1".into(),
+        value: "keep".into(),
+    })
+    .unwrap();
+    drop(send);
+    assert!(matches!(
+        worker.ask("confirm", "", &[], false),
+        Err(ManagementError::Cancelled)
+    ));
+    assert_eq!(
+        worker.ask("package-config-1", "", &[], false).unwrap(),
+        "keep"
+    );
+}

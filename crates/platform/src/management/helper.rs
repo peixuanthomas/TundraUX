@@ -376,7 +376,7 @@ impl OperationInteraction for WorkerInteraction {
             if id == "network-confirm-120" && started.elapsed() >= Duration::from_secs(120) {
                 return Err(ManagementError::Cancelled);
             }
-            if self.cancelled.load(Ordering::Relaxed) && !id.starts_with("package-config-") {
+            if self.cancelled.load(Ordering::Relaxed) && !question_requires_answer(id) {
                 return Err(ManagementError::Cancelled);
             }
             match self.inputs.recv_timeout(Duration::from_millis(100)) {

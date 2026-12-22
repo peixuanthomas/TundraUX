@@ -242,6 +242,11 @@ pub enum OperationEvent {
     },
 }
 
+/// The helper must receive a configuration choice even after a cancellation request.
+pub fn question_requires_answer(id: &str) -> bool {
+    id.starts_with("package-config-")
+}
+
 pub trait OperationInteraction {
     fn emit(&mut self, event: OperationEvent);
     fn ask(
