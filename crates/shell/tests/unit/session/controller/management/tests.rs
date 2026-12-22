@@ -4183,6 +4183,36 @@ fn backup_defaults_only_fill_missing_query_options() {
 }
 
 #[test]
+fn process_service_links_forward_only_the_native_target_and_optional_scope() {
+    let mut session = shortcut_action_state(ManagementKind::Processes, "open_service");
+    session.platform_kind = PlatformKind::Linux;
+    session.window_owner =
+        WindowOwner::App(WindowApplication::Management(ManagementKind::Processes));
+    for scope in [Some("user"), Some("system"), None] {
+        let row = session.pages.management.management_state.snapshot.rows[0].clone();
+        let mut action = row.actions[0].clone();
+        action
+            .values
+            .insert("unit".into(), "example.service".into());
+        if let Some(scope) = scope {
+            action.values.insert("scope".into(), scope.into());
+        }
+        session.perform_management_action(action, Some(row));
+
+        let mut expected = ManagementQuery::new(ManagementKind::Services);
+        expected.target = Some("example.service".into());
+        expected.scope = scope.unwrap_or_default().into();
+        assert_eq!(
+            session.window_launches.pop_front(),
+            Some(WindowRequest::Open {
+                launch: WindowLaunch::Management(expected),
+                new_session: false
+            })
+        );
+    }
+}
+
+#[test]
 fn changing_the_service_scope_does_not_copy_unrelated_native_values_into_the_query() {
     let mut session = shortcut_action_state(ManagementKind::Services, "start");
     session.perform_management_action(

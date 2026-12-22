@@ -143,7 +143,7 @@ An App accepts a typed event and returns a page or a request through the [SDK](.
 | Setup and Settings | Choose fields and actions, validate drafts and interpret update results | Show locks, recheck provider and configuration versions, run workers and persist authorized changes |
 | Clock and System Status | Edit times, group reminders, manage dashboard drafts, rank samples and summarize diagnostic results | Advance the scheduler, translate card gestures, map samples into widgets, retain backup paths and authorize repairs |
 | Logs | Interpret process and service links, build filters, rank levels, name phases and decide when to refresh | Read authorized events, pass selected fields to the detail template, bind sort keys and keep selection on the same record |
-| Processes and other management apps | Describe column meanings, available actions, forms and target labels | Size and sort columns, bind controls and check native identities and approval requirements |
+| Processes and other management apps | Describe column meanings, available actions, forms and target labels | Size and sort columns, bind controls, forward service links with their original scope and check native identities and approvals |
 | Tasks and Scheduled Tasks | Select cached history and validate preview results against the draft | Keep native records and run or cancel background work at the requested time |
 | Command Line | Parse and complete session commands | Validate launch arguments and restart requests, protect sensitive values and host the terminal |
 

@@ -474,13 +474,10 @@ impl ShellSession {
             return;
         }
         if effect == AppEffect::OpenService {
-            if let Some(unit) = values.get("unit").cloned() {
+            if let Some(unit) = values.remove("unit") {
                 let mut query = ManagementQuery::new(ManagementKind::Services);
                 query.target = Some(unit);
-                query.scope = values
-                    .get("scope")
-                    .cloned()
-                    .unwrap_or_else(|| "system".into());
+                query.scope = values.remove("scope").unwrap_or_default();
                 self.open_management_query(query);
             }
             return;
