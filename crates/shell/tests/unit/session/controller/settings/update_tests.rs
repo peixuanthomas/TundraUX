@@ -80,7 +80,7 @@ fn prepared_update_waits_for_auto_admin_completion_or_rejection() {
             );
             assert_eq!(
                 state.settings_update_state.status,
-                i18n::LocalizedText::from(i18n::msg!("progress-phase-restart"))
+                i18n::LocalizedText::from(i18n::msg!("app-settings-progress-phase-restart"))
             );
         }
         assert!(state.settings_task_runtime.drain_update_events().is_empty());
@@ -118,7 +118,7 @@ fn prepared_update_waits_for_auto_admin_completion_or_rejection() {
         assert_eq!(state.update_apply_manifest.as_ref(), Some(&manifest));
         assert_eq!(
             state.settings_update_state.status,
-            i18n::LocalizedText::from(i18n::msg!("settings-update-restarting"))
+            i18n::LocalizedText::from(i18n::msg!("app-settings-update-restarting"))
         );
     }
 }
@@ -201,12 +201,14 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
     )
     .into();
     let invalid = settings_forms::parse_extensions("bad/suffix").unwrap_err();
-    let relation = update_relation_label(&update_service::UpdateRelation::Diverged {
-        remote_ahead: 2,
-        local_ahead: 3,
-    });
+    let relation = crate::process_host::registry::settings_update::update_relation_label(
+        &update_service::UpdateRelation::Diverged {
+            remote_ahead: 2,
+            local_ahead: 3,
+        },
+    );
     let error: i18n::LocalizedText = i18n::msg!(
-        "settings-update-failed",
+        "app-settings-update-failed",
         reason = i18n::msg!("settings-admin-required")
     )
     .into();

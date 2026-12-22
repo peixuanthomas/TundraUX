@@ -20,7 +20,7 @@ mod browser;
 mod devices;
 mod numbers;
 mod sections;
-mod update;
+pub mod update;
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 struct Settings {

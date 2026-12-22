@@ -1,17 +1,1 @@
-progress-download-known = 下载：{ $percent }% · { $size }
-progress-download-unknown = 下载：{ $size } · 总大小未知
-progress-compile-complete = 编译：100% · 已完成
-progress-compile-known = 编译：{ $percent }% · { $completed }/{ $total } 个单元
-progress-compile-preparing = 编译：正在准备构建 · 总量未知
 progress-vim-reused = Vim 无需更新，跳过编译并复用已安装的引擎
-progress-phase-checking = 正在检查更新
-progress-phase-downloading = 正在下载更新
-progress-phase-toolchain = 正在检查构建工具
-progress-phase-compiling = 正在编译
-progress-phase-staging = 正在暂存更新
-progress-phase-replacing = 正在准备替换
-progress-phase-restart = 等待重新启动
-progress-phase-failed = 更新失败
-progress-phase-cancelling = 正在取消更新
-progress-phase-cancelled = 更新已取消
-settings-update-cancelling = 正在取消更新并清理临时文件

@@ -10,7 +10,7 @@ The [document commands](src/document/commands.rs) supply toolbar, menu and edito
 
 The [file browser contract](src/files/browser.rs) lets a directory service ask an App to filter, select, sort or open entries without linking that App. [Document](src/document.rs) and [script](src/document/script.rs) types carry typed requests and revision data. Home and Launcher share [grid](src/grid.rs) entry IDs, icon limits and launch plans. The [installation data](src/install.rs) carries progress, browser recovery choices and source history without a dependency on the updater.
 
-The [settings contract](src/settings.rs) shares the accepted format of one file suffix, the storage limits, the default screen timeout, and the alignment and administration policy types. Settings parses the editable list and reports input errors before requesting a write.
+The [settings contract](src/settings.rs) shares the accepted format of one file suffix, the storage limits, the default screen timeout, and the alignment and administration policy types. [Installation data](src/install.rs) describes a checked release or source history and the events reported by the updater. Settings parses the editable list and reports input errors before requesting a write.
 
 ## First application
 

@@ -12,19 +12,11 @@ pub const MIN_ANIMATION_SPEED_PERCENT: u16 = 50;
 pub const MAX_ANIMATION_SPEED_PERCENT: u16 = 200;
 pub const ANIMATION_SPEED_STEP_PERCENT: u16 = 25;
 pub use tundra_sdk::settings::{
-    AutoAdminPolicy, DEFAULT_SCREEN_TIMEOUT_SECONDS, StatusTextAlignment,
+    AutoAdminPolicy, DEFAULT_SCREEN_TIMEOUT_SECONDS, LinuxUpdateMode, StatusTextAlignment,
 };
 
 fn default_screen_timeout_seconds() -> u64 {
     DEFAULT_SCREEN_TIMEOUT_SECONDS
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum LinuxUpdateMode {
-    #[default]
-    Release,
-    Beta,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

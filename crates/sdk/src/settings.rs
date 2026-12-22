@@ -22,6 +22,15 @@ pub enum StatusTextAlignment {
     Right,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+pub enum LinuxUpdateMode {
+    #[default]
+    Release,
+    Beta,
+}
+
 pub struct SettingsTemplate;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -1,10 +1,9 @@
-use super::*;
 use crate::session::*;
 
 impl ShellSession {
     pub(super) fn select_update_commit(&mut self, index: usize) {
         let update = &self.settings_update_state;
-        if update.busy || update.phase == Some(update_service::UpdatePhase::WaitingForRestart) {
+        if update.busy() {
             return;
         }
         let Some(state) = self.pages.settings.settings_state.as_mut() else {
@@ -42,43 +41,24 @@ impl ShellSession {
         } else {
             1
         };
-        let update = &self.settings_update_state;
-        let Some(check) = &update.check_result else {
+        use tundra_sdk::help::Key;
+        if !self.settings_update_state.graph_focused() {
             return false;
-        };
-        let rows = check.git_rows();
-        let Some(index) = update.git_selected.filter(|index| *index < rows.len()) else {
-            return false;
-        };
-        let first = || rows.iter().position(|row| row.commit.is_some());
-        let last = || rows.iter().rposition(|row| row.commit.is_some());
-        let selected = match key {
-            InputKey::Up => rows[..index].iter().rposition(|row| row.commit.is_some()),
-            InputKey::Down => rows[index + 1..]
-                .iter()
-                .position(|row| row.commit.is_some())
-                .map(|next| index + 1 + next),
-            InputKey::Home => first(),
-            InputKey::End => last(),
-            InputKey::PageUp => rows[..=index.saturating_sub(capacity)]
-                .iter()
-                .rposition(|row| row.commit.is_some())
-                .or_else(first),
-            InputKey::PageDown => {
-                let start = (index + capacity).min(rows.len() - 1);
-                rows[start..]
-                    .iter()
-                    .position(|row| row.commit.is_some())
-                    .map(|next| start + next)
-                    .or_else(last)
-            }
+        }
+        let key = match key {
+            InputKey::Up => Key::Up,
+            InputKey::Down => Key::Down,
+            InputKey::Home => Key::Home,
+            InputKey::End => Key::End,
+            InputKey::PageUp => Key::PageUp,
+            InputKey::PageDown => Key::PageDown,
             InputKey::Enter | InputKey::Char(' ') => {
                 self.open_update_confirmation();
                 return true;
             }
             _ => return false,
         };
-        if let Some(index) = selected {
+        if let Some(index) = self.settings_update_state.graph_target(key, capacity) {
             self.select_update_commit(index);
         }
         true
@@ -88,14 +68,10 @@ impl ShellSession {
         self.update_restart_requested = false;
         match self.settings_task_runtime.cancel_update() {
             Ok(true) => {
-                self.settings_update_state.error = None;
-                // Clear the restart request immediately. The worker remains
-                // registered until its processes and private files are gone.
+                // The worker remains registered until its processes and private files are gone.
                 self.update_apply_manifest = None;
-                self.settings_update_state.confirmed_sha = None;
-                self.settings_update_state.busy = true;
-                self.settings_update_state.phase = Some(update_service::UpdatePhase::Cancelling);
-                self.notify_update_status(i18n::msg!("settings-update-cancelling"));
+                self.settings_update_state.cancelling();
+                self.notify_update_status();
             }
             Ok(false) => {}
             Err(error) => {
@@ -126,10 +102,7 @@ impl ShellSession {
         };
         let result = (|| {
             let mut config = storage.load_config()?;
-            config.linux_update_mode = match config.linux_update_mode {
-                storage::LinuxUpdateMode::Release => storage::LinuxUpdateMode::Beta,
-                storage::LinuxUpdateMode::Beta => storage::LinuxUpdateMode::Release,
-            };
+            config.linux_update_mode = SettingsUpdateState::next_mode(config.linux_update_mode);
             if self.defer_workspace_config(config.clone(), |state, result| match result {
                 Ok(config) => {
                     state.settings_update_state = SettingsUpdateState {
@@ -160,93 +133,61 @@ impl ShellSession {
         }
     }
 
-    fn notify_update_status(&mut self, message: i18n::LocalizedMessage) {
-        self.settings_update_state.status = message.into();
+    fn notify_update_status(&mut self) {
         self.notify_status(self.settings_update_state.status.clone());
     }
 
     pub(in crate::session) fn begin_update_check(&mut self) {
-        self.settings_update_state.confirmed_sha = None;
-        if !self.settings_task_runtime.update_supported() {
-            self.notify_update_status(i18n::msg!("settings-update-unsupported"));
-            self.settings_update_state.phase = None;
+        let supported = self.settings_task_runtime.update_supported();
+        let busy = self.settings_task_runtime.update_busy();
+        if !self.settings_update_state.begin_check(supported, busy) {
+            self.notify_update_status();
             return;
         }
-        if self.settings_update_state.busy || self.settings_task_runtime.update_busy() {
-            self.notify_update_status(i18n::msg!("settings-update-running"));
-            return;
-        }
-        self.settings_update_state.error = None;
-        self.settings_update_state.activity = None;
-        self.settings_update_state.check_result = None;
-        self.settings_update_state.git_selected = None;
-        self.settings_update_state.git_offset = 0;
         match self.settings_task_runtime.submit_update_check(
             update_service::current_build_identity(),
             self.settings_update_state.mode,
         ) {
             Ok(()) => {
                 self.register_settings_update(TaskClass::Query);
-                self.settings_update_state.busy = true;
-                self.settings_update_state.phase = Some(update_service::UpdatePhase::Checking);
-                self.notify_update_status(i18n::msg!("settings-checking-github"));
+                self.notify_update_status();
             }
             Err(error) => self.set_update_error(error),
         }
     }
 
     pub(in crate::session) fn open_update_confirmation(&mut self) {
-        if self.settings_update_state.busy || self.settings_task_runtime.update_busy() {
-            self.notify_status(i18n::msg!("settings-update-wait"));
-            return;
-        }
-        if !self.settings_task_runtime.update_supported() {
-            self.set_update_error(i18n::msg!("settings-update-unsupported"));
-            return;
-        }
-        if !self.can_change_global_settings() {
-            self.set_update_error(i18n::msg!("settings-update-admin-required"));
-            return;
-        }
-        let Some(sha) = self.settings_update_state.selected_build() else {
-            self.set_update_error(i18n::msg!("settings-update-check-first"));
-            return;
-        };
         let identity = update_service::current_build_identity();
-        let app = self.pages.settings.model();
-        if !app
+        let build = self.settings_build(&identity);
+        let available = self
+            .pages
+            .settings
+            .model()
             .sections
-            .update_available(&self.settings_build(&identity))
+            .update_available(&build);
+        let (supported, admin) = (build.supported, build.admin);
+        let busy = self.settings_task_runtime.update_busy();
+        match self
+            .settings_update_state
+            .request_install(busy, supported, admin, available)
         {
-            self.notify_update_status(i18n::msg!("settings-update-current-build"));
-            return;
+            Ok(true) => {}
+            Ok(false) => self.notify_update_status(),
+            Err(error) => self.set_update_error(error),
         }
-        self.settings_update_state.confirmed_sha = Some(sha.to_owned());
-        self.settings_update_state.confirm_selected = true;
     }
 
     pub(in crate::session) fn cancel_update_confirmation(&mut self) {
-        self.settings_update_state.confirmed_sha = None;
-        self.settings_update_state.confirm_selected = true;
-        self.notify_update_status(i18n::msg!("settings-update-cancelled"));
+        self.settings_update_state.cancel_confirmation();
+        self.notify_update_status();
     }
 
     pub(in crate::session) fn begin_confirmed_update(&mut self) {
-        let Some(sha) = self.settings_update_state.confirmed_sha.take() else {
-            return;
-        };
-        if !self.can_change_global_settings() {
-            self.set_update_error(i18n::msg!("settings-update-admin-required"));
-            return;
-        }
-        let Some(check) = self
-            .settings_update_state
-            .check_result
-            .as_ref()
-            .and_then(|check| check.for_selected_build(&sha))
-        else {
-            self.set_update_error(i18n::msg!("settings-update-check-expired"));
-            return;
+        let admin = self.can_change_global_settings();
+        let check = match self.settings_update_state.take_confirmed(admin) {
+            Ok(Some(check)) => check,
+            Ok(None) => return,
+            Err(error) => return self.set_update_error(error),
         };
         let install_dir = match std::env::current_exe()
             .ok()
@@ -264,12 +205,8 @@ impl ShellSession {
         {
             Ok(()) => {
                 self.register_settings_update(TaskClass::Operation);
-                self.settings_update_state.busy = true;
-                self.settings_update_state.error = None;
-                self.settings_update_state.activity =
-                    Some(ui::components::UpdateActivityViewModel::default());
-                self.settings_update_state.phase = Some(update_service::UpdatePhase::Downloading);
-                self.notify_update_status(i18n::msg!("settings-update-downloading"));
+                self.settings_update_state.downloading();
+                self.notify_update_status();
             }
             Err(error) => self.set_update_error(error),
         }
@@ -277,23 +214,7 @@ impl ShellSession {
 
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
         self.update_restart_requested = false;
-        let message = message.into();
-        // Keep backend diagnostics intact while adding context to the UI.
-        let diagnostic = match &message {
-            i18n::LocalizedText::Raw(raw) => raw.clone(),
-            i18n::LocalizedText::Message(message) => format!("{} {:?}", message.id, message.args),
-        };
-        let message = i18n::LocalizedText::from(i18n::msg!(
-            "startup-update-error-explanation",
-            details = message
-        ));
-        self.settings_update_state.busy = false;
-        self.settings_update_state.phase = Some(update_service::UpdatePhase::Failed);
-        self.settings_update_state.status =
-            i18n::msg!("settings-update-failed", reason = message.clone()).into();
-        self.settings_update_state.error = Some(message);
-        self.settings_update_state
-            .append_output(&format!("ERROR: {diagnostic}"));
+        self.settings_update_state.failed(message.into());
         self.notify_page_error(self.settings_update_state.status.clone());
     }
 
@@ -346,10 +267,7 @@ impl ShellSession {
             }
             match event {
                 SettingsUpdateTaskEvent::Progress(progress) => {
-                    let changed_phase =
-                        self.settings_update_state.phase.as_ref() != Some(&progress.phase);
-                    self.settings_update_state.apply_progress(progress);
-                    if changed_phase
+                    if self.settings_update_state.apply_progress(progress)
                         && self
                             .pages
                             .settings
@@ -357,21 +275,12 @@ impl ShellSession {
                             .as_ref()
                             .is_some_and(|state| state.category == ui::SettingsCategory::Update)
                     {
-                        self.notify_status(self.settings_update_state.status.clone());
+                        self.notify_update_status();
                     }
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Ok(result)) => {
-                    self.settings_update_state.busy = false;
-                    self.settings_update_state.phase = None;
-                    self.settings_update_state.error = None;
-                    self.notify_update_status(checked_update_label(&result));
-                    self.settings_update_state.git_selected =
-                        result.git_rows().iter().position(|row| {
-                            row.commit
-                                .as_ref()
-                                .is_some_and(|commit| commit.sha == result.head_sha)
-                        });
-                    self.settings_update_state.check_result = Some(result);
+                    self.settings_update_state.checked(result);
+                    self.notify_update_status();
                     self.reveal_selected_update_commit();
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Err(error))
@@ -382,18 +291,14 @@ impl ShellSession {
                     self.set_update_error(error.to_string());
                 }
                 SettingsUpdateTaskEvent::PrepareCompleted(Ok(manifest_path)) => {
-                    self.settings_update_state.busy = false;
-                    self.settings_update_state.phase =
-                        Some(update_service::UpdatePhase::WaitingForRestart);
-                    self.notify_update_status(i18n::msg!("progress-phase-restart"));
+                    self.settings_update_state.prepared();
+                    self.notify_update_status();
                     self.update_apply_manifest = Some(manifest_path);
                 }
                 SettingsUpdateTaskEvent::Cancelled => {
                     self.update_apply_manifest = None;
-                    self.settings_update_state.busy = false;
-                    self.settings_update_state.phase = Some(update_service::UpdatePhase::Cancelled);
-                    self.settings_update_state.error = None;
-                    self.notify_update_status(i18n::msg!("settings-update-cancelled"));
+                    self.settings_update_state.cancelled();
+                    self.notify_update_status();
                 }
             }
         }
@@ -403,7 +308,8 @@ impl ShellSession {
             && !self.update_restart_requested
         {
             changed = true;
-            self.notify_update_status(i18n::msg!("settings-update-restarting"));
+            self.settings_update_state.restarting();
+            self.notify_update_status();
             self.update_restart_requested = true;
         }
         changed

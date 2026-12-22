@@ -1,6 +1,6 @@
 # update-service
 
-Checks releases and source revisions, downloads and verifies packages, and handles installation, startup confirmation and rollback. [Settings](../../apps/settings/README.md) and [Browser](../../apps/browser/README.md) share the same optional browser installation and progress data.
+Checks releases and source revisions, downloads and verifies packages, and handles installation, startup confirmation and rollback. [Settings](../../apps/settings/README.md) and [Browser](../../apps/browser/README.md) share the same optional browser installation and progress data. The service re-exports checked revisions, releases and progress from the [SDK](../sdk/src/install.rs) so Settings can handle results without linking the installer.
 
 Both source updates and builds use [git-runtime](../git-runtime/README.md). They prefer Git on PATH and unpack a private copy when it is missing. The embedded command line keeps the user’s own tools.
 

@@ -8,6 +8,8 @@ Browser actions use a settings snapshot. Changes carry explicit values. Each con
 
 Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.
 
+The [update page](src/update.rs) tracks the selected revision, skips graph connectors when moving between commits, compares versions and handles progress, failures and cancellation. It keeps the latest 200 lines of output and waits for an explicit completion event before displaying 100%.
+
 Run `cargo test --locked -p app-settings` without a Shell process.
 
 [Keyboard help](src/help.rs) covers navigating settings, editing numbers and reviewing updates. The bindings cover field activation, value changes and checking for updates. Text entry remains local to the active field.

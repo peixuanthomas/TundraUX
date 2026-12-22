@@ -250,7 +250,7 @@ pub(super) fn settings_build<'a>(
     admin: bool,
 ) -> tundra_sdk::settings::Build<'a> {
     use tundra_sdk::settings::{Build, Channel, RemoteBuild};
-    use update_service::{UpdatePhase, UpdateRelation};
+    use update_service::UpdateRelation;
     Build {
         channel: match platform {
             PlatformKind::Windows => Channel::Source,
@@ -273,7 +273,7 @@ pub(super) fn settings_build<'a>(
         selected: update.selected_build(),
         confirmed: update.confirmed_sha.as_deref(),
         dirty: identity.dirty,
-        busy: update.busy || update.phase == Some(UpdatePhase::WaitingForRestart),
+        busy: update.busy(),
         supported,
         admin,
     }
@@ -292,8 +292,22 @@ pub(super) fn update_settings_view(
         action,
         confirmation,
     } = sections.update(build);
-    let mut activity = update.activity.clone().unwrap_or_default();
-    activity.show_build_details = source;
+    let mut activity = ui::components::UpdateActivityViewModel {
+        show_build_details: source,
+        ..Default::default()
+    };
+    if let Some(progress) = &update.activity {
+        for (value, meter) in [
+            (&progress.download, &mut activity.download),
+            (&progress.compilation, &mut activity.compilation),
+        ] {
+            if let Some(value) = value {
+                meter.percent = value.percent;
+                meter.label = value.label.clone();
+            }
+        }
+        activity.output.clone_from(&progress.output);
+    }
     let panel = if source {
         let tree = check.and_then(|check| check.git_tree.as_ref());
         let message = match tree {
@@ -338,45 +352,6 @@ pub(super) fn update_settings_view(
             confirmation,
         },
     )
-}
-
-pub(super) fn checked_update_label(
-    result: &update_service::UpdateCheckResult,
-) -> i18n::LocalizedMessage {
-    if result.release.is_some() {
-        match result.relation {
-            update_service::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
-            update_service::UpdateRelation::Behind { .. } => {
-                i18n::msg!("settings-release-available")
-            }
-            _ => i18n::msg!("settings-release-different"),
-        }
-    } else {
-        update_relation_label(&result.relation)
-    }
-}
-
-pub(super) fn update_relation_label(
-    relation: &update_service::UpdateRelation,
-) -> i18n::LocalizedMessage {
-    match relation {
-        update_service::UpdateRelation::Identical => i18n::msg!("settings-up-to-date"),
-        update_service::UpdateRelation::Behind { remote_ahead } => {
-            i18n::msg!("settings-update-behind", count = *remote_ahead)
-        }
-        update_service::UpdateRelation::Ahead { local_ahead } => {
-            i18n::msg!("settings-update-ahead", count = *local_ahead)
-        }
-        update_service::UpdateRelation::Diverged {
-            remote_ahead,
-            local_ahead,
-        } => i18n::msg!(
-            "settings-update-diverged",
-            remote = *remote_ahead,
-            local = *local_ahead
-        ),
-        update_service::UpdateRelation::Unknown => i18n::msg!("settings-unknown-commit"),
-    }
 }
 
 pub(in crate::session) fn settings_cards(

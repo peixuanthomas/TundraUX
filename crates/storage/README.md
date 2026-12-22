@@ -2,7 +2,7 @@
 
 `storage` reads and saves application documents, validates format versions, and provides atomic writes, corruption recovery, and data reset. `platform` provides platform paths and low-level file operations.
 
-Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch. Storage re-exports the default screen timeout, administrator policy and status alignment from the [SDK](../sdk/src/settings.rs).
+Shell checks its selected configuration on disk before accepting UI commands, including settings locked at launch. Storage re-exports the default screen timeout, administrator policy, Linux update mode and status alignment from the [SDK](../sdk/src/settings.rs).
 
 `read_selected_config` reads and validates a proposed launch configuration without changing the active selection or saved fields. Command Line uses it before requesting a reboot with a new configuration file.
 

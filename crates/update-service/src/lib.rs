@@ -3,7 +3,6 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use http::{Client, Response};
@@ -80,101 +79,10 @@ pub fn current_build_identity() -> BuildIdentity {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UpdateRelation {
-    Identical,
-    Behind { remote_ahead: u64 },
-    Ahead { local_ahead: u64 },
-    Diverged { remote_ahead: u64, local_ahead: u64 },
-    Unknown,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateCommit {
-    pub sha: String,
-    pub message: String,
-}
-
-pub use tundra_sdk::install::{UpdateGitCommit, UpdateGitRow};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateCheckResult {
-    pub release: Option<ReleaseUpdate>,
-    pub default_branch: String,
-    pub head_sha: String,
-    pub relation: UpdateRelation,
-    pub commits: Vec<UpdateCommit>,
-    pub git_tree: Option<Result<Arc<[UpdateGitRow]>, String>>,
-}
-
-impl UpdateCheckResult {
-    pub fn git_rows(&self) -> &[UpdateGitRow] {
-        self.git_tree
-            .as_ref()
-            .and_then(|tree| tree.as_ref().ok())
-            .map_or(&[], Arc::as_ref)
-    }
-
-    pub fn for_selected_build(&self, sha: &str) -> Option<Self> {
-        if sha != self.head_sha
-            && (self.release.is_some()
-                || !self
-                    .git_rows()
-                    .iter()
-                    .any(|row| row.commit.as_ref().is_some_and(|commit| commit.sha == sha)))
-        {
-            return None;
-        }
-        let mut target = self.clone();
-        target.head_sha = sha.to_owned();
-        Some(target)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReleaseUpdate {
-    pub version: String,
-    pub archive_name: String,
-    pub archive_url: String,
-    pub checksum_url: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UpdatePhase {
-    Checking,
-    Downloading,
-    CheckingToolchain,
-    Compiling,
-    Staging,
-    PreparingReplacement,
-    WaitingForRestart,
-    Cancelling,
-    Cancelled,
-    Failed,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateProgress {
-    pub phase: UpdatePhase,
-    pub message: String,
-    pub detail: UpdateProgressDetail,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum UpdateProgressDetail {
-    Status,
-    Download {
-        received: u64,
-        total: Option<u64>,
-        finished: bool,
-    },
-    Compilation {
-        completed: u64,
-        total: Option<u64>,
-        finished: bool,
-    },
-    Output,
-}
+pub use tundra_sdk::install::{
+    ReleaseUpdate, UpdateCheckResult, UpdateCommit, UpdateGitCommit, UpdateGitRow, UpdatePhase,
+    UpdateProgress, UpdateProgressDetail, UpdateRelation,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedUpdate {
