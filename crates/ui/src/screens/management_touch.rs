@@ -13,7 +13,10 @@ use ratatui::{
     text::Line,
     widgets::Paragraph,
 };
-use tundra_sdk::{help::Key as AppKey, management::ListCommand};
+use tundra_sdk::{
+    help::Key as AppKey,
+    management::{ColumnKind, ListCommand},
+};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 #[path = "management_workspace.rs"]
@@ -74,6 +77,30 @@ pub struct ManagementViewModel {
     pub terminal_snapshot: Option<std::sync::Arc<crate::CommandLineTerminalSnapshot>>,
     pub form: Option<ManagementForm>,
 }
+
+impl ManagementViewModel {
+    pub fn column_limits(columns: &[String], kinds: &[(&str, ColumnKind)]) -> Vec<usize> {
+        if kinds.is_empty() {
+            return Vec::new();
+        }
+        columns
+            .iter()
+            .map(|field| {
+                match kinds
+                    .iter()
+                    .find(|(id, _)| *id == field.as_str())
+                    .map(|(_, kind)| kind)
+                {
+                    Some(ColumnKind::Name) => 20,
+                    Some(ColumnKind::Identifier | ColumnKind::Percentage) => 8,
+                    Some(ColumnKind::ByteSize) => 12,
+                    None => usize::MAX,
+                }
+            })
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManagementControl {
     Refresh,

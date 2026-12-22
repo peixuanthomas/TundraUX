@@ -1704,7 +1704,7 @@ impl ShellSession {
             action_tones: actions.iter().map(|(action, _)| if action.dangerous { ui::components::ComponentTone::Danger } else { ui::components::ComponentTone::Default }).collect(),
             detail_action_start: Some(0),
             sort: s.sort,
-            column_width_limits: page.column_width_limits.to_vec(),
+            column_width_limits: ui::ManagementViewModel::column_limits(columns, page.column_kinds),
             action_ids: actions
                 .iter()
                 .map(|(action, row)| {

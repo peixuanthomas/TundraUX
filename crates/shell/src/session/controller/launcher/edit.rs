@@ -258,7 +258,7 @@ impl ShellSession {
             LauncherEntryAction::IcoPath => vec![record.ico_path.clone().unwrap_or_default()],
             LauncherEntryAction::Icon => {
                 let icon = launch_service::launcher_text_icon(record).unwrap_or_default();
-                launcher_entries::icon_rows(icon, launch_service::validate_launcher_icon)
+                ui::LauncherEntryEditor::icon_rows(icon)
             }
             LauncherEntryAction::Toolbar(_)
             | LauncherEntryAction::AddToHome

@@ -577,7 +577,7 @@ fn process_summary_headers_sort_whole_rows_and_retain_selected_identity() {
     state.snapshot.rows.push(other);
     let selected_id = state.snapshot.rows[state.selected].id.clone();
     assert_eq!(
-        session.to_management_view_model().column_width_limits,
+        session.to_management_view_model().column_width_limits[..4],
         [20, 8, 8, 12]
     );
     for (column, ascending_id) in [

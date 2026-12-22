@@ -421,6 +421,20 @@ fn package_table_long_values_keep_both_version_columns_visible_and_full_details(
 
 #[test]
 fn process_columns_fit_and_share_their_header_hit_regions() {
+    use tundra_sdk::management::ColumnKind::*;
+    let fields = [
+        "Name", "PID", "CPU %", "Memory", "PPID", "UID", "State", "Nice",
+    ]
+    .map(String::from);
+    let kinds = [
+        ("PID", Identifier),
+        ("CPU %", Percentage),
+        ("Memory", ByteSize),
+        ("Name", Name),
+    ];
+    let limits = ManagementViewModel::column_limits(&fields, &kinds);
+    assert_eq!(limits[..4], [20, 8, 8, 12]);
+    assert_eq!(limits[4], usize::MAX);
     let context = RenderContext::default();
     for columns in [
         [
@@ -432,7 +446,7 @@ fn process_columns_fit_and_share_their_header_hit_regions() {
     ] {
         let model = ManagementViewModel {
             columns: columns.map(String::from).to_vec(),
-            column_width_limits: vec![20, 8, 8, 12],
+            column_width_limits: limits.clone(),
             rows: vec![vec![
                 "database-worker-with-a-long-name".into(),
                 "4194304".into(),

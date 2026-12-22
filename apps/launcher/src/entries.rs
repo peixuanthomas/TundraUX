@@ -64,28 +64,6 @@ pub fn toggle_view(current: View, organizing: bool) -> Option<(View, &'static st
     })
 }
 
-pub fn icon_rows(icon: &str, fits: impl Fn(&str) -> bool) -> Vec<String> {
-    let mut lines = icon.split('\n');
-    (0..LAUNCHER_ICON_HEIGHT)
-        .map(|_| {
-            let mut line = String::new();
-            for character in lines
-                .next()
-                .unwrap_or_default()
-                .chars()
-                .filter(|c| !c.is_control())
-            {
-                line.push(character);
-                if !fits(&line) {
-                    line.pop();
-                    break;
-                }
-            }
-            line
-        })
-        .collect()
-}
-
 pub fn paste_rows(start: usize, value: &str) -> Option<Vec<String>> {
     let value = value.replace("\r\n", "\n");
     if value.chars().any(|c| c.is_control() && c != '\n') {
@@ -117,17 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn icon_edits_respect_display_width_and_reject_partial_pastes() {
-        let fits = |row: &str| {
-            row.chars()
-                .map(|c| if c.is_ascii() { 1 } else { 2 })
-                .sum::<usize>()
-                <= 5
-        };
-        assert_eq!(
-            icon_rows("中文ab\n\tline2\nextra", fits),
-            ["中文a", "line2"]
-        );
+    fn icon_edits_reject_partial_pastes() {
         assert_eq!(paste_rows(0, "a\r\nb").unwrap(), ["a", "b"]);
         assert!(paste_rows(1, "a\nb").is_none());
         assert!(paste_rows(0, "a\tb").is_none());

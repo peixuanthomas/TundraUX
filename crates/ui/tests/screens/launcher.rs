@@ -155,6 +155,19 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
 }
 
 #[test]
+fn launcher_icon_editor_clips_complete_graphemes_to_its_canvas() {
+    assert_eq!(
+        ui::LauncherEntryEditor::icon_rows("中文ab\n\tline2\nextra"),
+        ["中文a", "line2"]
+    );
+    assert_eq!(ui::LauncherEntryEditor::icon_rows("1234界"), ["1234", ""]);
+    assert_eq!(
+        ui::LauncherEntryEditor::icon_rows("中文e\u{301}x"),
+        ["中文e\u{301}", ""]
+    );
+}
+
+#[test]
 fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
     let _messages = crate::role_messages::english();
     for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {

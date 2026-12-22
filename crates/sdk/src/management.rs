@@ -431,6 +431,14 @@ impl TaskHistory {
 pub type Label = (&'static str, &'static str);
 pub type OptionLabel = (&'static str, &'static str, &'static str, &'static str);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ColumnKind {
+    Name,
+    Identifier,
+    Percentage,
+    ByteSize,
+}
+
 /// A template binds these IDs to the current service snapshot. Only advertised actions run.
 pub struct Page<'a> {
     pub id: &'static str,
@@ -439,7 +447,7 @@ pub struct Page<'a> {
     pub actions: &'static [Action],
     pub fields: &'static [Label],
     pub columns: &'static [Label],
-    pub column_width_limits: &'static [usize],
+    pub column_kinds: &'static [(&'static str, ColumnKind)],
     pub options: &'static [OptionLabel],
     pub detail_values: &'static [Label],
     pub primary: &'static [&'static str],
@@ -474,7 +482,7 @@ impl<'a> Page<'a> {
             actions: &[],
             fields: &[],
             columns: &[],
-            column_width_limits: &[],
+            column_kinds: &[],
             options: &[],
             detail_values: &[],
             primary: &[],

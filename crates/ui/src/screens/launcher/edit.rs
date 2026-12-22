@@ -118,6 +118,22 @@ pub struct LauncherEntryEditor {
 }
 
 impl LauncherEntryEditor {
+    pub fn icon_rows(icon: &str) -> Vec<String> {
+        use tundra_sdk::grid::{LAUNCHER_ICON_HEIGHT, LAUNCHER_ICON_WIDTH};
+        let mut lines = icon.split('\n');
+        (0..LAUNCHER_ICON_HEIGHT)
+            .map(|_| {
+                let line: String = lines
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .collect();
+                crate::components::truncate_to_terminal_width(&line, LAUNCHER_ICON_WIDTH)
+            })
+            .collect()
+    }
+
     pub fn form(&self) -> crate::ManagementForm {
         crate::ManagementForm {
             identity: format!("launcher-edit:{}:{:?}", self.id, self.action),

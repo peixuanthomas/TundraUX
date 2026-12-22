@@ -3,7 +3,9 @@
 mod help;
 pub use help::help;
 
-use tundra_sdk::management::{Action, Application, Effect, Event, ManagementTemplate, Page, State};
+use tundra_sdk::management::{
+    Action, Application, ColumnKind, Effect, Event, ManagementTemplate, Page, State,
+};
 use tundra_sdk::{App, ApplicationResources, Close, Launch, msg};
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
@@ -82,7 +84,13 @@ impl App<ManagementTemplate> for Processes {
                 ("Memory", "app-processes-column-memory"),
                 ("Name", "app-processes-column-name"),
             ],
-            column_width_limits: &[20, 8, 8, 12],
+            column_kinds: &[
+                ("Name", ColumnKind::Name),
+                ("PID", ColumnKind::Identifier),
+                ("CPU", ColumnKind::Percentage),
+                ("CPU %", ColumnKind::Percentage),
+                ("Memory", ColumnKind::ByteSize),
+            ],
             primary: &["term", "cont"],
             record_key: tundra_sdk::management::RecordKey::Identity,
             target_label: Some(|id, cells| match cells.first() {
@@ -114,7 +122,10 @@ mod tests {
                 .with_language(code, || {
                     let page = app.page();
                     assert_eq!(page.id, "processes");
-                    assert_eq!(page.column_width_limits, &[20, 8, 8, 12]);
+                    for field in ["CPU", "CPU %"] {
+                        assert!(page.column_kinds.contains(&(field, ColumnKind::Percentage)));
+                        assert!(page.columns.contains(&(field, "app-processes-column-cpu")));
+                    }
                     assert!(!page.title.unwrap().render_current().starts_with('['));
                     for &(_, key) in page.fields.iter().chain(page.columns) {
                         assert!(!msg!(key).render_current().starts_with('['));

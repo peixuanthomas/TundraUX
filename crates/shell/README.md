@@ -172,7 +172,7 @@ Logs provides severity labels, severity order and chronological ordering. The sh
 
 Logs turns service links and form values into queries and chooses the refresh interval and list position. Shell reads authorized events, forwards source and writer status to Logs and applies the result to the active list.
 
-Launcher keeps selection by ID and reports batch additions. It prepares text icon rows, checks paste bounds and chooses the active view and category labels. The launch service checks whether a refreshed record can retain its last verification result. Shell owns the input controls and reads and writes the selected view for the current account.
+Launcher keeps selection by ID and reports batch additions. It checks pasted rows and chooses the active view and category labels. The launch service checks whether a refreshed record can retain its last verification result. Shell owns the input controls and reads and writes the selected view for the current account.
 
 Packages provides its category and operation rules. Shell checks each action against the authorized native snapshot and keeps its identity, parameters and privilege requirements.
 
@@ -182,7 +182,7 @@ For PDF previews, Shell supplies raster size estimates to Editor and retains its
 
 System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls. Profile storage and the app share the SDK metric IDs. Shell translates gestures into layout changes and forwards save results. System Status owns the draft, checks outstanding saves and reports which widgets can be added.
 
-Management tables use the column limits declared by the active app. Management forms follow the platform helper’s cancellation rules for required answers. Shell does not infer the page from translated column headings.
+Management tables pass the app’s column types to UI before translating headings. Management forms follow the platform helper’s cancellation rules for required answers. Shell does not infer the page from translated column headings.
 
 The Tasks app picks which system records to keep on a personal refresh. Shell retains their native identities and the previously authorized refresh action.
 
