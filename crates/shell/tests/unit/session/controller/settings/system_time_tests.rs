@@ -104,6 +104,7 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
     time.error = Some("system time query failed".into());
     let failed = automatic_item(&time);
     assert_eq!(failed.value, i18n::tr!("settings-device-unavailable"));
+    assert_eq!(failed.checked, None);
     assert!(!failed.enabled);
     assert_eq!(
         failed.unavailable_reason.as_deref(),
@@ -113,6 +114,7 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
     time.error = None;
     time.snapshot = Some(ManagementSnapshot::default());
     let unavailable = automatic_item(&time);
+    assert_eq!(unavailable.checked, None);
     assert_eq!(unavailable.value, i18n::tr!("settings-device-unavailable"));
     assert_eq!(
         unavailable.unavailable_reason,
@@ -136,14 +138,8 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
             ..Default::default()
         }];
         let item = automatic_item(&time);
-        assert_eq!(
-            item.value,
-            i18n::tr!(if enabled {
-                "settings-on"
-            } else {
-                "settings-off"
-            })
-        );
+        assert_eq!(item.checked, Some(enabled));
+        assert!(item.value.is_empty());
         assert!(item.enabled);
     }
 }
