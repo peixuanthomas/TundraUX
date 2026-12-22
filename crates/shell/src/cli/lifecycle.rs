@@ -1,3 +1,5 @@
+use crate::process_host::registry::command_lifecycle;
+pub(crate) use command_lifecycle::{Command, overview};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -7,109 +9,16 @@ pub(crate) const REQUEST_ENV: &str = "TUNDRA_COMMAND_LINE_LIFECYCLE_REQUEST";
 pub(crate) const EXIT_CODE: u32 = 77;
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
 
-pub(crate) enum Command {
-    Help(&'static str),
-    Request(SessionLifecycle, Duration),
-}
-
 pub(crate) fn parse(args: &[String], directory: Option<&Path>) -> Option<Result<Command, String>> {
-    let (verb, rest) = args.split_first()?;
-    let verb = match verb.as_str() {
-        "shutdown" => "shutdown",
-        "reboot" => "reboot",
-        "help" => match rest {
-            [verb] if verb == "shutdown" => return Some(Ok(Command::Help("shutdown"))),
-            [verb] if verb == "reboot" => return Some(Ok(Command::Help("reboot"))),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    if matches!(rest, [help] if matches!(help.as_str(), "help" | "--help" | "-h")) {
-        return Some(Ok(Command::Help(verb)));
-    }
-    Some(
-        parse_request(verb, rest, directory).map_err(|(index, reason)| {
-            let message = super::diagnostic::marked(args, index + 1, "/", &reason);
-            format!("{message}\n{}", help(verb))
-        }),
-    )
-}
-
-fn parse_request(
-    verb: &str,
-    args: &[String],
-    directory: Option<&Path>,
-) -> Result<Command, (usize, String)> {
-    let reboot = verb == "reboot";
-    let mut delay = None;
-    let mut launch = Vec::new();
-    let mut launch_only = false;
-    let mut launch_indices = Vec::new();
-    let mut args = args.iter().enumerate();
-    while let Some((index, arg)) = args.next() {
-        match arg.as_str() {
-            "--delay" if !launch_only => {
-                if delay.is_some() {
-                    return Err((index, i18n::tr!("shell-lifecycle-duplicate-delay")));
-                }
-                let (_, value) = args
-                    .next()
-                    .ok_or_else(|| (index, i18n::tr!("launch-missing-value", flag = arg)))?;
-                delay = Some(
-                    value
-                        .parse::<u32>()
-                        .ok()
-                        .filter(|_| value.bytes().all(|b| b.is_ascii_digit()))
-                        .ok_or_else(|| (index + 1, i18n::tr!("shell-lifecycle-invalid-delay")))?,
-                );
-            }
-            "--" if reboot && !launch_only => launch_only = true,
-            "--user" | "--config" | "--set" if reboot => {
-                let (_, value) = args
-                    .next()
-                    .filter(|(_, value)| !value.trim().is_empty() && !value.starts_with("--"))
-                    .ok_or_else(|| (index, i18n::tr!("launch-missing-value", flag = arg)))?;
-                launch_indices.extend([index, index + 1]);
-                launch.push(arg.clone());
-                if arg == "--config"
-                    && let Some(directory) = directory
-                {
-                    launch.push(directory.join(value).to_string_lossy().into_owned());
-                } else {
-                    launch.push(value.clone());
-                }
-            }
-            _ => {
-                return Err((
-                    index,
-                    i18n::tr!("shell-lifecycle-unexpected-argument", command = verb),
-                ));
-            }
-        }
-    }
-    let request = if !reboot {
-        SessionLifecycle::Shutdown
-    } else if launch.is_empty() && !launch_only {
-        SessionLifecycle::Reboot(None)
-    } else {
-        let (mut options, _) = platform::LaunchOptions::parse_prefix_indexed(&launch)
-            .map_err(|(index, reason)| (launch_indices[index], reason))?;
-        crate::launch_args::prepare_restart_options(&mut options, &launch)
-            .map_err(|(index, reason)| (launch_indices[index], reason))?;
-        SessionLifecycle::Reboot(Some(options.arguments()))
-    };
-    Ok(Command::Request(
-        request,
-        Duration::from_secs(u64::from(delay.unwrap_or(0))),
-    ))
-}
-
-pub(crate) fn help(verb: &str) -> String {
-    if verb == "shutdown" {
-        i18n::tr!("shell-lifecycle-shutdown-help")
-    } else {
-        i18n::tr!("shell-lifecycle-reboot-help")
-    }
+    let result = command_lifecycle::parse(args, directory, |launch| {
+        let (mut options, _) = platform::LaunchOptions::parse_prefix_indexed(launch)?;
+        crate::launch_args::prepare_restart_options(&mut options, launch)?;
+        Ok(options.arguments())
+    })?;
+    Some(result.map_err(|error| {
+        let message = super::diagnostic::marked(args, error.index, "/", &error.reason);
+        format!("{message}\n{}", error.help)
+    }))
 }
 
 pub(crate) fn request_path() -> Option<PathBuf> {
@@ -122,17 +31,7 @@ pub(crate) fn send(path: &Path, request: &SessionLifecycle, delay: Duration) -> 
         return Err(io::ErrorKind::InvalidInput.into());
     }
     if !delay.is_zero() {
-        let message = match request {
-            SessionLifecycle::Shutdown => i18n::tr!(
-                "shell-lifecycle-shutdown-delayed",
-                seconds = delay.as_secs().to_string()
-            ),
-            SessionLifecycle::Reboot(_) => i18n::tr!(
-                "shell-lifecycle-reboot-delayed",
-                seconds = delay.as_secs().to_string()
-            ),
-        };
-        println!("{message}");
+        println!("{}", command_lifecycle::delayed(request, delay));
         io::stdout().flush()?;
         std::thread::sleep(delay);
     }

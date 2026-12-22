@@ -50,7 +50,7 @@ Both language packs provide specific UI command argument messages with the requi
 
 SSH change messages direct users to the SSH service app in a new connection for transaction confirmation.
 
-Command Line's session shutdown and reboot help, delay notifications and validation messages are available in both language packs.
+The [Command Line app](../../apps/command-line/locales) supplies shutdown and reboot help, delay notifications and argument errors in both languages. The shared packs supply host connection and handoff errors.
 
 ## Interface language resources
 

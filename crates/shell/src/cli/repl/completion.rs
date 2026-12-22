@@ -1,4 +1,5 @@
 //! Suggestions use known UX and system syntax, never execute commands or read secrets.
+use crate::process_host::registry::command_lifecycle;
 use rustyline::hint::Hint;
 use std::{
     borrow::Cow,
@@ -15,7 +16,6 @@ pub(super) fn system_candidates(mut names: Vec<String>) -> Vec<String> {
 
 const COMMANDS: &[&str] = &[
     "help", "ui", "watchdog", "config", "doctor", "launcher", "logs", "debug", "cls", "reset",
-    "shutdown", "reboot",
 ];
 const CONFIG_FIELDS: &[&str] = &[
     "automation.enabled",
@@ -390,10 +390,12 @@ pub(super) fn system_words(os: &str, words: &[String]) -> Vec<String> {
 }
 
 fn next_words(words: &[String], embedded: bool) -> Vec<String> {
-    let commands = COMMANDS
-        .iter()
-        .copied()
-        .filter(|name| embedded || !matches!(*name, "shutdown" | "reboot"));
+    let commands = COMMANDS.iter().copied().chain(
+        command_lifecycle::COMMANDS
+            .iter()
+            .copied()
+            .filter(|_| embedded),
+    );
     let words = words.iter().map(String::as_str).collect::<Vec<_>>();
     let Some(group) = words.first().map(|word| word.trim_start_matches('/')) else {
         return commands.map(|name| format!("/{name}")).collect();
@@ -415,25 +417,8 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
             .filter(|word| word != "help" && !word.starts_with('-'))
             .collect();
     }
-    if embedded && matches!(group, "shutdown" | "reboot") {
-        if matches!(
-            words.last(),
-            Some(&("--delay" | "--user" | "--config" | "--set"))
-        ) {
-            return Vec::new();
-        }
-        let mut flags = vec!["--delay", "--help"];
-        if group == "reboot" {
-            flags.extend(["--user", "--config", "--set"]);
-        }
-        if words.contains(&"--") {
-            flags.retain(|flag| !matches!(*flag, "--delay" | "--help"));
-        }
-        return flags
-            .into_iter()
-            .filter(|flag| *flag == "--set" || !words.contains(flag))
-            .map(str::to_owned)
-            .collect();
+    if embedded && command_lifecycle::COMMANDS.contains(&group) {
+        return command_lifecycle::completions(group, &words[1..]);
     }
     if words.len() == 1 {
         return match group {

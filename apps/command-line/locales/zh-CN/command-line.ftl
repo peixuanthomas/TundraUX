@@ -13,3 +13,19 @@ app-command-line-help-actions = 本页操作
 app-command-line-help-close = 关闭命令行窗口
 app-command-line-help-interrupt = 在内置命令行中，未选中文字时中断当前命令
 app-command-line-help-terminal-native = F1 和 Esc 交给终端里的程序
+
+app-command-line-lifecycle-help = 当前 TundraUX 会话：
+    /shutdown [--delay SECONDS]  关闭 TundraUX
+    /reboot [--delay SECONDS] [启动参数]  重启 TundraUX
+    使用 /shutdown --help 或 /reboot --help 查看详情。
+app-command-line-shutdown-help = 用法：/shutdown [--delay SECONDS]
+    关闭当前 TundraUX 会话。延迟以整秒计，默认为 0。等待期间关闭命令行可取消操作。
+app-command-line-reboot-help = 用法：/reboot [--delay SECONDS] [--user NAME] [--config FILE] [--set FIELD=VALUE]...
+    重启当前 TundraUX 会话。延迟以整秒计，默认为 0。等待期间关闭命令行可取消操作。
+    未指定启动参数时沿用当前参数。指定启动参数后，下次启动使用新参数。使用 /reboot -- 可按默认参数启动。
+app-command-line-invalid-delay = --delay 需要 0 到 4294967295 之间的整数秒数。
+app-command-line-duplicate-delay = --delay 只能指定一次。
+app-command-line-unexpected-argument = /{ $command } 收到了多余或不支持的参数。请使用 /{ $command } --help 查看选项。
+app-command-line-shutdown-delayed = 将在 { $seconds } 秒后关闭 TundraUX。关闭命令行可取消操作。
+app-command-line-reboot-delayed = 将在 { $seconds } 秒后重启 TundraUX。关闭命令行可取消操作。
+app-command-line-missing-value = { $flag } 缺少参数值。

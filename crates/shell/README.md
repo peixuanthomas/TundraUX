@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+The embedded prompt asks Command Line to parse and complete its session commands. Shell validates launch arguments, hides sensitive values in diagnostics and rechecks restart requests received from the child.
+
 Setup declares the preference keys and the actions for Enter and Space. Shell reports locked keys and routes keyboard and pointer input.
 
 Logs turns service links and form values into queries and chooses the refresh interval and list position. Shell reads authorized events, forwards source and writer status to Logs and applies the result to the active list.

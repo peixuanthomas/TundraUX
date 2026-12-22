@@ -24,7 +24,6 @@ mod startup;
 use startup::PendingStart;
 
 const SCROLL_LINES_PER_NOTCH: usize = 3;
-const EMBEDDED_RESET_EXIT_CODE: u32 = 75;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ExternalTerminalLaunch {
@@ -309,7 +308,9 @@ impl CommandLineHost {
             }
         }
 
-        if self.app.page().program.is_none() && status.code == EMBEDDED_RESET_EXIT_CODE {
+        if self.app.page().program.is_none()
+            && status.code == crate::cli::EMBEDDED_RESET_EXIT_CODE as u32
+        {
             if let Some(history) = &self.history {
                 history.finish(
                     platform::task_history::TaskStatus::Succeeded,

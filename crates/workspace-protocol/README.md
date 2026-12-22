@@ -4,7 +4,7 @@ Private IPC messages and framing for the workspace guardian, Shell, app hosts, a
 
 Private protocol version 13 carries typed launch parameters, open requests and notification reports. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
 
-Command Line can request a session shutdown or reboot through `SessionLifecycle`. The workspace uses normal window closing and carries explicit replacement arguments to the guardian in `RestartWithArguments` when the request completes.
+Command Line can request a session shutdown or reboot through the SDK’s [SessionLifecycle](../sdk/src/terminal.rs), re-exported with the same wire format. The workspace uses normal window closing and carries explicit replacement arguments to the guardian in `RestartWithArguments` when the request completes.
 
 ReadHome and WriteHome refer to the authenticated profile. A write includes the expected revision. SessionServices checks authorization and conflicts, saves the settings and only then publishes an updated revision.
 

@@ -12,6 +12,7 @@ mod cell_encoding;
 mod cell_reuse;
 
 pub use cell_reuse::CellFrameCache;
+pub use tundra_sdk::terminal::SessionLifecycle;
 
 /// Dimensions in terminal cells.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,13 +164,6 @@ pub enum ShellAction {
     PowerOff,
     Reboot,
     UpdatePrepared(#[serde(with = "super::native_path")] PathBuf),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionLifecycle {
-    Shutdown,
-    Reboot(Option<Vec<String>>),
 }
 
 /// A persisted external-control setting, scoped to its authorization revision.

@@ -200,13 +200,17 @@ where
     F: FnMut(&[String]) -> i32,
 {
     let _language = if embedded {
-        std::env::var(COMMAND_LINE_LANGUAGE_ENV)
+        let mut language = std::env::var(COMMAND_LINE_LANGUAGE_ENV)
             .ok()
             .and_then(|code| {
                 let root = i18n::default_asset_root().ok()?;
-                let language = i18n::LanguageSnapshot::load_startup(root, &code, 1).snapshot;
-                Some(i18n::enter_snapshot(Arc::new(language)))
+                Some(i18n::LanguageSnapshot::load_startup(root, &code, 1).snapshot)
             })
+            .unwrap_or_else(|| i18n::LanguageSnapshot::embedded(0));
+        language
+            .add_application(crate::process_host::registry::COMMAND_LINE_RESOURCES)
+            .expect("built-in Command Line translations");
+        Some(i18n::enter_snapshot(Arc::new(language)))
     } else {
         None
     };
@@ -361,8 +365,8 @@ where
             )
         {
             let code = match command {
-                Ok(lifecycle::Command::Help(verb)) => {
-                    println!("{}", lifecycle::help(verb));
+                Ok(lifecycle::Command::Help(message)) => {
+                    println!("{message}");
                     0
                 }
                 Ok(lifecycle::Command::Request(request, delay)) => {
@@ -397,7 +401,7 @@ where
         {
             println!("{}", help_text::render(topic, "/"));
             if topic.is_empty() && embedded {
-                println!("{}", i18n::tr!("shell-lifecycle-help"));
+                println!("{}", lifecycle::overview());
             }
             report_command_status(embedded, 0);
             continue;

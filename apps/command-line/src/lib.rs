@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
+pub mod lifecycle;
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

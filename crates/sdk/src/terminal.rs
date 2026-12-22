@@ -1,6 +1,18 @@
 //! Application policy for one child terminal. The host owns the process and screen.
 use crate::{Template, Text};
 
+/// A restart with no arguments reuses the current options. An explicit empty list resets them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum SessionLifecycle {
+    Shutdown,
+    Reboot(Option<Vec<String>>),
+}
+
 pub struct TerminalTemplate;
 
 impl Template for TerminalTemplate {
