@@ -451,8 +451,8 @@ impl ShellSession {
         self.pages.management.management_state.form = Some(ManagementEditor {
             instance: next_management_form_instance(),
             input_states: Default::default(),
-            title: if let Some(key) = editor_dialog_title_key(action) {
-                i18n::tr!(key)
+            title: if let Some(dialog) = EditorDialog::from_id(action) {
+                dialog.title()
             } else {
                 i18n::tr!(format!("config-editor-{action}"))
             },

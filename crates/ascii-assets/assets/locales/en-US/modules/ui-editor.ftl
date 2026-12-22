@@ -162,11 +162,6 @@ ui-editor-line-ending = Line Ending
 ui-editor-encoding = Encoding
 ui-editor-indentation = Indentation
 
-ui-editor-goto-help = Enter a line number or line:column (starting at 1).
-ui-editor-about-text = Tundra Editor
-    Interface and controls based on Microsoft Edit (MIT).
-    Alt+F/E/V/H menus · F10 menu focus · Ctrl+G go to line
-    Ctrl+F find · Ctrl+R replace · Alt+Z word wrap
 
 ui-editor-search-previous = Previous
 ui-editor-search-next = Next
@@ -174,10 +169,8 @@ ui-editor-search-replace = Enter Replace
 ui-editor-search-replace-all = Ctrl+Enter Replace All
 ui-editor-search-close = Esc Close
 
-ui-editor-language-auto = Auto detect
 ui-editor-language-text = Plain text
 ui-editor-indent-spaces = { $count } spaces
-ui-editor-indent-tabs = Tabs (width { $count })
 config-editor-path = Absolute path to the configuration file
 config-editor-permissions = File permissions (octal, e.g. 0644)
 config-editor-open-help = Enter the full path to a system configuration file, such as /etc/hosts. Review changes before saving and authorize them if prompted.

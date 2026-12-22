@@ -25,7 +25,7 @@ ropey = { version = "1.6", default-features = false, features = ["cr_lines", "si
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 storage = { path = "../storage" }
-tundra-sdk = { path = "../sdk" }
+tundra-sdk = { path = "../sdk", features = ["serde"] }
 unicode-segmentation = "1.12"
 unicode-width = "0.2"
 watchdog = { path = "../watchdog" }

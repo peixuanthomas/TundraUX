@@ -430,8 +430,8 @@ impl ShellSession {
             InputKey::Backspace => document_engine::EditorCommand::Backspace,
             InputKey::Delete => document_engine::EditorCommand::DeleteForward,
             InputKey::Tab | InputKey::BackTab => document_engine::EditorCommand::Indent {
-                width: self.pages.editor.editor_indent_width,
-                tabs: self.pages.editor.editor_indent_tabs,
+                width: self.pages.editor.editor_options.width,
+                tabs: self.pages.editor.editor_options.tabs,
                 outdent: key.key == InputKey::BackTab || key.modifiers.shift,
             },
             InputKey::Home => document_engine::EditorCommand::MoveCursor {

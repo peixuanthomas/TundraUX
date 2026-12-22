@@ -1,3 +1,4 @@
+use crate::process_host::registry::editor_dialog::{Change, Dialog};
 use crate::session::*;
 use platform::management::ManagementField;
 
@@ -328,137 +329,37 @@ impl ShellSession {
     }
 
     fn open_edit_dialog(&mut self, action: ui::EditorMenuAction) {
-        use ui::EditorMenuAction as Action;
         let Some(state) = self.app.editor_state() else {
             return;
         };
-        if state.is_markdown_reading() && !matches!(action, Action::GoToFile | Action::About) {
+        let Some(dialog) = Dialog::open(action, state.is_markdown_reading()) else {
             return;
-        }
-        let (id, label, value, choices, message) = match action {
-            Action::GoToLine => (
-                "goto",
-                i18n::tr!("ui-editor-go-to-line"),
-                state
-                    .source_display_position(state.cursor.byte_offset)
-                    .map_or("1:1".into(), |(l, c)| format!("{}:{}", l + 1, c + 1)),
-                vec![],
-                i18n::tr!("ui-editor-goto-help"),
-            ),
-            Action::GoToFile => {
-                let choices = self
-                    .editor_document_pages()
-                    .into_iter()
-                    .filter_map(|id| {
-                        let doc = self.app.editor_state_for_page(id)?;
-                        Some(format!(
-                            "{}: {}{}",
-                            id.get(),
-                            doc.document.display_name(),
-                            if doc.is_dirty() { " *" } else { "" }
-                        ))
-                    })
-                    .collect::<Vec<_>>();
-                (
-                    "file",
-                    i18n::tr!("ui-editor-go-to-file"),
-                    choices.first().cloned().unwrap_or_default(),
-                    choices,
-                    String::new(),
-                )
-            }
-            Action::Language => (
-                "language",
-                i18n::tr!("ui-editor-language"),
-                self.pages
-                    .editor
-                    .editor_language
-                    .clone()
-                    .unwrap_or("Auto".into()),
-                vec![
-                    "Auto",
-                    "Text",
-                    "Rust",
-                    "C",
-                    "C++",
-                    "JSON",
-                    "Python",
-                    "JavaScript",
-                    "TypeScript",
-                    "Markdown",
-                    "TOML",
-                    "YAML",
-                    "HTML",
-                    "CSS",
-                    "Shell",
-                ]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-                String::new(),
-            ),
-            Action::LineEnding => (
-                "newline",
-                i18n::tr!("ui-editor-line-ending"),
-                editor_line_ending_label(state.document.metadata),
-                vec!["LF".into(), "CRLF".into(), "CR".into()],
-                String::new(),
-            ),
-            Action::Encoding => (
-                "encoding",
-                i18n::tr!("ui-editor-encoding"),
-                state
-                    .document
-                    .metadata
-                    .encoding
-                    .label(state.document.metadata.utf8_bom)
-                    .into(),
-                vec![
-                    "UTF-8".into(),
-                    "UTF-8 BOM".into(),
-                    "UTF-16LE".into(),
-                    "UTF-16BE".into(),
-                ],
-                String::new(),
-            ),
-            Action::Indentation => (
-                "indent",
-                i18n::tr!("ui-editor-indentation"),
-                format!(
-                    "{}:{}",
-                    if self.pages.editor.editor_indent_tabs {
-                        "Tab"
-                    } else {
-                        "Space"
-                    },
-                    self.pages.editor.editor_indent_width
-                ),
-                (1..=8)
-                    .flat_map(|width| [format!("Space:{width}"), format!("Tab:{width}")])
-                    .collect(),
-                String::new(),
-            ),
-            _ => (
-                "about",
-                i18n::tr!("ui-editor-about"),
-                String::new(),
-                vec![],
-                i18n::tr!("ui-editor-about-text"),
-            ),
         };
-        let fields = if id == "about" {
+        let metadata = state.document.metadata;
+        let (value, choices) = dialog.values(
+            &self.pages.editor.editor_options,
+            || state.source_display_position(state.cursor.byte_offset),
+            || {
+                self.editor_document_pages().into_iter().filter_map(|id| {
+                    let doc = self.app.editor_state_for_page(id)?;
+                    Some((id.get(), doc.document.display_name(), doc.is_dirty()))
+                })
+            },
+            || editor_line_ending_label(metadata),
+            metadata.encoding.label(metadata.utf8_bom),
+        );
+        let fields = if dialog.dismiss_only() {
             vec![]
         } else {
             vec![ManagementField {
                 id: "value".into(),
-                label,
+                label: dialog.title(),
                 value,
                 choices,
-                required: false,
                 ..Default::default()
             }]
         };
-        self.config_form(&format!("edit-{id}"), message, fields);
+        self.config_form(dialog.id, dialog.message(), fields);
     }
 
     pub(in crate::session) fn submit_edit_dialog(
@@ -474,83 +375,41 @@ impl ShellSession {
             .iter()
             .find(|f| f.id == "value")
             .map_or("", |f| f.value.as_str());
-        let platform = platform::native_platform();
-        match action {
-            "edit-goto" => {
-                let mut parts = value.split(':');
-                let line = parts
-                    .next()
-                    .and_then(|v| v.trim().parse::<usize>().ok())
-                    .filter(|n| *n > 0);
-                let column = parts
-                    .next()
-                    .map_or(Some(1), |v| v.trim().parse::<usize>().ok())
-                    .filter(|n| *n > 0);
-                if let (Some(line), Some(column), None) = (line, column, parts.next()) {
-                    if let Some(offset) = self
-                        .app
-                        .editor_state()
-                        .and_then(|s| s.source_offset(line - 1, column - 1))
-                    {
-                        self.apply_editor_command(
-                            document_engine::EditorCommand::MoveTo {
-                                position: document_engine::EditorPosition::Source(offset),
-                                extend_selection: false,
-                            },
-                            platform.as_ref(),
-                        );
-                    }
-                } else {
-                    self.config_form(action, i18n::tr!("ui-editor-goto-help"), fields);
+        use document_engine::{EditorCommand, EditorPosition};
+        let Some(dialog) = Dialog::from_id(action) else {
+            return;
+        };
+        let command = match dialog.submit(&mut self.pages.editor.editor_options, value) {
+            Ok(Some(Change::GoTo { line, column })) => {
+                let Some(offset) = self
+                    .app
+                    .editor_state()
+                    .and_then(|s| s.source_offset(line, column))
+                else {
+                    return;
+                };
+                EditorCommand::MoveTo {
+                    position: EditorPosition::Source(offset),
+                    extend_selection: false,
                 }
             }
-            "edit-file" if !value.trim().is_empty() => {
+            Ok(Some(Change::File(page))) => {
                 if let Some(id) = self
                     .editor_document_pages()
                     .into_iter()
-                    .find(|id| value.starts_with(&format!("{}:", id.get())))
+                    .find(|id| id.get() == page)
                 {
                     self.activate_editor_document_page(id);
                 }
+                return;
             }
-            "edit-indent" => {
-                if let Some((kind, width)) = value.split_once(':')
-                    && let Ok(width @ 1..=8) = width.parse::<usize>()
-                {
-                    self.pages.editor.editor_indent_tabs = kind == "Tab";
-                    self.pages.editor.editor_indent_width = width;
-                }
+            Ok(Some(Change::Ending(ending))) => EditorCommand::NormalizeLineEndings(ending),
+            Ok(Some(Change::Encoding(encoding, utf8_bom))) => {
+                EditorCommand::SetEncoding { encoding, utf8_bom }
             }
-            "edit-language" => {
-                self.pages.editor.editor_language = (value != "Auto").then(|| value.to_owned())
-            }
-            "edit-newline" => {
-                let ending = match value {
-                    "CRLF" => document_engine::LineEnding::CrLf,
-                    "CR" => document_engine::LineEnding::Cr,
-                    _ => document_engine::LineEnding::Lf,
-                };
-                self.apply_editor_command(
-                    document_engine::EditorCommand::NormalizeLineEndings(ending),
-                    platform.as_ref(),
-                );
-            }
-            "edit-encoding" => {
-                use document_engine::{EditorCommand, TextEncoding};
-                let encoding = match value {
-                    "UTF-16LE" => TextEncoding::Utf16Le,
-                    "UTF-16BE" => TextEncoding::Utf16Be,
-                    _ => TextEncoding::Utf8,
-                };
-                self.apply_editor_command(
-                    EditorCommand::SetEncoding {
-                        encoding,
-                        utf8_bom: value == "UTF-8 BOM",
-                    },
-                    platform.as_ref(),
-                );
-            }
-            _ => {}
-        }
+            Ok(Some(Change::Options) | None) => return,
+            Err(message) => return self.config_form(action, message.render_current(), fields),
+        };
+        self.apply_editor_command(command, platform::native_platform().as_ref());
     }
 }

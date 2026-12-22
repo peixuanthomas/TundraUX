@@ -20,6 +20,7 @@ pub(in crate::session) mod video;
 mod view;
 mod vim;
 use crate::process_host::registry::editor_cursor;
+use crate::process_host::registry::editor_dialog;
 use crate::process_host::registry::editor_recovery;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
@@ -223,14 +224,7 @@ pub(in crate::session) fn editor_load_status(load: &EditorLoadState) -> String {
 pub(in crate::session) fn editor_line_ending_label(
     metadata: document_engine::TextMetadata,
 ) -> String {
-    if metadata.mixed_line_endings {
-        return i18n::tr!("shell-mixed");
-    }
-    match metadata.preferred_line_ending {
-        document_engine::LineEnding::Lf => "LF".to_string(),
-        document_engine::LineEnding::CrLf => "CRLF".to_string(),
-        document_engine::LineEnding::Cr => "CR".to_string(),
-    }
+    editor_dialog::line_ending_label(metadata.preferred_line_ending, metadata.mixed_line_endings)
 }
 
 pub(in crate::session) fn editor_recovery_metadata(

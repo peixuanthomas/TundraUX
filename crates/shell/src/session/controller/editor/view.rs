@@ -111,9 +111,8 @@ impl ShellSession {
         let language_path = self
             .pages
             .editor
-            .editor_language
-            .as_deref()
-            .map(editor_language_path)
+            .editor_options
+            .language_path()
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 state
@@ -306,26 +305,14 @@ impl ShellSession {
         model.status_actions = vec![
             (
                 ui::EditorMenuAction::Language,
-                match self
-                    .pages
-                    .editor
-                    .editor_language
-                    .clone()
-                    .unwrap_or_else(|| {
-                        state
-                            .document
-                            .path
-                            .as_ref()
-                            .and_then(|p| p.extension())
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("Text")
-                            .to_owned()
-                    })
-                    .as_str()
-                {
-                    "Text" => i18n::tr!("ui-editor-language-text"),
-                    language => language.to_owned(),
-                },
+                self.pages.editor.editor_options.language_label(
+                    state
+                        .document
+                        .path
+                        .as_deref()
+                        .and_then(|p| p.extension())
+                        .and_then(|s| s.to_str()),
+                ),
             ),
             (
                 ui::EditorMenuAction::LineEnding,
@@ -342,14 +329,7 @@ impl ShellSession {
             ),
             (
                 ui::EditorMenuAction::Indentation,
-                i18n::tr!(
-                    if self.pages.editor.editor_indent_tabs {
-                        "ui-editor-indent-tabs"
-                    } else {
-                        "ui-editor-indent-spaces"
-                    },
-                    count = self.pages.editor.editor_indent_width
-                ),
+                self.pages.editor.editor_options.indent_label(),
             ),
         ];
         let line_keys = ui::EditorMenuAction::GoToLine.shortcut_label().unwrap();
@@ -574,24 +554,5 @@ impl ShellSession {
                 vertical_max_step: dialog.draft.vertical,
                 selected: dialog.selected,
             })
-    }
-}
-
-fn editor_language_path(language: &str) -> &'static str {
-    match language {
-        "Rust" => "file.rs",
-        "C" => "file.c",
-        "C++" => "file.cpp",
-        "JSON" => "file.json",
-        "Python" => "file.py",
-        "JavaScript" => "file.js",
-        "TypeScript" => "file.ts",
-        "Markdown" => "file.md",
-        "TOML" => "file.toml",
-        "YAML" => "file.yaml",
-        "HTML" => "file.html",
-        "CSS" => "file.css",
-        "Shell" => "file.sh",
-        _ => "file.txt",
     }
 }

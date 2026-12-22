@@ -274,7 +274,6 @@ shell-metric-data-is-stale = Metric data is stale
 shell-metric-is-unavailable = Metric is unavailable
 shell-minutesm = { $minutes }m
 shell-missing-message-error = { $missing_message }: { $error }
-shell-mixed = Mixed
 shell-modified = Modified
 shell-mouse-capture-enabled = mouse capture: enabled
 shell-move = Move

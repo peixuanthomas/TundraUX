@@ -41,3 +41,25 @@ app-editor-help-settings = 编辑器设置
 app-editor-help-controls = 移到下一个或上一个控件
 app-editor-help-number-save-all = 保存设置
 app-editor-help-settings-cancel = 取消更改
+
+app-editor-go-to-line = 转到行
+app-editor-go-to-file = 转到文件
+app-editor-about = 关于
+app-editor-language = 语言
+app-editor-line-ending = 换行
+app-editor-encoding = 编码
+app-editor-indentation = 缩进
+app-editor-language-text = 纯文本
+app-editor-indent-spaces = { $count } 个空格
+
+app-editor-goto-help = 输入行号，或行号:列号（从 1 开始）。
+app-editor-about-text = Tundra 编辑器
+    界面与操作参考 Microsoft Edit（MIT）。
+    Alt+F/E/V/H 菜单 · F10 菜单焦点 · Ctrl+G 转到行
+    Ctrl+F 查找 · Ctrl+R 替换 · Alt+Z 软换行
+app-editor-language-auto = 自动识别
+app-editor-indent-tabs = 制表符（宽度 { $count }）
+
+app-editor-mixed = 混合
+app-editor-close = Esc 关闭
+app-editor-apply = 应用

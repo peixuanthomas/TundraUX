@@ -12,6 +12,8 @@ The [file browser contract](src/files/browser.rs) lets a directory service ask a
 
 The [settings contract](src/settings.rs) shares the accepted format of one file suffix, the storage limits, the default screen timeout, and the alignment and administration policy types. [Installation data](src/install.rs) describes a checked release or source history and the events reported by the updater. Settings parses the editable list and reports input errors before requesting a write.
 
+The [document text contract](src/document/text.rs) also defines text encodings and line endings so a document App can request the exact format used by the engine.
+
 ## First application
 
 Implement [App](src/lib.rs). Return effects from `start` and `update`. Allocate request IDs starting at one, increasing across all requests in one instance. Match each result to its outstanding request. A progress event is not a final result. Cancel by the original ID. Never replay a write whose outcome is unknown.

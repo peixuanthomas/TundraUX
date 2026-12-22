@@ -8,6 +8,7 @@ mod task_center;
 mod workspace;
 use scheduled::ScheduledWizard;
 mod query;
+use crate::process_host::registry::editor_dialog::Dialog as EditorDialog;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use platform::management::*;
@@ -498,19 +499,6 @@ fn management_text(prefix: &str, id: &str, fallback: &str) -> String {
     }
 }
 
-fn editor_dialog_title_key(action: &str) -> Option<&'static str> {
-    Some(match action {
-        "edit-goto" => "ui-editor-go-to-line",
-        "edit-file" => "ui-editor-go-to-file",
-        "edit-language" => "ui-editor-language",
-        "edit-newline" => "ui-editor-line-ending",
-        "edit-encoding" => "ui-editor-encoding",
-        "edit-indent" => "ui-editor-indentation",
-        "edit-about" => "ui-editor-about",
-        _ => return None,
-    })
-}
-
 fn form_value_text(
     page: &tundra_sdk::management::Page<'_>,
     purpose: &FormPurpose,
@@ -534,24 +522,10 @@ fn form_value_text(
             _ => value.into(),
         };
     }
-    if let FormPurpose::Configuration(action) = purpose {
-        match (action.as_str(), value) {
-            ("edit-language", "Auto") => return i18n::tr!("ui-editor-language-auto"),
-            ("edit-language", "Text") => return i18n::tr!("ui-editor-language-text"),
-            ("edit-indent", _) => {
-                if let Some((kind, count)) = value.split_once(':') {
-                    return i18n::tr!(
-                        if kind == "Tab" {
-                            "ui-editor-indent-tabs"
-                        } else {
-                            "ui-editor-indent-spaces"
-                        },
-                        count = count
-                    );
-                }
-            }
-            _ => {}
-        }
+    if let FormPurpose::Configuration(action) = purpose
+        && let Some(dialog) = EditorDialog::from_id(action)
+    {
+        return dialog.value_label(value);
     }
     value.into()
 }
@@ -1873,14 +1847,12 @@ impl ShellSession {
                 .filter(|_| !s.terminal_mode)
                 .map(|f| ui::ManagementForm {
                     cancel_label:match &f.purpose{FormPurpose::Scheduled(wizard)=>wizard.back_label(),_=>None},
-                    dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if action == "edit-about"),
+                    dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if EditorDialog::from_id(action).is_some_and(EditorDialog::dismiss_only)),
                     submit_label: Some(match &f.purpose {
                         FormPurpose::Scheduled(wizard)=>wizard.submit_label(),
                         FormPurpose::Action(action,_)=>s.action_label(action),
-                        FormPurpose::Configuration(action) if action.starts_with("edit-") => match action.as_str() {
-                            "edit-goto" => i18n::tr!("ui-editor-go-to-line"),
-                            "edit-file" => i18n::tr!("ui-editor-go-to-file"),
-                            "edit-about" => i18n::tr!("management-form-close"),
+                        FormPurpose::Configuration(action) if action.starts_with("edit-") => match EditorDialog::from_id(action) {
+                            Some(dialog) => dialog.submit_label(),
                             _ => i18n::tr!("management-form-apply"),
                         },
                         FormPurpose::Configuration(action) if action == "open" => i18n::tr!("ui-editor-open"),
@@ -1906,7 +1878,7 @@ impl ShellSession {
                     choice: s.choice_field.and_then(|index| {
                         f.fields.get(index).map(|field| {
                             let menu = matches!(&f.purpose, FormPurpose::Menu(_))
-                                || matches!(&f.purpose, FormPurpose::Configuration(action) if matches!(action.as_str(), "menu" | "edit-file"));
+                                || matches!(&f.purpose, FormPurpose::Configuration(action) if action == "menu" || EditorDialog::from_id(action).is_some_and(EditorDialog::is_file_list));
                             let options = field.choices.iter().enumerate()
                                 .map(|(index, value)| (index, form_value_text(&page, &f.purpose, field, value)))
                                 .filter(|(_, value)| menu || ui::components::selection_matches(&s.choice_search, [value.as_str()]))

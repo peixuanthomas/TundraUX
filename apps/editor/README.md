@@ -6,6 +6,8 @@ The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Set
 
 The [recovery deadline](src/recovery.rs) combines the idle delay, the interval since the last write and a pending retry. The host uses it for both the next wake-up and the write, and still flushes immediately on exit.
 
+[Document dialogs](src/dialog.rs) define the choices for language, encoding, line endings and indentation. Editor parses line and column numbers, recognizes selected file IDs and supplies syntax highlighting paths for explicit language choices. Translated labels leave the selected values unchanged.
+
 Run `cargo test --locked -p app-editor`.
 
 [Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../crates/sdk/src/document/commands.rs). Search buttons, result counts and keyboard help use the same next and previous match bindings. The configuration menu shortcut is available on Linux. The host checks the current document mode and permissions on each action.

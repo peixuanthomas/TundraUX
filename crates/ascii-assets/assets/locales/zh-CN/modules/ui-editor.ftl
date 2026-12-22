@@ -153,11 +153,6 @@ ui-editor-line-ending = 换行
 ui-editor-encoding = 编码
 ui-editor-indentation = 缩进
 
-ui-editor-goto-help = 输入行号，或行号:列号（从 1 开始）。
-ui-editor-about-text = Tundra 编辑器
-    界面与操作参考 Microsoft Edit（MIT）。
-    Alt+F/E/V/H 菜单 · F10 菜单焦点 · Ctrl+G 转到行
-    Ctrl+F 查找 · Ctrl+R 替换 · Alt+Z 软换行
 
 ui-editor-search-previous = 上一处
 ui-editor-search-next = 下一处
@@ -165,10 +160,8 @@ ui-editor-search-replace = Enter 替换
 ui-editor-search-replace-all = Ctrl+Enter 全部替换
 ui-editor-search-close = Esc 关闭
 
-ui-editor-language-auto = 自动识别
 ui-editor-language-text = 纯文本
 ui-editor-indent-spaces = { $count } 个空格
-ui-editor-indent-tabs = 制表符（宽度 { $count }）
 config-editor-path = 配置文件的绝对路径
 config-editor-permissions = 文件权限（八进制，如 0644）
 config-editor-open-help = 输入系统配置文件的绝对路径，如 /etc/hosts。保存前可预览更改，必要时会要求系统授权。

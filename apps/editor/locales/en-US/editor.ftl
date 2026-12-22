@@ -41,3 +41,25 @@ app-editor-help-settings = Editor settings
 app-editor-help-controls = Move to the next or previous control
 app-editor-help-number-save-all = Save settings
 app-editor-help-settings-cancel = Cancel changes
+
+app-editor-go-to-line = Go to Line
+app-editor-go-to-file = Go to File
+app-editor-about = About
+app-editor-language = Language
+app-editor-line-ending = Line Ending
+app-editor-encoding = Encoding
+app-editor-indentation = Indentation
+app-editor-language-text = Plain text
+app-editor-indent-spaces = { $count } spaces
+
+app-editor-goto-help = Enter a line number or line:column (starting at 1).
+app-editor-about-text = Tundra Editor
+    Interface and controls based on Microsoft Edit (MIT).
+    Alt+F/E/V/H menus · F10 menu focus · Ctrl+G go to line
+    Ctrl+F find · Ctrl+R replace · Alt+Z word wrap
+app-editor-language-auto = Auto detect
+app-editor-indent-tabs = Tabs (width { $count })
+
+app-editor-mixed = Mixed
+app-editor-close = Esc Close
+app-editor-apply = Apply

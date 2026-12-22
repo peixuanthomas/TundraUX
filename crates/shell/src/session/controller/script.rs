@@ -167,7 +167,7 @@ impl ShellSession {
             .editor_state()
             .is_some_and(|editor| editor.document.path.is_none())
         {
-            self.pages.editor.editor_language = Some("Shell".into());
+            self.pages.editor.editor_options.language = Some("Shell");
         }
         self.app.set_editor_source_change_tracking(true);
         self.pages.editor.editor_open_menu = None;

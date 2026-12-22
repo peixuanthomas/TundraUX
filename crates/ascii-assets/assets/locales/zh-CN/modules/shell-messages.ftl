@@ -274,7 +274,6 @@ shell-metric-data-is-stale = 指标数据已过期
 shell-metric-is-unavailable = 指标不可用
 shell-minutesm = { $minutes } 分钟
 shell-missing-message-error = { $missing_message }：{ $error }
-shell-mixed = 混合
 shell-modified = 修改时间
 shell-mouse-capture-enabled = 鼠标捕获：已启用
 shell-move = 移动

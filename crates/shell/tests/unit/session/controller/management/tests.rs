@@ -976,6 +976,7 @@ fn new_management_choices_translate_only_defined_option_fields() {
 #[test]
 fn editor_dialogs_use_specific_translated_titles_and_actions() {
     let mut session = state();
+    let _language = i18n::enter_snapshot(session.language.clone());
     session.enter_screen(ShellScreen::Editor);
     for action in [
         "edit-goto",
@@ -1021,6 +1022,7 @@ fn system_configuration_opens_the_path_form_without_a_single_item_menu() {
 #[test]
 fn editor_choice_dialogs_apply_the_original_value_and_close_in_one_step() {
     let mut session = state();
+    let _language = i18n::enter_snapshot(session.language.clone());
     session.enter_screen(ShellScreen::Editor);
     session.config_form(
         "edit-language",
@@ -1036,17 +1038,14 @@ fn editor_choice_dialogs_apply_the_original_value_and_close_in_one_step() {
     assert_eq!(
         form.choice.unwrap().values,
         vec![
-            i18n::tr!("ui-editor-language-auto"),
-            i18n::tr!("ui-editor-language-text")
+            i18n::tr!("app-editor-language-auto"),
+            i18n::tr!("app-editor-language-text")
         ]
     );
     session.pages.management.management_state.choice_selected = 1;
     session.handle_management_choice_key(&KeyInput::new(InputKey::Enter));
     assert!(session.pages.management.management_state.form.is_none());
-    assert_eq!(
-        session.pages.editor.editor_language.as_deref(),
-        Some("Text")
-    );
+    assert_eq!(session.pages.editor.editor_options.language, Some("Text"));
     session.config_form(
         "edit-indent",
         String::new(),
