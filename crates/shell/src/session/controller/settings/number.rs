@@ -5,7 +5,6 @@ impl ShellSession {
         self.begin_workspace_draft();
         use ui::SettingsField as Field;
         let config = self.app.storage_config();
-        let editor = self.current_editor_config();
         let sections = self.pages.settings.model().sections;
         let phase_index = sections.phase_index(field);
         let (value, minimum, maximum, step) = match field {
@@ -40,48 +39,29 @@ impl ShellSession {
                 u32::from(storage::SYSTEM_STATUS_MAX_PERCENTAGE),
                 1,
             ),
-            Field::CursorDelay | Field::CursorRamp => (
-                if field == Field::CursorDelay {
-                    editor.cursor_acceleration_delay_ms
-                } else {
-                    editor.cursor_acceleration_ramp_ms
-                },
-                EDITOR_CURSOR_MIN_TIME_MS,
-                EDITOR_CURSOR_MAX_TIME_MS,
-                EDITOR_CURSOR_TIME_STEP_MS,
-            ),
-            Field::CursorHorizontalStep => (
-                u32::from(editor.cursor_horizontal_max_step),
-                u32::from(EDITOR_CURSOR_MIN_HORIZONTAL_STEP),
-                u32::from(EDITOR_CURSOR_MAX_HORIZONTAL_STEP),
-                1,
-            ),
-            Field::CursorVerticalStep => (
-                u32::from(editor.cursor_vertical_max_step),
-                u32::from(EDITOR_CURSOR_MIN_VERTICAL_STEP),
-                u32::from(
-                    EDITOR_CURSOR_MAX_VERTICAL_STEP.min(editor.cursor_horizontal_max_step - 1),
-                ),
-                1,
-            ),
-            _ => {
-                let Some(index) = phase_index else {
-                    return false;
-                };
-                let timings = self
-                    .app
-                    .active_appearance()
-                    .unwrap()
-                    .animation_timings
-                    .normalized();
-                let profiles = [timings.page, timings.dialog, timings.menu];
-                (
-                    u32::from(profiles[index / 3][index % 3]),
-                    u32::from(storage::MIN_ANIMATION_PHASE_MS),
-                    u32::from(storage::MAX_ANIMATION_PHASE_MS),
-                    1,
-                )
-            }
+            _ => match phase_index {
+                None => {
+                    let Some(number) = cursor_preferences(&config.editor).number(field) else {
+                        return false;
+                    };
+                    number
+                }
+                Some(index) => {
+                    let timings = self
+                        .app
+                        .active_appearance()
+                        .unwrap()
+                        .animation_timings
+                        .normalized();
+                    let profiles = [timings.page, timings.dialog, timings.menu];
+                    (
+                        u32::from(profiles[index / 3][index % 3]),
+                        u32::from(storage::MIN_ANIMATION_PHASE_MS),
+                        u32::from(storage::MAX_ANIMATION_PHASE_MS),
+                        1,
+                    )
+                }
+            },
         };
         if field == Field::AnimationSpeed || phase_index.is_some() {
             if self
@@ -225,13 +205,10 @@ impl ShellSession {
                         status.critical_available_gib = next.critical as u16;
                     }
                 }
-                Field::CursorDelay => config.editor.cursor_acceleration_delay_ms = value,
-                Field::CursorRamp => config.editor.cursor_acceleration_ramp_ms = value,
-                Field::CursorHorizontalStep => {
-                    config.editor.cursor_horizontal_max_step = value as u8
+                field => {
+                    let cursor = cursor_preferences(&config.editor).with_number(field, value);
+                    store_cursor_preferences(&mut config.editor, cursor);
                 }
-                Field::CursorVerticalStep => config.editor.cursor_vertical_max_step = value as u8,
-                _ => unreachable!(),
             }
             self.save_settings_global_config(config, editor.field)
         };

@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod cursor;
 mod help;
 pub use help::help;
 

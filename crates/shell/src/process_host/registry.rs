@@ -1,5 +1,6 @@
 //! This is the one place where the executable links concrete App crates.
 pub(crate) use app_clock::TimeInput as ClockInput;
+pub(crate) use app_editor::cursor as editor_cursor;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::plan_launch;
 pub(crate) use app_logs::merge_live_events;

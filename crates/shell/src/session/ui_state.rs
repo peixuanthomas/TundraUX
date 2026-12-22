@@ -76,26 +76,14 @@ pub(super) struct EditorTableResizeState {
     pub(super) start_width: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum EditorCursorDirection {
-    Left,
-    Right,
-    Up,
-    Down,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct EditorCursorAccelerationState {
-    pub(super) direction: EditorCursorDirection,
-    pub(super) started_at: Instant,
-    pub(super) last_event_at: Instant,
-    pub(super) reports_repeat: bool,
-}
+pub(super) use crate::process_host::registry::editor_cursor::{
+    Direction as EditorCursorDirection, Hold as EditorCursorAccelerationState,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorSettingsDialogState {
     pub(super) interaction: ui::components::FormInteraction,
-    pub(super) draft: storage::EditorConfig,
+    pub(super) draft: crate::process_host::registry::editor_cursor::Preferences,
     pub(super) selected: ui::EditorSettingsField,
 }
 

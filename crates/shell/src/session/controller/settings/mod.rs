@@ -839,7 +839,8 @@ impl ShellSession {
         let Some(storage) = self.storage_manager.clone() else {
             return false;
         };
-        config.editor = normalized_editor_config(config.editor);
+        let cursor = cursor_preferences(&config.editor);
+        store_cursor_preferences(&mut config.editor, cursor);
         config.system_status.normalize();
         let draft = (
             self.pages.common.workspace_draft,

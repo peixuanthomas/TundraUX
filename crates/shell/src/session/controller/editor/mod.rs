@@ -19,6 +19,7 @@ pub(in crate::session) mod tasks;
 pub(in crate::session) mod video;
 mod view;
 mod vim;
+use crate::process_host::registry::editor_cursor;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
 pub(in crate::session) use office_graphics::EditorOfficeGraphics;
@@ -28,16 +29,6 @@ pub(in crate::session) use rich_blocks::{
 };
 pub(in crate::session) const EDITOR_RECOVERY_IDLE: Duration = Duration::from_secs(2);
 pub(in crate::session) const EDITOR_RECOVERY_INTERVAL: Duration = Duration::from_secs(10);
-pub(in crate::session) const EDITOR_CURSOR_TIME_STEP_MS: u32 = 250;
-pub(in crate::session) const EDITOR_CURSOR_MIN_TIME_MS: u32 = 250;
-pub(in crate::session) const EDITOR_CURSOR_MAX_TIME_MS: u32 = 10_000;
-pub(in crate::session) const EDITOR_CURSOR_MIN_HORIZONTAL_STEP: u8 = 2;
-pub(in crate::session) const EDITOR_CURSOR_MAX_HORIZONTAL_STEP: u8 = 16;
-pub(in crate::session) const EDITOR_CURSOR_MIN_VERTICAL_STEP: u8 = 1;
-pub(in crate::session) const EDITOR_CURSOR_MAX_VERTICAL_STEP: u8 = 8;
-// Legacy terminals report auto-repeat as consecutive Press events and have no
-// release event. Only a closely spaced stream counts as a held direction key.
-const EDITOR_CURSOR_LEGACY_REPEAT_GAP: Duration = Duration::from_millis(150);
 
 pub(in crate::session) fn editor_cursor_direction(key: &KeyInput) -> Option<EditorCursorDirection> {
     if key.has_non_shift_modifier() {
@@ -61,33 +52,31 @@ fn preview_pan_direction(key: &KeyInput) -> Option<[i32; 2]> {
     })
 }
 
-pub(in crate::session) fn normalized_editor_config(
-    mut config: storage::EditorConfig,
-) -> storage::EditorConfig {
-    config.cursor_acceleration_delay_ms = config
-        .cursor_acceleration_delay_ms
-        .clamp(EDITOR_CURSOR_MIN_TIME_MS, EDITOR_CURSOR_MAX_TIME_MS);
-    config.cursor_acceleration_ramp_ms = config
-        .cursor_acceleration_ramp_ms
-        .clamp(EDITOR_CURSOR_MIN_TIME_MS, EDITOR_CURSOR_MAX_TIME_MS);
-    config.cursor_horizontal_max_step = config.cursor_horizontal_max_step.clamp(
-        EDITOR_CURSOR_MIN_HORIZONTAL_STEP,
-        EDITOR_CURSOR_MAX_HORIZONTAL_STEP,
-    );
-    let vertical_maximum = EDITOR_CURSOR_MAX_VERTICAL_STEP
-        .min(config.cursor_horizontal_max_step.saturating_sub(1))
-        .max(EDITOR_CURSOR_MIN_VERTICAL_STEP);
-    config.cursor_vertical_max_step = config
-        .cursor_vertical_max_step
-        .clamp(EDITOR_CURSOR_MIN_VERTICAL_STEP, vertical_maximum);
-    config
+pub(in crate::session) fn cursor_preferences(
+    config: &storage::EditorConfig,
+) -> editor_cursor::Preferences {
+    editor_cursor::Preferences {
+        enabled: config.cursor_acceleration_enabled,
+        delay_ms: config.cursor_acceleration_delay_ms,
+        ramp_ms: config.cursor_acceleration_ramp_ms,
+        horizontal: config.cursor_horizontal_max_step,
+        vertical: config.cursor_vertical_max_step,
+    }
+    .normalized()
+}
+
+pub(in crate::session) fn store_cursor_preferences(
+    config: &mut storage::EditorConfig,
+    cursor: editor_cursor::Preferences,
+) {
+    config.cursor_acceleration_enabled = cursor.enabled;
+    config.cursor_acceleration_delay_ms = cursor.delay_ms;
+    config.cursor_acceleration_ramp_ms = cursor.ramp_ms;
+    config.cursor_horizontal_max_step = cursor.horizontal;
+    config.cursor_vertical_max_step = cursor.vertical;
 }
 
 impl ShellSession {
-    pub(in crate::session) fn current_editor_config(&self) -> storage::EditorConfig {
-        normalized_editor_config(self.app.storage_config().editor.clone())
-    }
-
     pub(in crate::session) fn can_change_editor_settings(&self) -> bool {
         PermissionService::new(self.debug_policy)
             .authorize(

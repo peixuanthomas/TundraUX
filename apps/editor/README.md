@@ -2,6 +2,8 @@
 
 Editor selects the [document template](../../crates/sdk/src/document.rs). It tracks the current document generation and decides whether to save, open the next file or close. The document template exposes the revision, preview type and available editing actions. Editor declares which file extensions and interpreter headers can switch to script editing. It also decides how to explain a draft recovered from a changed file. Both document Apps share the SDK request rules for Save As, unsaved changes and clipboard access. The host obtains a revision snapshot from the document engine only after the App requests a write or a save picker. It supplies the text buffer, file picker, recovery store, Vim session and previews. Settings reads the file association and cursor options declared in `PREFERENCES`. No terminal or user files are required for the App tests.
 
+The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Settings and calculate movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
+
 Run `cargo test --locked -p app-editor`.
 
 [Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../crates/sdk/src/document/commands.rs). Search buttons, result counts and keyboard help use the same next and previous match bindings. The configuration menu shortcut is available on Linux. The host checks the current document mode and permissions on each action.

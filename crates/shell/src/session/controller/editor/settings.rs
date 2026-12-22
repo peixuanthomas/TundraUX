@@ -66,7 +66,7 @@ impl ShellSession {
         self.begin_workspace_draft();
         self.pages.editor.editor_settings_dialog = Some(EditorSettingsDialogState {
             interaction: Default::default(),
-            draft: self.current_editor_config(),
+            draft: cursor_preferences(&self.app.storage_config().editor),
             selected: ui::EditorSettingsField::Enabled,
         });
         if !self.can_change_editor_settings() {
@@ -134,13 +134,7 @@ impl ShellSession {
             | Field::VerticalMaxStep => self.adjust_editor_setting(field, 1),
             Field::RestoreDefaults => {
                 if let Some(dialog) = self.pages.editor.editor_settings_dialog.as_mut() {
-                    let explorer_open_extensions = dialog.draft.explorer_open_extensions.clone();
-                    let vim_mode_enabled = dialog.draft.vim_mode_enabled;
-                    dialog.draft = storage::EditorConfig {
-                        explorer_open_extensions,
-                        vim_mode_enabled,
-                        ..storage::EditorConfig::default()
-                    };
+                    dialog.draft = cursor_preferences(&storage::EditorConfig::default());
                 }
             }
             Field::Save => self.save_editor_settings(),
@@ -179,12 +173,14 @@ impl ShellSession {
         dialog.interaction = form.interaction_state();
         dialog.selected = ui::EditorSettingsField::ALL[form.selected];
         if editable {
-            dialog.draft.cursor_acceleration_enabled = form.fields[0].value == "true";
-            dialog.draft.cursor_acceleration_delay_ms = form.fields[1].value.parse().unwrap();
-            dialog.draft.cursor_acceleration_ramp_ms = form.fields[2].value.parse().unwrap();
-            dialog.draft.cursor_horizontal_max_step = form.fields[3].value.parse().unwrap();
-            dialog.draft.cursor_vertical_max_step = form.fields[4].value.parse().unwrap();
-            dialog.draft = normalized_editor_config(dialog.draft.clone());
+            dialog.draft = editor_cursor::Preferences {
+                enabled: form.fields[0].value == "true",
+                delay_ms: form.fields[1].value.parse().unwrap(),
+                ramp_ms: form.fields[2].value.parse().unwrap(),
+                horizontal: form.fields[3].value.parse().unwrap(),
+                vertical: form.fields[4].value.parse().unwrap(),
+            }
+            .normalized();
         }
     }
 
@@ -196,7 +192,6 @@ impl ShellSession {
         let Some(dialog) = self.pages.editor.editor_settings_dialog.clone() else {
             return;
         };
-        let editor = normalized_editor_config(dialog.draft);
         let config = if let Some(storage) = self.storage_manager.clone() {
             let mut config = match storage.load_config() {
                 Ok(config) => config,
@@ -208,7 +203,7 @@ impl ShellSession {
                     return;
                 }
             };
-            config.editor = editor;
+            store_cursor_preferences(&mut config.editor, dialog.draft);
             let draft = (
                 self.pages.common.workspace_draft,
                 self.pages.editor.editor_settings_dialog.clone(),
@@ -244,7 +239,7 @@ impl ShellSession {
             config
         } else {
             let mut config = self.app.storage_config().clone();
-            config.editor = editor;
+            store_cursor_preferences(&mut config.editor, dialog.draft);
             self.notify_status(i18n::msg!("shell-editor-settings-applied-for-this-session"));
             config
         };

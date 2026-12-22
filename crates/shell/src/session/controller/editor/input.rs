@@ -500,60 +500,12 @@ impl ShellSession {
         phase: InputPhase,
         received_at: Instant,
     ) -> u8 {
-        let config = self.current_editor_config();
-        if !config.cursor_acceleration_enabled {
-            self.pages.editor.editor_cursor_acceleration = None;
-            return 1;
-        }
-        let starts_new_hold = self
-            .pages
-            .editor
-            .editor_cursor_acceleration
-            .is_none_or(|state| {
-                state.direction != direction
-                    || (phase == InputPhase::Press
-                        && (state.reports_repeat
-                            || received_at.saturating_duration_since(state.last_event_at)
-                                > EDITOR_CURSOR_LEGACY_REPEAT_GAP))
-            });
-        if starts_new_hold {
-            self.pages.editor.editor_cursor_acceleration = Some(EditorCursorAccelerationState {
-                direction,
-                started_at: received_at,
-                last_event_at: received_at,
-                reports_repeat: phase == InputPhase::Repeat,
-            });
-            return 1;
-        }
-        let Some(state) = self.pages.editor.editor_cursor_acceleration.as_mut() else {
-            return 1;
-        };
-        state.last_event_at = received_at;
-        state.reports_repeat |= phase == InputPhase::Repeat;
-        let held_ms = received_at
-            .saturating_duration_since(state.started_at)
-            .as_millis();
-        let delay_ms = u128::from(config.cursor_acceleration_delay_ms);
-        if held_ms <= delay_ms {
-            return 1;
-        }
-        let maximum = match direction {
-            EditorCursorDirection::Left | EditorCursorDirection::Right => {
-                config.cursor_horizontal_max_step
-            }
-            EditorCursorDirection::Up | EditorCursorDirection::Down => {
-                config.cursor_vertical_max_step
-            }
-        }
-        .max(1);
-        let ramp_ms = u128::from(config.cursor_acceleration_ramp_ms.max(1));
-        let accelerated_ms = held_ms.saturating_sub(delay_ms).min(ramp_ms);
-        let numerator = u128::from(maximum.saturating_sub(1))
-            .saturating_mul(accelerated_ms)
-            .saturating_mul(accelerated_ms);
-        let denominator = ramp_ms.saturating_mul(ramp_ms).max(1);
-        let extra = numerator.saturating_add(denominator - 1) / denominator;
-        1u8.saturating_add(extra as u8).min(maximum)
+        cursor_preferences(&self.app.storage_config().editor).steps(
+            &mut self.pages.editor.editor_cursor_acceleration,
+            direction,
+            phase == InputPhase::Repeat,
+            received_at,
+        )
     }
 
     pub(in crate::session) fn handle_editor_paste(&mut self, value: String) {

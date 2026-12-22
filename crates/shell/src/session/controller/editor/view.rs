@@ -565,37 +565,13 @@ impl ShellSession {
             .as_ref()
             .map(|dialog| ui::EditorSettingsViewModel {
                 interaction: dialog.interaction.clone(),
-                numeric_limits: [
-                    (
-                        EDITOR_CURSOR_MIN_TIME_MS,
-                        EDITOR_CURSOR_MAX_TIME_MS,
-                        EDITOR_CURSOR_TIME_STEP_MS,
-                    ),
-                    (
-                        EDITOR_CURSOR_MIN_TIME_MS,
-                        EDITOR_CURSOR_MAX_TIME_MS,
-                        EDITOR_CURSOR_TIME_STEP_MS,
-                    ),
-                    (
-                        u32::from(EDITOR_CURSOR_MIN_HORIZONTAL_STEP),
-                        u32::from(EDITOR_CURSOR_MAX_HORIZONTAL_STEP),
-                        1,
-                    ),
-                    (
-                        u32::from(EDITOR_CURSOR_MIN_VERTICAL_STEP),
-                        u32::from(
-                            EDITOR_CURSOR_MAX_VERTICAL_STEP
-                                .min(dialog.draft.cursor_horizontal_max_step - 1),
-                        ),
-                        1,
-                    ),
-                ],
+                numeric_limits: dialog.draft.limits(),
                 editable: self.can_change_editor_settings(),
-                enabled: dialog.draft.cursor_acceleration_enabled,
-                activation_delay_ms: dialog.draft.cursor_acceleration_delay_ms,
-                ramp_duration_ms: dialog.draft.cursor_acceleration_ramp_ms,
-                horizontal_max_step: dialog.draft.cursor_horizontal_max_step,
-                vertical_max_step: dialog.draft.cursor_vertical_max_step,
+                enabled: dialog.draft.enabled,
+                activation_delay_ms: dialog.draft.delay_ms,
+                ramp_duration_ms: dialog.draft.ramp_ms,
+                horizontal_max_step: dialog.draft.horizontal,
+                vertical_max_step: dialog.draft.vertical,
                 selected: dialog.selected,
             })
     }
