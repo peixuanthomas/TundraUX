@@ -256,19 +256,16 @@ impl AutoAdminJob {
                 .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
         {
-            if (self.phase() == DENIED || self.0.stop_requested.load(Ordering::Acquire))
-                && matches!(
-                    event,
-                    OperationEvent::Completed { .. } | OperationEvent::Failed { .. }
-                )
+            if let OperationEvent::Completed { message } | OperationEvent::Failed { message } =
+                event
+                && (self.phase() == DENIED
+                    || (matches!(event, OperationEvent::Failed { .. })
+                        && self.0.stop_requested.load(Ordering::Acquire)))
             {
-                let message = match event {
-                    OperationEvent::Completed { message } | OperationEvent::Failed { message } => {
-                        message.clone()
-                    }
-                    _ => unreachable!(),
-                };
-                history.finish(platform::task_history::TaskStatus::Cancelled, message);
+                history.finish(
+                    platform::task_history::TaskStatus::Cancelled,
+                    message.clone(),
+                );
             } else {
                 history.event(event);
             }

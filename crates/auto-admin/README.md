@@ -38,6 +38,8 @@ AA policies are `manual`, `automatic`, and `deny`. Automatic approval skips only
 
 Approval, execution, cancellation, and results are synchronized to the shared task history. Output is archived in chunks; secret input is not archived. Pages and helpers use stable IDs, and read-only queries and previews are not registered as modification tasks.
 
+If an installer finishes successfully after a stop request, AA records the confirmed success. A denied approval or a task that stops with a cancellation still appears as cancelled.
+
 Before starting the next operation, AutoAdmin releases watchdog records for completed jobs in the same task group.
 
 Published output, questions, results, and worker completion notify the optional platform host-loop callback after releasing shared display state.

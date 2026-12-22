@@ -269,18 +269,25 @@ impl TaskRecorder {
     }
     pub fn status(&self, status: TaskStatus) {
         let _ = self.store.update(&self.id, |summary| {
-            summary.status = status;
+            if status != TaskStatus::Cancelling || summary.status.active() {
+                summary.status = status;
+            }
         });
     }
     pub fn finish(&self, status: TaskStatus, result: String) {
-        let _ = self.store.update(&self.id, |summary| {
-            summary.status = if summary.status == TaskStatus::Cancelling
+        self.finish_with(result, |summary| {
+            if summary.status == TaskStatus::Cancelling
                 && matches!(status, TaskStatus::Failed | TaskStatus::Succeeded)
             {
                 TaskStatus::Cancelled
             } else {
                 status
-            };
+            }
+        });
+    }
+    fn finish_with(&self, result: String, status: impl FnOnce(&TaskSummary) -> TaskStatus) {
+        let _ = self.store.update(&self.id, |summary| {
+            summary.status = status(summary);
             summary.finished_at = Some(now());
             summary.result = result;
         });
@@ -320,16 +327,14 @@ impl TaskRecorder {
             OperationEvent::Completed { message } => {
                 self.output(message.as_bytes());
                 self.output(b"\n");
-                let status = if self
-                    .store
-                    .read(&self.id)
-                    .is_ok_and(|summary| summary.action == "run_now")
-                {
-                    TaskStatus::Submitted
-                } else {
-                    TaskStatus::Succeeded
-                };
-                self.finish(status, message.clone());
+                // A stop request can arrive too late to interrupt a native installer.
+                self.finish_with(message.clone(), |summary| {
+                    if summary.action == "run_now" {
+                        TaskStatus::Submitted
+                    } else {
+                        TaskStatus::Succeeded
+                    }
+                });
             }
             OperationEvent::Failed { message } => {
                 self.output(message.as_bytes());

@@ -94,6 +94,8 @@ On macOS, managed commands and package operations preserve the identities of sur
 
 Package task history retains the SDK package window's origin in the local record and in the Linux authorization helper's archive. The origin identifies the window to reopen from the task center.
 
+An explicit completion from a management operation takes precedence over a pending stop request. For example, WinGet can complete an installation that was already in progress. A late stop request cannot reopen a finished task.
+
 Homebrew and Linux package backends disable Upgrade all in a truncated Updates list so the confirmation can cover the displayed targets.
 
 ## Documentation

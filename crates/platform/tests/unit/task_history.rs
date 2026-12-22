@@ -112,6 +112,22 @@ fn status_filter_and_page_marker_do_not_repeat_records() {
 }
 
 #[test]
+fn a_late_stop_cannot_reopen_a_completed_management_task() {
+    let directory = history_tempdir();
+    let store = HistoryStore::new(directory.path().join("history"));
+    let summary = TaskSummary::new("Upgrade".into(), "auto-admin".into(), "packages".into());
+    let recorder = TaskRecorder::new(store.clone(), summary).unwrap();
+    recorder.event(&crate::management::OperationEvent::Completed {
+        message: "Installed".into(),
+    });
+    recorder.status(TaskStatus::Cancelling);
+    let record = store.read(recorder.id()).unwrap();
+    assert_eq!(record.status, TaskStatus::Succeeded);
+    assert_eq!(record.result, "Installed");
+    assert!(record.finished_at.is_some());
+}
+
+#[test]
 fn launching_an_external_timer_is_only_a_submission_result() {
     let directory = history_tempdir();
     let store = HistoryStore::new(directory.path().join("history"));

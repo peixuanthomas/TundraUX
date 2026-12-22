@@ -50,6 +50,30 @@ fn job(policy: storage::AutoAdminPolicy) -> AutoAdminJob {
 }
 
 #[test]
+fn confirmed_install_after_a_stop_request_is_recorded_as_successful() {
+    use platform::task_history::{HistoryStore, TaskRecorder, TaskStatus, TaskSummary};
+
+    let fixture = TaskFixture::new();
+    let store = HistoryStore::new(fixture.root.join("history"));
+    for (result, expected) in [
+        (Ok("Installed".to_owned()), TaskStatus::Succeeded),
+        (Err("Cancelled".to_owned()), TaskStatus::Cancelled),
+    ] {
+        let job = job(storage::AutoAdminPolicy::Automatic);
+        let summary = TaskSummary::new("Upgrade".into(), "auto-admin".into(), "packages".into());
+        let id = summary.id.clone();
+        job.record_history(
+            TaskRecorder::new(store.clone(), summary).unwrap(),
+            "packages".into(),
+        );
+        job.request_stop(false);
+        assert_eq!(store.read(&id).unwrap().status, TaskStatus::Cancelling);
+        job.finish(result);
+        assert_eq!(store.read(&id).unwrap().status, expected);
+    }
+}
+
+#[test]
 fn repeated_submissions_release_completed_task_records() {
     let fixture = TaskFixture::new();
     let language = Arc::new(i18n::LanguageSnapshot::embedded(0));
