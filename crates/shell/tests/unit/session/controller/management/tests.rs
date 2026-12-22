@@ -576,6 +576,10 @@ fn process_summary_headers_sort_whole_rows_and_retain_selected_identity() {
         .to_vec();
     state.snapshot.rows.push(other);
     let selected_id = state.snapshot.rows[state.selected].id.clone();
+    assert_eq!(
+        session.to_management_view_model().column_width_limits,
+        [20, 8, 8, 12]
+    );
     for (column, ascending_id) in [
         (0, "process-10"),
         (1, selected_id.as_str()),

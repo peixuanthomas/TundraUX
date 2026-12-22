@@ -78,9 +78,11 @@ impl App<ManagementTemplate> for Processes {
                 ("PID", "app-processes-column-pid"),
                 ("State", "app-processes-column-state"),
                 ("CPU", "app-processes-column-cpu"),
+                ("CPU %", "app-processes-column-cpu"),
                 ("Memory", "app-processes-column-memory"),
                 ("Name", "app-processes-column-name"),
             ],
+            column_width_limits: &[20, 8, 8, 12],
             primary: &["term", "cont"],
             record_key: tundra_sdk::management::RecordKey::Identity,
             target_label: Some(|id, cells| match cells.first() {
@@ -112,6 +114,7 @@ mod tests {
                 .with_language(code, || {
                     let page = app.page();
                     assert_eq!(page.id, "processes");
+                    assert_eq!(page.column_width_limits, &[20, 8, 8, 12]);
                     assert!(!page.title.unwrap().render_current().starts_with('['));
                     for &(_, key) in page.fields.iter().chain(page.columns) {
                         assert!(!msg!(key).render_current().starts_with('['));

@@ -1710,11 +1710,7 @@ impl ShellSession {
             action_tones: actions.iter().map(|(action, _)| if action.dangerous { ui::components::ComponentTone::Danger } else { ui::components::ComponentTone::Default }).collect(),
             detail_action_start: Some(0),
             sort: s.sort,
-            column_width_limits: if columns.iter().any(|col| col == "PID") && columns.iter().any(|col| col == "CPU") {
-                vec![20, 8, 8, 12]
-            } else {
-                Vec::new()
-            },
+            column_width_limits: page.column_width_limits.to_vec(),
             action_ids: actions
                 .iter()
                 .map(|(action, row)| {
