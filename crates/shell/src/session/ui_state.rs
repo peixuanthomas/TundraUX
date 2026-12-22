@@ -68,13 +68,7 @@ pub(super) fn scrollbar_window_start(
         / travel
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct EditorTableResizeState {
-    pub(super) table_id: ui::NodeId,
-    pub(super) column_index: usize,
-    pub(super) start_x: u16,
-    pub(super) start_width: usize,
-}
+pub(super) use ui::EditorTableResizeState;
 
 pub(super) use crate::process_host::registry::editor_cursor::{
     Direction as EditorCursorDirection, Hold as EditorCursorAccelerationState,

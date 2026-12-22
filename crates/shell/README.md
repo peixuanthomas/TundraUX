@@ -158,7 +158,7 @@ Button hover clears when the pointer moves out of the focused window content or 
 
 Settings chooses the system clock action, form help and edited value. Shell checks the latest action and keeps its service identity and configuration version for authorization.
 
-Shell forwards search actions, schedules previews and delivers edits to the document engine. Editor checks the current generation and revision for both search interfaces.
+Shell forwards search actions, schedules previews and delivers edits to the document engine. Editor checks the current generation and revision for both search interfaces. The UI template computes table widths from pointer movement. Editor reports the result of column edits.
 
 For system configuration files, Shell handles authorization, private operation results and the document buffer. Editor decides which form or validation step follows each response.
 

@@ -128,10 +128,26 @@ pub struct EditorTableResizeHandle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorTableEdge {
-    Left,
-    Right,
+pub struct EditorTableResizeState {
+    pub table_id: NodeId,
+    pub column_index: usize,
+    pub start_x: u16,
+    pub start_width: usize,
 }
+
+impl EditorTableResizeState {
+    pub fn resize(self, x: u16, widths: &mut Vec<usize>) -> usize {
+        let delta = x as isize - self.start_x as isize;
+        let width = table_column_width(self.start_width.saturating_add_signed(delta));
+        if widths.len() <= self.column_index {
+            widths.resize(self.column_index + 1, 0);
+        }
+        widths[self.column_index] = width;
+        width
+    }
+}
+
+pub use tundra_sdk::document::text::TableColumnEdge as EditorTableEdge;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EditorTableEdgeHandle {

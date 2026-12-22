@@ -6,6 +6,8 @@ Editor selects the [document template](../../crates/sdk/src/document.rs). It tra
 
 [System configuration](src/config.rs) owns the review workflow. It shows content and file property differences, checks the reviewed text before saving, detaches edited recovery copies and selects the related service. The host sends private candidates to the platform for validation and authorized writes.
 
+[Table feedback](src/table.rs) reports the width supplied by the host, which side changed and why the last column cannot be removed.
+
 [File handling](src/files.rs) selects read-only previews, log reloads and the protected configuration editor. Reloading a log follows the end if it was visible and otherwise keeps the reading position. Save conflicts use the same reason for foreground, background and Vim writes.
 
 The [cursor preferences](src/cursor.rs) define the ranges used by Editor and Settings and calculate movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.

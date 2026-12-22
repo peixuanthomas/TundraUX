@@ -1,6 +1,6 @@
 # document-engine
 
-The [Editor](../../apps/editor/README.md), [Script Editor](../../apps/script-editor/README.md) and read-only viewers share revision tracking, editing, search, preview, recovery and file I/O. The applications decide which actions to offer. The engine re-exports the [SDK text encoding and line ending types](../sdk/src/document/text.rs) used by the Editor dialogs. Their [document requests](../sdk/src/document.rs) go to a host that owns the clipboard and file permissions.
+The [Editor](../../apps/editor/README.md), [Script Editor](../../apps/script-editor/README.md) and read-only viewers share revision tracking, editing, search, preview, recovery and file I/O. The applications decide which actions to offer. The engine re-exports the [SDK types](../sdk/src/document/text.rs) for text encoding, line endings and table column edits. Their [document requests](../sdk/src/document.rs) go to a host that owns the clipboard and file permissions.
 
 The search engine uses [SDK search types](../sdk/src/document/search.rs) and checks byte ranges against the unchanged document before making an edit. Editor supplies the scope, preview text and revision checks.
 

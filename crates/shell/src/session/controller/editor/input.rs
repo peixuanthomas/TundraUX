@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::editor_table;
 use crate::session::*;
 use tundra_sdk::{document::commands::from_key, help::Key};
 
@@ -740,9 +741,7 @@ impl ShellSession {
                         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
                     }
                     Some(ui::EditorHitTarget::TableEdge { .. }) => {
-                        self.notify_status(i18n::msg!(
-                            "shell-switch-to-rich-mode-to-edit-table-structure"
-                        ));
+                        self.notify_status(i18n::msg!("app-editor-table-structure-needs-rich"));
                     }
                     Some(ui::EditorHitTarget::RichTableEdge { table_id, edge }) => {
                         self.edit_editor_table_edge(
@@ -753,9 +752,7 @@ impl ShellSession {
                         );
                     }
                     Some(ui::EditorHitTarget::TableResize { .. }) => {
-                        self.notify_status(i18n::msg!(
-                            "shell-switch-to-rich-mode-to-resize-table-columns"
-                        ));
+                        self.notify_status(i18n::msg!("app-editor-table-resize-needs-rich"));
                     }
                     Some(ui::EditorHitTarget::RichTableResize {
                         table_id,
@@ -771,11 +768,7 @@ impl ShellSession {
                             start_x: coordinates.0,
                             start_width: width,
                         });
-                        self.notify_status(i18n::msg!(
-                            "shell-resizing-table-column-arg1-width-cells",
-                            arg1 = column_index + 1,
-                            width = width
-                        ));
+                        self.notify_status(editor_table::begin_resize(column_index, width));
                     }
                     Some(ui::EditorHitTarget::Canvas(position)) => {
                         if let Some(search) = &mut self.pages.editor.editor_search_bar {
@@ -994,23 +987,14 @@ impl ShellSession {
         let Some(resize) = self.pages.editor.editor_table_resize else {
             return;
         };
-        let delta = i32::from(x) - i32::from(resize.start_x);
-        let width = (resize.start_width as i32 + delta).clamp(1, 120) as usize;
         let columns = self
             .pages
             .editor
             .editor_table_column_widths
             .entry(resize.table_id)
             .or_default();
-        if columns.len() <= resize.column_index {
-            columns.resize(resize.column_index + 1, 0);
-        }
-        columns[resize.column_index] = width;
-        self.notify_status(i18n::msg!(
-            "shell-table-column-arg1-width-width",
-            arg1 = resize.column_index + 1,
-            width = width
-        ));
+        let width = resize.resize(x, columns);
+        self.notify_status(editor_table::resized(resize.column_index, width));
     }
 
     pub(in crate::session) fn edit_editor_table_edge(
@@ -1021,47 +1005,23 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         let before = self.app.editor_state().map(EditorState::revision);
-        let domain_edge = match edge {
-            ui::EditorTableEdge::Left => document_engine::TableColumnEdge::Left,
-            ui::EditorTableEdge::Right => document_engine::TableColumnEdge::Right,
-        };
         self.apply_editor_command(
             document_engine::EditorCommand::EditTableColumn {
                 table_id,
-                edge: domain_edge,
+                edge,
                 edit,
             },
             platform,
         );
         let changed = before != self.app.editor_state().map(EditorState::revision);
         if changed {
-            if let Some(widths) = self
-                .pages
+            self.pages
                 .editor
                 .editor_table_column_widths
-                .get_mut(&table_id)
-            {
-                widths.clear();
-            }
-            let action = match edit {
-                document_engine::TableColumnEdit::Insert => {
-                    i18n::LocalizedText::from(i18n::msg!("shell-added"))
-                }
-                document_engine::TableColumnEdit::Remove => {
-                    i18n::LocalizedText::from(i18n::msg!("shell-removed"))
-                }
-            };
-            let side = match edge {
-                ui::EditorTableEdge::Left => i18n::LocalizedText::from(i18n::msg!("shell-left")),
-                ui::EditorTableEdge::Right => i18n::LocalizedText::from(i18n::msg!("shell-right")),
-            };
-            self.notify_status(i18n::msg!(
-                "shell-table-column-action-on-the-side",
-                action = action,
-                side = side
-            ));
-        } else if edit == document_engine::TableColumnEdit::Remove {
-            self.notify_status(i18n::msg!("shell-a-table-must-keep-at-least-one-column"));
+                .remove(&table_id);
+        }
+        if let Some(message) = editor_table::edited(edge, edit, changed) {
+            self.notify_status(message);
         }
         self.pages.editor.editor_open_menu = None;
         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;

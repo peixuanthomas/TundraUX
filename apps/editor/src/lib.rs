@@ -8,6 +8,7 @@ mod help;
 pub mod pdf;
 pub mod recovery;
 pub mod search;
+pub mod table;
 pub mod video;
 pub use help::help;
 

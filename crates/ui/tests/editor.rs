@@ -2033,3 +2033,19 @@ fn transparent_picture_uses_the_same_canvas_color_in_native_and_text_previews() 
     }
     assert_ne!(ids[0], ids[1]);
 }
+
+#[test]
+fn table_drag_preserves_automatic_columns_and_clamps_to_the_renderer_limits() {
+    let drag = ui::EditorTableResizeState {
+        table_id: ui::NodeId::new(42),
+        column_index: 2,
+        start_x: 25,
+        start_width: 10,
+    };
+    let mut widths = vec![15];
+    assert_eq!(drag.resize(0, &mut widths), 1);
+    assert_eq!(widths, [15, 0, 1]);
+    assert_eq!(drag.resize(200, &mut widths), 120);
+    assert_eq!(widths, [15, 0, 120]);
+    assert_eq!(drag.resize(25, &mut widths), 10);
+}

@@ -146,3 +146,14 @@ app-editor-search-preview-truncated = 仅显示前 40 处预览，应用将处�
 app-editor-search-count = 匹配 { $current } / { $count } · { $next_key } / { $previous_key }
 app-editor-search-working = 正在搜索…
 app-editor-search-preview-limit = 替换预览超过 10,000 处匹配或 8 MiB，请缩小搜索范围后再应用。
+
+app-editor-table-structure-needs-rich = 请切换到富文本模式以编辑表格结构
+app-editor-table-resize-needs-rich = 请切换到富文本模式以调整表格列宽
+app-editor-table-resizing = 正在调整表格第 { $arg1 } 列（{ $width } 个单元格宽）
+app-editor-table-width = 表格第 { $arg1 } 列宽度：{ $width }
+app-editor-table-edited = 表格列已{ $action }，位于{ $side }
+app-editor-table-last-column = 表格必须保留至少一列
+app-editor-table-added = 添加
+app-editor-table-removed = 移除
+app-editor-table-left = 左侧
+app-editor-table-right = 右侧

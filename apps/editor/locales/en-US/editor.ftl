@@ -146,3 +146,14 @@ app-editor-search-preview-truncated = Showing the first 40 replacements. Apply i
 app-editor-search-count = Match { $current } / { $count } · { $next_key } / { $previous_key }
 app-editor-search-working = Searching…
 app-editor-search-preview-limit = The replacement preview exceeds 10,000 matches or 8 MiB. Narrow the query before applying.
+
+app-editor-table-structure-needs-rich = Switch to Rich mode to edit table structure
+app-editor-table-resize-needs-rich = Switch to Rich mode to resize table columns
+app-editor-table-resizing = Resizing table column { $arg1 } ({ $width } cells)
+app-editor-table-width = Table column { $arg1 } width: { $width }
+app-editor-table-edited = Table column { $action } on the { $side }
+app-editor-table-last-column = A table must keep at least one column
+app-editor-table-added = added
+app-editor-table-removed = removed
+app-editor-table-left = left
+app-editor-table-right = right

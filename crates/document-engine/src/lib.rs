@@ -80,7 +80,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use ropey::{Rope, RopeSlice};
 pub use tundra_sdk::document::text::{
-    EditorMode, EditorToolbarAction, EditorToolbarState, FormatCommand, LineEnding, TextEncoding,
+    EditorMode, EditorToolbarAction, EditorToolbarState, FormatCommand, LineEnding,
+    TableColumnEdge, TableColumnEdit, TextEncoding,
 };
 use unicode_segmentation::{GraphemeCursor, GraphemeIncomplete, UnicodeSegmentation};
 use unicode_width::UnicodeWidthStr;
@@ -382,18 +383,6 @@ pub enum CursorMove {
     LineEnd,
     DocumentStart,
     DocumentEnd,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableColumnEdge {
-    Left,
-    Right,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableColumnEdit {
-    Insert,
-    Remove,
 }
 
 /// A mode-aware editor position. Markdown byte offsets never enter the Rich

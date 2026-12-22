@@ -47,6 +47,18 @@ pub enum EditorMode {
     Source,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableColumnEdge {
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableColumnEdit {
+    Insert,
+    Remove,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormatCommand {
     Bold,

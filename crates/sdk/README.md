@@ -20,7 +20,7 @@ Explorer, Tasks and System Status share [binary size units](src/files.rs). Explo
 
 The [settings contract](src/settings.rs) shares the accepted format of one file suffix, the storage limits, the default screen timeout, and the alignment and administration policy types. [Installation data](src/install.rs) describes a checked release or source history and the events reported by the updater. Settings parses the editable list and reports input errors before requesting a write.
 
-The [document text contract](src/document/text.rs) also defines text encodings and line endings so a document App can request the exact format used by the engine.
+The [document text contract](src/document/text.rs) also defines text encodings and line endings so a document App can request the exact format used by the engine. Editor, the document engine and the renderer share column edges and edit actions for Rich tables.
 
 ## First application
 

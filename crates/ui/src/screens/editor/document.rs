@@ -1503,6 +1503,10 @@ pub(super) fn fit_table_content(
     (fitted, width)
 }
 
+pub(super) fn table_column_width(requested: usize) -> usize {
+    requested.clamp(1, 120)
+}
+
 pub(super) fn table_column_widths(
     header: &[EditorTableCell],
     rows: &[Vec<EditorTableCell>],
@@ -1555,7 +1559,7 @@ fn table_column_widths_cancellable(
     if let Some(requested) = requested {
         for (width, requested) in widths.iter_mut().zip(requested.iter().copied()) {
             if requested > 0 {
-                *width = requested.clamp(1, 120);
+                *width = table_column_width(requested);
             }
         }
     }
