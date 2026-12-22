@@ -1,6 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
+use crate::process_host::registry::browser_engine;
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, Launch, web};
@@ -85,29 +86,10 @@ impl<T: Send + 'static> Worker<T> {
 }
 
 fn failed(feedback: &mut page_state::BrowserFeedback, error: impl ToString) {
-    feedback.notice(i18n::tr!("web-failed", error = error.to_string()), true);
-}
-
-fn browser_error(error: String) -> String {
-    if error.ends_with("_TIMEOUT") || error.ends_with("_TIMED_OUT") {
-        i18n::tr!("web-timeout", error = error)
-    } else if error.starts_with("net::ERR_CERT_") || error.contains("_CERTIFICATE_") {
-        i18n::tr!("web-certificate-error", error = error)
-    } else if error == "net::ERR_NAME_NOT_RESOLVED" || error.starts_with("net::ERR_DNS_") {
-        i18n::tr!("web-dns-error", error = error)
-    } else if error == "net::ERR_HTTP_RESPONSE_CODE_FAILURE" {
-        i18n::tr!("web-http-error", error = error)
-    } else if error == "HTTP_403" {
-        i18n::tr!("web-forbidden")
-    } else if error == "HTTP_429" {
-        i18n::tr!("web-rate-limited")
-    } else if error.starts_with("net::") {
-        i18n::tr!("web-network-error", error = error)
-    } else if error == "RENDERER_CRASHED" || error.starts_with("CHROMIUM_") {
-        i18n::tr!("web-crashed", error = error)
-    } else {
-        i18n::tr!("web-failed", error = error)
-    }
+    feedback.notice(
+        i18n::tr!("app-browser-failed", error = error.to_string()),
+        true,
+    );
 }
 
 pub(super) fn application(slot: &mut Option<Instance<WebTemplate>>) -> &mut Instance<WebTemplate> {
@@ -289,7 +271,7 @@ impl BrowserHost {
             self.settings_error = None;
         }
         if page.job.is_none()
-            && self.management.as_ref().is_none_or(|op| !op.startup())
+            && self.management.as_ref().is_none_or(|op| !op.plan.startup())
             && let Some(action) = page.settings_actions.pop_front()
         {
             self.settings_error = None;
@@ -319,7 +301,7 @@ impl BrowserHost {
                 && view.panel == Panel::Engine
                 && !view.engine.directory.as_os_str().is_empty()
                 && self.management.as_ref().is_none_or(|op| {
-                    op.requested == Job::Check && !op.worker.cancel.is_cancelled()
+                    op.plan.requested == Job::Check && !op.worker.cancel.is_cancelled()
                 }),
         });
         let offer_install = app.page().offer_install;
@@ -469,7 +451,9 @@ impl BrowserHost {
                 v.editing = None;
                 page.feedback.notice(i18n::tr!("web-stale-input"), true);
             }
-            Event::Error(error) => page.feedback.notice(browser_error(error), true),
+            Event::Error(error) => page
+                .feedback
+                .notice(browser_engine::error_message(error).render_current(), true),
             Event::Closed => {
                 self.browser.take();
                 self.reset_page(page);

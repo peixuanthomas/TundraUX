@@ -1,19 +1,10 @@
 use super::*;
 use engine::{Engine, Progress, Recovery, Release};
 
-const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
-
 pub(super) struct Operation {
-    pub(super) requested: Job,
-    pub(super) automatic: bool,
+    pub(super) plan: browser_engine::Operation,
     pub(super) progress: mpsc::Receiver<Progress>,
     pub(super) worker: Worker<(Outcome, Recovery)>,
-}
-
-impl Operation {
-    pub(super) fn startup(&self) -> bool {
-        self.requested == Job::Start || self.requested == Job::DeleteData
-    }
 }
 
 pub(super) enum Outcome {
@@ -41,7 +32,7 @@ impl BrowserHost {
     pub(in crate::session) fn has_running_operations(&self, page: &BrowserPageState) -> bool {
         self.management
             .as_ref()
-            .is_some_and(|op| op.requested == Job::Install)
+            .is_some_and(|op| op.plan.requested == Job::Install)
             || page.job == Some(Job::Install)
             || page.view.transfers.iter().any(|transfer| {
                 transfer.target.is_some()
@@ -61,18 +52,11 @@ impl BrowserHost {
     ) -> bool {
         let mut changed = false;
         if let Some(op) = &mut self.management {
-            if page.job == Some(Job::CancelJob) {
+            if op
+                .plan
+                .handle_pending(&mut page.job, page.view.offer_install)
+            {
                 op.worker.cancel.cancel();
-                page.job = None;
-            } else if page.job.is_some() && op.requested == Job::Check {
-                if page.job == Some(Job::Install) && page.view.offer_install {
-                    // Reuse the version check already in flight on first launch.
-                    op.requested = Job::Install;
-                    op.automatic = false;
-                    page.job = None;
-                } else {
-                    op.worker.cancel.cancel();
-                }
             }
             if let Some(progress) = op.progress.try_iter().last() {
                 page.view.engine.progress = Some(progress);
@@ -85,50 +69,26 @@ impl BrowserHost {
             self.finish_operation(page, watchdog, op, result);
             changed = true;
         }
-        if page.job == Some(Job::CancelJob) {
-            page.job = None;
-        }
         if page.view.engine.directory.as_os_str().is_empty() {
             return changed;
         }
-        let automatic = page.job.is_none();
-        let requested = match page.job {
-            Some(Job::DeleteData) if self.save.is_some() => return changed,
-            Some(action) => action,
-            None if page.settings_actions.is_empty()
-                && self
-                    .checked
-                    .is_none_or(|when| when.elapsed() >= CHECK_INTERVAL) =>
-            {
-                Job::Check
-            }
-            None => return changed,
+        let Some(plan) = browser_engine::Operation::next(
+            &mut page.job,
+            self.save.is_some(),
+            !page.settings_actions.is_empty(),
+            self.checked.map(|when| when.elapsed()),
+        ) else {
+            return changed;
         };
-        page.job = None;
-        let release = page
-            .view
-            .engine
-            .available
-            .as_ref()
-            .filter(|_| engine_status(&page.view.engine).permits(web::Request::Install))
-            .cloned();
-        let action = if requested == Job::Install && release.is_none() {
-            if !page.view.offer_install {
+        let action = match plan.action(&engine_status(&page.view.engine), page.view.offer_install) {
+            Ok(action) => action,
+            Err(message) => {
                 page.view.focus = Control::Settings;
-                page.feedback
-                    .notice(i18n::tr!("browser-engine-unavailable"), true);
+                page.feedback.notice(message.render_current(), true);
                 return true;
             }
-            Job::Check
-        } else {
-            requested
         };
-        if action == Job::Rollback && !page.view.engine.recovery.can_rollback {
-            page.view.focus = Control::Settings;
-            page.feedback
-                .notice(i18n::tr!("browser-engine-no-backup"), true);
-            return true;
-        }
+        let release = page.view.engine.available.clone();
         if action == Job::Check {
             self.checked = Some(Instant::now());
         }
@@ -216,7 +176,7 @@ impl BrowserHost {
         });
         match worker {
             Ok(worker) => {
-                if !automatic {
+                if !plan.automatic {
                     page.feedback.notice(String::new(), false);
                 }
                 v.engine.busy = true;
@@ -224,8 +184,7 @@ impl BrowserHost {
                     v.engine.progress = Some(Progress::default());
                 }
                 self.management = Some(Operation {
-                    requested,
-                    automatic,
+                    plan,
                     worker,
                     progress,
                 });
@@ -253,7 +212,10 @@ impl BrowserHost {
                 return;
             }
             Err(error) => {
-                if !op.automatic || v.panel == Panel::Engine && page.feedback.error.is_none() {
+                if op
+                    .plan
+                    .report_error(v.panel == Panel::Engine, page.feedback.error.is_some())
+                {
                     failed(&mut page.feedback, error);
                     self.settings_error = page.feedback.error.clone();
                 }
@@ -264,7 +226,7 @@ impl BrowserHost {
         v.engine.recovery = recovery;
         let installed = match outcome {
             Outcome::Startup(data, installed) => {
-                if op.requested == Job::DeleteData {
+                if op.plan.requested == Job::DeleteData {
                     v.transfers.clear();
                     page.links.clear();
                 }
@@ -286,23 +248,19 @@ impl BrowserHost {
                 }
             }
             Outcome::Checked(release) => {
-                let current = v.engine.installed.as_ref();
-                let update = current.is_some_and(|version| *version != release.version);
-                v.engine.available = Some(release);
-                if op.requested == Job::Install
-                    && !op.worker.cancel.is_cancelled()
-                    && page.job.is_none()
+                op.plan
+                    .checked(&mut page.job, op.worker.cancel.is_cancelled());
+                if page.feedback.error.is_none()
+                    && (v.panel == Panel::Engine || v.web())
+                    && let Some(label) = browser_engine::version_notice(
+                        v.engine.installed.as_deref(),
+                        &release.version,
+                        v.panel == Panel::Engine,
+                    )
                 {
-                    page.job = Some(Job::Install);
+                    page.feedback.notice(v.label(label), false);
                 }
-                if v.panel == Panel::Engine {
-                    if page.feedback.error.is_none() && current.is_some() && !update {
-                        page.feedback.notice(v.label(web::Label::Latest), false);
-                    }
-                } else if update && v.web() && page.feedback.error.is_none() {
-                    page.feedback
-                        .notice(v.label(web::Label::UpdateReady), false);
-                }
+                v.engine.available = Some(release);
                 return;
             }
             Outcome::Ready(installed) => installed,
@@ -325,7 +283,7 @@ impl BrowserHost {
                 self.browser = Some(browser);
                 v.engine.running = true;
                 v.panel_to(Panel::Web, Control::Address);
-                if op.requested == Job::Start {
+                if op.plan.requested == Job::Start {
                     page.restore_tabs();
                 }
             }

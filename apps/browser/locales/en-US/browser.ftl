@@ -46,3 +46,15 @@ app-browser-help-zoom-in = Zoom in
 app-browser-help-zoom-out = Zoom out
 app-browser-help-back = Go back
 app-browser-help-forward = Go forward
+
+app-browser-timeout = The page took too long to respond. Reload to retry. { $error }
+app-browser-certificate-error = Chromium could not verify this site's certificate. { $error }
+app-browser-dns-error = Cannot resolve site. Check the address, DNS and proxy. { $error }
+app-browser-http-error = Site rejected the request. Try More → Open in system browser. { $error }
+app-browser-forbidden = HTTP 403. Access denied. Try More → Open in system browser.
+app-browser-rate-limited = HTTP 429. Verify in Original view or try again later.
+app-browser-network-error = Cannot reach this site. Check your connection and try again. { $error }
+app-browser-crashed = The browser stopped unexpectedly. Restart it in Browser settings. { $error }
+app-browser-failed = Could not complete this operation. { $error }
+app-browser-engine-unavailable = Could not get the stable Brave release. Check your connection and try again.
+app-browser-engine-no-backup = No previous browser engine is available to restore.

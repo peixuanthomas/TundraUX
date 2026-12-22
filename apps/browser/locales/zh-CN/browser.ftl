@@ -46,3 +46,15 @@ app-browser-help-zoom-in = 放大
 app-browser-help-zoom-out = 缩小
 app-browser-help-back = 后退
 app-browser-help-forward = 前进
+
+app-browser-timeout = 页面响应超时，请刷新重试。{ $error }
+app-browser-certificate-error = Chromium 无法验证网站证书。{ $error }
+app-browser-dns-error = 无法解析域名，请检查网址、DNS 和代理。{ $error }
+app-browser-http-error = 网站拒绝了请求。可试试“更多 → 在系统浏览器中打开”。{ $error }
+app-browser-forbidden = HTTP 403。网站拒绝访问。可试试“更多 → 在系统浏览器中打开”。
+app-browser-rate-limited = HTTP 429。请在网页原貌中手动验证，或稍后再试。
+app-browser-network-error = 无法访问网站，请检查网络并重试。{ $error }
+app-browser-crashed = 浏览器异常停止，请在浏览器设置中重新启动。{ $error }
+app-browser-failed = 操作未完成。{ $error }
+app-browser-engine-unavailable = 无法获取 Brave 稳定版，请检查网络连接后重试。
+app-browser-engine-no-backup = 没有可以恢复的旧版浏览器内核。

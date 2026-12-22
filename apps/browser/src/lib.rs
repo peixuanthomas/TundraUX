@@ -9,6 +9,7 @@ use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg};
 
 mod address;
 mod downloads;
+pub mod engine;
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
     english: include_str!("../locales/en-US/browser.ftl"),

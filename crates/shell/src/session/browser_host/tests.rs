@@ -381,18 +381,9 @@ fn external_links_wait_for_the_current_prompt_and_reveal_the_new_tab() {
 
 #[test]
 fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
-    for code in [
-        "net::ERR_CERT_DATE_INVALID",
-        "net::ERR_CONNECTION_TIMED_OUT",
-        "net::ERR_CONNECTION_RESET",
-        "net::ERR_NAME_NOT_RESOLVED",
-        "net::ERR_HTTP_RESPONSE_CODE_FAILURE",
-        "RENDERER_CRASHED",
-    ] {
-        assert!(browser_error(code.into()).contains(code));
-    }
-    assert!(browser_error("HTTP_403".into()).contains("403"));
-    assert!(browser_error("HTTP_429".into()).contains("429"));
+    let mut snapshot = i18n::LanguageSnapshot::embedded(0);
+    crate::process_host::registry::add_resources(&mut snapshot).unwrap();
+    let _language = i18n::enter_snapshot(snapshot.into());
     let mut host = BrowserHost::default();
     let mut page = BrowserPageState::default();
     let clip = text_clipboard::SessionTextClipboard::standalone();
@@ -808,8 +799,10 @@ fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
             host.profile = Some(profile);
             host.checked = Some(Instant::now());
             host.management = Some(management::Operation {
-                requested: Job::Check,
-                automatic: true,
+                plan: browser_engine::Operation {
+                    requested: Job::Check,
+                    automatic: true,
+                },
                 progress: mpsc::channel().1,
                 worker: Worker::start(watchdog, "check", move |_| {
                     wait.recv_timeout(Duration::from_secs(10)).unwrap();
