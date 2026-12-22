@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::schedule_draft::{Draft, Submit, Tick};
 use std::path::Path;
 
 use tundra_sdk::management::{Control, Wizard, WizardEvent};
@@ -9,38 +10,31 @@ mod tests;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ScheduledWizard {
-    page: Wizard,
+    draft: Draft,
     action: ManagementAction,
     row: Option<ManagementRow>,
-    ready: bool,
-    preview_id: Option<u64>,
-    preview_values: Option<BTreeMap<String, String>>,
-    preview_after: Option<Instant>,
-    preview_message: String,
 }
 
 impl ScheduledWizard {
     pub(super) fn submit_label(&self) -> String {
         if self.submit_disabled() {
-            i18n::tr!(self.page.working)
+            i18n::tr!(self.draft.page.working)
         } else {
-            i18n::tr!(self.page.submit)
+            i18n::tr!(self.draft.page.submit)
         }
     }
 
     pub(super) fn submit_disabled(&self) -> bool {
-        self.page.review && !self.ready
+        self.draft.submit_disabled()
     }
 
     pub(super) fn back_label(&self) -> Option<String> {
-        self.page.back.map(|key| i18n::tr!(key))
+        self.draft.page.back.map(|key| i18n::tr!(key))
     }
 
     fn collect(&mut self, fields: Vec<ManagementField>) {
         for field in fields {
-            if field.choices.is_empty() || field.choices.contains(&field.value) {
-                self.page.values.insert(field.id, field.value);
-            }
+            self.draft.set(field.id, field.value, &field.choices);
         }
     }
 }
@@ -109,14 +103,9 @@ impl ShellSession {
             return;
         };
         let wizard = ScheduledWizard {
-            page,
+            draft: Draft::new(page),
             action,
             row,
-            ready: false,
-            preview_id: None,
-            preview_values: None,
-            preview_after: None,
-            preview_message: String::new(),
         };
         self.show_scheduled_step(wizard, String::new());
     }
@@ -129,7 +118,7 @@ impl ShellSession {
 
     fn show_scheduled_step(&mut self, wizard: ScheduledWizard, mut message: String) {
         let mut fields = Vec::new();
-        for item in &wizard.page.fields {
+        for item in &wizard.draft.page.fields {
             let mut field = ManagementField {
                 id: item.id.clone(),
                 label: i18n::tr!(item.label),
@@ -149,9 +138,9 @@ impl ShellSession {
                 ..
             } = item.control
             {
-                let mut path = PathBuf::from(wizard.page.get(&item.id));
+                let mut path = PathBuf::from(wizard.draft.page.get(&item.id));
                 if !path.is_dir() {
-                    path = PathBuf::from(wizard.page.get(directory));
+                    path = PathBuf::from(wizard.draft.page.get(directory));
                 }
                 let mut choices = path
                     .parent()
@@ -190,7 +179,7 @@ impl ShellSession {
             fields.push(field);
         }
         if message.is_empty()
-            && let Some(key) = wizard.page.help
+            && let Some(key) = wizard.draft.page.help
         {
             message = i18n::tr!(key);
         }
@@ -198,7 +187,7 @@ impl ShellSession {
         self.pages.management.management_state.form = Some(ManagementEditor {
             instance: next_management_form_instance(),
             input_states: Default::default(),
-            title: i18n::tr!(wizard.page.title),
+            title: i18n::tr!(wizard.draft.page.title),
             message,
             message_scroll: 0,
             fields,
@@ -213,47 +202,29 @@ impl ShellSession {
         fields: Vec<ManagementField>,
     ) {
         wizard.collect(fields);
-        if wizard.page.review {
-            if !wizard.ready || wizard.preview_values.as_ref() != Some(&wizard.page.values) {
+        match wizard.draft.submit(Path::is_dir, Path::is_file) {
+            Submit::Wait => return,
+            Submit::Apply => {
+                let mut action = wizard.action;
+                action.values = wizard.draft.page.values;
+                action.fields.clear();
+                self.perform_management_action(action, wizard.row);
                 return;
             }
-            let mut action = wizard.action;
-            action.values = wizard.page.values;
-            action.fields.clear();
-            self.perform_management_action(action, wizard.row);
-            return;
+            Submit::Redisplay(invalid) => {
+                let message = invalid.map(|key| i18n::tr!(key)).unwrap_or_default();
+                self.show_scheduled_step(wizard, message);
+                return;
+            }
+            Submit::Next => {}
         }
-        for field in &wizard.page.fields {
-            let Control::File {
-                directory, invalid, ..
-            } = field.control
-            else {
-                continue;
-            };
-            let path = PathBuf::from(wizard.page.get(&field.id));
-            if path.is_dir() {
-                self.show_scheduled_step(wizard, String::new());
-                return;
-            }
-            if !path.is_file() {
-                self.show_scheduled_step(wizard, i18n::tr!(invalid));
-                return;
-            }
-            wizard.page.values.insert(
-                directory.into(),
-                path.parent()
-                    .unwrap_or(Path::new("/"))
-                    .display()
-                    .to_string(),
-            );
-        }
-        let Some(page) = self.wizard_page(WizardEvent::Next(wizard.page.values)) else {
+        let Some(page) = self.wizard_page(WizardEvent::Next(wizard.draft.page.values)) else {
             return;
         };
-        wizard.page = page;
-        if wizard.page.review {
-            if wizard.ready && wizard.preview_values.as_ref() == Some(&wizard.page.values) {
-                let message = wizard.preview_message.clone();
+        wizard.draft.page = page;
+        if wizard.draft.page.review {
+            if let Some(message) = wizard.draft.reviewed() {
+                let message = message.to_owned();
                 self.show_scheduled_step(wizard, message);
             } else {
                 self.begin_scheduled_preview(wizard, false);
@@ -270,7 +241,7 @@ impl ShellSession {
         let FormPurpose::Scheduled(mut wizard) = form.purpose.clone() else {
             return false;
         };
-        if wizard.page.back.is_none() {
+        if wizard.draft.page.back.is_none() {
             return false;
         }
         wizard.collect(form.fields.clone());
@@ -284,22 +255,24 @@ impl ShellSession {
             job.cancel();
             self.tasks.complete(TaskDomain::ManagementDraft, job.0.id);
         }
-        let Some(page) = self.wizard_page(WizardEvent::Back(wizard.page.values)) else {
+        wizard.draft.interrupted();
+        let Some(page) = self.wizard_page(WizardEvent::Back(wizard.draft.page.values)) else {
             return false;
         };
-        wizard.page = page;
+        wizard.draft.page = page;
         self.show_scheduled_step(wizard, String::new());
         true
     }
 
     fn begin_scheduled_preview(&mut self, mut wizard: ScheduledWizard, in_place: bool) {
         let Some(group) = self.settings_task_runtime.shared.task_group.clone() else {
-            if wizard.page.review
-                && let Some(page) = self.wizard_page(WizardEvent::Back(wizard.page.values.clone()))
+            if wizard.draft.page.review
+                && let Some(page) =
+                    self.wizard_page(WizardEvent::Back(wizard.draft.page.values.clone()))
             {
-                wizard.page = page;
+                wizard.draft.page = page;
             }
-            wizard.preview_after = None;
+            wizard.draft.unavailable();
             if in_place {
                 if let Some(form) = self.pages.management.management_state.form.as_mut() {
                     form.purpose = FormPurpose::Scheduled(wizard);
@@ -313,7 +286,7 @@ impl ShellSession {
         let (job, _) = self.management_job();
         let output = Arc::downgrade(&job.0);
         let cancelled = job.0.cancelled.clone();
-        let values = wizard.page.values.clone();
+        let values = wizard.draft.page.values.clone();
         let language = self.language.clone();
         #[cfg(target_os = "linux")]
         let uid = unsafe { libc::getuid() };
@@ -343,12 +316,9 @@ impl ShellSession {
             Ok(worker) => {
                 *job.0.worker.lock().unwrap_or_else(|e| e.into_inner()) = Some(worker);
                 self.register_management_job(&job, TaskDomain::ManagementDraft, TaskClass::Query);
-                wizard.preview_id = Some(job.0.id);
-                wizard.preview_after = None;
-                wizard.preview_values = Some(wizard.page.values.clone());
-                wizard.ready = false;
+                wizard.draft.started(job.0.id);
                 self.pages.management.management_state.scheduled_preview = Some(job);
-                let message = i18n::tr!(wizard.page.working);
+                let message = i18n::tr!(wizard.draft.page.working);
                 if in_place {
                     if let Some(form) = self.pages.management.management_state.form.as_mut() {
                         form.purpose = FormPurpose::Scheduled(wizard);
@@ -359,13 +329,13 @@ impl ShellSession {
                 }
             }
             Err(error) => {
-                if wizard.page.review
+                if wizard.draft.page.review
                     && let Some(page) =
-                        self.wizard_page(WizardEvent::Back(wizard.page.values.clone()))
+                        self.wizard_page(WizardEvent::Back(wizard.draft.page.values.clone()))
                 {
-                    wizard.page = page;
+                    wizard.draft.page = page;
                 }
-                wizard.preview_after = None;
+                wizard.draft.unavailable();
                 self.show_scheduled_step(wizard, error.to_string());
             }
         }
@@ -384,10 +354,7 @@ impl ShellSession {
                 let FormPurpose::Scheduled(wizard) = &form.purpose else {
                     return None;
                 };
-                if !wizard.page.preview || wizard.preview_id.is_some() {
-                    return None;
-                }
-                wizard.preview_after
+                wizard.draft.deadline()
             })
             .map(|at| at.saturating_duration_since(now))
             .min()
@@ -398,35 +365,32 @@ impl ShellSession {
     pub(super) fn poll_scheduled_preview(&mut self) -> bool {
         if let Some(form) = self.pages.management.management_state.form.as_ref()
             && let FormPurpose::Scheduled(mut wizard) = form.purpose.clone()
-            && wizard.page.preview
+            && wizard.draft.page.preview
         {
             wizard.collect(form.fields.clone());
-            if wizard.preview_values.as_ref() != Some(&wizard.page.values) {
-                if let Some(job) = self
-                    .pages
-                    .management
-                    .management_state
-                    .scheduled_preview
-                    .take()
-                {
-                    job.cancel();
-                    self.tasks.complete(TaskDomain::ManagementDraft, job.0.id);
+            match wizard.draft.tick(Instant::now()) {
+                Tick::Changed => {
+                    if let Some(job) = self
+                        .pages
+                        .management
+                        .management_state
+                        .scheduled_preview
+                        .take()
+                    {
+                        job.cancel();
+                        self.tasks.complete(TaskDomain::ManagementDraft, job.0.id);
+                    }
+                    if let Some(form) = self.pages.management.management_state.form.as_mut() {
+                        form.message = i18n::tr!(wizard.draft.page.working);
+                        form.purpose = FormPurpose::Scheduled(wizard);
+                    }
+                    return true;
                 }
-                wizard.preview_values = Some(wizard.page.values.clone());
-                wizard.preview_after = Some(Instant::now() + Duration::from_millis(250));
-                wizard.preview_id = None;
-                wizard.ready = false;
-                if let Some(form) = self.pages.management.management_state.form.as_mut() {
-                    form.message = i18n::tr!(wizard.page.working);
-                    form.purpose = FormPurpose::Scheduled(wizard);
+                Tick::Start => {
+                    self.begin_scheduled_preview(wizard, true);
+                    return true;
                 }
-                return true;
-            }
-            if wizard.preview_id.is_none()
-                && wizard.preview_after.is_some_and(|at| Instant::now() >= at)
-            {
-                self.begin_scheduled_preview(wizard, true);
-                return true;
+                Tick::Unchanged => {}
             }
         }
         let state = &mut self.pages.management.management_state;
@@ -451,25 +415,20 @@ impl ShellSession {
         let FormPurpose::Scheduled(wizard) = &mut form.purpose else {
             return true;
         };
-        if wizard.preview_id != Some(job.0.id) {
-            return true;
-        }
-        match result {
-            Ok(snapshot) => {
-                form.message = snapshot
+        let result = result
+            .map(|snapshot| {
+                snapshot
                     .details
                     .into_iter()
                     .map(|(_, message)| message)
                     .collect::<Vec<_>>()
-                    .join("\n");
-                wizard.preview_message = form.message.clone();
-                wizard.ready = true;
-            }
-            Err(error) => {
-                form.message = error.to_string();
-                wizard.ready = false;
-            }
-        }
+                    .join("\n")
+            })
+            .map_err(|error| error.to_string());
+        let Some(message) = wizard.draft.finish(job.0.id, result) else {
+            return true;
+        };
+        form.message = message;
         self.cancel_management_pointer_gesture();
         self.interaction.button_capture = None;
         true

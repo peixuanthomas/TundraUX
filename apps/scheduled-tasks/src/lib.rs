@@ -3,6 +3,7 @@
 mod help;
 pub use help::help;
 
+pub mod draft;
 mod wizard;
 use tundra_sdk::management::{
     Action, Application, Effect, Event, ManagementTemplate, Page, State, Wizard, WizardDefaults,
