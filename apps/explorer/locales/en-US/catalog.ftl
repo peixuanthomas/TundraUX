@@ -118,3 +118,8 @@ app-explorer-downloads = Downloads
 app-explorer-pictures = Pictures
 app-explorer-music = Music
 app-explorer-videos = Videos
+
+app-explorer-open-hint = Choose text, Markdown, a PDF, an image, a video, or a Word, Excel or PowerPoint document
+app-explorer-save-hint = Choose a folder, enter a file name, then save
+app-explorer-invalid-filename = Enter a single file name without path separators
+app-explorer-save-unavailable = Save As destination is unavailable

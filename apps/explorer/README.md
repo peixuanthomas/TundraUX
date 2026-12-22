@@ -6,7 +6,7 @@ The [browser](src/browser/mod.rs) owns selection, navigation history, drag targe
 
 The [archive dialog](src/archive.rs) selects names and formats, keeps native paths intact and resolves collisions. The file service checks the destination identity again before replacing a file.
 
-[Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information.
+[Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information. The save picker validates one filename for both Save As and downloads using the same SDK check as the file service.
 
 The host registers the rules once and stores a separate SDK browser state for each window. The file service provides borrowed directory records, checks permissions and performs native reads, transfers, shared clipboard operations and undo. Navigation history changes only after a directory read succeeds.
 

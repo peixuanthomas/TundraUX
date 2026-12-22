@@ -118,3 +118,8 @@ app-explorer-downloads = 下载
 app-explorer-pictures = 图片
 app-explorer-music = 音乐
 app-explorer-videos = 视频
+
+app-explorer-open-hint = 请选择文本、Markdown、PDF、图片、视频或 Word、Excel、PowerPoint 文档
+app-explorer-save-hint = 选择目标文件夹，填写文件名，然后保存
+app-explorer-invalid-filename = 请输入不含路径分隔符的单个文件名
+app-explorer-save-unavailable = 另存为目标不可用

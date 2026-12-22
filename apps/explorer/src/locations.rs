@@ -2,7 +2,22 @@ use std::path::{Path, PathBuf};
 use tundra_sdk::files::{
     ExplorerQuickLocation as Location, ExplorerQuickLocationKind as Kind, PickMode,
 };
-use tundra_sdk::{msg, settings::ExplorerConfig};
+use tundra_sdk::{Text, msg, settings::ExplorerConfig};
+
+pub fn document_hint(save: bool) -> Text {
+    if save {
+        msg!("app-explorer-save-hint").into()
+    } else {
+        msg!("app-explorer-open-hint").into()
+    }
+}
+
+pub fn save_filename(value: &str) -> Result<&str, Text> {
+    let name = value.trim();
+    tundra_sdk::files::valid_child_name(name)
+        .then_some(name)
+        .ok_or_else(|| msg!("app-explorer-invalid-filename").into())
+}
 
 pub struct Folders<'a> {
     pub desktop: &'a Path,
@@ -110,6 +125,13 @@ pub fn shortcuts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn save_picker_accepts_only_one_name_inside_the_selected_folder() {
+        assert_eq!(save_filename("  笔记 1.md ").unwrap(), "笔记 1.md");
+        for invalid in [" ", ".", "..", "/tmp", "a/b", "a\\b", "a/", "a/."] {
+            assert!(save_filename(invalid).is_err(), "{invalid}");
+        }
+    }
 
     fn folders() -> Folders<'static> {
         Folders {

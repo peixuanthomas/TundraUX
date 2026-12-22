@@ -946,19 +946,7 @@ fn create_restore_rollback_directory(parent: &Path) -> Result<PathBuf, ExplorerE
 }
 
 fn validate_child_name(name: &str) -> Result<(), ExplorerError> {
-    let trimmed = name.trim();
-    let mut components = Path::new(name).components();
-    let is_single_normal_component = matches!(
-        components.next(),
-        Some(std::path::Component::Normal(component)) if component == OsStr::new(name)
-    ) && components.next().is_none();
-    if trimmed.is_empty()
-        || trimmed == "."
-        || trimmed == ".."
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || !is_single_normal_component
-    {
+    if !tundra_sdk::files::valid_child_name(name) {
         return Err(ExplorerError::Localized(LocalizedError::new(
             "EXPLORER_INVALID_OPERATION",
             msg!("file-operation-invalid-name", name = name),

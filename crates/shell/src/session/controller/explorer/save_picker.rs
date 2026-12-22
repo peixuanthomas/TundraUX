@@ -1,7 +1,73 @@
+use crate::process_host::registry::explorer_locations;
 use crate::session::*;
 use ui::{ExplorerFocus, ExplorerSaveFocus};
 
 impl ShellSession {
+    pub(in crate::session) fn configure_editor_picker(
+        &mut self,
+        suggested_name: Option<String>,
+        snapshot: Option<document_engine::SaveSnapshot>,
+    ) {
+        self.pages.explorer.editor_picker_owner = self.pages.editor.selected_id();
+        self.pages.explorer.editor_picker_save_submitted = false;
+        let Some(suggested_name) = suggested_name else {
+            self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
+            self.notify_status(explorer_locations::document_hint(false));
+            return;
+        };
+        let mut input = ui::components::TextInput::new("explorer.save.filename")
+            .with_horizontal_scroll(true)
+            .with_capture_name(i18n::tr!("ui-explorer-save-filename"));
+        input.set_value(suggested_name);
+        input.set_cursor(input.value().chars().count());
+        input.set_selection_anchor(Some(0));
+        input.set_focused(true);
+        self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorSaveAs { snapshot, input };
+        self.set_explorer_focus(ui::ExplorerFocus::SavePicker(
+            ui::ExplorerSaveFocus::Filename,
+        ));
+        self.notify_status(explorer_locations::document_hint(true));
+    }
+
+    pub(in crate::session) fn submit_editor_save_as_from_explorer(
+        &mut self,
+        platform: &dyn Platform,
+    ) -> bool {
+        let ExplorerPurpose::EditorSaveAs {
+            snapshot, input, ..
+        } = self.pages.explorer.explorer_purpose.clone()
+        else {
+            return false;
+        };
+        let name = match explorer_locations::save_filename(input.value()) {
+            Ok(name) => name,
+            Err(message) => {
+                let _ = self.update_explorer_state(|state| {
+                    state.error = Some(message);
+                    state.message = None;
+                });
+                return true;
+            }
+        };
+        let Some(directory) = self
+            .app
+            .explorer_state()
+            .map(|state| state.current_path.clone())
+        else {
+            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
+                "app-explorer-save-unavailable"
+            )));
+            return true;
+        };
+        let path = directory.join(name);
+        if let Some(snapshot) = snapshot {
+            self.save_editor_document(path, snapshot, platform);
+        } else {
+            self.window_picked_files = vec![path];
+        }
+        true
+    }
+
     pub(in crate::session) fn select_explorer_save_filename(
         &mut self,
         platform: &dyn Platform,

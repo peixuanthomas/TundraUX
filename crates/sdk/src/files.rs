@@ -19,6 +19,16 @@ pub enum PickMode {
     Download(String),
 }
 
+/// A new file or directory name must identify one child of the selected directory.
+pub fn valid_child_name(name: &str) -> bool {
+    use std::path::{Component, Path};
+
+    let trimmed = name.trim();
+    !matches!(trimmed, "" | "." | "..")
+        && !trimmed.contains(['/', '\\'])
+        && matches!(Path::new(name).components().next(), Some(Component::Normal(component)) if component == name)
+}
+
 pub struct FileTemplate;
 
 impl Template for FileTemplate {

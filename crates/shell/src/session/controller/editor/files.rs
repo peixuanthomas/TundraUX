@@ -901,34 +901,6 @@ impl ShellSession {
         self.configure_editor_picker(Some(suggested_name), Some(snapshot));
     }
 
-    pub(in crate::session) fn configure_editor_picker(
-        &mut self,
-        suggested_name: Option<String>,
-        snapshot: Option<document_engine::SaveSnapshot>,
-    ) {
-        self.pages.explorer.editor_picker_owner = self.pages.editor.selected_id();
-        self.pages.explorer.editor_picker_save_submitted = false;
-        let Some(suggested_name) = suggested_name else {
-            self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
-            self.notify_status(i18n::msg!("shell-choose-an-editor-document"));
-            return;
-        };
-        let mut input = ui::components::TextInput::new("explorer.save.filename")
-            .with_horizontal_scroll(true)
-            .with_capture_name(i18n::tr!("ui-explorer-save-filename"));
-        input.set_value(suggested_name);
-        input.set_cursor(input.value().chars().count());
-        input.set_selection_anchor(Some(0));
-        input.set_focused(true);
-        self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorSaveAs { snapshot, input };
-        self.set_explorer_focus(ui::ExplorerFocus::SavePicker(
-            ui::ExplorerSaveFocus::Filename,
-        ));
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "shell-save-as-enter-a-file-name-in-the-current-directory"
-        )));
-    }
-
     fn request_editor_file_picker(
         &mut self,
         suggested_name: Option<String>,
@@ -994,53 +966,6 @@ impl ShellSession {
             self.window_close = app_host::WindowClose::Cancelled;
             self.approved_editor_closes.clear();
         }
-    }
-
-    pub(in crate::session) fn submit_editor_save_as_from_explorer(
-        &mut self,
-        platform: &dyn Platform,
-    ) -> bool {
-        let ExplorerPurpose::EditorSaveAs {
-            snapshot, input, ..
-        } = self.pages.explorer.explorer_purpose.clone()
-        else {
-            return false;
-        };
-        let name = input.value().trim();
-        let name_path = std::path::Path::new(name);
-        let valid_name = !name.is_empty()
-            && !name_path.is_absolute()
-            && name_path.components().count() == 1
-            && matches!(
-                name_path.components().next(),
-                Some(std::path::Component::Normal(_))
-            );
-        if !valid_name {
-            let _ = self.update_explorer_state(|state| {
-                state.error = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-enter-a-single-file-name-without-path-separators"
-                )));
-                state.message = None;
-            });
-            return true;
-        }
-        let Some(directory) = self
-            .app
-            .explorer_state()
-            .map(|state| state.current_path.clone())
-        else {
-            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-save-as-destination-is-unavailable"
-            )));
-            return true;
-        };
-        let path = directory.join(name);
-        if let Some(snapshot) = snapshot {
-            self.save_editor_document(path, snapshot, platform);
-        } else {
-            self.window_picked_files = vec![path];
-        }
-        true
     }
 
     fn return_from_editor_picker(&mut self, picker: PageInstanceId) {
@@ -1168,9 +1093,9 @@ impl ShellSession {
             self.pages.explorer.explorer_input_replace_all = false;
             self.pages.explorer.explorer_overlay_mode = None;
             self.pages.common.focused_component = ShellComponent::Explorer;
-            self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                "shell-choose-an-editor-document"
-            )));
+            self.notify_status(
+                crate::process_host::registry::explorer_locations::document_hint(false),
+            );
             self.apply_explorer_command(ExplorerCommand::Refresh, platform);
             self.refresh_hit_map();
         } else {

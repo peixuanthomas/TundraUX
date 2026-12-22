@@ -1,6 +1,6 @@
 # file-service
 
-File operations, archive codecs, permission checks, directory scans and transfers run here. The host supplies [Explorer](../../apps/explorer/README.md) rules through the [SDK](../sdk/src/files/browser.rs). Those rules control selection, navigation, filtering, sorting, drop targets and how to open files. Browser downloads use the same file service to publish staged data. The [Browser](../../apps/browser/README.md) supplies the collision naming rule.
+File operations, archive codecs, permission checks, directory scans and transfers run here. Native operations recheck child names with the same SDK rule used by the Explorer save picker. The host supplies [Explorer](../../apps/explorer/README.md) rules through the [SDK](../sdk/src/files/browser.rs). Those rules control selection, navigation, filtering, sorting, drop targets and how to open files. Browser downloads use the same file service to publish staged data. The [Browser](../../apps/browser/README.md) supplies the collision naming rule.
 
 Subfolder scans skip directory links and honor read permissions. `ExplorerTaskEngine` provides cancellation, checkpoints and recovery for lengthy file operations. [Platform](../platform/README.md) implements native path operations.
 
