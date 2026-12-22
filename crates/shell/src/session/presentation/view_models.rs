@@ -1,7 +1,7 @@
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
 use crate::process_host::registry::status_metrics::format_rate;
-use crate::process_host::registry::{CheckSummary, status_metrics};
+use crate::process_host::registry::{CheckSummary, explorer_properties, status_metrics};
 use tundra_sdk::files::format_bytes;
 
 #[cfg(test)]
@@ -1546,7 +1546,7 @@ impl ShellSession {
                 kind: entry.kind.render_current(),
                 size: entry
                     .size
-                    .map(|size| explorer_size_label(size, state.size_format)),
+                    .map(|size| explorer_properties::size_label(size, state.size_format)),
                 modified: entry.modified.map(|modified| {
                     explorer_system_time_label(modified, state.date_zone, timezone)
                 }),

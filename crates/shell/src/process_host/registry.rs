@@ -11,6 +11,7 @@ pub(crate) use app_editor::{
 };
 pub(crate) use app_explorer::archive as explorer_archive;
 pub(crate) use app_explorer::locations as explorer_locations;
+pub(crate) use app_explorer::properties as explorer_properties;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::{entries as launcher_entries, plan_launch};
 pub(crate) use app_logs::{live as log_live, query as log_query};

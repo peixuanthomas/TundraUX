@@ -10,6 +10,7 @@ pub use browser::{Rules, rules};
 mod commands;
 pub mod locations;
 mod options;
+pub mod properties;
 
 use std::sync::Arc;
 use tundra_sdk::files::{

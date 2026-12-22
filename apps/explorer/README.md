@@ -4,6 +4,8 @@ File Explorer defines commands, menus and forms for folders, Trash, the editor a
 
 The [browser](src/browser/mod.rs) owns selection, navigation history, drag targets, delete confirmation, conflict prompts and preferences. Foreground and background transfers use the same rule for applying a choice to the remaining files. It uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
 
+[File properties](src/properties.rs) and directory rows share size and attribute labels. The dialog shows the original location in Trash, any opening restriction and a selection count when there is no single item.
+
 The [archive dialog](src/archive.rs) selects names and formats, keeps native paths intact and resolves collisions. The file service checks the destination identity again before replacing a file.
 
 [Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information. The save picker validates one filename for both Save As and downloads using the same SDK check as the file service.

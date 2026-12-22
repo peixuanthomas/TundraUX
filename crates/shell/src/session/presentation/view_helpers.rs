@@ -1,4 +1,5 @@
 use super::super::*;
+use crate::process_host::registry::explorer_properties as properties;
 use crate::process_host::registry::status_report;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/unit/session/presentation/view_helpers_tests.rs"]
@@ -120,29 +121,6 @@ pub(in crate::session) fn explorer_system_time_label(
                     .to_string()
             })
             .unwrap_or_else(|| utc.format("%Y-%m-%d %H:%M").to_string()),
-    }
-}
-
-pub(in crate::session) fn explorer_size_label(
-    size: u64,
-    format: storage::ExplorerSizeFormat,
-) -> String {
-    if format == storage::ExplorerSizeFormat::Bytes {
-        return format!("{size} B");
-    }
-    const UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB"];
-    let mut value = size as f64;
-    let mut unit = 0usize;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{} {}", size, UNITS[unit])
-    } else if value >= 10.0 {
-        format!("{value:.0} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
     }
 }
 
@@ -271,115 +249,51 @@ pub(in crate::session) fn explorer_properties_view_model(
     state: &ExplorerState,
     configured_timezone: Option<&str>,
 ) -> ui::ExplorerOverlayViewModel {
-    let Some(entry) = state.single_selected_entry() else {
-        let selected_count = state.effective_selected_count();
-        return ui::ExplorerOverlayViewModel::Properties(ui::ExplorerPropertiesViewModel {
-            title: i18n::tr!("shell-properties"),
-            properties: vec![ui::ExplorerPropertyViewModel {
-                label: i18n::tr!("shell-selection"),
-                value: if selected_count == 0 {
-                    i18n::tr!("shell-no-item-selected")
-                } else {
-                    i18n::tr!("permissions-selection", count = selected_count as i64)
-                },
-            }],
-            close_label: i18n::tr!("shell-close"),
-        });
-    };
-    let mut properties = vec![
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-name"),
-            value: entry.name.clone(),
-        },
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-path"),
-            value: entry.path.display().to_string(),
-        },
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-type"),
-            value: entry.localized_type_label().render_current(),
-        },
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-size"),
-            value: if entry.kind == file_service::ExplorerEntryKind::Directory {
-                "--".to_string()
-            } else {
-                explorer_size_label(entry.size, state.size_format)
-            },
-        },
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-modified"),
-            value: entry
-                .modified
-                .map(|modified| {
-                    explorer_system_time_label(modified, state.date_zone, configured_timezone)
-                })
-                .unwrap_or_else(|| i18n::tr!("shell-unknown")),
-        },
-        ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-attributes"),
-            value: {
-                let labels = explorer_attribute_labels(&entry.attributes);
-                if labels.is_empty() {
-                    i18n::tr!("shell-none")
-                } else {
-                    labels.join(", ")
-                }
-            },
-        },
-    ];
-    if state.current_location.is_trash() {
-        properties.insert(
-            2,
-            ui::ExplorerPropertyViewModel {
-                label: i18n::tr!("ui-explorer-original-location"),
-                value: entry.original_path.as_ref().map_or_else(
-                    || i18n::tr!("shell-unavailable"),
-                    |path| path.display().to_string(),
-                ),
-            },
-        );
-    }
-    if let Some(reason) = entry.open_policy.reason() {
-        properties.push(ui::ExplorerPropertyViewModel {
-            label: i18n::tr!("shell-open-policy"),
-            value: reason.to_string(),
-        });
-    }
+    let item = state.single_selected_entry().map(|entry| properties::Item {
+        name: &entry.name,
+        path: &entry.path,
+        kind: entry.kind,
+        type_label: entry.localized_type_label(),
+        size: entry.size,
+        modified: entry
+            .modified
+            .map(|time| explorer_system_time_label(time, state.date_zone, configured_timezone)),
+        attributes: explorer_attribute_labels(&entry.attributes),
+        original: entry.original_path.as_deref(),
+        policy: entry.open_policy.reason(),
+    });
+    let dialog = properties::dialog(
+        item,
+        state.effective_selected_count(),
+        state.current_location.is_trash(),
+        state.size_format,
+    );
     ui::ExplorerOverlayViewModel::Properties(ui::ExplorerPropertiesViewModel {
-        title: i18n::tr!("shell-properties-arg1", arg1 = &entry.name),
-        properties,
-        close_label: i18n::tr!("shell-close"),
+        title: dialog.title.render_current(),
+        properties: dialog
+            .rows
+            .into_iter()
+            .map(|(label, value)| ui::ExplorerPropertyViewModel {
+                label: label.render_current(),
+                value: value.render_current(),
+            })
+            .collect(),
+        close_label: dialog.close.render_current(),
     })
 }
 
 pub(in crate::session) fn explorer_attribute_labels(attributes: &FileAttributes) -> Vec<String> {
-    let mut labels = Vec::new();
-    if attributes.readonly {
-        labels.push(i18n::tr!("shell-readonly"));
+    properties::Attributes {
+        readonly: attributes.readonly,
+        hidden: attributes.hidden,
+        system: attributes.system,
+        archive: attributes.archive,
+        symlink: attributes.symlink,
+        junction: attributes.junction,
+        reparse: attributes.reparse_point,
+        shortcut: attributes.shortcut,
     }
-    if attributes.hidden {
-        labels.push(i18n::tr!("shell-hidden"));
-    }
-    if attributes.system {
-        labels.push(i18n::tr!("shell-system"));
-    }
-    if attributes.archive {
-        labels.push(i18n::tr!("shell-archive"));
-    }
-    if attributes.symlink {
-        labels.push(i18n::tr!("shell-symlink"));
-    }
-    if attributes.junction {
-        labels.push(i18n::tr!("shell-junction"));
-    }
-    if attributes.reparse_point {
-        labels.push(i18n::tr!("shell-reparse"));
-    }
-    if attributes.shortcut {
-        labels.push(i18n::tr!("shell-shortcut"));
-    }
-    labels
+    .labels()
 }
 
 pub(in crate::session) fn terminal_flag_labels(flags: ShellTerminalFlags) -> Vec<String> {
