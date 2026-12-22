@@ -3,7 +3,7 @@
 pub mod diagnostics;
 pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
 mod help;
-mod layout;
+pub mod layout;
 use layout::Draft;
 pub mod metrics;
 pub mod report;

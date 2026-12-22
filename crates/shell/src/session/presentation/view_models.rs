@@ -269,22 +269,14 @@ impl ShellSession {
                     .iter()
                     .copied()
                     .map(|kind| {
-                        let already_added = dashboard.widgets.contains(&kind);
-                        let reason = if already_added {
-                            Some(i18n::tr!("shell-already-added"))
-                        } else {
-                            self.system_status_widget_unavailable_reason(kind)
-                                .map(|text| text.render_current())
-                        };
+                        let reason = self.system_status_widget_unavailable_reason(&dashboard, kind);
                         ui::SystemStatusPickerItemViewModel {
                             kind: super::super::controller::system_status::ui_widget_kind(kind),
                             label: super::super::controller::system_status::ui_widget_kind(kind)
                                 .label()
                                 .to_string(),
-                            detail: reason.clone().unwrap_or_default(),
-                            enabled: !already_added
-                                && reason.is_none()
-                                && self.system_status_picker_kind_enabled(kind),
+                            enabled: reason.is_none(),
+                            detail: reason.map(|text| text.render_current()).unwrap_or_default(),
                         }
                     })
                     .collect();
@@ -369,8 +361,8 @@ impl ShellSession {
                 }),
             dialog: self.dashboard_model().confirm_discard.then(|| {
                 ui::SystemStatusDialogViewModel {
-                    title: i18n::tr!("shell-discard-dashboard-changes"),
-                    message: i18n::tr!("shell-your-unsaved-widget-layout-changes-will-be-lost"),
+                    title: i18n::tr!("app-system-status-discard-changes"),
+                    message: i18n::tr!("app-system-status-discard-message"),
                     confirm_label: i18n::tr!("shell-discard"),
                     cancel_label: i18n::tr!("shell-continue-editing"),
                     selected_action: usize::from(

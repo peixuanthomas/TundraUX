@@ -95,3 +95,9 @@ app-system-status-required-asset-needs-attention = 所需资源需要处理
 app-system-status-required-asset-check-failed = 所需资源检查失败
 
 app-system-status-report-title = TundraUX 诊断
+
+app-system-status-already-added = 已添加
+app-system-status-permission = 需要管理员权限
+app-system-status-details-unavailable = 详细信息不可用
+app-system-status-discard-changes = 放弃仪表盘更改？
+app-system-status-discard-message = 未保存的组件布局更改将丢失。

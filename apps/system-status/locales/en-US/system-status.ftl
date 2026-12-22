@@ -95,3 +95,9 @@ app-system-status-required-asset-needs-attention = Required asset needs attentio
 app-system-status-required-asset-check-failed = Required asset check failed
 
 app-system-status-report-title = TundraUX Diagnostics
+
+app-system-status-already-added = Already added
+app-system-status-permission = Administrator permission is required
+app-system-status-details-unavailable = Details are unavailable
+app-system-status-discard-changes = Discard dashboard changes?
+app-system-status-discard-message = Your unsaved widget layout changes will be lost.

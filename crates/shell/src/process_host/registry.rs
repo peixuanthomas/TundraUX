@@ -25,8 +25,8 @@ pub(crate) use app_settings::{
 };
 pub(crate) use app_setup::{FIELD_KEYS as SETUP_FIELDS, activate as activate_setup_field};
 pub(crate) use app_system_status::{
-    CheckSummary, diagnostics as status_diagnostics, metrics as status_metrics, repair_plan,
-    report as status_report,
+    CheckSummary, diagnostics as status_diagnostics, layout as status_layout,
+    metrics as status_metrics, repair_plan, report as status_report,
 };
 pub(crate) use app_tasks::history as task_history;
 use launch_service::BuiltInApplicationDescriptor;

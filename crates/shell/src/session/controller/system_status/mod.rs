@@ -1,5 +1,6 @@
 pub(in crate::session) mod details;
 mod input;
+use crate::process_host::registry::status_layout;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
@@ -303,20 +304,7 @@ impl ShellSession {
         kind: storage::SystemStatusWidgetKind,
     ) {
         if !self.system_status_widget_detail_allowed(kind) {
-            self.notify_status(
-                if matches!(
-                    kind,
-                    storage::SystemStatusWidgetKind::Storage
-                        | storage::SystemStatusWidgetKind::Network
-                        | storage::SystemStatusWidgetKind::TopProcesses
-                ) {
-                    i18n::LocalizedText::from(i18n::msg!(
-                        "shell-administrator-permission-is-required"
-                    ))
-                } else {
-                    i18n::LocalizedText::from(i18n::msg!("shell-details-are-unavailable"))
-                },
-            );
+            self.notify_status(status_layout::detail_denied(kind));
             return;
         }
         self.pages.system_status.system_status_selected_widget = Some(kind);
@@ -1148,42 +1136,42 @@ impl ShellSession {
         &self,
         kind: storage::SystemStatusWidgetKind,
     ) -> bool {
-        self.system_status_widget_allowed(kind)
-            && !self
-                .system_status_dashboard_config()
-                .widgets
-                .contains(&kind)
-            && self.system_status_widget_unavailable_reason(kind).is_none()
+        self.system_status_widget_unavailable_reason(&self.system_status_dashboard_config(), kind)
+            .is_none()
     }
 
     pub(in crate::session) fn system_status_has_addable_widget(&self) -> bool {
-        self.system_status_widget_kinds()
-            .iter()
-            .copied()
-            .any(|kind| self.system_status_picker_kind_enabled(kind))
+        let dashboard = self.system_status_dashboard_config();
+        self.dashboard_model().metrics.iter().any(|kind| {
+            self.system_status_widget_unavailable_reason(&dashboard, *kind)
+                .is_none()
+        })
     }
 
     pub(in crate::session) fn system_status_widget_unavailable_reason(
         &self,
-        kind: storage::SystemStatusWidgetKind,
+        dashboard: &storage::SystemStatusDashboardConfig,
+        kind: Metric,
     ) -> Option<i18n::LocalizedText> {
-        if !self.system_status_widget_allowed(kind) {
-            return Some(i18n::LocalizedText::from(i18n::msg!(
-                "shell-administrator-permission-is-required"
-            )));
-        }
-        let metrics = &self.app.system_status_snapshot()?.metrics;
-        match kind {
-            storage::SystemStatusWidgetKind::Temperature => match &metrics.thermal {
-                MetricState::Unavailable { reason } => Some(reason.clone().into()),
+        fn unavailable<T>(state: &MetricState<T>) -> Option<&str> {
+            match state {
+                MetricState::Unavailable { reason } => Some(reason.as_str()),
                 _ => None,
-            },
-            storage::SystemStatusWidgetKind::Battery => match &metrics.batteries {
-                MetricState::Unavailable { reason } => Some(reason.clone().into()),
-                _ => None,
-            },
-            _ => None,
+            }
         }
+        let allowed = self.system_status_widget_allowed(kind);
+        let metrics = self
+            .app
+            .system_status_snapshot()
+            .filter(|_| allowed)
+            .map(|snapshot| &snapshot.metrics);
+        status_layout::disabled_reason(
+            dashboard,
+            kind,
+            allowed,
+            metrics.and_then(|m| unavailable(&m.thermal)),
+            metrics.and_then(|m| unavailable(&m.batteries)),
+        )
     }
 
     pub(in crate::session) fn system_status_dashboard_config(

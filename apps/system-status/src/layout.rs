@@ -1,6 +1,37 @@
 use tundra_sdk::dashboard::{
     DashboardProfile, Metric, PlacementChange, SystemStatusDashboardConfig as Config,
 };
+use tundra_sdk::{Text, msg};
+
+pub fn detail_denied(metric: Metric) -> Text {
+    match metric {
+        Metric::Storage | Metric::Network | Metric::TopProcesses => {
+            msg!("app-system-status-permission").into()
+        }
+        _ => msg!("app-system-status-details-unavailable").into(),
+    }
+}
+
+pub fn disabled_reason(
+    dashboard: &Config,
+    metric: Metric,
+    authorized: bool,
+    thermal: Option<&str>,
+    batteries: Option<&str>,
+) -> Option<Text> {
+    if dashboard.widgets.contains(&metric) {
+        return Some(msg!("app-system-status-already-added").into());
+    }
+    if !authorized {
+        return Some(msg!("app-system-status-permission").into());
+    }
+    match metric {
+        Metric::Temperature => thermal,
+        Metric::Battery => batteries,
+        _ => None,
+    }
+    .map(|reason| reason.to_owned().into())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Draft {
@@ -70,5 +101,31 @@ impl Draft {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picker_explains_duplicates_and_only_blocks_the_missing_sensor() {
+        crate::RESOURCES
+            .with_language("en-US", || {
+                let dashboard = Config::default();
+                let disabled =
+                    |metric| disabled_reason(&dashboard, metric, true, Some("No sensor"), None);
+                assert_eq!(
+                    disabled(Metric::Cpu).unwrap().render_current(),
+                    "Already added"
+                );
+                assert_eq!(
+                    disabled(Metric::Temperature).unwrap().render_current(),
+                    "No sensor"
+                );
+                assert!(disabled(Metric::Battery).is_none());
+                assert!(disabled_reason(&dashboard, Metric::Battery, false, None, None).is_some());
+            })
+            .unwrap();
     }
 }
