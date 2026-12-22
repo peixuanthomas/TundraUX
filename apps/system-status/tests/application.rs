@@ -334,3 +334,21 @@ fn diagnostic_tile_counts_all_checks_and_previews_the_first_three_non_passes() {
         })
         .unwrap();
 }
+
+#[test]
+fn rates_and_usage_share_units_and_reject_inconsistent_samples() {
+    use app_system_status::metrics::*;
+    use tundra_sdk::files::format_bytes;
+    assert_eq!(format_rate(-1.0), "0 B/s");
+    assert_eq!(format_rate(1023.9), "1.0 KiB/s");
+    assert_eq!(format_bytes(11 * 1024), "11.0 KiB");
+    assert_eq!(format_bytes(1 << 40), "1.0 TiB");
+    assert_eq!(
+        volume_usage(Some(2048), Some(512)).as_deref(),
+        Some("1.5 KiB / 2.0 KiB")
+    );
+    for (total, free) in [(None, Some(42)), (Some(0), Some(0)), (Some(1), Some(2))] {
+        assert_eq!(volume_usage(total, free), None);
+        assert_eq!(storage_percent(total, free), None);
+    }
+}

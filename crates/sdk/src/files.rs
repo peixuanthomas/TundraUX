@@ -29,6 +29,27 @@ pub fn valid_child_name(name: &str) -> bool {
         && matches!(Path::new(name).components().next(), Some(Component::Normal(component)) if component == name)
 }
 
+/// Binary units shared by file listings and system metrics. Each view chooses the precision.
+pub fn binary_size(bytes: u64) -> (f64, &'static str) {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    (value, UNITS[unit])
+}
+
+pub fn format_bytes(bytes: u64) -> String {
+    let (value, unit) = binary_size(bytes);
+    if bytes < 1024 {
+        format!("{bytes} {unit}")
+    } else {
+        format!("{value:.1} {unit}")
+    }
+}
+
 pub struct FileTemplate;
 
 impl Template for FileTemplate {

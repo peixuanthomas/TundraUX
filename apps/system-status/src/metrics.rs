@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use tundra_sdk::dashboard::{SystemStatusProcessSort, SystemStatusProcessSortColumn as Column};
+use tundra_sdk::files::format_bytes;
 use tundra_sdk::{Text, msg};
 
 #[derive(Clone, Copy, Debug)]
@@ -39,13 +40,28 @@ pub fn ranked_processes<'a>(
     rows
 }
 
+pub fn format_rate(bytes_per_second: f64) -> String {
+    let rate = bytes_per_second.max(0.0).round() as u64;
+    format!("{}/s", format_bytes(rate))
+}
+
+fn storage_usage(total: Option<u64>, available: Option<u64>) -> Option<(u64, u64)> {
+    let (total, available) = (total?, available?);
+    (total > 0).then_some((total.checked_sub(available)?, total))
+}
+
+pub fn volume_usage(total: Option<u64>, available: Option<u64>) -> Option<String> {
+    let (used, total) = storage_usage(total, available)?;
+    Some(format!("{} / {}", format_bytes(used), format_bytes(total)))
+}
+
 pub fn memory_percent(used: u64, total: u64) -> u64 {
     used.saturating_mul(100).checked_div(total).unwrap_or(0)
 }
 
 pub fn storage_percent(total: Option<u64>, available: Option<u64>) -> Option<f64> {
-    let (total, available) = (total?, available?);
-    (total > 0 && available <= total).then(|| (total - available) as f64 * 100.0 / total as f64)
+    let (used, total) = storage_usage(total, available)?;
+    Some(used as f64 * 100.0 / total as f64)
 }
 
 pub fn hottest(temperatures: impl Iterator<Item = f32>) -> Option<(usize, f32)> {

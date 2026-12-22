@@ -1684,12 +1684,11 @@ impl ShellSession {
                 heading.push(title.clone());
             }
             if let Some(history) = page.task_history {
-                let size = crate::session::controller::system_status::format_bytes(
+                let size = crate::process_host::registry::task_history::total_size(
                     s.snapshot
                         .task_history_usage
                         .iter()
-                        .map(|usage| usage.bytes)
-                        .sum(),
+                        .map(|usage| usage.bytes),
                 );
                 heading.push(i18n::tr!(history.size_label, size = size));
             }

@@ -1,5 +1,9 @@
 use tundra_sdk::{Text, msg};
 
+pub fn total_size(buckets: impl Iterator<Item = u64>) -> String {
+    tundra_sdk::files::format_bytes(buckets.sum())
+}
+
 pub struct Refresh {
     pub read_local: bool,
     pub cached: Option<CachedSystem>,
@@ -52,6 +56,12 @@ pub fn refresh<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn total_size_adds_all_buckets_before_rounding() {
+        assert_eq!(total_size([768, 768].into_iter()), "1.5 KiB");
+        assert_eq!(total_size(std::iter::empty()), "0 B");
+    }
 
     #[test]
     fn personal_refresh_keeps_only_previous_system_records() {

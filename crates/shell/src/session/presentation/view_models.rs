@@ -1,7 +1,8 @@
-use super::super::controller::system_status::format_bytes;
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
+use crate::process_host::registry::status_metrics::format_rate;
 use crate::process_host::registry::{CheckSummary, status_metrics};
+use tundra_sdk::files::format_bytes;
 
 #[cfg(test)]
 thread_local! {
@@ -2026,14 +2027,6 @@ fn successful_network_snapshot(
     }
 }
 
-fn format_rate(bytes_per_second: f64) -> String {
-    let rate = bytes_per_second.max(0.0).round() as u64;
-    format!(
-        "{}/s",
-        super::super::controller::system_status::format_bytes(rate)
-    )
-}
-
 fn used_percentage(v: &system_services::StorageVolumeSnapshot) -> Option<f64> {
     status_metrics::storage_percent(v.total_bytes, v.available_bytes)
 }
@@ -2078,14 +2071,8 @@ fn format_sample_age(sampled_at: chrono::DateTime<Utc>) -> String {
 }
 
 fn volume_usage(v: &system_services::StorageVolumeSnapshot) -> String {
-    match (v.total_bytes, v.available_bytes, used_percentage(v)) {
-        (Some(total), Some(avail), Some(_)) => format!(
-            "{} / {}",
-            super::super::controller::system_status::format_bytes(total - avail),
-            super::super::controller::system_status::format_bytes(total)
-        ),
-        _ => i18n::tr!("shell-unknown"),
-    }
+    status_metrics::volume_usage(v.total_bytes, v.available_bytes)
+        .unwrap_or_else(|| i18n::tr!("shell-unknown"))
 }
 fn pressure_label(v: system_services::StoragePressure) -> String {
     match v {
