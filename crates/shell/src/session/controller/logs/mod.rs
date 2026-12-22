@@ -86,7 +86,7 @@ impl Drop for LogsJobShared {
 }
 
 impl LogsPageState {
-    fn model(&self) -> tundra_sdk::logs::Page<'_> {
+    pub(in crate::session) fn model(&self) -> tundra_sdk::logs::Page<'_> {
         self.logs_app
             .get_or_init(crate::process_host::registry::logs)
             .page()
@@ -773,13 +773,10 @@ impl ShellSession {
     fn logs_restore_event_order(&mut self) {
         let sort_key = self.logs_sort_key();
         self.pages.common.table_sorts.remove(&sort_key);
-        self.pages
-            .logs
-            .logs_state
-            .snapshot
-            .result
-            .events
-            .sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        log_live::newest_first(
+            &mut self.pages.logs.logs_state.snapshot.result.events,
+            |event| event.timestamp,
+        );
         self.update_log_records(0);
     }
     fn logs_follow_control(&mut self) {
@@ -1092,11 +1089,15 @@ impl ShellSession {
                                     .format("%H:%M:%S")
                                     .to_string()
                             }),
-                        level: log_level_label(event.level),
-                        status: match record.level {
-                            Level::Critical | Level::Error => ui::DiagnosticsStatus::Fail,
-                            Level::Warning => ui::DiagnosticsStatus::Warning,
-                            _ => ui::DiagnosticsStatus::Pass,
+                        level: log_live::level_label(record.level).render_current(),
+                        status: match log_live::severity(record.level) {
+                            tundra_sdk::dashboard::Severity::Critical => {
+                                ui::DiagnosticsStatus::Fail
+                            }
+                            tundra_sdk::dashboard::Severity::Warning => {
+                                ui::DiagnosticsStatus::Warning
+                            }
+                            tundra_sdk::dashboard::Severity::Healthy => ui::DiagnosticsStatus::Pass,
                         },
                         module: record.module.clone(),
                         operation: record.operation.clone(),
@@ -1127,17 +1128,6 @@ impl ShellSession {
             filter_summary: self.language.render_text(&page.summary),
         }
     }
-}
-
-fn log_level_label(level: LogLevel) -> String {
-    i18n::tr!(match level {
-        LogLevel::Trace => "ui-logs-level-trace",
-        LogLevel::Debug => "ui-logs-level-debug",
-        LogLevel::Info => "ui-logs-level-info",
-        LogLevel::Warning => "ui-logs-level-warning",
-        LogLevel::Error => "ui-logs-level-error",
-        LogLevel::Critical => "ui-logs-level-critical",
-    })
 }
 
 fn live_batch(snapshot: &LogsSnapshot) -> tundra_sdk::logs::LiveBatch<'_> {

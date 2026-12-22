@@ -359,12 +359,12 @@ impl ShellSession {
         let mut cells = ui::logs_content_model(&self.to_logs_view_model())
             .table_data()
             .1;
+        crate::process_host::registry::log_live::sort_cells(
+            sort.column,
+            &mut cells,
+            self.pages.logs.model().records,
+        );
         let state = &mut self.pages.logs.logs_state;
-        if sort.column == 1 {
-            for (row, event) in cells.iter_mut().zip(&state.snapshot.result.events) {
-                row[1] = (event.level as u8).to_string();
-            }
-        }
         reorder(
             &mut state.snapshot.result.events,
             &cells,

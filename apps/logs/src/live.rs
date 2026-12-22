@@ -1,7 +1,49 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
-use tundra_sdk::logs::{LiveBatch, LiveUpdate};
+use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate, Record};
 use tundra_sdk::msg;
+use tundra_sdk::{Text, dashboard::Severity};
+
+pub fn level_label(level: Level) -> Text {
+    match level {
+        Level::Trace => msg!("app-logs-level-trace"),
+        Level::Debug => msg!("app-logs-level-debug"),
+        Level::Info => msg!("app-logs-level-info"),
+        Level::Warning => msg!("app-logs-level-warning"),
+        Level::Error => msg!("app-logs-level-error"),
+        Level::Critical => msg!("app-logs-level-critical"),
+    }
+    .into()
+}
+
+pub fn severity(level: Level) -> Severity {
+    match level {
+        Level::Critical | Level::Error => Severity::Critical,
+        Level::Warning => Severity::Warning,
+        _ => Severity::Healthy,
+    }
+}
+
+pub fn sort_cells(column: usize, cells: &mut [Vec<String>], records: &[Record]) {
+    if column != 1 {
+        return;
+    }
+    for (row, record) in cells.iter_mut().zip(records) {
+        row[column] = match record.level {
+            Level::Trace => "0",
+            Level::Debug => "1",
+            Level::Info => "2",
+            Level::Warning => "3",
+            Level::Error => "4",
+            Level::Critical => "5",
+        }
+        .into();
+    }
+}
+
+pub fn newest_first<T, K: Ord>(rows: &mut [T], timestamp: impl Fn(&T) -> K) {
+    rows.sort_by_key(|row| Reverse(timestamp(row)));
+}
 
 pub const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 const LIVE_LIMIT: usize = 1_000;
@@ -72,7 +114,7 @@ pub fn merge_live_events<'a>(new: LiveBatch<'a>, mut old: LiveBatch<'a>) -> Live
             rows.push((index, time));
         }
     }
-    rows.sort_by_key(|&(_, time)| Reverse(time));
+    newest_first(&mut rows, |&(_, time)| time);
     if rows.len() > LIVE_LIMIT {
         update.truncated = true;
         update.notices.push(msg!("app-logs-buffer-limited").into());
@@ -80,4 +122,57 @@ pub fn merge_live_events<'a>(new: LiveBatch<'a>, mut old: LiveBatch<'a>) -> Live
     }
     update.order = rows.into_iter().map(|(index, _)| index).collect();
     update
+}
+
+#[cfg(test)]
+mod ordering_tests {
+    use super::*;
+
+    #[test]
+    fn severity_order_does_not_depend_on_translated_labels() {
+        let records = [
+            Level::Error,
+            Level::Info,
+            Level::Warning,
+            Level::Critical,
+            Level::Trace,
+            Level::Debug,
+        ]
+        .map(|level| Record {
+            id: String::new(),
+            level,
+            module: String::new(),
+            operation: String::new(),
+            summary: String::new(),
+            incident: None,
+            timestamp_usec: 0,
+        });
+        for language in ["en-US", "zh-CN"] {
+            crate::RESOURCES
+                .with_language(language, || {
+                    let mut cells = records
+                        .iter()
+                        .map(|r| vec![String::new(), level_label(r.level).render_current()])
+                        .collect::<Vec<_>>();
+                    let original = cells.clone();
+                    sort_cells(0, &mut cells, &records);
+                    assert_eq!(cells, original);
+                    sort_cells(1, &mut cells, &records);
+                    assert_eq!(
+                        cells.iter().map(|row| row[1].as_str()).collect::<Vec<_>>(),
+                        ["4", "2", "3", "5", "0", "1"]
+                    );
+                    assert_eq!(severity(Level::Warning), Severity::Warning);
+                    assert_eq!(severity(Level::Error), Severity::Critical);
+                })
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn restoring_live_order_keeps_equal_timestamps_stable() {
+        let mut rows = [(1, "a"), (2, "b"), (2, "c")];
+        newest_first(&mut rows, |row| row.0);
+        assert_eq!(rows, [(2, "b"), (2, "c"), (1, "a")]);
+    }
 }

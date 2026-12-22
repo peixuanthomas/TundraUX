@@ -831,19 +831,20 @@ fn logs_navigation_restores_covered_filters_and_new_pages_start_clean() {
 #[test]
 fn level_filter_is_visible_defaults_to_all_and_tab_does_not_switch_views() {
     let mut state = state(UserRole::User);
+    let _language = i18n::enter_snapshot(state.language.clone());
     state.open_logs();
     assert_eq!(state.logs_document_source().query.min_level, None);
     assert_eq!(
         state.to_logs_view_model().level_filter,
         i18n::tr!("shell-all")
     );
-    for level in [
-        LogLevel::Trace,
-        LogLevel::Debug,
-        LogLevel::Info,
-        LogLevel::Warning,
-        LogLevel::Error,
-        LogLevel::Critical,
+    for (level, label) in [
+        (LogLevel::Trace, i18n::tr!("app-logs-level-trace")),
+        (LogLevel::Debug, i18n::tr!("app-logs-level-debug")),
+        (LogLevel::Info, i18n::tr!("app-logs-level-info")),
+        (LogLevel::Warning, i18n::tr!("app-logs-level-warning")),
+        (LogLevel::Error, i18n::tr!("app-logs-level-error")),
+        (LogLevel::Critical, i18n::tr!("app-logs-level-critical")),
     ] {
         state.pages.logs.logs_state.job = None;
         let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
@@ -859,11 +860,11 @@ fn level_filter_is_visible_defaults_to_all_and_tab_does_not_switch_views() {
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
         assert_eq!(state.logs_document_source().query.min_level, Some(level));
         let model = state.to_logs_view_model();
-        assert!(model.level_filter.contains(&log_level_label(level)));
+        assert!(model.level_filter.contains(&label));
         if level != LogLevel::Critical {
             assert_eq!(
                 model.level_filter,
-                i18n::tr!("ui-logs-level-or-higher", level = log_level_label(level))
+                i18n::tr!("app-logs-level-or-higher", level = label)
             );
         }
         for key in ["Tab", "Shift+Tab"] {
@@ -998,6 +999,7 @@ fn opening_an_incident_log_keeps_the_query_readable_without_its_report() {
 #[test]
 fn log_levels_sort_by_severity_and_keep_the_selected_record() {
     let mut state = state(UserRole::User);
+    let _language = i18n::enter_snapshot(state.language.clone());
     state.open_logs();
     state.pages.logs.logs_state.snapshot.result.events = [
         LogLevel::Warning,
@@ -1053,7 +1055,7 @@ fn log_levels_sort_by_severity_and_keep_the_selected_record() {
         selected_id
     );
     let model = state.to_logs_view_model();
-    assert_eq!(model.events[0].level, log_level_label(LogLevel::Critical));
+    assert_eq!(model.events[0].level, i18n::tr!("app-logs-level-critical"));
     assert_eq!(model.events[0].status, ui::DiagnosticsStatus::Fail);
     assert_eq!(model.events[2].status, ui::DiagnosticsStatus::Warning);
 }

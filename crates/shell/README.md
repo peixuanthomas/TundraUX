@@ -164,6 +164,8 @@ The embedded prompt asks Command Line to parse and complete its session commands
 
 Setup declares the preference keys and the actions for Enter and Space. Shell reports locked keys and routes keyboard and pointer input.
 
+Logs provides severity labels, severity order and chronological ordering. The shared table control moves rows and keeps the selected event.
+
 Logs turns service links and form values into queries and chooses the refresh interval and list position. Shell reads authorized events, forwards source and writer status to Logs and applies the result to the active list.
 
 Launcher prepares text icon rows, checks paste bounds and chooses the active view and category labels. The launch service checks whether a refreshed record can retain its last verification result. Shell owns the input controls and reads and writes the selected view for the current account.

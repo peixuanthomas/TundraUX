@@ -4,6 +4,8 @@ Logs uses the [Tundra SDK](../../crates/sdk/README.md) to keep the query, record
 
 [Live refresh](src/live.rs) chooses the polling interval, restores the selected and first visible records by ID when paused, compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The service retains the authorized log payloads. The application receives their IDs and timestamps and returns the order to show.
 
+The level filter and rows share labels. Severity sorting uses a fixed order from Trace to Critical in every language. Following restores newest-first order while preserving the order of events with equal timestamps.
+
 [Refresh feedback](src/feedback.rs) translates source notices, reports writer failures and suppresses repeated background alerts.
 
 The host queries the log service using the current identity, binds records to the list, and opens the requested report in the read-only editor. Scrolling pauses following. Resuming clears the unread counter and asks the list to show the latest events.

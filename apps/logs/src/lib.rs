@@ -111,16 +111,13 @@ impl Logs {
     }
 
     fn level_filter(&self) -> Text {
-        let level = match self.filters.minimum {
-            None => return msg!("app-logs-all").into(),
-            Some(Level::Trace) => msg!("app-logs-level-trace"),
-            Some(Level::Debug) => msg!("app-logs-level-debug"),
-            Some(Level::Info) => msg!("app-logs-level-info"),
-            Some(Level::Warning) => msg!("app-logs-level-warning"),
-            Some(Level::Error) => msg!("app-logs-level-error"),
-            Some(Level::Critical) => return msg!("app-logs-level-critical").into(),
-        };
-        msg!("app-logs-level-or-higher", level = level).into()
+        match self.filters.minimum {
+            None => msg!("app-logs-all").into(),
+            Some(Level::Critical) => live::level_label(Level::Critical),
+            Some(level) => {
+                msg!("app-logs-level-or-higher", level = live::level_label(level)).into()
+            }
+        }
     }
 
     fn summary(&self) -> Text {
