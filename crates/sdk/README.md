@@ -93,7 +93,7 @@ The host also connects these contracts to the shared services and specialized co
 | Log | Structured events and authorized queries through runtime-log. |
 | Text | Grapheme-safe editing and visible ranges through the text engine. |
 | Preview | Read-only content and paging through image, PDF and Office decoders. |
-| Web | Browser sessions, navigation and shared download records for browser-runtime, Browser and the web view. |
+| Web | Browser sessions, link and refresh events and shared download records for browser-runtime, Browser and the web view. |
 | Terminal | Process sessions and snapshots through terminal-runtime. |
 
 ## Validation

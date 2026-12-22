@@ -289,3 +289,40 @@ fn only_published_absolute_files_enter_the_bounded_download_history() {
     assert_eq!(downloads.last().unwrap(), &file(3));
     assert_eq!(downloads.iter().filter(|path| **path == file(5)).count(), 1);
 }
+
+#[test]
+fn only_the_startup_tab_takes_the_first_link_and_refresh_stops_a_load() {
+    let mut app = app_browser::create();
+    let links = vec![
+        "https://first.test/".to_owned(),
+        "https://last.test/".to_owned(),
+    ];
+    assert_eq!(
+        app.update(Event::OpenLinks {
+            tab: 0,
+            links: links.clone()
+        }),
+        [
+            Effect::Go(links[0].clone()),
+            Effect::NewTab(links[1].clone())
+        ]
+    );
+    assert_eq!(
+        app.update(Event::OpenLinks {
+            tab: 1,
+            links: links.clone()
+        }),
+        [
+            Effect::NewTab(links[0].clone()),
+            Effect::NewTab(links[1].clone())
+        ]
+    );
+    assert_eq!(
+        app.update(Event::Refresh { loading: true }),
+        [Effect::Navigate(Navigation::Stop)]
+    );
+    assert_eq!(
+        app.update(Event::Refresh { loading: false }),
+        [Effect::Navigate(Navigation::Reload)]
+    );
+}

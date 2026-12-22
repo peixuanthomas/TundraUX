@@ -166,13 +166,17 @@ impl BrowserPageState {
         }
         self.view.editing = None;
         self.view.panel_to(Panel::Web, Control::Canvas);
-        if self.view.page.tab == 0
-            && let Some(url) = self.links.pop_front()
-        {
-            self.commands.push_back(Command::Navigate(url));
+        let event = web::Event::OpenLinks {
+            tab: self.view.page.tab,
+            links: std::mem::take(&mut self.links).into(),
+        };
+        for effect in application(&mut self.app).update(event) {
+            self.commands.push_back(match effect {
+                web::Effect::Go(url) => Command::Navigate(url),
+                web::Effect::NewTab(url) => Command::NewTab(url),
+                _ => unreachable!("open links"),
+            });
         }
-        self.commands
-            .extend(self.links.drain(..).map(Command::NewTab));
     }
 }
 

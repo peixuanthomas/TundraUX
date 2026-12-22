@@ -204,6 +204,24 @@ impl App<WebTemplate> for Browser {
                     .collect();
                 Effect::Open(tabs)
             }
+            Event::OpenLinks { tab, links } => {
+                return links
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, url)| {
+                        if tab == 0 && index == 0 {
+                            Effect::Go(url)
+                        } else {
+                            Effect::NewTab(url)
+                        }
+                    })
+                    .collect();
+            }
+            Event::Refresh { loading } => Effect::Navigate(if loading {
+                Navigation::Stop
+            } else {
+                Navigation::Reload
+            }),
             Event::Navigate(command) => {
                 if let Navigation::Close(id) | Navigation::Switch(id) = command
                     && !self.tabs.iter().any(|tab| tab.id == id)

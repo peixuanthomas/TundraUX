@@ -305,6 +305,13 @@ pub enum Event {
         limit: usize,
     },
     RememberTabs,
+    OpenLinks {
+        tab: u64,
+        links: Vec<String>,
+    },
+    Refresh {
+        loading: bool,
+    },
     Address(String),
     SwitchMode {
         supported: bool,
@@ -351,6 +358,7 @@ pub enum Effect {
     NoImages,
     ShowGraphics(bool),
     Go(String),
+    NewTab(String),
     Open(Vec<String>),
     Zoom(u16),
     Manage(Job),

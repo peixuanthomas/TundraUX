@@ -14,19 +14,18 @@ impl BrowserPageState {
         match c {
             Back | Forward | Refresh | New | Tab(_) | CloseTab(_) => {
                 use web::Navigation as Nav;
-                let command = match c {
-                    Back => Nav::Back,
-                    Forward => Nav::Forward,
-                    Refresh if v.page.loading => Nav::Stop,
-                    Refresh => Nav::Reload,
-                    Tab(id) => Nav::Switch(id),
-                    CloseTab(id) => Nav::Close(id),
-                    _ => Nav::New,
+                let event = match c {
+                    Back => web::Event::Navigate(Nav::Back),
+                    Forward => web::Event::Navigate(Nav::Forward),
+                    Refresh => web::Event::Refresh {
+                        loading: v.page.loading,
+                    },
+                    Tab(id) => web::Event::Navigate(Nav::Switch(id)),
+                    CloseTab(id) => web::Event::Navigate(Nav::Close(id)),
+                    _ => web::Event::Navigate(Nav::New),
                 };
                 let app = application(&mut self.app);
-                let Some(web::Effect::Navigate(action)) =
-                    app.update(web::Event::Navigate(command)).pop()
-                else {
+                let Some(web::Effect::Navigate(action)) = app.update(event).pop() else {
                     return None;
                 };
                 self.commands.push_back(match action {
