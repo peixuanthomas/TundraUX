@@ -124,3 +124,167 @@ pub fn diagnostics_summary(
         msg!("app-system-status-report-incidents", count = incident_count).into(),
     ]
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Jobs {
+    busy: bool,
+    queued: bool,
+    pub progress: Option<Text>,
+}
+
+impl Jobs {
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
+    pub fn queue_scan(&mut self) {
+        self.queued = true;
+    }
+
+    pub fn request_scan(&mut self) -> Result<(), Text> {
+        if self.busy {
+            self.queue_scan();
+            return Err(msg!("app-system-status-scan-queued").into());
+        }
+        Ok(())
+    }
+
+    pub fn scanning(&mut self) -> Text {
+        self.busy = true;
+        msg!("app-system-status-scanning").into()
+    }
+
+    pub fn starting_repairs(&mut self, count: usize) {
+        self.busy = true;
+        self.progress = Some(msg!("app-system-status-repair-start", arg1 = count).into());
+    }
+
+    pub fn repairing(&mut self, completed: usize, total: usize, label: Text) {
+        self.progress = Some(
+            msg!(
+                "app-system-status-repair-progress",
+                arg1 = completed.saturating_add(1),
+                arg2 = total,
+                label = label
+            )
+            .into(),
+        );
+    }
+
+    /// Return true if one deferred scan should be submitted.
+    pub fn finish(&mut self, cancelled: bool, restart_required: bool) -> bool {
+        let previous = std::mem::take(self);
+        previous.queued && !cancelled && !restart_required
+    }
+}
+
+pub enum RepairNotice {
+    Restart(Text),
+    Failed(Text),
+    Cancelled,
+    Completed(Text),
+}
+
+pub struct RepairOutcome {
+    pub summary: Text,
+    pub notice: RepairNotice,
+}
+
+pub fn repair_outcome(
+    results: impl Iterator<Item = (bool, bool)>,
+    restart_required: bool,
+    cancelled: bool,
+) -> RepairOutcome {
+    let (mut succeeded, mut failed, mut backups) = (0usize, 0usize, 0usize);
+    for (success, backup) in results {
+        succeeded += usize::from(success);
+        failed += usize::from(!success);
+        backups += usize::from(backup);
+    }
+    let summary = msg!(
+        "app-system-status-repair-summary",
+        succeeded = succeeded,
+        failed = failed,
+        arg1 = if backups == 0 {
+            Text::from("")
+        } else {
+            Text::from(msg!("app-system-status-repair-backups", backups = backups))
+        }
+    )
+    .into();
+    let notice = if restart_required {
+        RepairNotice::Restart(msg!("app-system-status-repair-restart").into())
+    } else if failed > 0 {
+        RepairNotice::Failed(msg!("app-system-status-repair-failed", failed = failed).into())
+    } else if cancelled {
+        RepairNotice::Cancelled
+    } else {
+        RepairNotice::Completed(msg!("app-system-status-repair-completed").into())
+    };
+    RepairOutcome { summary, notice }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_scans_coalesce_and_stop_after_cancellation_or_restart() {
+        for (cancelled, restart, ready) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let mut jobs = Jobs::default();
+            jobs.request_scan().unwrap();
+            jobs.scanning();
+            assert!(jobs.busy());
+            assert!(jobs.request_scan().is_err());
+            assert!(jobs.request_scan().is_err());
+            assert_eq!(jobs.finish(cancelled, restart), ready);
+            assert!(!jobs.finish(false, false));
+            assert_eq!(jobs, Jobs::default());
+        }
+    }
+
+    #[test]
+    fn repair_status_counts_backups_and_prioritizes_restart_then_failures() {
+        let mut jobs = Jobs::default();
+        jobs.starting_repairs(3);
+        jobs.repairing(1, 3, Text::from("storage"));
+        let results = [(true, true), (true, false), (false, false)];
+        let outcome = repair_outcome(results.into_iter(), false, true);
+        assert!(matches!(outcome.notice, RepairNotice::Failed(_)));
+        assert!(matches!(
+            repair_outcome(results.into_iter(), true, true).notice,
+            RepairNotice::Restart(_)
+        ));
+        assert!(matches!(
+            repair_outcome([].into_iter(), false, true).notice,
+            RepairNotice::Cancelled
+        ));
+        let successful = repair_outcome([(true, false)].into_iter(), false, false);
+        assert!(matches!(successful.notice, RepairNotice::Completed(_)));
+        for (language, summary, backup) in [
+            ("en-US", "2 succeeded, 1 failed, 1 backup", "backup"),
+            ("zh-CN", "2 项成功，1 项失败，已创建 1 份备份", "备份"),
+        ] {
+            crate::RESOURCES
+                .with_language(language, || {
+                    assert!(
+                        jobs.progress
+                            .as_ref()
+                            .unwrap()
+                            .render_current()
+                            .contains("2/3")
+                    );
+                    assert!(outcome.summary.render_current().contains(summary));
+                    assert!(!successful.summary.render_current().contains(backup));
+                })
+                .unwrap();
+        }
+        jobs.queue_scan();
+        assert!(!jobs.finish(true, false));
+        assert_eq!(jobs, Jobs::default());
+    }
+}

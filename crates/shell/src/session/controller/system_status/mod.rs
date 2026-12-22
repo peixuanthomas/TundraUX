@@ -124,7 +124,7 @@ impl ShellSession {
         self.pages.diagnostics.diagnostics_tab = ui::DiagnosticsTab::Health;
         self.pages.diagnostics.diagnostics_list_window_start = 0;
         self.pages.diagnostics.diagnostics_list_window_is_explicit = false;
-        self.pages.diagnostics.repair_progress = None;
+        self.pages.diagnostics.jobs.progress = None;
         self.diagnostics_restart_required = self.diagnostics_restart_is_required();
         if self.diagnostics_task_runtime.is_some() {
             self.request_diagnostics_scan();

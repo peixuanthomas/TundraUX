@@ -6,7 +6,7 @@ System Status uses the [Tundra SDK](../../crates/sdk/README.md) to choose dashbo
 
 The background monitor retains the last minute of samples, suppresses duplicate warnings and withdraws notifications when storage or connectivity recovers. It can run while the dashboard window is closed. Window drafts are separate from this monitor.
 
-[Diagnostics](src/diagnostics.rs) ranks health checks for the copied report and chooses which offered repairs to preview. It schedules directories before theme files and leaves storage repairs until last. The host rechecks permissions and passes the original actions to the service only after confirmation.
+[Diagnostics](src/diagnostics.rs) ranks health checks for the copied report and chooses which offered repairs to preview. It schedules directories before theme files and leaves storage repairs until last. Repeated scan requests queue one follow-up scan. Cancelling a repair or requiring a restart clears that request. The App counts repair outcomes and backups, and gives restart warnings priority over failures and cancellations. The host rechecks permissions and passes the original actions to the service only after confirmation.
 
 Run `cargo test --locked -p app-system-status` to exercise sampling, alerts, diagnostics navigation, draft cancellation, concurrent writes and both languages without a renderer.
 

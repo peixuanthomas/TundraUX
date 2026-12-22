@@ -1,6 +1,6 @@
 #![doc = include_str!("../README.md")]
 
-mod diagnostics;
+pub mod diagnostics;
 pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
 mod help;
 pub mod metrics;

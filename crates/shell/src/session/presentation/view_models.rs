@@ -1267,7 +1267,7 @@ impl ShellSession {
             list_window_start: self.pages.diagnostics.diagnostics_list_window_start,
             list_window_is_explicit: self.pages.diagnostics.diagnostics_list_window_is_explicit,
             detail_scroll: self.pages.diagnostics.diagnostics_detail_scroll,
-            scanning: self.pages.diagnostics.diagnostics_scanning
+            scanning: self.pages.diagnostics.jobs.busy()
                 || self
                     .diagnostics_task_runtime
                     .as_ref()
@@ -1279,7 +1279,8 @@ impl ShellSession {
             repair_progress: self
                 .pages
                 .diagnostics
-                .repair_progress
+                .jobs
+                .progress
                 .as_ref()
                 .map(i18n::LocalizedText::render_current),
             scanned_at,

@@ -186,7 +186,7 @@ fn diagnostics_toolbar_shortcuts_match_in_both_hosts_and_keep_disabled_actions_i
             ),
             ShellCommand::Noop
         );
-        state.pages.diagnostics.diagnostics_scanning = true;
+        state.pages.diagnostics.jobs.scanning();
         for label in ["R", "F5", "C", "Enter", "O", "E", "X"] {
             assert_eq!(
                 route(&state, &KeyInput::from_label(label)),

@@ -1,4 +1,5 @@
 mod input;
+use crate::process_host::registry::status_diagnostics::{self, RepairNotice};
 use crate::session::*;
 #[derive(Clone)]
 pub(in crate::session) struct ShellDiagnosticsTaskRuntime {
@@ -418,7 +419,7 @@ impl ShellSession {
         self.set_system_status_tab(ui::SystemStatusTab::Health);
         self.pages.common.focused_component = ShellComponent::SystemStatus;
         self.clear_diagnostics_scrollbar_drag();
-        self.pages.diagnostics.repair_progress = None;
+        self.pages.diagnostics.jobs.progress = None;
         if self.diagnostics_task_runtime.is_some() {
             self.request_diagnostics_scan();
         } else if self.app.diagnostics_snapshot().is_none() {
@@ -450,10 +451,8 @@ impl ShellSession {
             );
             return;
         }
-        if self.pages.diagnostics.diagnostics_scanning {
-            self.pages.diagnostics.diagnostics_scanning = true;
-            self.pages.diagnostics.diagnostics_rescan_pending = true;
-            self.notify_status(i18n::msg!("shell-diagnostics-task-in-progress"));
+        if let Err(status) = self.pages.diagnostics.jobs.request_scan() {
+            self.notify_status(status);
             return;
         }
         let result = self
@@ -467,11 +466,10 @@ impl ShellSession {
         match result {
             Ok(task) => {
                 self.register_diagnostics_task(task, TaskClass::Query);
-                self.pages.diagnostics.diagnostics_scanning = true;
-                self.notify_status(i18n::msg!("shell-scanning-system-health"));
+                let status = self.pages.diagnostics.jobs.scanning();
+                self.notify_status(status);
             }
             Err(error) => {
-                self.pages.diagnostics.diagnostics_scanning = false;
                 self.notify_alert_with_tone(error.message, ui::NotificationTone::Critical);
             }
         }
@@ -618,22 +616,12 @@ impl ShellSession {
                 cancelled,
                 ..
             } => {
-                self.diagnostics_restart_required |= restart_required;
-                if restart_required {
-                    self.notify_alert_with_tone(i18n::msg!("shell-storage-was-repaired-and-the-current-in-memory-session-is-stale-restart-tundraux-before-continuing"), ui::NotificationTone::Warning);
-                } else if results.iter().any(|result| !result.success) {
-                    self.notify_alert_with_tone(
-                        i18n::msg!(
-                            "shell-failed-diagnostics-repair-action-s-failed",
-                            failed = results.iter().filter(|result| !result.success).count()
-                        ),
-                        ui::NotificationTone::Warning,
-                    );
-                } else if cancelled {
-                    self.notify_status(i18n::msg!("shell-cancelled"));
-                } else {
-                    self.notify_toast(i18n::msg!("shell-diagnostics-repair-completed"));
-                }
+                let outcome = status_diagnostics::repair_outcome(
+                    results.iter().map(|r| (r.success, r.backup_path.is_some())),
+                    restart_required,
+                    cancelled,
+                );
+                self.show_repair_notice(outcome.notice, false);
             }
             diagnostic_service::DiagnosticsTaskEvent::Failed(error) => {
                 self.notify_alert_with_tone(error, ui::NotificationTone::Critical)
@@ -642,10 +630,57 @@ impl ShellSession {
         }
     }
 
+    fn show_repair_notice(&mut self, notice: RepairNotice, foreground: bool) {
+        match notice {
+            RepairNotice::Restart(message) => {
+                self.diagnostics_restart_required = true;
+                if foreground {
+                    self.notify_problem_modal(
+                        i18n::LocalizedText::from(i18n::msg!("shell-restart-required")),
+                        message,
+                        ui::NotificationTone::Warning,
+                        vec![
+                            ShellNotificationAction::new(
+                                "restart",
+                                i18n::LocalizedText::from(i18n::msg!("shell-restart-now")),
+                            )
+                            .with_shortcut(InputKey::Char('r'))
+                            .with_follow_up(ShellCommand::Restart),
+                            ShellNotificationAction::new(
+                                "exit",
+                                i18n::LocalizedText::from(i18n::msg!("shell-exit-now")),
+                            )
+                            .with_shortcut(InputKey::Char('e'))
+                            .with_follow_up(ShellCommand::ConfirmExit),
+                            ShellNotificationAction::new(
+                                "review",
+                                i18n::LocalizedText::from(i18n::msg!("shell-review-results")),
+                            )
+                            .cancel(),
+                        ],
+                    );
+                } else {
+                    self.notify_alert_with_tone(message, ui::NotificationTone::Warning);
+                }
+            }
+            RepairNotice::Failed(message) => {
+                self.notify_alert_with_tone(message, ui::NotificationTone::Warning)
+            }
+            RepairNotice::Cancelled => self.notify_status(i18n::msg!("shell-cancelled")),
+            RepairNotice::Completed(message) => self.notify_toast(message),
+        }
+    }
+
+    fn finish_diagnostics_job(&mut self, cancelled: bool) {
+        let restart = self.diagnostics_restart_is_required();
+        if self.pages.diagnostics.jobs.finish(cancelled, restart) {
+            self.request_diagnostics_scan();
+        }
+    }
+
     fn apply_diagnostics_event(&mut self, event: diagnostic_service::DiagnosticsTaskEvent) {
         match event {
             diagnostic_service::DiagnosticsTaskEvent::ScanCompleted(result) => {
-                self.pages.diagnostics.diagnostics_scanning = false;
                 match result {
                     Ok(snapshot) => {
                         self.install_diagnostics_snapshot(snapshot);
@@ -665,25 +700,17 @@ impl ShellSession {
                         self.notify_alert_with_tone(message, ui::NotificationTone::Critical);
                     }
                 }
-                if self.pages.diagnostics.diagnostics_rescan_pending
-                    && !self.diagnostics_restart_is_required()
-                {
-                    self.pages.diagnostics.diagnostics_rescan_pending = false;
-                    self.request_diagnostics_scan();
-                }
+                self.finish_diagnostics_job(false);
             }
             diagnostic_service::DiagnosticsTaskEvent::RepairProgress {
                 completed,
                 total,
                 label,
             } => {
-                self.pages.diagnostics.repair_progress =
-                    Some(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-repairing-arg1-arg2-label",
-                        arg1 = completed.saturating_add(1),
-                        arg2 = total,
-                        label = label
-                    )));
+                self.pages
+                    .diagnostics
+                    .jobs
+                    .repairing(completed, total, label);
             }
             diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
                 results,
@@ -691,81 +718,26 @@ impl ShellSession {
                 restart_required,
                 cancelled,
             } => {
-                self.pages.diagnostics.diagnostics_scanning = false;
                 self.pages.diagnostics.diagnostics_repair_preview.clear();
-                self.pages.diagnostics.diagnostics_repair_selected = 0;
-                self.pages.diagnostics.diagnostics_repair_scroll_offset = 0;
-                self.pages.diagnostics.diagnostics_repair_confirm_selected = true;
-                let succeeded = results.iter().filter(|result| result.success).count();
-                let failed = results.len().saturating_sub(succeeded);
-                let backups = results
-                    .iter()
-                    .filter(|result| result.backup_path.is_some())
-                    .count();
-                self.pages.diagnostics.repair_progress = None;
-                self.notify_status(i18n::msg!(
-                    "shell-repair-complete-succeeded-succeeded-failed-failedarg1",
-                    succeeded = succeeded,
-                    failed = failed,
-                    arg1 = if backups == 0 {
-                        i18n::LocalizedText::from("")
-                    } else {
-                        i18n::LocalizedText::from(i18n::msg!(
-                            "shell-backups-backup-s-created",
-                            backups = backups
-                        ))
-                    }
-                ));
+                self.reset_diagnostics_repair_dialog_selection();
+                let outcome = status_diagnostics::repair_outcome(
+                    results.iter().map(|r| (r.success, r.backup_path.is_some())),
+                    restart_required,
+                    cancelled,
+                );
+                self.notify_status(outcome.summary);
                 if let Some(snapshot) = snapshot {
                     self.install_diagnostics_snapshot(snapshot);
                 }
-                if restart_required && succeeded > 0 {
-                    self.diagnostics_restart_required = true;
-                    self.notify_problem_modal(
-                            i18n::LocalizedText::from(i18n::msg!("shell-restart-required")),
-                            i18n::LocalizedText::from(i18n::msg!("shell-storage-was-repaired-and-the-current-in-memory-session-is-stale-restart-tundraux-before-continuing")),
-                            ui::NotificationTone::Warning,
-                            vec![
-                                ShellNotificationAction::new("restart", i18n::LocalizedText::from(i18n::msg!("shell-restart-now")))
-                                    .with_shortcut(InputKey::Char('r'))
-                                    .with_follow_up(ShellCommand::Restart),
-                                ShellNotificationAction::new("exit", i18n::LocalizedText::from(i18n::msg!("shell-exit-now")))
-                                    .with_shortcut(InputKey::Char('e'))
-                                    .with_follow_up(ShellCommand::ConfirmExit),
-                                ShellNotificationAction::new("review", i18n::LocalizedText::from(i18n::msg!("shell-review-results"))).cancel(),
-                            ],
-                        );
-                } else if failed > 0 {
-                    self.notify_alert_with_tone(
-                        i18n::LocalizedText::from(i18n::msg!(
-                            "shell-failed-diagnostics-repair-action-s-failed",
-                            failed = failed
-                        )),
-                        ui::NotificationTone::Warning,
-                    );
-                } else if cancelled {
-                    self.notify_status(i18n::msg!("shell-cancelled"));
-                } else {
-                    self.notify_toast(i18n::LocalizedText::from(i18n::msg!(
-                        "shell-diagnostics-repair-completed"
-                    )));
-                }
-                let rescan_pending =
-                    std::mem::take(&mut self.pages.diagnostics.diagnostics_rescan_pending);
-                if rescan_pending && !cancelled && !self.diagnostics_restart_is_required() {
-                    self.request_diagnostics_scan();
-                }
+                self.show_repair_notice(outcome.notice, true);
+                self.finish_diagnostics_job(cancelled);
             }
             diagnostic_service::DiagnosticsTaskEvent::Cancelled => {
-                self.pages.diagnostics.diagnostics_scanning = false;
-                self.pages.diagnostics.diagnostics_rescan_pending = false;
-                self.pages.diagnostics.repair_progress = None;
+                self.finish_diagnostics_job(true);
                 self.notify_status(i18n::msg!("shell-cancelled"));
             }
             diagnostic_service::DiagnosticsTaskEvent::Failed(error) => {
-                self.pages.diagnostics.diagnostics_scanning = false;
-                self.pages.diagnostics.diagnostics_rescan_pending = false;
-                self.pages.diagnostics.repair_progress = None;
+                self.finish_diagnostics_job(true);
                 self.notify_alert_with_tone(error, ui::NotificationTone::Critical);
             }
         }
@@ -782,12 +754,12 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn diagnostics_is_busy(&self) -> bool {
-        self.pages.diagnostics.diagnostics_scanning
+        self.pages.diagnostics.jobs.busy()
     }
 
     pub(in crate::session) fn diagnostics_can_repair(&self) -> bool {
         !self.diagnostics_restart_is_required()
-            && !self.pages.diagnostics.diagnostics_scanning
+            && !self.pages.diagnostics.jobs.busy()
             && !self
                 .diagnostics_task_runtime
                 .as_ref()
@@ -1179,10 +1151,7 @@ impl ShellSession {
                     "Starting diagnostic repair",
                 ));
                 self.register_diagnostics_task(task, TaskClass::Operation);
-                self.pages.diagnostics.diagnostics_scanning = true;
-                self.pages.diagnostics.repair_progress = Some(i18n::LocalizedText::from(
-                    i18n::msg!("shell-starting-arg1-repair-action-s", arg1 = actions.len()),
-                ));
+                self.pages.diagnostics.jobs.starting_repairs(actions.len());
             }
             Err(error) => {
                 self.pages.diagnostics.diagnostics_repair_log_context = None;
@@ -1210,7 +1179,7 @@ impl ShellSession {
         );
         if permission.allowed
             && !self.diagnostics_restart_is_required()
-            && !self.pages.diagnostics.diagnostics_scanning
+            && !self.pages.diagnostics.jobs.busy()
             && !self
                 .diagnostics_task_runtime
                 .as_ref()

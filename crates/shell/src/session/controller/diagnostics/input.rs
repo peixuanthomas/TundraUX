@@ -86,7 +86,7 @@ impl ShellSession {
             InputKey::Home => (target, ShellCommand::DiagnosticsFirst),
             InputKey::End => (target, ShellCommand::DiagnosticsLast),
             InputKey::Char('r' | 'R') | InputKey::F(5) => (target, ShellCommand::DiagnosticsRescan),
-            InputKey::Char('x' | 'X') if !self.pages.diagnostics.diagnostics_scanning => {
+            InputKey::Char('x' | 'X') if !self.pages.diagnostics.jobs.busy() => {
                 (RoutedTarget::Global, ShellCommand::Restart)
             }
             InputKey::Char('f' | 'F')

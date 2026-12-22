@@ -66,3 +66,13 @@ app-system-status-hours-ago = { $arg1 } 小时前
 app-system-status-days-ago = { $arg1 } 天前
 app-system-status-no-issues = 无问题
 app-system-status-issues = { $failures } 项失败 · { $warnings } 项警告
+
+app-system-status-scan-queued = 诊断任务正在进行…
+app-system-status-scanning = 正在扫描系统状态…
+app-system-status-repair-start = 正在启动 { $arg1 } 项修复操作…
+app-system-status-repair-progress = 正在修复 { $arg1 }/{ $arg2 }：{ $label }
+app-system-status-repair-summary = 修复完成：{ $succeeded } 项成功，{ $failed } 项失败{ $arg1 }
+app-system-status-repair-backups = ，已创建 { $backups } 份备份
+app-system-status-repair-restart = 存储已修复。请重启 TundraUX 后继续。
+app-system-status-repair-failed = { $failed } 项诊断修复操作失败
+app-system-status-repair-completed = 诊断修复完成

@@ -2099,7 +2099,7 @@ pub(super) fn session_has_background_work(state: &ShellSession) -> bool {
             .pages
             .diagnostics
             .iter()
-            .any(|(_, page)| page.diagnostics_scanning)
+            .any(|(_, page)| page.jobs.busy())
         || state.settings_task_runtime.update_busy()
         || state
             .app
@@ -2602,7 +2602,7 @@ pub(super) fn show_watchdog_incident(state: &mut ShellSession, incident: Inciden
             .as_ref()
             .is_some_and(ShellDiagnosticsTaskRuntime::is_busy)
         {
-            state.pages.diagnostics.diagnostics_rescan_pending = true;
+            state.pages.diagnostics.jobs.queue_scan();
         } else {
             state.request_diagnostics_scan();
         }

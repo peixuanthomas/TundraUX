@@ -237,7 +237,7 @@ impl ShellSession {
                 InputKey::Home => ShellCommand::SystemStatusFirst,
                 InputKey::End => ShellCommand::SystemStatusLast,
                 InputKey::Char('x' | 'X')
-                    if diagnostics_active && !self.pages.diagnostics.diagnostics_scanning =>
+                    if diagnostics_active && !self.pages.diagnostics.jobs.busy() =>
                 {
                     ShellCommand::Restart
                 }

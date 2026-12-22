@@ -150,6 +150,8 @@ When you choose **Exit TundraUX** with Command Line open, its close prompt takes
 
 Background controllers report whether they consumed content, layout, notification, or task changes. The Shell and AppHost merge those results into redraw requests without cloning the whole session or comparing hit maps. Input requests an immediate frame; unchanged polls keep the existing frame and controls. Shell checks the header clock once per second while it is visible and requests a frame when the displayed date or minute changes. Visible Clock pages redraw each second. Alarms, notifications, keyboard feedback, recovery, and live queries run on their own schedule. Hidden or undersized AppHosts continue tasks and child-terminal polling but skip rendering. Active background work and native child adapters retain a 16ms fallback alongside result notifications for completion and process-state checks; idle hosts do not use that timer. System metric snapshots redraw System Status and actual alert changes; unrelated static pages retain their existing frames.
 
+System Status queues scans and summarizes repair outcomes. Shell retains backup paths, rechecks permissions and presents restart actions for repairs in an open window.
+
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
 Settings chooses the system clock action and edited value. Shell checks the latest action and keeps its service identity and configuration version for authorization.

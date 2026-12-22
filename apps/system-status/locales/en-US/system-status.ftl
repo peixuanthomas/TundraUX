@@ -66,3 +66,13 @@ app-system-status-hours-ago = { $arg1 }h ago
 app-system-status-days-ago = { $arg1 }d ago
 app-system-status-no-issues = No issues
 app-system-status-issues = { $failures } failures · { $warnings } warnings
+
+app-system-status-scan-queued = Diagnostics task in progress…
+app-system-status-scanning = Scanning system health…
+app-system-status-repair-start = Starting { $arg1 } repair action(s)…
+app-system-status-repair-progress = Repairing { $arg1 }/{ $arg2 }: { $label }
+app-system-status-repair-summary = Repair complete: { $succeeded } succeeded, { $failed } failed{ $arg1 }
+app-system-status-repair-backups = , { $backups } backup(s) created
+app-system-status-repair-restart = Storage was repaired. Restart TundraUX to continue.
+app-system-status-repair-failed = { $failed } diagnostics repair action(s) failed
+app-system-status-repair-completed = Diagnostics repair completed
