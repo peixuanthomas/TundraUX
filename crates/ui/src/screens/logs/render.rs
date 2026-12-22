@@ -122,6 +122,35 @@ pub fn logs_detail_text(model: &LogsViewModel) -> String {
         .unwrap_or_default()
 }
 
+impl super::LogsEventFields<'_> {
+    pub fn render(self) -> String {
+        let path = |path: &std::path::Path| path.display().to_string();
+        i18n::tr!(
+            "ui-logs-event-fields",
+            run = self.run_id.unwrap_or("—"),
+            operation_id = i18n::msg!(
+                "ui-logs-operation-id",
+                id = self.operation_id.unwrap_or("—")
+            ),
+            task = self.task_id.unwrap_or("—"),
+            phase = self.phase,
+            code = self.error_code.unwrap_or("—"),
+            os_code = self
+                .os_error_code
+                .map_or_else(|| "—".to_string(), |code| code.to_string()),
+            reasons = self.error_chain.join(" → "),
+            source = self.source_path.map(path).unwrap_or_default(),
+            target = self.target_path.map(path).unwrap_or_default(),
+            count = self.repeat_count,
+            retries = self.retry_count,
+            note = self
+                .timestamp_note
+                .map(|note| i18n::tr!("ui-logs-time-note", note = note))
+                .unwrap_or_default()
+        )
+    }
+}
+
 fn logs_event_detail(event: &LogsEventViewModel) -> String {
     i18n::tr!(
         "ui-logs-event-detail",

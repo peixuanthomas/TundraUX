@@ -20,6 +20,22 @@ pub struct LogsEventViewModel {
     pub detail: String,
     pub incident_id: Option<String>,
 }
+
+pub struct LogsEventFields<'a> {
+    pub run_id: Option<&'a str>,
+    pub operation_id: Option<&'a str>,
+    pub task_id: Option<&'a str>,
+    pub phase: tundra_sdk::Text,
+    pub error_code: Option<&'a str>,
+    pub os_error_code: Option<i64>,
+    pub error_chain: &'a [String],
+    pub source_path: Option<&'a std::path::Path>,
+    pub target_path: Option<&'a std::path::Path>,
+    pub repeat_count: u64,
+    pub retry_count: u64,
+    pub timestamp_note: Option<&'a str>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LogsViewModel {
     pub show_title: bool,

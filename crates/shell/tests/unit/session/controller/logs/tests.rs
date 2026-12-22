@@ -65,6 +65,55 @@ fn compact_log_times_use_the_configured_timezone_and_keep_full_source_timestamps
 }
 
 #[test]
+fn log_details_use_the_selected_language_and_keep_native_values() {
+    let mut state = state(UserRole::User);
+    state.open_logs();
+    let mut event = runtime_log::RuntimeLogEvent::new(
+        runtime_log::LogContext {
+            run_id: Some("session-42".into()),
+            operation_id: Some("op-5".into()),
+            task_id: Some("task-1".into()),
+            ..Default::default()
+        },
+        LogLevel::Error,
+        runtime_log::LogPhase::Failed,
+        "open",
+    );
+    event.error_code = Some("EACCES".into());
+    event.os_error_code = Some(13);
+    event.error_chain = vec!["open".into(), "denied".into()];
+    event.source_path = Some("文档/a".into());
+    event.target_path = Some("文档/b".into());
+    event.timestamp_note = Some("UTC+8".into());
+    state.pages.logs.logs_state.snapshot.result.events = vec![event];
+    state.update_log_records(0);
+    let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for (language, phase, note) in [
+        ("en-US", "Phase: Failed", "Time note: UTC+8"),
+        ("zh-CN", "阶段：失败", "时间说明：UTC+8"),
+    ] {
+        state.language =
+            crate::session::localization::PreparedLanguage::load(&assets, language).snapshot;
+        let detail = &state.to_logs_display_model().events[0].detail;
+        for expected in [
+            phase,
+            note,
+            "session-42",
+            "op-5",
+            "task-1",
+            "EACCES",
+            "13",
+            "open → denied",
+            "文档/a",
+            "文档/b",
+        ] {
+            assert!(detail.contains(expected), "{expected} in {detail}");
+        }
+        assert!(!detail.contains("Some("));
+    }
+}
+
+#[test]
 fn log_display_model_prepares_details_only_for_the_selected_event() {
     let mut state = state(UserRole::User);
     state.open_logs();

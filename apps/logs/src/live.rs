@@ -1,6 +1,6 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
-use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate};
+use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate, Phase};
 use tundra_sdk::msg;
 use tundra_sdk::{Text, dashboard::Severity};
 
@@ -12,6 +12,22 @@ pub fn level_label(level: Level) -> Text {
         Level::Warning => msg!("app-logs-level-warning"),
         Level::Error => msg!("app-logs-level-error"),
         Level::Critical => msg!("app-logs-level-critical"),
+    }
+    .into()
+}
+
+pub fn phase_label(phase: Phase) -> Text {
+    match phase {
+        Phase::Started => msg!("app-logs-phase-started"),
+        Phase::Succeeded => msg!("app-logs-phase-succeeded"),
+        Phase::Failed => msg!("app-logs-phase-failed"),
+        Phase::Retry => msg!("app-logs-phase-retry"),
+        Phase::Degraded => msg!("app-logs-phase-degraded"),
+        Phase::Recovered => msg!("app-logs-phase-recovered"),
+        Phase::Cancelled => msg!("app-logs-phase-cancelled"),
+        Phase::Repeated => msg!("app-logs-phase-repeated"),
+        Phase::Incident => msg!("app-logs-phase-incident"),
+        Phase::Observed => msg!("app-logs-phase-observed"),
     }
     .into()
 }
@@ -121,6 +137,34 @@ pub fn merge_live_events<'a>(new: LiveBatch<'a>, mut old: LiveBatch<'a>) -> Live
 #[cfg(test)]
 mod ordering_tests {
     use super::*;
+
+    #[test]
+    fn every_event_phase_has_a_label_in_both_languages() {
+        for locale in ["en-US", "zh-CN"] {
+            crate::RESOURCES
+                .with_language(locale, || {
+                    for phase in [
+                        Phase::Started,
+                        Phase::Succeeded,
+                        Phase::Failed,
+                        Phase::Retry,
+                        Phase::Degraded,
+                        Phase::Recovered,
+                        Phase::Cancelled,
+                        Phase::Repeated,
+                        Phase::Incident,
+                        Phase::Observed,
+                    ] {
+                        let label = phase_label(phase).render_current();
+                        assert!(
+                            !label.is_empty() && !label.starts_with('['),
+                            "{phase:?} in {locale}"
+                        );
+                    }
+                })
+                .unwrap();
+        }
+    }
 
     #[test]
     fn severity_order_does_not_depend_on_translated_labels() {

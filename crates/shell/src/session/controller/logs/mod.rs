@@ -1089,7 +1089,7 @@ impl ShellSession {
                         operation: record.operation.clone(),
                         summary: record.summary.clone(),
                         detail: if include_detail {
-                            serde_event_detail(event)
+                            log_event_fields(event).render()
                         } else {
                             String::new()
                         },
@@ -1154,37 +1154,34 @@ fn merge_live_events(new: &mut LogsSnapshot, old: &mut LogsSnapshot) -> usize {
     update.added
 }
 
-fn serde_event_detail(event: &runtime_log::RuntimeLogEvent) -> String {
-    format!(
-        "Run: {}\n{}\nTask: {}\nPhase: {:?}\nCode: {} / OS {:?}\nReason chain: {}\nSource: {}\nTarget: {}\nCount: {} / retries {}{}",
-        event.context.run_id.as_deref().unwrap_or("—"),
-        i18n::tr!(
-            "ui-logs-operation-id",
-            id = event.context.operation_id.as_deref().unwrap_or("—")
-        ),
-        event.context.task_id.as_deref().unwrap_or("—"),
-        event.phase,
-        event.error_code.as_deref().unwrap_or("—"),
-        event.os_error_code,
-        event.error_chain.join(" → "),
-        event
-            .source_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default(),
-        event
-            .target_path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default(),
-        event.repeat_count,
-        event.retry_count,
-        event
-            .timestamp_note
-            .as_ref()
-            .map(|note| format!("\nTime note: {note}"))
-            .unwrap_or_default()
-    )
+fn log_event_fields(event: &runtime_log::RuntimeLogEvent) -> ui::LogsEventFields<'_> {
+    use runtime_log::LogPhase;
+    use tundra_sdk::logs::Phase;
+    ui::LogsEventFields {
+        run_id: event.context.run_id.as_deref(),
+        operation_id: event.context.operation_id.as_deref(),
+        task_id: event.context.task_id.as_deref(),
+        phase: log_live::phase_label(match event.phase {
+            LogPhase::Started => Phase::Started,
+            LogPhase::Succeeded => Phase::Succeeded,
+            LogPhase::Failed => Phase::Failed,
+            LogPhase::Retry => Phase::Retry,
+            LogPhase::Degraded => Phase::Degraded,
+            LogPhase::Recovered => Phase::Recovered,
+            LogPhase::Cancelled => Phase::Cancelled,
+            LogPhase::Repeated => Phase::Repeated,
+            LogPhase::Incident => Phase::Incident,
+            LogPhase::Observed => Phase::Observed,
+        }),
+        error_code: event.error_code.as_deref(),
+        os_error_code: event.os_error_code,
+        error_chain: &event.error_chain,
+        source_path: event.source_path.as_deref(),
+        target_path: event.target_path.as_deref(),
+        repeat_count: event.repeat_count,
+        retry_count: event.retry_count,
+        timestamp_note: event.timestamp_note.as_deref(),
+    }
 }
 
 impl ShellSession {

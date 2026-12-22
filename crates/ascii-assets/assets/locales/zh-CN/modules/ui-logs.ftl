@@ -30,6 +30,16 @@ ui-logs-event-detail = 时间：{ $time }
 
 ui-logs-incident-link = { "\u000A" }故障事件：{ $id }
 ui-logs-operation-id = 操作 ID：{ $id }
+ui-logs-event-fields = 运行 ID：{ $run }
+    { $operation_id }
+    任务：{ $task }
+    阶段：{ $phase }
+    错误码：{ $code } / 系统错误码：{ $os_code }
+    原因链：{ $reasons }
+    来源：{ $source }
+    目标：{ $target }
+    次数：{ $count } / 重试次数：{ $retries }{ $note }
+ui-logs-time-note = { "\u000A" }时间说明：{ $note }
 
 ui-logs-clear-filters = C 清除过滤
 ui-logs-show-incident = I 打开故障报告

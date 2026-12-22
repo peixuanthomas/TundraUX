@@ -30,6 +30,16 @@ ui-logs-event-detail = Time: { $time }
 
 ui-logs-incident-link = { "\u000A" }Incident: { $id }
 ui-logs-operation-id = Operation ID: { $id }
+ui-logs-event-fields = Run: { $run }
+    { $operation_id }
+    Task: { $task }
+    Phase: { $phase }
+    Code: { $code } / OS { $os_code }
+    Reason chain: { $reasons }
+    Source: { $source }
+    Target: { $target }
+    Count: { $count } / retries { $retries }{ $note }
+ui-logs-time-note = { "\u000A" }Time note: { $note }
 
 ui-logs-clear-filters = C Clear filters
 ui-logs-show-incident = I Open incident report

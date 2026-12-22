@@ -27,6 +27,20 @@ pub enum Level {
     Critical,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Started,
+    Succeeded,
+    Failed,
+    Retry,
+    Degraded,
+    Recovered,
+    Cancelled,
+    Repeated,
+    Incident,
+    Observed,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ServiceLink {

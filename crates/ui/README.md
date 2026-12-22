@@ -197,7 +197,7 @@ Inside app windows, pages use headings, backgrounds, and whitespace to separate 
 
 `TextInput` provides a cursor, selection, scrolling, and password masking. Button hover, pressed, focused, current-item, and disabled styles are calculated centrally by `TundraTheme` and `RenderContext`. See [UI requirements](../../docs/UI-requirements.md) for keyboard, mouse, and touchscreen rules.
 
-A dialog or menu can pass the pointer position to the buttons and list rows it draws. Hover follows the current bounds and leaves the keyboard selection in place. Explorer and Logs use the full list size for scrolling and draw the visible rows. Logs formats the detail panel for the selected event, including when that event is scrolled out of view.
+A dialog or menu can pass the pointer position to the buttons and list rows it draws. Hover follows the current bounds and leaves the keyboard selection in place. Explorer and Logs use the full list size for scrolling and draw the visible rows. The Logs template groups the selected event’s IDs, translated phase, error chain, paths and retry counts. The detail panel stays on that event when it scrolls out of view.
 
 Text fields and forms use the host's scoped `TextClipboard` for Ctrl+C, Ctrl+X, and Ctrl+V. Cut waits for a successful write. Password fields accept paste and keep their contents out of copy and cut.
 
