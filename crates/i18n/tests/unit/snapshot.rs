@@ -85,6 +85,27 @@ fn shared_parsing_still_rejects_duplicate_declarations_in_one_bundle() {
 }
 
 #[test]
+fn isolated_application_uses_the_same_language_for_shared_commands() {
+    let resources = ApplicationResources {
+        english: "app-demo-name = Demo",
+        chinese: "app-demo-name = 示例",
+    };
+    for (locale, name, ok) in [
+        ("zh-CN", "示例", "确定"),
+        ("zh-Hans", "示例", "确定"),
+        ("en-US", "Demo", "OK"),
+        ("fr-FR", "Demo", "OK"),
+    ] {
+        resources
+            .with_language(locale, || {
+                assert_eq!(crate::tr!("app-demo-name"), name);
+                assert_eq!(crate::tr!("notifications-action-ok"), ok);
+            })
+            .unwrap();
+    }
+}
+
+#[test]
 fn application_resources_follow_snapshot_language_and_survive_worker_transfer() {
     let resources = ApplicationResources {
         english: "app-demo-count = Count { $n }",

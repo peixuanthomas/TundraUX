@@ -786,8 +786,8 @@ mod tests {
             .unwrap()
             .fields[0]
             .choices;
-        assert!(choices.contains(&i18n::tr!("app-editor-config-history")));
-        assert!(choices.contains(&i18n::tr!("app-editor-config-logs")));
+        assert!(choices.contains(&i18n::tr!("config-editor-history")));
+        assert!(choices.contains(&i18n::tr!("config-editor-logs")));
     }
     #[test]
     fn comparison_keeps_original_for_preview_and_marks_editor_dirty() {

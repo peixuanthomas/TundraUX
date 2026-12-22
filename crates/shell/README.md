@@ -197,7 +197,7 @@ Settings time queries, management tasks, log refreshes and command-line startup 
 
 Opening a managed application restores a running window or creates an AppHost if needed. **New session** starts a separate AppHost. Opening a subpage within an application creates a new `PageInstanceId`. Covered pages retain their state, and task results are checked against their owner.
 
-Shell validates the configured language and its English fallback during the startup animation. It sends the current validated resources and language choices to new AppHosts. AppHosts rebuild their translation bundles in memory and load from disk if the shared resources are unavailable or the configured language has changed. Choosing the current language again in Settings refreshes the resources for new windows.
+Shell validates the configured language and its English fallback during the startup animation. Both editors can show the shared document commands in F1 help with just their own app resources and the common catalog. It sends the current validated resources and language choices to new AppHosts. AppHosts rebuild their translation bundles in memory and load from disk if the shared resources are unavailable or the configured language has changed. Choosing the current language again in Settings refreshes the resources for new windows.
 
 Shell caches the exported language data for each language generation. Initialization shares this immutable data through the Shell's queues instead of copying its strings for every window. New AppHosts consume the received data and restore shared translation bundles alongside loading static assets; unavailable or mismatched language data follows the same disk recovery path as before.
 

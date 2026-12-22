@@ -34,7 +34,18 @@ pub enum Effect {
 }
 
 pub fn title(action: &str) -> String {
-    msg!(format!("app-editor-config-{action}")).render_current()
+    let command = match action {
+        "menu" => Action::Menu,
+        "open" => Action::Open,
+        "preview" => Action::Preview,
+        "check" => Action::Check,
+        "properties" => Action::Properties,
+        "history" => Action::History,
+        "reload" => Action::Reload,
+        "logs" => Action::Logs,
+        _ => return msg!(format!("app-editor-config-{action}")).render_current(),
+    };
+    msg!(command.label()).render_current()
 }
 
 pub fn submit_label(action: &str) -> String {
@@ -612,6 +623,13 @@ mod tests {
         for lang in ["en-US", "zh-CN"] {
             crate::RESOURCES
                 .with_language(lang, || {
+                    let expected = if lang == "en-US" {
+                        ("System configuration files…", "Check configuration")
+                    } else {
+                        ("系统配置文件…", "配置检查")
+                    };
+                    assert_eq!(title("menu"), expected.0);
+                    assert_eq!(submit_label("preview"), expected.1);
                     let mut state = State {
                         path: Some("/etc/test.conf".into()),
                         document: Some(document("test")),

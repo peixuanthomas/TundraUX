@@ -36,13 +36,14 @@ impl ApplicationResources {
         code: &str,
         test: impl FnOnce() -> T,
     ) -> Result<T, LanguageError> {
-        let mut snapshot = LanguageSnapshotData {
-            code: code.to_owned(),
-            generation: 1,
-            current: Vec::new(),
-            english: Vec::new(),
-        }
-        .restore_validated()?;
+        let code = canonical_language_code(code)?;
+        let current = if code == "zh-CN" {
+            sources_from_files(EMBEDDED_CHINESE_FILES)
+        } else {
+            Vec::new()
+        };
+        let mut snapshot =
+            LanguageSnapshot::from_sources(code, 1, current, Vec::new(), embedded_sources())?;
         snapshot.add_application(self)?;
         Ok(crate::with_snapshot(&Arc::new(snapshot), test))
     }

@@ -24,14 +24,14 @@ pub enum EditorConfigAction {
 impl EditorConfigAction {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Menu => "app-editor-config-menu",
-            Self::Open => "app-editor-config-open",
-            Self::Preview => "app-editor-config-preview",
-            Self::Check => "app-editor-config-check",
-            Self::Properties => "app-editor-config-properties",
-            Self::History => "app-editor-config-history",
-            Self::Reload => "app-editor-config-reload",
-            Self::Logs => "app-editor-config-logs",
+            Self::Menu => "config-editor-menu",
+            Self::Open => "config-editor-open",
+            Self::Preview => "config-editor-preview",
+            Self::Check => "config-editor-check",
+            Self::Properties => "config-editor-properties",
+            Self::History => "config-editor-history",
+            Self::Reload => "config-editor-reload",
+            Self::Logs => "config-editor-logs",
         }
     }
 }
