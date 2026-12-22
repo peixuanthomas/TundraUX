@@ -1385,8 +1385,8 @@ impl ShellSession {
         model.create_dialog = self.pages.clock.clock_create_state.as_ref().map(|state| {
             ui::ClockCreateDialogViewModel {
                 interaction: state.interaction.clone(),
-                cursor: state.cursor,
-                values: state.values,
+                cursor: state.input.cursor(),
+                values: state.input.values,
                 active_field: state.active_field,
                 error: state
                     .error

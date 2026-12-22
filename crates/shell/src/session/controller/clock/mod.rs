@@ -420,7 +420,7 @@ impl ShellSession {
         if let Some(state) = &mut self.pages.clock.clock_create_state {
             state.interaction = form.interaction_state();
             for (index, field) in form.fields.iter().enumerate() {
-                state.values[index] = field.value.parse().unwrap();
+                state.input.values[index] = field.value.parse().unwrap();
             }
         }
         match result {
@@ -459,8 +459,7 @@ impl ShellSession {
             return;
         };
         state.focus = focus;
-        state.pending_digit = false;
-        state.cursor = 2;
+        state.input.reset_cursor();
         self.pages.common.focused_component = match focus {
             ui::ClockCreateDialogFocus::Input => ShellComponent::ClockCreateInput,
             ui::ClockCreateDialogFocus::CreateAlarm => ShellComponent::ClockCreateAlarmButton,
@@ -486,68 +485,26 @@ impl ShellSession {
             return;
         }
         self.select_clock_create_field(field);
-        let limit = i16::from(self.clock_app().page().field_limits[field]) + 1;
         if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-            state.values[field] =
-                (i16::from(state.values[field]) + i16::from(delta)).rem_euclid(limit) as u8;
+            state.input.adjust(field, delta);
             state.error = None;
         }
     }
 
     pub(in crate::session) fn append_clock_create_char(&mut self, character: char) {
-        let limits = self.clock_app().page().field_limits;
-        let Some(state) = self.pages.clock.clock_create_state.as_mut() else {
-            return;
-        };
-        if state.focus != ui::ClockCreateDialogFocus::Input || !character.is_ascii_digit() {
-            return;
-        }
-        let field = state.active_field;
-        let digit = character as u8 - b'0';
-        let limit = limits[field];
-        let value = if state.cursor < 2 {
-            if state.cursor == 0 {
-                digit * 10 + state.values[field] % 10
-            } else {
-                state.values[field] / 10 * 10 + digit
-            }
-        } else if state.pending_digit {
-            state.values[field] * 10 + digit
-        } else {
-            digit
-        };
-        if value > limit {
-            return;
-        }
-        state.values[field] = value;
-        state.error = None;
-        if state.cursor < 2 {
-            state.cursor += 1;
-            state.pending_digit = false;
-            return;
-        }
-        if state.pending_digit {
-            state.pending_digit = false;
-        } else {
-            state.pending_digit = true;
+        if let Some(state) = &mut self.pages.clock.clock_create_state
+            && state.focus == ui::ClockCreateDialogFocus::Input
+            && state.input.insert(state.active_field, character)
+        {
+            state.error = None;
         }
     }
 
     pub(in crate::session) fn clock_create_backspace(&mut self) {
-        let Some(state) = self.pages.clock.clock_create_state.as_mut() else {
-            return;
-        };
-        if state.focus == ui::ClockCreateDialogFocus::Input {
-            if state.cursor == 0 {
-                return;
-            }
-            state.cursor -= 1;
-            if state.cursor == 0 {
-                state.values[state.active_field] %= 10;
-            } else {
-                state.values[state.active_field] = state.values[state.active_field] / 10 * 10;
-            }
-            state.pending_digit = false;
+        if let Some(state) = &mut self.pages.clock.clock_create_state
+            && state.focus == ui::ClockCreateDialogFocus::Input
+            && state.input.backspace(state.active_field)
+        {
             state.error = None;
         }
     }
@@ -607,7 +564,7 @@ impl ShellSession {
         let Some(dialog) = &self.pages.clock.clock_create_state else {
             return;
         };
-        self.submit_clock_change(Mutation::Create(entry_kind(kind), dialog.values));
+        self.submit_clock_change(Mutation::Create(entry_kind(kind), dialog.input.values));
     }
 
     fn submit_clock_change(&mut self, mutation: Mutation) {

@@ -296,6 +296,7 @@ fn overlay_resolver_categories_share_immediate_input_focus_and_hit_regions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values[0],
         1
     );
@@ -403,6 +404,7 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values[0],
         1
     );

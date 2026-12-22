@@ -490,10 +490,8 @@ pub(super) struct LauncherDragState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ClockCreateState {
     pub(super) interaction: ui::components::FormInteraction,
-    pub(super) values: [u8; 3],
+    pub(super) input: crate::process_host::registry::ClockInput,
     pub(super) active_field: usize,
-    pub(super) pending_digit: bool,
-    pub(super) cursor: usize,
     pub(super) error: Option<i18n::LocalizedText>,
     pub(super) focus: ui::ClockCreateDialogFocus,
 }
@@ -502,10 +500,8 @@ impl Default for ClockCreateState {
     fn default() -> Self {
         Self {
             interaction: Default::default(),
-            values: [0; 3],
+            input: Default::default(),
             active_field: 0,
-            pending_digit: false,
-            cursor: 2,
             error: None,
             focus: ui::ClockCreateDialogFocus::Input,
         }

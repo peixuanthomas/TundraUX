@@ -1876,9 +1876,7 @@ impl ShellSession {
             }
             ShellCommand::ClockCreateMoveCursor(direction) => {
                 if let Some(state) = &mut self.pages.clock.clock_create_state {
-                    state.cursor =
-                        (state.cursor as isize + isize::from(direction)).clamp(0, 2) as usize;
-                    state.pending_digit = false;
+                    state.input.move_cursor(direction);
                 }
                 ShellAction::Redraw
             }

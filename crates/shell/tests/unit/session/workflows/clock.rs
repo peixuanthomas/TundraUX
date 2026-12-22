@@ -145,6 +145,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values,
         [23, 59, 59]
     );
@@ -156,6 +157,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values,
         [23, 59, 59]
     );
@@ -167,6 +169,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values,
         [23, 59, 59]
     );
@@ -181,6 +184,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values,
         [23, 59, 49]
     );
@@ -218,6 +222,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values[0],
         2
     );
@@ -229,6 +234,7 @@ fn clock_create_keyboard_edits_three_fields_and_cycles_actions() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values[0],
         23
     );
@@ -251,7 +257,7 @@ fn clock_keyboard_adjustments_wrap_like_the_arrow_buttons() {
             state.apply_input(InputEvent::key(InputKey::Char(key)));
             let create = state.pages.clock.clock_create_state.as_ref().unwrap();
             assert_eq!(create.active_field, field);
-            assert_eq!(create.values[field], expected);
+            assert_eq!(create.input.values[field], expected);
         }
         state.apply_input(InputEvent::key(InputKey::Tab));
     }
@@ -286,7 +292,7 @@ fn clock_create_arrows_are_clickable_once_and_fields_accept_replacement_digits()
                 state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
                 state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
                 let create = state.pages.clock.clock_create_state.as_ref().unwrap();
-                assert_eq!(create.values[field], expected);
+                assert_eq!(create.input.values[field], expected);
                 assert_eq!(create.active_field, field);
             }
             let area = layout.values[field];
@@ -303,6 +309,7 @@ fn clock_create_arrows_are_clickable_once_and_fields_accept_replacement_digits()
                     .clock_create_state
                     .as_ref()
                     .unwrap()
+                    .input
                     .values[field],
                 12
             );

@@ -218,6 +218,7 @@ fn clock_dialog_focuses_text_when_opening_the_keyboard() {
             .clock_create_state
             .as_ref()
             .unwrap()
+            .input
             .values[0],
         1
     );
