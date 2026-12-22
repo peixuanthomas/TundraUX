@@ -204,7 +204,7 @@ fn signal(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use workspace_protocol::ServiceVersion;
+    use workspace_protocol::{ServiceReply, ServiceVersion};
 
     fn snapshot(authorization_revision: u64, refresh: bool) -> ServiceSessionSnapshot {
         let unavailable = Err(ServiceError::Unavailable);
@@ -225,6 +225,37 @@ mod tests {
                 value: serde_json::json!({"active": false, "refresh": refresh}),
             }),
         }
+    }
+
+    #[tokio::test]
+    async fn snapshot_survives_a_one_second_service_pause() {
+        let (mut client, mut service) = tokio::io::duplex(4096);
+        let expected = snapshot(1, false);
+        let respond = async {
+            read_payload(&mut service, MAX_SERVICE_FRAME_BYTES).await?;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let reply = ServiceHostMessage::Reply(ServiceReply {
+                id: 1,
+                result: Ok(ServiceValue::Versioned {
+                    revision: 1,
+                    value: serde_json::json!(expected),
+                }),
+            });
+            let bytes = encode_message(&reply, MAX_SERVICE_FRAME_BYTES)?;
+            service.write_all(&bytes).await
+        };
+        let (received, ()) = tokio::try_join!(read_snapshot(&mut client, 1), respond).unwrap();
+        assert_eq!(received, expected);
+    }
+
+    #[tokio::test]
+    async fn silent_service_still_times_out() {
+        let (mut client, _service) = tokio::io::duplex(4096);
+        let error = tokio::time::timeout(Duration::from_secs(3), read_snapshot(&mut client, 1))
+            .await
+            .expect("shared service request never timed out")
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     }
 
     #[test]

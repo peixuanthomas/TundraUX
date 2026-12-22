@@ -19,7 +19,7 @@ static CLIENT: OnceLock<Arc<SessionServicesClient>> = OnceLock::new();
 thread_local! {
     static JOB_AUTHORIZATION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
-pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_millis(200);
+pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 pub(super) type Reply = Result<ServiceValue, ServiceError>;
 
 pub(super) struct Request {
