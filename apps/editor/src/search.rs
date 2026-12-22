@@ -3,7 +3,10 @@ use std::ops::Range;
 use tundra_sdk::{
     document::{
         commands::EditorMenuAction,
-        search::{EditorSearchControl as Control, PreviewTarget, Replacement, SearchOptions},
+        search::{
+            EditorSearchControl as Control, PreviewTarget, Replacement, ReplacementPreview,
+            SearchOptions,
+        },
     },
     management::ManagementField as Field,
     msg,
@@ -177,28 +180,21 @@ impl<T> Preview<T> {
     }
 }
 
-pub fn preview_message(
-    replacements: &[Replacement],
-    line_at: impl Fn(usize) -> Option<usize>,
-) -> String {
-    let mut message = msg!(
-        "app-editor-search-preview-count",
-        count = replacements.len()
-    )
-    .render_current();
-    for edit in replacements.iter().take(40) {
-        let line = line_at(edit.range.start).unwrap_or(0) + 1;
-        let before: String = edit.original.chars().take(100).collect();
-        let after: String = edit.replacement.chars().take(100).collect();
-        message.push_str(&format!("\n{line}: {before:?} → {after:?}"));
+pub fn preview(replacements: &[Replacement]) -> Result<ReplacementPreview<'_>, tundra_sdk::Text> {
+    if replacements.is_empty() {
+        return Err(msg!("app-editor-config-not-found").into());
     }
-    if replacements.len() > 40 {
-        message.push_str(&format!(
-            "\n{}",
-            msg!("app-editor-search-preview-truncated").render_current()
-        ));
-    }
-    message
+    let shown = replacements.len().min(40);
+    Ok(ReplacementPreview {
+        summary: msg!(
+            "app-editor-search-preview-count",
+            count = replacements.len()
+        )
+        .into(),
+        edits: &replacements[..shown],
+        notice: (replacements.len() > shown)
+            .then(|| msg!("app-editor-search-preview-truncated", count = shown).into()),
+    })
 }
 
 #[cfg(test)]
@@ -276,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn preview_only_shortens_the_displayed_edits() {
+    fn preview_borrows_a_sample_without_shortening_the_actual_replacements() {
         let edits = vec![
             Replacement {
                 range: 3..4,
@@ -287,11 +283,13 @@ mod tests {
         ];
         crate::RESOURCES
             .with_language("en-US", || {
-                let text = preview_message(&edits, |_| Some(5));
-                assert!(text.contains("41"));
-                assert_eq!(text.matches("6: ").count(), 40);
-                assert_eq!(text.matches('文').count(), 40 * 100);
+                assert!(preview(&[]).is_err());
+                let request = preview(&edits).unwrap();
+                assert!(request.summary.render_current().contains("41"));
+                assert!(request.notice.unwrap().render_current().contains("40"));
+                assert_eq!(request.edits, &edits[..40]);
                 assert_eq!(edits[40].original.chars().count(), 120);
+                assert!(preview(&edits[..40]).unwrap().notice.is_none());
             })
             .unwrap();
     }

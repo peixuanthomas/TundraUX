@@ -137,6 +137,7 @@ ui-editor-indentation = 缩进
 
 ui-editor-search-previous = 上一处
 ui-editor-search-next = 下一处
+ui-editor-replacement-row = 第 { $line } 行：{ $before } → { $after }
 ui-editor-search-replace = Enter 替换
 ui-editor-search-replace-all = Ctrl+Enter 全部替换
 ui-editor-search-close = Esc 关闭

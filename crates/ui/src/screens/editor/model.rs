@@ -62,6 +62,30 @@ impl Default for EditorSearchBar {
     }
 }
 
+pub fn editor_replacement_message(
+    preview: tundra_sdk::document::search::ReplacementPreview<'_>,
+    line_at: impl Fn(usize) -> Option<usize>,
+) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let snippet = |value: &str| {
+        let text: String = value.graphemes(true).take(100).collect();
+        format!("{text:?}")
+    };
+    let mut lines = vec![preview.summary.render_current()];
+    for edit in preview.edits {
+        lines.push(i18n::tr!(
+            "ui-editor-replacement-row",
+            line = line_at(edit.range.start).unwrap_or(0) + 1,
+            before = snippet(&edit.original),
+            after = snippet(&edit.replacement),
+        ));
+    }
+    if let Some(notice) = preview.notice {
+        lines.push(notice.render_current());
+    }
+    lines.join("\n")
+}
+
 pub fn editor_search_controls(replace: bool) -> Vec<EditorSearchControl> {
     use EditorSearchControl::*;
     let mut controls = vec![Query];

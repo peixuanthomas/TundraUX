@@ -224,24 +224,27 @@ impl ShellSession {
         let Some(state) = self.app.editor_state() else {
             return;
         };
-        let message = editor_search::preview_message(&replacements, |offset| {
-            state.source_position(offset).map(|(line, _)| line)
-        });
         let revision = state.revision();
+        let message = editor_search::preview(&replacements).map(|preview| {
+            ui::editor_replacement_message(preview, |offset| {
+                state.source_position(offset).map(|(line, _)| line)
+            })
+        });
         self.pages.editor.editor_search_fields = fields;
-        if replacements.is_empty() {
-            self.config_form(
+        match message {
+            Ok(message) => {
+                self.pages.editor.editor_replace_preview = Some(editor_search::Preview::new(
+                    self.pages.editor.editor_document_generation,
+                    revision,
+                    replacements,
+                ));
+                self.config_form("replace-apply", message, vec![]);
+            }
+            Err(error) => self.config_form(
                 "replace",
-                i18n::tr!("app-editor-config-not-found"),
+                error.render_current(),
                 self.pages.editor.editor_search_fields.clone(),
-            );
-        } else {
-            self.pages.editor.editor_replace_preview = Some(editor_search::Preview::new(
-                self.pages.editor.editor_document_generation,
-                revision,
-                replacements,
-            ));
-            self.config_form("replace-apply", message, vec![]);
+            ),
         }
     }
 

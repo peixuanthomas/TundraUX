@@ -2049,3 +2049,27 @@ fn table_drag_preserves_automatic_columns_and_clamps_to_the_renderer_limits() {
     assert_eq!(widths, [15, 0, 120]);
     assert_eq!(drag.resize(25, &mut widths), 10);
 }
+
+#[test]
+fn replacement_rows_fit_complete_graphemes_and_escape_embedded_lines() {
+    use tundra_sdk::document::search::{Replacement, ReplacementPreview};
+    let edits = [Replacement {
+        range: 3..4,
+        original: format!("{}🇨🇳x", "文".repeat(99)),
+        replacement: "first\nsecond".into(),
+    }];
+    let request = ReplacementPreview {
+        summary: "summary".into(),
+        edits: &edits,
+        notice: Some("notice".into()),
+    };
+    let message = ui::editor_replacement_message(request, |offset| (offset == 3).then_some(5));
+    let lines: Vec<_> = message.lines().collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0], "summary");
+    assert!(lines[1].contains("6") && lines[1].contains("🇨🇳"));
+    assert!(!lines[1].contains('x'));
+    assert!(lines[1].contains("first\\nsecond"));
+    assert_eq!(lines[2], "notice");
+    assert!(edits[0].original.ends_with('x'));
+}

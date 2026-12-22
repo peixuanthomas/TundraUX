@@ -38,6 +38,12 @@ pub struct Replacement {
     pub replacement: String,
 }
 
+pub struct ReplacementPreview<'a> {
+    pub summary: crate::Text,
+    pub edits: &'a [Replacement],
+    pub notice: Option<crate::Text>,
+}
+
 #[derive(Debug, Clone)]
 pub struct PreviewTarget {
     pub selection: Option<Range<usize>>,

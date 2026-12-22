@@ -146,6 +146,7 @@ ui-editor-indentation = Indentation
 
 ui-editor-search-previous = Previous
 ui-editor-search-next = Next
+ui-editor-replacement-row = { $line }: { $before } → { $after }
 ui-editor-search-replace = Enter Replace
 ui-editor-search-replace-all = Ctrl+Enter Replace All
 ui-editor-search-close = Esc Close
