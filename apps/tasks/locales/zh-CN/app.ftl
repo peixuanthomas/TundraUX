@@ -24,3 +24,5 @@ app-tasks-state-all = 全部
 app-tasks-state-active = 进行中
 app-tasks-state-attention = 需处理
 app-tasks-state-finished = 已结束
+
+app-tasks-system-cached = 系统任务显示上次授权读取的状态，点按刷新可重新读取

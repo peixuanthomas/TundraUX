@@ -24,3 +24,5 @@ app-tasks-state-all = All
 app-tasks-state-active = In progress
 app-tasks-state-attention = Needs attention
 app-tasks-state-finished = Finished
+
+app-tasks-system-cached = System tasks show the last authorized reading. Use Refresh to read them again.

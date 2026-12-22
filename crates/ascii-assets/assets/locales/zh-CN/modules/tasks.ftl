@@ -47,7 +47,6 @@ task-action-return = 返回页面
 task-action-cancel = 取消任务
 task-action-filter = 筛选状态
 task-action-system = 读取系统任务
-task-system-cached = 系统任务显示上次授权读取的状态，点按刷新可重新读取
 task-action-cleanup = 清理此记录
 task-action-unavailable = 当前任务不能执行此操作
 task-history-usage = 保存的历史

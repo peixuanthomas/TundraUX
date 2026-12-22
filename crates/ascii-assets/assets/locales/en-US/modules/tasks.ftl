@@ -47,7 +47,6 @@ task-action-return = Return to page
 task-action-cancel = Cancel task
 task-action-filter = Filter state
 task-action-system = Load system tasks
-task-system-cached = System tasks show the last authorized reading. Use Refresh to read them again.
 task-action-cleanup = Clean up this record
 task-action-unavailable = This action is not available for the selected task
 task-history-usage = Saved history

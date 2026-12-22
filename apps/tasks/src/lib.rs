@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
+pub mod history;
 pub use help::help;
 
 use tundra_sdk::management::{

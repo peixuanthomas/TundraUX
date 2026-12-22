@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::task_history;
 use platform::task_history::HistoryStore;
 use std::collections::BTreeSet;
 
@@ -59,57 +60,47 @@ impl ShellSession {
             .cloned()
             .or_else(|| self.pages.management.management_state.query.clone())
             .unwrap_or_else(|| ManagementQuery::new(ManagementKind::Tasks));
-        if query
-            .options
-            .get("personal_refresh")
-            .is_some_and(|value| value == "true")
-            && !snapshot
+        let old = &self.pages.management.management_state.snapshot;
+        let plan = task_history::refresh(
+            query
+                .options
+                .get("personal_refresh")
+                .is_some_and(|value| value == "true"),
+            snapshot
                 .task_history_usage
                 .iter()
-                .any(|usage| usage.source != "local")
-        {
-            let old = &self.pages.management.management_state.snapshot;
+                .map(|usage| usage.source.as_str()),
+            old.task_history_usage
+                .iter()
+                .map(|usage| usage.source.as_str()),
+            old.rows
+                .iter()
+                .map(|row| row.identity.get("bucket").map(String::as_str)),
+        );
+        if let Some(cached) = plan.cached {
             snapshot.refresh_action = old.refresh_action.clone();
             snapshot.task_history_usage.extend(
-                old.task_history_usage
-                    .iter()
-                    .filter(|usage| usage.source != "local")
-                    .cloned(),
+                cached
+                    .usage
+                    .into_iter()
+                    .map(|i| old.task_history_usage[i].clone()),
             );
-            snapshot.rows.extend(
-                old.rows
-                    .iter()
-                    .filter(|row| {
-                        row.identity
-                            .get("bucket")
-                            .is_some_and(|bucket| bucket != "local")
-                    })
-                    .cloned()
-                    .map(|mut row| {
-                        row.identity.insert("cached_system".into(), "true".into());
-                        row
-                    }),
-            );
-            if snapshot
-                .task_history_usage
-                .iter()
-                .any(|usage| usage.source != "local")
-            {
-                snapshot.notices.push(i18n::tr!("task-system-cached"));
+            snapshot.rows.extend(cached.rows.into_iter().map(|i| {
+                let mut row = old.rows[i].clone();
+                row.identity.insert("cached_system".into(), "true".into());
+                row
+            }));
+            if let Some(notice) = cached.notice {
+                snapshot.notices.push(notice.render_current());
             }
         }
-        if !snapshot
-            .task_history_usage
-            .iter()
-            .any(|usage| usage.source == "local")
+        if plan.read_local
+            && let Ok(store) = self.local_task_store()
+            && let Err(error) = platform::management::task_history::append_store(
+                snapshot, &query, &store, "local", false,
+            )
         {
-            if let Ok(store) = self.local_task_store() {
-                if let Err(error) = platform::management::task_history::append_store(
-                    snapshot, &query, &store, "local", false,
-                ) {
-                    snapshot.notices.push(error.to_string());
-                }
-            }
+            snapshot.notices.push(error.to_string());
         }
         platform::management::task_history::finish_snapshot(snapshot);
         let mut active = snapshot
@@ -316,9 +307,9 @@ impl ShellSession {
                 let id = row.identity.get("history_id").cloned().unwrap_or_default();
                 match self
                     .local_task_store()
-                    .and_then(|store| store.preview_cleanup(&[id]).map(|preview| (store, preview)))
+                    .and_then(|store| store.preview_cleanup(&[id]))
                 {
-                    Ok((store, preview)) => {
+                    Ok(preview) => {
                         let text = platform::management::task_history::cleanup_message(&preview);
                         let title = self.pages.management.management_state.action_label(action);
                         let mut action = action.clone();
@@ -339,7 +330,6 @@ impl ShellSession {
                             selected: 1,
                             purpose: FormPurpose::Action(action, Some(row.clone())),
                         });
-                        let _ = store;
                     }
                     Err(error) => self.notify_page_error(error.to_string()),
                 }

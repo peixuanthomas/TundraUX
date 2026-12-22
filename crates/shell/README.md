@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+The Tasks app picks which system records to keep on a personal refresh. Shell retains their native identities and the previously authorized refresh action.
+
 Scheduled Tasks supplies the preview deadline and verifies results against its draft. Shell wakes at that deadline and runs or cancels the native preview worker. Returning to an earlier step keeps the draft without leaving an expired timer in the event loop.
 
 Failed editor recovery writes retain the dirty draft and retry after ten seconds. Editing does not postpone that retry deadline; normal close can still request an immediate recovery write and require its actual result.
