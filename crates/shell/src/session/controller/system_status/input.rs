@@ -180,11 +180,11 @@ impl ShellSession {
             };
         }
 
-        if !self.dashboard_model().editing {
-            if action == Some("diagnostics") {
-                let tab = ui::SystemStatusTab::Health;
-                return (target, ShellCommand::SystemStatusTab(tab));
-            }
+        if action == Some("diagnostics") && !self.dashboard_model().editing {
+            return (
+                target,
+                ShellCommand::SystemStatusTab(ui::SystemStatusTab::Health),
+            );
         }
         if let ui::SystemStatusRoute::Detail(_) = self.pages.system_status.system_status_route {
             let command = match &key.key {

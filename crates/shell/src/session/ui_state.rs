@@ -170,14 +170,6 @@ pub(super) struct SystemStatusAddPickerState {
 
 pub(super) use crate::process_host::registry::settings_update::State as SettingsUpdateState;
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub(super) struct SystemStatusSizePickerState {
-    pub(super) query: String,
-    pub(super) editing: ui::components::TextEditState,
-    pub(super) selected: usize,
-    pub(super) anchor: Option<CellPosition>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SystemStatusWidgetDragState {
     pub(super) kind: storage::SystemStatusWidgetKind,

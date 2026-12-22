@@ -281,6 +281,7 @@ impl ShellSession {
                     })
                     .collect();
                 ui::SystemStatusPickerViewModel {
+                    anchor: picker.anchor,
                     query: picker.query.clone(),
                     editing: picker.editing.clone(),
                     title: i18n::tr!("shell-add-widget"),
@@ -335,30 +336,8 @@ impl ShellSession {
             editing: self.dashboard_model().editing,
             dirty,
             picker,
-            size_picker: self
-                .pages
-                .system_status
-                .system_status_size_picker
-                .as_ref()
-                .map(|picker| ui::SystemStatusSizePickerViewModel {
-                    query: picker.query.clone(),
-                    editing: picker.editing.clone(),
-                    selected: picker.selected,
-                }),
+            size_picker: self.pages.system_status.system_status_size_picker.clone(),
             picker_window_start: self.pages.system_status.system_status_picker_window_start,
-            picker_anchor: self
-                .pages
-                .system_status
-                .system_status_add_picker
-                .as_ref()
-                .and_then(|picker| picker.anchor)
-                .or_else(|| {
-                    self.pages
-                        .system_status
-                        .system_status_size_picker
-                        .as_ref()
-                        .and_then(|picker| picker.anchor)
-                }),
             dialog: self.dashboard_model().confirm_discard.then(|| {
                 ui::SystemStatusDialogViewModel {
                     title: i18n::tr!("app-system-status-discard-changes"),
@@ -423,10 +402,9 @@ impl ShellSession {
             Severity::Healthy => ComponentTone::Success,
         };
         let kind = super::super::controller::system_status::ui_widget_kind(placement.kind);
-        let size = super::super::controller::system_status::ui_widget_size(placement.size);
         let mut model = ui::SystemStatusWidgetViewModel {
             kind,
-            size,
+            size: placement.size,
             column: u16::from(placement.column),
             row: placement.row,
             state: ui::SystemStatusWidgetState::Loading,

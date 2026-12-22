@@ -212,12 +212,7 @@ fn render_overlays(
         let indices = p.visible_indices();
         let items = indices
             .iter()
-            .map(|&index| {
-                ListItem::new(
-                    format!("system-status.size.{index}"),
-                    ["2x2", "2x4", "4x4"][index],
-                )
-            })
+            .map(|&index| ListItem::new(format!("system-status.size.{index}"), p.label(index)))
             .collect();
         let selected = indices.iter().position(|index| *index == p.selected);
         let mut list = List::new("system-status.size-list", items)

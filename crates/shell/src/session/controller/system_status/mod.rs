@@ -543,12 +543,7 @@ impl ShellSession {
             picker
                 .editing
                 .handle_event(&mut picker.query, input, Rect::default());
-            let model = ui::SystemStatusSizePickerViewModel {
-                selected: picker.selected,
-                query: picker.query.clone(),
-                editing: picker.editing.clone(),
-            };
-            if let Some(next) = model.visible_indices().first() {
+            if let Some(next) = picker.visible_indices().first() {
                 picker.selected = *next;
             }
         }
@@ -700,15 +695,17 @@ impl ShellSession {
         else {
             return;
         };
+        let picker = ui::SystemStatusSizePickerViewModel {
+            sizes: model.sizes.to_vec(),
+            selected,
+            anchor,
+            ..Default::default()
+        };
         self.pages.system_status.system_status_dashboard_focus =
             ui::SystemStatusDashboardFocus::Size;
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_picker_window_start = None;
-        self.pages.system_status.system_status_size_picker = Some(SystemStatusSizePickerState {
-            selected,
-            anchor,
-            ..Default::default()
-        });
+        self.pages.system_status.system_status_size_picker = Some(picker);
     }
 
     pub(in crate::session) fn open_system_status_widget_quick_menu(
@@ -738,12 +735,7 @@ impl ShellSession {
     pub(in crate::session) fn move_system_status_size_picker(&mut self, delta: isize) {
         self.pages.system_status.system_status_picker_window_start = None;
         if let Some(picker) = self.pages.system_status.system_status_size_picker.as_mut() {
-            let model = ui::SystemStatusSizePickerViewModel {
-                selected: picker.selected,
-                query: picker.query.clone(),
-                editing: picker.editing.clone(),
-            };
-            let indices = model.visible_indices();
+            let indices = picker.visible_indices();
             if indices.is_empty() {
                 return;
             }
@@ -757,46 +749,33 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_system_status_size_picker_item(&mut self, index: usize) {
-        if index < self.dashboard_model().sizes.len() {
-            if let Some(picker) = self.pages.system_status.system_status_size_picker.as_mut() {
-                picker.selected = index;
-            }
+        if let Some(picker) = self.pages.system_status.system_status_size_picker.as_mut()
+            && index < picker.sizes.len()
+        {
+            picker.selected = index;
         }
     }
 
     pub(in crate::session) fn apply_system_status_size_picker(&mut self) {
-        let Some(index) = self
-            .pages
-            .system_status
-            .system_status_size_picker
-            .as_ref()
-            .map(|picker| picker.selected)
-        else {
+        let Some(picker) = &self.pages.system_status.system_status_size_picker else {
             return;
         };
-        if !self
-            .to_system_status_view_model()
-            .and_then(|model| model.dashboard.size_picker)
-            .is_some_and(|picker| picker.visible_indices().contains(&index))
-        {
+        if !picker.visible_indices().contains(&picker.selected) {
             return;
         }
+        let size = picker.sizes[picker.selected];
         let (Some(kind), Some((_, layout))) = (
             self.pages.system_status.system_status_selected_widget,
             self.system_status_layout(),
         ) else {
             return;
         };
-        if let Some(&size) = self.dashboard_model().sizes.get(index) {
-            self.dashboard_update(Event::Arrange {
-                profile: storage_profile(layout.profile),
-                metric: kind,
-                change: PlacementChange::Resize(size),
-            });
-            self.pages.system_status.system_status_size_picker = None;
-            self.pages.system_status.system_status_dashboard_focus =
-                ui::SystemStatusDashboardFocus::Size;
-        }
+        self.dashboard_update(Event::Arrange {
+            profile: storage_profile(layout.profile),
+            metric: kind,
+            change: PlacementChange::Resize(size),
+        });
+        self.close_system_status_size_picker();
         self.clamp_system_status_dashboard_scroll();
     }
 
@@ -858,7 +837,7 @@ impl ShellSession {
         let bounds = |widget: &ui::SystemStatusWidgetViewModel| {
             let x = i32::from(widget.column);
             let y = i32::from(widget.row);
-            let right = x + i32::from(widget.size.cols());
+            let right = x + i32::from(widget.size.columns());
             let bottom = y + i32::from(widget.size.rows());
             if column_delta == 0 {
                 (y, bottom, x, right)
@@ -1062,7 +1041,7 @@ impl ShellSession {
             .saturating_sub(widget.area.x)
             .checked_div(layout.column_stride.max(1))
             .unwrap_or(0)
-            .min(widget.size.cols().saturating_sub(1));
+            .min(u16::from(widget.size.columns()).saturating_sub(1));
         let hidden_rows = layout
             .visible_row_start
             .saturating_sub(widget.logical_row)
@@ -1509,16 +1488,6 @@ pub(in crate::session) const fn storage_widget_kind(
         ui::SystemStatusWidgetKind::UptimeLoad => storage::SystemStatusWidgetKind::UptimeLoad,
         ui::SystemStatusWidgetKind::TopProcesses => storage::SystemStatusWidgetKind::TopProcesses,
         ui::SystemStatusWidgetKind::Diagnostics => storage::SystemStatusWidgetKind::Diagnostics,
-    }
-}
-
-pub(in crate::session) const fn ui_widget_size(
-    size: storage::SystemStatusWidgetSize,
-) -> ui::SystemStatusWidgetSize {
-    match size {
-        storage::SystemStatusWidgetSize::Small => ui::SystemStatusWidgetSize::Small,
-        storage::SystemStatusWidgetSize::Wide => ui::SystemStatusWidgetSize::Wide,
-        storage::SystemStatusWidgetSize::Large => ui::SystemStatusWidgetSize::Large,
     }
 }
 

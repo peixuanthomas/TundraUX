@@ -212,36 +212,3 @@ fn first_fit_at_maximum_row_wraps_once_instead_of_looping() {
         (0, 0)
     );
 }
-
-#[test]
-fn clamped_movements_and_repeated_sizes_leave_the_saved_order_intact() {
-    use crate::dashboard::PlacementChange;
-    let original = SystemStatusDashboardConfig::default();
-    let mut config = original.clone();
-    let kind = SystemStatusWidgetKind::Cpu;
-    let profile = DashboardProfile::Wide;
-    let size = original.placement(profile, kind).unwrap().size;
-    config.arrange(profile, kind, PlacementChange::Resize(size));
-    config.arrange(
-        profile,
-        kind,
-        PlacementChange::MoveBy {
-            columns: 0,
-            rows: i16::MIN,
-        },
-    );
-    assert_eq!(config, original);
-
-    let mut old = original.clone();
-    old.remove_widget(kind);
-    config.arrange(
-        profile,
-        kind,
-        PlacementChange::Drag {
-            origin: old,
-            column: 0,
-            row: 1,
-        },
-    );
-    assert_eq!(config, original);
-}

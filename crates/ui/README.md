@@ -70,7 +70,7 @@ An empty address bar shows the blinking text cursor as soon as it gains focus. I
 
 Video preview controls read playback and speed limits from the SDK and keep hover, focus and slider previews local.
 
-The dashboard uses SDK process sort keys and converts diagnostic row states to SDK check results for the application summary.
+The dashboard uses SDK process sort keys and converts diagnostic row states to SDK check results for the application summary. The size picker uses the offered widget sizes in order. The same rows drive search, drawing and hit testing.
 
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen.
 

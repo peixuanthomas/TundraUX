@@ -1,5 +1,6 @@
 use crate::components::ComponentTone;
 use crate::{DiagnosticsTab, DiagnosticsViewModel};
+pub use tundra_sdk::dashboard::SystemStatusWidgetSize;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum SystemStatusWidgetKind {
@@ -54,41 +55,6 @@ impl SystemStatusWidgetKind {
             Self::UptimeLoad => SystemStatusDetail::UptimeLoad,
             Self::TopProcesses => SystemStatusDetail::Processes,
             Self::Diagnostics => SystemStatusDetail::Diagnostics,
-        }
-    }
-}
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SystemStatusWidgetSize {
-    #[default]
-    Small,
-    Wide,
-    Large,
-}
-impl SystemStatusWidgetSize {
-    pub const fn cols(self) -> u16 {
-        match self {
-            Self::Small => 2,
-            _ => 4,
-        }
-    }
-    pub const fn rows(self) -> u16 {
-        match self {
-            Self::Large => 4,
-            _ => 2,
-        }
-    }
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Small => "2x2",
-            Self::Wide => "2x4",
-            Self::Large => "4x4",
-        }
-    }
-    pub const fn cycle(self) -> Self {
-        match self {
-            Self::Small => Self::Wide,
-            Self::Wide => Self::Large,
-            Self::Large => Self::Small,
         }
     }
 }
@@ -168,6 +134,7 @@ pub struct SystemStatusPickerItemViewModel {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SystemStatusPickerViewModel {
+    pub anchor: Option<(u16, u16)>,
     pub query: String,
     pub editing: crate::components::TextEditState,
     pub title: String,
@@ -176,6 +143,8 @@ pub struct SystemStatusPickerViewModel {
 }
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SystemStatusSizePickerViewModel {
+    pub anchor: Option<(u16, u16)>,
+    pub sizes: Vec<SystemStatusWidgetSize>,
     pub query: String,
     pub editing: crate::components::TextEditState,
     pub selected: usize,
@@ -196,12 +165,16 @@ impl SystemStatusPickerViewModel {
     }
 }
 impl SystemStatusSizePickerViewModel {
+    pub(super) fn label(&self, index: usize) -> String {
+        let size = self.sizes[index];
+        format!("{}x{}", size.rows(), size.columns())
+    }
+
     pub fn visible_indices(&self) -> Vec<usize> {
-        ["2x2", "2x4", "4x4"]
-            .iter()
-            .enumerate()
-            .filter(|(_, label)| crate::components::selection_matches(&self.query, [**label]))
-            .map(|(index, _)| index)
+        (0..self.sizes.len())
+            .filter(|&index| {
+                crate::components::selection_matches(&self.query, [self.label(index).as_str()])
+            })
             .collect()
     }
 }
@@ -253,7 +226,6 @@ pub struct SystemStatusDashboardViewModel {
     pub picker: Option<SystemStatusPickerViewModel>,
     pub size_picker: Option<SystemStatusSizePickerViewModel>,
     pub picker_window_start: Option<usize>,
-    pub picker_anchor: Option<(u16, u16)>,
     pub dialog: Option<SystemStatusDialogViewModel>,
     pub dragging: Option<SystemStatusDragPreview>,
     pub actions: SystemStatusActionState,

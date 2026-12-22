@@ -205,6 +205,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
     let cell_w = grid_width.saturating_sub(gaps) / column_count;
     let column_stride = cell_w.saturating_add(2);
     let rect_for = |column: u16, row: u16, size: SystemStatusWidgetSize| {
+        let columns = u16::from(size.columns());
         let stride = i32::from(LOGICAL_ROW_HEIGHT + LOGICAL_ROW_GAP);
         let full_y = i32::from(canvas.y) + (i32::from(row) - i32::from(visible_row_start)) * stride;
         let full_height = i32::from(
@@ -226,9 +227,9 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 .x
                 .saturating_add(column.saturating_mul(column_stride)),
             u16::try_from(clipped_y).unwrap_or(canvas.y),
-            size.cols()
+            columns
                 .saturating_mul(cell_w)
-                .saturating_add(size.cols().saturating_sub(1).saturating_mul(2)),
+                .saturating_add(columns.saturating_sub(1).saturating_mul(2)),
             u16::try_from(clipped_bottom.saturating_sub(clipped_y)).unwrap_or(0),
         )
         .intersection(canvas)
@@ -240,7 +241,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
             .filter(|w| {
                 w.row < visible_row_end
                     && w.row.saturating_add(w.size.rows()) > visible_row_start
-                    && w.column.saturating_add(w.size.cols()) <= column_count
+                    && w.column.saturating_add(u16::from(w.size.columns())) <= column_count
             })
             .map(|w| SystemStatusWidgetLayout {
                 kind: w.kind,
@@ -399,7 +400,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
             let h = panel
                 .height
                 .min((p.items.len() as u16).saturating_add(7).max(9));
-            let area = system_status_picker_area(panel, w, h, model.dashboard.picker_anchor);
+            let area = system_status_picker_area(panel, w, h, p.anchor);
             let chrome = DialogLayout::new(area, 0, None);
             picker_chrome = Some(chrome);
             let rows = crate::components::selection_search_areas(chrome.body).1;
@@ -429,7 +430,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
         .map(|picker| {
             let w = panel.width.min(42);
             let h = panel.height.min(10);
-            let area = system_status_picker_area(panel, w, h, model.dashboard.picker_anchor);
+            let area = system_status_picker_area(panel, w, h, picker.anchor);
             let chrome = DialogLayout::new(area, 0, None);
             size_picker_chrome = Some(chrome);
             let rows = crate::components::selection_search_areas(chrome.body).1;

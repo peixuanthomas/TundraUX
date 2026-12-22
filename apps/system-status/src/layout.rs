@@ -1,5 +1,10 @@
-use tundra_sdk::dashboard::{Metric, SystemStatusDashboardConfig as Config};
+use tundra_sdk::dashboard::{
+    DashboardProfile, Metric, PlacementChange, SystemStatusDashboardConfig as Config,
+    SystemStatusWidgetSize as Size,
+};
 use tundra_sdk::{Text, msg};
+
+pub(super) const SIZES: &[Size] = &[Size::Small, Size::Wide, Size::Large];
 
 pub fn detail_denied(metric: Metric) -> Text {
     match metric {
@@ -48,6 +53,46 @@ impl Draft {
             revision,
             confirm_discard: false,
             saving: None,
+        }
+    }
+
+    pub fn arrange(&mut self, profile: DashboardProfile, metric: Metric, change: PlacementChange) {
+        let config = &mut self.current;
+        let Some(item) = config.placement(profile, metric) else {
+            return;
+        };
+        match change {
+            PlacementChange::CycleSize => {
+                let next = SIZES
+                    .iter()
+                    .position(|&size| size == item.size)
+                    .map_or(0, |index| (index + 1) % SIZES.len());
+                config.resize_widget(profile, metric, SIZES[next]);
+            }
+            PlacementChange::Resize(size) => {
+                if SIZES.contains(&size) {
+                    config.resize_widget(profile, metric, size);
+                }
+            }
+            PlacementChange::MoveBy { columns, rows } => {
+                let column = i16::from(item.column)
+                    .saturating_add(columns)
+                    .clamp(0, i16::from(profile.columns())) as u8;
+                let row = item.row.saturating_add_signed(rows);
+                config.move_widget(profile, metric, column, row);
+            }
+            PlacementChange::Drag {
+                mut origin,
+                column,
+                row,
+            } => {
+                // Starting from the grab point restores displaced cards when the drag reverses.
+                if origin.widgets == config.widgets
+                    && origin.move_widget(profile, metric, column, row)
+                {
+                    *config = origin;
+                }
+            }
         }
     }
 

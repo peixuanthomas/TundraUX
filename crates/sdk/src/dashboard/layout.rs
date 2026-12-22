@@ -16,10 +16,11 @@ pub enum SystemStatusWidgetKind {
     Diagnostics,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SystemStatusWidgetSize {
+    #[default]
     Small,
     Wide,
     Large,
@@ -37,14 +38,6 @@ impl SystemStatusWidgetSize {
         match self {
             Self::Small | Self::Wide => 2,
             Self::Large => 4,
-        }
-    }
-
-    pub const fn cycle(self) -> Self {
-        match self {
-            Self::Small => Self::Wide,
-            Self::Wide => Self::Large,
-            Self::Large => Self::Small,
         }
     }
 }
@@ -227,43 +220,6 @@ impl SystemStatusDashboardConfig {
             .placements
             .retain(|placement| placement.kind != kind);
         old_len != self.widgets.len()
-    }
-
-    pub fn arrange(
-        &mut self,
-        profile: DashboardProfile,
-        kind: SystemStatusWidgetKind,
-        change: super::PlacementChange,
-    ) {
-        use super::PlacementChange::*;
-        match change {
-            CycleSize => {
-                self.edit_placement(profile, kind, |item| item.size = item.size.cycle());
-            }
-            Resize(size) => {
-                self.resize_widget(profile, kind, size);
-            }
-            MoveBy { columns, rows } => {
-                self.edit_placement(profile, kind, |item| {
-                    item.column = i16::from(item.column)
-                        .saturating_add(columns)
-                        .clamp(0, i16::from(profile.columns()))
-                        as u8;
-                    item.row = item.row.saturating_add_signed(rows);
-                });
-            }
-            Drag {
-                mut origin,
-                column,
-                row,
-            } => {
-                // Starting from the grab point restores displaced cards when the drag reverses.
-                if origin.widgets == self.widgets && origin.move_widget(profile, kind, column, row)
-                {
-                    *self = origin;
-                }
-            }
-        }
     }
 
     pub fn move_widget(

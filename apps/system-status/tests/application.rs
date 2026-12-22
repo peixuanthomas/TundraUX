@@ -194,6 +194,67 @@ fn diagnostics_returns_to_dashboard_and_save_replies_respect_the_active_draft() 
 }
 
 #[test]
+fn size_shortcut_follows_the_page_options_and_wraps_to_the_first() {
+    let mut app = create();
+    let profile = DashboardProfile::Wide;
+    let metric = Metric::Cpu;
+    app.update(Event::Edit {
+        revision: None,
+        dashboard: Config::default(),
+    });
+    let sizes = app.page().sizes.to_vec();
+    assert_eq!(sizes, [Size::Small, Size::Wide, Size::Large]);
+    for &expected in sizes.iter().skip(1).chain(sizes.first()) {
+        app.update(Event::Arrange {
+            profile,
+            metric,
+            change: PlacementChange::CycleSize,
+        });
+        let card = app
+            .page()
+            .draft
+            .unwrap()
+            .placement(profile, metric)
+            .unwrap();
+        assert_eq!(card.size, expected);
+    }
+}
+
+#[test]
+fn clamped_movements_repeated_sizes_and_stale_drags_preserve_the_saved_order() {
+    let mut app = create();
+    let original = Config::default();
+    let profile = DashboardProfile::Wide;
+    let metric = Metric::Cpu;
+    app.update(Event::Edit {
+        revision: None,
+        dashboard: original.clone(),
+    });
+    let mut old = original.clone();
+    old.remove_widget(metric);
+    for change in [
+        PlacementChange::Resize(original.placement(profile, metric).unwrap().size),
+        PlacementChange::MoveBy {
+            columns: 0,
+            rows: i16::MIN,
+        },
+        PlacementChange::Drag {
+            origin: old,
+            column: 0,
+            row: 1,
+        },
+    ] {
+        app.update(Event::Arrange {
+            profile,
+            metric,
+            change,
+        });
+        assert_eq!(app.page().draft, Some(&original));
+        assert!(!app.page().dirty);
+    }
+}
+
+#[test]
 fn edits_touch_only_the_selected_profile_and_drag_uses_the_original_layout() {
     let mut app = create();
     let original = Config::default();

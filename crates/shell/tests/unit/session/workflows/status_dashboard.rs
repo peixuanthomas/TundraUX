@@ -833,30 +833,29 @@ fn system_status_size_shortcut_cycles_and_picker_applies_active_profile_only() {
             .unwrap()
             .size
     };
-    let before = size(&state, storage::DashboardProfile::Wide);
+    assert_eq!(
+        size(&state, storage::DashboardProfile::Wide),
+        storage::SystemStatusWidgetSize::Small
+    );
     state.apply_input(InputEvent::from_key_label("s"));
     assert_eq!(
         size(&state, storage::DashboardProfile::Wide),
-        before.cycle(),
+        storage::SystemStatusWidgetSize::Wide,
         "S remains immediate cycle"
     );
 
     state.pages.system_status.system_status_dashboard_focus = ui::SystemStatusDashboardFocus::Size;
     state.apply_input(InputEvent::from_key_label("Enter"));
-    let expected = match size(&state, storage::DashboardProfile::Wide) {
-        storage::SystemStatusWidgetSize::Small => 0,
-        storage::SystemStatusWidgetSize::Wide => 1,
-        storage::SystemStatusWidgetSize::Large => 2,
-    };
+    let picker = state
+        .pages
+        .system_status
+        .system_status_size_picker
+        .as_ref()
+        .unwrap();
+    assert_eq!(picker.sizes, state.dashboard_model().sizes);
     assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_size_picker
-            .as_ref()
-            .unwrap()
-            .selected,
-        expected
+        picker.sizes[picker.selected],
+        size(&state, storage::DashboardProfile::Wide)
     );
     let unchanged = state.dashboard_model().draft.cloned().unwrap();
     state.apply_input(InputEvent::from_key_label("Esc"));
@@ -868,7 +867,14 @@ fn system_status_size_shortcut_cycles_and_picker_applies_active_profile_only() {
 
     let narrow_before = size(&state, storage::DashboardProfile::Narrow);
     state.open_system_status_size_picker();
-    state.select_system_status_size_picker_item(2);
+    let picker = state
+        .pages
+        .system_status
+        .system_status_size_picker
+        .as_mut()
+        .unwrap();
+    picker.sizes.reverse();
+    state.select_system_status_size_picker_item(0);
     state.apply_system_status_size_picker();
     assert_eq!(
         size(&state, storage::DashboardProfile::Wide),

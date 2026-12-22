@@ -12,7 +12,7 @@ pub use help::help;
 use std::collections::{BTreeMap, BTreeSet};
 use tundra_sdk::dashboard::{
     Assessment, DashboardTemplate, Effect, Event, Health, History, Metric, Page, Point, Pressure,
-    Reading, Severity, SystemStatusWidgetSize, Volume,
+    Reading, Severity, Volume,
 };
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 
@@ -268,7 +268,7 @@ impl App<DashboardTemplate> for Dashboard {
                 change,
             } => {
                 if let Some(draft) = self.draft.as_mut() {
-                    draft.current.arrange(profile, metric, change);
+                    draft.arrange(profile, metric, change);
                 }
             }
             Event::Cancel if self.draft.as_ref().is_some_and(Draft::dirty) => {
@@ -345,11 +345,7 @@ impl App<DashboardTemplate> for Dashboard {
             refresh_revision: self.refresh_revision,
             history: &self.history,
             draft: self.draft.as_ref().map(|draft| &draft.current),
-            sizes: &[
-                SystemStatusWidgetSize::Small,
-                SystemStatusWidgetSize::Wide,
-                SystemStatusWidgetSize::Large,
-            ],
+            sizes: layout::SIZES,
             dirty: self.draft.as_ref().is_some_and(Draft::dirty),
             overview: &[
                 Metric::Cpu,

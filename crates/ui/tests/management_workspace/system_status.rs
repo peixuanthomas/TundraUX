@@ -257,13 +257,18 @@ fn clipped_metric_card_keeps_its_name_and_value_visible() {
 fn size_picker_renders_exact_rows_and_captures_dashboard_hits() {
     let mut m = model();
     m.dashboard.editing = true;
+    let main = full_main(100, 24);
+    let anchor = (main.x + 10, main.y + 4);
     m.dashboard.size_picker = Some(SystemStatusSizePickerViewModel {
+        anchor: Some(anchor),
+        sizes: vec![
+            SystemStatusWidgetSize::Small,
+            SystemStatusWidgetSize::Wide,
+            SystemStatusWidgetSize::Large,
+        ],
         selected: 1,
         ..Default::default()
     });
-    let main = full_main(100, 24);
-    let anchor = (main.x + 10, main.y + 4);
-    m.dashboard.picker_anchor = Some(anchor);
     let l = system_status_layout(main, &m);
     assert_eq!(l.size_picker_items.len(), 3);
     let chrome = ui::components::DialogLayout::new(Rect::new(anchor.0, anchor.1, 42, 10), 0, None);
@@ -286,6 +291,29 @@ fn size_picker_renders_exact_rows_and_captures_dashboard_hits() {
         assert!(out.contains(label));
     }
 }
+
+#[test]
+fn size_picker_draws_and_filters_only_the_requested_sizes_in_order() {
+    let mut m = model();
+    m.dashboard.editing = true;
+    m.dashboard.size_picker = Some(SystemStatusSizePickerViewModel {
+        sizes: vec![SystemStatusWidgetSize::Large, SystemStatusWidgetSize::Small],
+        ..Default::default()
+    });
+    let out = render(100, 24, &m);
+    assert!(out.find("4x4").unwrap() < out.find("2x2").unwrap());
+    assert!(!out.contains("2x4"));
+    m.dashboard.size_picker.as_mut().unwrap().query = "2x2".into();
+    let layout = system_status_layout(full_main(100, 24), &m);
+    let [row] = layout.size_picker_items.as_slice() else {
+        panic!("only the small size should match");
+    };
+    assert_eq!(
+        system_status_hit_test(&layout, (row.area.x, row.area.y)),
+        Some(SystemStatusHitTarget::SizePickerItem(1))
+    );
+}
+
 #[test]
 fn add_picker_viewport_hit_rows_match_absolute_rendered_items() {
     let mut m = model();
@@ -604,6 +632,11 @@ fn picker_search_preserves_original_row_ids_and_empty_results_block_the_dashboar
     let mut model = model();
     model.dashboard.size_picker = Some(SystemStatusSizePickerViewModel {
         query: "4x4".into(),
+        sizes: vec![
+            SystemStatusWidgetSize::Small,
+            SystemStatusWidgetSize::Wide,
+            SystemStatusWidgetSize::Large,
+        ],
         selected: 2,
         ..Default::default()
     });
