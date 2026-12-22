@@ -371,14 +371,10 @@ impl ShellSession {
             );
         }
         if self.pages.management.management_state.kind == Some(ManagementKind::SystemSettings) {
-            message = format!(
-                "{}\n{}",
+            message = crate::process_host::registry::settings_time::form_help(
+                &action.id,
                 i18n::tr!("system-settings-help"),
-                if action.id == crate::process_host::registry::settings_time::SERVERS {
-                    i18n::tr!("system-settings-servers-help")
-                } else {
-                    String::new()
-                }
+                i18n::tr!("system-settings-servers-help"),
             );
         }
         let confirmation = self
@@ -663,11 +659,8 @@ impl ShellSession {
             identity: row.as_ref().map(|r| r.identity.clone()).unwrap_or_default(),
             values,
         };
-        if kind == ManagementKind::SystemSettings
-            && let Some(unit) = command.values.get("unit")
-            && let Some(query) = &mut self.pages.management.management_state.query
-        {
-            query.options.insert("provider".into(), unit.clone());
+        if let Some(query) = &mut self.pages.management.management_state.query {
+            query.retain_time_provider(&command);
         }
         self.start_management_operation(
             Some(command),

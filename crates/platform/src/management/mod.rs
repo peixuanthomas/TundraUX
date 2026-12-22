@@ -69,6 +69,15 @@ impl ManagementQuery {
         }
     }
 
+    pub fn retain_time_provider(&mut self, command: &ManagementCommand) {
+        if self.kind == ManagementKind::SystemSettings
+            && command.kind == self.kind
+            && let Some(unit) = command.values.get("unit")
+        {
+            self.options.insert("provider".into(), unit.clone());
+        }
+    }
+
     pub fn inspection_values(&self) -> BTreeMap<String, String> {
         let mut values = BTreeMap::from([
             ("scope".into(), self.scope.clone()),

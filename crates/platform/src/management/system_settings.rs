@@ -539,9 +539,7 @@ pub fn execute(
     if command.action != "set_system_hostname" {
         refresh.scope = "time".into();
     }
-    if let Some(unit) = command.values.get("unit") {
-        refresh.options.insert("provider".into(), unit.clone());
-    }
+    refresh.retain_time_provider(command);
     io.emit(OperationEvent::Snapshot {
         snapshot: query(&refresh, flag)?,
     });

@@ -6,6 +6,14 @@ pub const AUTOMATIC: &str = "set_system_ntp";
 pub const SERVERS: &str = "set_system_ntp_servers";
 const INSPECT: &str = "inspect_system_settings";
 
+pub fn form_help(action: &str, general: String, server_hint: String) -> String {
+    if action == SERVERS {
+        format!("{general}\n{server_hint}")
+    } else {
+        general
+    }
+}
+
 pub enum ServerPicker {
     Inspect(&'static str),
     Choose(Vec<(String, String)>),
@@ -94,6 +102,14 @@ mod tests {
             value: value.into(),
             ..Field::default()
         }
+    }
+
+    #[test]
+    fn only_server_edits_show_the_service_restart_hint() {
+        let help = |action| form_help(action, "System".into(), "Restart".into());
+        assert_eq!(help(TIMEZONE), "System");
+        assert_eq!(help(AUTOMATIC), "System");
+        assert_eq!(help(SERVERS), "System\nRestart");
     }
 
     #[test]

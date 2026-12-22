@@ -162,3 +162,23 @@ fn partial_setting_failures_keep_short_summaries_and_full_details_without_author
     assert_eq!(notices.len(), 1);
     assert_eq!(details.len(), 1);
 }
+
+#[test]
+fn only_clock_settings_keep_the_requested_service_for_refresh() {
+    let mut query = ManagementQuery::new(ManagementKind::SystemSettings);
+    let mut command = ManagementCommand {
+        kind: ManagementKind::Services,
+        action: "start".into(),
+        target: None,
+        identity: Default::default(),
+        values: BTreeMap::from([("unit".into(), "clock.service".into())]),
+    };
+    query.retain_time_provider(&command);
+    assert!(query.options.is_empty());
+    command.kind = ManagementKind::SystemSettings;
+    command.action = "set_system_ntp_servers".into();
+    query.retain_time_provider(&command);
+    command.values.clear();
+    query.retain_time_provider(&command);
+    assert_eq!(query.options["provider"], "clock.service");
+}
