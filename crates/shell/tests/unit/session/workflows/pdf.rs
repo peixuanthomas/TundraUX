@@ -220,6 +220,7 @@ fn pdf_preview_keeps_the_latest_page_and_size_and_remains_read_only() {
 #[test]
 fn pdf_preview_jumps_to_a_valid_page_and_pans_without_rerendering() {
     let (mut state, platform, _guard, path) = pdf_fixture(SAMPLE);
+    let _language = i18n::enter_snapshot(state.language.clone());
     assert!(state.open_editor_path(path));
     wait_for_pdf(&mut state, &platform, 0);
     let layout = state.editor_current_layout();
@@ -245,7 +246,7 @@ fn pdf_preview_jumps_to_a_valid_page_and_pans_without_rerendering() {
     assert_eq!(pdf.page, 0);
     assert_eq!(
         pdf.jump.unwrap().message,
-        i18n::tr!("ui-editor-pdf-page-invalid", total = 2)
+        i18n::tr!("app-editor-pdf-page-invalid", total = 2)
     );
     state.apply_input_with_platform(InputEvent::key(InputKey::Escape), &platform);
     assert!(state.to_editor_view_model().pdf.unwrap().jump.is_none());

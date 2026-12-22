@@ -63,3 +63,6 @@ app-editor-indent-tabs = 制表符（宽度 { $count }）
 app-editor-mixed = 混合
 app-editor-close = Esc 关闭
 app-editor-apply = 应用
+
+app-editor-pdf-page-invalid = 请输入 1 到 { $total } 之间的页码。
+app-editor-pdf-page-number = 页码（1–{ $total }）

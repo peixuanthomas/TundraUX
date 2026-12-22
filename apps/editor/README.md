@@ -8,6 +8,8 @@ The [recovery deadline](src/recovery.rs) combines the idle delay, the interval s
 
 [Document dialogs](src/dialog.rs) define the choices for language, encoding, line endings and indentation. Editor parses line and column numbers, recognizes selected file IDs and supplies syntax highlighting paths for explicit language choices. Translated labels leave the selected values unchanged.
 
+[PDF navigation](src/pdf.rs) validates one-based page numbers and orders prefetch requests under the page and memory limits. The renderer estimates image sizes and stores the results.
+
 [Video controls](src/video.rs) decide how to seek, replay, pause and change speed or audio levels. They request a new decoder position only when needed. The host owns frame delivery and the audio output.
 
 Run `cargo test --locked -p app-editor`.

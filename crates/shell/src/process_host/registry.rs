@@ -2,8 +2,8 @@
 pub(crate) use app_browser::{downloads as browser_downloads, engine as browser_engine};
 pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) use app_editor::{
-    cursor as editor_cursor, dialog as editor_dialog, recovery as editor_recovery,
-    video as editor_video,
+    cursor as editor_cursor, dialog as editor_dialog, pdf as editor_pdf,
+    recovery as editor_recovery, video as editor_video,
 };
 pub(crate) use app_explorer::archive as explorer_archive;
 pub(crate) use app_explorer::locations as explorer_locations;

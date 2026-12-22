@@ -152,7 +152,7 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
-Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
+For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
 
 System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls.
 

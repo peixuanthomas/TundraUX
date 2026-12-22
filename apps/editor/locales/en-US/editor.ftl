@@ -63,3 +63,6 @@ app-editor-indent-tabs = Tabs (width { $count })
 app-editor-mixed = Mixed
 app-editor-close = Esc Close
 app-editor-apply = Apply
+
+app-editor-pdf-page-invalid = Enter a page number from 1 to { $total }.
+app-editor-pdf-page-number = Page number (1–{ $total })

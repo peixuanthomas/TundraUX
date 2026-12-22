@@ -3,6 +3,7 @@
 pub mod cursor;
 pub mod dialog;
 mod help;
+pub mod pdf;
 pub mod recovery;
 pub mod video;
 pub use help::help;

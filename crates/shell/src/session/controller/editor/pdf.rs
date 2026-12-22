@@ -8,11 +8,9 @@ use ui::EditorPdfAction::{self, Jump, Next, Open, Previous, Rotate, ZoomIn, Zoom
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};
 use ui::{EditorPdfPageImage, EditorPreviewZoom};
 
+use crate::process_host::registry::editor_pdf::{self, MAX_CACHE_BYTES, MAX_CACHED_PAGES};
 use crate::session::*;
 
-const MAX_CACHED_PAGES: usize = 12;
-const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
-const PREFETCH_RADIUS: usize = 2;
 const RENDER_BATCH_PAGES: usize = 3;
 
 #[cfg(test)]
@@ -123,15 +121,10 @@ impl EditorPdfPreview {
     }
 
     fn turn(&mut self, action: EditorPdfAction) {
-        if !action.enabled(self.page, self.document.page_count(), self.zoom) {
-            return;
+        if let Some(page) = editor_pdf::turn(self.page, self.document.page_count(), action == Next)
+        {
+            self.go_to(page);
         }
-        let page = match action {
-            Previous => self.page - 1,
-            Next => self.page + 1,
-            _ => return,
-        };
-        self.go_to(page);
     }
 
     fn go_to(&mut self, page: usize) {
@@ -174,36 +167,16 @@ impl EditorPdfPreview {
         let Some(viewport) = self.viewport else {
             return;
         };
-        let total = self.document.page_count();
-        let radius = if total <= MAX_CACHED_PAGES {
-            total - 1
-        } else {
-            PREFETCH_RADIUS
-        };
-        let neighbors = (1..=radius).flat_map(|distance| {
-            [
-                (self.page + distance < total).then_some(self.page + distance),
-                self.page.checked_sub(distance),
-            ]
-            .into_iter()
-            .flatten()
-        });
-        let mut bytes = 0;
-        for page in std::iter::once(self.page).chain(neighbors) {
-            let cost = self
-                .document
+        self.targets = editor_pdf::targets(self.page, self.document.page_count(), |page| {
+            self.document
                 .rotated_page_size(
                     page,
                     viewport.cells,
                     viewport.cell_size,
                     viewport.quarter_turns,
                 )
-                .map_or(0, EditorPdfPageImage::estimated_bytes);
-            if bytes + cost <= MAX_CACHE_BYTES {
-                self.targets.push(page);
-                bytes += cost;
-            }
-        }
+                .map_or(0, EditorPdfPageImage::estimated_bytes)
+        });
     }
 
     fn record(&mut self, page: usize, result: PageRender) -> bool {
@@ -673,7 +646,7 @@ impl ShellSession {
                     &label,
                     vec![FormField::text(
                         "page",
-                        i18n::tr!("ui-editor-pdf-page-number", total = total),
+                        editor_pdf::page_label(total).render_current(),
                         "",
                     )],
                 );
@@ -697,14 +670,12 @@ impl ShellSession {
             FormEvent::Action(FormAction::Cancel) => preview.jump = None,
             FormEvent::Action(FormAction::Submit) => {
                 let total = preview.document.page_count();
-                let page = form.fields[0].value.trim().parse::<usize>();
-                if let Ok(page) = page
-                    && (1..=total).contains(&page)
-                {
-                    preview.jump = None;
-                    preview.go_to(page - 1);
-                } else {
-                    form.message = i18n::tr!("ui-editor-pdf-page-invalid", total = total);
+                match editor_pdf::page_number(&form.fields[0].value, total) {
+                    Ok(page) => {
+                        preview.jump = None;
+                        preview.go_to(page);
+                    }
+                    Err(message) => form.message = message.render_current(),
                 }
             }
             _ => {}
