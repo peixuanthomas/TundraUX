@@ -1,31 +1,4 @@
-use tundra_sdk::web::{Event, ViewMode};
-
-pub struct Display {
-    pub new_tab: bool,
-    pub reading: bool,
-    pub image_support: bool,
-    pub prefers_graphics: bool,
-}
-
-impl Display {
-    pub fn toggle_reading(&self) -> Option<bool> {
-        (!self.new_tab).then_some(!self.reading)
-    }
-
-    pub fn mode(&self) -> ViewMode {
-        if self.new_tab {
-            ViewMode::Text
-        } else if self.reading {
-            ViewMode::Reading {
-                images: self.image_support,
-            }
-        } else if self.prefers_graphics {
-            ViewMode::Graphics
-        } else {
-            ViewMode::Text
-        }
-    }
-}
+use tundra_sdk::web::Event;
 
 #[derive(Clone, Copy)]
 pub struct Document<'a> {
@@ -78,25 +51,6 @@ pub fn change<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn reading_is_document_only_and_follows_terminal_picture_support() {
-        let mut display = Display {
-            new_tab: true,
-            reading: false,
-            image_support: true,
-            prefers_graphics: true,
-        };
-        assert_eq!(display.toggle_reading(), None);
-        assert_eq!(display.mode(), ViewMode::Text);
-        display.new_tab = false;
-        assert_eq!(display.mode(), ViewMode::Graphics);
-        display.reading = display.toggle_reading().unwrap();
-        assert_eq!(display.mode(), ViewMode::Reading { images: true });
-        display.image_support = false;
-        assert_eq!(display.mode(), ViewMode::Reading { images: false });
-        assert_eq!(display.toggle_reading(), Some(false));
-    }
 
     #[test]
     fn startup_loading_and_late_titles_have_distinct_address_and_visit_rules() {

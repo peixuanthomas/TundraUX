@@ -107,6 +107,8 @@ impl App<WebTemplate> for Browser {
             Event::Address(text) => address::address(&text, self.library.search_engine)
                 .map(Effect::Go)
                 .unwrap_or(Effect::InvalidAddress),
+            Event::SwitchReading { new_tab: true, .. } => return Vec::new(),
+            Event::SwitchReading { reading, .. } => Effect::ShowReading(!reading),
             Event::SwitchMode {
                 supported: false, ..
             } => Effect::NoImages,

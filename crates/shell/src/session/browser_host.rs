@@ -548,7 +548,7 @@ impl BrowserHost {
             width,
             height,
             visible: visible && v.web() && !body.is_empty(),
-            mode: display(v).mode(),
+            mode: v.view_mode(),
         };
         if self.viewport.as_ref() != Some(&viewport) && browser.send(viewport.clone()).is_ok() {
             if !matches!(&self.viewport, Some(Command::Viewport {
@@ -620,15 +620,6 @@ impl BrowserHost {
 impl Drop for BrowserHost {
     fn drop(&mut self) {
         self.stop();
-    }
-}
-
-pub(super) fn display(view: &BrowserView) -> browser_view::Display {
-    browser_view::Display {
-        new_tab: view.new_tab(),
-        reading: view.reading,
-        image_support: view.image_support,
-        prefers_graphics: view.prefers_graphics(),
     }
 }
 

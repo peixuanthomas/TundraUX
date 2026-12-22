@@ -218,6 +218,23 @@ fn the_browser_resolves_addresses_and_rejects_local_pages_from_history() {
 }
 
 #[test]
+fn reading_is_only_available_for_documents_and_does_not_change_preferences() {
+    let mut app = create();
+    let library = app.page().library.clone();
+    let toggle = |new_tab, reading| Event::SwitchReading { new_tab, reading };
+    assert!(app.update(toggle(true, false)).is_empty());
+    assert_eq!(
+        app.update(toggle(false, false)),
+        [Effect::ShowReading(true)]
+    );
+    assert_eq!(
+        app.update(toggle(false, true)),
+        [Effect::ShowReading(false)]
+    );
+    assert_eq!(app.page().library, &library);
+}
+
+#[test]
 fn graphics_and_first_install_honor_the_hosts_capabilities() {
     let mut app = create();
     assert_eq!(

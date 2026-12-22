@@ -66,7 +66,7 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 
 The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and profile storage. Its wide and narrow placements use the same metric IDs, sizes and collision rules. Moves and resizes update logical slots. The host maps them to the current viewport. Storage enables the SDK's optional serialization support. The app supplies the draft, size options and discard state. A save request carries the complete submitted layout and its profile revision.
 
-The Web template returns `ShowGraphics` for a temporary view change. The shared `ViewMode` represents text, graphics and reading with optional images. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
+The Web template returns `ShowGraphics` for a temporary view change. The `ShowReading` request enters or leaves reading mode. The host controls picture support. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 
 The [Logs template](src/logs.rs) reports the source state and writer health to the app after each query. The app can return a notification or keep the current status.
 

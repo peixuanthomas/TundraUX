@@ -168,16 +168,6 @@ pub struct Tab {
     pub url: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ViewMode {
-    #[default]
-    Text,
-    Graphics,
-    Reading {
-        images: bool,
-    },
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Download {
     pub id: String,
@@ -323,6 +313,10 @@ pub enum Event {
         loading: bool,
     },
     Address(String),
+    SwitchReading {
+        new_tab: bool,
+        reading: bool,
+    },
     SwitchMode {
         supported: bool,
         graphics: bool,
@@ -374,6 +368,7 @@ pub enum Effect {
     InvalidAddress,
     NoImages,
     ShowGraphics(bool),
+    ShowReading(bool),
     Go(String),
     NewTab(String),
     Open(Vec<String>),

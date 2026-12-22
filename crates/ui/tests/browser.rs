@@ -219,6 +219,24 @@ fn page(area: Rect) -> BrowserView {
 }
 
 #[test]
+fn the_host_selects_reading_pictures_from_current_capabilities() {
+    use browser_runtime::ViewMode;
+    let mut view = page(Rect::new(0, 0, 120, 36));
+    view.image_support = true;
+    view.graphics_override = Some(true);
+    assert_eq!(view.view_mode(), ViewMode::Graphics);
+    view.reading = true;
+    assert_eq!(view.view_mode(), ViewMode::Reading { images: true });
+    view.image_support = false;
+    assert_eq!(view.view_mode(), ViewMode::Reading { images: false });
+    view.reading = false;
+    assert_eq!(view.view_mode(), ViewMode::Text);
+    view.image_support = true;
+    view.page = Default::default();
+    assert_eq!(view.view_mode(), ViewMode::Text);
+}
+
+#[test]
 fn reading_centers_every_line_and_keeps_only_readable_content() {
     matrix(|area, ctx| {
         let mut v = page(area);

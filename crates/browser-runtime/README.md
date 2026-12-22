@@ -67,7 +67,7 @@ detailed controls. A protocol message over 12 MiB is discarded. An empty or over
 tree falls back to a text excerpt. Cross-origin embedded frames, canvas and
 custom widgets may need the graphics view.
 
-Browser supplies the display mode through the SDK. In `ViewMode::Reading`, the same tree supplies headings, paragraph text, link
+The host selects the runtime display mode for the current document and terminal. In `ViewMode::Reading`, the same tree supplies headings, paragraph text, link
 labels and image descriptions. The traversal skips buttons and form subtrees.
 When the terminal supports pictures, the worker reads inline image data or
 asks Chromium for an already loaded page resource. It decodes up to 32 distinct

@@ -197,6 +197,21 @@ impl BrowserView {
         self.selected = 0;
         self.list_scroll = 0;
     }
+    pub fn view_mode(&self) -> browser_runtime::ViewMode {
+        use browser_runtime::ViewMode;
+        if self.new_tab() {
+            ViewMode::Text
+        } else if self.reading {
+            ViewMode::Reading {
+                images: self.image_support,
+            }
+        } else if self.prefers_graphics() {
+            ViewMode::Graphics
+        } else {
+            ViewMode::Text
+        }
+    }
+
     pub fn prefers_graphics(&self) -> bool {
         self.image_support && self.graphics_override.unwrap_or(self.graphical_icons)
     }

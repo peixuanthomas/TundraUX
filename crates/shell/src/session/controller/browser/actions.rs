@@ -58,7 +58,13 @@ impl BrowserPageState {
                 self.navigate(event);
             }
             Reading => {
-                if let Some(reading) = browser_host::display(v).toggle_reading() {
+                let event = web::Event::SwitchReading {
+                    new_tab: v.new_tab(),
+                    reading: v.reading,
+                };
+                if let Some(web::Effect::ShowReading(reading)) =
+                    application(&mut self.app).update(event).pop()
+                {
                     v.set_reading(reading, area);
                 }
             }
