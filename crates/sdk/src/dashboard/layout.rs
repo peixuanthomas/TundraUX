@@ -229,6 +229,43 @@ impl SystemStatusDashboardConfig {
         old_len != self.widgets.len()
     }
 
+    pub fn arrange(
+        &mut self,
+        profile: DashboardProfile,
+        kind: SystemStatusWidgetKind,
+        change: super::PlacementChange,
+    ) {
+        use super::PlacementChange::*;
+        match change {
+            CycleSize => {
+                self.edit_placement(profile, kind, |item| item.size = item.size.cycle());
+            }
+            Resize(size) => {
+                self.resize_widget(profile, kind, size);
+            }
+            MoveBy { columns, rows } => {
+                self.edit_placement(profile, kind, |item| {
+                    item.column = i16::from(item.column)
+                        .saturating_add(columns)
+                        .clamp(0, i16::from(profile.columns()))
+                        as u8;
+                    item.row = item.row.saturating_add_signed(rows);
+                });
+            }
+            Drag {
+                mut origin,
+                column,
+                row,
+            } => {
+                // Starting from the grab point restores displaced cards when the drag reverses.
+                if origin.widgets == self.widgets && origin.move_widget(profile, kind, column, row)
+                {
+                    *self = origin;
+                }
+            }
+        }
+    }
+
     pub fn move_widget(
         &mut self,
         profile: DashboardProfile,
@@ -273,12 +310,16 @@ impl SystemStatusDashboardConfig {
         else {
             return false;
         };
-        let mut target = layout.placements.remove(index);
+        let mut target = layout.placements[index].clone();
         edit(&mut target);
         target.column = target
             .column
             .min(columns.saturating_sub(target.size.columns()));
 
+        if target == layout.placements[index] {
+            return true;
+        }
+        layout.placements.remove(index);
         let mut prior = std::mem::take(&mut layout.placements);
         prior.sort_by_key(|placement| (placement.row, placement.column, placement.kind));
         let mut rebuilt = vec![target];

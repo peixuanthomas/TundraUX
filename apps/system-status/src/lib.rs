@@ -268,7 +268,7 @@ impl App<DashboardTemplate> for Dashboard {
                 change,
             } => {
                 if let Some(draft) = self.draft.as_mut() {
-                    draft.arrange(profile, metric, change);
+                    draft.current.arrange(profile, metric, change);
                 }
             }
             Event::Cancel if self.draft.as_ref().is_some_and(Draft::dirty) => {
