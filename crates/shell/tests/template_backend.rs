@@ -235,6 +235,31 @@ fn native_sessions_route_to_the_chosen_tab_and_terminal_action() {
             web.update(w::Event::Navigate(w::Navigation::Switch(id))),
             [w::Effect::Navigate(w::Navigation::Switch(27))]
         );
+        let request = w::Event::SwitchReading {
+            new_tab: false,
+            reading: false,
+        };
+        let labels = web.page().labels;
+        let event = choose(
+            compact,
+            [
+                (
+                    request.clone(),
+                    labels[&w::Label::Reading].render_current(),
+                    true,
+                ),
+                (
+                    w::Event::SwitchMode {
+                        supported: true,
+                        graphics: false,
+                    },
+                    labels[&w::Label::ModeImage].render_current(),
+                    true,
+                ),
+            ],
+            request,
+        );
+        assert_eq!(web.update(event), [w::Effect::ShowReading(true)]);
         terminal.update(t::Event::Failed);
         let primary = terminal.page().primary.unwrap();
         let action = choose(
