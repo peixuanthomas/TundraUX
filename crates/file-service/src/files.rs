@@ -680,38 +680,11 @@ impl ExplorerFileService {
             }
         }
 
-        if state.confirm_name_conflicts && !conflicts.is_empty() {
-            let (source, target) = conflicts[0].clone();
-            state.pending_conflict = Some(ExplorerConflict {
-                source,
-                target,
-                remaining: conflicts.len(),
-            });
-            let operation = clipboard.mode.into();
-            state.pending_transfer = Some(ExplorerPendingTransfer {
-                clipboard,
-                destination,
-                conflicts,
-                current_conflict: 0,
-                resolutions: BTreeMap::new(),
-            });
-            state.operation = Some(ExplorerOperationProgress {
-                operation,
-                phase: ExplorerOperationPhase::WaitingForConflict,
-                label: msg!("file-operation-waiting-conflict").into(),
-                completed_items: 0,
-                total_items: None,
-                completed_bytes: 0,
-                total_bytes: None,
-                cancellable: true,
-            });
+        if let Some(queue) = state.transfer_conflicts(conflicts) {
+            state.wait_for_transfer(clipboard, destination, queue);
             return Ok(());
         }
-
-        let resolutions = conflicts
-            .into_iter()
-            .map(|(_, target)| (target, ExplorerConflictAction::KeepBoth))
-            .collect();
+        let resolutions = BTreeMap::new();
         self.execute_transfer(
             state,
             session,
@@ -732,54 +705,9 @@ impl ExplorerFileService {
         action: ExplorerConflictAction,
         apply_to_all: bool,
     ) -> Result<(), ExplorerError> {
-        if action == ExplorerConflictAction::Cancel {
-            state.pending_conflict = None;
-            state.pending_transfer = None;
-            state.operation = None;
-            state.set_success(msg!("file-operation-transfer-cancelled"));
+        let Some(pending) = state.resolve_transfer(action, apply_to_all)? else {
             return Ok(());
-        }
-
-        let Some(pending) = state.pending_transfer.as_mut() else {
-            return Err(ExplorerError::Localized(LocalizedError::new(
-                "EXPLORER_INVALID_OPERATION",
-                msg!("file-operation-no-transfer-conflict"),
-            )));
         };
-        let (_, target) = pending
-            .conflicts
-            .get(pending.current_conflict)
-            .cloned()
-            .ok_or_else(|| {
-                ExplorerError::Localized(LocalizedError::new(
-                    "EXPLORER_INVALID_OPERATION",
-                    msg!("file-operation-invalid-conflict"),
-                ))
-            })?;
-        pending.resolutions.insert(target, action);
-        if apply_to_all {
-            for (_, target) in pending.conflicts.iter().skip(pending.current_conflict + 1) {
-                pending.resolutions.insert(target.clone(), action);
-            }
-            pending.current_conflict = pending.conflicts.len();
-        } else {
-            pending.current_conflict += 1;
-        }
-
-        if let Some((source, target)) = pending.conflicts.get(pending.current_conflict).cloned() {
-            state.pending_conflict = Some(ExplorerConflict {
-                source,
-                target,
-                remaining: pending.conflicts.len() - pending.current_conflict,
-            });
-            return Ok(());
-        }
-
-        let pending = state
-            .pending_transfer
-            .take()
-            .expect("pending transfer checked above");
-        state.pending_conflict = None;
         self.execute_transfer(
             state,
             session,
@@ -787,7 +715,7 @@ impl ExplorerFileService {
             storage,
             pending.clipboard,
             pending.destination,
-            pending.resolutions,
+            pending.conflicts.resolutions,
         )
     }
 

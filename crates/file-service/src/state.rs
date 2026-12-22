@@ -76,6 +76,73 @@ impl ExplorerState {
         }
     }
 
+    pub fn transfer_conflicts(
+        &self,
+        targets: Vec<(PathBuf, PathBuf)>,
+    ) -> Option<(ExplorerConflict, ConflictQueue)> {
+        self.rules.begin_conflicts(&self.browser, targets)
+    }
+
+    pub fn wait_for_transfer(
+        &mut self,
+        clipboard: ExplorerClipboard,
+        destination: PathBuf,
+        (prompt, conflicts): (ExplorerConflict, ConflictQueue),
+    ) {
+        self.pending_conflict = Some(prompt);
+        self.operation = Some(ExplorerOperationProgress {
+            operation: clipboard.mode.into(),
+            phase: ExplorerOperationPhase::WaitingForConflict,
+            label: msg!("file-operation-waiting-conflict").into(),
+            completed_items: 0,
+            total_items: None,
+            completed_bytes: 0,
+            total_bytes: None,
+            cancellable: true,
+        });
+        self.pending_transfer = Some(ExplorerPendingTransfer {
+            clipboard,
+            destination,
+            conflicts,
+        });
+    }
+
+    pub fn resolve_transfer(
+        &mut self,
+        action: ExplorerConflictAction,
+        apply_to_all: bool,
+    ) -> Result<Option<ExplorerPendingTransfer>, ExplorerError> {
+        let Some(pending) = self.pending_transfer.as_mut() else {
+            return Err(ExplorerError::Localized(LocalizedError::new(
+                "EXPLORER_INVALID_OPERATION",
+                msg!("file-operation-no-transfer-conflict"),
+            )));
+        };
+        if pending.conflicts.remaining.is_empty() {
+            return Err(ExplorerError::Localized(LocalizedError::new(
+                "EXPLORER_INVALID_OPERATION",
+                msg!("file-operation-invalid-conflict"),
+            )));
+        }
+        match self
+            .rules
+            .resolve_conflict(&mut pending.conflicts, action, apply_to_all)
+        {
+            ConflictStep::Cancel => {
+                self.pending_conflict = None;
+                self.pending_transfer = None;
+                self.operation = None;
+                self.set_success(msg!("file-operation-transfer-cancelled"));
+            }
+            ConflictStep::Prompt(prompt) => self.pending_conflict = Some(prompt),
+            ConflictStep::Ready => {
+                self.pending_conflict = None;
+                return Ok(self.pending_transfer.take());
+            }
+        }
+        Ok(None)
+    }
+
     pub fn selected_entry(&self) -> Option<&ExplorerEntry> {
         self.entries.get(self.selected_index)
     }

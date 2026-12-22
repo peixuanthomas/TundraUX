@@ -263,3 +263,42 @@ fn history_changes_after_a_successful_read_and_trash_rejects_transfers() {
     );
     assert!(state.forward_history.is_empty());
 }
+
+#[test]
+fn conflict_choices_only_apply_to_the_unresolved_targets() {
+    use ExplorerConflictAction::*;
+    let rules = browser();
+    let mut state = rules.start("root".into(), ExplorerConfig::default());
+    let targets: Vec<_> = ["one", "two", "three"]
+        .into_iter()
+        .map(|name| (Path::new("from").join(name), Path::new("to").join(name)))
+        .collect();
+    assert!(rules.begin_conflicts(&state, vec![]).is_none());
+    let (first, mut queue) = rules.begin_conflicts(&state, targets.clone()).unwrap();
+    assert_eq!(first.remaining, 3);
+    assert_eq!(first.source, targets[0].0);
+    assert_eq!(
+        rules.resolve_conflict(&mut queue, Skip, false),
+        ConflictStep::Prompt(ExplorerConflict {
+            source: targets[1].0.clone(),
+            target: targets[1].1.clone(),
+            remaining: 2,
+        })
+    );
+    assert_eq!(
+        rules.resolve_conflict(&mut queue, Replace, true),
+        ConflictStep::Ready
+    );
+    assert_eq!(queue.resolutions[&targets[0].1], Skip);
+    assert_eq!(queue.resolutions[&targets[1].1], Replace);
+    assert_eq!(queue.resolutions[&targets[2].1], Replace);
+
+    let (_, mut queue) = rules.begin_conflicts(&state, targets.clone()).unwrap();
+    assert_eq!(
+        rules.resolve_conflict(&mut queue, Cancel, true),
+        ConflictStep::Cancel
+    );
+    assert!(queue.resolutions.is_empty());
+    state.confirm_name_conflicts = false;
+    assert!(rules.begin_conflicts(&state, targets).is_none());
+}

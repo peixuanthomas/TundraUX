@@ -19,7 +19,49 @@ pub const fn rules(types: FileTypes) -> Rules {
     Rules { types }
 }
 
+fn prompt(queue: &ConflictQueue) -> Option<ExplorerConflict> {
+    let (source, target) = queue.remaining.front()?;
+    Some(ExplorerConflict {
+        source: source.clone(),
+        target: target.clone(),
+        remaining: queue.remaining.len(),
+    })
+}
+
 impl BrowserRules for Rules {
+    fn begin_conflicts(
+        &self,
+        state: &BrowserState,
+        targets: Vec<(PathBuf, PathBuf)>,
+    ) -> Option<(ExplorerConflict, ConflictQueue)> {
+        if !state.confirm_name_conflicts {
+            return None;
+        }
+        let queue = ConflictQueue {
+            remaining: targets.into(),
+            resolutions: Default::default(),
+        };
+        Some((prompt(&queue)?, queue))
+    }
+
+    fn resolve_conflict(
+        &self,
+        queue: &mut ConflictQueue,
+        action: ExplorerConflictAction,
+        apply_to_all: bool,
+    ) -> ConflictStep {
+        if action == ExplorerConflictAction::Cancel {
+            return ConflictStep::Cancel;
+        }
+        while let Some((_, target)) = queue.remaining.pop_front() {
+            queue.resolutions.insert(target, action);
+            if !apply_to_all {
+                break;
+            }
+        }
+        prompt(queue).map_or(ConflictStep::Ready, ConflictStep::Prompt)
+    }
+
     fn start(&self, path: PathBuf, config: ExplorerConfig) -> BrowserState {
         BrowserState {
             current_location: ExplorerLocation::Directory(path.clone()),

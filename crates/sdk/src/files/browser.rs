@@ -1,6 +1,6 @@
 //! Native file facts and window-local state shared by the file service and its browser.
 use crate::settings::{ExplorerConfig, ExplorerSortField};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -55,6 +55,26 @@ pub struct ExplorerDragState {
     pub target: Option<PathBuf>,
     pub mode: ExplorerTransferMode,
     pub active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExplorerConflict {
+    pub source: PathBuf,
+    pub target: PathBuf,
+    pub remaining: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictQueue {
+    pub remaining: VecDeque<(PathBuf, PathBuf)>,
+    pub resolutions: BTreeMap<PathBuf, ExplorerConflictAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConflictStep {
+    Prompt(ExplorerConflict),
+    Ready,
+    Cancel,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,6 +372,17 @@ pub trait BrowserRules: std::fmt::Debug + Send + Sync {
     ) -> ExplorerSelectionMode;
     fn drop_destination(&self, state: &BrowserState, site: DropSite<'_>) -> Option<PathBuf>;
     fn deletion(&self, state: &BrowserState) -> BrowserEffect;
+    fn begin_conflicts(
+        &self,
+        state: &BrowserState,
+        targets: Vec<(PathBuf, PathBuf)>,
+    ) -> Option<(ExplorerConflict, ConflictQueue)>;
+    fn resolve_conflict(
+        &self,
+        queue: &mut ConflictQueue,
+        action: ExplorerConflictAction,
+        apply_to_all: bool,
+    ) -> ConflictStep;
     fn selected<'a>(&self, state: &'a BrowserState, focused: Option<&'a Path>) -> Selected<'a>;
     fn project(
         &self,

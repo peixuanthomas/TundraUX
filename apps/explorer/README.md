@@ -2,7 +2,7 @@
 
 File Explorer defines commands, menus and forms for folders, Trash, the editor and file pickers. It returns native paths independently of how names were displayed.
 
-The [browser](src/browser/mod.rs) owns selection, navigation history, drag targets, delete confirmation and preferences. It uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
+The [browser](src/browser/mod.rs) owns selection, navigation history, drag targets, delete confirmation, conflict prompts and preferences. Foreground and background transfers use the same rule for applying a choice to the remaining files. It uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
 
 The [archive dialog](src/archive.rs) selects names and formats, keeps native paths intact and resolves collisions. The file service checks the destination identity again before replacing a file.
 

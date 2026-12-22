@@ -10,8 +10,7 @@ use file_service::tasks::{
     ExplorerTaskSubmitError, ExplorerTransferOperation, ExplorerTransferPlan, SystemExplorerTrash,
 };
 use file_service::{
-    ExplorerClipboard, ExplorerClipboardMode, ExplorerConflict, ExplorerOperationPhase,
-    ExplorerOperationProgress, ExplorerPendingTransfer,
+    ExplorerClipboard, ExplorerClipboardMode, ExplorerOperationPhase, ExplorerOperationProgress,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -528,29 +527,15 @@ impl ShellSession {
             return;
         }
 
-        let confirm_conflicts = self
+        if let Some(queue) = self
             .app
             .explorer_state()
-            .is_some_and(|state| state.confirm_name_conflicts);
-        if confirm_conflicts && !conflicts.is_empty() {
+            .and_then(|state| state.transfer_conflicts(conflicts))
+        {
             self.pages.explorer.explorer_overlay_selection = 0;
             self.pages.explorer.explorer_conflict_apply_to_remaining = false;
-            let (source, target) = conflicts[0].clone();
             let _ = self.update_explorer_state(|state| {
-                state.pending_conflict = Some(ExplorerConflict {
-                    source,
-                    target,
-                    remaining: conflicts.len(),
-                });
-                let clipboard_mode = clipboard.mode;
-                state.pending_transfer = Some(ExplorerPendingTransfer {
-                    clipboard,
-                    destination,
-                    conflicts,
-                    current_conflict: 0,
-                    resolutions: BTreeMap::new(),
-                });
-                state.operation = Some(waiting_for_conflict_progress(clipboard_mode));
+                state.wait_for_transfer(clipboard, destination, queue)
             });
             self.sync_explorer_background_conflict_notification();
             return;
@@ -569,73 +554,20 @@ impl ShellSession {
         action: ExplorerConflictAction,
         apply_to_all: bool,
     ) {
-        if action == ExplorerConflictAction::Cancel {
-            let _ = self.update_explorer_state(|state| {
-                state.pending_conflict = None;
-                state.pending_transfer = None;
-                state.operation = None;
-                state.message = Some(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-transfer-cancelled"
-                )));
-                state.error = None;
-            });
-            self.notification_dismiss_modal_by_key(EXPLORER_CONFLICT_NOTIFICATION_KEY);
-            return;
-        }
-
-        let ready = self
-            .update_explorer_state(|state| {
-                let pending = state.pending_transfer.as_mut()?;
-                let (_, target) = pending.conflicts.get(pending.current_conflict).cloned()?;
-                pending.resolutions.insert(target, action);
-                if apply_to_all {
-                    for (_, target) in pending.conflicts.iter().skip(pending.current_conflict + 1) {
-                        pending.resolutions.insert(target.clone(), action);
-                    }
-                    pending.current_conflict = pending.conflicts.len();
-                } else {
-                    pending.current_conflict += 1;
-                }
-                Some(pending.current_conflict >= pending.conflicts.len())
-            })
-            .flatten();
-        let Some(ready) = ready else {
-            if self
-                .app
-                .explorer_state()
-                .is_some_and(|state| state.pending_transfer.is_some())
-            {
-                self.report_explorer_task_error(i18n::LocalizedText::from(i18n::msg!(
-                    "shell-invalid-conflict-state"
-                )));
+        let result =
+            self.update_explorer_state(|state| state.resolve_transfer(action, apply_to_all));
+        let pending = match result {
+            Some(Ok(Some(pending))) => pending,
+            Some(Ok(None)) => {
+                self.sync_explorer_background_conflict_notification();
+                return;
             }
-            return;
+            Some(Err(error)) => {
+                self.report_explorer_task_error(error.localized().message);
+                return;
+            }
+            None => return,
         };
-
-        if !ready {
-            let _ = self.update_explorer_state(|state| {
-                if let Some(pending) = state.pending_transfer.as_ref()
-                    && let Some((source, target)) =
-                        pending.conflicts.get(pending.current_conflict).cloned()
-                {
-                    state.pending_conflict = Some(ExplorerConflict {
-                        source,
-                        target,
-                        remaining: pending.conflicts.len() - pending.current_conflict,
-                    });
-                }
-            });
-            self.sync_explorer_background_conflict_notification();
-            return;
-        }
-
-        let pending = self
-            .update_explorer_state(|state| {
-                state.pending_conflict = None;
-                state.pending_transfer.take()
-            })
-            .flatten()
-            .expect("completed conflict sequence has a pending transfer");
         self.notification_dismiss_modal_by_key(EXPLORER_CONFLICT_NOTIFICATION_KEY);
         // Pending transfers originate from either Paste or drag. Only clear a cut clipboard when
         // it still contains the exact paths being moved.
@@ -647,7 +579,7 @@ impl ShellSession {
         self.submit_explorer_background_transfer(
             pending.clipboard,
             pending.destination,
-            pending.resolutions,
+            pending.conflicts.resolutions,
             from_clipboard,
         );
     }
@@ -1317,24 +1249,6 @@ fn explorer_task_error_detail(
                 .into()
             })
         })
-}
-
-pub(in crate::session) fn waiting_for_conflict_progress(
-    mode: ExplorerClipboardMode,
-) -> ExplorerOperationProgress {
-    ExplorerOperationProgress {
-        operation: match mode {
-            ExplorerClipboardMode::Copy => file_service::tasks::ExplorerTaskOperation::Copy,
-            ExplorerClipboardMode::Cut => file_service::tasks::ExplorerTaskOperation::Move,
-        },
-        phase: ExplorerOperationPhase::WaitingForConflict,
-        label: i18n::LocalizedText::from(i18n::msg!("shell-waiting-for-conflict-resolution")),
-        completed_items: 0,
-        total_items: None,
-        completed_bytes: 0,
-        total_bytes: None,
-        cancellable: true,
-    }
 }
 
 #[cfg(test)]

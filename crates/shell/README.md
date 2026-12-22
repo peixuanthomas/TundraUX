@@ -104,6 +104,8 @@ On first **Save and run**, the Script Editor waits for the selected file to fini
 
 Opening an archive in Explorer prompts for an extraction folder. **More → Compress to…** creates an archive from selected files and folders. Explorer chooses the archive name, format and conflict action. Shell masks passwords, reopens the form after password errors and verifies permissions and the identity of a file selected for replacement. The Tasks view tracks progress and cancellation.
 
+Explorer resolves file conflicts for both direct and queued transfers. Shell presents each requested prompt and submits the completed transfer plan to the worker.
+
 Explorer's asynchronous Rename and Undo completions merge refreshed listings into the live page, preserving search, sort, selection, and navigation changes made while the operation runs.
 
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.

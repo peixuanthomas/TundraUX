@@ -37,12 +37,13 @@ use platform::{
 };
 use storage::{ExplorerConfig, StorageError, StorageManager};
 use tundra_sdk::files::{
-    Associations, BrowserEffect, BrowserRules, BrowserState, Directory, FileRow, Navigation,
-    OpenDecision, OpenFile, OpenPolicy, SearchMatch, Selected,
+    Associations, BrowserEffect, BrowserRules, BrowserState, ConflictQueue, ConflictStep,
+    Directory, FileRow, Navigation, OpenDecision, OpenFile, OpenPolicy, SearchMatch, Selected,
 };
 pub use tundra_sdk::files::{
-    ExplorerCommand, ExplorerConflictAction, ExplorerDragState, ExplorerEntryKind,
-    ExplorerLocation, ExplorerOpenTarget, ExplorerSelectionMode, ExplorerTransferMode,
+    ExplorerCommand, ExplorerConflict, ExplorerConflictAction, ExplorerDragState,
+    ExplorerEntryKind, ExplorerLocation, ExplorerOpenTarget, ExplorerSelectionMode,
+    ExplorerTransferMode,
 };
 pub use tundra_sdk::settings::{ExplorerSortDirection, ExplorerSortField};
 
@@ -413,19 +414,10 @@ impl From<ExplorerTransferMode> for ExplorerClipboardMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExplorerConflict {
-    pub source: PathBuf,
-    pub target: PathBuf,
-    pub remaining: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplorerPendingTransfer {
     pub clipboard: ExplorerClipboard,
     pub destination: PathBuf,
-    pub conflicts: Vec<(PathBuf, PathBuf)>,
-    pub current_conflict: usize,
-    pub resolutions: BTreeMap<PathBuf, ExplorerConflictAction>,
+    pub conflicts: ConflictQueue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
