@@ -148,6 +148,21 @@ fn cancel(t: &mut Transfer) {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Open {
+    Show(PathBuf),
+    ChooseDestination,
+}
+
+pub fn open(transfer: &Transfer) -> Option<Open> {
+    if let Some(path) = &transfer.saved {
+        return Some(Open::Show(path.clone()));
+    }
+    transfer
+        .can_choose_path()
+        .then_some(Open::ChooseDestination)
+}
+
 pub fn pending(transfer: &Transfer) -> bool {
     transfer.target.is_some()
         && transfer.saved.is_none()
@@ -182,8 +197,10 @@ mod tests {
             Some(Prompt::Save(0))
         );
         assert!(!pending(&list[0]));
+        assert_eq!(open(&list[0]), Some(Open::ChooseDestination));
         list[0].target = Some("file".into());
         assert!(pending(&list[0]));
+        assert_eq!(open(&list[0]), None);
         assert_eq!(
             state.update(&mut list, progress(10), now + Duration::from_millis(150)),
             None
@@ -199,6 +216,22 @@ mod tests {
         assert!(!pending(&list[0]));
         assert_eq!(list[0].info.state, DownloadState::Cancelled);
         assert!(state.samples.is_empty());
+    }
+
+    #[test]
+    fn only_the_published_path_opens() {
+        let mut list = vec![];
+        Downloads::default().update(
+            &mut list,
+            Download {
+                state: DownloadState::Finished("staging".into()),
+                ..progress(10)
+            },
+            Instant::now(),
+        );
+        assert_eq!(open(&list[0]), Some(Open::ChooseDestination));
+        list[0].saved = Some("published".into());
+        assert_eq!(open(&list[0]), Some(Open::Show("published".into())));
     }
 
     #[test]
@@ -219,5 +252,6 @@ mod tests {
         assert_eq!(list[0].info.state, DownloadState::Failed);
         assert_eq!(state.update(&mut list, progress(10), now), None);
         assert!(!list[0].can_choose_path());
+        assert_eq!(open(&list[0]), None);
     }
 }

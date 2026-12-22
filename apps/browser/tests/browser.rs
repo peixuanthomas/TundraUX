@@ -326,3 +326,46 @@ fn only_the_startup_tab_takes_the_first_link_and_refresh_stops_a_load() {
         [Effect::Navigate(Navigation::Reload)]
     );
 }
+
+#[test]
+fn drafts_use_saved_titles_and_invalid_saved_addresses_are_not_searches() {
+    let mut app = create();
+    let saved = Bookmark {
+        title: "Saved".into(),
+        url: "https://example.org/".into(),
+    };
+    let page = Bookmark {
+        title: "Page".into(),
+        url: "file:///private".into(),
+    };
+    app.update(Event::Library(
+        Library {
+            bookmarks: vec![saved.clone()],
+            history: vec![page.clone(), saved.clone()],
+            ..Default::default()
+        }
+        .into(),
+    ));
+    assert_eq!(
+        app.update(Event::BookmarkDraft {
+            index: Some(0),
+            page: page.clone()
+        }),
+        [Effect::BookmarkDraft(saved.clone())]
+    );
+    assert_eq!(
+        app.update(Event::BookmarkDraft { index: None, page }),
+        [Effect::BookmarkDraft(Bookmark {
+            title: "Page".into(),
+            url: String::new()
+        })]
+    );
+    assert_eq!(
+        app.update(Event::OpenBookmark(0)),
+        [Effect::Go(saved.url.clone())]
+    );
+    assert_eq!(app.update(Event::OpenHistory(0)), [Effect::InvalidAddress]);
+    assert_eq!(app.update(Event::OpenHistory(1)), [Effect::Go(saved.url)]);
+    assert!(app.update(Event::OpenBookmark(1)).is_empty());
+    assert!(app.update(Event::OpenHistory(2)).is_empty());
+}

@@ -230,6 +230,29 @@ impl App<WebTemplate> for Browser {
                 }
                 Effect::Navigate(command)
             }
+            Event::OpenBookmark(index) | Event::OpenHistory(index) => {
+                let list = if matches!(event, Event::OpenBookmark(_)) {
+                    &self.library.bookmarks
+                } else {
+                    &self.library.history
+                };
+                let Some(entry) = list.get(index) else {
+                    return Vec::new();
+                };
+                web_url(&entry.url)
+                    .map(Effect::Go)
+                    .unwrap_or(Effect::InvalidAddress)
+            }
+            Event::BookmarkDraft { index, mut page } => {
+                let draft = index
+                    .and_then(|i| self.library.bookmarks.get(i))
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        page.url = web_url(&page.url).unwrap_or_default();
+                        page
+                    });
+                Effect::BookmarkDraft(draft)
+            }
             Event::RemoveBookmark(index) => {
                 if index >= self.library.bookmarks.len() {
                     return Vec::new();

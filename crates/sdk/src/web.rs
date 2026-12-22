@@ -322,6 +322,12 @@ pub enum Event {
         can_install: bool,
     },
     Install,
+    OpenBookmark(usize),
+    OpenHistory(usize),
+    BookmarkDraft {
+        index: Option<usize>,
+        page: Bookmark,
+    },
     RemoveBookmark(usize),
     ClearHistory,
     Published(PathBuf),
@@ -354,6 +360,7 @@ pub enum Event {
 pub enum Effect {
     Navigate(Navigation),
     Save,
+    BookmarkDraft(Bookmark),
     InvalidAddress,
     NoImages,
     ShowGraphics(bool),

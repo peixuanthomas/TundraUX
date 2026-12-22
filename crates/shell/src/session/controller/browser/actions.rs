@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::browser_downloads;
 use web::{Bookmark, web_url};
 
 impl BrowserPageState {
@@ -51,20 +52,10 @@ impl BrowserPageState {
                     v.address.set_value("");
                 }
             }
-            Shortcut(i) if v.new_tab() => {
-                let url = v.data.bookmarks.get(i)?.url.clone();
-                self.navigate(url);
-            }
+            Shortcut(i) if v.new_tab() => self.navigate(web::Event::OpenBookmark(i)),
             Address | Go => {
                 let event = web::Event::Address(v.address.value().to_owned());
-                if let Some(web::Effect::Go(url)) =
-                    update_library(&mut self.app, &mut v.data, event)
-                {
-                    self.navigate(url);
-                } else {
-                    self.feedback.notice(v.label(web::Label::Invalid), true);
-                    v.focus = Address;
-                }
+                self.navigate(event);
             }
             Reading => {
                 if !v.new_tab() {
@@ -170,14 +161,21 @@ impl BrowserPageState {
                 } else {
                     v.selected_item()
                 };
-                let item = index.and_then(|i| v.data.bookmarks.get(i));
+                let event = web::Event::BookmarkDraft {
+                    index,
+                    page: Bookmark {
+                        title: v.page.title.clone(),
+                        url: v.page.url.clone(),
+                    },
+                };
+                let web::Effect::BookmarkDraft(draft) =
+                    update_library(&mut self.app, &mut v.data, event)?
+                else {
+                    return None;
+                };
                 v.field = input("web.title", i18n::tr!("web-title"));
-                v.field
-                    .set_value(item.map_or(&v.page.title, |b| &b.title).clone());
-                v.url.set_value(item.map_or_else(
-                    || web_url(&v.page.url).unwrap_or_default(),
-                    |b| b.url.clone(),
-                ));
+                v.field.set_value(draft.title);
+                v.url.set_value(draft.url);
                 v.panel_to(Panel::Bookmark(index), Field);
             }
             Remove => {
@@ -205,26 +203,19 @@ impl BrowserPageState {
                 }
             }
             Open | Folder => {
-                if let Some(i) = v.selected_item() {
-                    match v.panel {
-                        Panel::Bookmarks => {
-                            let url = v.data.bookmarks[i].url.clone();
-                            self.navigate(url)
+                let i = v.selected_item()?;
+                match v.panel {
+                    Panel::Bookmarks => self.navigate(web::Event::OpenBookmark(i)),
+                    Panel::History => self.navigate(web::Event::OpenHistory(i)),
+                    Panel::Downloads => match browser_downloads::open(v.transfers.get(i)?)? {
+                        browser_downloads::Open::Show(path) => {
+                            return Some(FileAction::Show(path, c == Open));
                         }
-                        Panel::History => {
-                            let url = v.data.history[i].url.clone();
-                            self.navigate(url)
+                        browser_downloads::Open::ChooseDestination => {
+                            v.panel_to(Panel::Save(i), Apply)
                         }
-                        Panel::Downloads => {
-                            if let Some(path) = &v.transfers[i].saved {
-                                return Some(FileAction::Show(path.clone(), c == Open));
-                            }
-                            if v.transfers[i].can_choose_path() {
-                                v.panel_to(Panel::Save(i), Apply);
-                            }
-                        }
-                        _ => {}
-                    }
+                    },
+                    _ => {}
                 }
             }
             Downloads => v.panel_to(
@@ -269,11 +260,19 @@ impl BrowserPageState {
         None
     }
 
-    fn navigate(&mut self, url: String) {
+    fn navigate(&mut self, event: web::Event) {
+        let from_address = matches!(event, web::Event::Address(_));
         let v = &mut self.view;
-        let Some(url) = web_url(&url) else {
-            self.feedback.notice(v.label(web::Label::Invalid), true);
-            return;
+        let url = match update_library(&mut self.app, &mut v.data, event) {
+            Some(web::Effect::Go(url)) => url,
+            Some(web::Effect::InvalidAddress) => {
+                self.feedback.notice(v.label(web::Label::Invalid), true);
+                if from_address {
+                    v.focus = Control::Address;
+                }
+                return;
+            }
+            _ => return,
         };
         v.address.set_value(url.clone());
         v.panel_to(Panel::Web, Control::Canvas);
