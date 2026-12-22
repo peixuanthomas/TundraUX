@@ -408,55 +408,53 @@ impl ShellSession {
         true
     }
 
-    pub(super) fn set_system_timezone(&mut self, timezone: String) {
-        let Some(mut command) = self
+    fn change_system_time(&mut self, change: settings_time::Change) {
+        let Some(time) = self
             .pages
             .settings
             .settings_state
             .as_ref()
-            .and_then(|state| state.system_time.command("set_system_timezone"))
+            .map(|state| &state.system_time)
         else {
             return;
         };
-        command.values.insert("timezone".into(), timezone);
-        self.submit_system_time_command(command);
+        let id = change.action();
+        let Some((_, action)) = time.action(id) else {
+            return;
+        };
+        if let Some((key, value)) = change.value(&action.fields)
+            && let Some(mut command) = time.command(id)
+        {
+            command.values.insert(key, value);
+            self.submit_system_time_command(command);
+        }
+    }
+
+    pub(super) fn set_system_timezone(&mut self, timezone: String) {
+        self.change_system_time(settings_time::Change::Timezone(timezone));
     }
 
     pub(super) fn toggle_system_time_sync(&mut self) {
-        let Some(mut command) = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .and_then(|state| state.system_time.command("set_system_ntp"))
-        else {
-            return;
-        };
-        let enabled = command
-            .values
-            .get("enabled")
-            .is_some_and(|value| value == "true");
-        command
-            .values
-            .insert("enabled".into(), (!enabled).to_string());
-        self.submit_system_time_command(command);
+        self.change_system_time(settings_time::Change::ToggleAutomatic);
     }
 
     pub(super) fn open_system_time_servers(&mut self) {
         let Some(state) = self.pages.settings.settings_state.as_ref() else {
             return;
         };
-        let Some((_, action)) = state.system_time.action("set_system_ntp_servers") else {
-            if let Some(command) = state.system_time.command("inspect_system_settings") {
-                self.submit_system_time_command(command);
+        let fields = state
+            .system_time
+            .action(settings_time::SERVERS)
+            .map(|(_, action)| action.fields.as_slice());
+        let options = match settings_time::servers(fields) {
+            settings_time::ServerPicker::Inspect(action) => {
+                if let Some(command) = state.system_time.command(action) {
+                    self.submit_system_time_command(command);
+                }
+                return;
             }
-            return;
+            settings_time::ServerPicker::Choose(options) => options,
         };
-        let options = action
-            .fields
-            .iter()
-            .map(|field| (field.label.clone(), field.value.clone()))
-            .collect();
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.system_time.server_field = None;
             state.picker = Some(SettingsPickerState {
@@ -477,7 +475,7 @@ impl ShellSession {
         };
         let Some(field) = state
             .system_time
-            .action("set_system_ntp_servers")
+            .action(settings_time::SERVERS)
             .and_then(|(_, action)| action.fields.get(index))
             .cloned()
         else {
@@ -504,10 +502,6 @@ impl ShellSession {
         let Some(field) = state.system_time.server_field.clone() else {
             return;
         };
-        let Some(mut command) = state.system_time.command("set_system_ntp_servers") else {
-            return;
-        };
-        command.values.insert(field, value);
-        self.submit_system_time_command(command);
+        self.change_system_time(settings_time::Change::Server { id: field, value });
     }
 }

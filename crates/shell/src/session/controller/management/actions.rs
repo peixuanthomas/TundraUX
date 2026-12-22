@@ -374,7 +374,7 @@ impl ShellSession {
             message = format!(
                 "{}\n{}",
                 i18n::tr!("system-settings-help"),
-                if action.id == "set_system_ntp_servers" {
+                if action.id == crate::process_host::registry::settings_time::SERVERS {
                     i18n::tr!("system-settings-servers-help")
                 } else {
                     String::new()

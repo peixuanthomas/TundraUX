@@ -167,7 +167,7 @@ impl ShellSession {
                 system_server_label: state.system_time.server_field.as_ref().and_then(|id| {
                     state
                         .system_time
-                        .action("set_system_ntp_servers")
+                        .action(settings_time::SERVERS)
                         .and_then(|(_, action)| action.fields.iter().find(|field| &field.id == id))
                         .map(|field| field.label.clone())
                 }),
@@ -410,31 +410,12 @@ pub(in crate::session) fn settings_cards(
             let sync = if let Some(time) =
                 native_time.filter(|_| !storage::selected_at_launch("time_sync"))
             {
-                let automatic = time
-                    .action("set_system_ntp")
-                    .and_then(|(_, action)| {
-                        action.fields.iter().find(|field| field.id == "enabled")
-                    })
-                    .map(|field| field.value == "true");
-                let remote = time.action("set_system_ntp_servers");
-                let servers = remote
-                    .into_iter()
-                    .flat_map(|(_, action)| &action.fields)
-                    .filter(|field| field.id.starts_with("source_") && !field.value.is_empty())
-                    .map(|field| field.value.clone())
-                    .collect();
-                TimeSync::System {
-                    automatic,
-                    loading: time.busy() || (time.snapshot.is_none() && time.error.is_none()),
-                    busy: time.busy(),
-                    servers,
-                    source_unavailable: time.unavailable_reason("set_system_ntp"),
-                    servers_unavailable: time.unavailable_reason(if remote.is_some() {
-                        "set_system_ntp_servers"
-                    } else {
-                        "inspect_system_settings"
-                    }),
-                }
+                settings_time::summary(
+                    time.busy(),
+                    time.snapshot.is_none() && time.error.is_none(),
+                    |id| time.action(id).map(|(_, action)| action.fields.as_slice()),
+                    |id| time.unavailable_reason(id),
+                )
             } else {
                 TimeSync::Local {
                     network: config.time_sync.source == storage::TimeSyncSource::NetworkServer,
@@ -449,7 +430,7 @@ pub(in crate::session) fn settings_cards(
                     None => Some(timezone_label(&config.timezone)),
                 },
                 zone_unavailable: system_zone
-                    .and_then(|time| time.unavailable_reason("set_system_timezone")),
+                    .and_then(|time| time.unavailable_reason(settings_time::TIMEZONE)),
                 weather: config.weather_location.clone(),
                 sync,
             }

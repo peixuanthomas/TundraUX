@@ -4,6 +4,8 @@ Settings uses the SDK [grouped settings template](../../crates/sdk/src/settings.
 
 Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls are disabled. These categories stay hidden until the system provides device data. The App validates numeric input, keeps critical free-space limits at or below the low-space limits, and checks all nine animation times before the host saves a profile. A failed edit identifies the first field to correct and leaves the saved profile unchanged. The [form rules](src/forms.rs) also validate color, time server and weather drafts, parse file suffix lists, and supply the timeout choices and confirmations. The suffix summary uses the same formatting as the editable field. Settings also keeps a selected Browser action when it is still visible and chooses its replacement when the engine status changes.
 
+[System time](src/system_time.rs) selects inspection or editing based on the system’s available actions. The summary shows configured sources. Changing a server or automatic synchronization preserves the service identity and configuration version supplied by the host.
+
 Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
 Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.

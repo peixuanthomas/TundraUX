@@ -1,6 +1,7 @@
 use crate::process_host::registry::settings_forms::{
     self, AUTO_ADMIN_POLICIES, SCREEN_TIMEOUT_OPTIONS, TOP_BAR_ALIGNMENTS,
 };
+use crate::process_host::registry::settings_time;
 use tundra_sdk::settings::Value as PreferenceValue;
 mod animation;
 mod applications;

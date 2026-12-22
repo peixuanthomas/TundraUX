@@ -152,6 +152,8 @@ Background controllers report whether they consumed content, layout, notificatio
 
 Button hover clears when the pointer moves out of the focused window content or onto a toast. This leaves keyboard focus with the current window.
 
+Settings chooses the system clock action and edited value. Shell checks the latest action and keeps its service identity and configuration version for authorization.
+
 Shell forwards search actions, schedules previews and delivers edits to the document engine. Editor checks the current generation and revision for both search interfaces.
 
 For system configuration files, Shell handles authorization, private operation results and the document buffer. Editor decides which form or validation step follows each response.
