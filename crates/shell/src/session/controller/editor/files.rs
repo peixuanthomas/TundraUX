@@ -727,8 +727,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_editor_path(&mut self, path: std::path::PathBuf) -> bool {
-        if self.editor_open_reuses_document() && self.config_editor_active() {
-            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
+        if self.editor_open_reuses_document() && !self.allow_editor_document_change() {
             return false;
         }
         if self.route_window_launch(WindowLaunch::EditorPath(path.as_os_str().to_owned())) {
@@ -787,6 +786,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_editor_picker(&mut self, platform: &dyn Platform) {
+        if !self.allow_editor_document_change() {
+            return;
+        }
         if self.window_owner.is_app() {
             self.request_editor_file_picker(None, None);
             return;
@@ -936,10 +938,8 @@ impl ShellSession {
         {
             return false;
         }
-        if self.config_editor_active()
-            && self.pages.editor.editor_config.edit.path.as_ref() == Some(&path)
-        {
-            self.config_editor_action(ui::EditorConfigAction::Preview);
+        if let Some(action) = self.pages.editor.editor_config.edit.save_action(&path) {
+            self.config_editor_action(action);
             return false;
         }
         if platform::management::is_system_config_path(&path) {

@@ -1,5 +1,5 @@
 //! Review, validation and recovery for a private configuration document.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tundra_sdk::document::{
     commands::EditorConfigAction as Action,
     config::{ConfigCheck, ConfigDocument, ConfigDraft},
@@ -195,10 +195,27 @@ impl State {
         Some(state)
     }
 
-    pub fn check_open(&self, replacing_busy_document: bool) -> Result<(), Text> {
-        if replacing_busy_document {
+    pub fn active(&self) -> bool {
+        self.path.is_some()
+    }
+
+    pub fn check_document_change(&self) -> Result<(), Text> {
+        Self::require_finished(self.active())
+    }
+
+    pub fn save_action(&self, target: &Path) -> Option<Action> {
+        (self.path.as_deref() == Some(target)).then_some(Action::Preview)
+    }
+
+    fn require_finished(blocked: bool) -> Result<(), Text> {
+        if blocked {
             return Err(msg!("app-editor-config-finish-document").into());
         }
+        Ok(())
+    }
+
+    pub fn check_open(&self, replacing_busy_document: bool) -> Result<(), Text> {
+        Self::require_finished(replacing_busy_document)?;
         if !self.path.as_ref().is_some_and(|path| path.is_absolute()) {
             return Err(msg!("app-editor-config-absolute-path").into());
         }
@@ -603,6 +620,19 @@ mod tests {
             check: ConfigCheck::NotChecked,
             backup_id: None,
         }
+    }
+
+    #[test]
+    fn only_the_current_configuration_target_opens_review() {
+        let target = Path::new("original.conf");
+        let state = State::default();
+        assert!(state.check_document_change().is_ok());
+        assert_eq!(state.save_action(target), None);
+
+        let state = State::open(target.to_owned());
+        assert!(state.check_document_change().is_err());
+        assert_eq!(state.save_action(target), Some(Action::Preview));
+        assert_eq!(state.save_action(Path::new("copy.bin")), None);
     }
 
     #[test]

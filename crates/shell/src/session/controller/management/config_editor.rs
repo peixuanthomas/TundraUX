@@ -249,8 +249,17 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn config_editor_active(&self) -> bool {
-        self.pages.editor.editor_config.edit.path.is_some()
+        self.pages.editor.editor_config.edit.active()
     }
+
+    pub(in crate::session) fn allow_editor_document_change(&mut self) -> bool {
+        if let Err(message) = self.pages.editor.editor_config.edit.check_document_change() {
+            self.notify_toast(message);
+            return false;
+        }
+        true
+    }
+
     pub(in crate::session) fn config_editor_form_visible(&self) -> bool {
         self.active_screen() == ShellScreen::Editor
             && self
@@ -751,6 +760,33 @@ mod tests {
         assert_eq!(s.active_screen(), ShellScreen::Management);
         assert!(!s.config_editor_active());
     }
+    #[test]
+    fn ordinary_file_actions_keep_the_private_configuration_and_its_unsaved_text() {
+        let mut s = loaded();
+        let _language = i18n::enter_snapshot(s.language.clone());
+        let platform = &platform::mock::UnsupportedPlatform;
+        let owner = s.active_page_id();
+        s.replace_config_text(&document("original\n"), "candidate\n".into());
+
+        s.open_editor_picker(platform);
+        assert_eq!(
+            s.to_shell_chrome_view_model().status.toast,
+            Some(i18n::tr!("app-editor-config-finish-document"))
+        );
+        s.activate_editor_toolbar(ui::EditorToolbarAction::New, platform);
+        s.activate_editor_toolbar(ui::EditorToolbarAction::Open, platform);
+        s.request_document_save(true, platform);
+        assert!(!s.open_editor_path("ordinary.txt".into()));
+        assert_eq!(s.active_page_id(), owner);
+        assert_eq!(s.config_text(), "candidate\n");
+        assert!(s.config_editor_active());
+        assert!(s.app.editor_state().unwrap().is_dirty());
+        assert!(s.pages.editor.editor_load_state.is_none());
+        assert!(s.pages.editor.editor_save_state.is_none());
+        assert!(s.pages.editor.editor_config.pending_action.is_none());
+        assert!(s.pages.common.error_message.is_none());
+    }
+
     #[test]
     fn failed_check_blocks_save_and_keeps_candidate_text() {
         let mut s = loaded();

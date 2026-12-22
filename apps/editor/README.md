@@ -4,7 +4,7 @@ Editor selects the [document template](../../crates/sdk/src/document.rs). It tra
 
 [Search](src/search.rs) supplies the options, shortcuts and scope for the inline bar and configuration forms. It tracks the document generation and revision for replacement requests. Editor supplies up to 40 complete replacements for preview. The host formats each row. The document engine checks all replacement ranges before applying them together.
 
-[System configuration](src/config.rs) owns the review workflow. It shows content and file property differences, checks the reviewed text before saving, detaches edited recovery copies and selects the related service. The host sends private candidates to the platform for validation and authorized writes.
+[System configuration](src/config.rs) owns the review workflow. While a configuration is open, it blocks New, Open and Save As. Saving the active path opens review. A Vim write to a separate file leaves the configuration in place. It shows content and file property differences, checks the reviewed text before saving, detaches edited recovery copies and selects the related service. The host sends private candidates to the platform for validation and authorized writes.
 
 [Table feedback](src/table.rs) reports the width supplied by the host, which side changed and why the last column cannot be removed.
 

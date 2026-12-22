@@ -125,11 +125,10 @@ impl ShellSession {
             return;
         }
         self.initialize_editor_vim_mode();
-        if self.active_screen() == ShellScreen::Editor && self.config_editor_active() {
-            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
-            return;
-        }
         if self.active_screen() == ShellScreen::Editor {
+            if !self.allow_editor_document_change() {
+                return;
+            }
             self.sync_document();
             let loading = self.pages.editor.editor_load_state.is_some();
             for effect in self

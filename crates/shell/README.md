@@ -138,7 +138,7 @@ An App accepts a typed event and returns a page or a request through the [SDK](.
 | --- | --- | --- |
 | Home and Launcher | Keep selection by ID, choose launch plans, check pasted rows and report batch additions | Fit text and image icons, manage focus and pass saved targets to the launch service for verification |
 | Explorer | Choose locations and file properties, validate destination names and resolve archive or transfer conflicts | Supply native metadata, present pickers for Save As and downloads, and verify paths and permissions |
-| Editor and Script Editor | Choose file access and syntax, check search revisions, supply replacement samples, review configuration edits and decide when to save | Run the document engine, draw previews, translate table drags into widths, retain recovery leases and check fingerprints on write |
+| Editor and Script Editor | Choose file access and syntax, check search revisions, supply replacement samples, guard private configuration drafts and decide when to review or save | Run the document engine, draw previews, translate table drags into widths, retain recovery leases and check fingerprints on write |
 | Browser | Choose navigation, reading mode, history and download actions | Manage Chromium, select supported image output and lay out the current tab |
 | Setup and Settings | Choose fields and actions, validate drafts and interpret update results | Show locks, recheck provider and configuration versions, run workers and persist authorized changes |
 | Clock and System Status | Edit times, group reminders, manage dashboard drafts, rank samples and summarize diagnostic results | Advance the scheduler, draw the requested size choices, send back the selected size, map samples into widgets and authorize repairs |

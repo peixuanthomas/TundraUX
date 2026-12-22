@@ -1069,15 +1069,6 @@ impl ShellSession {
         action: ui::EditorToolbarAction,
         platform: &dyn Platform,
     ) {
-        if self.config_editor_active()
-            && matches!(
-                action,
-                ui::EditorToolbarAction::New | ui::EditorToolbarAction::Open
-            )
-        {
-            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
-            return;
-        }
         use document_engine::EditorCommand;
         use tundra_sdk::document::{Effect, Event};
         self.sync_document();

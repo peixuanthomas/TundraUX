@@ -11,8 +11,7 @@ impl ShellSession {
 
     pub(in crate::session) fn new_edit_document_as(&mut self, script_workspace: bool) {
         self.initialize_editor_vim_mode();
-        if self.config_editor_active() {
-            self.notify_toast(i18n::msg!("app-editor-config-finish-document"));
+        if !self.allow_editor_document_change() {
             return;
         }
         self.enter_new_page(ShellScreen::Editor);
