@@ -1285,7 +1285,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
         let selection = if launcher {
             state.pages.launcher.launcher_selected_index
         } else {
-            state.pages.home.selected_home_entry_index
+            state.selected_home_entry_index()
         };
         for pointer in [
             InputEvent::mouse_moved((0, 39)),
@@ -1306,7 +1306,7 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
                 if launcher {
                     state.pages.launcher.launcher_selected_index
                 } else {
-                    state.pages.home.selected_home_entry_index
+                    state.selected_home_entry_index()
                 },
                 selection
             );

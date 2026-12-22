@@ -188,10 +188,7 @@ impl LauncherViewModel {
         view_mode: LauncherViewMode,
         ascii_assets: RuntimeAsciiAssets,
     ) -> Self {
-        let selected_index = page
-            .items
-            .iter()
-            .position(|item| Some(item.id.as_str()) == page.selected);
+        let selected_index = page.selected_index();
         let items = page
             .items
             .iter()

@@ -1,6 +1,6 @@
 # app-home
 
-Home chooses the default shortcuts and keeps Launcher available when shortcuts are removed. It takes saved IDs and the available catalog, then supplies the grid's display order and selection. Opening sends the target ID to the workspace. Organizing requests a new order without changing the displayed order before a successful save. Removing a shortcut leaves its Launcher entry untouched.
+Home chooses the default shortcuts and keeps Launcher available when shortcuts are removed. It takes saved IDs and the available catalog, then supplies the grid's display order and selection. The first visible shortcut is selected initially. An explicit selection follows its ID through order changes and falls back to the first visible item when removed. Opening sends the target ID to the workspace. Organizing requests a new order without changing the displayed order before a successful save. Removing a shortcut leaves its Launcher entry untouched.
 
 Home defines the initial shortcut list. The registry supplies the same defaults to Launcher when no list has been saved. Both Apps share the SDK's shortcut IDs. The host checks the account and saved version through SessionServices. When a covered desktop appears again, it reads the latest saved shortcuts before the first frame.
 

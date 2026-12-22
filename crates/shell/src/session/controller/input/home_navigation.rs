@@ -100,48 +100,22 @@ impl ShellSession {
             .is_some_and(|session| session.role == UserRole::Guest)
     }
 
-    pub(in crate::session) fn sync_home_entry_selection(&mut self) {
-        let count = self.user_home_entries().len();
-        self.pages.home.selected_home_entry_index = if count == 0 {
-            0
-        } else {
-            self.pages.home.selected_home_entry_index.min(count - 1)
-        };
-        self.sync_home_viewport();
-    }
-
     pub(in crate::session) fn select_home_entry(&mut self, index: usize) {
-        let entries = self.user_home_entries();
-        if entries.is_empty() {
-            self.pages.home.selected_home_entry_index = 0;
+        let grid = self.home_grid();
+        let page = grid.page();
+        let Some(item) = page.items.get(index).or_else(|| page.items.last()) else {
             return;
-        }
-
-        self.pages.home.selected_home_entry_index = index.min(entries.len() - 1);
-        self.home_action(Event::Select(
-            entries[self.pages.home.selected_home_entry_index]
-                .icon_identity()
-                .to_owned(),
-        ));
+        };
+        self.home_action(Event::Select(item.id.clone()));
         self.sync_home_viewport();
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-            "app-home-selected",
-            name = entries[self.pages.home.selected_home_entry_index]
-                .label
-                .clone()
-        )));
+        self.notify_status(i18n::msg!("app-home-selected", name = item.name.clone()));
     }
 
     pub(in crate::session) fn select_home_entry_delta(&mut self, delta: isize) {
-        let count = self.user_home_entries().len();
-        if count == 0 {
-            self.pages.home.selected_home_entry_index = 0;
-            return;
-        }
-
-        let current = self.selected_home_entry_index().min(count - 1) as isize;
-        let next = (current + delta).clamp(0, count.saturating_sub(1) as isize);
-        self.select_home_entry(next as usize);
+        self.select_home_entry(
+            self.selected_home_entry_index()
+                .saturating_add_signed(delta),
+        );
     }
 
     pub(in crate::session) fn select_home_entry_row_delta(&mut self, direction: isize) {
@@ -169,7 +143,6 @@ impl ShellSession {
         }) else {
             return;
         };
-        self.pages.home.selected_home_entry_index = index;
         if key == "launcher" {
             self.open_launcher(platform);
         } else if let Some(id) = key.strip_prefix("launcher.") {
@@ -203,7 +176,7 @@ impl ShellSession {
         Some(ui::home_layout(main, &self.to_home_view_model()))
     }
 
-    fn sync_home_viewport(&mut self) {
+    pub(in crate::session) fn sync_home_viewport(&mut self) {
         if let Some(layout) = self.home_content_layout() {
             self.pages.home.home_viewport_offset = layout.visible_start;
         }
@@ -285,20 +258,17 @@ impl ShellSession {
             layout.visible_capacity,
         );
         self.pages.home.home_viewport_offset = requested / layout.columns * layout.columns;
-        let count = self.user_home_entries().len();
-        if count > 0 {
-            let last = self
-                .pages
-                .home
-                .home_viewport_offset
-                .saturating_add(layout.visible_capacity)
-                .saturating_sub(1)
-                .min(count - 1);
-            self.pages.home.selected_home_entry_index = self
-                .pages
-                .home
-                .selected_home_entry_index
-                .clamp(self.pages.home.home_viewport_offset.min(last), last);
+        let grid = self.home_grid();
+        let page = grid.page();
+        if let Some(selected) = page.selected_index() {
+            let first = self.pages.home.home_viewport_offset;
+            let last = first.saturating_add(layout.visible_capacity.saturating_sub(1));
+            let index = selected.clamp(first, last);
+            if index != selected
+                && let Some(item) = page.items.get(index)
+            {
+                self.home_action(Event::Select(item.id.clone()));
+            }
         }
     }
 

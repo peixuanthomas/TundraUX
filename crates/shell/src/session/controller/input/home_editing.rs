@@ -55,7 +55,7 @@ impl ShellSession {
         self.pages.home.revision = revision;
         self.pages.home.drag = None;
         self.home_action(Event::Preferences { order, shortcuts });
-        self.sync_home_entry_selection();
+        self.sync_home_viewport();
     }
 
     pub(in crate::session) fn home_requests_power_menu(&self) -> bool {
@@ -123,7 +123,7 @@ impl ShellSession {
         };
         if self.save_home_preference("shortcuts", &shortcuts) {
             self.home_action(Event::ShortcutsSaved(shortcuts));
-            self.sync_home_entry_selection();
+            self.sync_home_viewport();
             self.refresh_hit_map();
         }
     }

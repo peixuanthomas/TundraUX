@@ -124,15 +124,10 @@ impl ShellSession {
             .overlay_interaction_ready();
         self.hit_map_generation = self.hit_map_generation.saturating_add(1);
         self.hit_map = build_shell_hit_map(self, layout, content, notification, overlay);
-        if let ui::ContentArea::Grid(model) = content {
-            self.pages.home.selected_home_entry_index = self
-                .pages
-                .home
-                .selected_home_entry_index
-                .min(model.entries().len().saturating_sub(1));
-            if !layout.is_compact() {
-                self.pages.home.home_viewport_offset = layout.grid(model).visible_start;
-            }
+        if let ui::ContentArea::Grid(model) = content
+            && !layout.is_compact()
+        {
+            self.pages.home.home_viewport_offset = layout.grid(model).visible_start;
         }
         let (focus_manager, focus_order) = Self::manager_for_order(
             self.frame_focus_order(content, overlay),

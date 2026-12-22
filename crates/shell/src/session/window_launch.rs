@@ -280,7 +280,7 @@ impl WindowLaunch {
             }
             Self::Home => {
                 state.load_home_order();
-                state.sync_home_entry_selection();
+                state.sync_home_viewport();
                 state.refresh_hit_map();
             }
             Self::Launcher { select, command } => {

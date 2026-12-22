@@ -10,7 +10,7 @@ Create a new layout after a resize or a change of view model. An input arriving 
 
 The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands.
 
-The Launcher grid and details table use the icon area from their layout. A workspace icon records visible pixels and a cell fallback. The parent terminal owns the graphics protocol.
+The Launcher grid and details table resolve the selected ID through the SDK and use the icon area from their layout. A workspace icon records visible pixels and a cell fallback. The parent terminal owns the graphics protocol.
 
 Browser and Editor can forward a complete JPEG to a verified iTerm2-compatible terminal outside tmux. Shell places the image in the existing content rectangle. Clipped or covered images use character cells, so the picture stays within its pane. Kitty, Sixel and tmux keep their existing image encoders.
 

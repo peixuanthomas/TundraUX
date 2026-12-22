@@ -123,3 +123,19 @@ fn independent_resources_cover_both_languages() {
     };
     assert_ne!(title("zh-CN"), title("en-US"));
 }
+
+#[test]
+fn initial_order_selects_the_first_item_and_explicit_selection_survives_refresh() {
+    let mut app = create();
+    let refresh = |first: &str| Event::Preferences {
+        order: vec![first.into()],
+        shortcuts: None,
+    };
+    app.update(refresh("settings"));
+    assert_eq!(app.page().selected, Some("settings"));
+    app.update(Event::Select("browser".into()));
+    app.update(refresh("explorer"));
+    assert_eq!(app.page().selected, Some("browser"));
+    app.update(Event::ShortcutsSaved(vec!["settings".into()]));
+    assert_eq!(app.page().selected, Some("settings"));
+}

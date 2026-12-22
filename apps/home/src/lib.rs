@@ -75,9 +75,9 @@ impl Home {
         if self
             .selected
             .as_ref()
-            .is_none_or(|id| !self.items.iter().any(|entry| entry.id == *id))
+            .is_some_and(|id| !self.items.iter().any(|entry| entry.id == *id))
         {
-            self.selected = self.items.first().map(|entry| entry.id.clone());
+            self.selected = None;
         }
         self.organizing &= !self.items.is_empty();
     }
@@ -153,7 +153,10 @@ impl App<GridTemplate> for Home {
                 Back::PowerMenu
             },
             can_manage: true,
-            selected: self.selected.as_deref(),
+            selected: self
+                .selected
+                .as_deref()
+                .or_else(|| self.items.first().map(|item| item.id.as_str())),
             query: "",
             organizing: self.organizing,
             reorderable: self.organizing && self.items.len() > 1,

@@ -31,34 +31,19 @@ impl Default for CommonPageState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct HomePageState {
     pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::grid::GridTemplate>>,
     pub(super) revision: u64,
     pub(super) order_user_id: Option<String>,
     pub(super) context_menu: Option<(String, ui::components::ContextMenu)>,
     pub(super) drag: Option<HomeDragState>,
-    pub(super) selected_home_entry_index: usize,
     pub(super) home_viewport_offset: usize,
 }
 impl HomePageState {
     pub(super) fn editing(&self) -> bool {
         use tundra_sdk::App;
         self.app.as_ref().is_some_and(|app| app.page().organizing)
-    }
-}
-
-impl Default for HomePageState {
-    fn default() -> Self {
-        Self {
-            app: None,
-            revision: 0,
-            order_user_id: None,
-            context_menu: None,
-            drag: None,
-            selected_home_entry_index: 0,
-            home_viewport_offset: 0,
-        }
     }
 }
 

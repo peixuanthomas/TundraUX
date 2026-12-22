@@ -315,6 +315,11 @@ impl Page<'_> {
         self.items.iter().find(|entry| entry.id == id)
     }
 
+    pub fn selected_index(&self) -> Option<usize> {
+        let selected = self.selected?;
+        self.items.iter().position(|item| item.id == selected)
+    }
+
     pub fn moved(&self, id: &str, destination: usize) -> Option<Vec<String>> {
         if !self.reorderable || destination >= self.items.len() {
             return None;

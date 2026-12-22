@@ -24,6 +24,26 @@ fn drag_points(state: &ShellSession) -> (CellPosition, CellPosition) {
 }
 
 #[test]
+fn home_selection_follows_the_shortcut_after_a_preference_refresh() {
+    let mut state = state((120, 40));
+    let shortcuts = order(&state);
+    state.select_home_entry(1);
+    let mut reordered = shortcuts.clone();
+    reordered.rotate_left(1);
+    state.home_action(tundra_sdk::grid::Event::Preferences {
+        order: reordered.clone(),
+        shortcuts: Some(shortcuts.clone()),
+    });
+    state.sync_home_viewport();
+    assert_eq!(order(&state), reordered);
+    assert_eq!(
+        order(&state)[state.selected_home_entry_index()],
+        shortcuts[1]
+    );
+    assert_eq!(state.selected_home_entry_index(), 0);
+}
+
+#[test]
 fn home_edit_keyboard_moves_preserve_selection_and_escape_finishes() {
     let mut state = state((120, 40));
     let original = order(&state);

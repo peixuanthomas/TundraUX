@@ -93,7 +93,7 @@ Packages offers Add to Launcher after a successful install and for selected pack
 
 | Modules under [`session/controller/`](src/session/controller/) | Responsibility |
 | --- | --- |
-| `input/`, `background` | Shared hit testing, focus traversal, pointer capture, Home ordering and navigation, command dispatch, and polling of accepted results |
+| `input/`, `background` | Shared hit testing, focus traversal, pointer capture, Home viewport and navigation input, command dispatch, and polling of accepted results |
 | `editor/`, `script` | Document and settings actions, menus, find, save and recovery tasks, Vim switching, and run/pause/breakpoint controls |
 | `explorer/`, `launcher/`, `command_line/` | Browser and save picker, file tasks, launch/edit/reorder actions, and embedded CLI navigation |
 | `management/`, `auto_admin/`, `privilege_session` | System pages, selected targets, action forms, package and scheduled-task flows, configuration editing/backups, task output, AA prompts, and authorization lifetime |

@@ -126,12 +126,11 @@ impl ShellSession {
     }
 
     pub fn selected_home_entry_index(&self) -> usize {
-        let count = self.user_home_entries().len();
-        if count == 0 {
-            0
-        } else {
-            self.pages.home.selected_home_entry_index.min(count - 1)
+        use tundra_sdk::App as _;
+        if !self.owns_home() {
+            return 0;
         }
+        self.home_grid().page().selected_index().unwrap_or(0)
     }
 
     pub fn hovered_component(&self) -> Option<ShellComponent> {
