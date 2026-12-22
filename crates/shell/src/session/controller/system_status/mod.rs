@@ -4,7 +4,7 @@ use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
 use tundra_sdk::dashboard::{
-    DashboardTemplate, Effect, Event, History, Metric, Pressure, Reading, Volume,
+    DashboardTemplate, Effect, Event, History, Metric, PlacementChange, Pressure, Reading, Volume,
 };
 use tundra_sdk::{App, Instance, Launch, RequestId};
 
@@ -99,10 +99,8 @@ impl ShellSession {
         self.enter_new_page(ShellScreen::SystemStatus);
         self.navigate_dashboard(None);
         self.pages.system_status.system_status_dashboard_scroll_row = 0;
-        self.pages.system_status.system_status_dashboard_draft = None;
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
-        self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
@@ -275,10 +273,8 @@ impl ShellSession {
         self.pages.system_status.system_status_dashboard_focus =
             ui::SystemStatusDashboardFocus::default();
         self.pages.system_status.system_status_dashboard_scroll_row = 0;
-        self.pages.system_status.system_status_dashboard_draft = None;
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
-        self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
@@ -343,26 +339,20 @@ impl ShellSession {
         if !matches!(
             self.pages.system_status.system_status_route,
             ui::SystemStatusRoute::Dashboard
-        ) || self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
+        ) || self.dashboard_model().editing
         {
             return;
         }
         let dashboard = self.system_status_dashboard_config();
         let Some(Effect::Status(message)) = self.dashboard_update(Event::Edit {
             revision: self.workspace_profile_revision(),
-            metrics: dashboard.widgets.clone(),
+            dashboard,
         }) else {
             return;
         };
         self.begin_workspace_draft();
-        self.pages.system_status.system_status_dashboard_draft = Some(dashboard);
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
-        self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
@@ -372,11 +362,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn request_cancel_system_status_dashboard_edit(&mut self) {
-        let changed = self.system_status_dashboard_is_dirty();
-        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Cancel { changed }) {
+        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Cancel) {
             self.end_system_status_dashboard_edit(message);
         } else if self.dashboard_model().confirm_discard {
-            self.pages.system_status.system_status_discard_dialog = true;
             self.pages
                 .system_status
                 .system_status_discard_confirm_selected = true;
@@ -390,10 +378,8 @@ impl ShellSession {
     }
 
     fn end_system_status_dashboard_edit(&mut self, message: i18n::LocalizedText) {
-        self.pages.system_status.system_status_dashboard_draft = None;
         self.pages.system_status.system_status_add_picker = None;
         self.pages.system_status.system_status_size_picker = None;
-        self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
@@ -406,22 +392,13 @@ impl ShellSession {
 
     pub(in crate::session) fn continue_system_status_dashboard_edit(&mut self) {
         self.dashboard_update(Event::Continue);
-        self.pages.system_status.system_status_discard_dialog = false;
         self.pages
             .system_status
             .system_status_discard_confirm_selected = true;
     }
 
     pub(in crate::session) fn save_system_status_dashboard(&mut self) {
-        let Some(dashboard) = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .clone()
-        else {
-            return;
-        };
-        if !self.system_status_save_enabled() {
+        if !self.dashboard_model().can_save {
             return;
         }
         let Some(storage) = self.storage_manager.clone() else {
@@ -432,8 +409,11 @@ impl ShellSession {
             self.notify_page_error(i18n::msg!("shell-login-required"));
             return;
         };
-        let Some(Effect::Save { request, revision }) =
-            self.dashboard_update(Event::Save { changed: true })
+        let Some(Effect::Save {
+            request,
+            revision,
+            dashboard,
+        }) = self.dashboard_update(Event::Save)
         else {
             return;
         };
@@ -443,19 +423,13 @@ impl ShellSession {
                     .ok_or_else(|| io::Error::other(i18n::tr!("workspace-services-unavailable")))?;
                 let patch = crate::session_services::SessionProfile {
                     appearance: None,
-                    dashboard: Some(dashboard.clone()),
+                    dashboard: Some(dashboard),
                 };
                 let operation = workspace_protocol::ServiceOperation::WriteProfile {
                     revision,
                     profile: crate::session_services::SessionServicesClient::encode(&patch)?,
                 };
-                let draft = (
-                    self.pages.common.workspace_draft,
-                    self.pages
-                        .system_status
-                        .system_status_dashboard_draft
-                        .clone(),
-                );
+                let draft = self.pages.common.workspace_draft;
                 self.submit_workspace_write(operation, true, move |state, result| {
                     let result = result
                         .and_then(|value| match value {
@@ -468,25 +442,8 @@ impl ShellSession {
                         })
                         .map(|profile| state.apply_workspace_profile(profile))
                         .map_err(|error| error.to_string().into());
-                    if (
-                        state.pages.common.workspace_draft,
-                        state
-                            .pages
-                            .system_status
-                            .system_status_dashboard_draft
-                            .clone(),
-                    ) == draft
-                    {
+                    if state.pages.common.workspace_draft == draft {
                         state.finish_system_status_dashboard_save(request, result);
-                    } else if state.pages.common.workspace_draft == draft.0 {
-                        let revision = result
-                            .is_ok()
-                            .then(|| state.workspace_profile_revision())
-                            .flatten();
-                        state.dashboard_update(Event::Superseded(request, revision));
-                        if let Err(error) = result {
-                            state.notify_page_error(error);
-                        }
                     }
                 })
             })();
@@ -517,6 +474,7 @@ impl ShellSession {
         request: RequestId,
         saved: Result<(), i18n::LocalizedText>,
     ) {
+        let saved = saved.map(|()| self.workspace_profile_revision());
         match self.dashboard_update(Event::Saved(request, saved)) {
             Some(Effect::Status(message)) => self.end_system_status_dashboard_edit(message),
             Some(Effect::Error(error)) => self.notify_page_error(error),
@@ -536,12 +494,7 @@ impl ShellSession {
         {
             return;
         }
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
-        {
+        if self.dashboard_model().editing {
             self.pages.system_status.system_status_dashboard_focus =
                 ui::SystemStatusDashboardFocus::Add;
         }
@@ -689,22 +642,10 @@ impl ShellSession {
         {
             return;
         }
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
+        if !self.dashboard_model().editing {
             self.begin_system_status_dashboard_edit();
         }
-        if let Some(Effect::Include(target, message)) = self.dashboard_update(Event::Include(kind))
-            && let Some(dashboard) = self
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .as_mut()
-            && dashboard.add_widget(target)
-        {
+        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Include(kind)) {
             self.pages.system_status.system_status_selected_widget = Some(kind);
             self.pages.system_status.system_status_dashboard_focus =
                 ui::SystemStatusDashboardFocus::Widget(ui_widget_kind(kind));
@@ -719,14 +660,7 @@ impl ShellSession {
         let Some(kind) = self.pages.system_status.system_status_selected_widget else {
             return;
         };
-        if let Some(Effect::Exclude(target, message)) = self.dashboard_update(Event::Exclude(kind))
-            && let Some(dashboard) = self
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .as_mut()
-            && dashboard.remove_widget(target)
-        {
+        if let Some(Effect::Status(message)) = self.dashboard_update(Event::Exclude(kind)) {
             self.notify_status(message);
             self.pages.system_status.system_status_selected_widget = None;
             self.ensure_system_status_widget_selection();
@@ -751,29 +685,11 @@ impl ShellSession {
         let Some((_, layout)) = self.system_status_layout() else {
             return;
         };
-        let profile = storage_profile(layout.profile);
-        let next = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .and_then(|dashboard| {
-                dashboard
-                    .layout(profile)
-                    .placements
-                    .iter()
-                    .find(|placement| placement.kind == kind)
-            })
-            .map(|placement| placement.size.cycle());
-        if let (Some(dashboard), Some(next)) = (
-            self.pages
-                .system_status
-                .system_status_dashboard_draft
-                .as_mut(),
-            next,
-        ) {
-            dashboard.resize_widget(profile, kind, next);
-        }
+        self.dashboard_update(Event::Arrange {
+            profile: storage_profile(layout.profile),
+            metric: kind,
+            change: PlacementChange::CycleSize,
+        });
         self.clamp_system_status_dashboard_scroll();
     }
 
@@ -788,35 +704,13 @@ impl ShellSession {
         ) else {
             return;
         };
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
-            return;
-        }
-        let profile = storage_profile(layout.profile);
-        let Some(size) = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .and_then(|dashboard| {
-                dashboard
-                    .layout(profile)
-                    .placements
-                    .iter()
-                    .find(|placement| placement.kind == kind)
-                    .map(|placement| placement.size)
-            })
+        let model = self.dashboard_model();
+        let Some(selected) = model
+            .draft
+            .and_then(|draft| draft.placement(storage_profile(layout.profile), kind))
+            .and_then(|item| model.sizes.iter().position(|size| *size == item.size))
         else {
             return;
-        };
-        let selected = match size {
-            storage::SystemStatusWidgetSize::Small => 0,
-            storage::SystemStatusWidgetSize::Wide => 1,
-            storage::SystemStatusWidgetSize::Large => 2,
         };
         self.pages.system_status.system_status_dashboard_focus =
             ui::SystemStatusDashboardFocus::Size;
@@ -840,12 +734,7 @@ impl ShellSession {
         ) {
             return;
         }
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
+        if !self.dashboard_model().editing {
             self.begin_system_status_dashboard_edit();
         }
         self.select_system_status_widget(kind);
@@ -880,7 +769,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_system_status_size_picker_item(&mut self, index: usize) {
-        if index < 3 {
+        if index < self.dashboard_model().sizes.len() {
             if let Some(picker) = self.pages.system_status.system_status_size_picker.as_mut() {
                 picker.selected = index;
             }
@@ -910,19 +799,12 @@ impl ShellSession {
         ) else {
             return;
         };
-        let size = match index {
-            0 => storage::SystemStatusWidgetSize::Small,
-            1 => storage::SystemStatusWidgetSize::Wide,
-            2 => storage::SystemStatusWidgetSize::Large,
-            _ => return,
-        };
-        if let Some(dashboard) = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_mut()
-        {
-            dashboard.resize_widget(storage_profile(layout.profile), kind, size);
+        if let Some(&size) = self.dashboard_model().sizes.get(index) {
+            self.dashboard_update(Event::Arrange {
+                profile: storage_profile(layout.profile),
+                metric: kind,
+                change: PlacementChange::Resize(size),
+            });
             self.pages.system_status.system_status_size_picker = None;
             self.pages.system_status.system_status_dashboard_focus =
                 ui::SystemStatusDashboardFocus::Size;
@@ -941,36 +823,14 @@ impl ShellSession {
         let Some((_, layout)) = self.system_status_layout() else {
             return;
         };
-        let profile = storage_profile(layout.profile);
-        let target = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .and_then(|dashboard| {
-                dashboard
-                    .layout(profile)
-                    .placements
-                    .iter()
-                    .find(|placement| placement.kind == kind)
-            })
-            .map(|placement| {
-                (
-                    u8::try_from((i16::from(placement.column) + column_delta).max(0))
-                        .unwrap_or(u8::MAX),
-                    u16::try_from((i32::from(placement.row) + i32::from(row_delta)).max(0))
-                        .unwrap_or(u16::MAX),
-                )
-            });
-        if let (Some(dashboard), Some((column, row))) = (
-            self.pages
-                .system_status
-                .system_status_dashboard_draft
-                .as_mut(),
-            target,
-        ) {
-            dashboard.move_widget(profile, kind, column, row);
-        }
+        self.dashboard_update(Event::Arrange {
+            profile: storage_profile(layout.profile),
+            metric: kind,
+            change: PlacementChange::MoveBy {
+                columns: column_delta,
+                rows: row_delta,
+            },
+        });
         self.clamp_system_status_dashboard_scroll();
     }
 
@@ -985,16 +845,12 @@ impl ShellSession {
         let widgets = model.dashboard.widgets(layout.profile);
         if widgets.is_empty() {
             self.pages.system_status.system_status_selected_widget = None;
-            self.pages.system_status.system_status_dashboard_focus = if self
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .is_some()
-            {
-                ui::SystemStatusDashboardFocus::Add
-            } else {
-                ui::SystemStatusDashboardFocus::Edit
-            };
+            self.pages.system_status.system_status_dashboard_focus =
+                if self.dashboard_model().editing {
+                    ui::SystemStatusDashboardFocus::Add
+                } else {
+                    ui::SystemStatusDashboardFocus::Edit
+                };
             return;
         }
         let current = self
@@ -1163,11 +1019,7 @@ impl ShellSession {
         {
             return;
         }
-        let editing = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some();
+        let editing = self.dashboard_model().editing;
         match (
             editing,
             self.pages.system_status.system_status_dashboard_focus,
@@ -1203,12 +1055,7 @@ impl ShellSession {
         kind: ui::SystemStatusWidgetKind,
         coordinates: CellPosition,
     ) {
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
+        if !self.dashboard_model().editing {
             return;
         }
         self.select_system_status_widget(kind);
@@ -1244,10 +1091,9 @@ impl ShellSession {
             kind: storage_widget_kind(kind),
             profile: storage_profile(layout.profile),
             origin: self
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .clone()
+                .dashboard_model()
+                .draft
+                .cloned()
                 .expect("dashboard edit draft checked"),
             grab_column,
             grab_row,
@@ -1277,14 +1123,16 @@ impl ShellSession {
                 .checked_div(ui::LOGICAL_ROW_HEIGHT + ui::LOGICAL_ROW_GAP)
                 .unwrap_or(0),
         );
-        let mut next = drag.origin;
-        next.move_widget(
-            drag.profile,
-            drag.kind,
-            u8::try_from(pointer_column.saturating_sub(drag.grab_column)).unwrap_or(u8::MAX),
-            pointer_row.saturating_sub(drag.grab_row),
-        );
-        self.pages.system_status.system_status_dashboard_draft = Some(next);
+        self.dashboard_update(Event::Arrange {
+            profile: drag.profile,
+            metric: drag.kind,
+            change: PlacementChange::Drag {
+                origin: drag.origin,
+                column: u8::try_from(pointer_column.saturating_sub(drag.grab_column))
+                    .unwrap_or(u8::MAX),
+                row: pointer_row.saturating_sub(drag.grab_row),
+            },
+        });
     }
 
     pub(in crate::session) fn finish_system_status_widget_drag(
@@ -1294,23 +1142,6 @@ impl ShellSession {
         self.update_system_status_widget_drag(coordinates);
         self.pages.system_status.system_status_widget_drag = None;
         self.clamp_system_status_dashboard_scroll();
-    }
-
-    pub(in crate::session) fn system_status_save_enabled(&self) -> bool {
-        self.pages
-            .system_status
-            .dashboard_app
-            .get()
-            .is_some_and(|app| app.page().can_save)
-            && self.system_status_dashboard_is_dirty()
-    }
-
-    pub(in crate::session) fn system_status_dashboard_is_dirty(&self) -> bool {
-        self.pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .is_some_and(|draft| *draft != self.system_status_dashboard_baseline())
     }
 
     pub(in crate::session) fn system_status_picker_kind_enabled(
@@ -1358,10 +1189,9 @@ impl ShellSession {
     pub(in crate::session) fn system_status_dashboard_config(
         &self,
     ) -> storage::SystemStatusDashboardConfig {
-        self.pages
-            .system_status
-            .system_status_dashboard_draft
-            .clone()
+        self.dashboard_model()
+            .draft
+            .cloned()
             .unwrap_or_else(|| self.system_status_dashboard_baseline())
     }
 
@@ -1418,18 +1248,11 @@ impl ShellSession {
             .system_status_selected_widget
             .map(ui_widget_kind)
             .map(ui::SystemStatusDashboardFocus::Widget)
-            .unwrap_or(
-                if self
-                    .pages
-                    .system_status
-                    .system_status_dashboard_draft
-                    .is_some()
-                {
-                    ui::SystemStatusDashboardFocus::Add
-                } else {
-                    ui::SystemStatusDashboardFocus::Edit
-                },
-            );
+            .unwrap_or(if self.dashboard_model().editing {
+                ui::SystemStatusDashboardFocus::Add
+            } else {
+                ui::SystemStatusDashboardFocus::Edit
+            });
     }
 
     fn record_system_status_history(&mut self, snapshot: &crate::host_state::StatusSnapshot) {

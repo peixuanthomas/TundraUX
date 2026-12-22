@@ -296,7 +296,7 @@ impl ShellSession {
                     selected: picker.selected,
                 }
             });
-        let dirty = self.system_status_dashboard_is_dirty();
+        let dirty = self.dashboard_model().dirty;
         let overview_metrics = if self.pages.system_status.system_status_route
             == ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Overview)
         {
@@ -340,11 +340,7 @@ impl ShellSession {
                 .map(super::super::controller::system_status::ui_widget_kind),
             focus: self.pages.system_status.system_status_dashboard_focus,
             scroll_row: self.pages.system_status.system_status_dashboard_scroll_row,
-            editing: self
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .is_some(),
+            editing: self.dashboard_model().editing,
             dirty,
             picker,
             size_picker: self
@@ -371,11 +367,8 @@ impl ShellSession {
                         .as_ref()
                         .and_then(|picker| picker.anchor)
                 }),
-            dialog: self
-                .pages
-                .system_status
-                .system_status_discard_dialog
-                .then(|| ui::SystemStatusDialogViewModel {
+            dialog: self.dashboard_model().confirm_discard.then(|| {
+                ui::SystemStatusDialogViewModel {
                     title: i18n::tr!("shell-discard-dashboard-changes"),
                     message: i18n::tr!("shell-your-unsaved-widget-layout-changes-will-be-lost"),
                     confirm_label: i18n::tr!("shell-discard"),
@@ -386,7 +379,8 @@ impl ShellSession {
                             .system_status
                             .system_status_discard_confirm_selected,
                     ),
-                }),
+                }
+            }),
             dragging: None,
             actions: ui::SystemStatusActionState {
                 refresh_disabled: self.system_status_refresh_revision().is_some(),
@@ -402,7 +396,7 @@ impl ShellSession {
                     .system_status
                     .system_status_selected_widget
                     .is_none(),
-                save_disabled: !self.system_status_save_enabled(),
+                save_disabled: !self.dashboard_model().can_save,
             },
             updated: refreshed.to_string(),
         }

@@ -134,6 +134,20 @@ pub enum RepairTarget<'a> {
     Storage(&'a str),
 }
 
+pub enum PlacementChange {
+    CycleSize,
+    Resize(SystemStatusWidgetSize),
+    MoveBy {
+        columns: i16,
+        rows: i16,
+    },
+    Drag {
+        origin: SystemStatusDashboardConfig,
+        column: u8,
+        row: u16,
+    },
+}
+
 pub enum Event {
     Record(Reading),
     Refresh(u64),
@@ -150,25 +164,23 @@ pub enum Event {
     Back,
     Edit {
         revision: Option<u64>,
-        metrics: Vec<Metric>,
+        dashboard: SystemStatusDashboardConfig,
     },
-    Cancel {
-        changed: bool,
+    Arrange {
+        profile: DashboardProfile,
+        metric: Metric,
+        change: PlacementChange,
     },
+    Cancel,
     Discard,
     Continue,
-    Save {
-        changed: bool,
-    },
-    Saved(RequestId, Result<(), Text>),
-    Superseded(RequestId, Option<u64>),
+    Save,
+    Saved(RequestId, Result<Option<u64>, Text>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     Refresh,
-    Include(Metric, Text),
-    Exclude(Metric, Text),
     Alert {
         key: String,
         message: Text,
@@ -178,6 +190,7 @@ pub enum Effect {
     Save {
         request: RequestId,
         revision: Option<u64>,
+        dashboard: SystemStatusDashboardConfig,
     },
     Status(Text),
     Error(Text),
@@ -188,7 +201,9 @@ pub struct Page<'a> {
     pub assess: fn(Health) -> Assessment,
     pub refresh_revision: Option<u64>,
     pub history: &'a History,
-    pub draft_metrics: Option<&'a [Metric]>,
+    pub draft: Option<&'a SystemStatusDashboardConfig>,
+    pub sizes: &'a [SystemStatusWidgetSize],
+    pub dirty: bool,
     pub overview: &'a [Metric],
     pub detail: Option<Metric>,
     pub editing: bool,

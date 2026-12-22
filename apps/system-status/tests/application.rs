@@ -1,6 +1,9 @@
 use app_system_status::{RESOURCES, create};
 use std::time::{Duration, UNIX_EPOCH};
-use tundra_sdk::dashboard::{Effect, Event, Metric, Pressure, Reading, Volume};
+use tundra_sdk::dashboard::{
+    DashboardProfile, Effect, Event, Metric, PlacementChange, Pressure, Reading,
+    SystemStatusDashboardConfig as Config, SystemStatusWidgetSize as Size, Volume,
+};
 use tundra_sdk::{App, Close, Launch};
 
 #[test]
@@ -123,7 +126,11 @@ fn diagnostics_returns_to_dashboard_and_save_replies_respect_the_active_draft() 
     let mut app = create();
     let edit = || Event::Edit {
         revision: Some(8),
-        metrics: vec![Metric::Cpu],
+        dashboard: Config {
+            widgets: vec![Metric::Cpu],
+            wide: Default::default(),
+            narrow: Default::default(),
+        },
     };
     app.update(Event::Open(Metric::Diagnostics));
     assert_eq!(app.page().detail, Some(Metric::Diagnostics));
@@ -131,47 +138,130 @@ fn diagnostics_returns_to_dashboard_and_save_replies_respect_the_active_draft() 
     app.update(Event::Back);
     assert_eq!(app.page().detail, None);
     app.update(edit());
+    assert!(!app.page().can_save);
+    assert!(app.update(Event::Save).is_empty());
     assert!(app.update(Event::Include(Metric::Cpu)).is_empty());
     app.update(Event::Include(Metric::Memory));
     app.update(Event::Exclude(Metric::Cpu));
-    assert_eq!(app.page().draft_metrics, Some([Metric::Memory].as_slice()));
-    app.update(Event::Cancel { changed: true });
+    assert_eq!(app.page().draft.unwrap().widgets, [Metric::Memory]);
+    app.update(Event::Cancel);
     assert!(app.page().confirm_discard);
-    assert!(app.update(Event::Save { changed: true }).is_empty());
+    assert!(app.update(Event::Save).is_empty());
     app.update(Event::Continue);
     assert_eq!(
-        app.update(Event::Save { changed: true }),
+        app.update(Event::Save),
         vec![Effect::Save {
             request: 1,
-            revision: Some(8)
+            revision: Some(8),
+            dashboard: app.page().draft.unwrap().clone(),
         }]
     );
     assert_eq!(app.request_close(), Close::Wait);
-    assert!(app.update(Event::Save { changed: true }).is_empty());
-    app.update(Event::Superseded(1, Some(9)));
-    assert!(app.update(Event::Saved(1, Ok(()))).is_empty());
+    assert!(app.update(Event::Save).is_empty());
+    app.update(Event::Include(Metric::Storage));
+    assert!(app.update(Event::Saved(1, Ok(Some(9)))).is_empty());
+    assert!(app.page().can_save);
     assert_eq!(
-        app.update(Event::Save { changed: true }),
+        app.page().draft.unwrap().widgets,
+        [Metric::Memory, Metric::Storage]
+    );
+    assert_eq!(
+        app.update(Event::Save),
         vec![Effect::Save {
             request: 2,
-            revision: Some(9)
+            revision: Some(9),
+            dashboard: app.page().draft.unwrap().clone(),
         }]
     );
+    assert!(app.update(Event::Saved(1, Ok(Some(9)))).is_empty());
+    assert!(app.page().saving);
     assert!(matches!(
         app.update(Event::Saved(2, Err("conflict".into())))
             .as_slice(),
         [Effect::Error(_)]
     ));
     assert!(app.page().editing);
-    app.update(Event::Save { changed: true });
+    app.update(Event::Save);
     assert!(matches!(
-        app.update(Event::Saved(3, Ok(()))).as_slice(),
+        app.update(Event::Saved(3, Ok(Some(10)))).as_slice(),
         [Effect::Status(_)]
     ));
     assert!(!app.page().editing);
     assert_eq!(app.request_close(), Close::Allow);
     app.update(edit());
     app.update(Event::Discard);
+    assert!(!app.page().editing);
+}
+
+#[test]
+fn edits_touch_only_the_selected_profile_and_drag_uses_the_original_layout() {
+    let mut app = create();
+    let original = Config::default();
+    let edit = |change| Event::Arrange {
+        profile: DashboardProfile::Wide,
+        metric: Metric::Cpu,
+        change,
+    };
+    app.update(edit(PlacementChange::CycleSize));
+    assert!(app.page().draft.is_none());
+    app.update(Event::Edit {
+        revision: None,
+        dashboard: original.clone(),
+    });
+    app.update(edit(PlacementChange::Resize(Size::Small)));
+    assert!(!app.page().dirty);
+    let drag = |column, row| {
+        edit(PlacementChange::Drag {
+            origin: original.clone(),
+            column,
+            row,
+        })
+    };
+    app.update(drag(0, 0));
+    assert!(app.page().dirty);
+    app.update(drag(4, 0));
+    assert_eq!(app.page().draft, Some(&original));
+    assert!(!app.page().dirty);
+    app.update(edit(PlacementChange::MoveBy {
+        columns: i16::MAX,
+        rows: -1,
+    }));
+    let cpu = |dashboard: &Config| {
+        dashboard
+            .placement(DashboardProfile::Wide, Metric::Cpu)
+            .unwrap()
+            .clone()
+    };
+    let placed = cpu(app.page().draft.unwrap());
+    assert_eq!((placed.column, placed.row), (6, 0));
+    app.update(edit(PlacementChange::CycleSize));
+    assert_eq!(cpu(app.page().draft.unwrap()).size, Size::Wide);
+    app.update(edit(PlacementChange::Resize(Size::Large)));
+    assert_eq!(cpu(app.page().draft.unwrap()).size, Size::Large);
+    assert_eq!(app.page().draft.unwrap().narrow, original.narrow);
+    app.update(Event::Discard);
+    assert!(app.page().draft.is_none());
+}
+
+#[test]
+fn saving_a_layout_then_reverting_it_keeps_the_reversion_dirty() {
+    let mut app = create();
+    let original = Config::default();
+    app.update(Event::Edit {
+        revision: Some(1),
+        dashboard: original.clone(),
+    });
+    app.update(Event::Include(Metric::Battery));
+    let submitted = app.page().draft.unwrap().clone();
+    app.update(Event::Save);
+    app.update(Event::Exclude(Metric::Battery));
+    assert_eq!(app.page().draft, Some(&original));
+    app.update(Event::Saved(1, Ok(Some(2))));
+    assert!(app.page().can_save);
+    app.update(Event::Include(Metric::Battery));
+    assert_eq!(app.page().draft, Some(&submitted));
+    assert!(!app.page().dirty);
+    app.update(Event::Cancel);
     assert!(!app.page().editing);
 }
 

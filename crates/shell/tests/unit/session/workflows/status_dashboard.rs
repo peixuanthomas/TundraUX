@@ -1,4 +1,5 @@
 use super::*;
+use tundra_sdk::dashboard::Event as DashboardEvent;
 
 #[test]
 fn system_status_arrow_navigation_follows_mixed_size_card_edges() {
@@ -16,16 +17,12 @@ fn system_status_arrow_navigation_follows_mixed_size_card_edges() {
 
     for editing in [false, true] {
         if editing {
-            state.begin_system_status_dashboard_edit();
-            state
-                .pages
-                .system_status
-                .system_status_dashboard_draft
-                .as_mut()
-                .unwrap()
-                .wide
-                .placements
-                .reverse();
+            let mut dashboard = state.system_status_dashboard_config();
+            dashboard.wide.placements.reverse();
+            state.dashboard_update(DashboardEvent::Edit {
+                revision: None,
+                dashboard,
+            });
         }
         for (from, targets) in [
             (
@@ -148,13 +145,7 @@ fn system_status_arrow_navigation_reaches_offscreen_cards_and_scroll_clamps() {
     set_test_auth_role(&mut state, UserRole::Admin);
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
-    state.begin_system_status_dashboard_edit();
-    let mut draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .take()
-        .unwrap();
+    let mut draft = state.system_status_dashboard_config();
     draft.add_widget(storage::SystemStatusWidgetKind::Battery);
     let battery = draft
         .wide
@@ -164,7 +155,10 @@ fn system_status_arrow_navigation_reaches_offscreen_cards_and_scroll_clamps() {
         .unwrap();
     battery.column = 0;
     battery.row = 20;
-    state.pages.system_status.system_status_dashboard_draft = Some(draft);
+    state.dashboard_update(DashboardEvent::Edit {
+        revision: None,
+        dashboard: draft,
+    });
     state.pages.system_status.system_status_selected_widget =
         Some(storage::SystemStatusWidgetKind::UptimeLoad);
     state.pages.system_status.system_status_dashboard_focus =
@@ -307,12 +301,7 @@ fn system_status_short_add_picker_click_uses_visible_absolute_index() {
             state.pages.system_status.system_status_selected_widget,
             Some(storage::SystemStatusWidgetKind::Temperature)
         );
-        let draft = state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap();
+        let draft = state.dashboard_model().draft.unwrap();
         assert_eq!(
             draft
                 .widgets
@@ -337,13 +326,7 @@ fn system_status_disabled_add_and_picker_rows_are_inert() {
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
     for kind in state.system_status_widget_kinds() {
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_mut()
-            .unwrap()
-            .add_widget(kind);
+        state.dashboard_update(DashboardEvent::Include(kind));
     }
     let model = state.to_system_status_view_model().unwrap();
     assert!(model.dashboard.actions.add_disabled);
@@ -373,12 +356,7 @@ fn system_status_disabled_add_and_picker_rows_are_inert() {
         .as_ref()
         .unwrap()
         .selected;
-    let before = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let before = state.dashboard_model().draft.cloned().unwrap();
     let model = state.to_system_status_view_model().unwrap();
     let layout = ui::system_status_layout(main, &model);
     let disabled = layout
@@ -410,15 +388,7 @@ fn system_status_disabled_add_and_picker_rows_are_inert() {
             .selected,
         selected
     );
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap(),
-        &before
-    );
+    assert_eq!(state.dashboard_model().draft.unwrap(), &before);
     state.activate_system_status_picker_item(disabled.index);
     assert_eq!(
         state
@@ -430,15 +400,7 @@ fn system_status_disabled_add_and_picker_rows_are_inert() {
             .selected,
         selected
     );
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap(),
-        &before
-    );
+    assert_eq!(state.dashboard_model().draft.unwrap(), &before);
 }
 
 #[test]
@@ -452,11 +414,7 @@ fn system_status_clean_save_is_inert_for_shortcut_mouse_and_direct_call() {
     state.enter_screen(ShellScreen::SystemStatus);
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone();
+    let draft = state.dashboard_model().draft.cloned();
     let active = state.app.active_system_status_dashboard().cloned();
     let focus = state.pages.system_status.system_status_dashboard_focus;
     let feedback = state.status();
@@ -483,10 +441,7 @@ fn system_status_clean_save_is_inert_for_shortcut_mouse_and_direct_call() {
         state.apply_input(InputEvent::Mouse(ui::MouseEvent::new(save.x, save.y, kind)));
     }
     state.save_system_status_dashboard();
-    assert_eq!(
-        state.pages.system_status.system_status_dashboard_draft,
-        draft
-    );
+    assert_eq!(state.dashboard_model().draft.cloned(), draft);
     assert_eq!(state.app.active_system_status_dashboard().cloned(), active);
     assert_eq!(
         state.pages.system_status.system_status_dashboard_focus,
@@ -513,12 +468,7 @@ fn system_status_add_picker_shows_full_unavailable_reasons_to_users() {
     };
     state.apply_system_status_snapshot(snapshot);
     state.begin_system_status_dashboard_edit();
-    let config = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let config = state.dashboard_model().draft.cloned().unwrap();
     state.open_system_status_add_picker();
     let user = state
         .to_system_status_view_model()
@@ -540,15 +490,7 @@ fn system_status_add_picker_shows_full_unavailable_reasons_to_users() {
     assert_eq!(battery.detail, sentinel);
     assert!(!temperature.enabled && !battery.enabled);
     assert!(format!("{:?}", user).contains(sentinel));
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap(),
-        &config
-    );
+    assert_eq!(state.dashboard_model().draft.unwrap(), &config);
 
     set_test_auth_role(&mut state, UserRole::Admin);
     let admin = state
@@ -565,15 +507,7 @@ fn system_status_add_picker_shows_full_unavailable_reasons_to_users() {
         assert_eq!(item.detail, sentinel);
         assert!(!item.enabled);
     }
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap(),
-        &config
-    );
+    assert_eq!(state.dashboard_model().draft.unwrap(), &config);
 }
 
 #[test]
@@ -597,13 +531,7 @@ fn system_status_right_click_opens_contextual_edit_pickers() {
     let widget_point = (widget.area.x + 1, widget.area.y + 1);
     state.apply_input(InputEvent::mouse_down(PointerButton::Right, widget_point));
 
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
-    );
+    assert!(state.dashboard_model().draft.is_some());
     assert_eq!(
         state.pages.system_status.system_status_selected_widget,
         Some(crate::session::controller::system_status::storage_widget_kind(widget.kind))
@@ -641,12 +569,7 @@ fn system_status_right_click_opens_contextual_edit_pickers() {
             .system_status_size_picker
             .is_none()
     );
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap();
+    let draft = state.dashboard_model().draft.unwrap();
     assert_eq!(
         draft
             .wide
@@ -679,46 +602,22 @@ fn system_status_right_click_opens_contextual_edit_pickers() {
         .expect("dashboard has blank canvas space");
     state.apply_input(InputEvent::mouse_down(PointerButton::Right, blank_point));
 
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-    );
+    assert!(state.dashboard_model().draft.is_none());
     let baseline = state.system_status_dashboard_config();
     let focus = state.pages.system_status.system_status_dashboard_focus;
     state.apply_input(InputEvent::key(InputKey::Escape));
     assert!(state.pages.system_status.system_status_add_picker.is_none());
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-    );
+    assert!(state.dashboard_model().draft.is_none());
     assert_eq!(state.system_status_dashboard_config(), baseline);
     assert_eq!(
         state.pages.system_status.system_status_dashboard_focus,
         focus
     );
     state.apply_input(InputEvent::mouse_down(PointerButton::Right, blank_point));
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-    );
+    assert!(state.dashboard_model().draft.is_none());
     // Activating an already-added item must not enter edit mode.
     state.activate_system_status_picker_item(0);
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-    );
+    assert!(state.dashboard_model().draft.is_none());
     assert_eq!(
         state
             .pages
@@ -746,21 +645,9 @@ fn system_status_right_click_opens_contextual_edit_pickers() {
     let point = (row.area.x, row.area.y);
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
     assert!(state.pages.system_status.system_status_add_picker.is_none());
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let draft = state.dashboard_model().draft.cloned().unwrap();
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref(),
-        Some(&draft)
-    );
+    assert_eq!(state.dashboard_model().draft, Some(&draft));
     assert_eq!(
         draft
             .widgets
@@ -857,20 +744,10 @@ fn system_status_dashboard_focus_wraps_skips_disabled_and_activates() {
     );
     state.apply_input(InputEvent::from_key_label("Esc"));
     assert!(state.pages.system_status.system_status_add_picker.is_none());
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
-    );
+    assert!(state.dashboard_model().draft.is_some());
     state.apply_input(InputEvent::from_key_label("Esc"));
     assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none(),
+        state.dashboard_model().draft.is_none(),
         "Escape cancels clean dashboard edits"
     );
 }
@@ -904,16 +781,14 @@ fn system_status_dashboard_focus_restores_and_tabs_offscreen() {
         )
     );
 
-    state.begin_system_status_dashboard_edit();
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_mut()
-        .unwrap();
+    let mut draft = state.system_status_dashboard_config();
     let last = draft.wide.placements.last_mut().unwrap();
     last.row = 20;
     let last_kind = crate::session::controller::system_status::ui_widget_kind(last.kind);
+    state.dashboard_update(DashboardEvent::Edit {
+        revision: None,
+        dashboard: draft,
+    });
     let order = state.system_status_dashboard_focus_order();
     let position = order
         .iter()
@@ -948,10 +823,8 @@ fn system_status_size_shortcut_cycles_and_picker_applies_active_profile_only() {
         ui::SystemStatusDashboardFocus::Widget(ui::SystemStatusWidgetKind::Cpu);
     let size = |state: &ShellSession, profile| {
         state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
+            .dashboard_model()
+            .draft
             .unwrap()
             .layout(profile)
             .placements
@@ -985,20 +858,10 @@ fn system_status_size_shortcut_cycles_and_picker_applies_active_profile_only() {
             .selected,
         expected
     );
-    let unchanged = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let unchanged = state.dashboard_model().draft.cloned().unwrap();
     state.apply_input(InputEvent::from_key_label("Esc"));
     assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
-            .unwrap(),
+        state.dashboard_model().draft.unwrap(),
         &unchanged,
         "Esc does not resize"
     );
@@ -1049,10 +912,8 @@ fn system_status_size_picker_click_applies_exact_size_and_transitions_clear_it()
         let row = ui::system_status_layout(main, &model).size_picker_items[2].area;
         state.apply_input(InputEvent::Mouse(ui::MouseEvent::new(row.x, row.y, kind)));
         let wide = state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref()
+            .dashboard_model()
+            .draft
             .unwrap()
             .wide
             .placements
@@ -1106,12 +967,7 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
         Some(storage::SystemStatusWidgetKind::Cpu);
     state.move_selected_system_status_widget(1, 2);
     state.cycle_selected_system_status_widget_size();
-    let changed = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap();
+    let changed = state.dashboard_model().draft.unwrap();
     assert_eq!(
         changed.wide, baseline.wide,
         "narrow edits leave wide semantics identical"
@@ -1134,13 +990,7 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
     state.open_system_status_add_picker();
     state.select_system_status_picker_item(picker_index);
     state.apply_input(InputEvent::from_key_label("Enter"));
-    let added = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap()
-        .clone();
+    let added = state.dashboard_model().draft.unwrap().clone();
     assert_eq!(
         added
             .widgets
@@ -1160,12 +1010,7 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
         );
     }
     state.remove_selected_system_status_widget();
-    let removed = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap();
+    let removed = state.dashboard_model().draft.unwrap();
     assert!(!removed.widgets.contains(&add_kind));
     assert_eq!(
         removed.wide, baseline.wide,
@@ -1179,21 +1024,9 @@ fn system_status_draft_profiles_catalog_cancel_and_save_failure_are_isolated() {
     state.pages.system_status.system_status_selected_widget =
         Some(storage::SystemStatusWidgetKind::Cpu);
     state.cycle_selected_system_status_widget_size();
-    let dirty = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let dirty = state.dashboard_model().draft.cloned().unwrap();
     state.save_system_status_dashboard();
-    assert_eq!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .as_ref(),
-        Some(&dirty)
-    );
+    assert_eq!(state.dashboard_model().draft, Some(&dirty));
     assert_eq!(state.app.active_system_status_dashboard(), None);
     assert!(
         state
@@ -1213,13 +1046,7 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
     );
     set_test_auth_role(&mut state, UserRole::User);
     state.enter_screen(ShellScreen::SystemStatus);
-    state.begin_system_status_dashboard_edit();
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_mut()
-        .unwrap();
+    let mut draft = state.system_status_dashboard_config();
     draft.widgets = vec![storage::SystemStatusWidgetKind::Cpu];
     draft.wide.placements = vec![storage::WidgetPlacement {
         kind: storage::SystemStatusWidgetKind::Cpu,
@@ -1227,6 +1054,10 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
         row: 0,
         size: storage::SystemStatusWidgetSize::Small,
     }];
+    state.dashboard_update(DashboardEvent::Edit {
+        revision: None,
+        dashboard: draft,
+    });
     let (_, layout) = state.system_status_layout().unwrap();
     let kind = ui::SystemStatusWidgetKind::Cpu;
     let card = layout
@@ -1252,12 +1083,7 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
         layout.canvas.x + layout.column_stride * 2 - 1,
         layout.canvas.y + (ui::LOGICAL_ROW_HEIGHT + ui::LOGICAL_ROW_GAP) * 3 + 1,
     ));
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap();
+    let draft = state.dashboard_model().draft.unwrap();
     let placement = draft
         .wide
         .placements
@@ -1280,22 +1106,8 @@ fn system_status_drag_changes_only_active_profile_and_clears_capture() {
     state.begin_system_status_dashboard_edit();
     state.pages.system_status.system_status_selected_widget =
         Some(storage::SystemStatusWidgetKind::Cpu);
-    let inactive = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap()
-        .narrow
-        .clone();
-    let before = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap()
-        .wide
-        .clone();
+    let inactive = state.dashboard_model().draft.unwrap().narrow.clone();
+    let before = state.dashboard_model().draft.unwrap().wide.clone();
     let model = state.to_system_status_view_model().unwrap();
     let ui::ShellLayout::Full { main, .. } = ui::compute_shell_layout(Rect::new(0, 0, 120, 40))
     else {
@@ -1341,12 +1153,7 @@ fn system_status_drag_changes_only_active_profile_and_clears_capture() {
             .system_status_widget_drag
             .is_none()
     );
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
-        .unwrap();
+    let draft = state.dashboard_model().draft.unwrap();
     assert_ne!(draft.wide, before);
     assert_eq!(draft.narrow, inactive);
     let rendered = state.to_system_status_view_model().unwrap();
@@ -1374,7 +1181,7 @@ fn system_status_drag_changes_only_active_profile_and_clears_capture() {
         InputEvent::from_key_label("Esc"),
         started_at + Duration::from_millis(80),
     );
-    assert!(state.pages.system_status.system_status_discard_dialog);
+    assert!(state.dashboard_model().confirm_discard);
     for (index, left) in layout.widgets.iter().filter(|w| !w.preview).enumerate() {
         for right in layout.widgets.iter().filter(|w| !w.preview).skip(index + 1) {
             assert!(
@@ -1418,10 +1225,8 @@ fn system_status_clipped_widget_click_release_preserves_drag_origin() {
     assert_eq!(clipped.area.y, layout.canvas.y);
     let profile = crate::session::controller::system_status::storage_profile(layout.profile);
     let before = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
+        .dashboard_model()
+        .draft
         .unwrap()
         .layout(profile)
         .placements
@@ -1444,10 +1249,8 @@ fn system_status_clipped_widget_click_release_preserves_drag_origin() {
             .is_none()
     );
     let after = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_ref()
+        .dashboard_model()
+        .draft
         .unwrap()
         .layout(profile)
         .placements
@@ -1507,21 +1310,10 @@ fn system_status_save_persists_dashboard_to_user_record() {
     state.open_system_status_add_picker();
     state.select_system_status_picker_item(index);
     state.apply_input(InputEvent::from_key_label("Enter"));
-    let expected = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone()
-        .unwrap();
+    let expected = state.dashboard_model().draft.cloned().unwrap();
     assert_ne!(expected, loaded);
     state.save_system_status_dashboard();
-    assert!(
-        state
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-    );
+    assert!(state.dashboard_model().draft.is_none());
     assert_eq!(state.app.active_system_status_dashboard(), Some(&expected));
     let persisted = manager
         .load_profile("DashboardAdmin")
@@ -1686,11 +1478,7 @@ fn system_status_picker_wheel_scrolls_only_the_open_list() {
     state.pages.common.focused_component = ShellComponent::SystemStatus;
     state.begin_system_status_dashboard_edit();
     state.open_system_status_add_picker();
-    let draft = state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .clone();
+    let draft = state.dashboard_model().draft.cloned();
     let scroll = state.pages.system_status.system_status_dashboard_scroll_row;
     let selected = state
         .pages
@@ -1747,10 +1535,7 @@ fn system_status_picker_wheel_scrolls_only_the_open_list() {
             .selected,
         selected
     );
-    assert_eq!(
-        state.pages.system_status.system_status_dashboard_draft,
-        draft
-    );
+    assert_eq!(state.dashboard_model().draft.cloned(), draft);
     assert_eq!(
         state.pages.system_status.system_status_dashboard_scroll_row,
         scroll
@@ -1795,10 +1580,7 @@ fn system_status_picker_wheel_scrolls_only_the_open_list() {
             .selected,
         selected
     );
-    assert_eq!(
-        state.pages.system_status.system_status_dashboard_draft,
-        draft
-    );
+    assert_eq!(state.dashboard_model().draft.cloned(), draft);
     assert_eq!(
         state.pages.system_status.system_status_dashboard_scroll_row,
         scroll

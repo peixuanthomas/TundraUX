@@ -42,11 +42,7 @@ impl ShellSession {
                 .shortcut()
                 .and_then(|key| Entry::SystemStatus.command(key)),
         };
-        let save_shortcut = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
+        let save_shortcut = self.dashboard_model().editing
             && action == Some("save")
             && key.modifiers.is_control()
             && !key.modifiers.alt
@@ -105,7 +101,7 @@ impl ShellSession {
             };
         }
 
-        if self.pages.system_status.system_status_discard_dialog {
+        if self.dashboard_model().confirm_discard {
             let modal = RoutedTarget::Modal(ShellComponent::SystemStatus);
             return match &key.key {
                 InputKey::Char('y' | 'Y') => (modal, ShellCommand::SystemStatusDiscardEdit),
@@ -184,12 +180,7 @@ impl ShellSession {
             };
         }
 
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_none()
-        {
+        if !self.dashboard_model().editing {
             if action == Some("diagnostics") {
                 let tab = ui::SystemStatusTab::Health;
                 return (target, ShellCommand::SystemStatusTab(tab));
@@ -283,16 +274,11 @@ impl ShellSession {
             return (target, command);
         }
 
-        if self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some()
-        {
+        if self.dashboard_model().editing {
             let command = match &key.key {
                 _ if action == Some("cancel") => ShellCommand::SystemStatusRequestCancelEdit,
                 _ if action == Some("save") => {
-                    if self.system_status_save_enabled() {
+                    if self.dashboard_model().can_save {
                         ShellCommand::SystemStatusSaveDashboard
                     } else {
                         ShellCommand::Noop
@@ -374,7 +360,7 @@ impl ShellSession {
         let coordinates = mouse.coordinates();
         let target = if !self.pages.diagnostics.diagnostics_repair_preview.is_empty() {
             RoutedTarget::Modal(ShellComponent::DiagnosticsRepairDialog)
-        } else if self.pages.system_status.system_status_discard_dialog
+        } else if self.dashboard_model().confirm_discard
             || self.pages.system_status.system_status_add_picker.is_some()
             || self.pages.system_status.system_status_size_picker.is_some()
         {
@@ -402,13 +388,9 @@ impl ShellSession {
             self.pages.system_status.system_status_route,
             ui::SystemStatusRoute::Detail(ui::SystemStatusDetail::Diagnostics)
         );
-        let editing = self
-            .pages
-            .system_status
-            .system_status_dashboard_draft
-            .is_some();
+        let editing = self.dashboard_model().editing;
         let modal_open = !self.pages.diagnostics.diagnostics_repair_preview.is_empty()
-            || self.pages.system_status.system_status_discard_dialog
+            || self.dashboard_model().confirm_discard
             || self.pages.system_status.system_status_add_picker.is_some()
             || self.pages.system_status.system_status_size_picker.is_some();
         let dashboard_canvas = matches!(model.route, ui::SystemStatusRoute::Dashboard)

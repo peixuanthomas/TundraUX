@@ -325,7 +325,7 @@ impl ShellSession {
             ShellScreen::Editor if self.config_editor_form_visible() => self
                 .management_overlay_id()
                 .map(|id| (id, ShellComponent::Editor)),
-            ShellScreen::SystemStatus if self.pages.system_status.system_status_discard_dialog => {
+            ShellScreen::SystemStatus if self.dashboard_model().confirm_discard => {
                 Some(("system-status-discard", ShellComponent::SystemStatus))
             }
             ShellScreen::SystemStatus

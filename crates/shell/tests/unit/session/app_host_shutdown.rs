@@ -282,11 +282,12 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
         {}
         host.state.dashboard_update(DashboardEvent::Edit {
             revision: Some(1),
-            metrics: vec![Metric::Cpu],
+            dashboard: Default::default(),
         });
-        let Some(DashboardEffect::Save { request, .. }) = host
-            .state
-            .dashboard_update(DashboardEvent::Save { changed: true })
+        host.state
+            .dashboard_update(DashboardEvent::Exclude(Metric::Cpu));
+        let Some(DashboardEffect::Save { request, .. }) =
+            host.state.dashboard_update(DashboardEvent::Save)
         else {
             panic!("expected dashboard save");
         };
@@ -304,7 +305,7 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
         host.check_close();
         assert_eq!(host.state.window_close, WindowClose::Checking);
         host.state
-            .dashboard_update(DashboardEvent::Saved(request, Ok(())));
+            .dashboard_update(DashboardEvent::Saved(request, Ok(Some(2))));
         host.check_close();
         assert_eq!(host.state.window_close, WindowClose::Checking);
         host.state

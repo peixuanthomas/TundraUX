@@ -64,7 +64,7 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 | Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
 | Samples, process sorting, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
 
-The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and profile storage. Its wide and narrow placements use the same metric IDs, sizes and collision rules. Storage enables the SDK's optional serialization support.
+The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and profile storage. Its wide and narrow placements use the same metric IDs, sizes and collision rules. Storage enables the SDK's optional serialization support. The app supplies the draft, size options and discard state. A save request carries the complete submitted layout and its profile revision.
 
 The Web template returns `ShowGraphics` for a temporary view change. The shared `ViewMode` represents text, graphics and reading with optional images. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 

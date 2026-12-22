@@ -231,15 +231,10 @@ fn system_status_f4_matches_the_size_button_and_repair_requires_confirmation() {
     );
     let save = KeyInput::with_modifiers(InputKey::Char('s'), InputModifiers::CTRL);
     assert_eq!(state.route_system_status_key(&save).1, ShellCommand::Noop);
-    state
-        .pages
-        .system_status
-        .system_status_dashboard_draft
-        .as_mut()
-        .unwrap()
-        .widgets
-        .pop();
-    assert!(state.system_status_dashboard_is_dirty());
+    state.dashboard_update(tundra_sdk::dashboard::Event::Exclude(
+        storage::SystemStatusWidgetKind::Cpu,
+    ));
+    assert!(state.dashboard_model().dirty);
     assert_eq!(
         state.route_system_status_key(&save).1,
         ShellCommand::SystemStatusSaveDashboard
@@ -288,7 +283,11 @@ fn system_status_f4_matches_the_size_button_and_repair_requires_confirmation() {
 fn dashboard_discard_shortcut_is_explicit_when_cancel_is_selected() {
     let mut state = state(UserRole::Admin);
     state.begin_system_status_dashboard_edit();
-    state.pages.system_status.system_status_discard_dialog = true;
+    state.dashboard_update(tundra_sdk::dashboard::Event::Exclude(
+        storage::SystemStatusWidgetKind::Cpu,
+    ));
+    state.request_cancel_system_status_dashboard_edit();
+    assert!(state.dashboard_model().confirm_discard);
     state
         .pages
         .system_status

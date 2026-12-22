@@ -3,6 +3,8 @@
 pub mod diagnostics;
 pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
 mod help;
+mod layout;
+use layout::Draft;
 pub mod metrics;
 pub mod report;
 pub use help::help;
@@ -10,7 +12,7 @@ pub use help::help;
 use std::collections::{BTreeMap, BTreeSet};
 use tundra_sdk::dashboard::{
     Assessment, DashboardTemplate, Effect, Event, Health, History, Metric, Page, Point, Pressure,
-    Reading, Severity, Volume,
+    Reading, Severity, SystemStatusWidgetSize, Volume,
 };
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 
@@ -34,14 +36,6 @@ struct Dashboard {
     detail: Option<Metric>,
     draft: Option<Draft>,
     request: RequestId,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Draft {
-    metrics: Vec<Metric>,
-    revision: Option<u64>,
-    confirm_discard: bool,
-    saving: bool,
 }
 
 const NETWORK: &str = "system-status.network";
@@ -97,12 +91,6 @@ fn assess(health: Health) -> Assessment {
 }
 
 impl Dashboard {
-    fn can_save(&self) -> bool {
-        self.draft
-            .as_ref()
-            .is_some_and(|draft| !draft.saving && !draft.confirm_discard)
-    }
-
     fn record(&mut self, reading: Reading) {
         let at = reading.observed_at;
         let h = &mut self.history;
@@ -247,40 +235,43 @@ impl App<DashboardTemplate> for Dashboard {
             }
             Event::Open(metric) => self.detail = Some(metric),
             Event::Back => self.detail = None,
-            Event::Edit { revision, metrics } if self.detail.is_none() && self.draft.is_none() => {
-                self.draft = Some(Draft {
-                    revision,
-                    metrics,
-                    confirm_discard: false,
-                    saving: false,
-                });
+            Event::Edit {
+                revision,
+                dashboard,
+            } if self.detail.is_none() && self.draft.is_none() => {
+                self.draft = Some(Draft::new(revision, dashboard));
                 return vec![Effect::Status(
                     msg!("app-system-status-editing-dashboard").into(),
                 )];
             }
             Event::Include(metric) => {
                 if let Some(draft) = self.draft.as_mut()
-                    && !draft.metrics.contains(&metric)
+                    && draft.current.add_widget(metric)
                 {
-                    draft.metrics.push(metric);
-                    return vec![Effect::Include(
-                        metric,
+                    return vec![Effect::Status(
                         msg!("app-system-status-added", name = metric_label(metric)).into(),
                     )];
                 }
             }
             Event::Exclude(metric) => {
                 if let Some(draft) = self.draft.as_mut()
-                    && draft.metrics.contains(&metric)
+                    && draft.current.remove_widget(metric)
                 {
-                    draft.metrics.retain(|item| *item != metric);
-                    return vec![Effect::Exclude(
-                        metric,
+                    return vec![Effect::Status(
                         msg!("app-system-status-removed", name = metric_label(metric)).into(),
                     )];
                 }
             }
-            Event::Cancel { changed: true } => {
+            Event::Arrange {
+                profile,
+                metric,
+                change,
+            } => {
+                if let Some(draft) = self.draft.as_mut() {
+                    draft.arrange(profile, metric, change);
+                }
+            }
+            Event::Cancel if self.draft.as_ref().is_some_and(Draft::dirty) => {
                 if let Some(draft) = self.draft.as_mut() {
                     draft.confirm_discard = true;
                 }
@@ -290,40 +281,40 @@ impl App<DashboardTemplate> for Dashboard {
                     draft.confirm_discard = false;
                 }
             }
-            Event::Discard | Event::Cancel { changed: false } if self.draft.take().is_some() => {
+            Event::Discard | Event::Cancel if self.draft.take().is_some() => {
                 return vec![Effect::Status(
                     msg!("app-system-status-dashboard-changes-cancelled").into(),
                 )];
             }
-            Event::Save { changed: true } if self.can_save() => {
-                if let Some(draft) = self.draft.as_mut() {
-                    draft.saving = true;
+            Event::Save => {
+                if let Some(draft) = self.draft.as_mut()
+                    && draft.can_save()
+                {
                     self.request += 1;
+                    draft.saving = Some(draft.current.clone());
                     return vec![Effect::Save {
                         request: self.request,
                         revision: draft.revision,
+                        dashboard: draft.current.clone(),
                     }];
-                }
-            }
-            Event::Superseded(id, revision) if id == self.request => {
-                if let Some(draft) = self.draft.as_mut()
-                    && draft.saving
-                {
-                    draft.saving = false;
-                    if revision.is_some() {
-                        draft.revision = revision;
-                    }
                 }
             }
             Event::Saved(id, result) if id == self.request => {
                 if let Some(draft) = self.draft.as_mut()
-                    && draft.saving
+                    && let Some(saved) = draft.saving.take()
                 {
-                    draft.saving = false;
-                    if let Err(error) = result {
-                        return vec![Effect::Error(
-                            msg!("app-system-status-save-error", arg1 = error).into(),
-                        )];
+                    let revision = match result {
+                        Ok(revision) => revision,
+                        Err(error) => {
+                            return vec![Effect::Error(
+                                msg!("app-system-status-save-error", arg1 = error).into(),
+                            )];
+                        }
+                    };
+                    if draft.current != saved {
+                        draft.baseline = saved;
+                        draft.revision = revision.or(draft.revision);
+                        return Vec::new();
                     }
                     self.draft = None;
                     return vec![Effect::Status(
@@ -353,7 +344,13 @@ impl App<DashboardTemplate> for Dashboard {
             assess,
             refresh_revision: self.refresh_revision,
             history: &self.history,
-            draft_metrics: self.draft.as_ref().map(|draft| draft.metrics.as_slice()),
+            draft: self.draft.as_ref().map(|draft| &draft.current),
+            sizes: &[
+                SystemStatusWidgetSize::Small,
+                SystemStatusWidgetSize::Wide,
+                SystemStatusWidgetSize::Large,
+            ],
+            dirty: self.draft.as_ref().is_some_and(Draft::dirty),
             overview: &[
                 Metric::Cpu,
                 Metric::Memory,
@@ -366,12 +363,15 @@ impl App<DashboardTemplate> for Dashboard {
             ],
             detail: self.detail,
             editing: self.draft.is_some(),
-            can_save: self.can_save(),
+            can_save: self.draft.as_ref().is_some_and(Draft::can_save),
             confirm_discard: self
                 .draft
                 .as_ref()
                 .is_some_and(|draft| draft.confirm_discard),
-            saving: self.draft.as_ref().is_some_and(|draft| draft.saving),
+            saving: self
+                .draft
+                .as_ref()
+                .is_some_and(|draft| draft.saving.is_some()),
             storage_alerts: &self.storage,
             network: self.network,
         }

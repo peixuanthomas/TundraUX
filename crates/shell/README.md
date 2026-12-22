@@ -180,7 +180,7 @@ The Explorer picker hosts both Save As and downloads. Explorer supplies the prom
 
 For PDF previews, Shell supplies raster size estimates to Editor and retains its requested pages. Script Editor chooses the syntax language for a new script and tells Shell when a document needs saving before a run. Editor handles video commands. Shell sends the requested volume to the decoder and cancels stale frames when Editor requests a restart.
 
-System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls. Profile storage and the app share the SDK metric IDs.
+System Status supplies dashboard readings, process rankings and diagnostic summaries. Shell maps native samples and authorized check details to the dashboard controls. Profile storage and the app share the SDK metric IDs. Shell translates gestures into layout changes and forwards save results. The System Status app owns the draft and checks outstanding saves.
 
 Management tables use the column limits declared by the active app. Shell does not infer the page from translated column headings.
 

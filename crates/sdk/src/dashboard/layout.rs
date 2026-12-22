@@ -185,6 +185,17 @@ impl SystemStatusDashboardConfig {
         }
     }
 
+    pub fn placement(
+        &self,
+        profile: DashboardProfile,
+        kind: SystemStatusWidgetKind,
+    ) -> Option<&WidgetPlacement> {
+        self.layout(profile)
+            .placements
+            .iter()
+            .find(|item| item.kind == kind)
+    }
+
     pub fn add_widget(&mut self, kind: SystemStatusWidgetKind) -> bool {
         if self.widgets.contains(&kind) {
             return false;
