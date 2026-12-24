@@ -1148,7 +1148,7 @@ impl ShellSession {
                         ui::LauncherConfirmationKind::Launch,
                         Event::LaunchPrompt {
                             path: path.clone(),
-                            kind: Some(*kind),
+                            kind: Some(launch_service::executable_target_kind(Some(*kind))),
                             new_session: false,
                         },
                     ),

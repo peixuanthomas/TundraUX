@@ -68,15 +68,12 @@ fn text(buffer: &Buffer, area: Rect) -> String {
 fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
     let mut state = session();
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    state
-        .pages
-        .setup
-        .update(tundra_sdk::wizard::Event::Initialize(
-            tundra_sdk::wizard::Draft {
-                images: true,
-                ..Default::default()
-            },
-        ));
+    state.pages.setup.update(tundra_sdk::wizard::Event::Load(
+        tundra_sdk::wizard::Environment {
+            default_images: true,
+            ..Default::default()
+        },
+    ));
     state.pages.setup.set_step("icons-motion");
     state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
     let probe = ui::TerminalGraphicsProbe::from_terminal_capabilities(
@@ -1253,10 +1250,11 @@ fn pointer_input_hides_home_focus_but_keeps_launcher_selection() {
             else {
                 panic!("full layout required");
             };
-            ui::launcher_layout(main, &state.to_launcher_view_model())
+            let model = state.to_launcher_view_model();
+            ui::launcher_layout(main, &model)
                 .items
-                .into_iter()
-                .find(|item| item.index == state.to_launcher_view_model().selected_index.unwrap())
+                .iter()
+                .find(|item| Some(item.index) == model.selected_index)
                 .unwrap()
                 .area
         } else {
