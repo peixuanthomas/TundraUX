@@ -750,6 +750,118 @@ fn tab_does_not_navigate_when_explorer_sidebar_is_not_rendered() {
 }
 
 #[test]
+fn narrowing_explorer_restores_file_focus_when_the_sidebar_disappears() {
+    let fixture = FixtureRoot::new("explorer-resize-sidebar-focus");
+    let platform = mock_platform(fixture.path());
+    initialize_system_profile(&platform);
+    for name in ["first.txt", "second.txt"] {
+        fs::write(fixture.path().join("Documents").join(name), name).unwrap();
+    }
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    let (width, height) = state.terminal_size();
+    state.apply_input_with_platform(InputEvent::key(InputKey::Home), &platform);
+    let initial = state.to_explorer_view_model();
+    assert_eq!(initial.selected_entry().unwrap().name, "first.txt");
+
+    state.apply_input_with_platform(InputEvent::from_key_label("Shift+Tab"), &platform);
+    assert_eq!(
+        state.to_explorer_view_model().focus,
+        ui::ExplorerFocus::Sidebar
+    );
+    state.apply_input_with_platform(InputEvent::Resize { width: 95, height }, &platform);
+    let narrowed = state.to_explorer_view_model();
+    assert_eq!(narrowed.focus, ui::ExplorerFocus::Files);
+    assert_eq!(narrowed.current_path, initial.current_path);
+    assert_eq!(narrowed.entries, initial.entries);
+
+    state.apply_input_with_platform(InputEvent::key(InputKey::Down), &platform);
+    assert_eq!(
+        state
+            .to_explorer_view_model()
+            .selected_entry()
+            .unwrap()
+            .name,
+        "second.txt"
+    );
+    state.apply_input_with_platform(InputEvent::Resize { width, height }, &platform);
+    assert_eq!(
+        state.to_explorer_view_model().focus,
+        ui::ExplorerFocus::Files
+    );
+    state.apply_input_with_platform(InputEvent::from_key_label("Shift+Tab"), &platform);
+    let widened = state.to_explorer_view_model();
+    assert_eq!(widened.focus, ui::ExplorerFocus::Sidebar);
+    assert_eq!(widened.selected_entry().unwrap().name, "second.txt");
+    assert_eq!(widened.current_path, initial.current_path);
+}
+
+#[test]
+fn resized_explorer_waits_for_release_before_opening_a_quick_location() {
+    let fixture = FixtureRoot::new("explorer-resize-sidebar-tap");
+    let platform = mock_platform(fixture.path());
+    initialize_system_profile(&platform);
+    let pictures = fixture.path().join("Pictures");
+    fs::create_dir(&pictures).unwrap();
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    let bounds = Rect::new(0, 0, 128, 36);
+    state.apply_input_with_platform(
+        InputEvent::Resize {
+            width: bounds.width,
+            height: bounds.height,
+        },
+        &platform,
+    );
+
+    let initial = state.to_explorer_view_model();
+    let index = initial
+        .quick_locations
+        .iter()
+        .position(|location| location.path == pictures.to_string_lossy() && location.enabled)
+        .unwrap();
+    let ui::ShellLayout::Full { main, .. } = ui::compute_shell_layout(bounds) else {
+        panic!("Explorer layout");
+    };
+    let layout = ui::explorer_layout(main, &initial);
+    let location = layout
+        .quick_locations
+        .iter()
+        .find(|location| location.index == index)
+        .unwrap();
+    let point = (location.area.x + 1, location.area.y);
+    let outside = (layout.table_body.x, layout.table_body.y);
+
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(PointerButton::Left, point),
+        &platform,
+    );
+    assert_eq!(
+        state.to_explorer_view_model().current_path,
+        initial.current_path
+    );
+    state.apply_input_with_platform(
+        InputEvent::mouse_drag(PointerButton::Left, outside),
+        &platform,
+    );
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, point), &platform);
+    assert_eq!(
+        state.to_explorer_view_model().current_path,
+        initial.current_path
+    );
+
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(PointerButton::Left, point),
+        &platform,
+    );
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, point), &platform);
+    assert_eq!(
+        Path::new(&state.to_explorer_view_model().current_path),
+        pictures
+    );
+}
+
+#[test]
 fn disabled_quick_location_is_skipped_and_mouse_activation_is_ignored() {
     let fixture = FixtureRoot::new("quick-location-disabled");
     let platform = mock_platform(fixture.path());

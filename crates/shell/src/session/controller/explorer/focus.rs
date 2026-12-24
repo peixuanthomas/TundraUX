@@ -24,6 +24,18 @@ impl ShellSession {
         }
     }
 
+    pub(in crate::session) fn reflow_explorer_focus(&mut self) {
+        if self.pages.explorer.explorer_input_mode != ExplorerInputMode::Browse {
+            return;
+        }
+        let model = self.to_explorer_layout_view_model();
+        let layout = ui::explorer_layout(self.touch_main(), &model);
+        if let Some(focus) = layout.focus_after_reflow(&model) {
+            self.set_explorer_focus(focus);
+            self.pages.explorer.interaction.layout_focus(focus, &layout);
+        }
+    }
+
     pub(in crate::session) fn move_explorer_focus(&mut self, reverse: bool) {
         let mut model = self.to_explorer_layout_view_model();
         model.address_editing = false;

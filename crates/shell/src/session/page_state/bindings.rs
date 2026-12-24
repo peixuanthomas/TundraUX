@@ -226,7 +226,7 @@ template_bindings! {
     }
     explorer: ExplorerPageState => Explorer, Explorer {
         focus: ShellComponent::Explorer,
-        reflow: |_, _| {},
+        reflow: |state, _| state.reflow_explorer_focus(),
         view: |state, _| Box::new(state.to_explorer_layout_view_model()),
         key: ShellSession::route_explorer_key,
         pointer: |state, mouse, hit, now| Some(state.route_explorer_mouse(mouse, hit, now)),

@@ -257,16 +257,17 @@ fn render_explorer_sidebar(
         };
         let icon = explorer_icon_line(assets, &location.icon_key);
         let label = format!("{icon} {}", location.label);
-        let mut button = Button::new(format!("explorer.quick.{}", location_layout.index), label);
+        let region = location_layout.button_region(location.enabled);
+        let mut button = Button::new(region.id, label);
         button.set_focused(
             model.focus == ExplorerFocus::Sidebar
                 && model.quick_location_focus == Some(location_layout.index),
         );
-        button.set_disabled(!location.enabled);
+        button.set_disabled(region.disabled);
         SidebarWorkspaceLayout::render_navigation_button(
             frame,
             &button,
-            location_layout.area,
+            region.area,
             location.current || location.drop_target,
             context,
         );
