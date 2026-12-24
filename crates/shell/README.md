@@ -10,7 +10,7 @@ Run `tundra-shell` to open the desktop, or pass a [command](docs/commands.md) su
 
 The wizard takes its initial focus from the enabled fields and actions of the current step before the first frame, so suspending and resuming the screen preserves focus.
 
-The built-in management apps provide device administration and task interaction. Launcher and AppHost both check the current session’s `ExecuteCommandLine` permission before opening Command Line. The terminal runs as the signed-in system user. Press Tab to accept the gray completion at the cursor. The hint in parentheses disappears when the text is inserted.
+The built-in management apps provide device administration and task interaction. The toolbar and the More menu share disabled reasons. The menu exposes the reason in the label read by UI automation. Launcher and AppHost both check the current session’s `ExecuteCommandLine` permission before opening Command Line. The terminal runs as the signed-in system user. Press Tab to accept the gray completion at the cursor. The hint in parentheses disappears when the text is inserted.
 
 The built-in `/shutdown` and `/reboot` commands request a normal workspace close, optionally after a delay. Reboot accepts new launch options for the replacement Shell, with validation before the current session closes.
 

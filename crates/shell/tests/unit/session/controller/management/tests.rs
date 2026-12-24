@@ -3282,6 +3282,15 @@ fn more_menu_keyboard_and_touch_cannot_execute_a_disabled_item() {
                 .purpose,
             FormPurpose::Menu(_)
         ));
+        let choice = state
+            .to_management_view_model()
+            .form
+            .unwrap()
+            .choice
+            .unwrap();
+        assert!(choice.disabled[0]);
+        assert!(choice.labels[0].contains("Protected object"));
+        assert!(choice.values[0].contains("Protected object"));
         if by_touch {
             let layout =
                 ui::management_layout(state.management_main(), &state.to_management_view_model());

@@ -1707,6 +1707,14 @@ impl ShellSession {
                 .cloned()
                 .unwrap_or_else(|| form_value_text(&page, &form.purpose, field, value))
         };
+        let disabled_reason = |action: &ManagementAction| {
+            (!self.management_action_enabled(action)).then(|| {
+                action
+                    .disabled_reason
+                    .clone()
+                    .unwrap_or_else(|| i18n::tr!("management-operation-running"))
+            })
+        };
         ui::ManagementViewModel {
             workspace: self.management_workspace_model(&actions),
             scope_id: format!("{:?}", s.kind),
@@ -1803,10 +1811,8 @@ impl ShellSession {
             action_help: actions
                 .iter()
                 .map(|(action, _)| {
-                    action.disabled_reason.clone().unwrap_or_else(|| {
-                        if !self.management_action_enabled(action) {
-                            i18n::tr!("management-operation-running")
-                        } else if action.privileged {
+                    disabled_reason(action).unwrap_or_else(|| {
+                        if action.privileged {
                             i18n::tr!("management-touch-authorization")
                         } else if action.confirm || !action.fields.is_empty() {
                             i18n::tr!("management-touch-review")
@@ -1889,9 +1895,20 @@ impl ShellSession {
                         f.fields.get(index).map(|field| {
                             let menu = file_list || matches!(&f.purpose, FormPurpose::Menu(_))
                                 || matches!(&f.purpose, FormPurpose::Configuration(action) if action == "menu");
-                            let labels = field.choices.iter()
+                            let mut labels = field.choices.iter()
                                 .map(|value| label(f, field, value))
                                 .collect::<Vec<_>>();
+                            let mut disabled = Vec::new();
+                            if let FormPurpose::Menu(items) = &f.purpose {
+                                for (label, (action, _)) in labels.iter_mut().zip(items) {
+                                    let reason = disabled_reason(action);
+                                    disabled.push(reason.is_some());
+                                    if let Some(reason) = reason {
+                                        label.push_str(" · ");
+                                        label.push_str(&reason);
+                                    }
+                                }
+                            }
                             let options = labels.iter().enumerate()
                                 .filter(|(_, value)| menu || ui::components::selection_matches(&s.choice_search, [value.as_str()]))
                                 .collect::<Vec<_>>();
@@ -1901,10 +1918,7 @@ impl ShellSession {
                                 editing: s.choice_editing.clone(),
                                 source_indices: options.iter().map(|(index, _)| *index).collect(),
                                 hide_search: menu,
-                                disabled: match &f.purpose {
-                                    FormPurpose::Menu(items) => items.iter().map(|(action, _)| !self.management_action_enabled(action)).collect(),
-                                    _ => vec![],
-                                },
+                                disabled,
                                 field: index,
                                 values: options.into_iter().map(|(_, value)| value.clone()).collect(),
                                 labels,
