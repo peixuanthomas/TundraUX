@@ -681,6 +681,10 @@ fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: 
         v.page = Arc::new(next);
         return;
     }
+    // A rebuilt text layout can put a different action under the same row index.
+    if v.web() && matches!(v.pressed, Some(Control::Row(_))) {
+        v.pressed = None;
+    }
     let focused = match v.focus {
         Control::Row(row) if v.web() => v.lines.get(row).map(|line| old.items[line.index].id),
         _ => None,
