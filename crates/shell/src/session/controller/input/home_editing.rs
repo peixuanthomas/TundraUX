@@ -51,6 +51,9 @@ impl ShellSession {
         {
             return;
         }
+        if changed_user || revision != self.pages.home.revision {
+            self.interaction.button_capture = None;
+        }
         self.pages.home.order_user_id = Some(user_id);
         self.pages.home.revision = revision;
         self.pages.home.drag = None;

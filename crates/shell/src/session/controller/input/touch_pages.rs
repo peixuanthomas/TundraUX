@@ -124,6 +124,22 @@ mod tests {
     }
 
     #[test]
+    fn releasing_an_old_setup_button_does_not_advance_the_new_step() {
+        let mut state = state(ShellScreen::FirstRunSetup);
+        state.terminal_size = (108, 20);
+        state.refresh_hit_map();
+        let model = state.to_setup_view_model();
+        let layout = ui::setup_layout(state.touch_main(), &model);
+        let next = layout.field("SetupNext");
+        let point = (next.x, next.y);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        state.apply_input(InputEvent::from_key_label("F10"));
+        assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
+    }
+
+    #[test]
     fn setup_selects_a_scrolled_palette_on_release() {
         let mut state = state(ShellScreen::FirstRunSetup);
         state.terminal_size = (108, 20);

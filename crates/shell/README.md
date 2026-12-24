@@ -423,4 +423,4 @@ Home and Launcher use UI grid measurements for scrollbar and drag input. The hos
 
 The host reads Home defaults through its SDK page. For saved executables it checks the current record with the launch service, asks the registered Launcher App for its decision, and presents the localized prompt returned by the App.
 
-The first-run AppHost uses the SDK wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to the App. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path.
+The first-run AppHost uses the SDK wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to the App. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path. A button press belongs to its current wizard step, so changing steps cancels the pending release.
