@@ -1367,7 +1367,24 @@ fn explorer_scrollbar_thumb_drags_to_the_end_without_starting_a_file_drag() {
             .saturating_sub(final_layout.visible_capacity)
     );
 
-    let scrollbar = final_layout
+    fs::rename(
+        documents.join("file-079.txt"),
+        documents.join("updated.txt"),
+    )
+    .unwrap();
+    state.apply_input_with_platform(InputEvent::key(InputKey::F(5)), &platform);
+    let refreshed = state.to_explorer_view_model();
+    assert!(
+        refreshed
+            .entries
+            .iter()
+            .any(|row| row.name == "updated.txt")
+    );
+    assert!(!refreshed.viewport_follows_focus);
+    let refreshed_layout = ui::explorer_layout(main, &refreshed);
+    assert_eq!(refreshed_layout.visible_start, final_layout.visible_start);
+
+    let scrollbar = refreshed_layout
         .scrollbar
         .expect("Explorer scrollbar after dragging down");
     let grab = (
