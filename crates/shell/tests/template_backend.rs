@@ -167,19 +167,33 @@ fn setup_and_preferences_use_the_selected_fields() {
         let mut wizard = app_setup::create();
         wizard.start(Default::default());
         let page = wizard.page();
-        let field = choose(
+        let action = choose(
             compact,
-            [w::Field::Back, w::Field::Next].map(|field| {
+            page.actions
+                .iter()
+                .map(|action| (action.id, action.label.render_current(), action.enabled)),
+            "SetupNext",
+        );
+        wizard.update(w::Event::Invoke(action));
+        let page = wizard.page();
+        assert_eq!(page.step, "theme-frame");
+        let field = page.field("SetupBorder").unwrap();
+        let value = choose(
+            compact,
+            field.choices.iter().map(|choice| {
                 (
-                    field,
-                    format!("{field:?}"),
-                    !page.actions[field as usize].is_empty(),
+                    choice.value.as_str(),
+                    choice.label.render_current(),
+                    choice.enabled,
                 )
             }),
-            w::Field::Next,
+            "square",
         );
-        wizard.update(w::Event::Choose { field, index: 0 });
-        assert_eq!(wizard.page().step, w::Step::ThemeFrame);
+        wizard.update(w::Event::Choose {
+            field: field.id,
+            value: value.into(),
+        });
+        assert_eq!(wizard.page().selection(field.id), Some(value));
 
         let mut settings = app_settings::create();
         settings.start(Default::default());
