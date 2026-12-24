@@ -1,30 +1,12 @@
 # Tundra SDK
 
-[Instance::launch](src/instance.rs) creates a model, starts it once and hands the initial effects to its template. List, player and document controls use the same typed instance interface for events, pages and close decisions.
+An application owns its state and operation rules. It supplies data, actions and service requests through the SDK. UI renders the selected template and translates input into events. AppHost checks requests and delivers results. Shell composes the final screen.
 
-Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
+All 24 built-in application crates depend only on the SDK. It uses localization, URL parsing and optional Serde support. [Packages](../../apps/packages/README.md) uses the default list template and [Music](../../apps/music/README.md) uses the player template.
 
-Clock service errors can be reported without a page. Clock pages declare the three limits for a time draft. The application validates submitted times independently of the control.
+[Instance::launch](src/instance.rs) creates a model, calls `start` once and returns the instance and its initial effects. Use the same instance for updates, page snapshots and close requests.
 
-Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Key timing and acceleration are handled by UI.
-
-An application owns its state and operation rules. It supplies page data, available actions and service requests. Shell binds those requests to a [UI template](../ui/README.md), handles input, renders each window and composes the final screen. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
-
-For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
-
-The package service reports risk using the operation message declared by the application.
-
-The Settings template's update history declares revision rows, the selected SHA and whether selection is available. The application rechecks the SHA when it receives a selection and again before installation.
-
-The Settings form, system time and update contracts carry typed values and service facts. Registered rules supply validation, picker labels and update decisions. Hosts keep the window state and connect accepted actions to storage or system services.
-
-The file browser accepts native paths for replacing, toggling and extending a selection. A transfer carries the selected paths, the destination and the requested copy or move. The UI Kit owns the range anchor, viewport and pending gesture.
-
-The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The registered application supplies the policy, localized archive labels and save picker messages.
-
-The dashboard accepts logical placements against an expected draft in the chosen profile. Dashboard rules receive metrics, available controls and diagnostic facts. The application supplies metric labels, dashboard discard prompts, diagnostic summaries and the ordered repair plan. The host keeps the service actions and invokes them after authorization and confirmation.
-
-Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
+Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
 
 ## First application
 
@@ -50,6 +32,14 @@ fn page(records: &[Record], revision: u64) -> ListDetail<'_> {
 
 The host delivers `Event::Command("reload".into())` to the application. The application can then request fresh records. A test may call the same interface, inspect the returned view, and supply events without a Shell process. On a close request, allow immediate exit, cancel it, or wait for work to settle.
 
+### Commands and help
+
+Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
+
+For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
+
+The package service reports risk using the operation message declared by the application.
+
 ## Player template
 
 Implement `App<media::PlayerTemplate>` to return a [media page](src/media.rs) with a borrowed player state and localized labels. Each template declares its own page, events and effects. Existing `App` implementations keep the list interface.
@@ -57,10 +47,6 @@ Implement `App<media::PlayerTemplate>` to return a [media page](src/media.rs) wi
 An application handles selection, control activation, file and folder results and playback updates. Use `Player::replace` for incoming snapshots so progress ticks preserve gestures and queue or output changes invalidate them. The host owns the picker, playback worker, remote controls and window lifetime. Tests can inject `media::Event::Playback` without a device.
 
 ## Choosing a template
-
-A [grid](src/grid.rs) can declare `ShortcutDefaults`. Restoring saved IDs keeps their order, removes duplicates and preserves the required shortcut. The App checks removals against its current actions.
-
-Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
 
 | Data | Contract | Example |
 | --- | --- | --- |
@@ -70,7 +56,45 @@ Use [Instance](src/instance.rs) to keep the selected App and its state with one 
 | Editing and native sessions | [Document](src/document.rs), [Terminal](src/terminal.rs), [Web](src/web.rs) | Editor, Script Editor, Command Line and Browser |
 | Samples, process sorting, scheduling and media | [Dashboard](src/dashboard.rs), [Clock](src/clock.rs), [Player](src/media.rs) | System Status, Clock and Music |
 
+### Grids and wizards
+
+A [grid](src/grid.rs) can declare `ShortcutDefaults`. Restoring saved IDs keeps their order, removes duplicates and preserves the required shortcut. The App checks removals against its current actions.
+
+Grid order requests identify a moved entry and its neighbor by ID. The grid App rechecks that both entries are visible and the current order can be changed before it asks the host to save.
+
+Grid Apps supply display text and action labels through the grid page. Hosts send grid events to ask for a launch decision, to display a confirmation, and to publish addition results.
+
+A wizard App declares its ordered steps, current choices by value, and navigation actions in its page. Preview data describes text, a clock, a window or icon samples. The UI sends a field and selected value or a navigation action ID. The first-run preference service still accepts the existing preferences and returns a request-scoped save result.
+
+### Files and documents
+
+The file browser accepts native paths for replacing, toggling and extending a selection. A transfer carries the selected paths, the destination and the requested copy or move. The UI Kit owns the range anchor, viewport and pending gesture.
+
+The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The registered application supplies the policy, localized archive labels and save picker messages.
+
+Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
+
+Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Key timing and acceleration are handled by UI.
+
+Document policies carry semantic playback commands, PDF cache estimates, table-edit feedback and recovery data. The registry binds these interfaces to the App that supplies the decisions.
+
+The configuration review contract carries private configuration drafts, typed review results, labels and form requests between the editor and the host. The application supplies the review rules through its registration.
+
+Script tools expose whether the current document is ready to run. The host obtains the script path from the current document and checks its revision before launch.
+
+### Settings, Clock and Dashboard
+
+The Settings form, system time and update contracts carry typed values and service facts. Registered rules supply validation, picker labels and update decisions. Hosts keep the window state and connect accepted actions to storage or system services.
+
+The Settings template's update history declares revision rows, the selected SHA and whether selection is available. The application rechecks the SHA when it receives a selection and again before installation.
+
+Clock service errors can be reported without a page. Clock pages declare the three limits for a time draft. The application validates submitted times independently of the control.
+
 The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and profile storage. Its wide and narrow placements use the same metric IDs, sizes and collision rules. The app translates edit requests into moves and resizes of logical slots. The host maps them to the current viewport. Storage enables the SDK's optional serialization support. The app supplies the draft, ordered size options and discard state. Each size describes logical rows and columns. The template measures the cards and formats labels. A save request carries the complete submitted layout and its profile revision.
+
+The dashboard accepts logical placements against an expected draft in the chosen profile. Dashboard rules receive metrics, available controls and diagnostic facts. The application supplies metric labels, dashboard discard prompts, diagnostic summaries and the ordered repair plan. The host keeps the service actions and invokes them after authorization and confirmation.
+
+### Web and service links
 
 The Web template returns `ShowGraphics` for a temporary view change. The `ShowReading` request enters or leaves reading mode. The host controls picture support. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 The [web rules](src/web/rules.rs) let the browser decide which engine operation to request and how to track downloads and navigation. Native engine handles, transfers and file checks stay with the host.
@@ -133,15 +157,3 @@ The host also connects these contracts to the shared services and specialized co
 Run `cargo test --locked -p tundra-sdk -p 'app-*'` and `bash scripts/check-sdk-dependency-boundary.sh`. Use `python3 scripts/check-localization.py` to check both application and library messages.
 
 [The package test renderer](../../apps/packages/tests/headless.rs) reads the same records and actions in two arrangements and drives operation results without a terminal or UI dependency.
-
-Grid order requests identify a moved entry and its neighbor by ID. The grid App rechecks that both entries are visible and the current order can be changed before it asks the host to save.
-
-Grid Apps supply display text and action labels through the grid page. Hosts send grid events to ask for a launch decision, to display a confirmation, and to publish addition results.
-
-A wizard App declares its ordered steps, current choices by value, and navigation actions in its page. Preview data describes text, a clock, a window or icon samples. The UI sends a field and selected value or a navigation action ID. The first-run preference service still accepts the existing preferences and returns a request-scoped save result.
-
-Document policies carry semantic playback commands, PDF cache estimates, table-edit feedback and recovery data. The registry binds these interfaces to the App that supplies the decisions.
-
-The configuration review contract carries private configuration drafts, typed review results, labels and form requests between the editor and the host. The application supplies the review rules through its registration.
-
-Script tools expose whether the current document is ready to run. The host obtains the script path from the current document and checks its revision before launch.

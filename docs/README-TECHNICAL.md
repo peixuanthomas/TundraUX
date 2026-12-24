@@ -53,7 +53,7 @@ flowchart LR
 | Process | Owns | Source entry |
 | --- | --- | --- |
 | Guardian | Worker identities, liveness checks, process-tree cleanup, and terminal recovery if Shell exits unexpectedly | [shell main](../crates/shell/src/main.rs), [process host](../crates/shell/src/process_host/) and [watchdog supervisor](../crates/watchdog/src/supervisor.rs) |
-| Shell worker | Host input and terminal modes, Home, pane layout, global overlays, output, and system snapshot collection | [Shell runtime](../crates/shell/src/session/runtime.rs) and [workspace](../crates/shell/src/session/workspace/) |
+| Shell worker | Host input and terminal modes, pane and layer placement, global overlays, output, and system snapshot collection | [Shell runtime](../crates/shell/src/session/runtime.rs) and [workspace](../crates/shell/src/session/workspace/) |
 | AppHost worker | Page instances, domain state, task ownership, child terminals, and rendering in pane-local coordinates | [AppHost](../crates/shell/src/session/app_host.rs) and [controllers](../crates/shell/src/session/controller/) |
 | SessionServices worker | Session-wide configuration, profile, clock, file-operation state, and distribution of system snapshots | [session services](../crates/shell/src/session_services/) |
 | CLI | Standalone commands, the embedded REPL, and internal helper entry points dispatched to the owning crates | [CLI main](../crates/shell/src/command_entry.rs) and [runner](../crates/shell/src/cli/runner.rs) |
@@ -66,7 +66,9 @@ The OS account that launches the app owns the run. Startup resolves its identity
 
 [The program registry](../crates/shell/src/process_host/registry.rs) is the link between the executable and the [24 App crates](../apps). A platform filter determines which ordinary entries the user can launch. The Setup, Home and Launcher roles use independent AppHosts outside the split tree. Hiding one stops its rendering. A task can still deliver a result to its originating instance.
 
-An App receives a launch and typed events. It returns page data, operations and service requests through [the SDK](../crates/sdk/README.md). The host validates requests and gives the template the available space, language and theme. The renderer chooses control placement and computes hit areas, focus, masks and accessibility controls. An App has no terminal handle or drawing callback. See the [validation commands and coverage](app-host-validation.md).
+An App receives a launch and typed events. It returns page data, operations and service requests through [the SDK](../crates/sdk/README.md). The host validates requests and gives the template the available space, language and theme. The renderer chooses control placement and computes hit areas, focus, masks and accessibility controls. An App has no terminal handle or drawing callback. See the [entry inventory and migration checks](template-migration.md).
+
+The [shared lifecycle](../crates/shell/src/session/app_host/lifecycle.rs) checks the session, tracks visibility and viewport generation, orders input and service replies, negotiates close and emits window frames. The [list and player adapter](../crates/shell/src/session/app_host/controls/) holds only its SDK instance, controls and services. The [page adapter](../crates/shell/src/session/app_host/pages.rs) attaches window-local navigation and the runtimes required by the selected content. Both adapters share the same worker loop and frame transport. The [registry](../crates/shell/src/process_host/registry.rs) links concrete factories, service requirements, resources and SDK rules. A [local list action](app-host-validation.md#adding-an-application) needs one catalog entry and no new protocol message.
 
 ## Crate responsibilities
 
@@ -113,7 +115,7 @@ Shell enables the `system-services/runtime` feature to collect and distribute sy
 
 ### Input and rendering
 
-Shell handles window controls and global overlays first. It sends page input to the focused AppHost. The host resolves control actions, forwards native keys when required and calls the active application. [Template bindings](../crates/shell/src/session/presentation/template.rs) translate the specialized pages for UI. The list and player templates use the SDK page directly. [UI](../crates/ui/src/screens/shell/content.rs) draws and captures controls together. Shell checks the layout version before composing the returned frame. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
+Shell handles window controls and global overlays first. It sends page input to the focused AppHost. The host resolves control actions, forwards native keys when required and calls the active application. [Page bindings](../crates/shell/src/session/page_state/bindings.rs) associate focus, key and pointer routes, reflow, content and close checks with the active page. [Presentation](../crates/shell/src/session/presentation/template.rs) reads the selected binding. The list and player templates use the SDK page directly. [UI](../crates/ui/src/screens/shell/content.rs) draws and captures controls together. Shell checks the layout version before composing the returned frame. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
 
 Opt-in `tundra-shell ui` uses this same input path. It reads snapshots of actual frames and never calls page operations directly. The guardian endpoint used by `tundra-shell watchdog` is separate and stays available when Shell is unresponsive. See [UI control](../crates/shell/docs/ui-control.md) and [watchdog commands](../crates/shell/docs/commands.md#watchdog).
 

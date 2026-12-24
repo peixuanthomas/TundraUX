@@ -1,16 +1,16 @@
 # App and Shell validation
 
-Run from the repository root. The measurements below were collected on 17 December 2026. Linux used an Ubuntu filesystem in local WSL. All interactive checks used temporary accounts, configuration, data and cache directories.
+Run from the repository root using temporary configuration, data and cache directories. The [template migration record](template-migration.md) contains the new Linux run, the 24-entry inventory, the additional application experiment and the comparison with unchanged application sources. The historical workspace and release measurements below are from 17 December 2026 on Windows and Linux in WSL.
 
 ## What changes when the display changes
 
 An application receives an event and returns the data for a [template](../crates/sdk/README.md#choosing-a-template) plus any requests to the host. For example, the player supplies a queue, the current track and a playback position. The [player controls](../crates/ui/src/player/) decide how to show a timeline and when a drag counts as a seek. The host sends the resulting duration to the player. Both the full player and the notification panel use the same seek calculation.
 
 - To change spacing, focus or pointer geometry, update the template in [UI](../crates/ui/README.md). Keep the action, record and session IDs stable.
-- To change how text, images and controls are painted, update the renderer, the [AppHost bindings](../crates/shell/src/session/presentation/template.rs) and any native content adapters. The [workspace](../crates/shell/src/session/workspace/) receives frames. A different frame format would also require changes to transport and composition.
+- To change how text, images and controls are painted, update the renderer, the [page bindings](../crates/shell/src/session/page_state/bindings.rs) and any native content adapters. The [workspace](../crates/shell/src/session/workspace/) receives frames. A different frame format would also require changes to transport and composition.
 - To change the rules for an operation, update the owning App and the service that checks the operation. The host verifies the source, target, revision and authority where applicable.
 
-The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. All 24 App manifests depend directly on `tundra-sdk` alone. Shell still contains the host implementation. Packages and Music use the small list and player host. Rich templates use window-local `ShellSession` state for interaction, native services and converting SDK data to UI models. The old combined package was removed. [Six smaller libraries](README-TECHNICAL.md) supply shared services and session storage. Alarm scheduling lives in [system-services](../crates/system-services/README.md). The SDK carries file and grid data, script requests and installation progress. UI reads these without importing the file, launch, diagnostic or update services. The executable includes the current terminal backend.
+The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. All 24 App manifests depend directly on `tundra-sdk` alone. All windows use the [same lifecycle](../crates/shell/src/session/app_host/lifecycle.rs). The List and Player templates read their SDK pages directly. Other templates attach [window-local page state](../crates/shell/src/session/page_state.rs) for navigation, native content and view conversion. A service request must match the registered capabilities and current authorization.
 
 The [App shortcuts](../crates/sdk/src/help.rs) are resolved by the active template. The file toolbar displays the actions supplied by Explorer. The grid uses the same definitions for Launcher buttons and F1. Document search, management sorting and input clearing have shared key bindings. Tests cover switching search matches, clearing a form without clearing the list filter, wrapping an alarm field at midnight and ignoring a double click while log refresh disables Open.
 
@@ -18,30 +18,32 @@ The [layout for one frame](../crates/ui/src/screens/shell/geometry.rs) is shared
 
 ## Adding an application
 
-For an existing list template, add `apps/<name>` with its Cargo manifest, README, English and Chinese resources, tests and an App implementing the [list contract](../crates/sdk/README.md#first-application). Expose `RESOURCES` and `create() -> Box<dyn App>`. Cargo already includes `apps/*` in the workspace.
+For an existing list template, add `apps/<name>` with its Cargo manifest, README, English and Chinese resources, tests and an App implementing the [list contract](../crates/sdk/README.md#first-application). Expose `RESOURCES` and `create() -> tundra_sdk::Instance`. Cargo already includes `apps/*` in the workspace.
 
 Link the crate from the [Shell manifest](../crates/shell/Cargo.toml). Add a single line to the [application catalog](../crates/shell/src/process_host/registry.rs). A minimal example for a new list named Probe is shown here.
 
 ```rust
-"probe", app_probe, probe, Entry::Sdk, ALL => List(Probe);
+"probe", app_probe, List, Entry::Sdk, ALL => Probe;
 ```
 
 Cargo updates the lockfile when the new dependency is built. The registry provides the launch ID, factory, language resources and availability. A local command and its shortcut travel with the list page. New native content or a new privilege requires an explicit implementation in the host. Keep any new drawing tests in UI and test business decisions directly in the App.
 
-The Linux check used a disposable copy of the workspace and a 25th App called Probe. It declared one list action, `flip`, assigned to F5. The check opened it through Launcher, verified a separate process, opened and closed F1, clicked the action, checked the changed text, then pressed F5 to restore the original text. Closing the window returned to the same desktop process. The only production changes outside the temporary App were the Cargo dependency, its lockfile entry and the registration above. The actual catalog still has 24 Apps.
+In the [disposable Linux check](template-migration.md), Probe handled `flip` locally. A click changed its counter from 0 to 1 and F5 advanced it to 2. F1 showed the same binding. Closing Probe returned to the original desktop process. The catalog in the repository retains 24 Apps.
 
 ## Independent checks
 
 ```sh
 bash scripts/check-sdk-dependency-boundary.sh
 python3 -B scripts/check-localization.py
-cargo test --locked -p 'app-*'
+cargo test --locked -p tundra-sdk -p 'app-*'
+cargo test --locked -p ui
+cargo test --locked -p shell --lib package_template_keeps_targets
 cargo test --locked -p session-core -p document-engine -p file-service -p launch-service -p diagnostic-service -p update-service
 cargo test --locked -p shell --features native-tests --test launch_workspaces --test workspace_services --test template_backend --test explorer_service --test domain_localization -- --test-threads=1
 cargo test --locked --workspace --no-fail-fast
 ```
 
-The dependency check covers production, test, build and platform-specific dependencies. It rejects the retired package, services that import Shell, UI or concrete Apps, and unexpected service dependencies in UI. It rejects direct terminal events, drawing types and other applications in the SDK or App source. All 24 Apps passed their own tests with no Shell dependency. The language check verified 4,682 literal call sites and 5,648 English and Chinese message pairs.
+The dependency check covers production, test, build and platform-specific dependencies. It rejects the retired package, services that import Shell, UI or concrete Apps, and unexpected service dependencies in UI. It rejects direct terminal events, drawing types and other applications in the SDK or App source. UI source must obtain business labels from applications through the SDK. The language check compares message keys and argument names in both locales.
 
 The [catalog text backend](../crates/shell/tests/template_backend.rs) exercises all 24 entries in eight tests. It displays choices in a column or a reversed row, then checks the selected record, command or request. It uses duplicate titles for browser tabs and identical times for alarms. Management lists receive a second snapshot in a different order. Run it through Cargo with `cargo test --locked -p shell --test template_backend`, or compile it in Bash with only the SDK and App libraries. The latter assumes Cargo's default target directory.
 
@@ -87,7 +89,7 @@ python3 -B -m unittest discover -s scripts/tests -p test_workspace_performance.p
 
 The earlier Linux terminal smoke test covered file permissions, native Vim, opening a command line in the chosen directory, search, status details, input priority and mouse release. The Launcher organizer check passed ten scenarios, including saved order, shortcut removal and built-in restrictions. The split check passed nine scenarios including a four-pane layout, minimum-size blocking, restoration and native Ctrl+W handling. The UI refresh check passed all 24 combinations of 108×20, 120×36 and 180×50, English and Chinese, true color and ANSI, full and reduced motion. This matrix exercises the workflows in the refresh script. The separate catalog pass uses 180×50 in English. The performance harness passed 29 tests.
 
-## Workspace results
+## Historical workspace results
 
 The service split in `6557af5d` was tested with a locked workspace build. Separate runs checked the Apps alone, the six shared libraries together and the selected native targets above. These overlap the workspace tests.
 
@@ -115,7 +117,7 @@ Two additional Windows audio cases passed using the installed FFmpeg and a nativ
 
 All 384 changed Rust source files passed `rustfmt --edition 2024 --config skip_children=true --check`. Repository-wide `cargo fmt --all -- --check` still reports formatting differences under the unchanged `third_party/lsh` tree.
 
-## Release measurements
+## Historical release measurements
 
 Use the [performance commands and endpoint definitions](testing.md#workspace-performance-acceptance). The baseline was `f3928c78`. The revised executable used the source in `8cdc48a6`, including the AppHost migration, configuration lookup, shared commands, layout, background tasks and idle-frame fixes. The two builds used the same Release profile, pinned Vim 9.2.1225, true color and full motion. Each startup series measures 50 independent processes. The first visible content includes scheduling, process creation, the host, the compositor and writing the complete terminal frame. First draw measures only AppHost drawing. Restoration checks the original process. Launcher used to run inside Shell and now exits when dismissed, so it has no comparable baseline process or restore time.
 

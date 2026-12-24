@@ -170,6 +170,8 @@ Package queries use fixed fixtures and read-only smoke tests. Do not run destruc
 
 ## Compact UI and motion acceptance
 
+Use [App and Shell validation](app-host-validation.md) to exercise the SDK contracts, and the [template comparison](template-migration.md) to check the production UI. Run `cargo test --locked -p shell --lib package_template_keeps_targets` for both language packs, three input methods and four viewport sizes. The test uses two same-name packages and changes authorization before confirmation. No native package operation runs. Use a separate `CARGO_TARGET_DIR` for each source tree so the build cannot reuse embedded asset paths from another checkout.
+
 Run the semantic matrix on Linux after building Shell.
 
 ```sh

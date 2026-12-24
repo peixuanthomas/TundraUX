@@ -1,52 +1,30 @@
 # ui
 
-The [search bar](src/screens/editor/search.rs) uses document labels for its options. Its input fields share prefix measurements with rendering. Keys and measured pointer targets produce the same search actions.
-
-Clock uses the shared list viewport for both alarm and timer rows. Its layout maps arrows, paging and pointer hits to the IDs of the displayed entries.
-
-The [time form](src/screens/clock/input.rs) applies the limits supplied by the clock page to typed digits and wrapping adjustments. It uses the same measured buttons for touch and mouse.
-
-[Document cursor input](src/screens/editor/cursor.rs) reads the shared preferences, tracks held arrows and distinguishes reported key repeats from rapid presses on legacy terminals. The editor layout captures the current log position before a reload and restores it against the new viewport, even after a resize.
+`ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions. Renderers read state without executing file or system operations.
 
 [ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
 
 File rows, grid status, icon limits and installation progress use [SDK](../sdk/README.md) data. The renderer draws them without importing the file, launch, diagnostic or update services. Document previews use the [document engine](../document-engine/README.md) directly for shared text and image data.
 
-Management tables size columns by their declared meaning and measure translated headings and cells. The Rich table template converts drag positions to column widths. Dragging and rendering share the same limit of 1 to 120 cells.
-
 [TemplateLayout](src/screens/shell/geometry.rs) belongs to one page model at one window size. It measures each active content area on first use. Icons, text, images, overlay placement, button capture and the loading indicator can borrow the result. The directory renderer asks for file rows only after it knows the visible range.
-
-The Settings history uses its visible graph rows for arrow keys, page steps, scrolling and pointer targets. Connector rows are drawn as part of the graph. Commit controls and selection are tied to their SHA across resizes.
-
-Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. A drag completes only while its directory projection remains current.
-
-The dashboard's [input handling](src/screens/system_status/interaction.rs) uses its measured profile for direction keys, Tab, drag and scroll. A card drag previews the same SDK placement rules used for the saved profile. Releasing outside the canvas or changing the layout discards the preview. The detail table pages through its visible rows. Rendering and pointer capture use the same scrollbar.
 
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.
 
 The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands. Replacement previews show escaped snippets of up to 100 graphemes per value. The underlying edits keep the full text.
 
-The Launcher grid and details table resolve the selected ID through the SDK and use the icon area from their layout. The icon editor fits existing text to its canvas without splitting a wide glyph or a combining sequence. A workspace icon records visible pixels and a cell fallback. The parent terminal owns the graphics protocol.
-
-Browser and Editor can forward a complete JPEG to a verified iTerm2-compatible terminal outside tmux. Shell places the image in the existing content rectangle. Clipped or covered images use character cells, so the picture stays within its pane. Kitty, Sixel and tmux keep their existing image encoders.
+## Native content and media
 
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 
-`ui` converts view models into Ratatui layouts, frames, and control geometry. Shell owns routing, persistence, and the host terminal. Components may hold local interaction state and return actions; renderers read state without executing file or system operations.
-
 The [player template](src/player/mod.rs) handles focus, keyboard and media keys, scrolling, slider previews and release inside a control for the SDK player page. The template has no audio runtime dependency. Rendering, input and automation use the same layout. Changing tracks, editing the queue and refreshing output devices cancel stale gestures. Music and the notification panel use the same timeline and seek calculation.
+
+Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
+
+Browser and Editor can forward a complete JPEG to a verified iTerm2-compatible terminal outside tmux. Shell places the image in the existing content rectangle. Clipped or covered images use character cells, so the picture stays within its pane. Kitty, Sixel and tmux keep their existing image encoders.
 
 [Browser](src/screens/browser/) uses one layout for tab navigation, text controls, engine and transfer dialogs, the pointer and UI Automation. The first row pairs tab titles with individual close controls. New tabs show a centered grid of up to four bookmarks per row in both display modes. New windows follow the effective icon mode. A temporary view choice applies to all tabs in that window. Original view requires terminal image support. The More menu offers the system browser on HTTP(S) pages. Text mode wraps words and grapheme clusters to terminal columns, keeps focus on the same control across resizes, preserves paragraph breaks when copying and masks passwords. Find uses the editor’s grapheme-aware literal search, skips password fields, and highlights matches across soft wraps. The centered More menu links to **Settings → Application settings → Browser**. The General card includes the search engine picker and the **Restore previous tabs** checkbox. The other cards group engine and privacy actions. When the engine is missing, **Download and install** has initial keyboard focus above **Browser settings**. The settings button stays in place while installation progress replaces the download option. Repair options remain in Settings. During checks, the engine card offers cancellation. Rollback appears only with a distinct backup. Web selection lists filter option labels while preserving the original option indices. Original view draws the latest visible frame in the page area through the shared terminal image cache.
 
 The browser template maps the current tab, reading request and terminal image support to the runtime view. [Reading mode](src/screens/browser/reading.rs) centers each wrapped line within the page and limits text to 80 columns. A blank row separates adjacent lines and pictures. Selection and search skip the extra spacing. Pictures use the shared terminal image cache and scroll with their text. When pixel data or terminal graphics are unavailable, the image description takes the same centered position.
-
-Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
-
-The inline search bar renders the shared document controls. Editor supplies the option labels and decides what activating each control does.
-
-The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
-
-Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
 
 Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Logs template uses a numeric severity rank for sorting and the localized level and status marker when drawing. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
 
@@ -171,6 +149,16 @@ SDK list pages pass the host's content area to [`ListDetailController`](src/list
 Keyboard, mouse, touch, and automation use the template's shared geometry. The controller indexes records by ID and prepares only the rows in view when it draws. Sorting and refresh retain record identity, including the range selection anchor. The page's command definitions supply the action bar, More menu, shortcuts, and F1 help. Search and selection dialogs preserve the application IDs, and covered controls stay unavailable to input and automation. Opening details by button or F4 restores the previous focus on return. This includes a button reached by Tab. AppHost automation exposes the detail document's focus and scrolling controls. The host can schedule loading redraws through `redraw_interval`.
 Changing a selected record or batch also cancels pending action presses, including changes delivered between pointer down and release.
 
+Management tables size columns by their declared meaning and measure translated headings and cells. The Rich table template converts drag positions to column widths. Dragging and rendering share the same limit of 1 to 120 cells.
+
+The Settings history uses its visible graph rows for arrow keys, page steps, scrolling and pointer targets. Connector rows are drawn as part of the graph. Commit controls and selection are tied to their SHA across resizes.
+
+Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. A drag completes only while its directory projection remains current.
+
+The dashboard's [input handling](src/screens/system_status/interaction.rs) uses its measured profile for direction keys, Tab, drag and scroll. A card drag previews the same SDK placement rules used for the saved profile. Releasing outside the canvas or changing the layout discards the preview. The detail table pages through its visible rows. Rendering and pointer capture use the same scrollbar.
+
+Clock uses the shared list viewport for both alarm and timer rows. Its layout maps arrows, paging and pointer hits to the IDs of the displayed entries.
+
 `SelectionList` and `SelectionListItem` reuse the command palette with configurable titles, placeholders, grouped rows, and stable option IDs. `selection_matches` and `selection_search_areas` provide the common filtering and header geometry for specialized Settings, form-choice, and dashboard pickers. Search opens focused above the list; disabled and empty results cannot activate hidden values. The color scheme list shows only names. Appearance displays the active border, accent, and background hex codes in read-only rows. The timezone picker includes a map. Action menus do not add search.
 
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
@@ -193,6 +181,28 @@ Selection dialogs keep this extended scrollbar hit area clear of option rows and
 The split picker shows a scrollbar when the result rows overflow. Wheel, track and thumb input scroll the rows. Keyboard navigation keeps the selected row in view.
 
 Inside app windows, pages use headings, backgrounds, and whitespace to separate content. Navigation entries and table rows use one line. Shared spacing is one row between groups, two columns between groups, and one cell between grid items; full rows remain clickable. A modal, menu, or input may retain one boundary.
+
+### Grids and wizards
+
+Home and Launcher use the shared [grid measurement](src/components/grid.rs) for rows, columns, scrolling, hit targets and drop positions. Home uses compact variable-height tiles. Launcher keeps fixed-height icons and a one-column details view. The drop indicator follows its entry ID and releasing on a replacement entry cancels the move.
+
+Grid renderers use the App-provided headings, search prefix, action labels and edit prompts. A standalone Home model shows its supplied account name until a grid supplies the localized summary. The Launcher search field receives pointer input in the same measured editable area used to render it.
+
+The Launcher grid and details table resolve the selected ID through the SDK and use the icon area from their layout. The icon editor fits existing text to its canvas without splitting a wide glyph or a combining sequence. A workspace icon records visible pixels and a cell fallback. The parent terminal owns the graphics protocol.
+
+The [wizard layout](src/screens/auth/layout.rs) measures each declared field and action. It places short options on one row, stacks wide labels, and scrolls lists and longer pages. The resulting controls identify their step and drive drawing, hit testing and automation using the same rectangles. Keyboard focus belongs to the current field ID. The layout follows selected values while wheel browsing leaves the draft intact.
+
+### Editors and clock forms
+
+The [search bar](src/screens/editor/search.rs) uses document labels for its options. Its input fields share prefix measurements with rendering. Keys and measured pointer targets produce the same search actions.
+
+[Document cursor input](src/screens/editor/cursor.rs) reads the shared preferences, tracks held arrows and distinguishes reported key repeats from rapid presses on legacy terminals. The editor layout captures the current log position before a reload and restores it against the new viewport, even after a resize.
+
+The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
+
+Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
+
+The [time form](src/screens/clock/input.rs) applies the limits supplied by the clock page to typed digits and wrapping adjustments. It uses the same measured buttons for touch and mouse.
 
 ### Page controls
 
@@ -307,9 +317,3 @@ tundra-shell debug ui-test
 The `components`, `input`, `management_workspace`, `motion`, `screens`, and `workspace` targets group related integration tests. Filter by module name to run a particular workflow. Automation, Editor, file permissions, localization, Logs, and Script each have a dedicated target. Shell tests and real-terminal acceptance checks also cover page hit testing and complete workflows.
 
 Related documentation: [Debug previews](../shell/docs/previews.md), [Shell sessions](../shell/docs/session.md), [UI requirements](../../docs/UI-requirements.md).
-
-Home and Launcher use the shared [grid measurement](src/components/grid.rs) for rows, columns, scrolling, hit targets and drop positions. Home uses compact variable-height tiles. Launcher keeps fixed-height icons and a one-column details view. The drop indicator follows its entry ID and releasing on a replacement entry cancels the move.
-
-Grid renderers use the App-provided headings, search prefix, action labels and edit prompts. A standalone Home model shows its supplied account name until a grid supplies the localized summary. The Launcher search field receives pointer input in the same measured editable area used to render it.
-
-The [wizard layout](src/screens/auth/layout.rs) measures each declared field and action. It places short options on one row, stacks wide labels, and scrolls lists and longer pages. The resulting controls identify their step and drive drawing, hit testing and automation using the same rectangles. Keyboard focus belongs to the current field ID. The layout follows selected values while wheel browsing leaves the draft intact.
