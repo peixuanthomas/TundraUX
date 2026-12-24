@@ -392,8 +392,9 @@ fn placement(
     }
 }
 
-/// Availability decisions for the dashboard's registered metrics.
+/// Dashboard layout prompts and widget availability decisions.
 pub struct LayoutRules {
+    pub discard_confirmation: fn() -> (crate::Text, crate::Text),
     pub detail_denied: fn(super::Metric) -> crate::Text,
     pub disabled_reason: fn(
         &SystemStatusDashboardConfig,

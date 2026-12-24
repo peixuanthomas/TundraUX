@@ -1,4 +1,4 @@
-use app_settings::{RESOURCES, create};
+use app_settings::{FORM_RULES, RESOURCES, create};
 use tundra_sdk::settings::{Effect, Event};
 use tundra_sdk::{App, Launch, settings::*, web::*};
 
@@ -26,20 +26,38 @@ fn browser_panel() -> tundra_sdk::Instance<SettingsTemplate> {
 fn engine_choices_follow_the_running_version_and_available_backups() {
     RESOURCES.validate().unwrap();
     let mut app = browser_panel();
-    for (language, install, update, reinstall, cancel) in [
+    for (language, search, install, update, reinstall, cancel) in [
         (
             "en-US",
+            "Search engine",
             "Download and install",
             "Update",
             "Reinstall",
             "Cancel",
         ),
-        ("zh-CN", "下载并安装", "更新", "重新安装", "取消"),
+        (
+            "zh-CN",
+            "搜索引擎",
+            "下载并安装",
+            "更新",
+            "重新安装",
+            "取消",
+        ),
     ] {
         RESOURCES
             .with_language(language, || {
                 let mut status = Status::default();
                 status.engine.available = Some("1.2.3".into());
+                app.update(Event::BrowserStatus(Some(status.clone())));
+                let settings = app.page();
+                let search_row = settings
+                    .groups
+                    .iter()
+                    .flat_map(|group| &group.items)
+                    .find(|item| item.field == Field::Browser(BrowserField::SearchEngine))
+                    .unwrap();
+                assert_eq!(search_row.label, search);
+                assert_eq!((FORM_RULES.browser_search_label)().render_current(), search);
                 let mut choices = |status: &Status| {
                     app.update(Event::BrowserStatus(Some(status.clone())));
                     app.page().groups.remove(1).items

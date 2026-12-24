@@ -31,6 +31,7 @@ pub struct FormRules {
     pub validate_server: fn(&str, usize) -> Option<Text>,
     pub reset_confirmation: fn(Reset) -> (Text, Text),
     pub picker_access: fn(Picker, bool, bool) -> PickerAccess,
+    pub browser_search_label: fn() -> Text,
     pub browser_selection: fn(Field, &[Group]) -> Field,
     pub parse_extensions: fn(&str) -> Result<Vec<String>, Text>,
     pub format_extensions: fn(&[String]) -> String,

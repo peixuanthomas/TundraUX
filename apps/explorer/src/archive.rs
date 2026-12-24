@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use tundra_sdk::files::ExplorerConflictAction;
 use tundra_sdk::files::archive::{
-    ArchiveFormat, ArchiveInputs, ArchiveRules, Draft, Submission, default_extract_name,
+    ArchiveFormat, ArchiveInputs, ArchiveRules, Draft, FormLabels, Submission, default_extract_name,
 };
 use tundra_sdk::{Text, msg};
 
@@ -131,7 +131,26 @@ pub fn update_format(draft: &mut Draft, label: &str, value: &mut String) -> bool
     draft.format = format;
     true
 }
+
+fn form_labels(inputs: &ArchiveInputs) -> FormLabels {
+    match inputs {
+        ArchiveInputs::Create(_) => FormLabels {
+            title: msg!("app-explorer-compress").into(),
+            destination: msg!("app-explorer-archive-save-as").into(),
+            submit: msg!("app-explorer-archive-create").into(),
+        },
+        ArchiveInputs::Extract(_) => FormLabels {
+            title: msg!("app-explorer-extract").into(),
+            destination: msg!("app-explorer-archive-extract-to").into(),
+            submit: msg!("app-explorer-archive-extract").into(),
+        },
+    }
+}
+
 pub const RULES: ArchiveRules = ArchiveRules {
+    form_labels,
+    format_label: || msg!("app-explorer-archive-format").into(),
+    password_label: || msg!("app-explorer-archive-password").into(),
     formats: &FORMATS,
     create,
     extract,
@@ -142,6 +161,45 @@ pub const RULES: ArchiveRules = ArchiveRules {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn supplied_form_labels_distinguish_creating_and_extracting_in_both_languages() {
+        let create = (RULES.form_labels)(&ArchiveInputs::Create(vec!["file.txt".into()]));
+        let extract = (RULES.form_labels)(&ArchiveInputs::Extract("file.zip".into()));
+        for (language, create_path, extract_path, format, password) in [
+            (
+                "en-US",
+                "Save archive as",
+                "Extract to folder",
+                "Format",
+                "Password (optional)",
+            ),
+            (
+                "zh-CN",
+                "保存路径（含文件名）",
+                "解压到文件夹",
+                "格式",
+                "密码（可选）",
+            ),
+        ] {
+            crate::RESOURCES
+                .with_language(language, || {
+                    assert_eq!(create.destination.render_current(), create_path);
+                    assert_eq!(extract.destination.render_current(), extract_path);
+                    assert_ne!(
+                        create.title.render_current(),
+                        extract.title.render_current()
+                    );
+                    assert_ne!(
+                        create.submit.render_current(),
+                        extract.submit.render_current()
+                    );
+                    assert_eq!((RULES.format_label)().render_current(), format);
+                    assert_eq!((RULES.password_label)().render_current(), password);
+                })
+                .unwrap();
+        }
+    }
 
     #[test]
     fn switching_formats_keeps_the_user_stem_and_destination_directory() {

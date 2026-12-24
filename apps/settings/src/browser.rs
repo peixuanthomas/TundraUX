@@ -89,10 +89,14 @@ fn bytes(n: u64) -> String {
     }
 }
 
+pub(super) fn search_engine_label() -> Text {
+    msg!("app-settings-browser-search-engine").into()
+}
+
 pub(super) fn groups(state: &Status) -> Vec<Group> {
     let search = Item::new(
         Field::Browser(BrowserField::SearchEngine),
-        msg!("app-settings-browser-search-engine").render_current(),
+        search_engine_label().render_current(),
         state.provider.name(),
         msg!("app-settings-browser-search-help").render_current(),
         Kind::Picker,

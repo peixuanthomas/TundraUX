@@ -109,7 +109,16 @@ pub enum Submission {
     },
 }
 
+pub struct FormLabels {
+    pub title: Text,
+    pub destination: Text,
+    pub submit: Text,
+}
+
 pub struct ArchiveRules {
+    pub form_labels: fn(&ArchiveInputs) -> FormLabels,
+    pub format_label: fn() -> Text,
+    pub password_label: fn() -> Text,
     pub formats: &'static [(ArchiveFormat, &'static str)],
     pub create: fn(Vec<PathBuf>, &Path) -> Option<Draft>,
     pub extract: fn(PathBuf, Option<PathBuf>) -> Result<Draft, Text>,

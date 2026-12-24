@@ -625,7 +625,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
             i18n::tr!("settings-top-bar-status-alignment")
         }
         ui::SettingsPickerKind::BrowserSearchEngine => {
-            i18n::tr!("app-settings-browser-search-engine")
+            (SETTINGS_FORMS.browser_search_label)().render_current()
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
@@ -648,7 +648,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
             i18n::tr!("settings-top-bar-status-alignment")
         }
         ui::SettingsPickerKind::BrowserSearchEngine => {
-            i18n::tr!("app-settings-browser-search-engine")
+            (SETTINGS_FORMS.browser_search_label)().render_current()
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
