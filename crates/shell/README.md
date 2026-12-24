@@ -239,7 +239,7 @@ Scheduled Tasks requests a preview deadline only on the time step while no previ
 
 Editor schedules recovery for each document. A failed write retains the dirty draft and sets a ten-second retry delay. Shell wakes at the requested deadline and can flush immediately on close. If a save finishes after a new edit, Editor requests a fresh recovery copy.
 
-External input fences confirm file Copy/Cut after the shared clipboard service completes the corresponding change. Later file writes have their own receipts. Physical input feedback and other windows continue while a fence waits.
+External input fences confirm file Copy/Cut after the shared clipboard service completes the corresponding change. A native Explorer window reads the shared clipboard before checking Paste so another window can paste immediately after Copy or Cut completes. When the reply arrives, the original directory must still be current and the App must still allow Paste. Later file writes have their own receipts. Physical input feedback and other windows continue while a fence waits.
 
 SessionServices holds one text clipboard in memory for the active login and clears it when the login changes. Editor, forms, search fields, diagnostics, the on-screen keyboard, and child terminal selection share it across AppHosts. Clipboard requests read the current value and acknowledge a write directly. Cut deletes the selected text after that acknowledgment. Terminal bracketed paste types text and leaves the clipboard untouched.
 

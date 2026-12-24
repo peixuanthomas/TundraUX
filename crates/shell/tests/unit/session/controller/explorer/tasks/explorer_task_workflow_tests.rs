@@ -62,6 +62,66 @@ fn test_explorer_watchdog() -> watchdog::AppWatchdog {
 }
 
 #[test]
+fn shared_paste_checks_the_current_directory_and_action_after_the_reply() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let target = root.join("target");
+    let previous = root.join("previous");
+    let source = root.join("文档.txt");
+    std::fs::write(&source, "source").unwrap();
+    for folder in [&target, &previous] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("文档.txt"), "existing").unwrap();
+    }
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
+            source: identity::IdentitySource::SystemCurrentProcess,
+            session_id: "session".into(),
+            user_id: "user".into(),
+            username: "tester".into(),
+            role: UserRole::Admin,
+            started_at_epoch_ms: 1,
+        })),
+        Instant::now(),
+    );
+    state.enter_new_page(ShellScreen::Explorer);
+    state.replace_explorer_state(Some(ExplorerState::new(
+        &target,
+        true,
+        crate::explorer_rules(),
+    )));
+    assert!(state.app.explorer_state().unwrap().clipboard.is_none());
+    state
+        .app
+        .apply_shared_explorer_snapshot(file_service::ExplorerSharedSnapshot {
+            clipboard: Some(ExplorerClipboard {
+                mode: ExplorerClipboardMode::Copy,
+                paths: vec![source.clone()],
+            }),
+            ..Default::default()
+        });
+    let platform = platform::native_platform();
+    let conflict =
+        |state: &ShellSession| state.app.explorer_state().unwrap().pending_conflict.clone();
+    state.paste_into_directory(previous, platform.as_ref());
+    assert!(conflict(&state).is_none());
+    state.pages.explorer.explorer_purpose = ExplorerPurpose::Pick(window_launch::PickMode::Folder);
+    state.paste_into_directory(target.clone(), platform.as_ref());
+    assert!(conflict(&state).is_none());
+    state.pages.explorer.explorer_purpose = ExplorerPurpose::Browse;
+    state.paste_into_directory(target.clone(), platform.as_ref());
+    let prompt = conflict(&state).unwrap();
+    assert_eq!(prompt.source, source);
+    assert_eq!(prompt.target, target.join("文档.txt"));
+    assert_eq!(std::fs::read_to_string(prompt.target).unwrap(), "existing");
+}
+
+#[test]
 fn completed_move_from_an_old_session_cannot_change_new_clipboard_or_undo_history() {
     let fixture = std::env::temp_dir().join(format!(
         "tundra-shell-explorer-stale-move-{}-{}",

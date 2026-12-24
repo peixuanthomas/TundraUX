@@ -629,7 +629,8 @@ impl ShellSession {
         let action = match command {
             ExplorerCommand::Cut => Some(Action::Cut),
             ExplorerCommand::Copy => Some(Action::Copy),
-            ExplorerCommand::Paste => Some(Action::Paste),
+            // Native paste checks the binding after reading the shared clipboard.
+            ExplorerCommand::Paste if !platform.is_native_backend() => Some(Action::Paste),
             ExplorerCommand::Undo => Some(Action::Undo),
             ExplorerCommand::DeleteToTrash => Some(Action::Delete),
             ExplorerCommand::DumpTrash => Some(Action::DumpTrash),

@@ -383,15 +383,13 @@ impl ShellSession {
             _ => false,
         }
     }
-    pub(in crate::session) fn start_explorer_background_paste(&mut self, platform: &dyn Platform) {
+
+    fn start_explorer_background_paste(&mut self, platform: &dyn Platform) {
+        let Some(explorer) = self.app.explorer_state() else {
+            return;
+        };
+        let destination = explorer.current_path.clone();
         if crate::session_services::SessionServicesClient::current().is_some() {
-            let Some(destination) = self
-                .app
-                .explorer_state()
-                .map(|state| state.current_path.clone())
-            else {
-                return;
-            };
             let queued = self.submit_workspace_write(
                 workspace_protocol::ServiceOperation::ReadFileOperations,
                 true,
@@ -407,21 +405,11 @@ impl ShellSession {
                     });
                     match result {
                         Ok(snapshot) => {
-                            let clipboard = snapshot.clipboard.clone();
                             state.app.apply_shared_explorer_snapshot(snapshot);
-                            if let Some(clipboard) = clipboard {
-                                let platform = platform::native_platform();
-                                state.prepare_explorer_background_transfer(
-                                    clipboard,
-                                    destination,
-                                    true,
-                                    platform.as_ref(),
-                                );
-                            } else {
-                                state.report_explorer_task_error(i18n::msg!(
-                                    "shell-clipboard-is-empty"
-                                ));
-                            }
+                            state.paste_into_directory(
+                                destination,
+                                platform::native_platform().as_ref(),
+                            );
                         }
                         Err(error) => state.report_explorer_task_error(error.to_string()),
                     }
@@ -432,24 +420,25 @@ impl ShellSession {
             }
             return;
         }
-        let Some(state) = self.app.explorer_state() else {
-            self.report_explorer_task_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-explorer-unavailable"
-            )));
+        self.paste_into_directory(destination, platform);
+    }
+
+    fn paste_into_directory(&mut self, destination: PathBuf, platform: &dyn Platform) {
+        if self
+            .app
+            .explorer_state()
+            .is_none_or(|state| state.current_path != destination)
+            || self.explorer_action_disabled(tundra_sdk::files::Action::Paste)
+        {
             return;
-        };
-        let Some(clipboard) = state.clipboard.clone() else {
-            self.report_explorer_task_error(i18n::LocalizedText::from(i18n::msg!(
-                "shell-clipboard-is-empty"
-            )));
-            return;
-        };
-        self.prepare_explorer_background_transfer(
-            clipboard,
-            state.current_path.clone(),
-            true,
-            platform,
-        );
+        }
+        if let Some(clipboard) = self
+            .app
+            .explorer_state()
+            .and_then(|state| state.clipboard.clone())
+        {
+            self.prepare_explorer_background_transfer(clipboard, destination, true, platform);
+        }
     }
 
     fn start_explorer_background_drop(
