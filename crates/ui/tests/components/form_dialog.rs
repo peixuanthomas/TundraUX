@@ -1,7 +1,7 @@
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use ui::components::{
-    FormAction, FormButton, FormControl, FormDialog, FormEvent, FormField, FormScrollTarget,
-    InputEvent, Key, MouseButton,
+    FormAction, FormButton, FormChoices, FormControl, FormDialog, FormEvent, FormField,
+    FormScrollTarget, InputEvent, Key, MouseButton,
 };
 use ui::{InputPhase, KeyInput, KeyModifiers, RenderContext};
 
@@ -15,6 +15,45 @@ fn example() -> FormDialog {
             FormField::toggle("keep", "退出后保留界面", false),
         ],
     )
+}
+
+#[test]
+fn confirmed_scrollbar_drag_uses_the_form_layout_and_focus_loss_cancels_it() {
+    let area = Rect::new(0, 0, 48, 18);
+    let mut form = example();
+    form.choice = Some(FormChoices {
+        values: vec!["长路径/".repeat(30)],
+        hide_search: true,
+        ..Default::default()
+    });
+    let layout = form.layout(area);
+    let bar = layout
+        .scrollbars
+        .iter()
+        .find(|bar| bar.target == FormScrollTarget::ChoiceColumns)
+        .unwrap();
+    let mouse = |x, kind| ui::MouseInput::new(x, bar.track.y, kind);
+    form.handle_confirmed_pointer_in(
+        mouse(bar.thumb.x, ui::MouseEventKind::Down(MouseButton::Left)),
+        &layout,
+    );
+    assert!(form.interaction.is_dragging());
+    form.handle_confirmed_pointer_in(
+        mouse(
+            bar.track.right() - 1,
+            ui::MouseEventKind::Drag(MouseButton::Left),
+        ),
+        &layout,
+    );
+    let columns = form.choice.as_ref().unwrap().columns;
+    assert!(columns > 0);
+    form.handle_event(InputEvent::FocusLost, area);
+    assert!(!form.interaction.is_dragging());
+    form.handle_confirmed_pointer_in(
+        mouse(bar.track.x, ui::MouseEventKind::Up(MouseButton::Left)),
+        &form.layout(area),
+    );
+    assert_eq!(form.choice.as_ref().unwrap().columns, columns);
 }
 
 #[test]

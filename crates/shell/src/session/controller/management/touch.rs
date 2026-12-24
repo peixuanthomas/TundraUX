@@ -97,6 +97,7 @@ impl ShellSession {
         event: ui::components::FormEvent,
     ) {
         let state = &mut self.pages.management.management_state;
+        state.form_interaction = dialog.interaction.clone();
         if let ui::components::FormEvent::Choice { field, index } = event {
             let Some(form) = state.form.as_mut() else {
                 return;
@@ -113,6 +114,7 @@ impl ShellSession {
             state.choice_search = choice.search;
             state.choice_editing = choice.editing;
             state.choice_scroll = choice.scroll;
+            state.choice_columns = choice.columns;
         } else {
             state.choice_field = None;
             if state.form.as_ref().is_some_and(management_form_is_menu) {
@@ -126,24 +128,36 @@ impl ShellSession {
             return;
         };
         page.management_state.scrollbar_grab = None;
+        page.management_state.form_interaction.cancel_pointer();
     }
     pub(in crate::session) fn management_pointer_drag_area(&self) -> Option<Rect> {
-        let (target, _) = self.pages.management.management_state.scrollbar_grab?;
+        let state = &self.pages.management.management_state;
+        let target = state.form_interaction.scrollbar_target();
+        let list_grab = state.scrollbar_grab;
+        if target.is_none() && list_grab.is_none() {
+            return None;
+        }
         let layout =
             ui::management_layout(self.management_main(), &self.to_management_view_model());
-        self.visible_management_bars(&layout)
-            .into_iter()
-            .find(|bar| bar.target == target)
-            .map(|bar| bar.track)
+        if let Some(target) = target {
+            layout
+                .form_layout()
+                .scrollbars
+                .iter()
+                .find(|bar| bar.target == target)
+                .map(|bar| bar.track)
+        } else {
+            self.visible_management_bars(&layout)
+                .into_iter()
+                .find(|bar| Some(bar.target) == list_grab.map(|(target, _)| target))
+                .map(|bar| bar.track)
+        }
     }
+
     pub(in crate::session) fn management_pointer_drag_active(&self) -> bool {
+        let state = &self.pages.management.management_state;
         (self.active_screen() == ShellScreen::Management || self.config_editor_form_visible())
-            && self
-                .pages
-                .management
-                .management_state
-                .scrollbar_grab
-                .is_some()
+            && (state.scrollbar_grab.is_some() || state.form_interaction.is_dragging())
     }
     pub(in crate::session) fn management_overlay_contains(&self, point: CellPosition) -> bool {
         (self.active_screen() == ShellScreen::Management || self.config_editor_form_visible())
@@ -315,20 +329,6 @@ impl ShellSession {
             ui::ManagementScrollTarget::Actions => {
                 self.pages.management.management_state.action_scroll = Some(offset)
             }
-            ui::ManagementScrollTarget::FormMessage => {
-                if let Some(form) = &mut self.pages.management.management_state.form {
-                    form.message_scroll = short;
-                }
-            }
-            ui::ManagementScrollTarget::FormFields => {
-                self.pages.management.management_state.form_field_scroll = Some(offset)
-            }
-            ui::ManagementScrollTarget::Choices => {
-                self.pages.management.management_state.choice_scroll = offset
-            }
-            ui::ManagementScrollTarget::ChoiceColumns => {
-                self.pages.management.management_state.choice_columns = offset
-            }
             ui::ManagementScrollTarget::Output => {
                 if let Some(parser) = &self.pages.management.management_state.parser {
                     if let Ok(mut parser) = parser.0.lock() {
@@ -342,6 +342,7 @@ impl ShellSession {
                     self.pages.management.management_state.output_scroll = short;
                 }
             }
+            _ => {}
         }
     }
     fn drag_management_scrollbar(&mut self, point: CellPosition) {
@@ -451,6 +452,20 @@ impl ShellSession {
         }
     }
     pub(in crate::session) fn handle_management_pointer(&mut self, mouse: MouseInput) {
+        let state = &self.pages.management.management_state;
+        if state.form.is_some() && !state.terminal_mode {
+            let model = self.to_management_view_model();
+            let layout = ui::management_layout(self.management_main(), &model);
+            if let Some(mut dialog) = model.form {
+                if dialog.choice.is_some() {
+                    let event = dialog.handle_confirmed_pointer_in(mouse, layout.form_layout());
+                    self.apply_management_choice(dialog, event);
+                } else {
+                    self.handle_management_form_pointer(dialog, layout.form_layout(), mouse);
+                }
+            }
+            return;
+        }
         let point = mouse.coordinates();
         if matches!(mouse.kind, ui::MouseEventKind::Up(PointerButton::Left)) {
             self.cancel_management_pointer_gesture();
@@ -474,23 +489,7 @@ impl ShellSession {
             } else {
                 0
             };
-            let target = if self
-                .pages
-                .management
-                .management_state
-                .choice_field
-                .is_some()
-            {
-                ui::ManagementScrollTarget::Choices
-            } else if self.pages.management.management_state.form.is_some()
-                && !self.pages.management.management_state.terminal_mode
-            {
-                if layout.fields_area.contains(position) {
-                    ui::ManagementScrollTarget::FormFields
-                } else {
-                    ui::ManagementScrollTarget::FormMessage
-                }
-            } else if self.pages.management.management_state.terminal_mode {
+            let target = if self.pages.management.management_state.terminal_mode {
                 ui::ManagementScrollTarget::Output
             } else if layout.details.contains(position) {
                 ui::ManagementScrollTarget::Details
@@ -562,15 +561,6 @@ impl ShellSession {
             self.pages.management.management_state.scrollbar_grab =
                 Some((bar.target, bar.grab_at(point)));
             self.drag_management_scrollbar(point);
-            return;
-        }
-        if let Some(mut dialog) = model.form {
-            if dialog.choice.is_some() {
-                let event = dialog.activate_pointer_in(mouse, &layout);
-                self.apply_management_choice(dialog, event);
-            } else {
-                self.handle_management_form_pointer(dialog, &layout, mouse);
-            }
             return;
         }
         if let Some((control, _)) = layout

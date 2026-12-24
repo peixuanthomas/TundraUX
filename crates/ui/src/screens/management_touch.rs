@@ -227,6 +227,10 @@ impl std::ops::Deref for ManagementLayout {
 }
 
 impl ManagementLayout {
+    pub fn form_layout(&self) -> &FormLayout {
+        &self.form_layout
+    }
+
     pub fn row_at(&self, point: (u16, u16)) -> Option<usize> {
         self.list_rows
             .contains(point.into())

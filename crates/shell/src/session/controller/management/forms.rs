@@ -35,7 +35,7 @@ impl ShellSession {
         mouse: MouseInput,
     ) {
         self.apply_management_form_input(dialog, |dialog| {
-            dialog.activate_pointer_in(mouse, layout)
+            dialog.handle_confirmed_pointer_in(mouse, layout)
         });
     }
 
@@ -67,6 +67,7 @@ impl ShellSession {
         let instance = source.instance;
         let event = handle(&mut dialog);
         let state = &mut self.pages.management.management_state;
+        state.form_interaction = dialog.interaction.clone();
         state.form_field_scroll = dialog.field_scroll;
         let source = state.form.as_mut().unwrap();
         source.selected = dialog.selected;

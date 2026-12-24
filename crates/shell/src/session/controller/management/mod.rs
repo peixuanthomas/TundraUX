@@ -146,6 +146,7 @@ pub(in crate::session) struct ManagementState {
     sort_columns: Vec<String>,
     action_scroll: Option<usize>,
     form_field_scroll: Option<usize>,
+    form_interaction: ui::components::FormInteraction,
     choice_field: Option<usize>,
     choice_search: String,
     choice_editing: ui::components::TextEditState,
@@ -1860,6 +1861,7 @@ impl ShellSession {
                         FormPurpose::Configuration(action) => format!("config-{action}"),
                     }),
                     field_scroll: s.form_field_scroll,
+                    interaction: s.form_interaction.clone(),
                     cancel_disabled: f.requires_answer(),
                     choice: s.choice_field.and_then(|index| {
                         f.fields.get(index).map(|field| {

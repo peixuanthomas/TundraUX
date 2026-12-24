@@ -219,6 +219,10 @@ impl FormInteraction {
         self.scrollbar.is_some()
     }
 
+    pub fn scrollbar_target(&self) -> Option<FormScrollTarget> {
+        self.scrollbar.map(|(target, _)| target)
+    }
+
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
         self.scrollbar = None;
@@ -641,25 +645,25 @@ impl FormDialog {
                         self.interaction.pressed = None;
                         let target = if self.choice.is_some() {
                             FormScrollTarget::Choices
-                        } else if contains_point(layout.message, point.0, point.1) {
-                            FormScrollTarget::Message
-                        } else {
+                        } else if contains_point(layout.fields_area, point.0, point.1) {
                             FormScrollTarget::Fields
-                        };
-                        let offset = if let Some(choice) = &self.choice {
-                            choice.scroll
-                        } else if target == FormScrollTarget::Message {
-                            usize::from(self.message_scroll)
                         } else {
-                            layout.field_start
+                            FormScrollTarget::Message
+                        };
+                        let Some(bar) = layout.scrollbars.iter().find(|bar| bar.target == target)
+                        else {
+                            return FormEvent::None;
+                        };
+                        let delta = match direction {
+                            crate::ScrollDirection::Up => -3,
+                            crate::ScrollDirection::Down => 3,
+                            _ => return FormEvent::None,
                         };
                         self.scroll(
                             target,
-                            if direction == crate::ScrollDirection::Up {
-                                offset.saturating_sub(3)
-                            } else {
-                                offset.saturating_add(3)
-                            },
+                            bar.offset
+                                .saturating_add_signed(delta)
+                                .min(bar.content_len.saturating_sub(bar.viewport_len)),
                         );
                         FormEvent::Changed
                     }
@@ -756,18 +760,27 @@ impl FormDialog {
 
     /// For hosts that already check matching pointer presses and releases.
     pub fn handle_confirmed_pointer(&mut self, mouse: super::MouseInput, main: Rect) -> FormEvent {
-        if mouse.kind != crate::MouseEventKind::Down(super::MouseButton::Left) {
-            return self.handle_event(InputEvent::Mouse(mouse), main);
-        }
         let layout = self.layout(main);
-        if !layout
+        self.handle_confirmed_pointer_in(mouse, &layout)
+    }
+
+    pub fn handle_confirmed_pointer_in(
+        &mut self,
+        mouse: super::MouseInput,
+        layout: &FormLayout,
+    ) -> FormEvent {
+        if matches!(
+            mouse.kind,
+            crate::MouseEventKind::Down(super::MouseButton::Left)
+                | crate::MouseEventKind::Click(super::MouseButton::Left)
+        ) && !layout
             .scrollbars
             .iter()
             .any(|bar| layout.scrollbar_hit_test(bar, mouse.coordinates()))
         {
-            self.activate_pointer_in(mouse, &layout)
+            self.activate_pointer_in(mouse, layout)
         } else {
-            self.handle_event(InputEvent::Mouse(mouse), main)
+            self.handle_event_in(InputEvent::Mouse(mouse), layout)
         }
     }
 
@@ -918,7 +931,11 @@ impl FormDialog {
                     choice.scroll = offset;
                 }
             }
-            _ => {}
+            FormScrollTarget::ChoiceColumns => {
+                if let Some(choice) = &mut self.choice {
+                    choice.columns = offset;
+                }
+            }
         }
     }
 
