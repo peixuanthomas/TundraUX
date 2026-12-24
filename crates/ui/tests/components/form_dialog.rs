@@ -94,7 +94,10 @@ fn disabled_permissions_have_the_same_rendered_and_input_state() {
         .iter()
         .find(|node| node.id.ends_with(region.id.as_str()))
         .unwrap();
-    assert_eq!(node.rect, region.area);
+    assert_eq!(
+        Rect::new(node.rect.x, node.rect.y, node.rect.width, node.rect.height),
+        region.area
+    );
     assert!(!node.enabled && !node.actionable);
 }
 
