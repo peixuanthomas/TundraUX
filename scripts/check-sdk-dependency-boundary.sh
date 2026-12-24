@@ -69,9 +69,17 @@ for service in services:
 check_dependencies("ui", {"shell", "file-service", "launch-service", "diagnostic-service", "update-service"})
 
 app_import = re.compile(r"\b(?:" + "|".join(sorted(name.replace("-", "_") for name in app_crates)) + r")\s*::")
+for export in re.finditer(r"\bpub(?:\([^)]*\))?\s+use\s+[^;]+;", entries):
+    if app_import.search(export[0]):
+        raise SystemExit(f"{registry}: bind App behavior to SDK contracts instead of re-exporting it")
 for path in Path("crates/shell/src").rglob("*.rs"):
     if path != registry and app_import.search(path.read_text(encoding="utf-8")):
         raise SystemExit(f"{path}: access concrete applications through the executable registry")
+
+app_label = re.compile(r'"(?:' + "|".join(sorted(app_crates)) + r')-[\w-]+"')
+for path in Path("crates/ui/src").rglob("*.rs"):
+    if match := app_label.search(path.read_text(encoding="utf-8")):
+        raise SystemExit(f"{path}: supply {match[0]} through the template")
 
 sdk = packages["tundra-sdk"]
 if {dep["name"] for dep in sdk["dependencies"]} - {"i18n", "serde", "url"}:
