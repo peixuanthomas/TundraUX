@@ -199,18 +199,16 @@ impl ListDetailController {
         )
         .show_header(false)
         .with_column_widths(view.widths.clone());
-        table.selected = self
-            .current_position()
-            .and_then(|index| index.checked_sub(view.rows.bar.offset));
-        table.state.focused = focused && self.focus == Focus::List;
+        table.selected = None;
+        if focused && self.focus == Focus::List {
+            table.capture_focused_row = self
+                .current_position()
+                .and_then(|index| index.checked_sub(view.rows.bar.offset));
+        }
         table.selected_rows = rows
             .iter()
             .enumerate()
-            .filter_map(|(index, row)| {
-                batch
-                    .is_some_and(|batch| batch.contains(&row.id))
-                    .then_some(index)
-            })
+            .filter_map(|(index, row)| page.selection.contains(&row.id).then_some(index))
             .collect();
         table.row_ids = rows.iter().map(|row| row.id.clone()).collect();
         table.render_frame(frame, view.rows.viewport, context);

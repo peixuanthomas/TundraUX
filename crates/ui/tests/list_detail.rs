@@ -385,6 +385,35 @@ fn sorting_display_cells_keeps_the_selected_record_even_with_duplicate_labels() 
 }
 
 #[test]
+fn a_focused_row_outside_the_batch_stays_unselected_on_screen_and_in_automation() {
+    let area = Rect::new(1, 1, 140, 40);
+    let mut logs = Logs::new(3);
+    logs.selection.current = Some("event-1".into());
+    let mut controller = ListDetailController::new();
+    let highlight = TundraTheme::default_dark()
+        .tokens()
+        .selected_row_background();
+    for batch in [
+        None,
+        Some(BTreeSet::from(["event-0".into()])),
+        Some(BTreeSet::new()),
+    ] {
+        logs.selection.batch = batch;
+        let (snapshot, screen) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
+        for row in &logs.rows {
+            let item = node(&snapshot, &format!("row.{}/select", row.id));
+            let selected = logs.selection.contains(&row.id);
+            assert_eq!(item.focused, row.id == "event-1");
+            assert_eq!(item.selected, selected);
+            assert_eq!(
+                screen.backend().buffer()[point(item)].bg == highlight,
+                selected
+            );
+        }
+    }
+}
+
+#[test]
 fn sorting_preserves_selection_and_the_shift_range_anchor() {
     let area = Rect::new(1, 2, 118, 32);
     let mut logs = Logs::new(5);
