@@ -2,7 +2,7 @@
 use super::app_host::{HostSession, HostWindow, SERVICE_TICK, WINDOW_CLOSE_TASK_KEY, WindowClose};
 use super::screen_keyboard::InputKeyboard;
 use super::*;
-use crate::process_host::registry::{Factory, Registration};
+use crate::process_host::registry::{Application, Factory, HostService};
 use crate::session_services::{SessionProfile, SessionServicesClient};
 use list::ListHost;
 use player::PlayerHost;
@@ -99,7 +99,7 @@ fn notify(notifications: &mut session_core::NotificationCenter, notification: No
 impl SdkHost {
     pub(super) fn new(
         init: WindowInit,
-        registration: Registration,
+        registration: &Application,
         watchdog: AppWatchdog,
         client: Arc<SessionServicesClient>,
         timings: &mut AppStartupTimings,
@@ -123,7 +123,9 @@ impl SdkHost {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         let policy = PermissionService::new(DebugPolicy::current_build());
-        let can_add_to_launcher = registration.launcher_commands
+        let can_add_to_launcher = registration
+            .services
+            .contains(&HostService::LauncherCommands)
             && policy
                 .authorize(Some(&auth), PermissionAction::ManageLauncher, None)
                 .allowed
@@ -158,11 +160,11 @@ impl SdkHost {
             can_add_to_launcher,
         };
         let content = match registration.factory {
-            Factory::List(create) => {
+            Factory::List(_) => {
                 let storage = StorageManager::from_layout(storage::StorageLayout::from_app_paths(
                     &platform.app_paths().map_err(io::Error::other)?,
                 ));
-                let (app, effects) = tundra_sdk::Instance::launch(create, launch);
+                let (app, effects) = registration.launch(launch);
                 let mut list = Box::new(ListHost {
                     app,
                     view: ListDetailController::new(),
@@ -172,19 +174,20 @@ impl SdkHost {
                         Some(auth.clone()),
                         &storage,
                         language.clone(),
-                        registration.key(),
+                        registration,
                     ),
                     can_add_to_launcher,
                 });
                 list.apply(effects, &mut window, &mut notifications)?;
                 Content::List(list)
             }
-            Factory::Player(create) => {
-                let (app, effects) = tundra_sdk::Instance::launch(create, launch);
+            Factory::Player(_) if registration.services.contains(&HostService::Playback) => {
+                let (app, effects) = registration.launch(launch);
                 let mut player = Box::new(PlayerHost::new(app, watchdog));
                 player.apply(effects, &mut window, &mut notifications)?;
                 Content::Player(player)
             }
+            _ => return Err(io::ErrorKind::PermissionDenied.into()),
         };
         let size = init.size;
         let mut host = Self {

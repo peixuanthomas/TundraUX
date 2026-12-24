@@ -1,7 +1,7 @@
 use document_engine::{EditorCommand, EditorState, SourceLineChange, SourceRange};
 use std::path::Path;
 use tundra_sdk::{
-    App, Instance, Launch,
+    App, Instance,
     document::{
         DocumentTemplate, Effect, Event, ScriptEvent as Input,
         script::{ScriptAction, ScriptHeader, ScriptLocation},
@@ -13,9 +13,7 @@ fn script_path(name: &str) -> std::path::PathBuf {
 }
 
 fn script() -> Instance<DocumentTemplate> {
-    let mut app = crate::process_host::registry::script_editor();
-    app.start(Launch::default());
-    app
+    crate::process_host::registry::Entry::ScriptEditor.model()
 }
 
 fn toggle(app: &mut Instance<DocumentTemplate>, path: &Path, line: usize) {

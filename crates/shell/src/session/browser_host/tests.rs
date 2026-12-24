@@ -46,8 +46,8 @@ fn settle(mut complete: impl FnMut() -> bool) {
 }
 
 fn settings_controls(page: &BrowserPageState) -> Vec<BrowserField> {
-    let mut app = crate::process_host::registry::settings();
-    app.start(Launch::default());
+    let mut app = crate::process_host::registry::Entry::Settings
+        .model::<tundra_sdk::settings::SettingsTemplate>();
     app.update(tundra_sdk::settings::Event::Register(
         crate::process_host::registry::preferences().collect(),
     ));

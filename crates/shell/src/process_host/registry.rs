@@ -48,22 +48,55 @@ pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
     &RULES
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Factory {
-    List(fn() -> tundra_sdk::Instance),
-    Player(fn() -> tundra_sdk::Instance<tundra_sdk::media::PlayerTemplate>),
+use tundra_sdk::{Instance, Launch, Template};
+
+pub(crate) trait RegisteredTemplate: Template + Sized + 'static {
+    fn factory(factory: Factory) -> Option<fn() -> Instance<Self>>;
 }
 
-pub(crate) struct Registration {
-    pub descriptor: BuiltInApplicationDescriptor,
-    pub launcher_commands: bool,
-    pub factory: Factory,
+macro_rules! templates {
+    ($($name:ident => $ty:ty;)+) => {
+        #[derive(Clone, Copy)]
+        pub(crate) enum Factory {
+            $($name(fn() -> Instance<$ty>),)+
+        }
+
+        $(impl RegisteredTemplate for $ty {
+            fn factory(factory: Factory) -> Option<fn() -> Instance<Self>> {
+                if let Factory::$name(create) = factory { Some(create) } else { None }
+            }
+        })+
+
+        #[cfg(test)]
+        impl Factory {
+            fn check_lifecycle(self) -> tundra_sdk::Close {
+                use tundra_sdk::App;
+                match self {
+                    $(Self::$name(create) => {
+                        let (mut app, _) = Instance::launch(create, Launch::default());
+                        let _ = app.page();
+                        app.request_close()
+                    },)+
+                }
+            }
+        }
+    };
 }
 
-impl Registration {
-    pub fn key(&self) -> &'static str {
-        self.descriptor.id.trim_start_matches("builtin.")
-    }
+templates! {
+    List => tundra_sdk::ListTemplate;
+    Player => tundra_sdk::media::PlayerTemplate;
+    Terminal => tundra_sdk::terminal::TerminalTemplate;
+    Document => tundra_sdk::document::DocumentTemplate;
+    Files => tundra_sdk::files::FileTemplate;
+    Settings => tundra_sdk::settings::SettingsTemplate;
+    Dashboard => tundra_sdk::dashboard::DashboardTemplate;
+    Web => tundra_sdk::web::WebTemplate;
+    Clock => tundra_sdk::clock::ClockTemplate;
+    Table => tundra_sdk::management::ManagementTemplate;
+    Logs => tundra_sdk::logs::LogTemplate;
+    Wizard => tundra_sdk::wizard::WizardTemplate;
+    Grid => tundra_sdk::grid::GridTemplate;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +120,16 @@ pub(crate) enum Entry {
 impl Entry {
     pub fn registration(self) -> Option<&'static Application> {
         APPLICATIONS.iter().find(|app| app.entry == self)
+    }
+
+    pub fn launch<T: RegisteredTemplate>(self) -> (Instance<T>, Vec<T::Effect>) {
+        self.registration()
+            .expect("registered application")
+            .launch(Launch::default())
+    }
+
+    pub fn model<T: RegisteredTemplate>(self) -> Instance<T> {
+        self.launch::<T>().0
     }
 
     pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {
@@ -144,24 +187,31 @@ pub(crate) enum HostService {
     LauncherCommands,
     Web,
     Playback,
+    Packages,
 }
 
-enum Binding {
-    Standard,
-    Preferences(tundra_sdk::settings::Preferences),
-    Table(fn() -> tundra_sdk::management::Application),
-    Direct(Factory),
-}
-
+#[derive(Clone)]
 pub(crate) struct Application {
-    binding: Binding,
-    services: &'static [HostService],
+    pub factory: Factory,
+    preferences: Option<tundra_sdk::settings::Preferences>,
+    pub services: &'static [HostService],
     commands: OnceLock<Vec<CommandBinding>>,
     pub descriptor: BuiltInApplicationDescriptor,
     pub entry: Entry,
     resources: tundra_sdk::ApplicationResources,
     pub help: Option<fn() -> tundra_sdk::help::Help>,
     pub split_order: Option<u8>,
+}
+
+impl Application {
+    pub fn key(&self) -> &'static str {
+        self.descriptor.id.trim_start_matches("builtin.")
+    }
+
+    pub fn launch<T: RegisteredTemplate>(&self, launch: Launch) -> (Instance<T>, Vec<T::Effect>) {
+        let create = T::factory(self.factory).expect("registered template matches its driver");
+        Instance::launch(create, launch)
+    }
 }
 
 const DESKTOP: &[PlatformKind] = &[
@@ -178,9 +228,7 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $create:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(=> $binding:ident)? $(($direct:ident))? $([$($service:ident),+])?;)+) => {
-        $(pub(crate) use $app::create as $create;)+
-
+    ($($key:literal, $app:ident, $template:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $(=> $direct:ident)? $([$($service:ident),+])?;)+) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         pub(crate) enum SdkApp {
             $($(#[serde(rename = $key)] $direct,)?)+
@@ -200,8 +248,9 @@ macro_rules! applications {
                 },
                 entry: $target $((SdkApp::$direct))?,
                 resources: $app::RESOURCES,
-                binding: applications!(@bind $app $create $($binding)?),
-                help: applications!(@help $app $($binding)?),
+                factory: Factory::$template($app::create),
+                preferences: applications!(@preferences $app $($preferences)?),
+                help: applications!(@help $app $template),
                 split_order: applications!(@rank $($rank)?),
             },
         )+];
@@ -209,60 +258,51 @@ macro_rules! applications {
 
         #[test]
         fn every_factory_supports_a_display_independent_lifecycle() {
-            use tundra_sdk::App as _;
-            $({
-                let mut instance = $create();
-                let _ = instance.start(Default::default());
-                let _ = instance.page();
-                let entry = $target $((SdkApp::$direct))?;
-                let expected = if entry == Entry::CommandLine {
-                    tundra_sdk::Close::Wait
-                } else if entry == Entry::Setup {
-                    tundra_sdk::Close::Cancel
-                } else {
-                    tundra_sdk::Close::Allow
+            for app in APPLICATIONS {
+                let expected = match app.entry {
+                    Entry::CommandLine => tundra_sdk::Close::Wait,
+                    Entry::Setup => tundra_sdk::Close::Cancel,
+                    _ => tundra_sdk::Close::Allow,
                 };
-                assert_eq!(instance.request_close(), expected, $key);
-            })+
+                assert_eq!(app.factory.check_lifecycle(), expected, "{}", app.key());
+            }
         }
     };
-    (@bind $app:ident $create:ident) => { Binding::Standard };
-    (@bind $app:ident $create:ident Preferences) => { Binding::Preferences($app::PREFERENCES) };
-    (@bind $app:ident $create:ident Table) => { Binding::Table($create) };
-    (@bind $app:ident $create:ident $kind:ident) => { Binding::Direct(Factory::$kind($create)) };
+    (@preferences $app:ident) => { None };
+    (@preferences $app:ident Preferences) => { Some($app::PREFERENCES) };
     // List and player templates derive help from their active commands.
     (@help $app:ident List) => { None };
     (@help $app:ident Player) => { None };
-    (@help $app:ident $($kind:ident)?) => { Some($app::help) };
+    (@help $app:ident $kind:ident) => { Some($app::help) };
     (@rank) => { None };
     (@rank $rank:literal) => { Some($rank) };
 }
 
 applications! {
-    "command-line", app_command_line, command_line, Entry::CommandLine, ALL => Preferences [Terminal];
-    "editor", app_editor, editor, Entry::Editor, ALL => Preferences [Document, Script];
-    "script-editor", app_script_editor, script_editor, Entry::ScriptEditor, LINUX [Document, Script];
-    "explorer", app_explorer, explorer, Entry::Explorer, ALL, 0 => Preferences [Directory];
-    "settings", app_settings, settings, Entry::Settings, ALL, 13 [SystemSettings, Diagnostics];
-    "system-status", app_system_status, system_status, Entry::SystemStatus, ALL, 14 [Diagnostics];
-    "music", app_music, music, Entry::Sdk, DESKTOP => Player(Music) [Playback];
-    "browser", app_browser, browser, Entry::Browser, ALL => Preferences [Web];
-    "clock", app_clock, clock, Entry::Clock, ALL;
-    "users", app_users, users, Entry::Management(ManagementKind::Users), LINUX, 8 => Table;
-    "logs", app_logs, logs, Entry::Logs, ALL, 11 [Diagnostics];
-    "services", app_services, services, Entry::Management(ManagementKind::Services), LINUX, 2 => Table;
-    "processes", app_processes, processes, Entry::Management(ManagementKind::Processes), LINUX, 3 => Table;
-    "packages", app_packages, packages, Entry::Sdk, DESKTOP, 1 => List(Packages) [LauncherCommands];
-    "network", app_network, network, Entry::Management(ManagementKind::Network), LINUX, 4 => Table;
-    "disks", app_disks, disks, Entry::Management(ManagementKind::Disks), LINUX, 5 => Table;
-    "firewall", app_firewall, firewall, Entry::Management(ManagementKind::Firewall), LINUX, 6 => Table;
-    "ssh", app_ssh, ssh, Entry::Management(ManagementKind::Ssh), LINUX, 7 => Table;
-    "backups", app_backups, backups, Entry::Management(ManagementKind::Backups), LINUX, 12 => Table;
-    "scheduled-tasks", app_scheduled_tasks, scheduled_tasks, Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9 => Table;
-    "tasks", app_tasks, tasks, Entry::Management(ManagementKind::Tasks), DESKTOP, 10 => Table;
-    "setup", app_setup, setup, Entry::Setup, ALL;
-    "home", app_home, home, Entry::Home, ALL;
-    "launcher", app_launcher, launcher, Entry::Launcher, ALL [LaunchCatalog];
+    "command-line", app_command_line, Terminal, Entry::CommandLine, ALL + Preferences [Terminal];
+    "editor", app_editor, Document, Entry::Editor, ALL + Preferences [Document, Script];
+    "script-editor", app_script_editor, Document, Entry::ScriptEditor, LINUX [Document, Script];
+    "explorer", app_explorer, Files, Entry::Explorer, ALL, 0 + Preferences [Directory];
+    "settings", app_settings, Settings, Entry::Settings, ALL, 13 [SystemSettings, Diagnostics];
+    "system-status", app_system_status, Dashboard, Entry::SystemStatus, ALL, 14 [Diagnostics];
+    "music", app_music, Player, Entry::Sdk, DESKTOP => Music [Playback];
+    "browser", app_browser, Web, Entry::Browser, ALL + Preferences [Web];
+    "clock", app_clock, Clock, Entry::Clock, ALL;
+    "users", app_users, Table, Entry::Management(ManagementKind::Users), LINUX, 8;
+    "logs", app_logs, Logs, Entry::Logs, ALL, 11 [Diagnostics];
+    "services", app_services, Table, Entry::Management(ManagementKind::Services), LINUX, 2;
+    "processes", app_processes, Table, Entry::Management(ManagementKind::Processes), LINUX, 3;
+    "packages", app_packages, List, Entry::Sdk, DESKTOP, 1 => Packages [Packages, LauncherCommands];
+    "network", app_network, Table, Entry::Management(ManagementKind::Network), LINUX, 4;
+    "disks", app_disks, Table, Entry::Management(ManagementKind::Disks), LINUX, 5;
+    "firewall", app_firewall, Table, Entry::Management(ManagementKind::Firewall), LINUX, 6;
+    "ssh", app_ssh, Table, Entry::Management(ManagementKind::Ssh), LINUX, 7;
+    "backups", app_backups, Table, Entry::Management(ManagementKind::Backups), LINUX, 12;
+    "scheduled-tasks", app_scheduled_tasks, Table, Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
+    "tasks", app_tasks, Table, Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
+    "setup", app_setup, Wizard, Entry::Setup, ALL;
+    "home", app_home, Grid, Entry::Home, ALL;
+    "launcher", app_launcher, Grid, Entry::Launcher, ALL [LaunchCatalog];
 }
 
 pub(crate) fn available(
@@ -277,20 +317,30 @@ pub(crate) fn available(
 }
 
 pub(crate) fn preferences() -> impl Iterator<Item = tundra_sdk::settings::Preferences> {
-    APPLICATIONS.iter().filter_map(|app| match app.binding {
-        Binding::Preferences(preferences) => Some(preferences),
-        _ => None,
-    })
+    APPLICATIONS.iter().filter_map(|app| app.preferences)
+}
+
+pub(crate) fn launch_management(
+    kind: ManagementKind,
+) -> Option<(
+    tundra_sdk::management::Application,
+    Vec<tundra_sdk::management::Effect>,
+)> {
+    if kind == ManagementKind::Packages {
+        return Some(Instance::launch(
+            app_packages::configuration,
+            Launch::default(),
+        ));
+    }
+    Some(
+        Entry::Management(kind)
+            .registration()?
+            .launch(Launch::default()),
+    )
 }
 
 pub(crate) fn management(kind: ManagementKind) -> Option<tundra_sdk::management::Application> {
-    if kind == ManagementKind::Packages {
-        return Some(app_packages::configuration());
-    }
-    match Entry::Management(kind).registration()?.binding {
-        Binding::Table(create) => Some(create()),
-        _ => None,
-    }
+    launch_management(kind).map(|(app, _)| app)
 }
 
 pub(crate) fn find(id: &str) -> Option<&'static Application> {
@@ -301,18 +351,10 @@ pub(crate) fn find(id: &str) -> Option<&'static Application> {
 }
 
 impl SdkApp {
-    pub fn registration(self) -> Registration {
-        let app = Entry::Sdk(self)
+    pub fn registration(self) -> &'static Application {
+        Entry::Sdk(self)
             .registration()
-            .expect("registered SDK application");
-        let Binding::Direct(factory) = app.binding else {
-            unreachable!("an SDK entry requires a list or player template");
-        };
-        Registration {
-            descriptor: app.descriptor,
-            launcher_commands: app.services.contains(&HostService::LauncherCommands),
-            factory,
-        }
+            .expect("registered SDK application")
     }
 
     pub fn key(self) -> &'static str {

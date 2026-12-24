@@ -1,4 +1,5 @@
 //! System requests and task delivery owned by one SDK window.
+use crate::process_host::registry::{Application, HostService};
 use crate::session_services::SessionServicesClient;
 use identity::{AuthSession, UserRole};
 use platform::{
@@ -98,6 +99,7 @@ pub(super) struct Services {
     history: HistoryStore,
     language: Arc<i18n::LanguageSnapshot>,
     origin: &'static str,
+    services: &'static [HostService],
     last_request: Option<RequestId>,
     reads: BTreeMap<RequestId, Read>,
     ready: Vec<Event>,
@@ -123,14 +125,15 @@ impl Services {
         auth: Option<AuthSession>,
         storage: &StorageManager,
         language: Arc<i18n::LanguageSnapshot>,
-        origin: &'static str,
+        registration: &Application,
     ) -> Self {
         Self {
             group: watchdog.task_group("sdk-system"),
             authority: Authority { session, auth },
             history: HistoryStore::new(storage.layout().data_path.join("task-history")),
             language,
-            origin,
+            origin: registration.key(),
+            services: registration.services,
             last_request: None,
             reads: BTreeMap::new(),
             ready: Vec::new(),
@@ -161,6 +164,16 @@ impl Services {
             return;
         }
         self.last_request = Some(id);
+        if !self.services.contains(&HostService::Packages)
+            || (matches!(request, SystemRequest::LauncherCommands { .. })
+                && !self.services.contains(&HostService::LauncherCommands))
+        {
+            self.reply(
+                id,
+                ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into()),
+            );
+            return;
+        }
         let (authorization, snapshot) = match self.authority.snapshot() {
             Ok(authorized) => authorized,
             Err(error) => {

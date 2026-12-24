@@ -1,7 +1,7 @@
 use super::*;
+use tundra_sdk::App;
 use tundra_sdk::settings::{Effect, Event};
 use tundra_sdk::web::{self, Request};
-use tundra_sdk::{App, Launch};
 pub(super) use web::Status as BrowserSettings;
 
 fn load(state: &ShellSession) -> BrowserSettings {
@@ -41,8 +41,7 @@ pub(super) fn change_offline(state: &ShellSession, request: Request) -> Option<B
             browser_runtime::clear_site_data(&storage.browser_profile(user)).is_ok()
         }
         Request::SetSearchEngine(_) | Request::SetRestoreTabs(_) | Request::ResetPreferences => {
-            let mut app = crate::process_host::registry::browser();
-            app.start(Launch::default());
+            let mut app = crate::process_host::registry::Entry::Browser.model::<web::WebTemplate>();
             storage
                 .load_browser_data(user)
                 .and_then(|data| {

@@ -471,9 +471,10 @@ mod tests {
         for code in ["en-US", "zh-CN"] {
             crate::process_host::registry::PACKAGE_RESOURCES
                 .with_language(code, || {
-                    let mut app = crate::process_host::registry::packages();
                     let mut controller = ListDetailController::new();
-                    let mut effects = app.start(Launch::default());
+                    let (mut app, mut effects) = crate::process_host::registry::SdkApp::Packages
+                        .registration()
+                        .launch::<tundra_sdk::ListTemplate>(Launch::default());
                     let area = Rect::new(0, 0, 106, 16);
                     let mut terminal =
                         Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -557,9 +558,10 @@ mod tests {
     fn package_keys_require_live_actions_and_a_completion_refreshes_the_same_view() {
         use tundra_sdk::{App, Effect, Event, Launch, ServiceResult, SystemRequest};
         use ui::{InputEvent, Key, list_detail::ListDetailController};
-        let mut app = crate::process_host::registry::packages();
         let mut controller = ListDetailController::new();
-        app.start(Launch::default());
+        let (mut app, _) = crate::process_host::registry::SdkApp::Packages
+            .registration()
+            .launch::<tundra_sdk::ListTemplate>(Launch::default());
         let snapshot = ManagementSnapshot {
             backend: "winget".into(),
             rows: vec![row("org.demo", "1", &["remove"])],

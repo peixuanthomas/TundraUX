@@ -86,7 +86,8 @@ fn translated_explorer_sort_choices_keep_stable_command_ids() {
 fn selected_file_menu_keeps_the_actions_moved_from_the_toolbar() {
     use tundra_sdk::App as _;
     use tundra_sdk::files::{Event, Listing, MenuRequest};
-    let mut app = crate::process_host::registry::explorer();
+    let mut app =
+        crate::process_host::registry::Entry::Explorer.model::<tundra_sdk::files::FileTemplate>();
     app.update(Event::Listing(Listing {
         selected: 1,
         menu: Some(MenuRequest {

@@ -12,7 +12,7 @@ use terminal_runtime::pty::{
     DEFAULT_COLUMNS, DEFAULT_ROWS, PtyConfig, PtyProcess, TaskRecorder, TerminalOutput,
 };
 use tundra_sdk::{
-    App, Close, Instance, Launch,
+    App, Close, Instance,
     terminal::{
         Effect as TerminalEffect, Event as TerminalEvent, Status as TerminalStatus,
         TerminalTemplate,
@@ -87,7 +87,7 @@ impl CommandLineHost {
         let ui_snapshot = Arc::new(blank_terminal_snapshot());
         Self {
             state: CommandLineHostState::Inactive,
-            app: LazyLock::new(crate::process_host::registry::command_line),
+            app: LazyLock::new(|| crate::process_host::registry::Entry::CommandLine.model()),
             output: None,
             focused: false,
             snapshot_revision: 0,
@@ -116,7 +116,7 @@ impl CommandLineHost {
         if !matches!(self.state, CommandLineHostState::Inactive) {
             return;
         }
-        self.app_mut().start(Launch::default());
+        LazyLock::force(&self.app);
         if let Some(launch) = external {
             self.app_mut().update(TerminalEvent::Program {
                 title: launch.title(),
@@ -393,6 +393,9 @@ impl CommandLineHost {
                         TerminalEffect::Restart => {
                             self.install_blank_snapshot();
                             self.output = None;
+                            self.app = LazyLock::new(|| {
+                                crate::process_host::registry::Entry::CommandLine.model()
+                            });
                             self.state = CommandLineHostState::Inactive;
                         }
                     }

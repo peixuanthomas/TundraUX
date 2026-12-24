@@ -111,11 +111,7 @@ impl SetupPageState {
     pub(super) fn model(&self) -> tundra_sdk::wizard::Page<'_> {
         use tundra_sdk::App;
         self.app
-            .get_or_init(|| {
-                let mut app = crate::process_host::registry::setup();
-                app.start(Default::default());
-                app
-            })
+            .get_or_init(|| crate::process_host::registry::Entry::Setup.model())
             .page()
     }
 
@@ -159,8 +155,8 @@ impl SettingsPageState {
         use tundra_sdk::App;
         self.app
             .get_or_init(|| {
-                let mut app = crate::process_host::registry::settings();
-                app.start(Default::default());
+                let mut app = crate::process_host::registry::Entry::Settings
+                    .model::<tundra_sdk::settings::SettingsTemplate>();
                 app.update(tundra_sdk::settings::Event::Register(
                     crate::process_host::registry::preferences().collect(),
                 ));
@@ -328,12 +324,8 @@ pub(super) struct ExplorerPageState {
 }
 impl ExplorerPageState {
     pub(super) fn application(&self) -> &tundra_sdk::Instance<tundra_sdk::files::FileTemplate> {
-        use tundra_sdk::App;
-        self.application.get_or_init(|| {
-            let mut application = crate::process_host::registry::explorer();
-            application.start(tundra_sdk::Launch::default());
-            application
-        })
+        self.application
+            .get_or_init(|| crate::process_host::registry::Entry::Explorer.model())
     }
 
     pub(super) fn application_mut(

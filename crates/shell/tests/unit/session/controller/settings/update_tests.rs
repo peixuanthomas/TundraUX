@@ -8,7 +8,8 @@ fn update_settings_view(
     admin: bool,
 ) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
     use tundra_sdk::App as _;
-    let app = crate::process_host::registry::settings();
+    let app = crate::process_host::registry::Entry::Settings
+        .model::<tundra_sdk::settings::SettingsTemplate>();
     let build = super::view::settings_build(identity, update, platform, supported, admin);
     super::view::update_settings_view(app.page().sections, update, &build)
 }

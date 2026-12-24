@@ -58,7 +58,7 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         Some(auth),
         &storage,
         language,
-        "packages",
+        crate::process_host::registry::SdkApp::Packages.registration(),
     );
     check(&mut services);
     drop(services);
@@ -364,3 +364,32 @@ fn configuration_handoff_requires_a_live_list_and_never_writes_directly() {
 #[cfg(target_os = "macos")]
 #[path = "package_launcher.rs"]
 mod package_launcher;
+
+#[test]
+fn local_list_cannot_borrow_package_or_launcher_services() {
+    fixture(config(AutoAdminPolicy::Manual), |services| {
+        services.services = &[];
+        services.submit(
+            1,
+            SystemRequest::List {
+                scope: PackageScope::Installed,
+                filter: String::new(),
+            },
+        );
+        services.services = &[HostService::Packages];
+        services.submit(
+            2,
+            SystemRequest::LauncherCommands {
+                target: "demo".into(),
+            },
+        );
+        assert!(services.reads.is_empty());
+        assert!(matches!(
+            services.poll(Instant::now()).as_slice(),
+            [
+                Event::Result(1, ServiceResult::Denied(_)),
+                Event::Result(2, ServiceResult::Denied(_))
+            ]
+        ));
+    });
+}

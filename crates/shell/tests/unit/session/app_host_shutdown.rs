@@ -310,8 +310,8 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
             panic!("expected dashboard save");
         };
         host.state.enter_new_page(ShellScreen::Clock);
-        let mut clock = crate::process_host::registry::clock();
-        clock.start(Default::default());
+        let mut clock =
+            crate::process_host::registry::Entry::Clock.model::<tundra_sdk::clock::ClockTemplate>();
         clock.update(Event::Snapshot {
             entries: Vec::new(),
             writable: true,

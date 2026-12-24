@@ -4,7 +4,7 @@ use super::*;
 use crate::process_host::registry::{browser_downloads, browser_engine, browser_view};
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
-use tundra_sdk::{App, Instance, Launch, web};
+use tundra_sdk::{App, Instance, web};
 use ui::browser::{BrowserView, Control, Panel};
 use update_service::{UpdateCancellation, browser as engine};
 use web::{Job, WebTemplate};
@@ -93,11 +93,7 @@ fn failed(feedback: &mut page_state::BrowserFeedback, error: impl ToString) {
 }
 
 pub(super) fn application(slot: &mut Option<Instance<WebTemplate>>) -> &mut Instance<WebTemplate> {
-    slot.get_or_insert_with(|| {
-        let mut app = crate::process_host::registry::browser();
-        app.start(Launch::default());
-        app
-    })
+    slot.get_or_insert_with(|| crate::process_host::registry::Entry::Browser.model())
 }
 
 pub(super) fn update_library(

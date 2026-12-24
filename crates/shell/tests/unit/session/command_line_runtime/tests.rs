@@ -188,7 +188,6 @@ fn failed_terminal_keeps_the_bottom_scrollbar_thumb_visible_and_draggable() {
         },
         TerminalEvent::Failed,
     ] {
-        host.app_mut().start(Launch::default());
         host.app_mut().update(event);
         host.state = CommandLineHostState::Stopped {
             pending_error: None,
@@ -249,7 +248,6 @@ fn failed_and_exited_terminals_ignore_escape_and_old_emergency_shortcut() {
         },
         TerminalEvent::Failed,
     ] {
-        host.app_mut().start(Launch::default());
         host.app_mut().update(event);
         host.state = CommandLineHostState::Stopped {
             pending_error: None,
@@ -327,7 +325,7 @@ fn windows_conpty_receives_initial_and_typed_output() {
     let ui_snapshot = Arc::new(snapshot);
     let mut host = CommandLineHost {
         state: CommandLineHostState::Running(pty),
-        app: LazyLock::new(crate::process_host::registry::command_line),
+        app: LazyLock::new(|| crate::process_host::registry::Entry::CommandLine.model()),
         output: None,
         focused: false,
         snapshot_revision,

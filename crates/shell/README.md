@@ -1,6 +1,6 @@
 # shell
 
-List, player and document windows start an SDK instance and pass the initial effects to the template that owns the window.
+All 24 entries register a typed factory for one of 13 SDK templates. The registry starts an instance and returns its initial effects to the driver. Auxiliary management dialogs use the same lifecycle with their declared form model. A list can request package data or look up launcher commands only with the corresponding registered services and session permissions.
 
 `shell` provides `tundra-shell` and coordinates the workspace. The guardian supervises Shell, SessionServices and one AppHost per managed window. Each AppHost runs the Shell code that binds an application to UI templates and renders the window. The Shell worker reads the terminal, composes those frames and writes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 

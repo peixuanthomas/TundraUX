@@ -237,7 +237,10 @@ impl WindowLaunch {
 
     pub(super) fn allows_launcher_command(&self) -> bool {
         match self {
-            Self::Sdk(app) => app.registration().launcher_commands,
+            Self::Sdk(app) => app
+                .registration()
+                .services
+                .contains(&HostService::LauncherCommands),
             _ => false,
         }
     }

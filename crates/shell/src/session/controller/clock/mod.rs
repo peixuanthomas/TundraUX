@@ -3,12 +3,10 @@ pub(in crate::session) mod sync;
 use crate::session::*;
 use crate::session_services::SessionServicesClient;
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation};
-use tundra_sdk::{App, Instance, Launch};
+use tundra_sdk::{App, Instance};
 
 fn new_clock() -> Instance<ClockTemplate> {
-    let mut app = crate::process_host::registry::clock();
-    app.start(Launch::default());
-    app
+    crate::process_host::registry::Entry::Clock.model()
 }
 
 fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {

@@ -9,8 +9,7 @@ impl ShellSession {
     pub(super) fn launcher_grid(&self) -> Instance<GridTemplate> {
         let _language = i18n::enter_snapshot(self.language.clone());
         let mut grid = self.pages.launcher.app.clone().unwrap_or_else(|| {
-            let mut app = crate::process_host::registry::launcher();
-            app.start(Default::default());
+            let mut app = crate::process_host::registry::Entry::Launcher.model::<GridTemplate>();
             app.update(Event::Preferences {
                 order: Vec::new(),
                 shortcuts: Some(crate::process_host::registry::default_home_shortcuts()),

@@ -74,7 +74,7 @@ fn versioned(value: impl serde::Serialize) -> ServiceDomain {
     })
 }
 
-fn with_host(registration: Registration, run: impl FnOnce(&mut SdkHost)) {
+fn with_host(registration: &Application, run: impl FnOnce(&mut SdkHost)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
@@ -158,14 +158,14 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 
 #[test]
 fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
-    let mut registration = SdkApp::Packages.registration();
+    let mut registration = SdkApp::Packages.registration().clone();
     registration.factory = Factory::List(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Allow,
         })
     });
-    with_host(registration, |host| {
+    with_host(&registration, |host| {
         let client = host.window.services.clone();
         let mut snapshot = (*client.snapshot().unwrap().2).clone();
         let now = Instant::now();
@@ -202,14 +202,14 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
 
 #[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
-    let mut registration = SdkApp::Packages.registration();
+    let mut registration = SdkApp::Packages.registration().clone();
     registration.factory = Factory::List(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Cancel,
         })
     });
-    with_host(registration, |host| {
+    with_host(&registration, |host| {
         let now = Instant::now();
         host.poll(now).unwrap();
         assert_eq!(host.frame(now).unwrap().unwrap().page, "probe");

@@ -9,11 +9,12 @@ mod touch_tests;
 impl ShellSession {
     pub(in crate::session) fn home_grid(&self) -> Instance<GridTemplate> {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let mut grid = self.pages.home.app.clone().unwrap_or_else(|| {
-            let mut app = crate::process_host::registry::home();
-            app.start(Default::default());
-            app
-        });
+        let mut grid = self
+            .pages
+            .home
+            .app
+            .clone()
+            .unwrap_or_else(|| crate::process_host::registry::Entry::Home.model());
         let mut catalog = Catalog::default();
         if !self.is_strict_guest() {
             catalog.entries = self

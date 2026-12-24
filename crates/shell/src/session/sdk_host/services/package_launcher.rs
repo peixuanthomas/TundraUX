@@ -27,10 +27,11 @@ fn install(services: &mut Services, names: &[&str], allow: bool) -> tundra_sdk::
             .collect(),
         ..Default::default()
     };
-    let mut app = crate::process_host::registry::packages();
-    app.start(Launch {
-        can_add_to_launcher: true,
-    });
+    let (mut app, _) = crate::process_host::registry::SdkApp::Packages
+        .registration()
+        .launch::<tundra_sdk::ListTemplate>(Launch {
+            can_add_to_launcher: true,
+        });
     app.update(Event::Command("search".into()));
     let list = packages::sdk_list(PackageScope::Search, &snapshot);
     app.update(Event::Result(2, ServiceResult::List(list)));
@@ -188,10 +189,11 @@ esac
 
     for name in ["demo", "library"] {
         fixture(config(AutoAdminPolicy::Manual), |services| {
-            let mut app = crate::process_host::registry::packages();
-            app.start(Launch {
-                can_add_to_launcher: true,
-            });
+            let (mut app, _) = crate::process_host::registry::SdkApp::Packages
+                .registration()
+                .launch::<tundra_sdk::ListTemplate>(Launch {
+                    can_add_to_launcher: true,
+                });
             let query = packages::query(PackageScope::Installed, String::new(), None);
             let snapshot = platform::management::query(&query, &AtomicBool::new(false)).unwrap();
             let list = packages::sdk_list(PackageScope::Installed, &snapshot);

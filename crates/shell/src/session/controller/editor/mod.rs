@@ -1,6 +1,6 @@
 mod document;
 use tundra_sdk::{
-    App, Launch,
+    App,
     document::{Effect as DocumentEffect, Event as DocumentEvent},
 };
 mod files;
@@ -135,8 +135,7 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_read_session = None;
-        let (document, effects) =
-            tundra_sdk::Instance::launch(crate::process_host::registry::editor, Launch::default());
+        let (document, effects) = crate::process_host::registry::Entry::Editor.launch();
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(

@@ -224,7 +224,9 @@ impl ManagementState {
 
     fn bind(&mut self, kind: ManagementKind) -> bool {
         self.kind = Some(kind);
-        self.application = crate::process_host::registry::management(kind).unwrap_or_default();
+        let (app, effects) = crate::process_host::registry::launch_management(kind)
+            .unwrap_or_else(|| Application::launch(Application::default, Default::default()));
+        self.application = app;
         if let Some(query) = &mut self.query {
             for &(key, value) in self.application.page().query_defaults {
                 query
@@ -233,9 +235,7 @@ impl ManagementState {
                     .or_insert_with(|| value.into());
             }
         }
-        self.application
-            .start(tundra_sdk::Launch::default())
-            .contains(&AppEffect::Refresh)
+        effects.contains(&AppEffect::Refresh)
     }
 
     fn selection(&self) -> &tundra_sdk::Selection {

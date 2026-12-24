@@ -5,10 +5,10 @@ use crate::session::*;
 use diagnostic_service::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use tundra_sdk::App;
 use tundra_sdk::Notification;
 use tundra_sdk::logs::{Effect, Event, Level, Record, ServiceLink, Source};
 use tundra_sdk::logs::{SourceState, WriterHealth};
-use tundra_sdk::{App, Launch};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::session) struct LogsUiState {
@@ -88,13 +88,13 @@ impl Drop for LogsJobShared {
 impl LogsPageState {
     pub(in crate::session) fn model(&self) -> tundra_sdk::logs::Page<'_> {
         self.logs_app
-            .get_or_init(crate::process_host::registry::logs)
+            .get_or_init(|| WindowApplication::Logs.model())
             .page()
     }
 
     fn app_mut(&mut self) -> &mut tundra_sdk::Instance<tundra_sdk::logs::LogTemplate> {
         self.logs_app
-            .get_or_init(crate::process_host::registry::logs);
+            .get_or_init(|| WindowApplication::Logs.model());
         self.logs_app.get_mut().unwrap()
     }
 }
@@ -265,7 +265,8 @@ impl ShellSession {
         }
         self.enter_new_page(ShellScreen::Logs);
         self.notify_status(i18n::msg!("app-logs-name"));
-        let effects = self.pages.logs.app_mut().start(Launch::default());
+        let (app, effects) = WindowApplication::Logs.launch();
+        self.pages.logs.logs_app = app.into();
         self.apply_log_effects(effects);
         self.refresh_hit_map();
     }
@@ -286,8 +287,7 @@ impl ShellSession {
         {
             return;
         }
-        let mut app = crate::process_host::registry::logs();
-        app.start(Launch::default());
+        let mut app = WindowApplication::Logs.model::<tundra_sdk::logs::LogTemplate>();
         let effects = app.update(Event::Apply(log_query::service(&link)));
         if !matches!(effects.as_slice(), [Effect::Query { .. }]) {
             return;

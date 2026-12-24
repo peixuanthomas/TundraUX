@@ -340,7 +340,7 @@ fn application_services_follow_the_registration() {
         let entry = app.entry;
         assert_eq!(
             entry.needs(HostService::Playback),
-            matches!(app.binding, Binding::Direct(Factory::Player(_)))
+            matches!(app.factory, Factory::Player(_))
         );
         if entry.needs(HostService::Script) {
             assert!(entry.needs(HostService::Document));
@@ -350,7 +350,9 @@ fn application_services_follow_the_registration() {
         }
         if let Entry::Sdk(id) = entry {
             assert_eq!(
-                id.registration().launcher_commands,
+                id.registration()
+                    .services
+                    .contains(&HostService::LauncherCommands),
                 entry.needs(HostService::LauncherCommands)
             );
         }

@@ -5,15 +5,12 @@ use tundra_sdk::document::{
     Choice, DocumentTemplate, Effect, Event, Next, Request, ScriptEvent, ScriptTools, Snapshot,
     script::ScriptState,
 };
-use tundra_sdk::{App, Close, Instance, Launch};
+use tundra_sdk::{App, Close, Instance};
 
 impl EditorPageState {
     pub(in crate::session) fn document_mut(&mut self) -> &mut Instance<DocumentTemplate> {
-        self.document.get_or_insert_with(|| {
-            let mut app = registry::editor();
-            app.start(Launch::default());
-            app
-        })
+        self.document
+            .get_or_insert_with(|| registry::Entry::Editor.model())
     }
 
     pub(in crate::session) fn document_event(&mut self, event: Event) -> Vec<Effect> {
@@ -58,12 +55,12 @@ impl EditorPageState {
         if self.script_enabled() == enabled {
             return;
         }
-        let mut app = if enabled {
-            registry::script_editor()
+        let entry = if enabled {
+            registry::Entry::ScriptEditor
         } else {
-            registry::editor()
+            registry::Entry::Editor
         };
-        app.start(Launch::default());
+        let mut app = entry.model::<DocumentTemplate>();
         if let Some(old) = self.document.as_ref() {
             app.update(Event::Bind(old.page().session.clone()));
         }

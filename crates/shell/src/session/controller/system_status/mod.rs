@@ -7,12 +7,10 @@ use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
 use tundra_sdk::dashboard::{
     DashboardTemplate, Effect, Event, History, Metric, PlacementChange, Pressure, Reading, Volume,
 };
-use tundra_sdk::{App, Instance, Launch, RequestId};
+use tundra_sdk::{App, Instance, RequestId};
 
 fn new_dashboard() -> Instance<DashboardTemplate> {
-    let mut app = crate::process_host::registry::system_status();
-    app.start(Launch::default());
-    app
+    WindowApplication::SystemStatus.model()
 }
 
 impl ShellSession {
