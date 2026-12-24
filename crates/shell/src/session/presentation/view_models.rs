@@ -1041,29 +1041,43 @@ impl ShellSession {
 
     pub fn to_home_view_model(&self) -> ui::HomeViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let user = self
-            .current_home_username()
-            .map(str::to_owned)
-            .unwrap_or_else(|| i18n::tr!("shell-unauthenticated"));
+        let grid = self.owns_home().then(|| self.home_grid());
+        let page = grid.as_ref().map(|grid| grid.page());
+        let entries = page
+            .as_ref()
+            .map_or(&[][..], |page| page.items)
+            .iter()
+            .map(|item| {
+                let mut entry =
+                    ui::ShellEntry::new(&item.name, &item.description).with_icon_key(&item.id);
+                entry.custom_icon = item.custom_icon.clone();
+                entry.ico_path = item.icon_path.as_ref().map(PathBuf::from);
+                entry
+            })
+            .collect();
         let mut model = ui::HomeViewModel::user_with_selection_and_icon_assets(
-            user,
+            page.as_ref()
+                .and_then(|page| page.account_name)
+                .unwrap_or_default(),
             self.current_time_label(),
-            self.user_home_entries(),
-            self.selected_home_entry_index(),
+            entries,
+            page.as_ref()
+                .and_then(|page| page.selected_index())
+                .unwrap_or_default(),
             self.ascii_assets.clone(),
         )
         .with_viewport_offset(self.pages.home.home_viewport_offset);
-        let grid = self.home_grid();
-        let page = grid.page();
-        if let tundra_sdk::grid::Labels::Shortcuts(labels) = page.labels() {
+        if let Some(page) = page
+            && let tundra_sdk::grid::Labels::Shortcuts(labels) = page.labels()
+        {
             model = model.with_labels(
                 page.title.render_current(),
                 labels,
                 page.toolbar
                     .contains(&(tundra_sdk::grid::Action::Organize, true)),
             );
+            model.editing = page.organizing;
         }
-        model.editing = self.pages.home.editing();
         model.edit_selected = self.pages.common.focused_component == ShellComponent::HomeEdit;
         model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| {
             drag.indicator(|id| {

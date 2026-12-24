@@ -638,7 +638,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::HomeLastEntry => {
-                self.select_home_entry(self.user_home_entries().len().saturating_sub(1));
+                self.select_home_entry(usize::MAX);
                 ShellAction::Redraw
             }
             ShellCommand::ActivateSelectedHomeEntry => {

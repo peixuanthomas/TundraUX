@@ -1797,6 +1797,12 @@ fn only_the_desktop_host_allocates_the_home_grid() {
             state.pages.home.selected_id().is_some(),
             owner == WindowOwner::App(WindowApplication::Home),
         );
+        if !state.owns_home() {
+            let home = state.to_home_view_model();
+            assert!(home.entries().is_empty());
+            assert!(!home.editing);
+            assert!(ui::home_edit_area(Rect::new(0, 0, 120, 36), &home).is_none());
+        }
         assert!(state.pages.common.selected_id().is_some());
     }
 }

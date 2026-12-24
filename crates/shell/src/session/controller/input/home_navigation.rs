@@ -80,22 +80,9 @@ impl ShellSession {
         )
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn user_home_entries(&self) -> Vec<ui::ShellEntry> {
-        if !self.owns_home() {
-            return Vec::new();
-        }
-        self.home_grid()
-            .page()
-            .items
-            .iter()
-            .map(|item| {
-                let mut entry =
-                    ui::ShellEntry::new(&item.name, &item.description).with_icon_key(&item.id);
-                entry.custom_icon = item.custom_icon.clone();
-                entry.ico_path = item.icon_path.as_ref().map(PathBuf::from);
-                entry
-            })
-            .collect()
+        self.to_home_view_model().entries().to_vec()
     }
 
     pub(in crate::session) fn home_shortcut_key(id: &str) -> String {
@@ -142,13 +129,13 @@ impl ShellSession {
         index: usize,
         platform: &dyn Platform,
     ) {
-        let entries = self.user_home_entries();
-        let Some(entry) = entries.get(index) else {
+        let grid = self.home_grid();
+        let Some(entry) = grid.page().items.get(index) else {
             return;
         };
 
         let Some(Effect::Open { id: key, .. }) = self.home_action(Event::Open {
-            id: entry.icon_identity().to_owned(),
+            id: entry.id.clone(),
             new_session: false,
         }) else {
             return;

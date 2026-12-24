@@ -216,7 +216,7 @@ impl ShellSession {
         let mut order = vec![ShellComponent::Home];
         let has_entries = match content {
             ui::ContentArea::Grid(model) => !model.entries().is_empty(),
-            _ => !self.user_home_entries().is_empty(),
+            _ => !self.to_home_view_model().entries().is_empty(),
         };
         if has_entries {
             order.push(ShellComponent::HomeEdit);

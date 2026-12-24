@@ -74,20 +74,21 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn move_home_entry(&mut self, delta: isize) {
-        let source = self.selected_home_entry_index();
+        let grid = self.home_grid();
+        let page = grid.page();
+        let Some(source) = page.selected_index() else {
+            return;
+        };
         let destination = source
             .saturating_add_signed(delta)
-            .min(self.user_home_entries().len().saturating_sub(1));
-        let entries = self.user_home_entries();
-        if let (Some(item), Some(neighbor)) = (entries.get(source), entries.get(destination)) {
-            self.reorder_home_entry(Event::Move {
-                id: item.icon_identity().into(),
-                target: tundra_sdk::grid::Placement {
-                    neighbor: neighbor.icon_identity().into(),
-                    after: source < destination,
-                },
-            });
-        }
+            .min(page.items.len() - 1);
+        self.reorder_home_entry(Event::Move {
+            id: page.items[source].id.clone(),
+            target: tundra_sdk::grid::Placement {
+                neighbor: page.items[destination].id.clone(),
+                after: source < destination,
+            },
+        });
     }
 
     fn reorder_home_entry(&mut self, event: Event) {
@@ -117,7 +118,7 @@ impl ShellSession {
                 self.notify_alert_with_tone(
                     i18n::msg!(
                         "shell-could-not-save-arg1-error",
-                        arg1 = self.home_grid().page().title,
+                        arg1 = WindowLaunch::Home.localized_title(),
                         error = error.to_string()
                     ),
                     ui::NotificationTone::Error,
@@ -141,30 +142,20 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_home_context_menu(&mut self, anchor: CellPosition) {
-        let Some(key) = self.home_entry_index_at(anchor).and_then(|index| {
-            self.user_home_entries()
-                .get(index)
-                .map(|entry| entry.icon_identity().to_owned())
-        }) else {
+        let Some(index) = self.home_entry_index_at(anchor) else {
             return;
         };
         let grid = self.home_grid();
-        if !grid
-            .page()
-            .item(&key)
-            .is_some_and(|entry| entry.actions.remove)
-        {
+        let page = grid.page();
+        let Some(entry) = page.items.get(index).filter(|entry| entry.actions.remove) else {
             return;
-        }
+        };
         let mut menu = ContextMenu::new(
             "home.menu",
-            vec![ContextMenuItem::new(
-                "remove",
-                grid.page().remove.render_current(),
-            )],
+            vec![ContextMenuItem::new("remove", page.remove.render_current())],
         );
         menu.open();
-        self.pages.home.context_menu = Some((key, menu));
+        self.pages.home.context_menu = Some((entry.id.clone(), menu));
         self.pages.common.active_popup = Some(ShellPopup {
             owner: Some(ShellComponent::Home),
             anchor,
@@ -212,11 +203,13 @@ impl ShellSession {
         if let Some(capture) = &mut self.interaction.button_capture {
             capture.activate_on_release = false;
         }
-        let entries = self.user_home_entries();
-        if entries.len() > 1 {
-            self.pages.home.drag = entries
+        let grid = self.home_grid();
+        let page = grid.page();
+        if page.reorderable {
+            self.pages.home.drag = page
+                .items
                 .get(index)
-                .map(|entry| ui::components::GridDrag::new(entry.icon_identity().into()));
+                .map(|entry| ui::components::GridDrag::new(entry.id.clone()));
         }
     }
 
@@ -224,10 +217,11 @@ impl ShellSession {
         let target = self
             .home_content_layout()
             .and_then(|layout| layout.drop_target(coordinates));
-        let entries = self.user_home_entries();
+        let grid = self.home_grid();
+        let entries = grid.page().items;
         if let Some(drag) = self.pages.home.drag.as_mut() {
             drag.update(target, |index| {
-                entries.get(index).map(|entry| entry.icon_identity().into())
+                entries.get(index).map(|entry| entry.id.clone())
             });
         }
     }
@@ -242,9 +236,10 @@ impl ShellSession {
         let target = self
             .home_content_layout()
             .and_then(|layout| layout.drop_target(coordinates));
-        let entries = self.user_home_entries();
+        let grid = self.home_grid();
+        let entries = grid.page().items;
         if let Some(event) = drag.finish(target, |index| {
-            entries.get(index).map(|entry| entry.icon_identity().into())
+            entries.get(index).map(|entry| entry.id.clone())
         }) {
             self.reorder_home_entry(event);
         }
