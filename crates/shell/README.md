@@ -420,3 +420,5 @@ Editor and Explorer tests seed temporary user profiles and exercise their workfl
 - [terminal-runtime](../terminal-runtime/README.md) · [vim-runtime](../vim-runtime/README.md)
 
 Home and Launcher use UI grid measurements for scrollbar and drag input. The host sends stable entry IDs back to the grid App before saving a change to the order.
+
+The host reads Home defaults through its SDK page. For saved executables it checks the current record with the launch service, asks the registered Launcher App for its decision, and presents the localized prompt returned by the App.

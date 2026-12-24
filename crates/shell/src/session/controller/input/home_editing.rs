@@ -97,7 +97,9 @@ impl ShellSession {
         };
         if self.save_home_preference("order", &order) {
             self.home_action(Event::OrderSaved(order));
-            self.home_action(Event::Select(id));
+            if let Some(Effect::Notice(message)) = self.home_action(Event::Select(id)) {
+                self.notify_status(message);
+            }
             self.sync_home_viewport();
         }
     }
@@ -112,7 +114,7 @@ impl ShellSession {
                 self.notify_alert_with_tone(
                     i18n::msg!(
                         "shell-could-not-save-arg1-error",
-                        arg1 = i18n::tr!("app-home-name"),
+                        arg1 = self.home_grid().page().title,
                         error = error.to_string()
                     ),
                     ui::NotificationTone::Error,

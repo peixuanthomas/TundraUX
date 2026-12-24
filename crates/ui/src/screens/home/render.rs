@@ -91,7 +91,7 @@ pub fn render_home_content_with_layout(
     let workspace = layout.workspace;
     Surface::new()
         .background(context.theme.canvas)
-        .titled(i18n::tr!("app-home-name"))
+        .titled(home.title.clone())
         .render_frame(
             frame,
             Rect::new(workspace.x, workspace.y, workspace.width, 1).intersection(workspace),
@@ -200,17 +200,11 @@ fn render_home_account_summary(
     if summary.width == 0 || summary.height == 0 {
         return;
     }
-    let fallback = i18n::tr!("app-home-unknown-user");
-    let user = home.current_user.as_deref().unwrap_or(&fallback);
     frame.render_widget(
-        Paragraph::new(Line::from(if home.editing {
-            i18n::tr!("app-home-editing")
-        } else {
-            i18n::tr!("app-home-current-user", user = user)
-        }))
-        .alignment(HorizontalAlignment::Left)
-        .style(theme.muted_style())
-        .wrap(Wrap { trim: true }),
+        Paragraph::new(Line::from(home.labels.summary.as_str()))
+            .alignment(HorizontalAlignment::Left)
+            .style(theme.muted_style())
+            .wrap(Wrap { trim: true }),
         summary,
     );
 }
@@ -346,20 +340,13 @@ fn home_entry_grid_area(main: Rect) -> Rect {
 }
 
 fn home_action_bar(home: &HomeViewModel) -> PageActionBar {
-    let actions = if home.entries().is_empty() {
+    let actions = if home.entries().is_empty() || !home.can_organize {
         Vec::new()
     } else {
         vec![
-            PageAction::new(
-                "edit",
-                if home.editing {
-                    i18n::tr!("app-home-edit-done")
-                } else {
-                    i18n::tr!("app-home-edit")
-                },
-            )
-            .primary()
-            .latched(home.editing),
+            PageAction::new("edit", home.labels.organize.clone())
+                .primary()
+                .latched(home.editing),
         ]
     };
     PageActionBar::new("home")

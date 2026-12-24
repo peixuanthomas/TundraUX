@@ -286,3 +286,5 @@ The `components`, `input`, `management_workspace`, `motion`, `screens`, and `wor
 Related documentation: [Debug previews](../shell/docs/previews.md), [Shell sessions](../shell/docs/session.md), [UI requirements](../../docs/UI-requirements.md).
 
 Home and Launcher use the shared [grid measurement](src/components/grid.rs) for rows, columns, scrolling, hit targets and drop positions. Home uses compact variable-height tiles. Launcher keeps fixed-height icons and a one-column details view. The drop indicator follows its entry ID and releasing on a replacement entry cancels the move.
+
+Grid renderers use the App-provided headings, search prefix, action labels and edit prompts. The Launcher search field receives pointer input in the same measured editable area used to render it.

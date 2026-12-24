@@ -3,7 +3,6 @@ mod grid;
 mod input;
 mod settings;
 pub(in crate::session) mod tasks;
-use crate::process_host::registry::launcher_entries;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::{
@@ -59,10 +58,14 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn launcher_controller(&self) -> LauncherController {
-        LauncherController::new(
-            PermissionService::new(self.debug_policy),
-            crate::process_host::registry::plan_launch,
-        )
+        LauncherController::new(PermissionService::new(self.debug_policy), |target| {
+            use tundra_sdk::grid::LaunchPlan;
+            let mut app = crate::process_host::registry::launcher();
+            match app.update(Event::ResolveLaunch(target)).into_iter().next() {
+                Some(Effect::LaunchPlan(plan)) => plan,
+                _ => LaunchPlan::Unavailable,
+            }
+        })
     }
 
     pub(in crate::session) fn can_manage_launcher(&self) -> bool {
@@ -169,7 +172,7 @@ impl ShellSession {
             .map(|c| c.launcher.order)
             .unwrap_or_default();
         self.load_launcher_shortcuts();
-        self.notify_status(i18n::msg!("app-launcher-name"));
+        self.notify_status(self.launcher_grid().page().title);
         self.load_launcher_view_preference();
         self.refresh_launcher(platform);
         self.pages.launcher.launcher_pending_confirmation = None;
@@ -200,7 +203,9 @@ impl ShellSession {
         };
         if let Ok(state) = storage.load_state() {
             self.pages.launcher.launcher_view_mode =
-                launcher_entries::view(state.values.get(&key).map(String::as_str));
+                tundra_sdk::grid::LauncherViewMode::from_preference(
+                    state.values.get(&key).map(String::as_str),
+                );
         }
     }
 
@@ -266,12 +271,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn toggle_launcher_view(&mut self) {
-        let Some((mode, name)) = launcher_entries::toggle_view(
-            self.pages.launcher.launcher_view_mode,
-            self.pages.launcher.organizing(),
-        ) else {
+        let Some(Effect::ViewMode(mode)) = self.launcher_action(Event::ToggleView) else {
             return;
         };
+        let name = mode.preference();
         self.pages.launcher.launcher_drag = None;
         if matches!(
             self.scrollbar_drag,
@@ -558,7 +561,11 @@ impl ShellSession {
             confirmed,
         ) {
             Ok(LauncherEffect::None) => {
-                self.notify_page_error(i18n::msg!("app-launcher-not-approved"))
+                if let Some(Effect::Invalid(message)) =
+                    self.launcher_grid().update(Event::LaunchDenied).pop()
+                {
+                    self.notify_page_error(message);
+                }
             }
             Ok(effect) => self.finish_launcher_effect(effect, Some(id), new_session, platform),
             Err(error) => self.notify_page_error(error.localized().message),
@@ -669,18 +676,20 @@ impl ShellSession {
                     });
             }
             LauncherEffect::Added(results) => {
-                let (selected, message) = launcher_entries::additions(results.iter().map(
-                    |result| match &result.outcome {
-                        LauncherAddOutcome::Added { id } => Some(id.as_str()),
-                        LauncherAddOutcome::Duplicate | LauncherAddOutcome::Rejected { .. } => None,
-                    },
-                ));
-                if let Some(id) = selected
-                    && self.active_screen() == ShellScreen::Launcher
-                {
-                    self.launcher_action(Event::Select(id.to_owned()));
+                let event = Event::Additions(
+                    results
+                        .into_iter()
+                        .map(|result| match result.outcome {
+                            LauncherAddOutcome::Added { id } => Some(id),
+                            LauncherAddOutcome::Duplicate | LauncherAddOutcome::Rejected { .. } => {
+                                None
+                            }
+                        })
+                        .collect(),
+                );
+                if let Some(Effect::Notice(message)) = self.launcher_action(event) {
+                    self.notify_status(message);
                 }
-                self.notify_status(message);
             }
         }
     }
@@ -737,6 +746,11 @@ impl ShellSession {
         let Some(id) = grid.page().selected.map(str::to_owned) else {
             return;
         };
+        self.open_launcher_item(id, platform, new_session);
+    }
+
+    fn open_launcher_item(&mut self, id: String, platform: &dyn Platform, new_session: bool) {
+        let grid = self.launcher_grid();
         let Some(Effect::Open { id, new_session }) =
             self.launcher_action(Event::Open { id, new_session })
         else {
@@ -1092,6 +1106,14 @@ impl ShellSession {
         }
     }
 
+    fn launcher_prompt(&self, event: Event) -> Option<tundra_sdk::grid::Prompt> {
+        let mut app = self.launcher_grid();
+        match app.update(event).into_iter().next()? {
+            Effect::Prompt(prompt) => Some(prompt),
+            _ => None,
+        }
+    }
+
     pub fn to_launcher_view_model(&self) -> ui::LauncherViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
         let grid = self.launcher_grid();
@@ -1119,31 +1141,30 @@ impl ShellSession {
             .launcher
             .launcher_pending_confirmation
             .as_ref()
-            .map(|pending| match pending {
-                LauncherPendingConfirmation::Launch { path, kind, .. } => {
-                    ui::LauncherConfirmationViewModel {
-                        kind: ui::LauncherConfirmationKind::Launch,
-                        title: i18n::tr!("app-launcher-confirm-launch"),
-                        message: launcher_entries::confirm_launch(
-                            path,
-                            launch_service::executable_target_kind(Some(*kind)),
-                        )
-                        .render_current(),
-                        confirm_label: i18n::tr!("app-launcher-launch"),
-                        cancel_label: i18n::tr!("shell-cancel"),
-                        confirm_selected: self.pages.launcher.launcher_confirm_selected,
-                    }
-                }
-                LauncherPendingConfirmation::Remove { label, .. } => {
-                    ui::LauncherConfirmationViewModel {
-                        kind: ui::LauncherConfirmationKind::Remove,
-                        title: i18n::tr!("app-launcher-remove-title"),
-                        message: i18n::tr!("app-launcher-remove-message", name = label),
-                        confirm_label: grid.page().remove.render_current(),
-                        cancel_label: i18n::tr!("shell-cancel"),
-                        confirm_selected: self.pages.launcher.launcher_confirm_selected,
-                    }
-                }
+            .and_then(|pending| {
+                let (kind, event) = match pending {
+                    LauncherPendingConfirmation::Launch { path, kind, .. } => (
+                        ui::LauncherConfirmationKind::Launch,
+                        Event::LaunchPrompt {
+                            path: path.clone(),
+                            kind: Some(*kind),
+                            new_session: false,
+                        },
+                    ),
+                    LauncherPendingConfirmation::Remove { label, .. } => (
+                        ui::LauncherConfirmationKind::Remove,
+                        Event::RemovePrompt(label.clone()),
+                    ),
+                };
+                let prompt = self.launcher_prompt(event)?;
+                Some(ui::LauncherConfirmationViewModel {
+                    kind,
+                    title: prompt.title.render_current(),
+                    message: prompt.message.render_current(),
+                    confirm_label: prompt.action.render_current(),
+                    cancel_label: i18n::tr!("shell-cancel"),
+                    confirm_selected: self.pages.launcher.launcher_confirm_selected,
+                })
             });
         model
     }

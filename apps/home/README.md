@@ -9,3 +9,5 @@ Run `cargo test --locked -p app-home` to test these rules without a terminal or 
 [Keyboard help](src/help.rs) covers opening and organizing shortcuts. The host reads the same bindings to open a shortcut, enter organize mode and move an item.
 
 Organize mode sends the dragged shortcut ID and its neighboring shortcut ID. After the profile accepts the order, selection follows the moved shortcut.
+
+Home supplies its own heading, account summary and organize action label to the shortcut grid. Launcher reads initial shortcut IDs from the Home page when the profile has no saved list.

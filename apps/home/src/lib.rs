@@ -3,7 +3,9 @@
 mod help;
 pub use help::help;
 
-use tundra_sdk::grid::{Actions, Back, Catalog, Effect, Entry, Event, GridTemplate, Page};
+use tundra_sdk::grid::{
+    Actions, Back, Catalog, Effect, Entry, Event, GridTemplate, Labels, Page, ShortcutLabels,
+};
 use tundra_sdk::{App, Close, Instance, Launch, msg};
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
@@ -11,7 +13,7 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/home.ftl"),
 };
 
-pub fn default_shortcuts() -> Vec<String> {
+fn default_shortcuts() -> Vec<String> {
     ["explorer", "launcher", "browser", "settings", "packages"]
         .map(str::to_owned)
         .into()
@@ -110,7 +112,13 @@ impl App<GridTemplate> for Home {
                 self.project();
             }
             Event::Back => return vec![Effect::PowerMenu],
-            Event::Select(id) if self.page().item(&id).is_some() => self.selected = Some(id),
+            Event::Select(id) => {
+                if let Some(entry) = self.items.iter().find(|entry| entry.id == id) {
+                    let notice = msg!("app-home-selected", name = entry.name.clone());
+                    self.selected = Some(id);
+                    return vec![Effect::Notice(notice.into())];
+                }
+            }
             Event::Open {
                 id,
                 new_session: false,
@@ -145,7 +153,32 @@ impl App<GridTemplate> for Home {
             id: "home",
             title: msg!("app-home-name").into(),
             items: &self.items,
-            toolbar: Vec::new(),
+            shortcuts: &self.shortcuts,
+            label_source: |page| {
+                Labels::Shortcuts(ShortcutLabels {
+                    summary: if page.organizing {
+                        msg!("app-home-editing").render_current()
+                    } else {
+                        let fallback = msg!("app-home-unknown-user").render_current();
+                        msg!(
+                            "app-home-current-user",
+                            user = page.account_name.unwrap_or(&fallback)
+                        )
+                        .render_current()
+                    },
+                    organize: if page.organizing {
+                        msg!("app-home-edit-done").render_current()
+                    } else {
+                        msg!("app-home-edit").render_current()
+                    },
+                })
+            },
+            account_name: self
+                .catalog
+                .as_ref()
+                .and_then(|catalog| catalog.account_name.as_deref()),
+            view_mode: Default::default(),
+            toolbar: vec![(tundra_sdk::grid::Action::Organize, !self.items.is_empty())],
             form: None,
             back: if self.organizing {
                 Back::FinishOrganizing

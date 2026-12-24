@@ -49,6 +49,9 @@ pub struct HomeViewModel {
     entries: Vec<ShellEntry>,
     selected_entry_index: usize,
     viewport_offset: usize,
+    pub(crate) title: String,
+    pub(crate) labels: tundra_sdk::grid::ShortcutLabels,
+    pub(crate) can_organize: bool,
     pub editing: bool,
     pub edit_selected: bool,
     pub drop_target: Option<crate::components::GridDropTarget>,
@@ -63,6 +66,9 @@ impl PartialEq for HomeViewModel {
             && self.entries == other.entries
             && self.selected_entry_index == other.selected_entry_index
             && self.viewport_offset == other.viewport_offset
+            && self.title == other.title
+            && self.labels == other.labels
+            && self.can_organize == other.can_organize
             && self.editing == other.editing
             && self.edit_selected == other.edit_selected
             && self.drop_target == other.drop_target
@@ -82,6 +88,9 @@ impl HomeViewModel {
             entries: Vec::new(),
             selected_entry_index: 0,
             viewport_offset: 0,
+            title: String::new(),
+            labels: Default::default(),
+            can_organize: false,
             editing: false,
             edit_selected: false,
             drop_target: None,
@@ -167,10 +176,25 @@ impl HomeViewModel {
             entries,
             selected_entry_index,
             viewport_offset: 0,
+            title: String::new(),
+            labels: Default::default(),
+            can_organize: true,
             editing: false,
             edit_selected: false,
             drop_target: None,
         }
+    }
+
+    pub fn with_labels(
+        mut self,
+        title: String,
+        labels: tundra_sdk::grid::ShortcutLabels,
+        can_organize: bool,
+    ) -> Self {
+        self.title = title;
+        self.labels = labels;
+        self.can_organize = can_organize;
+        self
     }
 
     /// Enables Debug presentation while preserving the normal Home content.

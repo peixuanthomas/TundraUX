@@ -1,4 +1,3 @@
-use crate::process_host::registry::launcher_entries;
 use crate::session::*;
 use tundra_sdk::grid::{Edit, Effect, Event};
 use ui::LauncherEntryAction;
@@ -55,27 +54,21 @@ impl ShellSession {
         path: PathBuf,
         new_session: bool,
     ) {
-        let path = path.display().to_string();
-        let message: i18n::LocalizedText = if new_session {
-            i18n::msg!("workspace-confirm-launcher-session", path = path).into()
-        } else {
-            path.into()
+        let Some(prompt) = self.launcher_prompt(Event::LaunchPrompt {
+            path,
+            kind: None,
+            new_session,
+        }) else {
+            return;
         };
         self.notify_modal_with_options(
             ShellNotification::modal(
-                i18n::msg!("app-launcher-confirm-launch"),
-                message,
+                prompt.title,
+                prompt.message,
                 ui::NotificationTone::Warning,
                 vec![
-                    ShellNotificationAction::new(
-                        "launch",
-                        if new_session {
-                            i18n::msg!("ui-workspace-new-session")
-                        } else {
-                            i18n::msg!("app-launcher-open")
-                        },
-                    )
-                    .with_follow_up(ShellCommand::ConfirmSavedApp { id, new_session }),
+                    ShellNotificationAction::new("launch", prompt.action)
+                        .with_follow_up(ShellCommand::ConfirmSavedApp { id, new_session }),
                     ShellNotificationAction::new("cancel", i18n::msg!("shell-cancel"))
                         .with_shortcut(InputKey::Escape)
                         .cancel(),
@@ -115,14 +108,7 @@ impl ShellSession {
             .toolbar
             .into_iter()
             .map(|(action, enabled)| {
-                let mut button = model
-                    .toolbar
-                    .iter()
-                    .find(|button| button.action == action)
-                    .cloned()
-                    .unwrap_or_else(|| ui::LauncherToolbarButtonViewModel::new(action, enabled));
-                button.enabled = enabled;
-                button
+                ui::LauncherToolbarButtonViewModel::from_labels(action, enabled, &model.labels)
             })
             .collect();
         self.pages.launcher.search.set_focused(false);
@@ -131,6 +117,7 @@ impl ShellSession {
             id,
             menu: ui::LauncherContextMenu {
                 editable: menu.editable,
+                labels: model.labels.edit,
                 image_icons: self.graphical_icons_enabled(),
                 new_session: menu.new_session,
                 move_item: menu.move_item,
@@ -156,10 +143,10 @@ impl ShellSession {
             return;
         }
         if let LauncherEntryAction::Toolbar(action) = action {
-            let open_item = state.id.is_some() && action == ui::LauncherToolbarAction::Open;
+            let id = state.id.clone();
             self.pages.launcher.context_menu = None;
-            if open_item {
-                self.open_selected_launcher_item(platform, false);
+            if let Some(id) = id.filter(|_| action == ui::LauncherToolbarAction::Open) {
+                self.open_launcher_item(id, platform, false);
             } else {
                 self.activate_launcher_toolbar(action, platform);
             }
@@ -204,13 +191,14 @@ impl ShellSession {
             }
             return;
         }
+        let labels = state.menu.labels.clone();
         self.pages.launcher.context_menu = None;
         if action == LauncherEntryAction::AddToHome {
             self.pin_launcher_shortcut(id);
             return;
         }
         if action == LauncherEntryAction::NewSession {
-            self.open_selected_launcher_item(platform, true);
+            self.open_launcher_item(id, platform, true);
             return;
         }
         if action == LauncherEntryAction::Move {
@@ -281,6 +269,7 @@ impl ShellSession {
         self.pages.launcher.entry_editor = Some(ui::LauncherEntryEditor {
             id,
             action,
+            labels,
             inputs,
             selected: 0,
             error: None,
@@ -497,7 +486,7 @@ impl ShellSession {
         if editor.action == LauncherEntryAction::Icon
             && let InputEvent::Paste(value) = &input
         {
-            let Some(lines) = launcher_entries::paste_rows(editor.selected, value) else {
+            let Some(lines) = ui::LauncherEntryEditor::paste_rows(editor.selected, value) else {
                 editor.error = Some(i18n::tr!("launcher-service-icon-bounds"));
                 return;
             };

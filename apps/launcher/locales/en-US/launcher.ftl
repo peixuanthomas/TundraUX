@@ -98,3 +98,5 @@ app-launcher-unknown = Unknown
 
 app-launcher-added = Added { $count } item(s)
 app-launcher-added-skipped = Added { $count } item(s), { $skipped } skipped
+app-launcher-confirm-new-session = Start a new session for { $path }?
+app-launcher-new-session = New session

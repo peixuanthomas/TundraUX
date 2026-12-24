@@ -13,7 +13,12 @@ impl ShellSession {
             app.start(Default::default());
             app.update(Event::Preferences {
                 order: Vec::new(),
-                shortcuts: Some(crate::process_host::registry::default_home_shortcuts()),
+                shortcuts: Some(
+                    crate::process_host::registry::home()
+                        .page()
+                        .shortcuts
+                        .to_vec(),
+                ),
             });
             app
         });
@@ -85,6 +90,8 @@ impl ShellSession {
             can_manage: self.can_manage_launcher(),
             can_execute: self.can_execute_command_line(),
             can_run_scripts: cfg!(unix),
+            view_mode: self.pages.launcher.launcher_view_mode,
+            account_name: None,
         }));
         grid
     }
@@ -107,9 +114,12 @@ impl ShellSession {
             self.pages.launcher.home_revision = revision;
             self.launcher_action(Event::Preferences {
                 order,
-                shortcuts: Some(
-                    shortcuts.unwrap_or_else(crate::process_host::registry::default_home_shortcuts),
-                ),
+                shortcuts: Some(shortcuts.unwrap_or_else(|| {
+                    crate::process_host::registry::home()
+                        .page()
+                        .shortcuts
+                        .to_vec()
+                })),
             });
         }
     }
@@ -129,7 +139,7 @@ impl ShellSession {
             }
             Err(error) => self.notify_page_error(i18n::msg!(
                 "shell-could-not-save-arg1-error",
-                arg1 = i18n::tr!("app-home-name"),
+                arg1 = crate::process_host::registry::home().page().title,
                 error = error.to_string()
             )),
         }

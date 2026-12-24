@@ -1046,6 +1046,16 @@ impl ShellSession {
             self.ascii_assets.clone(),
         )
         .with_viewport_offset(self.pages.home.home_viewport_offset);
+        let grid = self.home_grid();
+        let page = grid.page();
+        if let tundra_sdk::grid::Labels::Shortcuts(labels) = page.labels() {
+            model = model.with_labels(
+                page.title.render_current(),
+                labels,
+                page.toolbar
+                    .contains(&(tundra_sdk::grid::Action::Organize, true)),
+            );
+        }
         model.editing = self.pages.home.editing();
         model.edit_selected = self.pages.common.focused_component == ShellComponent::HomeEdit;
         model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| {

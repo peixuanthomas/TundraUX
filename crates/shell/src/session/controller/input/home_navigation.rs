@@ -14,7 +14,14 @@ impl ShellSession {
             app.start(Default::default());
             app
         });
-        let mut catalog = Catalog::default();
+        let mut catalog = Catalog {
+            account_name: Some(
+                self.current_home_username()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| i18n::tr!("shell-unauthenticated")),
+            ),
+            ..Default::default()
+        };
         if !self.is_strict_guest() {
             catalog.entries = self
                 .available_built_in_applications()
@@ -106,9 +113,11 @@ impl ShellSession {
         let Some(item) = page.items.get(index).or_else(|| page.items.last()) else {
             return;
         };
-        self.home_action(Event::Select(item.id.clone()));
+        let notice = self.home_action(Event::Select(item.id.clone()));
         self.sync_home_viewport();
-        self.notify_status(i18n::msg!("app-home-selected", name = item.name.clone()));
+        if let Some(Effect::Notice(message)) = notice {
+            self.notify_status(message);
+        }
     }
 
     pub(in crate::session) fn select_home_entry_delta(&mut self, delta: isize) {

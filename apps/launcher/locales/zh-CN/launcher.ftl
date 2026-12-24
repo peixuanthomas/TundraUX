@@ -95,3 +95,5 @@ app-launcher-unknown = 未知
 
 app-launcher-added = 已添加 { $count } 项
 app-launcher-added-skipped = 已添加 { $count } 项，跳过 { $skipped } 项
+app-launcher-confirm-new-session = 为 { $path } 新建进程？
+app-launcher-new-session = 新建进程

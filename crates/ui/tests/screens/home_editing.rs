@@ -92,6 +92,19 @@ fn home_edit_controls_and_indicator_render_in_both_languages_without_covering_ic
                     item_index: 0,
                     side: GridDropSide::Before,
                 });
+                let organize = if editing {
+                    i18n::tr!("app-home-edit-done")
+                } else {
+                    i18n::tr!("app-home-edit")
+                };
+                let home = home.with_labels(
+                    i18n::tr!("app-home-name"),
+                    tundra_sdk::grid::ShortcutLabels {
+                        summary: String::new(),
+                        organize,
+                    },
+                    true,
+                );
                 let layout = ui::home_layout(main, &home);
                 let button = ui::home_edit_area(main, &home).unwrap();
                 assert!(

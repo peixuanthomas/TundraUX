@@ -11,6 +11,60 @@ use ui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+fn entry_labels() -> tundra_sdk::grid::EntryLabels {
+    tundra_sdk::grid::EntryLabels {
+        add_to_home: i18n::tr!("app-launcher-add-to-home"),
+        name: i18n::tr!("app-launcher-change-name"),
+        command: i18n::tr!("app-launcher-change-command"),
+        icon: i18n::tr!("app-launcher-change-icon"),
+        ico: i18n::tr!("app-launcher-ico"),
+        ico_path: i18n::tr!("app-launcher-ico-path"),
+        keep_screen: i18n::tr!("app-launcher-keep-screen"),
+        command_help: i18n::tr!("app-launcher-command-help"),
+        icon_help: i18n::tr!("app-launcher-icon-help"),
+        ico_help: i18n::tr!("app-launcher-ico-help"),
+    }
+}
+
+fn grid_labels() -> tundra_sdk::grid::CatalogLabels {
+    use tundra_sdk::grid::{Action::*, ActionLabel, CatalogLabels};
+    CatalogLabels {
+        actions: [
+            (Open, "app-launcher-open"),
+            (Refresh, "app-launcher-refresh"),
+            (ToggleView, "app-launcher-view"),
+            (RunSettings, "app-launcher-run-settings"),
+            (Organize, "app-launcher-organize"),
+        ]
+        .into_iter()
+        .map(|(action, id)| {
+            let label = i18n::tr!(id);
+            (
+                action,
+                ActionLabel {
+                    label: label.clone(),
+                    description: label,
+                },
+            )
+        })
+        .collect(),
+        search: format!("{} ", i18n::tr!("app-launcher-search")),
+        no_matches: i18n::tr!("app-launcher-no-matches"),
+        empty: i18n::tr!("app-launcher-empty"),
+        empty_action: i18n::tr!("app-launcher-empty-open-explorer"),
+        view_mode: i18n::tr!("app-launcher-view"),
+        count: i18n::tr!("app-launcher-item-count", count = 0),
+        columns: [
+            i18n::tr!("app-launcher-column-name"),
+            i18n::tr!("app-launcher-type"),
+            i18n::tr!("app-launcher-integrity"),
+            i18n::tr!("app-launcher-path"),
+        ],
+        edit: entry_labels(),
+        status: Default::default(),
+    }
+}
+
 #[test]
 fn launcher_marks_only_draggable_tiles_without_using_icon_cells() {
     let _messages = crate::role_messages::english();
@@ -95,13 +149,15 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
         {
             let menu = ui::LauncherContextMenu {
                 editable: true,
+                labels: entry_labels(),
                 image_icons: true,
                 new_session: wait_for_enter.is_some(),
                 move_item: Some(true),
                 add_to_home: Some(true),
-                toolbar: vec![ui::LauncherToolbarButtonViewModel::new(
+                toolbar: vec![ui::LauncherToolbarButtonViewModel::from_labels(
                     LauncherToolbarAction::Open,
                     true,
+                    &grid_labels(),
                 )],
                 anchor: (main.right(), main.bottom()),
                 selected: 0,
@@ -131,7 +187,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
                 let label = if action == ui::LauncherEntryAction::WaitForEnter {
                     format!(
                         "{} [{}]",
-                        action.label(),
+                        menu.label(action),
                         i18n::tr!(if wait_for_enter == Some(true) {
                             "settings-on"
                         } else {
@@ -139,7 +195,7 @@ fn launcher_context_menu_fits_complete_button_labels_in_both_languages() {
                         })
                     )
                 } else {
-                    action.label()
+                    menu.label(action)
                 };
                 let mut rendered = String::new();
                 let mut x = row.x;
@@ -168,11 +224,20 @@ fn launcher_icon_editor_clips_complete_graphemes_to_its_canvas() {
 }
 
 #[test]
+fn launcher_icon_pastes_reject_control_characters_and_partial_pastes() {
+    let paste = ui::LauncherEntryEditor::paste_rows;
+    assert_eq!(paste(0, "a\r\nb").unwrap(), ["a", "b"]);
+    assert!(paste(1, "a\nb").is_none());
+    assert!(paste(0, "a\tb").is_none());
+}
+
+#[test]
 fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
     let _messages = crate::role_messages::english();
     for main in [Rect::new(2, 3, 108, 14), Rect::new(2, 3, 42, 9)] {
         let menu = ui::LauncherContextMenu {
             editable: true,
+            labels: entry_labels(),
             image_icons: false,
             new_session: false,
             move_item: None,
@@ -194,6 +259,7 @@ fn launcher_icon_canvas_shows_all_five_cells_without_a_border() {
         let editor = ui::LauncherEntryEditor {
             id: "test".into(),
             action: ui::LauncherEntryAction::Icon,
+            labels: entry_labels(),
             inputs,
             selected: 1,
             error: None,
@@ -356,6 +422,7 @@ fn launcher(
         ],
         ui::RuntimeAsciiAssets::load_default().unwrap(),
     )
+    .with_labels(grid_labels())
 }
 
 fn item(index: usize, status: LauncherItemStatus) -> LauncherItemViewModel {
