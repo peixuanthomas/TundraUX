@@ -4,7 +4,7 @@ use ratatui::text::Line;
 
 use super::model::*;
 use crate::components::{
-    DialogLayout, FormLayout, ListViewport, Scrollbar, ScrollbarOrientation,
+    ButtonRegion, DialogLayout, FormLayout, ListViewport, Scrollbar, ScrollbarOrientation,
     SidebarWorkspaceLayout, terminal_width,
 };
 use crate::screens::shell::{centered_rect, line_in_rect, rect_contains, usize_to_u16};
@@ -53,6 +53,16 @@ pub struct ExplorerBreadcrumbLayout {
 pub struct ExplorerQuickLocationLayout {
     pub index: usize,
     pub area: Rect,
+}
+
+impl ExplorerQuickLocationLayout {
+    pub(super) fn button_region(&self, enabled: bool) -> ButtonRegion {
+        ButtonRegion {
+            id: format!("explorer.quick.{}", self.index).into(),
+            area: self.area,
+            disabled: !enabled,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,11 +292,7 @@ impl ExplorerLayout {
         {
             return Some(ExplorerHitTarget::Breadcrumb(crumb.index));
         }
-        if let Some(location) = self
-            .quick_locations
-            .iter()
-            .find(|location| rect_contains(location.area, x, y))
-        {
+        if let Some(location) = self.quick_location_at(x, y) {
             return Some(ExplorerHitTarget::QuickLocation(location.index));
         }
         if let Some(column) = self
@@ -311,6 +317,21 @@ impl ExplorerLayout {
             return Some(ExplorerHitTarget::CancelOperation);
         }
         rect_contains(self.table_body, x, y).then_some(ExplorerHitTarget::EmptyTable)
+    }
+
+    fn quick_location_at(&self, x: u16, y: u16) -> Option<&ExplorerQuickLocationLayout> {
+        self.quick_locations
+            .iter()
+            .find(|location| rect_contains(location.area, x, y))
+    }
+
+    pub fn quick_location_button_at(
+        &self,
+        model: &ExplorerViewModel,
+        point: (u16, u16),
+    ) -> Option<ButtonRegion> {
+        let row = self.quick_location_at(point.0, point.1)?;
+        Some(row.button_region(model.quick_locations.get(row.index)?.enabled))
     }
 
     pub fn row_index_at(&self, x: u16, y: u16) -> Option<usize> {

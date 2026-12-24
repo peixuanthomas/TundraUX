@@ -2015,6 +2015,7 @@ impl ShellSession {
                 area: button.area,
                 disabled: !button.enabled,
             })
+            .or_else(|| layout.quick_location_button_at(&model, point))
     }
 
     pub(in crate::session) fn explorer_hit_target_at(

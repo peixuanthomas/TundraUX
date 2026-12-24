@@ -41,13 +41,15 @@ impl ShellSession {
                 }
             }
             Some(ShellComponent::Explorer) => {
-                if let Some(ui::ExplorerHitTarget::Entry(index)) =
-                    self.explorer_hit_target_at(point)
-                    && let Some(entry) =
-                        self.app.explorer_state().and_then(|s| s.entries.get(index))
-                {
-                    return Some(ClickItem::File(entry.path.clone()));
-                }
+                let state = self.app.explorer_state()?;
+                let path = match self.explorer_hit_target_at(point)? {
+                    ui::ExplorerHitTarget::Entry(index) => &state.entries.get(index)?.path,
+                    ui::ExplorerHitTarget::QuickLocation(index) => {
+                        &state.quick_locations.get(index)?.path
+                    }
+                    _ => return None,
+                };
+                return Some(ClickItem::File(path.clone()));
             }
             Some(ShellComponent::Home) => {
                 let model = self.to_home_view_model();
