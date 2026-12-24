@@ -11,32 +11,21 @@ impl ShellSession {
         if let Some(routed) = self.route_overlay_key(key) {
             return routed;
         }
-        if self.active_screen() == ShellScreen::CommandLine {
-            return (
-                RoutedTarget::Component(ShellComponent::CommandLine),
-                ShellCommand::CommandLineKey(key.clone()),
-            );
+        let screen = self.active_screen();
+        // Native programs receive F1 and key releases. Cursor holds need their final release too.
+        if screen == ShellScreen::CommandLine {
+            return (screen.binding().key)(self, key);
         }
-
-        if key.phase == InputPhase::Press
-            && key.key == InputKey::F(1)
-            && self.active_screen() != ShellScreen::CommandLine
-        {
+        if key.phase == InputPhase::Press && key.key == InputKey::F(1) {
             return (RoutedTarget::Global, ShellCommand::OpenPageHelp);
         }
-
-        if !key.phase.is_press_like() {
-            if self.active_screen() == ShellScreen::Editor
+        if !key.phase.is_press_like()
+            && !(screen == ShellScreen::Editor
                 && matches!(
                     key.key,
                     InputKey::Left | InputKey::Right | InputKey::Up | InputKey::Down
-                )
-            {
-                return (
-                    RoutedTarget::Component(ShellComponent::Editor),
-                    ShellCommand::EditorKey(key.clone()),
-                );
-            }
+                ))
+        {
             return (RoutedTarget::Global, ShellCommand::Noop);
         }
 
@@ -52,68 +41,19 @@ impl ShellSession {
             return (RoutedTarget::Global, ShellCommand::SortTable(column));
         }
 
-        if self.active_screen() == ShellScreen::Clock {
-            return self.route_clock_key(key);
-        }
-        if self.active_screen() == ShellScreen::Browser {
-            return (
-                RoutedTarget::Component(ShellComponent::Browser),
-                ShellCommand::BrowserInput(InputEvent::Key(key.clone())),
-            );
-        }
+        (screen.binding().key)(self, key)
+    }
 
-        if self.active_screen() == ShellScreen::Logs {
-            return (
-                RoutedTarget::Component(ShellComponent::Logs),
-                ShellCommand::LogsKey(key.clone()),
-            );
-        }
-        if self.active_screen() == ShellScreen::Management {
-            return (
-                RoutedTarget::Component(ShellComponent::Management),
-                ShellCommand::ManagementKey(key.clone()),
-            );
-        }
-        if self.active_screen() == ShellScreen::Diagnostics {
-            return self.route_diagnostics_key(key);
-        }
-        if self.active_screen() == ShellScreen::SystemStatus {
-            return self.route_system_status_key(key);
-        }
-
-        if self.active_screen() == ShellScreen::FirstRunSetup {
-            return self.route_setup_key(key);
-        }
-
-        if self.active_screen() == ShellScreen::Explorer {
-            return self.route_explorer_key(key);
-        }
-
-        if self.active_screen() == ShellScreen::Launcher {
-            return self.route_launcher_key(key);
-        }
-
-        if self.active_screen() == ShellScreen::Editor {
-            return (
-                RoutedTarget::Component(ShellComponent::Editor),
-                ShellCommand::EditorKey(key.clone()),
-            );
-        }
-
-        if self.active_screen() == ShellScreen::Settings {
-            return (
-                RoutedTarget::Component(ShellComponent::Settings),
-                ShellCommand::SettingsKey(key.clone()),
-            );
-        }
-
-        if self.active_screen() == ShellScreen::Home
-            && (key.has_non_shift_modifier()
-                || (key.phase != InputPhase::Press
-                    && matches!(
-                        key.key,
-                        InputKey::Char(_) | InputKey::Enter | InputKey::Escape
-                    )))
+    pub(in crate::session) fn route_home_key(
+        &self,
+        key: &KeyInput,
+    ) -> (RoutedTarget, ShellCommand) {
+        if key.has_non_shift_modifier()
+            || (key.phase != InputPhase::Press
+                && matches!(
+                    key.key,
+                    InputKey::Char(_) | InputKey::Enter | InputKey::Escape
+                ))
         {
             return (RoutedTarget::Global, ShellCommand::RecordInput);
         }
@@ -127,7 +67,7 @@ impl ShellSession {
             return (RoutedTarget::Global, ShellCommand::FocusNext);
         }
 
-        let home_action = if self.active_screen() == ShellScreen::Home {
+        let home_action = {
             use crate::process_host::registry::Entry;
             use tundra_sdk::help::Key;
             match key.key {
@@ -136,28 +76,21 @@ impl ShellSession {
                 InputKey::Char(' ') => Entry::Home.command(Key::Space),
                 _ => key.shortcut().and_then(|key| Entry::Home.command(key)),
             }
-        } else {
-            None
         };
-        match self.active_screen() {
-            ShellScreen::Home
-                if home_action == Some("organize") && key.phase == InputPhase::Press =>
-            {
-                (
-                    RoutedTarget::Component(ShellComponent::Home),
-                    ShellCommand::HomeEdit,
-                )
-            }
-            ShellScreen::Home
-                if self.pages.common.focused_component == ShellComponent::HomeEdit
-                    && matches!(key.key, InputKey::Enter | InputKey::Char(' ')) =>
+        match key.key {
+            _ if home_action == Some("organize") && key.phase == InputPhase::Press => (
+                RoutedTarget::Component(ShellComponent::Home),
+                ShellCommand::HomeEdit,
+            ),
+            _ if self.pages.common.focused_component == ShellComponent::HomeEdit
+                && matches!(key.key, InputKey::Enter | InputKey::Char(' ')) =>
             {
                 (
                     RoutedTarget::Component(ShellComponent::HomeEdit),
                     ShellCommand::HomeEdit,
                 )
             }
-            ShellScreen::Home if self.pages.home.editing() && home_action == Some("reorder") => (
+            _ if self.pages.home.editing() && home_action == Some("reorder") => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeMove(if key.key == InputKey::Left { -1 } else { 1 }),
             ),
@@ -204,38 +137,37 @@ impl ShellSession {
                     },
                 )
             }
-            ShellScreen::Home if matches!(&key.key, InputKey::Left) => (
+            InputKey::Left => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeEntryLeft,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::Right) => (
+            InputKey::Right => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeEntryRight,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::Up) => (
+            InputKey::Up => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeEntryUp,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::Down) => (
+            InputKey::Down => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeEntryDown,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::Home) => (
+            InputKey::Home => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeFirstEntry,
             ),
-            ShellScreen::Home if matches!(&key.key, InputKey::End) => (
+            InputKey::End => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::HomeLastEntry,
             ),
-            ShellScreen::Home if home_action == Some("open") => (
+            _ if home_action == Some("open") => (
                 RoutedTarget::Component(ShellComponent::Home),
                 ShellCommand::ActivateSelectedHomeEntry,
             ),
-            ShellScreen::Home
-                if home_action == Some("power")
-                    && !matches!(key.key, InputKey::Escape)
-                    && key.is_unmodified_action_key() =>
+            _ if home_action == Some("power")
+                && !matches!(key.key, InputKey::Escape)
+                && key.is_unmodified_action_key() =>
             {
                 (RoutedTarget::Global, ShellCommand::RequestExit)
             }
@@ -485,71 +417,10 @@ impl ShellSession {
             return self.route_shell_chrome_mouse(mouse, hit_target);
         }
 
-        if self.active_screen() == ShellScreen::FirstRunSetup {
-            return self.route_setup_mouse(mouse, hit_target);
-        }
-
-        if self.active_screen() == ShellScreen::Clock {
-            return self.route_clock_mouse(mouse, hit_target);
-        }
-        if self.active_screen() == ShellScreen::Browser {
-            return (
-                RoutedTarget::Component(ShellComponent::Browser),
-                ShellCommand::BrowserInput(InputEvent::Mouse(mouse)),
-            );
-        }
-
-        if self.active_screen() == ShellScreen::Diagnostics {
-            return self.route_diagnostics_mouse(mouse, hit_target);
-        }
-        if self.active_screen() == ShellScreen::SystemStatus {
-            return self.route_system_status_mouse(mouse, hit_target, received_at);
-        }
-
-        if self.active_screen() == ShellScreen::Explorer {
-            return self.route_explorer_mouse(mouse, hit_target, received_at);
-        }
-
-        if self.active_screen() == ShellScreen::Launcher {
-            return self.route_launcher_mouse(mouse, received_at);
-        }
-
-        if self.active_screen() == ShellScreen::CommandLine {
-            return (
-                RoutedTarget::Component(ShellComponent::CommandLine),
-                ShellCommand::CaptureOverlayInput,
-            );
-        }
-
-        if self.active_screen() == ShellScreen::Editor {
-            return (
-                RoutedTarget::Component(ShellComponent::Editor),
-                ShellCommand::EditorPointer(mouse),
-            );
-        }
-
-        if self.active_screen() == ShellScreen::Settings {
-            return (
-                RoutedTarget::Component(ShellComponent::Settings),
-                ShellCommand::SettingsPointer(mouse),
-            );
-        }
-        if self.active_screen() == ShellScreen::Management
-            && (hit_target == Some(ShellComponent::Management)
-                || self.management_pointer_drag_active())
+        if let Some(route) =
+            (self.active_screen().binding().pointer)(self, mouse, hit_target, received_at)
         {
-            return (
-                RoutedTarget::Component(ShellComponent::Management),
-                ShellCommand::ManagementPointer(mouse),
-            );
-        }
-        if self.active_screen() == ShellScreen::Logs
-            && (hit_target == Some(ShellComponent::Logs) || self.logs_pointer_drag_active())
-        {
-            return (
-                RoutedTarget::Component(ShellComponent::Logs),
-                ShellCommand::LogsPointer(mouse),
-            );
+            return route;
         }
 
         match mouse.kind {

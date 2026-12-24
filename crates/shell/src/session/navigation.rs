@@ -32,22 +32,7 @@ impl NavigationCheckpoint {
 }
 
 pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
-    match screen {
-        ShellScreen::FirstRunSetup => ShellComponent::Wizard("Wizard"),
-        ShellScreen::Home => ShellComponent::Home,
-        ShellScreen::Browser => ShellComponent::Browser,
-        ShellScreen::Clock => ShellComponent::ClockNewButton,
-        ShellScreen::Diagnostics => ShellComponent::Diagnostics,
-        ShellScreen::Logs => ShellComponent::Logs,
-        ShellScreen::Management => ShellComponent::Management,
-        ShellScreen::SystemStatus => ShellComponent::SystemStatus,
-        ShellScreen::Explorer => ShellComponent::Explorer,
-        ShellScreen::Launcher => ShellComponent::Launcher,
-        ShellScreen::CommandLine => ShellComponent::CommandLine,
-        ShellScreen::Editor => ShellComponent::Editor,
-        ShellScreen::Settings => ShellComponent::Settings,
-        ShellScreen::ExitConfirm => ShellComponent::ExitDialog,
-    }
+    screen.binding().focus
 }
 
 impl ShellNavigation {
