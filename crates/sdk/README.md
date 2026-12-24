@@ -115,3 +115,5 @@ A wizard App declares its ordered steps, current choices by value, and navigatio
 Document policies carry semantic playback commands, PDF cache estimates, table-edit feedback and recovery data. The registry binds these interfaces to the App that supplies the decisions.
 
 The configuration review contract carries private configuration drafts, typed review results, labels and form requests between the editor and the host. The application supplies the review rules through its registration.
+
+Script tools expose whether the current document is ready to run. The host obtains the script path from the current document and checks its revision before launch.

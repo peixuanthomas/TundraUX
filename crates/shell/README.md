@@ -428,3 +428,5 @@ The first-run AppHost uses the SDK wizard page for display, focus and help. The 
 The document host uses registered SDK policies for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
 
 The configuration editor collects the current candidate and routes review requests through the registered SDK workflow. The host checks the requested path, permission and version before invoking the system configuration service.
+
+Script launch rechecks the current document snapshot before using its readiness flag and validating the saved path. The same readiness flag drives the Run label.

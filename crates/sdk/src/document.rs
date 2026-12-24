@@ -217,6 +217,7 @@ pub struct Page<'a> {
 pub struct ScriptTools<'a> {
     pub state: &'a ScriptState,
     pub actions: script::ScriptActions,
+    pub saved_ready: bool,
     pub initial_text: &'static str,
     pub initial_language: &'static str,
     pub extension: &'static str,

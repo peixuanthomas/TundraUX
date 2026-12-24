@@ -24,7 +24,6 @@ pub(crate) use app_explorer::properties as explorer_properties;
 pub(crate) use app_logs::{live as log_live, query as log_query};
 pub(crate) use app_packages::operations as package_operations;
 pub(crate) use app_scheduled_tasks::draft as schedule_draft;
-pub(crate) use app_script_editor::runnable_path as runnable_script_path;
 pub(crate) use app_settings::{
     forms as settings_forms, system_time as settings_time, update as settings_update,
 };
