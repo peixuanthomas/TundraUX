@@ -25,11 +25,10 @@ cargo test --locked -p app-packages
 The only dependency is [tundra-sdk](../../crates/sdk). A host registers `app_packages::create` and `app_packages::RESOURCES`. The App compiles its own `catalog.ftl` for its name and description and `packages.ftl` for business messages. An isolated test can supply a language and replace package queries with in-memory results.
 
 ```rust
-use tundra_sdk::{Effect, Event, Launch, PackageList, PackageScope, ServiceResult, SystemRequest};
+use tundra_sdk::{App, Effect, Event, Instance, Launch, PackageList, PackageScope, ServiceResult, SystemRequest};
 
 app_packages::RESOURCES.with_language("zh-CN", || {
-    let mut app = app_packages::create();
-    let effects = app.start(Launch::default());
+    let (mut app, effects) = Instance::launch(app_packages::create, Launch::default());
     let [Effect::Request(id, SystemRequest::List { scope: PackageScope::Installed, .. })]
         = effects.as_slice() else { panic!("expected a list request") };
     app.update(Event::Result(*id, ServiceResult::List(PackageList::default())));
