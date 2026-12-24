@@ -64,7 +64,7 @@ Video preview controls read playback and speed limits from the SDK and keep hove
 
 The dashboard uses SDK process sort keys and converts diagnostic row states to SDK check results for the application summary. The size picker uses the offered widget sizes in order. The same rows drive search, drawing and hit testing.
 
-Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen. [Settings picker geometry](src/screens/settings/picker.rs) provides the search text area, choices and scrollbar to the renderer, automation and pointer handlers. Page keys use the measured list height or the visible height of Settings content.
+Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen. [Settings picker geometry](src/screens/settings/picker.rs) provides the search text area, choices and scrollbar to the renderer, automation and pointer handlers. The Apply button uses the selected option’s availability for drawing, hit testing and automation, even if the option is offscreen. Page keys use the measured list height or the visible height of Settings content.
 
 Settings shows all switches with a known state as `[x]` for on and `[ ]` for off. The same state controls the checkbox in automation. File Explorer includes **Reopen last folder** in the Startup card.
 

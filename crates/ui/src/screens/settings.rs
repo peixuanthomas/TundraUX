@@ -275,6 +275,7 @@ pub struct SettingsLayout {
     pub picker: Option<SettingsPickerLayout>,
     pub sliders: Vec<SettingsSliderLayout>,
     pub overlay_apply: Option<Rect>,
+    overlay_apply_disabled: bool,
     pub overlay_cancel: Option<Rect>,
     pub category_cards: Vec<SettingsCategoryLayout>,
     pub fields: Vec<SettingsFieldLayout>,
@@ -318,15 +319,19 @@ impl SettingsLayout {
 
     pub fn picker_button_at(&self, point: (u16, u16)) -> Option<crate::components::ButtonRegion> {
         let picker = self.picker.as_ref()?;
-        for (id, area) in [
-            ("settings.overlay.apply", self.overlay_apply),
-            ("settings.overlay.cancel", self.overlay_cancel),
+        for (id, area, disabled) in [
+            (
+                "settings.overlay.apply",
+                self.overlay_apply,
+                self.overlay_apply_disabled,
+            ),
+            ("settings.overlay.cancel", self.overlay_cancel, false),
         ] {
             if let Some(area) = area.filter(|area| contains(*area, point)) {
                 return Some(crate::components::ButtonRegion {
                     id: id.into(),
                     area,
-                    disabled: false,
+                    disabled,
                 });
             }
         }
@@ -533,6 +538,15 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         picker,
         sliders,
         overlay_apply: overlay_buttons.map(|buttons| buttons[0]),
+        overlay_apply_disabled: model.picker.as_ref().is_some_and(|picker| {
+            !picker
+                .options
+                .get(picker.selected_index)
+                .is_some_and(|choice| choice.enabled)
+        }) || model
+            .time_sync_server_editor
+            .as_ref()
+            .is_some_and(|editor| editor.validating),
         overlay_cancel: overlay_buttons.map(|buttons| buttons[1]),
         category_cards,
         fields,
@@ -608,9 +622,10 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
         }
         return None;
     }
-    if layout
-        .overlay_apply
-        .is_some_and(|area| contains(area, point))
+    if !layout.overlay_apply_disabled
+        && layout
+            .overlay_apply
+            .is_some_and(|area| contains(area, point))
     {
         return Some(SettingsHitTarget::OverlayApply);
     }
@@ -805,12 +820,7 @@ pub(crate) fn render_settings_overlay_top(
                 .as_ref()
                 .is_some_and(|editor| editor.selected_index == 1),
         );
-        apply_button.set_disabled(
-            model
-                .time_sync_server_editor
-                .as_ref()
-                .is_some_and(|editor| editor.validating),
-        );
+        apply_button.set_disabled(layout.overlay_apply_disabled);
         apply_button.render_inline_frame(frame, apply, theme);
         let mut cancel_button = Button::new(
             "settings.overlay.cancel",

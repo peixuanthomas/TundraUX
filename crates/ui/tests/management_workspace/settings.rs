@@ -561,6 +561,44 @@ fn picker_options_take_hit_priority_and_respect_the_visible_window() {
 }
 
 #[test]
+fn picker_apply_uses_the_same_availability_as_the_selected_option() {
+    let mut model = sample_model();
+    model.picker = Some(SettingsPickerViewModel {
+        editing: Default::default(),
+        kind: SettingsPickerKind::DefaultThemeIcons,
+        title: "Icons".into(),
+        query: String::new(),
+        options: vec![
+            SettingsPickerOptionViewModel::new("ASCII", ""),
+            SettingsPickerOptionViewModel::new("Image", "").enabled(false),
+        ],
+        selected_index: 0,
+        window_start: 0,
+        searchable: false,
+    });
+    for (index, disabled) in [(0, false), (1, true)] {
+        model.picker.as_mut().unwrap().selected_index = index;
+        let layout = settings_layout(Rect::new(0, 0, 108, 20), &model);
+        let row = layout.picker.as_ref().unwrap().options[index].area;
+        let apply = layout.overlay_apply.unwrap();
+        assert_eq!(
+            settings_hit_test(&layout, (apply.x, apply.y)),
+            (!disabled).then_some(SettingsHitTarget::OverlayApply)
+        );
+        for (area, blocked) in [
+            (row, disabled),
+            (apply, disabled),
+            (layout.overlay_cancel.unwrap(), false),
+        ] {
+            assert_eq!(
+                layout.picker_button_at((area.x, area.y)).unwrap().disabled,
+                blocked
+            );
+        }
+    }
+}
+
+#[test]
 fn color_editor_captures_clicks_above_settings_content() {
     let mut model = sample_model();
     model.color_editor = Some(SettingsColorEditorViewModel {
