@@ -167,7 +167,7 @@ fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
     f.state
         .pages
         .setup
-        .update(tundra_sdk::wizard::Event::LanguageChanged(1));
+        .update(tundra_sdk::wizard::Event::LanguageChanged("zh-CN".into()));
     let snapshot = f.state.language.clone();
     let config = std::fs::read(&f.storage.layout().config_path).unwrap();
     std::fs::write(

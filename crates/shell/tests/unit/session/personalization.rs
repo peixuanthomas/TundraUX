@@ -608,9 +608,9 @@ fn save_failure_keeps_linux_personalization_pending_and_allows_retry() {
     assert!(state.auth_session().is_none());
     assert!(state.pending_personalization_session.is_some());
     let failed = state.to_setup_view_model();
-    assert!(failed.error.is_some());
-    assert!(!failed.saving);
-    assert_eq!(failed.border_shape, ui::BorderShape::Square);
+    assert!(failed.page.error.is_some());
+    assert!(!failed.page.saving);
+    assert!(failed.page.appearance.unwrap().square);
     assert_eq!(manager.load_config().unwrap(), original_config);
     std::fs::remove_dir(profiles_path).unwrap();
     std::fs::rename(backup, profiles_path).unwrap();
@@ -637,8 +637,8 @@ fn config_save_failure_keeps_linux_setup_pending_and_allows_retry() {
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
     assert!(state.auth_session().is_none());
     let failed = state.to_setup_view_model();
-    assert!(failed.error.is_some());
-    assert!(!failed.saving);
+    assert!(failed.page.error.is_some());
+    assert!(!failed.page.saving);
     assert!(manager.load_profile("peixuan").unwrap().is_none());
     std::fs::remove_dir(config_path).unwrap();
     std::fs::rename(backup, config_path).unwrap();

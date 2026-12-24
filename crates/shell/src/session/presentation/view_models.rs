@@ -2,7 +2,7 @@ use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
 use crate::process_host::registry::status_metrics::format_rate;
 use crate::process_host::registry::{CheckSummary, explorer_properties, status_metrics};
-use tundra_sdk::files::format_bytes;
+use tundra_sdk::{App as _, files::format_bytes};
 
 #[cfg(test)]
 thread_local! {

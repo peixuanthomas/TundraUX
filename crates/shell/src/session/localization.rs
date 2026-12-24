@@ -136,11 +136,10 @@ impl ShellSession {
             && self.content_screen() == ShellScreen::FirstRunSetup
         {
             self.configure_setup();
+            let code = self.language.code().to_owned();
             self.pages
                 .setup
-                .update(tundra_sdk::wizard::Event::LanguageChanged(
-                    self.language.code().to_owned(),
-                ));
+                .update(tundra_sdk::wizard::Event::LanguageChanged(code));
         }
         let _language = i18n::enter_snapshot(self.language.clone());
         self.notification_pointer_capture = None;
