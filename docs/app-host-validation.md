@@ -1,6 +1,6 @@
 # App and Shell validation
 
-Run from the repository root using temporary configuration, data and cache directories. The [template migration record](template-migration.md) contains the new Linux run, the 24-entry inventory, the additional application experiment and the comparison with unchanged application sources. The historical workspace and release measurements below are from 17 December 2026 on Windows and Linux in WSL.
+Run from the repository root using temporary configuration, data and cache directories. The [template migration record](template-migration.md) lists all 24 entries, two additional application experiments and the comparison with unchanged application sources. The [24 December Linux report](performance-linux-2026-12-24.md) records release latency and first-frame measurements. The historical workspace and release measurements below are from 17 December 2026 on Windows and Linux in WSL.
 
 ## What changes when the display changes
 
@@ -28,7 +28,7 @@ Link the crate from the [Shell manifest](../crates/shell/Cargo.toml). Add a sing
 
 Cargo updates the lockfile when the new dependency is built. The registry provides the launch ID, factory, language resources and availability. A local command and its shortcut travel with the list page. New native content or a new privilege requires an explicit implementation in the host. Keep any new drawing tests in UI and test business decisions directly in the App.
 
-In the [disposable Linux check](template-migration.md), Probe handled `flip` locally. A click changed its counter from 0 to 1 and F5 advanced it to 2. F1 showed the same binding. Closing Probe returned to the original desktop process. The catalog in the repository retains 24 Apps.
+In the [disposable Linux check](template-migration.md), Probe handled `flip` locally. A click changed its counter from 0 to 1 and F5 advanced it to 2. F1 showed the same binding. Closing Probe returned to the original desktop process. A second Probe used the wizard contract with its own fields and actions. The catalog in the repository retains 24 Apps.
 
 ## Independent checks
 
@@ -148,10 +148,10 @@ One additional isolated run clicked Packages on the desktop and observed the fir
 
 An intermediate build had a 117.91 ms Launcher startup P95 and a separate debug run showed 433 Shell updates in three idle seconds. The host now finishes the overlay transition when the desktop is delivered by a separate process and skips drawing for unchanged background updates.
 
-## Raw records
+## Historical raw records
 
 The archive `app-shell-performance.tar.gz` is stored outside the repository. Compare the [performance script](../scripts/tests/workspace-performance.py) outputs in `bench-before` and `bench-accept`. Each includes a report, sample rows and the recorded terminal streams and frame timing. `bench-after`, `bench-final` and `bench-last` are earlier iterations. The last package observation is in `query-close`. The host, split and refresh checks are in `hosts-close.log`, `splits-close.log` and `ui-close.json`. `probe-host.log` records the temporary application check.
 
-## Limits
+## Limits of the 17 December run
 
 No macOS or physical touchscreen run was performed. The Browser terminal check used the engine installation screen. Tests used simulated service responses for destructive and privileged operations. They did not install packages, change accounts, apply firewall rules or restore a backup. The text tests cover representative controls, with the detailed side-by-side and stacked comparison on the list template. A second complete production renderer has not been implemented.

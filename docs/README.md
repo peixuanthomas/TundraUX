@@ -60,5 +60,6 @@ See the [complete crate responsibilities table](README-TECHNICAL.md#crate-respon
 ## Release and measurement records
 
 - [V2.2.1 release notes](packaging/releases/v2.2.1.md) · [Changelog](CHANGELOG.md)
+- [Template migration and validation](template-migration.md) · [Linux performance measurements, 2026-12-24](performance-linux-2026-12-24.md)
 - [Linux performance measurements, 2026-11-17](performance-linux-2026-11-17.md)
 - [Linux candidate measurements, 2026-11-16](performance-linux-2026-11-16.md)
