@@ -15,6 +15,7 @@ pub const SERVICE_RULES: PackageRules = PackageRules {
             InvalidSelection => msg!("app-packages-selection-invalid"),
             OperationUnavailable => msg!("app-packages-operation-unavailable"),
             NoUpdates => msg!("app-packages-no-updates"),
+            DangerousOperation => msg!("app-packages-operation-danger"),
         }
         .into()
     },

@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::HostService;
 use crate::process_host::transport::{
     MAX_CONTROL_BYTES, MAX_MESSAGES, Message, RESERVED_BYTES, RESERVED_MESSAGES,
 };
@@ -977,7 +978,7 @@ impl Workspace {
                                 return Ok(false);
                             }
                             if let WindowLaunch::PackageConfig(request) = &launch
-                                && (!matches!(window.launch, WindowLaunch::Sdk(app) if app.key() == "packages")
+                                && (!window.launch.application().needs(HostService::Packages)
                                     || request.scope().is_none()
                                     || window.close != CloseProgress::Idle
                                     || state.is_strict_guest())
@@ -996,7 +997,10 @@ impl Workspace {
                             }
                         }
                         WindowRequest::AddLauncherCommand { name, command }
-                            if window.launch.allows_launcher_command() =>
+                            if window
+                                .launch
+                                .application()
+                                .needs(HostService::LauncherCommands) =>
                         {
                             state
                                 .window_launches

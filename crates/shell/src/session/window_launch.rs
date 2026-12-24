@@ -235,23 +235,12 @@ impl WindowLaunch {
         }
     }
 
-    pub(super) fn allows_launcher_command(&self) -> bool {
-        match self {
-            Self::Sdk(app) => app
-                .registration()
-                .services
-                .contains(&HostService::LauncherCommands),
-            _ => false,
-        }
-    }
-
     pub(super) fn title(&self) -> String {
         self.localized_title().render_current()
     }
 
     pub(super) fn localized_title(&self) -> i18n::LocalizedText {
         match self {
-            Self::PackageConfig(_) => i18n::msg!("app-packages-configuration").into(),
             Self::CommandLine {
                 external: Some(external),
                 ..

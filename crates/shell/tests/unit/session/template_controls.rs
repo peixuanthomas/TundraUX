@@ -15,9 +15,21 @@ fn package_shortcuts_restore_the_registered_app() {
     assert_eq!(old, new);
     assert!(new.can_reuse(&old));
     assert!(new.can_reuse(&new.for_new_session()));
-    assert!(old.allows_launcher_command() && new.allows_launcher_command());
-    assert!(!WindowLaunch::Editor.allows_launcher_command());
-    for (code, label) in [("en-US", "Packages"), ("zh-CN", "软件包")] {
+    for service in [HostService::Packages, HostService::LauncherCommands] {
+        assert!(old.application().needs(service) && new.application().needs(service));
+        assert!(!WindowLaunch::Editor.application().needs(service));
+    }
+    let configuration =
+        WindowLaunch::PackageConfig(crate::session::window_launch::PackageConfiguration {
+            action: "source_add".into(),
+            target: None,
+            identity: Default::default(),
+            values: Default::default(),
+        });
+    for (code, label, config_title) in [
+        ("en-US", "Packages", "Package configuration"),
+        ("zh-CN", "软件包", "软件包配置"),
+    ] {
         let mut language = i18n::LanguageSnapshotData {
             code: code.into(),
             generation: 1,
@@ -27,7 +39,10 @@ fn package_shortcuts_restore_the_registered_app() {
         .restore_validated()
         .unwrap();
         add_resources(&mut language).unwrap();
-        i18n::with_snapshot(&Arc::new(language), || assert_eq!(new.title(), label));
+        i18n::with_snapshot(&Arc::new(language), || {
+            assert_eq!(new.title(), label);
+            assert_eq!(configuration.title(), config_title);
+        });
     }
 }
 

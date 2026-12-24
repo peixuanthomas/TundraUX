@@ -29,6 +29,7 @@ pub enum PackageServiceMessage {
     InvalidSelection,
     OperationUnavailable,
     NoUpdates,
+    DangerousOperation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -12,6 +12,8 @@ An application owns its state and operation rules. It supplies page data, availa
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
 
+The package service reports risk using the operation message declared by the application.
+
 The Settings template's update history declares revision rows, the selected SHA and whether selection is available. The application rechecks the SHA when it receives a selection and again before installation.
 
 The Settings form, system time and update contracts carry typed values and service facts. Registered rules supply validation, picker labels and update decisions. Hosts keep the window state and connect accepted actions to storage or system services.

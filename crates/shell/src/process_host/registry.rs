@@ -352,14 +352,11 @@ pub(crate) fn find(id: &str) -> Option<&'static Application> {
 }
 
 impl SdkApp {
+    #[cfg(test)]
     pub fn registration(self) -> &'static Application {
         Entry::Sdk(self)
             .registration()
             .expect("registered SDK application")
-    }
-
-    pub fn key(self) -> &'static str {
-        self.registration().key()
     }
 
     pub fn player() -> Self {

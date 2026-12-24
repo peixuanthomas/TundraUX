@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::PACKAGE_RULES;
 use auto_admin::{AutoAdminJob, JobPhase};
 use platform::{
     management::{OperationEvent, OperationInput},
@@ -8,6 +9,7 @@ use std::{
     cell::{Cell, RefCell},
     sync::Mutex,
 };
+use tundra_sdk::PackageServiceMessage;
 use watchdog::ManagedThreadHandle;
 
 pub(super) struct Operation {
@@ -52,10 +54,9 @@ impl Operation {
     pub(super) fn description(&self) -> String {
         std::iter::once(self.label.render_current())
             .chain(self.targets.first().cloned())
-            .chain(
-                self.dangerous
-                    .then(|| i18n::tr!("app-packages-operation-danger")),
-            )
+            .chain(self.dangerous.then(|| {
+                (PACKAGE_RULES.message)(PackageServiceMessage::DangerousOperation).render_current()
+            }))
             .chain(
                 self.privileged
                     .then(|| i18n::tr!("sdk-operation-operation-privileged")),
