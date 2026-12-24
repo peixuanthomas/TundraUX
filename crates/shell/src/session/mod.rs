@@ -1,7 +1,6 @@
 use crate::clock_scheduler::{
     ClockEntryKind as ScheduledClockEntryKind, ClockScheduler, ClockSchedulerError, DueEvent,
 };
-use crate::input::shortcuts::AppShortcut;
 use crate::*;
 use document_engine::{EditorState, is_log_document_path};
 use file_service::{
@@ -14,6 +13,7 @@ use launch_service::{
 };
 use session_core::DEFAULT_ALERT_KEY;
 use storage::{ClockProfile, LauncherExecutableKind, StorageManager};
+use ui::components::AppShortcut;
 
 use chrono::{DateTime, Timelike, Utc};
 use crossterm::event;

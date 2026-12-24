@@ -1,13 +1,13 @@
 use std::time::{Duration, Instant};
 
 use ratatui::layout::Rect;
-use tundra_sdk::{Event, ListDetail};
+use tundra_sdk::{Event, ListDetail, management::ListCommand};
 
 use super::commands::{CommandId, Commands};
 use super::layout::{Hit, Target, ViewLayout};
 use super::{Focus, ListDetailController, Overlay};
 use crate::components::{
-    ComponentEvent, ContextMenu, FormAction, FormDialog, FormEvent, ListNavigation,
+    AppShortcut, ComponentEvent, ContextMenu, FormAction, FormDialog, FormEvent, ListNavigation,
     ListPointerSelection, ScrollbarLayout,
 };
 use crate::{
@@ -134,30 +134,19 @@ impl ListDetailController {
             return None;
         }
         if press
-            && key.key == Key::F(6)
-            && key.modifiers.is_control()
-            && !(key.modifiers.alt
-                || key.modifiers.super_key
-                || key.modifiers.meta
-                || key.modifiers.hyper)
+            && let Some(command @ (ListCommand::SortColumn | ListCommand::ReverseSort)) =
+                key.list_command()
         {
-            if !self.full_details() && !page.columns.is_empty() {
-                let sort = if key.modifiers.shift {
-                    let sort = self.sort.unwrap_or_default();
-                    TableSort {
-                        descending: !sort.descending,
-                        ..sort
-                    }
-                } else {
-                    let column = self
-                        .sort
-                        .map_or(0, |sort| (sort.column + 1) % page.columns.len());
-                    TableSort {
-                        column,
-                        descending: false,
-                    }
-                };
-                self.set_sort(page, sort);
+            let reverse = command == ListCommand::ReverseSort;
+            if !self.full_details()
+                && let Some(column) = TableSort::next_column(
+                    self.sort.map(|sort| sort.column),
+                    page.columns.len(),
+                    reverse,
+                )
+            {
+                let descending = reverse && !self.sort.unwrap_or_default().descending;
+                self.set_sort(page, TableSort { column, descending });
             }
             return None;
         }

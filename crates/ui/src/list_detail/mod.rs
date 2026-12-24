@@ -286,9 +286,7 @@ impl ListDetailController {
         self.order.clear();
         self.order.extend(0..page.rows.len());
         if let Some(sort) = self.sort {
-            self.order.sort_by(|&left, &right| {
-                sort.compare_rows(&page.rows[left].cells, &page.rows[right].cells)
-            });
+            sort.sort_indices(&mut self.order, |row| &page.rows[row].cells);
         }
         self.positions.clear();
         self.positions.extend(

@@ -293,8 +293,8 @@ fn direct_template_ids_are_stable_on_the_wire_and_reject_unknown_entries() {
 
 #[test]
 fn shortcut_lookup_uses_app_keys_without_caching_translated_labels() {
-    use crate::input::shortcuts::AppShortcut;
     use crate::{InputKey, InputModifiers, KeyInput};
+    use ui::components::AppShortcut;
 
     assert_eq!(
         KeyInput::new(InputKey::Space).shortcut(),

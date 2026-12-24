@@ -267,12 +267,13 @@ impl Commands {
     }
 
     pub(super) fn help_text(&self, multi: bool) -> String {
+        use tundra_sdk::management::ListCommand::{ReverseSort, SortColumn};
         let mut lines = vec![
             help_line("Tab / Shift+Tab", i18n::tr!("sdk-ui-help-focus")),
             help_line("↑ / ↓", i18n::tr!("sdk-ui-help-move")),
             help_line("/", i18n::tr!("sdk-ui-help-search")),
-            help_line("Ctrl+F6", i18n::tr!("sdk-ui-help-sort")),
-            help_line("Ctrl+Shift+F6", i18n::tr!("sdk-ui-help-reverse")),
+            help_line(&SortColumn.keys(), i18n::tr!("sdk-ui-help-sort")),
+            help_line(&ReverseSort.keys(), i18n::tr!("sdk-ui-help-reverse")),
         ];
         if multi {
             let toggle = i18n::tr!("sdk-ui-help-toggle");

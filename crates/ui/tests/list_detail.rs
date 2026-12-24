@@ -331,6 +331,23 @@ fn keyboard_search_details_and_return_keep_the_previous_list_viewport() {
 }
 
 #[test]
+fn sorting_display_cells_keeps_the_selected_record_even_with_duplicate_labels() {
+    use ui::TableSort;
+
+    assert_eq!(TableSort::next_column(None, 0, false), None);
+    assert_eq!(TableSort::next_column(Some(1), 2, false), Some(0));
+    assert_eq!(TableSort::next_column(Some(1), 2, true), Some(1));
+    assert_eq!(TableSort::next_column(Some(1), 1, true), Some(0));
+
+    let mut rows = vec!["first", "second", "last"];
+    let cells = vec![vec!["B".into()], vec!["B".into()], vec!["A".into()]];
+    let mut selected = 1;
+    TableSort::default().reorder(&mut rows, &cells, &mut selected);
+    assert_eq!(rows, ["last", "first", "second"]);
+    assert_eq!(rows[selected], "second");
+}
+
+#[test]
 fn sorting_preserves_selection_and_the_shift_range_anchor() {
     let area = Rect::new(1, 2, 118, 32);
     let mut logs = Logs::new(5);

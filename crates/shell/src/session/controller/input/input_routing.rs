@@ -1,4 +1,5 @@
 use crate::session::*;
+use tundra_sdk::management::ListCommand;
 
 impl ShellSession {
     pub(in crate::session) fn route_key_input(
@@ -30,13 +31,9 @@ impl ShellSession {
         }
 
         if key.phase == InputPhase::Press
-            && key.key == InputKey::F(6)
-            && key.modifiers.is_control()
-            && !key.modifiers.alt
-            && !key.modifiers.super_key
-            && !key.modifiers.hyper
-            && !key.modifiers.meta
-            && let Some(column) = self.next_table_sort_column(key.modifiers.shift)
+            && let Some(command @ (ListCommand::SortColumn | ListCommand::ReverseSort)) =
+                key.list_command()
+            && let Some(column) = self.next_table_sort_column(command == ListCommand::ReverseSort)
         {
             return (RoutedTarget::Global, ShellCommand::SortTable(column));
         }

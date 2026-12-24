@@ -1,31 +1,5 @@
 use crate::session::*;
 
-/// Move whole records, never just the displayed cells, and retain selection.
-pub(super) fn reorder<T>(
-    rows: &mut Vec<T>,
-    cells: &[Vec<String>],
-    sort: ui::TableSort,
-    selected: &mut usize,
-) {
-    if rows.len() != cells.len() {
-        return;
-    }
-    let mut order = (0..rows.len()).collect::<Vec<_>>();
-    order.sort_by(|&a, &b| sort.compare_rows(&cells[a], &cells[b]));
-    *selected = order
-        .iter()
-        .position(|index| index == selected)
-        .unwrap_or(0);
-    let mut original = std::mem::take(rows)
-        .into_iter()
-        .map(Some)
-        .collect::<Vec<_>>();
-    *rows = order
-        .into_iter()
-        .map(|index| original[index].take().unwrap())
-        .collect();
-}
-
 impl ShellSession {
     pub(in crate::session) fn logs_sort_key(&self) -> String {
         format!("logs.{:?}", self.logs_category())
@@ -83,32 +57,23 @@ impl ShellSession {
 
     pub(in crate::session) fn next_table_sort_column(&self, reverse: bool) -> Option<usize> {
         let (key, count) = self.active_table_sort()?;
-        if count == 0 {
-            return None;
-        }
-        let process_sort = ui::TableSort {
-            column: match self.pages.system_status.system_status_process_sort.column {
-                ui::SystemStatusProcessSortColumn::Pid => 0,
-                ui::SystemStatusProcessSortColumn::Name => 1,
-                ui::SystemStatusProcessSortColumn::Cpu => 2,
-                ui::SystemStatusProcessSortColumn::Memory => 3,
-            },
-            descending: self
-                .pages
-                .system_status
-                .system_status_process_sort
-                .descending,
-        };
-        let sort = if key == "processes" {
-            Some(&process_sort)
+        let current = if key == "processes" {
+            Some(
+                match self.pages.system_status.system_status_process_sort.column {
+                    ui::SystemStatusProcessSortColumn::Pid => 0,
+                    ui::SystemStatusProcessSortColumn::Name => 1,
+                    ui::SystemStatusProcessSortColumn::Cpu => 2,
+                    ui::SystemStatusProcessSortColumn::Memory => 3,
+                },
+            )
         } else {
-            self.pages.common.table_sorts.get(&key)
+            self.pages
+                .common
+                .table_sorts
+                .get(&key)
+                .map(|sort| sort.column)
         };
-        Some(if reverse {
-            sort.map_or(0, |sort| sort.column)
-        } else {
-            sort.map_or(0, |sort| (sort.column + 1) % count)
-        })
+        ui::TableSort::next_column(current, count, reverse)
     }
 
     pub(in crate::session) fn table_sort_header_at(&self, point: CellPosition) -> Option<usize> {
@@ -233,15 +198,18 @@ impl ShellSession {
             self.sync_clock_window_at(Instant::now());
             return;
         }
-        let previous_system_row = self
-            .to_system_status_view_model()
-            .and_then(|m| {
-                m.table_data()
+        let previous_system_row = if self.active_screen() == ShellScreen::SystemStatus {
+            self.to_system_status_view_model().and_then(|model| {
+                model
+                    .table_data()
                     .1
-                    .get(self.pages.system_status.system_status_selected_row)
+                    .get(self.pages.system_status.system_status_selected_row)?
+                    .first()
                     .cloned()
             })
-            .and_then(|row| row.first().cloned());
+        } else {
+            None
+        };
         let sort = ui::TableSort::toggle(self.pages.common.table_sorts.get(&key).copied(), column);
         self.pages.common.table_sorts.insert(key, sort);
         match self.active_screen() {
@@ -316,10 +284,10 @@ impl ShellSession {
         if let ui::SystemStatusContentViewModel::Admin(a) = &mut model.content {
             match detail {
                 ui::SystemStatusDetail::Storage => {
-                    reorder(&mut a.storage_rows, &cells, sort, &mut unused)
+                    sort.reorder(&mut a.storage_rows, &cells, &mut unused)
                 }
                 ui::SystemStatusDetail::Network => {
-                    reorder(&mut a.network_rows, &cells, sort, &mut unused)
+                    sort.reorder(&mut a.network_rows, &cells, &mut unused)
                 }
                 _ => {}
             }
@@ -331,12 +299,7 @@ impl ShellSession {
             .chain(&mut model.dashboard.narrow_widgets)
         {
             if widget.kind.detail() == detail {
-                widget.compact_rows.sort_by(|a, b| {
-                    sort.compare(
-                        a.get(sort.column).map_or("", String::as_str),
-                        b.get(sort.column).map_or("", String::as_str),
-                    )
-                });
+                widget.compact_rows.sort_by(|a, b| sort.compare_rows(a, b));
             }
         }
     }
@@ -353,10 +316,9 @@ impl ShellSession {
         };
         let cells = self.to_logs_display_model().sort_rows();
         let state = &mut self.pages.logs.logs_state;
-        reorder(
+        sort.reorder(
             &mut state.snapshot.result.events,
             &cells,
-            sort,
             &mut state.selected,
         );
         state.revision = state.revision.wrapping_add(1);
@@ -389,15 +351,15 @@ impl ShellSession {
             };
             match tab {
                 ui::DiagnosticsTab::Health => {
-                    reorder(&mut snapshot.checks, &cells, sort, &mut selected);
+                    sort.reorder(&mut snapshot.checks, &cells, &mut selected);
                     self.pages.diagnostics.diagnostics_selected_check = selected;
                 }
                 ui::DiagnosticsTab::Logs => {
-                    reorder(&mut snapshot.logs, &cells, sort, &mut selected);
+                    sort.reorder(&mut snapshot.logs, &cells, &mut selected);
                     self.pages.diagnostics.diagnostics_selected_log = selected;
                 }
                 ui::DiagnosticsTab::Incidents => {
-                    reorder(&mut snapshot.incidents, &cells, sort, &mut selected);
+                    sort.reorder(&mut snapshot.incidents, &cells, &mut selected);
                     self.pages.diagnostics.diagnostics_selected_incident = selected;
                 }
             }

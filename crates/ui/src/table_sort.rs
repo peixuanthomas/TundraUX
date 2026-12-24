@@ -117,6 +117,47 @@ pub struct TableSort {
 }
 
 impl TableSort {
+    /// Reversing keeps the active column. Cycling starts at the first column.
+    pub fn next_column(current: Option<usize>, count: usize, reverse: bool) -> Option<usize> {
+        if count == 0 {
+            return None;
+        }
+        Some(match current.filter(|&column| column < count) {
+            Some(column) if reverse => column,
+            Some(column) => (column + 1) % count,
+            None => 0,
+        })
+    }
+
+    pub(crate) fn sort_indices<'a>(
+        self,
+        order: &mut [usize],
+        cells: impl Fn(usize) -> &'a [String],
+    ) {
+        order.sort_by(|&a, &b| self.compare_rows(cells(a), cells(b)));
+    }
+
+    /// Move whole records, never just the displayed cells, and retain selection.
+    pub fn reorder<T>(self, rows: &mut Vec<T>, cells: &[Vec<String>], selected: &mut usize) {
+        if rows.len() != cells.len() {
+            return;
+        }
+        let mut order = (0..rows.len()).collect::<Vec<_>>();
+        self.sort_indices(&mut order, |index| &cells[index]);
+        *selected = order
+            .iter()
+            .position(|index| index == selected)
+            .unwrap_or(0);
+        let mut original = std::mem::take(rows)
+            .into_iter()
+            .map(Some)
+            .collect::<Vec<_>>();
+        *rows = order
+            .into_iter()
+            .map(|index| original[index].take().unwrap())
+            .collect();
+    }
+
     pub fn toggle(current: Option<Self>, column: usize) -> Self {
         Self {
             column,

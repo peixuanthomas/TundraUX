@@ -143,7 +143,7 @@ impl ShellSession {
         if key.key == InputKey::Escape {
             self.cancel_management_pointer_gesture();
         }
-        let command = key.shortcut().and_then(ListCommand::from_key);
+        let command = key.list_command();
         if command == Some(ListCommand::CurrentTask) {
             if key.phase == InputPhase::Press {
                 self.management_touch_control(ui::ManagementControl::Terminal);
@@ -299,15 +299,11 @@ impl ShellSession {
         ) {
             if key.phase == InputPhase::Press {
                 let state = &self.pages.management.management_state;
-                let count = state.snapshot.columns.len();
-                if count > 0 {
-                    let column = state.sort.map_or(0, |sort| {
-                        if command == Some(ListCommand::ReverseSort) {
-                            sort.column
-                        } else {
-                            (sort.column + 1) % count
-                        }
-                    });
+                if let Some(column) = ui::TableSort::next_column(
+                    state.sort.map(|sort| sort.column),
+                    state.snapshot.columns.len(),
+                    command == Some(ListCommand::ReverseSort),
+                ) {
                     self.sort_management(column);
                 }
             }

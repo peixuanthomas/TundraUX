@@ -71,7 +71,7 @@ impl ShellSession {
             self.focus_management_workspace(next);
             return true;
         }
-        if key.shortcut().and_then(ListCommand::from_key) == Some(ListCommand::Expert) {
+        if key.list_command() == Some(ListCommand::Expert) {
             if key.phase == InputPhase::Press
                 && let Some(index) = workspace.advanced_toggle
             {

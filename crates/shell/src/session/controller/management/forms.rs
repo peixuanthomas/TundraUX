@@ -6,7 +6,7 @@ impl ShellSession {
         let Some(source) = self.pages.management.management_state.form.as_mut() else {
             return false;
         };
-        if key.shortcut().and_then(ListCommand::from_key) == Some(ListCommand::ClearInput) {
+        if key.list_command() == Some(ListCommand::ClearInput) {
             if let Some(field) = source.fields.get_mut(source.selected) {
                 if field.choices.is_empty() {
                     use zeroize::Zeroize;
