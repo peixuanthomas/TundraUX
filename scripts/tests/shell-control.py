@@ -148,7 +148,8 @@ def main():
                 os.kill(shell_pid, signal.SIGWINCH)
                 valid = width >= 108 and height >= 20
                 page = "Home" if valid else "terminal_size"
-                current = until(lambda current: current["width"] == width and current["height"] == height and current["page"] == page)
+                current = until(lambda current: current["width"] == width and current["height"] == height and current["page"] == page
+                    and (not valid or any(node["actionable"] and node["id"].startswith("page/home.entry.") for node in current["nodes"])))
                 if valid:
                     assert {node["name"] for node in current["nodes"] if node["id"].startswith("page/home.entry.")} == home_names
                     text = "\n".join(current["lines"]).replace(" ", "")
@@ -160,26 +161,33 @@ def main():
             packages = node_by(current, lambda node: node["role"] == "button" and "Packages" in node["name"])
             click(packages["id"], double=True)
 
-            def package_rows(current):
+            def list_rows(current):
                 return [node for node in current["nodes"] if node["role"] == "listitem" and node["id"].startswith("page/")]
 
-            current = until(lambda current: current["page"] == "Management" and len(package_rows(current)) >= 3)
-            rows = package_rows(current)
-            first_id = next(row["id"] for row in rows if row["selected"])
+            current = until(lambda current: current["page"] == "packages" and len(list_rows(current)) >= 3)
+            rows = list_rows(current)
+            first_id, second_id, third_id = [row["id"] for row in rows[:3]]
+
+            def selected_ids(current):
+                return [row["id"] for row in list_rows(current) if row["selected"]]
+
+            assert selected_ids(current) == [first_id]
             second = rows[1]["rect"]
             x, y = second["x"] + 1, second["y"] + 1
             os.write(master, f"\x1b[<4;{x};{y}M\x1b[<4;{x};{y}m".encode())
-            current = until(lambda current: sum(row["selected"] for row in package_rows(current)) == 2)
+            current = until(lambda current: selected_ids(current) == [first_id, second_id])
             os.write(master, b"\x1b[13;2u")
-            current = until(lambda current: [row["id"] for row in package_rows(current) if row["selected"]] == [first_id])
+            current = until(lambda current: selected_ids(current) == [first_id])
             os.write(master, b"\x1b[B\x1b[13;2u")
-            current = until(lambda current: sum(row["selected"] for row in package_rows(current)) == 2)
+            current = until(lambda current: selected_ids(current) == [first_id, third_id])
             key("F1")
-            current = until(lambda current: any(node["id"].endswith("notification.page-help.action.close") for node in current["nodes"]))
+            current = until(lambda current: any(node["id"].endswith("management.cancel.packages.help") and node["actionable"] for node in current["nodes"]))
+            assert not any(row["actionable"] for row in list_rows(current))
             assert "Shift+Enter" in "\n".join(current["lines"])
             key("Escape")
-            until(lambda current: not any(node["id"].startswith("modal/") for node in current["nodes"]))
-            close = node_by(snapshot(), lambda node: "workspace.close." in node["id"] and node["actionable"])
+            current = until(lambda current: any(row["actionable"] for row in list_rows(current)))
+            assert selected_ids(current) == [first_id, third_id]
+            close = node_by(current, lambda node: "workspace.close." in node["id"] and node["actionable"])
             click(close["id"])
             current = until(lambda current: current["page"] == "Home")
             print("PASS: real Shift+click and Shift+Enter toggled package selection; F1 showed the controls")
@@ -197,13 +205,13 @@ def main():
 
             def owned_process_rows(current):
                 rows = {node["rect"]["y"] for node in current["nodes"] if node["role"] == "cell" and node["id"].endswith("cell.1") and node["text"].strip() in {str(process.pid) for process in batch_children}}
-                return [node for node in package_rows(current) if node["rect"]["y"] in rows]
+                return [node for node in list_rows(current) if node["rect"]["y"] in rows]
 
             def process_row(current, process):
                 cell = node_by(current, lambda node: node["role"] == "cell" and node["id"].endswith("cell.1") and node["text"].strip() == str(process.pid))
                 return node_by(current, lambda node: node["role"] == "listitem" and node["rect"]["y"] == cell["rect"]["y"])
 
-            current = until(lambda current: len(package_rows(current)) == 2
+            current = until(lambda current: len(list_rows(current)) == 2
                 and len(owned_process_rows(current)) == 2
                 and all(row["actionable"] for row in owned_process_rows(current)))
             first = process_row(current, batch_children[0])
@@ -213,7 +221,7 @@ def main():
             x, y = second["x"] + 1, second["y"] + 1
             os.write(master, f"\x1b[<4;{x};{y}M\x1b[<4;{x};{y}m".encode())
             current = until(lambda current: len([node for node in owned_process_rows(current) if node["selected"]]) == 2)
-            assert len([node for node in package_rows(current) if node["selected"]]) == 2
+            assert len([node for node in list_rows(current) if node["selected"]]) == 2
             for action, paused in [("p", True), ("c", False)]:
                 key(action)
                 current = until(lambda current: any(node["role"] == "dialog" for node in current["nodes"]))
