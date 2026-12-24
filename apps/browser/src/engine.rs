@@ -1,92 +1,96 @@
 use std::time::Duration;
 use tundra_sdk::{
     Text, msg,
-    web::{Engine, Job, Label, Request},
+    web::{Engine, EngineOperation, EngineRules, Job, Label, Request},
 };
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
-pub struct Operation {
-    pub requested: Job,
-    pub automatic: bool,
+pub const RULES: EngineRules = EngineRules {
+    next,
+    startup,
+    handle_pending,
+    action,
+    checked,
+    report_error,
+    version_notice,
+    error_message,
+};
+fn startup(operation: EngineOperation) -> bool {
+    matches!(operation.requested, Job::Start | Job::DeleteData)
 }
 
-impl Operation {
-    pub fn startup(self) -> bool {
-        matches!(self.requested, Job::Start | Job::DeleteData)
-    }
-
-    pub fn next(
-        pending: &mut Option<Job>,
-        saving: bool,
-        settings_pending: bool,
-        since_check: Option<Duration>,
-    ) -> Option<Self> {
-        if *pending == Some(Job::CancelJob) {
-            *pending = None;
-        }
-        let automatic = pending.is_none();
-        let requested = match *pending {
-            Some(Job::DeleteData) if saving => return None,
-            Some(job) => job,
-            None if !settings_pending
-                && since_check.is_none_or(|elapsed| elapsed >= CHECK_INTERVAL) =>
-            {
-                Job::Check
-            }
-            None => return None,
-        };
+fn next(
+    pending: &mut Option<Job>,
+    saving: bool,
+    settings_pending: bool,
+    since_check: Option<Duration>,
+) -> Option<EngineOperation> {
+    if *pending == Some(Job::CancelJob) {
         *pending = None;
-        Some(Self {
-            requested,
-            automatic,
-        })
     }
-
-    /// Returns whether to cancel the worker. A first install can reuse a running version check.
-    pub fn handle_pending(&mut self, pending: &mut Option<Job>, offer_install: bool) -> bool {
-        match *pending {
-            Some(Job::CancelJob) => {
-                *pending = None;
-                true
-            }
-            Some(Job::Install) if self.requested == Job::Check && offer_install => {
-                self.requested = Job::Install;
-                self.automatic = false;
-                *pending = None;
-                false
-            }
-            Some(_) => self.requested == Job::Check,
-            None => false,
+    let automatic = pending.is_none();
+    let requested = match *pending {
+        Some(Job::DeleteData) if saving => return None,
+        Some(job) => job,
+        None if !settings_pending
+            && since_check.is_none_or(|elapsed| elapsed >= CHECK_INTERVAL) =>
+        {
+            Job::Check
         }
-    }
+        None => return None,
+    };
+    *pending = None;
+    Some(EngineOperation {
+        requested,
+        automatic,
+    })
+}
 
-    pub fn action(self, engine: &Engine, offer_install: bool) -> Result<Job, Text> {
-        match self.requested {
-            Job::Install if !engine.permits(Request::Install) => {
-                if offer_install {
-                    Ok(Job::Check)
-                } else {
-                    Err(msg!("app-browser-engine-unavailable").into())
-                }
-            }
-            Job::Rollback if !engine.can_rollback => {
-                Err(msg!("app-browser-engine-no-backup").into())
-            }
-            job => Ok(job),
+/// Returns whether to cancel the worker. A first install can reuse a running version check.
+fn handle_pending(
+    operation: &mut EngineOperation,
+    pending: &mut Option<Job>,
+    offer_install: bool,
+) -> bool {
+    match *pending {
+        Some(Job::CancelJob) => {
+            *pending = None;
+            true
         }
-    }
-
-    pub fn checked(self, pending: &mut Option<Job>, cancelled: bool) {
-        if self.requested == Job::Install && !cancelled && pending.is_none() {
-            *pending = Some(Job::Install);
+        Some(Job::Install) if operation.requested == Job::Check && offer_install => {
+            operation.requested = Job::Install;
+            operation.automatic = false;
+            *pending = None;
+            false
         }
+        Some(_) => operation.requested == Job::Check,
+        None => false,
     }
+}
 
-    pub fn report_error(self, engine_visible: bool, outstanding_error: bool) -> bool {
-        !self.automatic || engine_visible && !outstanding_error
+fn action(operation: EngineOperation, engine: &Engine, offer_install: bool) -> Result<Job, Text> {
+    match operation.requested {
+        Job::Install if !engine.permits(Request::Install) => {
+            if offer_install {
+                Ok(Job::Check)
+            } else {
+                Err(msg!("app-browser-engine-unavailable").into())
+            }
+        }
+        Job::Rollback if !engine.can_rollback => Err(msg!("app-browser-engine-no-backup").into()),
+        job => Ok(job),
     }
+}
+
+fn checked(operation: EngineOperation, pending: &mut Option<Job>, cancelled: bool) {
+    if operation.requested == Job::Install && !cancelled && pending.is_none() {
+        *pending = Some(Job::Install);
+    }
+}
+
+fn report_error(operation: EngineOperation, engine_visible: bool, outstanding_error: bool) -> bool {
+    !operation.automatic || engine_visible && !outstanding_error
 }
 
 pub fn version_notice(
@@ -162,7 +166,7 @@ mod tests {
     fn manual_requests_win_over_timed_checks_and_deletion_waits_for_saves() {
         let mut pending = None;
         assert!(
-            Operation::next(
+            next(
                 &mut pending,
                 false,
                 false,
@@ -170,14 +174,14 @@ mod tests {
             )
             .is_none()
         );
-        assert!(Operation::next(&mut pending, false, true, None).is_none());
-        let plan = Operation::next(&mut pending, false, false, Some(CHECK_INTERVAL)).unwrap();
+        assert!(next(&mut pending, false, true, None).is_none());
+        let plan = next(&mut pending, false, false, Some(CHECK_INTERVAL)).unwrap();
         assert!(plan.automatic);
         assert_eq!(plan.requested, Job::Check);
-        assert!(!plan.report_error(true, true));
+        assert!(!report_error(plan, true, true));
         pending = Some(Job::DeleteData);
-        assert!(Operation::next(&mut pending, true, false, None).is_none());
-        let plan = Operation::next(&mut pending, false, false, None).unwrap();
+        assert!(next(&mut pending, true, false, None).is_none());
+        let plan = next(&mut pending, false, false, None).unwrap();
         assert_eq!(plan.requested, Job::DeleteData);
         assert!(pending.is_none());
         assert!(!plan.automatic);
@@ -185,28 +189,28 @@ mod tests {
 
     #[test]
     fn first_install_reuses_a_check_without_resurrecting_cancelled_work() {
-        let mut check = Operation {
+        let mut check = EngineOperation {
             requested: Job::Check,
             automatic: true,
         };
         let mut pending = Some(Job::Install);
-        assert!(!check.handle_pending(&mut pending, true));
+        assert!(!handle_pending(&mut check, &mut pending, true));
         assert!(pending.is_none() && !check.automatic);
-        assert_eq!(check.action(&Engine::default(), true), Ok(Job::Check));
-        assert!(check.action(&Engine::default(), false).is_err());
+        assert_eq!(action(check, &Engine::default(), true), Ok(Job::Check));
+        assert!(action(check, &Engine::default(), false).is_err());
         let ready = Engine {
             available: Some("v2".into()),
             ..Default::default()
         };
-        assert_eq!(check.action(&ready, false), Ok(Job::Install));
-        check.checked(&mut pending, false);
+        assert_eq!(action(check, &ready, false), Ok(Job::Install));
+        checked(check, &mut pending, false);
         assert_eq!(pending, Some(Job::Install));
         pending = Some(Job::CancelJob);
-        assert!(check.handle_pending(&mut pending, true));
-        check.checked(&mut pending, true);
+        assert!(handle_pending(&mut check, &mut pending, true));
+        checked(check, &mut pending, true);
         assert!(pending.is_none());
         pending = Some(Job::Uninstall);
-        check.checked(&mut pending, false);
+        checked(check, &mut pending, false);
         assert_eq!(pending, Some(Job::Uninstall));
     }
 

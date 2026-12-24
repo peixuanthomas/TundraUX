@@ -1,11 +1,17 @@
 use super::*;
-use browser_downloads::Prompt as DownloadPrompt;
 use browser_runtime::Download;
+use web::DownloadPrompt;
 
 impl BrowserHost {
+    fn download_tracker(&mut self) -> &mut dyn web::DownloadTracker {
+        self.downloads
+            .get_or_insert_with(BROWSER_RULES.new_download_tracker)
+            .as_mut()
+    }
+
     pub(super) fn download(&mut self, v: &mut BrowserView, info: Download) {
         match self
-            .downloads
+            .download_tracker()
             .update(&mut v.transfers, info, Instant::now())
         {
             Some(DownloadPrompt::Save(i)) => self.prompts.push_back(Prompt::Save(i)),
@@ -97,7 +103,7 @@ impl BrowserHost {
             worker.cancel.cancel();
             return true;
         }
-        self.downloads.cancel(&mut v.transfers, id);
+        self.download_tracker().cancel(&mut v.transfers, id);
         false
     }
 
@@ -114,6 +120,6 @@ impl BrowserHost {
                 t.saving = false;
             }
         }
-        self.downloads.cancel_all(&mut v.transfers);
+        self.download_tracker().cancel_all(&mut v.transfers);
     }
 }

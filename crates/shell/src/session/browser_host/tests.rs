@@ -527,7 +527,7 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         assert_eq!(page.view.data.downloads, [path.join("song (3).wav")]);
         assert!(!source.exists());
         assert!(page.dirty);
-        let records = browser_downloads::saved_transfers(&page.view.data);
+        let records = (BROWSER_RULES.saved_transfers)(&page.view.data);
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].saved, page.view.transfers[0].saved);
         assert!(!records[0].can_choose_path());
@@ -799,7 +799,7 @@ fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
             host.profile = Some(profile);
             host.checked = Some(Instant::now());
             host.management = Some(management::Operation {
-                plan: browser_engine::Operation {
+                plan: web::EngineOperation {
                     requested: Job::Check,
                     automatic: true,
                 },

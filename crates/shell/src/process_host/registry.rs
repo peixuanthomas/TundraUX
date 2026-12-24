@@ -1,7 +1,5 @@
 //! This is the one place where the executable links concrete App crates.
-pub(crate) use app_browser::{
-    downloads as browser_downloads, engine as browser_engine, view as browser_view,
-};
+pub(crate) const BROWSER_RULES: tundra_sdk::web::BrowserRules = app_browser::BROWSER_RULES;
 pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
     app_command_line::LIFECYCLE;
