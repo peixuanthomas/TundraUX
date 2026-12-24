@@ -12,6 +12,8 @@ The file browser accepts native paths for replacing, toggling and extending a se
 
 The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The registered application supplies the policy and localized values.
 
+Dashboard rules receive metrics, available controls and diagnostic facts. The application supplies metric labels, diagnostic summaries and the ordered repair plan. The host keeps the service actions and invokes them after authorization and confirmation.
+
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
 
 ## First application

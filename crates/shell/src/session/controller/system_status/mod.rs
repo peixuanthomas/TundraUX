@@ -1,6 +1,6 @@
 pub(in crate::session) mod details;
 mod input;
-use crate::process_host::registry::status_layout;
+use crate::process_host::registry::STATUS_LAYOUT;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
@@ -304,7 +304,7 @@ impl ShellSession {
         kind: storage::SystemStatusWidgetKind,
     ) {
         if !self.system_status_widget_detail_allowed(kind) {
-            self.notify_status(status_layout::detail_denied(kind));
+            self.notify_status((STATUS_LAYOUT.detail_denied)(kind));
             return;
         }
         self.pages.system_status.system_status_selected_widget = Some(kind);
@@ -1144,7 +1144,7 @@ impl ShellSession {
             .system_status_snapshot()
             .filter(|_| allowed)
             .map(|snapshot| &snapshot.metrics);
-        status_layout::disabled_reason(
+        (STATUS_LAYOUT.disabled_reason)(
             dashboard,
             kind,
             allowed,

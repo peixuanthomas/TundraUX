@@ -1,7 +1,7 @@
 mod input;
-use crate::process_host::registry::status_diagnostics::{self, RepairNotice};
-use crate::process_host::registry::status_report;
+use crate::process_host::registry::{STATUS_DIAGNOSTICS, STATUS_REPORT};
 use crate::session::*;
+use tundra_sdk::dashboard::{diagnostics::RepairNotice, report};
 #[derive(Clone)]
 pub(in crate::session) struct ShellDiagnosticsTaskRuntime {
     pub(in crate::session) shared: Arc<ShellDiagnosticsTaskShared>,
@@ -452,7 +452,7 @@ impl ShellSession {
             );
             return;
         }
-        if let Err(status) = self.pages.diagnostics.jobs.request_scan() {
+        if let Err(status) = (STATUS_DIAGNOSTICS.request_scan)(&mut self.pages.diagnostics.jobs) {
             self.notify_status(status);
             return;
         }
@@ -467,7 +467,7 @@ impl ShellSession {
         match result {
             Ok(task) => {
                 self.register_diagnostics_task(task, TaskClass::Query);
-                let status = self.pages.diagnostics.jobs.scanning();
+                let status = (STATUS_DIAGNOSTICS.scanning)(&mut self.pages.diagnostics.jobs);
                 self.notify_status(status);
             }
             Err(error) => {
@@ -617,8 +617,8 @@ impl ShellSession {
                 cancelled,
                 ..
             } => {
-                let outcome = status_diagnostics::repair_outcome(
-                    results.iter().map(|r| (r.success, r.backup_path.is_some())),
+                let outcome = (STATUS_DIAGNOSTICS.repair_outcome)(
+                    &mut results.iter().map(|r| (r.success, r.backup_path.is_some())),
                     restart_required,
                     cancelled,
                 );
@@ -674,7 +674,7 @@ impl ShellSession {
 
     fn finish_diagnostics_job(&mut self, cancelled: bool) {
         let restart = self.diagnostics_restart_is_required();
-        if self.pages.diagnostics.jobs.finish(cancelled, restart) {
+        if (STATUS_DIAGNOSTICS.finish)(&mut self.pages.diagnostics.jobs, cancelled, restart) {
             self.request_diagnostics_scan();
         }
     }
@@ -708,10 +708,12 @@ impl ShellSession {
                 total,
                 label,
             } => {
-                self.pages
-                    .diagnostics
-                    .jobs
-                    .repairing(completed, total, label);
+                (STATUS_DIAGNOSTICS.repairing)(
+                    &mut self.pages.diagnostics.jobs,
+                    completed,
+                    total,
+                    label,
+                );
             }
             diagnostic_service::DiagnosticsTaskEvent::RepairCompleted {
                 results,
@@ -721,8 +723,8 @@ impl ShellSession {
             } => {
                 self.pages.diagnostics.diagnostics_repair_preview.clear();
                 self.reset_diagnostics_repair_dialog_selection();
-                let outcome = status_diagnostics::repair_outcome(
-                    results.iter().map(|r| (r.success, r.backup_path.is_some())),
+                let outcome = (STATUS_DIAGNOSTICS.repair_outcome)(
+                    &mut results.iter().map(|r| (r.success, r.backup_path.is_some())),
                     restart_required,
                     cancelled,
                 );
@@ -1061,7 +1063,7 @@ impl ShellSession {
                 })
             })
             .collect::<Vec<_>>();
-        match crate::process_host::registry::repair_plan(&targets, selected) {
+        match (STATUS_DIAGNOSTICS.repair_plan)(&targets, selected) {
             Ok(plan) => {
                 let actions = plan
                     .into_iter()
@@ -1152,7 +1154,10 @@ impl ShellSession {
                     "Starting diagnostic repair",
                 ));
                 self.register_diagnostics_task(task, TaskClass::Operation);
-                self.pages.diagnostics.jobs.starting_repairs(actions.len());
+                (STATUS_DIAGNOSTICS.starting_repairs)(
+                    &mut self.pages.diagnostics.jobs,
+                    actions.len(),
+                );
             }
             Err(error) => {
                 self.pages.diagnostics.diagnostics_repair_log_context = None;
@@ -1216,7 +1221,7 @@ impl ShellSession {
         let checks = snapshot
             .checks
             .iter()
-            .map(|check| status_report::Check {
+            .map(|check| report::Check {
                 category: diagnostics_category(check.category),
                 status: diagnostics_status_to_ui(check.status).into(),
                 status_label: check.status.label(),
@@ -1229,12 +1234,12 @@ impl ShellSession {
         } else {
             &[]
         };
-        let text = status_report::copied_report(
+        let text = (STATUS_REPORT.copied_report)(
             &checks,
             !snapshot.warnings.is_empty(),
             snapshot.logs.len(),
             snapshot.incidents.len(),
-            incidents.iter().map(|incident| status_report::Incident {
+            &mut incidents.iter().map(|incident| report::Incident {
                 severity: format!("{:?}", incident.severity),
                 time: incident.occurred_at.to_string(),
                 id: &incident.incident_id,

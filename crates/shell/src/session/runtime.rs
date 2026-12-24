@@ -2602,7 +2602,9 @@ pub(super) fn show_watchdog_incident(state: &mut ShellSession, incident: Inciden
             .as_ref()
             .is_some_and(ShellDiagnosticsTaskRuntime::is_busy)
         {
-            state.pages.diagnostics.jobs.queue_scan();
+            (crate::process_host::registry::STATUS_DIAGNOSTICS.queue_scan)(
+                &mut state.pages.diagnostics.jobs,
+            );
         } else {
             state.request_diagnostics_scan();
         }

@@ -1,7 +1,7 @@
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
-use crate::process_host::registry::status_metrics::format_rate;
-use crate::process_host::registry::{CheckSummary, EXPLORER_PROPERTIES, status_metrics};
+use crate::process_host::registry::{EXPLORER_PROPERTIES, STATUS_DIAGNOSTICS, STATUS_METRICS};
+use tundra_sdk::dashboard::metrics::Process;
 use tundra_sdk::files::format_bytes;
 
 #[cfg(test)]
@@ -173,10 +173,14 @@ impl ShellSession {
                             kind: network_kind_label(i.kind),
                             link_state: network_link_label(i.link_state),
                             received_rate: rates
-                                .map(|rate| format_rate(rate.received_bytes_per_second))
+                                .map(|rate| {
+                                    (STATUS_METRICS.format_rate)(rate.received_bytes_per_second)
+                                })
                                 .unwrap_or_else(|| i18n::tr!("shell-unavailable")),
                             transmitted_rate: rates
-                                .map(|rate| format_rate(rate.transmitted_bytes_per_second))
+                                .map(|rate| {
+                                    (STATUS_METRICS.format_rate)(rate.transmitted_bytes_per_second)
+                                })
                                 .unwrap_or_else(|| i18n::tr!("shell-unavailable")),
                             addresses: i.addresses.join(", "),
                             tone: if i.link_state == NetworkLinkState::Up {
@@ -390,11 +394,9 @@ impl ShellSession {
         let metrics = snapshot.map(|snapshot| &snapshot.metrics);
         use tundra_sdk::dashboard::Severity;
         let checks = || {
-            diagnostics
-                .checks
-                .iter()
-                .map(|check| check.status.into())
-                .collect::<CheckSummary>()
+            (STATUS_DIAGNOSTICS.overview)(
+                &mut diagnostics.checks.iter().map(|check| check.status.into()),
+            )
         };
         let tone = |severity| match severity {
             Severity::Critical => ComponentTone::Danger,
@@ -422,7 +424,7 @@ impl ShellSession {
         match placement.kind {
             storage::SystemStatusWidgetKind::SystemOverview => {
                 use tundra_sdk::dashboard::{Health, Pressure};
-                let severity = checks().severity();
+                let severity = checks().severity;
                 let storage = storage_snapshot.map(|storage| match storage.overall_pressure {
                     system_services::StoragePressure::Critical => Pressure::Critical,
                     system_services::StoragePressure::Low => Pressure::Low,
@@ -553,7 +555,7 @@ impl ShellSession {
                     if let Some(uptime) = metric_value(&metrics.uptime) {
                         model.compact_rows.push(vec![
                             i18n::tr!("shell-uptime"),
-                            status_metrics::duration(uptime.seconds).render_current(),
+                            (STATUS_METRICS.duration)(uptime.seconds).render_current(),
                         ]);
                         let booted = metrics.sampled_at
                             - chrono::Duration::seconds(
@@ -664,7 +666,7 @@ impl ShellSession {
                 model.state = widget_state;
                 if let Some(memory) = memory {
                     let percentage =
-                        status_metrics::memory_percent(memory.used_bytes, memory.total_bytes);
+                        (STATUS_METRICS.memory_percent)(memory.used_bytes, memory.total_bytes);
                     model.primary = i18n::tr!("shell-percentage-used", percentage = percentage);
                     model.progress_percent = Some(percentage.min(100) as u16);
                     if memory.total_bytes > 0 {
@@ -785,8 +787,8 @@ impl ShellSession {
                 if let Some(io) = io {
                     model.secondary.push(i18n::tr!(
                         "shell-down-arg1-up-arg2",
-                        arg1 = format_rate(io.total_received_bytes_per_second),
-                        arg2 = format_rate(io.total_transmitted_bytes_per_second)
+                        arg1 = (STATUS_METRICS.format_rate)(io.total_received_bytes_per_second),
+                        arg2 = (STATUS_METRICS.format_rate)(io.total_transmitted_bytes_per_second)
                     ));
                     if can_view_all {
                         model.compact_rows = io
@@ -795,8 +797,12 @@ impl ShellSession {
                             .map(|interface| {
                                 vec![
                                     interface.name.clone(),
-                                    format_rate(interface.received_bytes_per_second),
-                                    format_rate(interface.transmitted_bytes_per_second),
+                                    (STATUS_METRICS.format_rate)(
+                                        interface.received_bytes_per_second,
+                                    ),
+                                    (STATUS_METRICS.format_rate)(
+                                        interface.transmitted_bytes_per_second,
+                                    ),
                                 ]
                             })
                             .collect();
@@ -823,8 +829,8 @@ impl ShellSession {
                     if sensors.is_empty() {
                         model.primary = i18n::tr!("startup-temperature-unavailable");
                     }
-                    if let Some((index, hottest)) = status_metrics::hottest(
-                        sensors.iter().map(|sensor| sensor.temperature_celsius),
+                    if let Some((index, hottest)) = (STATUS_METRICS.hottest)(
+                        &mut sensors.iter().map(|sensor| sensor.temperature_celsius),
                     ) {
                         model.primary = format!("{hottest:.1} °C");
                         model.secondary.push(sensors[index].label.clone());
@@ -878,7 +884,7 @@ impl ShellSession {
                         if let Some(seconds) = time {
                             model
                                 .secondary
-                                .push(status_metrics::duration(seconds).render_current());
+                                .push((STATUS_METRICS.duration)(seconds).render_current());
                         }
                     }
                     model.bars = batteries
@@ -912,7 +918,7 @@ impl ShellSession {
                 let (widget_state, uptime) = metric_widget_state(state, can_view_all);
                 model.state = widget_state;
                 if let Some(uptime) = uptime {
-                    model.primary = status_metrics::duration(uptime.seconds).render_current();
+                    model.primary = (STATUS_METRICS.duration)(uptime.seconds).render_current();
                     if let Some(metrics) = metrics {
                         let booted = metrics.sampled_at
                             - chrono::Duration::seconds(
@@ -974,19 +980,17 @@ impl ShellSession {
                             )
                         })
                         .collect();
-                    fn sample(
-                        value: &system_services::ProcessMetricSnapshot,
-                    ) -> status_metrics::Process<'_> {
-                        status_metrics::Process {
+                    fn sample(value: &system_services::ProcessMetricSnapshot) -> Process<'_> {
+                        Process {
                             pid: value.pid,
                             name: &value.name,
                             cpu_percent: value.cpu_percent,
                             memory_bytes: value.memory_bytes,
                         }
                     }
-                    let rows = status_metrics::ranked_processes(
-                        processes.top_cpu.iter().map(sample),
-                        processes.top_memory.iter().map(sample),
+                    let rows = (STATUS_METRICS.ranked_processes)(
+                        &mut processes.top_cpu.iter().map(sample),
+                        &mut processes.top_memory.iter().map(sample),
                         self.pages.system_status.system_status_process_sort,
                     );
                     model.compact_rows = rows
@@ -1015,8 +1019,8 @@ impl ShellSession {
                     ui::SystemStatusWidgetState::Ready
                 };
                 let summary = checks();
-                model.primary = summary.headline().render_current();
-                model.tone = tone(summary.severity());
+                model.primary = summary.headline.render_current();
+                model.tone = tone(summary.severity);
                 model.secondary = summary
                     .preview
                     .into_iter()
@@ -1976,7 +1980,7 @@ fn successful_network_snapshot(
 }
 
 fn used_percentage(v: &system_services::StorageVolumeSnapshot) -> Option<f64> {
-    status_metrics::storage_percent(v.total_bytes, v.available_bytes)
+    (STATUS_METRICS.storage_percent)(v.total_bytes, v.available_bytes)
 }
 
 fn successful_system_status_sampled_at(
@@ -2015,11 +2019,11 @@ fn format_sample_age(sampled_at: chrono::DateTime<Utc>) -> String {
         .signed_duration_since(sampled_at)
         .num_seconds()
         .max(0) as u64;
-    status_metrics::sample_age(seconds).render_current()
+    (STATUS_METRICS.sample_age)(seconds).render_current()
 }
 
 fn volume_usage(v: &system_services::StorageVolumeSnapshot) -> String {
-    status_metrics::volume_usage(v.total_bytes, v.available_bytes)
+    (STATUS_METRICS.volume_usage)(v.total_bytes, v.available_bytes)
         .unwrap_or_else(|| i18n::tr!("shell-unknown"))
 }
 fn pressure_label(v: system_services::StoragePressure) -> String {

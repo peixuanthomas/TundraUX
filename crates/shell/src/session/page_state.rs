@@ -472,7 +472,7 @@ pub(super) struct DiagnosticsPageState {
     pub(super) diagnostics_selected_incident: usize,
     pub(super) diagnostics_list_window_start: usize,
     pub(super) diagnostics_list_window_is_explicit: bool,
-    pub(super) jobs: crate::process_host::registry::status_diagnostics::Jobs,
+    pub(super) jobs: tundra_sdk::dashboard::diagnostics::Jobs,
     pub(super) diagnostics_repair_preview: Vec<diagnostic_service::DiagnosticsRepairAction>,
     pub(super) diagnostics_repair_selected: usize,
     pub(super) diagnostics_repair_log_context: Option<runtime_log::LogContext>,

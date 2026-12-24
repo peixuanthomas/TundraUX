@@ -10,6 +10,8 @@ The Settings update adapter passes the UI Kit's selected SHA to Settings. Settin
 
 The registry binds Settings form, system time and update rules through the SDK. The adapters provide current settings and service capabilities and handle permissions, persistence and worker replies.
 
+System Status supplies registered SDK rules for dashboard availability, derived metrics, repair ordering and copied reports. Shell supplies current measurements and authorized diagnostic data. Diagnostics retains the original service actions through confirmation.
+
 Explorer and file pickers use the same input, focus and scrolling adapter. Shell forwards the selected native paths and completed transfer requests to Explorer's rules before invoking the existing file service.
 
 The registry binds Explorer's location, property and archive rules through the SDK. Shell adapters send native facts and use the returned paths, property rows and archive decisions.

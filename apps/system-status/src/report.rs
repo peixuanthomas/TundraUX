@@ -1,13 +1,6 @@
 use crate::diagnostics_summary;
+use tundra_sdk::dashboard::report::{Category, Check, Incident, ReportRules};
 use tundra_sdk::{Text, dashboard::CheckStatus, msg};
-
-#[derive(Debug, Clone, Copy)]
-pub enum Category {
-    Environment,
-    Paths,
-    Storage,
-    Assets,
-}
 
 pub fn public_summary(category: Category, status: CheckStatus) -> Text {
     match (category, status) {
@@ -63,21 +56,6 @@ pub fn public_summary(category: Category, status: CheckStatus) -> Text {
     .into()
 }
 
-pub struct Check<'a> {
-    pub category: Category,
-    pub status: CheckStatus,
-    pub status_label: &'a str,
-    pub label: &'a str,
-    pub detail: Option<&'a str>,
-}
-
-pub struct Incident<'a> {
-    pub severity: String,
-    pub time: String,
-    pub id: &'a str,
-    pub summary: &'a str,
-}
-
 /// Only authorized details and incident rows are supplied by the host.
 pub fn copied_report<'a>(
     checks: &[Check<'_>],
@@ -112,6 +90,13 @@ pub fn copied_report<'a>(
     }
     lines.join("\n")
 }
+
+pub const RULES: ReportRules = ReportRules {
+    public_summary,
+    copied_report: |checks, warnings, log_count, incident_count, incidents| {
+        copied_report(checks, warnings, log_count, incident_count, incidents)
+    },
+};
 
 #[cfg(test)]
 mod tests {
