@@ -2039,6 +2039,41 @@ fn button_click_allows_short_presses_but_rejects_holds_over_500_ms() {
 }
 
 #[test]
+fn language_change_cancels_a_press_and_leaves_other_templates_alone() {
+    let mut state = session();
+    state.open_clock();
+    let mut compositor = ScreenCompositor::default();
+    let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+    let mut prepared = home_frame(&state, 0, true);
+    prepared.page = Box::new(state.to_clock_view_model());
+    draw(&mut compositor, &mut terminal, &mut state, &prepared);
+    let button = state
+        .button_regions
+        .iter()
+        .find(|region| region.id.as_str() == "clock.new")
+        .unwrap()
+        .area;
+    let point = (button.x + button.width / 2, button.y);
+    state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+    assert!(state.interaction.button_capture.is_some());
+    let dashboard = state.pages.system_status.clone();
+    let settings = state.pages.settings.clone();
+    let code = if state.language_code() == "zh-CN" {
+        "en-US"
+    } else {
+        "zh-CN"
+    };
+    let (catalog, loaded) = state.prepare_language(code).unwrap();
+    state.publish_language(catalog, loaded);
+    assert_eq!(state.language_code(), code);
+    assert!(state.interaction.button_capture.is_none());
+    state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+    assert!(state.pages.clock.clock_create_state.is_none());
+    assert_eq!(state.pages.system_status, dashboard);
+    assert_eq!(state.pages.settings, settings);
+}
+
+#[test]
 fn clock_create_cancel_closes_on_release_with_or_without_hover() {
     for hover in [false, true] {
         let mut state = session();

@@ -916,7 +916,10 @@ fn update_confirmation_draws_complete_buttons_and_blocks_underlying_hits() {
                 (cancel, SettingsHitTarget::UpdateCancel),
             ] {
                 for x in button.x..button.right() {
-                    assert_eq!(settings_hit_test(&layout, (x, button.y)), Some(target));
+                    assert_eq!(
+                        settings_hit_test(&layout, (x, button.y)).as_ref(),
+                        Some(&target)
+                    );
                 }
             }
             assert_eq!(
