@@ -279,12 +279,12 @@ impl App<GridTemplate> for Launcher {
                 self.catalog.view_mode = mode;
                 return vec![Effect::ViewMode(mode)];
             }
-            Event::Preferences { shortcuts, .. } => {
-                self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts.unwrap_or_default());
-                self.project(false);
+            Event::Preferences {
+                shortcuts: Some(shortcuts),
+                ..
             }
-            Event::ShortcutsSaved(shortcuts) => {
-                self.shortcuts = shortcuts;
+            | Event::ShortcutsSaved(shortcuts) => {
+                self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts);
                 self.project(false);
             }
             Event::Catalog(mut catalog) => {

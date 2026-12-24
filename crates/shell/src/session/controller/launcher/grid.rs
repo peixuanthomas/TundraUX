@@ -1,3 +1,4 @@
+use crate::process_host::registry::HOME_SHORTCUTS;
 use crate::session::*;
 use tundra_sdk::{
     App as _, Instance,
@@ -12,13 +13,7 @@ impl ShellSession {
             let mut app = crate::process_host::registry::Entry::Launcher.model::<GridTemplate>();
             app.update(Event::Preferences {
                 order: Vec::new(),
-                shortcuts: Some(
-                    crate::process_host::registry::Entry::Home
-                        .model::<GridTemplate>()
-                        .page()
-                        .shortcuts
-                        .to_vec(),
-                ),
+                shortcuts: Some(HOME_SHORTCUTS.resolve(None)),
             });
             app
         });
@@ -114,13 +109,7 @@ impl ShellSession {
             self.pages.launcher.home_revision = revision;
             self.launcher_action(Event::Preferences {
                 order,
-                shortcuts: Some(shortcuts.unwrap_or_else(|| {
-                    crate::process_host::registry::Entry::Home
-                        .model::<GridTemplate>()
-                        .page()
-                        .shortcuts
-                        .to_vec()
-                })),
+                shortcuts: Some(HOME_SHORTCUTS.resolve(shortcuts)),
             });
         }
     }
@@ -140,10 +129,7 @@ impl ShellSession {
             }
             Err(error) => self.notify_page_error(i18n::msg!(
                 "shell-could-not-save-arg1-error",
-                arg1 = crate::process_host::registry::Entry::Home
-                    .model::<GridTemplate>()
-                    .page()
-                    .title,
+                arg1 = WindowLaunch::Home.localized_title(),
                 error = error.to_string()
             )),
         }

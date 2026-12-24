@@ -58,6 +58,8 @@ An application handles selection, control activation, file and folder results an
 
 ## Choosing a template
 
+A [grid](src/grid.rs) can declare `ShortcutDefaults`. Restoring saved IDs keeps their order, removes duplicates and preserves the required shortcut. The App checks removals against its current actions.
+
 Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
 
 | Data | Contract | Example |

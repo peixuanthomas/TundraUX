@@ -11,6 +11,7 @@ pub(crate) const EXPLORER_LOCATIONS: tundra_sdk::files::LocationRules =
     app_explorer::LOCATION_RULES;
 pub(crate) const EXPLORER_PROPERTIES: tundra_sdk::files::properties::PropertyRules =
     app_explorer::PROPERTY_RULES;
+pub(crate) const HOME_SHORTCUTS: tundra_sdk::grid::ShortcutDefaults = app_home::SHORTCUTS;
 pub(crate) const LOG_RULES: tundra_sdk::logs::LogRules = app_logs::LOG_RULES;
 pub(crate) const PACKAGE_RULES: tundra_sdk::PackageRules = app_packages::SERVICE_RULES;
 pub(crate) const SETTINGS_FORMS: tundra_sdk::settings::forms::FormRules = app_settings::FORM_RULES;

@@ -13,11 +13,10 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/home.ftl"),
 };
 
-fn default_shortcuts() -> Vec<String> {
-    ["explorer", "launcher", "browser", "settings", "packages"]
-        .map(str::to_owned)
-        .into()
-}
+pub const SHORTCUTS: tundra_sdk::grid::ShortcutDefaults = tundra_sdk::grid::ShortcutDefaults {
+    initial: &["explorer", "launcher", "browser", "settings", "packages"],
+    required: "launcher",
+};
 
 pub fn create() -> Instance<GridTemplate> {
     let mut home = Home::default();
@@ -37,7 +36,7 @@ struct Home {
 
 impl Home {
     fn restore(&mut self, order: Vec<String>, shortcuts: Option<Vec<String>>) {
-        self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts.unwrap_or_else(default_shortcuts));
+        self.shortcuts = SHORTCUTS.resolve(shortcuts);
         self.order = order;
         self.project();
     }
@@ -61,7 +60,7 @@ impl Home {
                 };
                 item.actions = Actions {
                     open: !self.organizing,
-                    remove: id != "launcher",
+                    remove: id != SHORTCUTS.required,
                     move_item: self.organizing,
                     ..Default::default()
                 };
@@ -133,7 +132,13 @@ impl App<GridTemplate> for Home {
                     new_session: false,
                 }];
             }
-            Event::Pin { id, show } => {
+            Event::Pin { id, show }
+                if show
+                    || self
+                        .page()
+                        .item(&id)
+                        .is_some_and(|item| item.actions.remove) =>
+            {
                 return tundra_sdk::grid::change_shortcut(&self.shortcuts, id, show)
                     .into_iter()
                     .collect();

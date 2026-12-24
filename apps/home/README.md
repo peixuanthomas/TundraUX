@@ -10,4 +10,4 @@ Run `cargo test --locked -p app-home` to test these rules without a terminal or 
 
 Organize mode sends the dragged shortcut ID and its neighboring shortcut ID. After the profile accepts the order, selection follows the moved shortcut.
 
-Home supplies its own heading, account summary and organize action label to the shortcut grid. Launcher reads initial shortcut IDs from the Home page when the profile has no saved list.
+Home supplies its own heading, account summary and organize action label to the shortcut grid. The registered shortcut defaults declare the initial order and required ID. Launcher can restore them without starting a second Home instance.

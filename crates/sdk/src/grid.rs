@@ -450,17 +450,32 @@ pub fn shortcut_key(id: &str) -> String {
     }
 }
 
-pub fn shortcuts(mut keys: Vec<String>) -> Vec<String> {
-    if !keys.iter().any(|key| key == "launcher") {
-        keys.push("launcher".into());
+/// The owning grid declares initial IDs and the shortcut that must remain available.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortcutDefaults {
+    pub initial: &'static [&'static str],
+    pub required: &'static str,
+}
+
+impl ShortcutDefaults {
+    pub fn resolve(self, saved: Option<Vec<String>>) -> Vec<String> {
+        let mut keys =
+            saved.unwrap_or_else(|| self.initial.iter().map(|&id| id.to_owned()).collect());
+        if !keys.iter().any(|key| key == self.required) {
+            keys.push(self.required.into());
+        }
+        shortcuts(keys)
     }
+}
+
+pub fn shortcuts(mut keys: Vec<String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     keys.retain(|key| seen.insert(key.clone()));
     keys
 }
 
 pub fn change_shortcut(current: &[String], key: String, show: bool) -> Option<Effect> {
-    if key == "launcher" || current.contains(&key) == show {
+    if current.contains(&key) == show {
         return None;
     }
     let mut next = current.to_vec();
@@ -507,4 +522,23 @@ fn cell_number(value: &str) -> Option<f64> {
         _ => return None,
     };
     (number.is_finite()).then_some(number * multiplier)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_grid_restores_only_its_own_required_shortcut() {
+        let defaults = ShortcutDefaults {
+            initial: &["projects", "tools"],
+            required: "tools",
+        };
+        assert_eq!(defaults.resolve(None), ["projects", "tools"]);
+        assert_eq!(
+            defaults.resolve(Some(vec!["notes".into(), "notes".into()])),
+            ["notes", "tools"]
+        );
+        assert_eq!(defaults.resolve(Some(Vec::new())), ["tools"]);
+    }
 }

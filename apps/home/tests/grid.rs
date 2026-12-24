@@ -50,6 +50,13 @@ fn defaults_preserve_the_launcher_and_ignore_stale_and_duplicate_ids() {
         })
         .is_empty()
     );
+    assert!(
+        app.update(Event::Pin {
+            id: "missing".into(),
+            show: false
+        })
+        .is_empty()
+    );
     app.update(catalog(&["launcher", "editor", "launcher.test", "missing"]));
     assert!(ids(&app).contains(&"missing"));
 }
