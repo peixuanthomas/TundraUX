@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use file_service::{
-    ExplorerCommand, ExplorerConflictAction, ExplorerController, ExplorerSelectionMode,
-    ExplorerSortDirection, ExplorerSortField, ExplorerState,
+    ExplorerCommand, ExplorerConflictAction, ExplorerController, ExplorerSortDirection,
+    ExplorerSortField, ExplorerState, FileSelection,
 };
 use identity::{AuthSession, UserRole};
 use platform::mock::{MockCall, MockPlatform};
@@ -43,17 +43,20 @@ fn explicit_selection_mode_never_uses_the_unchecked_focused_file() {
             .iter()
             .all(|entry| !state.is_selected(&entry.path))
     );
-    state.select_index(1, ExplorerSelectionMode::Toggle);
+    state.update_browser(ExplorerCommand::Select(FileSelection::Toggle(
+        state.entries[1].path.clone(),
+    )));
     assert_eq!(
         state.effective_selected_paths(),
         vec![state.entries[1].path.clone()]
     );
-    state.select_index(2, ExplorerSelectionMode::FocusOnly);
     assert_eq!(
         state.effective_selected_paths(),
         vec![state.entries[1].path.clone()]
     );
-    state.select_index(1, ExplorerSelectionMode::Toggle);
+    state.update_browser(ExplorerCommand::Select(FileSelection::Toggle(
+        state.entries[1].path.clone(),
+    )));
     assert!(state.effective_selected_paths().is_empty());
     let next = fixture.documents.join("next");
     fs::create_dir(&next).unwrap();
@@ -69,12 +72,11 @@ fn explicit_selection_mode_never_uses_the_unchecked_focused_file() {
     );
     assert!(state.selection_mode);
     assert!(state.effective_selected_paths().is_empty());
-    state.select_index(1, ExplorerSelectionMode::FocusOnly);
     assert!(state.effective_selected_paths().is_empty());
 }
 
 #[test]
-fn refresh_keeps_search_selection_and_scroll_while_reloading_metadata() {
+fn refresh_keeps_search_and_selection_while_reloading_metadata() {
     let fixture = Fixture::new("refresh-context");
     for name in ["a.txt", "b.txt", "other.md"] {
         fs::write(fixture.documents.join(name), name).unwrap();
@@ -92,11 +94,8 @@ fn refresh_keeps_search_selection_and_scroll_while_reloading_metadata() {
     );
     state.query = ".txt".into();
     state.apply_projection();
-    state.select_index(1, ExplorerSelectionMode::Replace);
-    state.viewport_offset = 1;
-    state.viewport_follows_focus = false;
+    state.select_path(state.entries[1].path.clone());
     let selected = state.selected_path();
-    let anchor = state.selection_anchor.clone();
     fs::write(fixture.documents.join("b.txt"), "updated document").unwrap();
 
     controller.apply(
@@ -114,9 +113,6 @@ fn refresh_keeps_search_selection_and_scroll_while_reloading_metadata() {
         state.effective_selected_paths(),
         selected.into_iter().collect::<Vec<_>>()
     );
-    assert_eq!(state.selection_anchor, anchor);
-    assert_eq!(state.viewport_offset, 1);
-    assert!(!state.viewport_follows_focus);
     assert_eq!(state.selected_entry().unwrap().size, 16);
 }
 
@@ -667,16 +663,24 @@ fn ctrl_and_shift_style_selection_drives_batch_clipboard() {
         &storage,
     );
 
+    let first = state.entries[0].path.clone();
     controller.apply(
         &mut state,
-        ExplorerCommand::SelectIndexWithMode(0, ExplorerSelectionMode::Replace),
+        ExplorerCommand::Select(FileSelection::Replace(first)),
         Some(&session()),
         &fixture.platform,
         &storage,
     );
+    let range = state.entries[..3]
+        .iter()
+        .map(|entry| entry.path.clone())
+        .collect();
     controller.apply(
         &mut state,
-        ExplorerCommand::SelectIndexWithMode(2, ExplorerSelectionMode::Range),
+        ExplorerCommand::Select(FileSelection::Range {
+            paths: range,
+            additive: false,
+        }),
         Some(&session()),
         &fixture.platform,
         &storage,
@@ -716,9 +720,13 @@ fn implicit_selection_toggle_and_repeated_range_keep_expected_paths() {
         &storage,
     );
 
-    state.select_index(1, ExplorerSelectionMode::Toggle);
+    state.update_browser(ExplorerCommand::Select(FileSelection::Toggle(
+        state.entries[1].path.clone(),
+    )));
     assert_eq!(state.effective_selected_paths().len(), 2);
-    state.select_index(0, ExplorerSelectionMode::Toggle);
+    state.update_browser(ExplorerCommand::Select(FileSelection::Toggle(
+        state.entries[0].path.clone(),
+    )));
     assert_eq!(
         state.effective_selected_paths(),
         vec![fixture.documents.join("b.txt")]
@@ -734,17 +742,21 @@ fn implicit_selection_toggle_and_repeated_range_keep_expected_paths() {
         &fixture.platform,
         &storage,
     );
-    range_state.select_index(1, ExplorerSelectionMode::Range);
-    range_state.select_index(2, ExplorerSelectionMode::Range);
+    for end in [1, 2] {
+        let range = range_state.entries[..=end]
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect();
+        range_state.update_browser(ExplorerCommand::Select(FileSelection::Range {
+            paths: range,
+            additive: false,
+        }));
+    }
     assert_eq!(range_state.effective_selected_paths().len(), 3);
-    assert_eq!(
-        range_state.selection_anchor,
-        Some(fixture.documents.join("a.txt"))
-    );
 }
 
 #[test]
-fn focus_navigation_and_inversion_preserve_explicit_selection() {
+fn opening_and_inverting_use_the_selected_native_paths() {
     let fixture = Fixture::new("focus-selection");
     for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
         fs::write(fixture.documents.join(name), name).unwrap();
@@ -761,8 +773,6 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
     );
     assert_eq!(state.effective_selected_count(), 1);
     assert_eq!(state.single_selected_entry().unwrap().name, "a.txt");
-    state.select_index(2, ExplorerSelectionMode::FocusOnly);
-    assert_eq!(state.selected_entry().unwrap().name, "c.txt");
     assert_eq!(state.effective_selected_count(), 1);
     assert_eq!(state.single_selected_entry().unwrap().name, "a.txt");
     let effect = controller.apply(
@@ -776,8 +786,17 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
         matches!(effect, file_service::ExplorerEffect::OpenRequested(request)
         if request.path == fixture.documents.join("a.txt"))
     );
-    state.select_index(2, ExplorerSelectionMode::Toggle);
-    state.select_index(3, ExplorerSelectionMode::AddRange);
+    state.update_browser(ExplorerCommand::Select(FileSelection::Toggle(
+        state.entries[2].path.clone(),
+    )));
+    let range = state.entries[2..=3]
+        .iter()
+        .map(|entry| entry.path.clone())
+        .collect();
+    state.update_browser(ExplorerCommand::Select(FileSelection::Range {
+        paths: range,
+        additive: true,
+    }));
     assert_eq!(state.effective_selected_count(), 3);
     assert!(state.single_selected_entry().is_none());
     assert_eq!(
@@ -817,7 +836,6 @@ fn focus_navigation_and_inversion_preserve_explicit_selection() {
         &fixture.platform,
         &storage,
     );
-    state.select_index(0, ExplorerSelectionMode::FocusOnly);
     assert!(state.effective_selected_paths().is_empty());
     state.invert_selection();
     state.invert_selection();
@@ -1039,15 +1057,8 @@ fn explorer_clipboard_is_shared_across_existing_page_instances_and_cleared_after
             &storage,
             std::time::Instant::now(),
         );
-        let index = app
-            .explorer_state()
-            .unwrap()
-            .entries
-            .iter()
-            .position(|entry| entry.path == source)
-            .unwrap();
         app.dispatch_explorer_at(
-            ExplorerCommand::SelectIndex(index),
+            ExplorerCommand::Select(FileSelection::Replace(source.clone())),
             &fixture.platform,
             &storage,
             std::time::Instant::now(),
@@ -1316,7 +1327,7 @@ fn select_name(state: &mut ExplorerState, name: &str) {
         .iter()
         .position(|entry| entry.name == name)
         .unwrap_or_else(|| panic!("missing entry {name}; entries: {:?}", state.entries));
-    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
+    state.select_path(state.entries[index].path.clone());
 }
 
 fn entry_names(state: &ExplorerState) -> Vec<&str> {

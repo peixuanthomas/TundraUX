@@ -144,7 +144,7 @@ impl ShellSession {
             InputEvent::Paste(_)
                 if self.active_screen() == ShellScreen::Explorer
                     && self.pages.explorer.explorer_input_mode == ExplorerInputMode::Browse
-                    && self.pages.explorer.explorer_focus
+                    && self.pages.explorer.interaction.focus
                         == ui::ExplorerFocus::SavePicker(ui::ExplorerSaveFocus::Filename) =>
             {
                 (
@@ -982,26 +982,6 @@ impl ShellSession {
                 self.decide_document(Next::Open, Choice::Cancel, platform);
                 ShellAction::Redraw
             }
-            ShellCommand::ExplorerNext => {
-                self.navigate_explorer_selection(
-                    InputKey::Down,
-                    file_service::ExplorerSelectionMode::Replace,
-                    platform,
-                );
-                ShellAction::Redraw
-            }
-            ShellCommand::ExplorerToggleSelection => {
-                self.apply_explorer_command(ExplorerCommand::ToggleFocused, platform);
-                ShellAction::Redraw
-            }
-            ShellCommand::ExplorerPrevious => {
-                self.navigate_explorer_selection(
-                    InputKey::Up,
-                    file_service::ExplorerSelectionMode::Replace,
-                    platform,
-                );
-                ShellAction::Redraw
-            }
             ShellCommand::ExplorerMoveFocus(reverse) => {
                 self.move_explorer_focus(reverse);
                 ShellAction::Redraw
@@ -1015,10 +995,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerCancelSelection => {
-                let _ = self.update_explorer_state(|state| {
-                    state.selection_mode = false;
-                    state.clear_selection();
-                });
+                self.apply_explorer_command(ExplorerCommand::CancelSelectionMode, platform);
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerClearFilter => {
@@ -1029,39 +1006,6 @@ impl ShellSession {
                     .is_some_and(|state| !state.query.is_empty())
                 {
                     self.apply_explorer_command(ExplorerCommand::Search(String::new()), platform);
-                }
-                ShellAction::Redraw
-            }
-            ShellCommand::ExplorerNextExtend => {
-                let next = self
-                    .app
-                    .explorer_state()
-                    .filter(|state| !state.entries.is_empty())
-                    .map(|state| (state.selected_index + 1).min(state.entries.len() - 1));
-                if let Some(index) = next {
-                    self.apply_explorer_command(
-                        ExplorerCommand::SelectIndexWithMode(
-                            index,
-                            file_service::ExplorerSelectionMode::Range,
-                        ),
-                        platform,
-                    );
-                }
-                ShellAction::Redraw
-            }
-            ShellCommand::ExplorerPreviousExtend => {
-                let previous = self
-                    .app
-                    .explorer_state()
-                    .map(|state| state.selected_index.saturating_sub(1));
-                if let Some(index) = previous {
-                    self.apply_explorer_command(
-                        ExplorerCommand::SelectIndexWithMode(
-                            index,
-                            file_service::ExplorerSelectionMode::Range,
-                        ),
-                        platform,
-                    );
                 }
                 ShellAction::Redraw
             }
@@ -1077,8 +1021,8 @@ impl ShellSession {
                 self.apply_explorer_command(ExplorerCommand::ClearSelection, platform);
                 ShellAction::Redraw
             }
-            ShellCommand::ExplorerNavigateSelection(key, mode) => {
-                self.navigate_explorer_selection(key, mode, platform);
+            ShellCommand::ExplorerNavigateSelection(key) => {
+                self.navigate_explorer_selection(key, platform);
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerContextMenu => {
@@ -1093,7 +1037,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerToggleFocused => {
-                self.apply_explorer_command(ExplorerCommand::ToggleFocused, platform);
+                self.toggle_explorer_focused(platform);
                 ShellAction::Redraw
             }
             ShellCommand::ConfirmPicker => {
@@ -1327,16 +1271,12 @@ impl ShellSession {
                 self.activate_selected_explorer_overlay(platform);
                 ShellAction::Redraw
             }
-            ShellCommand::ExplorerSelectAt(coordinates, click) => {
-                self.select_explorer_at(coordinates, click, platform);
-                ShellAction::Redraw
-            }
             ShellCommand::ExplorerPointerDown(coordinates, click, modifiers) => {
                 self.pointer_down_explorer_at(coordinates, click, modifiers, platform);
                 ShellAction::Redraw
             }
-            ShellCommand::ExplorerDragUpdate(coordinates, modifiers) => {
-                self.update_explorer_drag(coordinates, modifiers, platform);
+            ShellCommand::ExplorerDragUpdate(coordinates) => {
+                self.update_explorer_drag(coordinates);
                 ShellAction::Redraw
             }
             ShellCommand::ExplorerDrop(coordinates, modifiers) => {
@@ -1345,22 +1285,6 @@ impl ShellSession {
             }
             ShellCommand::ExplorerCancelDrag => {
                 self.clear_explorer_pointer_capture();
-                ShellAction::Redraw
-            }
-            ShellCommand::ExplorerScroll(delta) => {
-                let _ = self.update_explorer_state(|state| {
-                    state.viewport_follows_focus = false;
-                    if delta < 0 {
-                        state.viewport_offset = state
-                            .viewport_offset
-                            .saturating_sub(delta.unsigned_abs() as usize);
-                    } else {
-                        state.viewport_offset = state
-                            .viewport_offset
-                            .saturating_add(delta as usize)
-                            .min(state.entries.len().saturating_sub(1));
-                    }
-                });
                 ShellAction::Redraw
             }
             ShellCommand::BeginExplorerSearch => {
@@ -1997,25 +1921,21 @@ impl ShellSession {
                 if target == Some(ShellComponent::Explorer)
                     && let Some(index) = self.explorer_index_at(coordinates)
                 {
-                    let already_selected = self
-                        .app
-                        .explorer_state()
-                        .and_then(|state| {
-                            state
-                                .entries
-                                .get(index)
-                                .map(|entry| state.is_selected(&entry.path))
-                        })
-                        .unwrap_or(false);
-                    if !already_selected {
-                        self.apply_explorer_command(ExplorerCommand::SelectIndex(index), platform);
+                    if let Some(state) = self.app.explorer_state()
+                        && let Some(entry) = state.entries.get(index)
+                        && !state.is_selected(&entry.path)
+                    {
+                        let path = entry.path.clone();
+                        self.pages.explorer.interaction.focus_selected();
+                        self.apply_explorer_command(
+                            ExplorerCommand::Select(file_service::FileSelection::Replace(path)),
+                            platform,
+                        );
                     }
                 } else if target == Some(ShellComponent::Explorer)
                     && self.app.explorer_state().is_some()
                 {
-                    let _ = self.update_explorer_state(|state| {
-                        state.clear_selection();
-                    });
+                    self.apply_explorer_command(ExplorerCommand::ClearSelection, platform);
                 }
                 self.pages.explorer.explorer_overlay_mode = (target
                     == Some(ShellComponent::Explorer))

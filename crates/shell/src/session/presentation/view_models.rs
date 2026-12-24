@@ -1504,6 +1504,12 @@ impl ShellSession {
             })
             .collect();
         let page = self.file_page(state, Some(entries));
+        let drop_target = self
+            .pages
+            .explorer
+            .interaction
+            .drop_target(state.listing_revision);
+        let focused = model.selected_index;
         let rows = page.records.iter().enumerate().map(|(index, entry)| {
             let row = ui::ExplorerEntryViewModel {
                 name: entry.name.clone(),
@@ -1525,13 +1531,9 @@ impl ShellSession {
                 entry.directory,
             );
             presentation.selected = entry.selected;
-            presentation.focused = offset + index == state.selected_index;
+            presentation.focused = focused == Some(offset + index);
             presentation.cut = entry.cut;
-            presentation.drop_target = state
-                .drag
-                .as_ref()
-                .and_then(|drag| drag.target.as_ref())
-                .is_some_and(|target| target == &entry.path);
+            presentation.drop_target = drop_target == Some(entry.path.as_path());
             presentation.metadata_warning = entry.metadata_warning.clone();
             presentation.original_path = entry
                 .original
@@ -1571,23 +1573,27 @@ impl ShellSession {
             state.current_path.display().to_string()
         };
 
-        let selected_index = (!state.entries.is_empty()).then_some(state.selected_index);
+        let interaction = &self.pages.explorer.interaction;
+        let drop_target = interaction.drop_target(state.listing_revision);
+        let rows = ui::ExplorerRows {
+            len: state.entries.len(),
+            path: &|index| &state.entries[index].path,
+        };
         let mut model = ui::ExplorerViewModel::with_ascii_assets(
             display_path.clone(),
             Vec::new(),
-            selected_index,
+            None,
             self.ascii_assets.clone(),
         );
         model.set_entry_window(0, state.entries.len(), std::iter::empty());
+        interaction.apply(&mut model, rows, state.selection_reference());
         model.browse_title_id = browse_title_id;
         model.is_trash = is_trash;
-        model.focus = self.pages.explorer.explorer_focus;
         if let ExplorerPurpose::EditorSaveAs { input, .. } = purpose {
             model.save_picker = Some(ui::ExplorerSavePickerViewModel {
                 input: input.clone(),
             });
         }
-        model.quick_location_viewport_offset = self.pages.explorer.explorer_locations_scroll;
         model.address_editing =
             self.pages.explorer.explorer_input_mode == ExplorerInputMode::Address;
         model.address_value = if model.address_editing {
@@ -1616,38 +1622,18 @@ impl ShellSession {
                     !is_trash && location.path == state.current_path
                 };
                 model.enabled = location.enabled && (!location.is_trash() || page.trash_available);
-                model.drop_target = !location.is_trash()
-                    && state
-                        .drag
-                        .as_ref()
-                        .and_then(|drag| drag.target.as_ref())
-                        .is_some_and(|target| target == &location.path);
+                model.drop_target =
+                    !location.is_trash() && drop_target == Some(location.path.as_path());
                 model
             })
             .collect();
         if model.focus == ui::ExplorerFocus::Sidebar {
-            let focused = self.pages.explorer.explorer_location_focus.as_deref();
-            model.quick_location_focus = model
-                .quick_locations
-                .iter()
-                .position(|location| location.enabled && Some(location.id.as_str()) == focused)
-                .or_else(|| {
-                    model
-                        .quick_locations
-                        .iter()
-                        .position(|location| location.enabled && location.current)
-                })
-                .or_else(|| {
-                    model
-                        .quick_locations
-                        .iter()
-                        .position(|location| location.enabled)
-                });
+            model.quick_location_focus = interaction.location_index(&model);
         }
         model.breadcrumbs = if is_trash {
             Vec::new()
         } else {
-            explorer_breadcrumb_view_models(&state.current_path, state)
+            explorer_breadcrumb_view_models(&state.current_path, drop_target)
         };
         model.sort_column = match state.sort_field {
             file_service::ExplorerSortField::Name => ui::ExplorerSortColumn::Name,
@@ -1656,8 +1642,6 @@ impl ShellSession {
             file_service::ExplorerSortField::Modified => ui::ExplorerSortColumn::Modified,
         };
         model.sort_direction = state.sort_direction;
-        model.viewport_offset = state.viewport_offset;
-        model.viewport_follows_focus = state.viewport_follows_focus;
         model.show_sidebar = state.show_sidebar;
         model.selected_count = state.effective_selected_count();
         model.selection_mode = state.selection_mode;

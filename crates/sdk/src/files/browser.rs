@@ -50,14 +50,6 @@ pub enum ExplorerTransferMode {
     Move,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExplorerDragState {
-    pub sources: Vec<PathBuf>,
-    pub target: Option<PathBuf>,
-    pub mode: ExplorerTransferMode,
-    pub active: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExplorerConflict {
     pub source: PathBuf,
     pub target: PathBuf,
@@ -92,13 +84,14 @@ pub enum ExplorerOpenTarget {
     Launcher,
     Archive,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExplorerSelectionMode {
-    Replace,
-    Toggle,
-    Range,
-    AddRange,
-    FocusOnly,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileSelection {
+    Replace(PathBuf),
+    Toggle(PathBuf),
+    Range {
+        paths: BTreeSet<PathBuf>,
+        additive: bool,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExplorerCommand {
@@ -109,15 +102,14 @@ pub enum ExplorerCommand {
     OpenForward,
     Navigate(PathBuf),
     NavigateTrash,
-    SelectNext,
-    SelectPrevious,
-    SelectIndex(usize),
-    SelectIndexWithMode(usize, ExplorerSelectionMode),
-    ToggleSelectionMode,
+    Select(FileSelection),
+    ToggleSelectionMode {
+        current: Option<PathBuf>,
+    },
+    CancelSelectionMode,
     SelectAll,
     InvertSelection,
     ClearSelection,
-    ToggleFocused,
     Search(String),
     ToggleSubfolders,
     ToggleHidden,
@@ -145,13 +137,11 @@ pub enum ExplorerCommand {
     Cut,
     Paste,
     Undo,
-    BeginDrag,
-    UpdateDrag {
-        target: Option<PathBuf>,
+    TransferSelection {
+        sources: Vec<PathBuf>,
+        destination: PathBuf,
         mode: ExplorerTransferMode,
     },
-    DropDrag,
-    CancelDrag,
     ResolveConflict {
         action: ExplorerConflictAction,
         apply_to_all: bool,
@@ -169,14 +159,10 @@ pub struct BrowserState {
     pub forward_history: Vec<ExplorerLocation>,
     pub query: String,
     pub include_subfolders: bool,
-    pub selected_index: usize,
+    pub implicit_selection: Option<PathBuf>,
     pub selected_paths: BTreeSet<PathBuf>,
     pub selection_mode: bool,
-    pub selection_anchor: Option<PathBuf>,
     pub selection_cleared: bool,
-    pub viewport_offset: usize,
-    pub viewport_follows_focus: bool,
-    pub drag: Option<ExplorerDragState>,
 }
 
 impl std::ops::Deref for BrowserState {
@@ -249,21 +235,21 @@ pub struct OpenFile<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selected<'a> {
     Empty,
-    Focus(&'a Path),
+    Implicit(&'a Path),
     Explicit(&'a BTreeSet<PathBuf>),
 }
 impl Selected<'_> {
     pub fn count(self) -> usize {
         match self {
             Self::Empty => 0,
-            Self::Focus(_) => 1,
+            Self::Implicit(_) => 1,
             Self::Explicit(paths) => paths.len(),
         }
     }
     pub fn contains(self, path: &Path) -> bool {
         match self {
             Self::Empty => false,
-            Self::Focus(focus) => focus == path,
+            Self::Implicit(selected) => selected == path,
             Self::Explicit(paths) => paths.contains(path),
         }
     }
@@ -301,7 +287,6 @@ pub enum BrowserEffect {
     NoParent,
     NoBack,
     NoForward,
-    DragWithoutDestination,
     Transfer {
         sources: Vec<PathBuf>,
         mode: ExplorerTransferMode,
@@ -346,13 +331,8 @@ pub enum DropSite<'a> {
         enabled: bool,
         trash: bool,
     },
+    Ancestor(&'a Path),
     Background,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum SelectionGesture {
-    Keyboard(ExplorerSelectionMode),
-    Pointer { shift: bool, toggle: bool },
 }
 
 /// One registered implementation drives directory views and native pickers.
@@ -365,11 +345,6 @@ pub trait BrowserRules: std::fmt::Debug + Send + Sync {
         command: ExplorerCommand,
     ) -> BrowserEffect;
     fn arrived(&self, state: &mut BrowserState, location: ExplorerLocation, navigation: Navigation);
-    fn selection_mode(
-        &self,
-        state: &BrowserState,
-        gesture: SelectionGesture,
-    ) -> ExplorerSelectionMode;
     fn drop_destination(&self, state: &BrowserState, site: DropSite<'_>) -> Option<PathBuf>;
     fn deletion(&self, state: &BrowserState) -> BrowserEffect;
     fn begin_conflicts(
@@ -383,12 +358,11 @@ pub trait BrowserRules: std::fmt::Debug + Send + Sync {
         action: ExplorerConflictAction,
         apply_to_all: bool,
     ) -> ConflictStep;
-    fn selected<'a>(&self, state: &'a BrowserState, focused: Option<&'a Path>) -> Selected<'a>;
+    fn selected<'a>(&self, state: &'a BrowserState) -> Selected<'a>;
     fn project(
         &self,
         state: &mut BrowserState,
         entries: Directory<'_>,
-        focused: Option<&Path>,
         reveal: Option<&Path>,
         picker: Option<&dyn Fn(&Path) -> bool>,
     ) -> Vec<usize>;

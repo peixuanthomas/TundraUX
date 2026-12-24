@@ -9,7 +9,7 @@ pub(in crate::session) mod tasks;
 use crate::process_host::registry::explorer_locations::{self, Folders};
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
-use file_service::ExplorerClipboardMode;
+use file_service::{ExplorerClipboardMode, FileSelection};
 use tundra_sdk::App as _;
 use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
 
@@ -141,127 +141,72 @@ impl ShellSession {
         application.update(event).into_iter().next()
     }
 
-    pub(in crate::session) fn handle_explorer_locations_pointer(
-        &mut self,
-        mouse: MouseInput,
-    ) -> bool {
-        let dragging = matches!(
-            self.scrollbar_drag,
-            Some(ScrollbarDragState::ExplorerLocations { .. })
-        );
+    pub(in crate::session) fn handle_explorer_scroll_pointer(&mut self, mouse: MouseInput) -> bool {
         if self.active_screen() != ShellScreen::Explorer
-            || self.pages.explorer.explorer_overlay_mode.is_some()
-        {
-            if dragging {
-                self.scrollbar_drag = None;
-            }
-            return false;
-        }
-        if matches!(mouse.kind, ui::MouseEventKind::Up(PointerButton::Left)) && dragging {
-            self.scrollbar_drag = None;
-            return true;
-        }
-        if !matches!(
-            mouse.kind,
-            ui::MouseEventKind::Scroll(_) | ui::MouseEventKind::Down(PointerButton::Left)
-        ) && !(dragging && matches!(mouse.kind, ui::MouseEventKind::Drag(PointerButton::Left)))
+            || self.resolved_explorer_overlay().is_some()
+            || !matches!(
+                mouse.kind,
+                ui::MouseEventKind::Down(PointerButton::Left)
+                    | ui::MouseEventKind::Drag(PointerButton::Left)
+                    | ui::MouseEventKind::Up(PointerButton::Left)
+                    | ui::MouseEventKind::Scroll(_)
+            )
         {
             return false;
         }
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
-            return false;
-        };
         let model = self.to_explorer_layout_view_model();
-        let layout = ui::explorer_layout(main, &model);
-        let Some(track) = layout.quick_location_scrollbar else {
-            return false;
-        };
-        let count = model.quick_locations.len();
-        let viewport = layout.quick_location_visible_capacity;
-        let (start, thumb) =
-            ui::components::Scrollbar::new(count, viewport, layout.quick_location_visible_start)
-                .thumb_range(track);
-        match mouse.kind {
-            ui::MouseEventKind::Scroll(direction)
-                if layout
-                    .sidebar
-                    .is_some_and(|sidebar| rect_contains(sidebar, mouse.coordinates())) =>
-            {
-                self.pages.explorer.explorer_locations_scroll = Some(match direction {
-                    ScrollDirection::Up => layout.quick_location_visible_start.saturating_sub(1),
-                    ScrollDirection::Down => layout
-                        .quick_location_visible_start
-                        .saturating_add(1)
-                        .min(count.saturating_sub(viewport)),
-                    _ => layout.quick_location_visible_start,
-                });
-                return true;
-            }
-            ui::MouseEventKind::Down(PointerButton::Left)
-                if ScrollbarOrientation::VerticalRight.hit_test(track, mouse.coordinates()) =>
-            {
-                let relative = mouse.row().saturating_sub(track.y);
-                let grab_offset = if (start..start + thumb).contains(&relative) {
-                    relative - start
-                } else {
-                    thumb / 2
-                };
-                self.scrollbar_drag = Some(ScrollbarDragState::ExplorerLocations { grab_offset });
-            }
-            ui::MouseEventKind::Drag(PointerButton::Left) if dragging => {}
-            _ => return false,
+        let layout = ui::explorer_layout(self.touch_main(), &model);
+        if self
+            .pages
+            .explorer
+            .interaction
+            .scroll_pointer(mouse, &layout, &model)
+        {
+            self.refresh_hit_map();
+            true
+        } else {
+            false
         }
-        let Some(ScrollbarDragState::ExplorerLocations { grab_offset }) = self.scrollbar_drag
-        else {
-            return false;
-        };
-        self.pages.explorer.explorer_locations_scroll = Some(scrollbar_window_start(
-            mouse.row(),
-            grab_offset,
-            track.y,
-            track.height,
-            thumb,
-            count,
-            viewport,
-        ));
-        true
     }
 
     pub(in crate::session) fn navigate_explorer_selection(
         &mut self,
-        key: InputKey,
-        mode: file_service::ExplorerSelectionMode,
+        key: KeyInput,
         platform: &dyn Platform,
     ) {
         let model = self.to_explorer_layout_view_model();
-        if model.entry_count() == 0 {
-            return;
-        }
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let page_size = match self.shell_layout_for(area) {
-            ui::ShellLayout::Full { main, .. } => {
-                ui::explorer_layout(main, &model).visible_capacity.max(1)
-            }
-            _ => 1,
-        };
-        let current = model.selected_index.unwrap_or(0);
-        let last = model.entry_count() - 1;
-        let index = match key {
-            InputKey::Up => current.saturating_sub(1),
-            InputKey::Down => current.saturating_add(1).min(last),
-            InputKey::Home => 0,
-            InputKey::End => last,
-            InputKey::PageUp => current.saturating_sub(page_size),
-            InputKey::PageDown => current.saturating_add(page_size).min(last),
-            _ => return,
-        };
+        let layout = ui::explorer_layout(self.touch_main(), &model);
         let Some(state) = self.app.explorer_state() else {
             return;
         };
-        let mode = crate::explorer_rules()
-            .selection_mode(state, tundra_sdk::files::SelectionGesture::Keyboard(mode));
-        self.apply_explorer_command(ExplorerCommand::SelectIndexWithMode(index, mode), platform);
+        let rows = ui::ExplorerRows {
+            len: state.entries.len(),
+            path: &|index| &state.entries[index].path,
+        };
+        if let Some(selection) = self
+            .pages
+            .explorer
+            .interaction
+            .navigate(&key, &layout, &model, rows)
+        {
+            self.apply_explorer_command(ExplorerCommand::Select(selection), platform);
+        }
+    }
+
+    pub(in crate::session) fn toggle_explorer_focused(&mut self, platform: &dyn Platform) {
+        let Some(state) = self.app.explorer_state() else {
+            return;
+        };
+        let rows = ui::ExplorerRows {
+            len: state.entries.len(),
+            path: &|index| &state.entries[index].path,
+        };
+        let interaction = &mut self.pages.explorer.interaction;
+        if let Some(index) = interaction.focused_index(rows, state.selection_reference())
+            && let Some(selection) = interaction.toggle_focused(rows, index)
+        {
+            self.apply_explorer_command(ExplorerCommand::Select(selection), platform);
+        }
     }
 
     pub(in crate::session) fn open_explorer_keyboard_context_menu(&mut self) {
@@ -527,7 +472,6 @@ impl ShellSession {
     }
 
     fn activate_explorer_quick_location(&mut self, index: usize, platform: &dyn Platform) {
-        self.pages.explorer.explorer_locations_scroll = None;
         let model = self.to_explorer_layout_view_model();
         let Some(command) = self
             .app
@@ -631,6 +575,23 @@ impl ShellSession {
         command: ExplorerCommand,
         platform: &dyn Platform,
     ) {
+        match command {
+            ExplorerCommand::ClearSelection | ExplorerCommand::CancelSelectionMode => {
+                self.pages.explorer.interaction.clear_anchor()
+            }
+            ExplorerCommand::SelectAll | ExplorerCommand::InvertSelection => {
+                if let Some(state) = self.app.explorer_state() {
+                    let rows = ui::ExplorerRows {
+                        len: state.entries.len(),
+                        path: &|index| &state.entries[index].path,
+                    };
+                    let interaction = &mut self.pages.explorer.interaction;
+                    let index = interaction.focused_index(rows, state.selection_reference());
+                    interaction.set_anchor_to_focus(rows, index);
+                }
+            }
+            _ => {}
+        }
         // Keyboard and automation commands can arrive after the selection has changed.
         use tundra_sdk::files::Action;
         let action = match command {
@@ -830,9 +791,21 @@ impl ShellSession {
             }
             return;
         }
+        let previous_location = self
+            .app
+            .explorer_state()
+            .map(|state| state.current_location.clone());
         let (_, effect) =
             self.app
                 .dispatch_explorer_at(command, platform, &storage, Instant::now());
+        if self
+            .app
+            .explorer_state()
+            .map(|state| &state.current_location)
+            != previous_location.as_ref()
+        {
+            self.pages.explorer.interaction.reset_files();
+        }
         self.sync_explorer_search();
         self.handle_explorer_effect(effect, platform, &storage, can_change_settings);
         let (pending_dialog, pending_conflict, explorer_error, explorer_message) = self
@@ -1274,9 +1247,7 @@ impl ShellSession {
         platform: &dyn Platform,
     ) {
         self.pointer_down_explorer_at(coordinates, click, InputModifiers::none(), platform);
-        let _ = self.update_explorer_state(|state| {
-            state.drag = None;
-        });
+        self.pages.explorer.interaction.cancel_pointer();
     }
 
     pub(in crate::session) fn pointer_down_explorer_at(
@@ -1286,13 +1257,12 @@ impl ShellSession {
         modifiers: InputModifiers,
         platform: &dyn Platform,
     ) {
-        let Some(hit_target) = self.explorer_hit_target_at(coordinates) else {
-            self.clear_explorer_scrollbar_drag();
+        self.pages.explorer.interaction.cancel_pointer();
+        let model = self.to_explorer_layout_view_model();
+        let layout = ui::explorer_layout(self.touch_main(), &model);
+        let Some(hit_target) = layout.hit_test(coordinates.0, coordinates.1) else {
             return;
         };
-        if !matches!(&hit_target, ui::ExplorerHitTarget::Scrollbar) {
-            self.clear_explorer_scrollbar_drag();
-        }
         let index = match hit_target {
             ui::ExplorerHitTarget::SavePicker(focus) => {
                 self.set_explorer_focus(ui::ExplorerFocus::SavePicker(focus));
@@ -1353,38 +1323,40 @@ impl ShellSession {
             }
             ui::ExplorerHitTarget::EmptyTable => {
                 self.set_explorer_focus(ui::ExplorerFocus::Files);
-                let _ = self.update_explorer_state(|state| {
-                    state.clear_selection();
-                });
+                self.pages.explorer.interaction.clear_anchor();
+                self.apply_explorer_command(ExplorerCommand::ClearSelection, platform);
                 return;
             }
-            ui::ExplorerHitTarget::Scrollbar => {
-                self.begin_explorer_scrollbar_drag(coordinates);
-                return;
-            }
-            ui::ExplorerHitTarget::OverlaySurface => return,
+            ui::ExplorerHitTarget::Scrollbar | ui::ExplorerHitTarget::OverlaySurface => return,
         };
         self.set_explorer_focus(ui::ExplorerFocus::Files);
         let Some(state) = self.app.explorer_state() else {
             return;
         };
         let selecting = state.selection_mode;
-        let selection_mode = crate::explorer_rules().selection_mode(
-            state,
-            tundra_sdk::files::SelectionGesture::Pointer {
-                shift: modifiers.shift,
-                toggle: explorer_toggle_modifier(platform.kind(), modifiers),
-            },
+        let rows = ui::ExplorerRows {
+            len: state.entries.len(),
+            path: &|index| &state.entries[index].path,
+        };
+        let interaction = &mut self.pages.explorer.interaction;
+        interaction.follow_files(layout.visible_start);
+        let selection = interaction.click_row(
+            rows,
+            model.selected_index,
+            index,
+            modifiers,
+            platform.kind() == PlatformKind::Macos,
+            selecting,
         );
-        self.apply_explorer_command(
-            ExplorerCommand::SelectIndexWithMode(index, selection_mode),
-            platform,
-        );
+        let replace = matches!(selection, Some(FileSelection::Replace(_)));
+        if let Some(selection) = selection {
+            self.apply_explorer_command(ExplorerCommand::Select(selection), platform);
+        }
         if matches!(
             self.pages.explorer.explorer_purpose,
             ExplorerPurpose::EditorSaveAs { .. }
         ) {
-            if selection_mode == file_service::ExplorerSelectionMode::Replace
+            if replace
                 && !self.select_explorer_save_filename(platform)
                 && click == ClickKind::Double
             {
@@ -1395,18 +1367,21 @@ impl ShellSession {
         if selecting {
             return;
         }
-        if click == ClickKind::Double
-            && selection_mode == file_service::ExplorerSelectionMode::Replace
-        {
+        if click == ClickKind::Double && replace {
             self.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
             return;
         }
-        if self.app.explorer_state().is_none_or(|state| {
-            state.current_location.is_trash() || state.effective_selected_paths().is_empty()
-        }) {
-            return;
+        if let Some(state) = self
+            .app
+            .explorer_state()
+            .filter(|state| !state.current_location.is_trash())
+        {
+            self.pages.explorer.interaction.begin_drag(
+                coordinates,
+                state.listing_revision,
+                state.effective_selected_paths(),
+            );
         }
-        self.apply_explorer_command(ExplorerCommand::BeginDrag, platform);
     }
 
     pub(in crate::session) fn activate_explorer_toolbar(
@@ -1461,7 +1436,12 @@ impl ShellSession {
                     self.apply_explorer_command(ExplorerCommand::ToggleSubfolders, platform)
                 }
                 ExplorerToolbarAction::SelectionMode => {
-                    self.apply_explorer_command(ExplorerCommand::ToggleSelectionMode, platform)
+                    let current = self.explorer_focused_path();
+                    self.pages.explorer.interaction.cancel_pointer();
+                    self.apply_explorer_command(
+                        ExplorerCommand::ToggleSelectionMode { current },
+                        platform,
+                    )
                 }
                 ExplorerToolbarAction::Open => {
                     self.apply_explorer_command(ExplorerCommand::OpenSelected, platform)
@@ -1869,43 +1849,22 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn update_explorer_drag(
-        &mut self,
-        coordinates: CellPosition,
-        modifiers: InputModifiers,
-        platform: &dyn Platform,
-    ) {
-        if matches!(
-            self.scrollbar_drag,
-            Some(
-                ScrollbarDragState::Explorer { .. } | ScrollbarDragState::ExplorerLocations { .. }
-            )
-        ) {
-            self.drag_explorer_scrollbar(coordinates);
+    pub(in crate::session) fn update_explorer_drag(&mut self, coordinates: CellPosition) {
+        if self.resolved_explorer_overlay().is_some() {
+            self.clear_explorer_pointer_capture();
             return;
         }
-        let left_start_cell = self
-            .drag_tracker
-            .filter(|tracker| tracker.button == PointerButton::Left)
-            .is_some_and(|tracker| tracker.origin_coordinates != coordinates);
-        if !left_start_cell {
+        if !self.pages.explorer.interaction.has_pointer_capture() {
             return;
         }
-        if self
-            .app
-            .explorer_state()
-            .and_then(|state| state.drag.as_ref())
-            .is_none()
-        {
-            return;
+        if let Some(state) = self.app.explorer_state() {
+            let destination = self.explorer_drop_destination_at(coordinates);
+            self.pages.explorer.interaction.track_drag(
+                coordinates,
+                state.listing_revision,
+                destination,
+            );
         }
-        let target = self.explorer_drop_destination_at(coordinates);
-        let mode = if explorer_copy_modifier(platform.kind(), modifiers) {
-            file_service::ExplorerTransferMode::Copy
-        } else {
-            file_service::ExplorerTransferMode::Move
-        };
-        self.apply_explorer_command(ExplorerCommand::UpdateDrag { target, mode }, platform);
     }
 
     pub(in crate::session) fn drop_explorer_drag(
@@ -1914,98 +1873,44 @@ impl ShellSession {
         modifiers: InputModifiers,
         platform: &dyn Platform,
     ) {
-        if self.clear_explorer_scrollbar_drag() {
-            let _ = self.update_explorer_state(|state| {
-                state.drag = None;
-            });
+        if self.resolved_explorer_overlay().is_some() {
+            self.clear_explorer_pointer_capture();
             return;
         }
-        // A normal click also creates a potential drag so keyboard/mouse selection stays unified.
-        // Only a preceding terminal Drag event may activate it; mouse-up by itself must never turn
-        // a click into a move (especially a self-drop on a directory row).
-        let drag_active = self
-            .app
-            .explorer_state()
-            .and_then(|state| state.drag.as_ref())
-            .is_some_and(|drag| drag.active);
-        if drag_active {
-            self.update_explorer_drag(coordinates, modifiers, platform);
-        }
-        let has_target = self
-            .app
-            .explorer_state()
-            .and_then(|state| state.drag.as_ref())
-            .and_then(|drag| drag.target.as_ref())
-            .is_some();
-        self.apply_explorer_command(
-            if has_target {
-                ExplorerCommand::DropDrag
-            } else {
-                ExplorerCommand::CancelDrag
-            },
-            platform,
-        );
-    }
-
-    pub(in crate::session) fn begin_explorer_scrollbar_drag(&mut self, coordinates: CellPosition) {
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
+        let Some(state) = self.app.explorer_state() else {
             return;
         };
-        let layout = ui::explorer_layout(main, &self.to_explorer_layout_view_model());
-        let Some(scrollbar) = layout.scrollbar else {
-            return;
-        };
-        if !ScrollbarOrientation::VerticalRight.hit_test(scrollbar.thumb, coordinates) {
-            return;
-        }
-        let _ = self.update_explorer_state(|state| {
-            state.drag = None;
-        });
-        self.scrollbar_drag = Some(ScrollbarDragState::Explorer {
-            grab_offset: coordinates.1.saturating_sub(scrollbar.thumb.y),
-        });
-    }
-
-    pub(in crate::session) fn drag_explorer_scrollbar(&mut self, coordinates: CellPosition) {
-        let Some(ScrollbarDragState::Explorer { grab_offset }) = self.scrollbar_drag else {
-            return;
-        };
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
-            return;
-        };
-        let model = self.to_explorer_layout_view_model();
-        let layout = ui::explorer_layout(main, &model);
-        let Some(scrollbar) = layout.scrollbar else {
-            self.clear_explorer_scrollbar_drag();
-            return;
-        };
-        let window_start = scrollbar_window_start(
-            coordinates.1,
-            grab_offset,
-            scrollbar.track.y,
-            scrollbar.track.height,
-            scrollbar.thumb.height,
-            model.entry_count(),
-            layout.visible_capacity,
-        );
-        let _ = self.update_explorer_state(|state| {
-            state.viewport_offset = window_start;
-            state.viewport_follows_focus = false;
-        });
-    }
-
-    pub(in crate::session) fn clear_explorer_scrollbar_drag(&mut self) -> bool {
-        if matches!(
-            self.scrollbar_drag,
-            Some(ScrollbarDragState::Explorer { .. })
+        let destination = self.explorer_drop_destination_at(coordinates);
+        if let Some(transfer) = self.pages.explorer.interaction.finish_drag(
+            coordinates,
+            state.listing_revision,
+            destination,
+            modifiers,
+            platform.kind() == PlatformKind::Macos,
         ) {
-            self.scrollbar_drag = None;
-            true
-        } else {
-            false
+            self.apply_explorer_command(
+                ExplorerCommand::TransferSelection {
+                    sources: transfer.sources,
+                    destination: transfer.destination,
+                    mode: transfer.mode,
+                },
+                platform,
+            );
         }
+    }
+
+    pub(in crate::session) fn explorer_focused_path(&self) -> Option<PathBuf> {
+        let state = self.app.explorer_state()?;
+        let rows = ui::ExplorerRows {
+            len: state.entries.len(),
+            path: &|index| &state.entries[index].path,
+        };
+        let index = self
+            .pages
+            .explorer
+            .interaction
+            .focused_index(rows, state.selection_reference())?;
+        Some(state.entries[index].path.clone())
     }
 
     pub(in crate::session) fn explorer_index_at(&self, coordinates: CellPosition) -> Option<usize> {
@@ -2104,6 +2009,7 @@ impl ShellSession {
     ) -> Option<std::path::PathBuf> {
         use tundra_sdk::files::DropSite;
         let state = self.app.explorer_state()?;
+        let breadcrumb;
         let site = match self.explorer_hit_target_at(coordinates)? {
             ui::ExplorerHitTarget::Entry(index) => {
                 let entry = state.entries.get(index)?;
@@ -2122,35 +2028,14 @@ impl ShellSession {
                 }
             }
             ui::ExplorerHitTarget::Breadcrumb(index) => {
-                return self.explorer_breadcrumb_path(&self.to_explorer_layout_view_model(), index);
+                breadcrumb =
+                    self.explorer_breadcrumb_path(&self.to_explorer_layout_view_model(), index)?;
+                DropSite::Ancestor(&breadcrumb)
             }
             ui::ExplorerHitTarget::EmptyTable => DropSite::Background,
             _ => return None,
         };
         crate::explorer_rules().drop_destination(state, site)
-    }
-}
-
-fn explorer_quick_location_index(model: &ui::ExplorerViewModel, key: InputKey) -> Option<usize> {
-    let enabled = model
-        .quick_locations
-        .iter()
-        .enumerate()
-        .filter_map(|(index, location)| location.enabled.then_some(index))
-        .collect::<Vec<_>>();
-    let current = enabled.iter().position(|&index| {
-        model
-            .quick_location_focus
-            .map_or(model.quick_locations[index].current, |focus| focus == index)
-    });
-    match (key, current) {
-        (InputKey::Down, Some(position)) => Some(enabled[(position + 1) % enabled.len()]),
-        (InputKey::Up, Some(position)) => {
-            Some(enabled[position.checked_sub(1).unwrap_or(enabled.len() - 1)])
-        }
-        (InputKey::Home | InputKey::Down, _) => enabled.first().copied(),
-        (InputKey::End | InputKey::Up, _) => enabled.last().copied(),
-        _ => None,
     }
 }
 
@@ -2172,30 +2057,6 @@ fn explorer_quick_location_command(
                 ExplorerCommand::Navigate(location.path.clone())
             }
         })
-}
-
-pub(in crate::session) fn explorer_toggle_modifier(
-    kind: PlatformKind,
-    modifiers: InputModifiers,
-) -> bool {
-    match kind {
-        PlatformKind::Macos => modifiers.super_key || modifiers.control,
-        PlatformKind::Windows | PlatformKind::Linux | PlatformKind::Unsupported => {
-            modifiers.control
-        }
-    }
-}
-
-pub(in crate::session) fn explorer_copy_modifier(
-    kind: PlatformKind,
-    modifiers: InputModifiers,
-) -> bool {
-    match kind {
-        PlatformKind::Macos => modifiers.alt,
-        PlatformKind::Windows | PlatformKind::Linux | PlatformKind::Unsupported => {
-            modifiers.control
-        }
-    }
 }
 
 pub(in crate::session) fn explorer_command_requires_global_settings_permission(

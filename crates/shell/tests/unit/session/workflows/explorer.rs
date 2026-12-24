@@ -55,7 +55,7 @@ fn shared_picker_enter_uses_the_selected_file_after_focus_moves_to_a_folder() {
             &platform,
         );
         let explorer = state.app.explorer_state().unwrap();
-        assert_eq!(explorer.selected_path(), Some(root.join("00-folder")));
+        assert_eq!(state.explorer_focused_path(), Some(root.join("00-folder")));
         assert_eq!(explorer.single_selected_entry().unwrap().name, "first.mp3");
         state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
         assert_eq!(state.active_screen(), ShellScreen::Explorer);
@@ -85,7 +85,9 @@ fn shared_picker_enter_rejects_mixed_selection_and_never_plays_a_save_selection(
         assert!(state.window_picked_files.is_empty());
         if save {
             state.update_explorer_state(|s| {
-                s.select_index(0, file_service::ExplorerSelectionMode::Toggle)
+                s.update_browser(ExplorerCommand::Select(
+                    file_service::FileSelection::Toggle(s.entries[0].path.clone()),
+                ))
             });
             assert!(
                 !state
@@ -117,7 +119,10 @@ fn shared_picker_enter_rejects_mixed_selection_and_never_plays_a_save_selection(
 fn shared_picker_enter_navigates_the_selected_folder_even_when_a_file_has_focus() {
     for save in [false, true] {
         let (mut state, platform, _guard, root) = shared_picker_fixture(save);
-        state.apply_explorer_command(ExplorerCommand::SelectIndex(0), &platform);
+        state.apply_explorer_command(
+            ExplorerCommand::Select(file_service::FileSelection::Replace(root.join("00-folder"))),
+            &platform,
+        );
         state.apply_input_with_platform(
             InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::CTRL),
             &platform,
@@ -186,7 +191,6 @@ fn explorer_test_context_menu(state: &ShellSession) -> ui::ExplorerContextMenuVi
 
 #[test]
 fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
-    use file_service::ExplorerSelectionMode;
     use ratatui::{Terminal, backend::TestBackend};
 
     let (mut state, _, _guard) = explorer_terminal_test_fixture();
@@ -202,11 +206,12 @@ fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
             })
             .collect();
         explorer.apply_projection();
-        explorer.select_index(1_002, ExplorerSelectionMode::Replace);
-        explorer.select_index(1_005, ExplorerSelectionMode::Toggle);
-        explorer.viewport_offset = 1_000;
-        explorer.viewport_follows_focus = false;
+        explorer.select_path(explorer.entries[1_002].path.clone());
+        explorer.update_browser(ExplorerCommand::Select(
+            file_service::FileSelection::Toggle(explorer.entries[1_005].path.clone()),
+        ));
     });
+    state.pages.explorer.interaction.scroll_files(1_000);
     state.take_explorer_formatted_row_count();
     state.refresh_hit_map();
 
@@ -273,18 +278,20 @@ fn explorer_formats_only_rendered_rows_after_scrolling_and_resizing() {
 
 #[test]
 fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
-    use file_service::ExplorerSelectionMode;
-
-    let (mut state, _, _guard) = explorer_terminal_test_fixture();
+    let (mut state, platform, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
     state.update_explorer_state(|explorer| {
         explorer.entries[0].open_policy = platform::FileOpenPolicy::launcher_required(
             platform::ExecutableKind::Script,
             "Requires launcher",
         );
-        explorer.select_index(0, ExplorerSelectionMode::Replace);
-        explorer.select_index(1, ExplorerSelectionMode::FocusOnly);
+        explorer.select_path(explorer.entries[0].path.clone());
     });
+    state.apply_input_with_platform(
+        InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::CTRL),
+        &platform,
+    );
+    assert_eq!(state.to_explorer_view_model().selected_index, Some(1));
     state.open_explorer_popup(ExplorerOverlayMode::ContextMenu { anchor: (1, 1) }, (1, 1));
     assert!(
         explorer_test_context_menu(&state)
@@ -302,7 +309,9 @@ fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
     assert_eq!(properties.properties[0].value, "first.txt");
 
     state.update_explorer_state(|explorer| {
-        explorer.select_index(1, ExplorerSelectionMode::Toggle);
+        explorer.update_browser(ExplorerCommand::Select(
+            file_service::FileSelection::Toggle(explorer.entries[1].path.clone()),
+        ));
     });
     let Some(ui::ExplorerOverlayViewModel::Properties(properties)) =
         state.to_explorer_layout_view_model().overlay
@@ -323,9 +332,13 @@ fn explorer_context_and_properties_use_the_selection_when_focus_moves() {
             .any(|item| item.id == "add-to-launcher")
     );
     state.update_explorer_state(|explorer| {
-        explorer.select_index(1, ExplorerSelectionMode::Replace);
-        explorer.select_index(0, ExplorerSelectionMode::FocusOnly);
+        explorer.select_path(explorer.entries[1].path.clone());
     });
+    state.navigate_explorer_selection(
+        KeyInput::with_modifiers(InputKey::Up, InputModifiers::CTRL),
+        &platform,
+    );
+    assert_eq!(state.to_explorer_view_model().selected_index, Some(0));
     assert!(
         !explorer_test_context_menu(&state)
             .items
@@ -343,7 +356,7 @@ fn explorer_shortcut_and_context_menu_resolve_the_same_live_target() {
             if trash {
                 explorer.current_location = file_service::ExplorerLocation::Trash;
             }
-            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
+            explorer.select_path(explorer.entries[0].path.clone());
         });
         let (id, routed) = if trash {
             ("restore", ShellCommand::ExplorerRestore)
@@ -371,7 +384,7 @@ fn explorer_shortcut_and_context_menu_resolve_the_same_live_target() {
 
 #[test]
 fn explorer_trash_properties_show_the_restore_location() {
-    let (mut state, _, _guard) = explorer_terminal_test_fixture();
+    let (mut state, platform, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
     let original = std::path::PathBuf::from("/original/first.txt");
     for (path, expected) in [
@@ -380,7 +393,7 @@ fn explorer_trash_properties_show_the_restore_location() {
     ] {
         state.update_explorer_state(|explorer| {
             explorer.current_location = file_service::ExplorerLocation::Trash;
-            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
+            explorer.select_path(explorer.entries[0].path.clone());
             explorer.entries[0].original_path = path;
         });
         assert!(explorer_test_layout(&state).action_bar.status.is_empty());
@@ -410,7 +423,7 @@ fn trash_delete_never_empties_other_items_and_empty_confirmation_defaults_to_can
     );
     state.update_explorer_state(|explorer| {
         explorer.current_location = file_service::ExplorerLocation::Trash;
-        explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
+        explorer.select_path(explorer.entries[0].path.clone());
     });
     let before = state.app.explorer_state().unwrap().entries.clone();
     state.apply_input_with_platform(InputEvent::key(InputKey::Delete), &platform);
@@ -451,14 +464,11 @@ fn trash_delete_never_empties_other_items_and_empty_confirmation_defaults_to_can
 #[test]
 fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
     let mut state = explorer_routing_test_state();
-    let _ = state.update_explorer_state(|explorer| {
-        explorer.drag = Some(file_service::ExplorerDragState {
-            sources: vec![std::path::PathBuf::from("source")],
-            target: None,
-            mode: file_service::ExplorerTransferMode::Copy,
-            active: true,
-        });
-    });
+    state
+        .pages
+        .explorer
+        .interaction
+        .begin_drag((0, 0), 0, vec!["source".into()]);
     let top = hit_region_center(&state, ShellComponent::TopBar);
 
     let routed = state.route_input_at(
@@ -470,14 +480,7 @@ fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
         RoutedTarget::Component(ShellComponent::TopBar)
     );
     assert_eq!(routed.command, ShellCommand::CaptureOverlayInput);
-    assert!(
-        state
-            .app
-            .explorer_state()
-            .expect("Explorer state")
-            .drag
-            .is_none()
-    );
+    assert!(!state.pages.explorer.interaction.has_pointer_capture());
 
     let status = hit_region_center(&state, ShellComponent::StatusBar);
     let routed = state.route_input_at(
@@ -512,14 +515,11 @@ fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
         assert_eq!(routed.command, ShellCommand::CaptureOverlayInput);
     }
 
-    let _ = state.update_explorer_state(|explorer| {
-        explorer.drag = Some(file_service::ExplorerDragState {
-            sources: vec![std::path::PathBuf::from("source")],
-            target: None,
-            mode: file_service::ExplorerTransferMode::Move,
-            active: true,
-        });
-    });
+    state
+        .pages
+        .explorer
+        .interaction
+        .begin_drag((0, 0), 0, vec!["source".into()]);
     let (target, command) = state.route_explorer_mouse(
         ui::MouseEvent {
             position: ui::Point::new(top.0, top.1),
@@ -531,14 +531,7 @@ fn explorer_never_receives_shell_chrome_pointer_commands_and_clears_drag() {
     );
     assert_eq!(target, RoutedTarget::Component(ShellComponent::TopBar));
     assert_eq!(command, ShellCommand::CaptureOverlayInput);
-    assert!(
-        state
-            .app
-            .explorer_state()
-            .expect("Explorer state")
-            .drag
-            .is_none()
-    );
+    assert!(!state.pages.explorer.interaction.has_pointer_capture());
 }
 
 #[test]
@@ -698,7 +691,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 state.set_explorer_focus(ExplorerFocus::Search);
                 state.apply_input_with_platform(InputEvent::key(InputKey::Tab), &platform);
                 assert_eq!(
-                    state.pages.explorer.explorer_focus,
+                    state.pages.explorer.interaction.focus,
                     ExplorerFocus::Toolbar(action)
                 );
                 state.apply_input_with_platform(InputEvent::key(InputKey::Space), &platform);
@@ -749,7 +742,10 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 .position(|entry| entry.path == path)
                 .unwrap();
             assert!(model.entries[index].name.contains("inside"));
-            state.apply_explorer_command(ExplorerCommand::SelectIndex(index), &platform);
+            state.apply_explorer_command(
+                ExplorerCommand::Select(file_service::FileSelection::Replace(path)),
+                &platform,
+            );
             state.apply_explorer_command(ExplorerCommand::Copy, &platform);
             assert_eq!(
                 state
@@ -789,7 +785,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
 
 #[test]
 fn delayed_explorer_rename_and_undo_keep_new_search_sort_and_selection() {
-    use file_service::{ExplorerSelectionMode, ExplorerSortDirection, ExplorerSortField};
+    use file_service::{ExplorerSortDirection, ExplorerSortField};
 
     for (undo, query) in [(false, "second"), (true, "txt")] {
         let (mut state, platform, _guard) = explorer_terminal_test_fixture();
@@ -799,7 +795,7 @@ fn delayed_explorer_rename_and_undo_keep_new_search_sort_and_selection() {
         let controller = state.app.explorer_controller();
         let auth = state.app.auth_session().cloned();
         let mut submitted = state.app.explorer_state().unwrap().clone();
-        submitted.select_index(0, ExplorerSelectionMode::Replace);
+        submitted.select_path(submitted.entries[0].path.clone());
         let directory = submitted.current_path.clone();
         if undo {
             controller.apply(
@@ -817,7 +813,9 @@ fn delayed_explorer_rename_and_undo_keep_new_search_sort_and_selection() {
         for command in [
             ExplorerCommand::Search(query.into()),
             ExplorerCommand::SetSort(ExplorerSortField::Name),
-            ExplorerCommand::SelectIndex(0),
+            ExplorerCommand::Select(file_service::FileSelection::Replace(
+                directory.join("second.txt"),
+            )),
         ] {
             state
                 .app
@@ -1258,7 +1256,7 @@ fn explorer_search_shortcut_preserves_text_input_and_sort() {
         );
         if mode == ExplorerInputMode::Rename {
             state.update_explorer_state(|explorer| {
-                explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
+                explorer.select_path(explorer.entries[0].path.clone());
             });
         }
         state.begin_explorer_input(mode);
@@ -1391,7 +1389,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
                 .iter()
                 .position(|entry| entry.path == path)
                 .unwrap();
-            explorer.select_index(index, file_service::ExplorerSelectionMode::Replace);
+            explorer.select_path(explorer.entries[index].path.clone());
         });
         state.set_explorer_focus(ui::ExplorerFocus::Files);
     };
@@ -1574,4 +1572,128 @@ fn archive_dialog_discards_password_when_switching_to_tar_gz() {
     assert_eq!(form.fields[0].value, "临时归档.zip");
     assert_eq!(form.fields[1].value, "ZIP");
     assert!(form.fields[2].secret && form.fields[2].value.is_empty());
+}
+
+#[test]
+fn file_rows_share_keyboard_range_and_touch_selection_between_browse_and_picker() {
+    for browse in [true, false] {
+        let (mut state, platform, _guard, root) = shared_picker_fixture(false);
+        if browse {
+            state.pages.explorer.explorer_purpose = ExplorerPurpose::Browse;
+        }
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::SHIFT),
+            &platform,
+        );
+        let paths = |state: &ShellSession| {
+            state
+                .app
+                .explorer_state()
+                .unwrap()
+                .effective_selected_paths()
+        };
+        assert_eq!(
+            paths(&state),
+            [root.join("first.mp3"), root.join("second.mp3")]
+        );
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Up, InputModifiers::CTRL),
+            &platform,
+        );
+        assert_eq!(state.explorer_focused_path(), Some(root.join("first.mp3")));
+        assert_eq!(
+            paths(&state),
+            [root.join("first.mp3"), root.join("second.mp3")]
+        );
+        state.apply_explorer_command(
+            ExplorerCommand::ToggleSelectionMode { current: None },
+            &platform,
+        );
+        let row = explorer_test_layout(&state).rows[1].area;
+        let point = (row.x, row.y);
+        state.apply_input_with_platform(
+            InputEvent::mouse_down(PointerButton::Left, point),
+            &platform,
+        );
+        state
+            .apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, point), &platform);
+        assert_eq!(paths(&state), [root.join("second.mp3")]);
+    }
+}
+
+#[test]
+fn file_drag_submits_once_and_discards_old_coordinates_after_interruptions() {
+    for interruption in [
+        None,
+        Some("resize"),
+        Some("focus"),
+        Some("sort"),
+        Some("popup"),
+    ] {
+        let (mut state, platform, _guard, root) = shared_picker_fixture(false);
+        state.pages.explorer.explorer_purpose = ExplorerPurpose::Browse;
+        let layout = explorer_test_layout(&state);
+        let source = layout.rows[1].area;
+        let target = layout.rows[0].area;
+        let start = (source.x, source.y);
+        let end = (target.x, target.y);
+        state.apply_input_with_platform(
+            InputEvent::mouse_down(PointerButton::Left, start),
+            &platform,
+        );
+        state
+            .apply_input_with_platform(InputEvent::mouse_drag(PointerButton::Left, end), &platform);
+        assert!(state.to_explorer_view_model().entry_presentations[0].drop_target);
+        match interruption {
+            Some("resize") => {
+                state.apply_input_with_platform(
+                    InputEvent::Resize {
+                        width: 108,
+                        height: 20,
+                    },
+                    &platform,
+                );
+            }
+            Some("focus") => {
+                state.apply_input_with_platform(InputEvent::FocusLost, &platform);
+            }
+            Some("sort") => {
+                state.apply_explorer_command(
+                    ExplorerCommand::SetSort(file_service::ExplorerSortField::Name),
+                    &platform,
+                );
+            }
+            Some("popup") => state.open_explorer_popup(ExplorerOverlayMode::MoreActions, start),
+            _ => {}
+        }
+        let destination = root.join("00-folder").join("first.mp3");
+        state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, end), &platform);
+        if interruption.is_none() {
+            assert!(destination.is_file());
+            assert!(!root.join("first.mp3").exists());
+            std::fs::write(&destination, "after the first transfer").unwrap();
+            state.apply_input_with_platform(
+                InputEvent::mouse_up(PointerButton::Left, end),
+                &platform,
+            );
+            assert_eq!(
+                std::fs::read_to_string(destination).unwrap(),
+                "after the first transfer"
+            );
+            assert!(
+                state
+                    .app
+                    .explorer_state()
+                    .unwrap()
+                    .pending_conflict
+                    .is_none()
+            );
+        } else {
+            assert!(
+                !destination.exists(),
+                "unexpected transfer after {interruption:?}"
+            );
+            assert!(root.join("first.mp3").is_file());
+        }
+    }
 }

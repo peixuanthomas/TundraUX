@@ -425,7 +425,7 @@ impl ShellSession {
             && (self.handle_home_pointer_scrollbar(&mouse)
                 || self.handle_launcher_pointer_scrollbar(&mouse)
                 || self.handle_diagnostics_detail_pointer(mouse)
-                || self.handle_explorer_locations_pointer(mouse))
+                || self.handle_explorer_scroll_pointer(mouse))
         {
             self.interaction.button_capture = None;
             return None;

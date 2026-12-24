@@ -4,8 +4,8 @@ use ratatui::text::Line;
 
 use super::model::*;
 use crate::components::{
-    DialogLayout, FormLayout, Scrollbar, ScrollbarOrientation, SidebarWorkspaceLayout,
-    terminal_width,
+    DialogLayout, FormLayout, ListViewport, Scrollbar, ScrollbarOrientation,
+    SidebarWorkspaceLayout, terminal_width,
 };
 use crate::screens::shell::{centered_rect, line_in_rect, rect_contains, usize_to_u16};
 
@@ -152,6 +152,22 @@ pub struct ExplorerLayout {
 }
 
 impl ExplorerLayout {
+    pub fn next_focus(&self, model: &ExplorerViewModel, reverse: bool) -> Option<ExplorerFocus> {
+        let targets = self.focus_targets(model);
+        let len = targets.len();
+        if len == 0 {
+            return None;
+        }
+        let index = targets.iter().position(|(focus, _)| *focus == model.focus);
+        let next = match (index, reverse) {
+            (Some(index), true) => (index + len - 1) % len,
+            (Some(index), false) => (index + 1) % len,
+            (None, true) => len - 1,
+            (None, false) => 0,
+        };
+        Some(targets[next].0)
+    }
+
     pub fn focus_targets(&self, model: &ExplorerViewModel) -> Vec<(ExplorerFocus, Rect)> {
         let mut targets = self
             .toolbar_buttons
@@ -690,23 +706,13 @@ fn explorer_breadcrumb_layouts(
 }
 
 fn explorer_visible_start(model: &ExplorerViewModel, capacity: usize) -> usize {
-    if model.entry_count() == 0 || capacity == 0 {
-        return 0;
-    }
-    let max_start = model.entry_count().saturating_sub(capacity);
-    let mut start = model.viewport_offset.min(max_start);
+    let viewport = ListViewport::new(model.entry_count(), capacity, model.viewport_offset);
     if model.viewport_follows_focus
-        && let Some(focused) = model
-            .selected_index
-            .filter(|index| *index < model.entry_count())
+        && let Some(focused) = model.selected_index
     {
-        if focused < start {
-            start = focused;
-        } else if focused >= start.saturating_add(capacity) {
-            start = focused.saturating_add(1).saturating_sub(capacity);
-        }
+        return viewport.reveal(focused).start();
     }
-    start.min(max_start)
+    viewport.start()
 }
 
 fn explorer_column_layouts(area: Rect, mode: ExplorerLayoutMode) -> Vec<ExplorerColumnLayout> {

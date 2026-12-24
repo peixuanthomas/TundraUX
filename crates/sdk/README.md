@@ -6,6 +6,8 @@ For F1, return [Help](src/help.rs) with localized groups and rows or shared sect
 
 The Settings template's update history declares revision rows, the selected SHA and whether selection is available. The application rechecks the SHA when it receives a selection and again before installation.
 
+The file browser accepts native paths for replacing, toggling and extending a selection. A transfer carries the selected paths, the destination and the requested copy or move. The UI Kit owns the range anchor, viewport and pending gesture.
+
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
 
 ## First application

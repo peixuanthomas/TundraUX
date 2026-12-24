@@ -105,9 +105,7 @@ impl ShellSession {
                 return true;
             }
             self.update_explorer_state(|state| {
-                if let Some(index) = state.entries.iter().position(|entry| entry.path == path) {
-                    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
-                }
+                state.select_path(path.clone());
             });
         }
         let ExplorerPurpose::EditorSaveAs { input, .. } = &mut self.pages.explorer.explorer_purpose
@@ -131,7 +129,7 @@ impl ShellSession {
         ) {
             return;
         }
-        let focus = self.pages.explorer.explorer_focus;
+        let focus = self.pages.explorer.interaction.focus;
         let filename = focus == ExplorerFocus::SavePicker(ExplorerSaveFocus::Filename);
         if let InputEvent::Key(key) = &event {
             if key.phase == InputPhase::Release {

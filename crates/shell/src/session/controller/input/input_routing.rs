@@ -420,24 +420,6 @@ impl ShellSession {
             }
             match (self.scrollbar_drag, mouse.kind) {
                 (
-                    Some(ScrollbarDragState::Explorer { .. }),
-                    ui::MouseEventKind::Drag(PointerButton::Left),
-                ) => {
-                    return (
-                        RoutedTarget::Component(ShellComponent::Explorer),
-                        ShellCommand::ExplorerDragUpdate(coordinates, mouse.modifiers),
-                    );
-                }
-                (
-                    Some(ScrollbarDragState::Explorer { .. }),
-                    ui::MouseEventKind::Up(PointerButton::Left),
-                ) => {
-                    return (
-                        RoutedTarget::Component(ShellComponent::Explorer),
-                        ShellCommand::ExplorerDrop(coordinates, mouse.modifiers),
-                    );
-                }
-                (
                     Some(ScrollbarDragState::Diagnostics { .. }),
                     ui::MouseEventKind::Drag(PointerButton::Left),
                 ) => {

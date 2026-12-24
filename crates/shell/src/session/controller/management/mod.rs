@@ -1641,7 +1641,7 @@ impl ShellSession {
             if let Some(state) = self.app.explorer_state() {
                 if let Some(index) = state.entries.iter().position(|e| e.path == path) {
                     let mut state = state.clone();
-                    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
+                    state.select_path(state.entries[index].path.clone());
                     self.app.dispatch_at(
                         crate::host_state::SessionCommand::SetExplorerState(Some(state)),
                         Instant::now(),

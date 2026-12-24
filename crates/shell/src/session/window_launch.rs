@@ -367,8 +367,13 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn select_explorer_path(&mut self, path: &Path) -> bool {
-        self.update_explorer_state(|state| state.reveal_and_select(path))
-            .unwrap_or(false)
+        let selected = self
+            .update_explorer_state(|state| state.reveal_and_select(path))
+            .unwrap_or(false);
+        if selected {
+            self.pages.explorer.interaction.focus_selected();
+        }
+        selected
     }
 
     pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {

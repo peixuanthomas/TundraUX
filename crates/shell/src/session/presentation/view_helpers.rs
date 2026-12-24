@@ -126,7 +126,7 @@ pub(in crate::session) fn explorer_system_time_label(
 
 pub(in crate::session) fn explorer_breadcrumb_view_models(
     path: &std::path::Path,
-    state: &ExplorerState,
+    drop_target: Option<&std::path::Path>,
 ) -> Vec<ui::ExplorerBreadcrumbViewModel> {
     let mut ancestors = path.ancestors().collect::<Vec<_>>();
     ancestors.reverse();
@@ -145,11 +145,7 @@ pub(in crate::session) fn explorer_breadcrumb_view_models(
                 label,
                 ancestor.display().to_string(),
             );
-            model.drop_target = state
-                .drag
-                .as_ref()
-                .and_then(|drag| drag.target.as_ref())
-                .is_some_and(|target| target == ancestor);
+            model.drop_target = drop_target == Some(ancestor);
             model
         })
         .collect()

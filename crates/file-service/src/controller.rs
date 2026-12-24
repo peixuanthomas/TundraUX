@@ -191,9 +191,6 @@ impl ExplorerController {
             BrowserEffect::FilesystemRequired => {
                 return Err(invalid(msg!("file-operation-unavailable-in-trash")));
             }
-            BrowserEffect::DragWithoutDestination => {
-                return Err(invalid(msg!("file-operation-drag-no-destination")));
-            }
             BrowserEffect::Navigate(target, navigation) => {
                 match (target, navigation) {
                     (ExplorerLocation::Directory(path), Navigation::New) => self

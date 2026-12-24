@@ -109,7 +109,7 @@ impl ShellSession {
                 target.push_str(&format!(":{:?}", self.pages.browser.view.focus));
             }
             ShellScreen::Explorer => {
-                target.push_str(&format!(":{:?}", self.pages.explorer.explorer_focus));
+                target.push_str(&format!(":{:?}", self.pages.explorer.interaction.focus));
             }
             ShellScreen::Launcher => {
                 if self.pages.launcher.search.state.focused {

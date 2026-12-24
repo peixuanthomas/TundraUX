@@ -603,9 +603,7 @@ fn escape_clears_explorer_transient_actions_before_location_history() {
         InputEvent::mouse_down(PointerButton::Left, first),
         &platform,
     );
-    assert!(state.app_state().explorer_state().unwrap().drag.is_some());
     state.apply_input_with_platform(InputEvent::key(InputKey::Escape), &platform);
-    assert!(state.app_state().explorer_state().unwrap().drag.is_none());
     assert_eq!(
         Path::new(&state.to_explorer_view_model().current_path),
         nested

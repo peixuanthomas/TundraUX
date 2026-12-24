@@ -2,7 +2,7 @@
 
 File Explorer defines commands, menus and forms for folders, Trash, the editor and file pickers. It returns native paths independently of how names were displayed.
 
-The [browser](src/browser/mod.rs) owns selection, navigation history, drag targets, delete confirmation, conflict prompts and preferences. Foreground and background transfers use the same rule for applying a choice to the remaining files. It uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
+The [browser](src/browser/mod.rs) owns the selected paths, navigation history, available destinations, delete confirmation, conflict prompts and preferences. The UI Kit converts keys, taps and drags to path-based selection and transfer requests. Foreground and background transfers use the same rule for applying a choice to the remaining files. Explorer uses one [filter](src/browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](src/browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
 
 [File properties](src/properties.rs) and directory rows share size and attribute labels. The dialog shows the original location in Trash, any opening restriction and a selection count when there is no single item.
 

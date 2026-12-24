@@ -67,38 +67,14 @@ impl BrowserRules for Rules {
             current_location: ExplorerLocation::Directory(path.clone()),
             current_path: path,
             config,
-            selected_index: 0,
+            implicit_selection: None,
             selected_paths: Default::default(),
             selection_mode: false,
-            selection_anchor: None,
             selection_cleared: false,
-            viewport_offset: 0,
-            viewport_follows_focus: true,
             back_history: Vec::new(),
             forward_history: Vec::new(),
             query: String::new(),
             include_subfolders: false,
-            drag: None,
-        }
-    }
-
-    fn selection_mode(
-        &self,
-        state: &BrowserState,
-        gesture: SelectionGesture,
-    ) -> ExplorerSelectionMode {
-        use ExplorerSelectionMode::*;
-        match gesture {
-            SelectionGesture::Keyboard(Replace) if state.selection_mode => FocusOnly,
-            SelectionGesture::Keyboard(mode) => mode,
-            SelectionGesture::Pointer { .. } if state.selection_mode => Toggle,
-            SelectionGesture::Pointer {
-                shift: true,
-                toggle: true,
-            } => AddRange,
-            SelectionGesture::Pointer { shift: true, .. } => Range,
-            SelectionGesture::Pointer { toggle: true, .. } => Toggle,
-            SelectionGesture::Pointer { .. } => Replace,
         }
     }
 
@@ -113,6 +89,11 @@ impl BrowserRules for Rules {
                 enabled: true,
                 trash: false,
             } => Some(path.to_owned()),
+            DropSite::Ancestor(path) => state
+                .current_location
+                .path()
+                .filter(|parent| parent.starts_with(path))
+                .map(|_| path.to_owned()),
             DropSite::Background => state.current_location.path().map(Path::to_owned),
             _ => None,
         }
@@ -128,19 +109,18 @@ impl BrowserRules for Rules {
         }
     }
 
-    fn selected<'a>(&self, state: &'a BrowserState, focused: Option<&'a Path>) -> Selected<'a> {
-        selection::selected(state, focused)
+    fn selected<'a>(&self, state: &'a BrowserState) -> Selected<'a> {
+        selection::selected(state)
     }
 
     fn project(
         &self,
         state: &mut BrowserState,
         entries: Directory<'_>,
-        focused: Option<&Path>,
         reveal: Option<&Path>,
         picker: Option<&dyn Fn(&Path) -> bool>,
     ) -> Vec<usize> {
-        listing::project(state, entries, focused, reveal, picker)
+        listing::project(state, entries, reveal, picker)
     }
 
     fn recursive_query(&self, state: &BrowserState) -> Option<SearchFilter> {
@@ -203,11 +183,8 @@ impl BrowserRules for Rules {
         }
         state.query.clear();
         state.selected_paths.clear();
-        state.selection_anchor = None;
+        state.implicit_selection = None;
         state.selection_cleared = false;
-        state.selected_index = 0;
-        state.viewport_offset = 0;
-        state.viewport_follows_focus = true;
     }
 
     fn update(
@@ -218,7 +195,6 @@ impl BrowserRules for Rules {
     ) -> BrowserEffect {
         use BrowserEffect as Do;
         use ExplorerCommand::*;
-        use ExplorerSelectionMode as Mode;
         let trash = state.current_location.is_trash();
         if trash
             && matches!(
@@ -231,9 +207,7 @@ impl BrowserRules for Rules {
                     | Copy
                     | Cut
                     | Paste
-                    | BeginDrag
-                    | UpdateDrag { .. }
-                    | DropDrag
+                    | TransferSelection { .. }
                     | ResolveConflict { .. }
             )
         {
@@ -243,37 +217,18 @@ impl BrowserRules for Rules {
             restart_search: true,
             persist: false,
         };
-        let index = state.selected_index;
         match command {
-            SelectNext => selection::select(
-                state,
-                entries,
-                (index + 1).min(entries.len.saturating_sub(1)),
-                Mode::Replace,
-            ),
-            SelectPrevious => {
-                selection::select(state, entries, index.saturating_sub(1), Mode::Replace)
-            }
-            SelectIndex(i) => selection::select(state, entries, i, Mode::Replace),
-            SelectIndexWithMode(i, mode) => selection::select(state, entries, i, mode),
+            Select(selection) => selection::select(state, entries, selection),
             SelectAll => selection::batch(state, entries, false),
             InvertSelection => selection::batch(state, entries, true),
-            ClearSelection => {
+            ClearSelection | CancelSelectionMode => {
+                if command == CancelSelectionMode {
+                    state.selection_mode = false;
+                }
                 state.selected_paths.clear();
-                state.selection_anchor = None;
                 state.selection_cleared = true;
             }
-            ToggleFocused => selection::select(state, entries, index, Mode::Toggle),
-            ToggleSelectionMode => {
-                state.selection_mode = !state.selection_mode;
-                if state.selection_mode {
-                    state.selection_cleared = state.selected_paths.is_empty();
-                } else {
-                    state.selected_paths.clear();
-                    state.selection_cleared = false;
-                }
-                state.drag = None;
-            }
+            ToggleSelectionMode { current } => selection::toggle_mode(state, entries, current),
             Search(query) => {
                 if query != state.query {
                     state.query = query;
@@ -344,46 +299,23 @@ impl BrowserRules for Rules {
             Cut => return Do::Cut,
             Paste => return Do::Paste,
             Undo => return Do::Undo,
-            BeginDrag => {
-                let focused = (index < entries.len).then(|| (entries.get)(index).path);
-                let selected = selection::selected(state, focused);
-                let sources = (0..entries.len)
-                    .map(entries.get)
-                    .filter(|row| selected.contains(row.path))
-                    .map(|row| row.path.to_owned())
-                    .collect::<Vec<_>>();
-                if sources.is_empty() {
-                    return Do::NothingSelected;
-                }
-                state.drag = Some(ExplorerDragState {
-                    sources,
-                    target: None,
-                    mode: ExplorerTransferMode::Move,
-                    active: false,
-                });
-            }
-            UpdateDrag { target, mode } => {
-                if let Some(drag) = &mut state.drag {
-                    drag.target = target;
-                    drag.mode = mode;
-                    drag.active = true;
-                }
-            }
-            DropDrag => {
-                if let Some(drag) = state.drag.take()
-                    && drag.active
-                {
-                    return match drag.target {
-                        Some(destination) => Do::Transfer {
-                            sources: drag.sources,
-                            mode: drag.mode,
-                            destination,
-                        },
-                        None => Do::DragWithoutDestination,
+            TransferSelection {
+                sources,
+                destination,
+                mode,
+            } => {
+                let selected = selection::selected(state);
+                let live = (0..entries.len)
+                    .map(|index| (entries.get)(index).path)
+                    .filter(|path| selected.contains(path));
+                if !sources.is_empty() && live.eq(sources.iter().map(PathBuf::as_path)) {
+                    return Do::Transfer {
+                        sources,
+                        destination,
+                        mode,
                     };
                 }
             }
-            CancelDrag => state.drag = None,
             ResolveConflict {
                 action,
                 apply_to_all,
