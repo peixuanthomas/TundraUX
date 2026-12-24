@@ -392,6 +392,58 @@ fn sorting_preserves_selection_and_the_shift_range_anchor() {
 }
 
 #[test]
+fn a_released_action_cannot_use_a_different_selection() {
+    let area = Rect::new(1, 2, 178, 46);
+    let mut logs = Logs::new(3);
+    let mut controller = ListDetailController::new();
+    let (snapshot, _) = render(&mut controller, &logs, area, ColorCapability::Ansi);
+    let export = point(node(&snapshot, "log-example.action.export"));
+    for selection in [
+        Selection {
+            current: Some("event-1".into()),
+            ..Default::default()
+        },
+        Selection {
+            current: Some("event-1".into()),
+            batch: Some(BTreeSet::from(["event-1".into(), "event-2".into()])),
+            ..Default::default()
+        },
+    ] {
+        assert_eq!(
+            logs.event(
+                &mut controller,
+                InputEvent::mouse_down(MouseButton::Left, export),
+                area
+            ),
+            None
+        );
+        logs.selection = selection;
+        let (snapshot, _) = render(&mut controller, &logs, area, ColorCapability::Ansi);
+        assert_eq!(point(node(&snapshot, "log-example.action.export")), export);
+        assert_eq!(
+            logs.event(
+                &mut controller,
+                InputEvent::mouse_up(MouseButton::Left, export),
+                area
+            ),
+            None
+        );
+    }
+    assert_eq!(
+        logs.tap(&mut controller, export, KeyModifiers::NONE, area),
+        Some(Event::Command("export".into()))
+    );
+    assert_eq!(
+        logs.event(
+            &mut controller,
+            InputEvent::mouse_up(MouseButton::Left, export),
+            area
+        ),
+        None
+    );
+}
+
+#[test]
 fn pointer_releases_validate_targets_and_touch_can_toggle_and_scroll() {
     let area = Rect::new(1, 2, 106, 16);
     let mut logs = Logs::new(80);
