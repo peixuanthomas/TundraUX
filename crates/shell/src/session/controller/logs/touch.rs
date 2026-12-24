@@ -10,6 +10,19 @@ impl ShellSession {
             None
         }
     }
+
+    pub(in crate::session) fn logs_keyboard_target(&self) -> Option<(&str, bool)> {
+        let form = self.pages.logs.logs_state.filter_form.as_ref()?;
+        let (index, searching) = match &form.choice {
+            Some(choice) if choice.hide_search => return None,
+            Some(choice) => (choice.field, true),
+            None => (form.selected, false),
+        };
+        let field = form.fields.get(index)?;
+        (!field.disabled && !field.read_only && (searching || field.is_text()))
+            .then_some((field.id.as_str(), searching))
+    }
+
     pub(in crate::session) fn logs_has_active_overlay(&self) -> bool {
         self.logs_overlay_id().is_some()
     }
