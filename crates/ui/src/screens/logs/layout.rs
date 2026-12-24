@@ -60,7 +60,7 @@ pub struct LogsLayout {
     pub detail_scrollbar: Option<crate::ManagementScrollbar>,
     pub menu: Rect,
     pub(super) menu_chrome: crate::components::DialogLayout,
-    pub filter_form: Option<Box<crate::ManagementLayout>>,
+    pub filter_form: Option<Box<crate::components::FormLayout>>,
     pub menu_controls: Vec<LogsControlLayout>,
     pub menu_scrollbar: Option<crate::ManagementScrollbar>,
 }
@@ -325,15 +325,10 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
     } else {
         vec![]
     };
-    let filter_form = model.filter_form.as_ref().map(|form| {
-        Box::new(crate::management_layout(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-        ))
-    });
+    let filter_form = model
+        .filter_form
+        .as_ref()
+        .map(|form| Box::new(form.layout(main)));
     LogsLayout {
         panel: main,
         category_tabs_area,

@@ -147,6 +147,8 @@ form.render_frame(frame, area, context);
 
 Enter moves to the next field and submits from the last field; Space or a tap toggles a switch; Ctrl+Enter submits directly; F10 activates the default submit button. When rebuilding a form, use `interaction_state()` and `with_interaction()` to preserve scroll and drag positions. `ManagementForm` is a compatibility name.
 
+Choice dialogs can display translated labels while returning the original option index and retaining the original field value. Keyboard and pointer confirmation share the same availability check.
+
 ### Lists and page layouts
 
 SDK list pages pass the host's content area to [`ListDetailController`](src/list_detail/mod.rs). At 92 columns after the sidebar, the template puts the record list and details side by side. At smaller widths, it shows the current record and summary beneath the list. Open Details or F4 opens a full detail view and Back restores the previous focus and list position.

@@ -1,7 +1,7 @@
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use ui::components::{
-    ComponentEvent, FormChoices, FormDialog, FormField, InputEvent, Key, MouseButton, MouseInput,
-    MouseKind, SelectionList, SelectionListItem,
+    ComponentEvent, FormChoices, FormDialog, FormEvent, FormField, InputEvent, Key, MouseButton,
+    MouseInput, MouseKind, SelectionList, SelectionListItem,
 };
 use ui::{RenderContext, automation::FrameCapture};
 
@@ -168,4 +168,33 @@ fn filtered_form_choices_preserve_disabled_state_and_the_original_index() {
     form.handle_event(InputEvent::key(Key::Enter), area);
     assert!(form.choice.is_some());
     assert_eq!(form.fields[0].value, "Alpha");
+}
+
+#[test]
+fn choice_labels_and_confirmation_keep_the_untranslated_value() {
+    let mut field = FormField::text("choice", "Choice", "a");
+    field.choices = vec!["a".into(), "b".into()];
+    let form = FormDialog {
+        choice: Some(FormChoices {
+            field: 0,
+            labels: vec!["第一个".into(), "第二个".into()],
+            values: vec!["第一个".into(), "第二个".into()],
+            ..Default::default()
+        }),
+        ..FormDialog::new("form", "Select", vec![field])
+    };
+    let area = Rect::new(0, 0, 108, 20);
+    for pointer in [false, true] {
+        let mut form = form.clone();
+        form.handle_event(InputEvent::Paste("第二".into()), area);
+        let event = if pointer {
+            let option = form.layout(area).choice_rows[0].1;
+            form.activate_at(area, (option.x, option.y))
+        } else {
+            form.handle_event(InputEvent::key(Key::Enter), area)
+        };
+        assert_eq!(event, FormEvent::Choice { field: 0, index: 1 });
+        assert_eq!(form.fields[0].value, "b");
+        assert!(form.choice.is_none());
+    }
 }

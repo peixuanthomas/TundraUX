@@ -11,178 +11,6 @@ mod tests;
 
 impl ShellSession {
     pub(super) fn handle_management_choice_key(&mut self, key: &KeyInput) -> bool {
-        let Some(index) = self.pages.management.management_state.choice_field else {
-            return false;
-        };
-        if self
-            .to_management_view_model()
-            .form
-            .as_ref()
-            .and_then(|form| form.choice.as_ref())
-            .is_some_and(|choice| !choice.hide_search)
-        {
-            return self.edit_management_choice(InputEvent::Key(key.clone()));
-        }
-        if key.has_non_shift_modifier() {
-            return true;
-        }
-        let selected = self.pages.management.management_state.choice_selected;
-        let page = ui::management_layout(self.management_main(), &self.to_management_view_model())
-            .choice_rows
-            .len()
-            .max(1);
-        let count = self
-            .pages
-            .management
-            .management_state
-            .form
-            .as_ref()
-            .and_then(|form| form.fields.get(index))
-            .map_or(0, |field| field.choices.len());
-        let state = &self.pages.management.management_state;
-        let shortcut = state.form.as_ref().and_then(|form| {
-            let FormPurpose::Menu(items) = &form.purpose else {
-                return None;
-            };
-            state.shortcut_index(items, management_key(key)?)
-        });
-        if let Some(selected) = shortcut {
-            if key.phase != InputPhase::Press {
-                return true;
-            }
-            let disabled = self
-                .to_management_view_model()
-                .form
-                .as_ref()
-                .and_then(|form| form.choice.as_ref())
-                .and_then(|choice| choice.disabled.get(selected))
-                .copied()
-                .unwrap_or(false);
-            if disabled {
-                return true;
-            }
-            if let Some(field) = self
-                .pages
-                .management
-                .management_state
-                .form
-                .as_mut()
-                .and_then(|form| form.fields.get_mut(index))
-            {
-                field.value = field.choices[selected].clone();
-            }
-            self.pages.management.management_state.choice_selected = selected;
-            self.pages.management.management_state.choice_field = None;
-            self.submit_management_form();
-            self.pages.management.management_state.shortcut_repeat_guard = Some(key.key.clone());
-            return true;
-        }
-        let searchable = self
-            .pages
-            .management
-            .management_state
-            .form
-            .as_ref()
-            .and_then(|form| form.fields.get(index))
-            .is_some_and(|field| field.control == FieldControl::SearchableChoice);
-        if searchable {
-            match key.key {
-                InputKey::Char(c) => {
-                    self.search_management_choices(&c.to_string(), false);
-                    return true;
-                }
-                InputKey::Backspace => {
-                    self.search_management_choices("", true);
-                    return true;
-                }
-                _ => {}
-            }
-        }
-        match key.key {
-            InputKey::Escape => {
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .form
-                    .as_ref()
-                    .is_some_and(management_form_is_menu)
-                {
-                    self.pages.management.management_state.form = None;
-                }
-                self.pages.management.management_state.choice_field = None;
-            }
-            InputKey::Up => {
-                self.pages.management.management_state.choice_selected = self
-                    .pages
-                    .management
-                    .management_state
-                    .choice_selected
-                    .saturating_sub(1)
-            }
-            InputKey::Down => {
-                self.pages.management.management_state.choice_selected =
-                    (self.pages.management.management_state.choice_selected + 1)
-                        .min(count.saturating_sub(1))
-            }
-            InputKey::PageUp => {
-                self.pages.management.management_state.choice_selected = self
-                    .pages
-                    .management
-                    .management_state
-                    .choice_selected
-                    .saturating_sub(page)
-            }
-            InputKey::PageDown => {
-                self.pages.management.management_state.choice_selected = self
-                    .pages
-                    .management
-                    .management_state
-                    .choice_selected
-                    .saturating_add(page)
-                    .min(count.saturating_sub(1))
-            }
-            InputKey::Home => self.pages.management.management_state.choice_selected = 0,
-            InputKey::End => {
-                self.pages.management.management_state.choice_selected = count.saturating_sub(1)
-            }
-            InputKey::Enter | InputKey::Space if key.phase != InputPhase::Repeat => {
-                if self
-                    .to_management_view_model()
-                    .form
-                    .as_ref()
-                    .and_then(|form| form.choice.as_ref())
-                    .and_then(|choice| choice.disabled.get(selected))
-                    .copied()
-                    .unwrap_or(false)
-                {
-                    return true;
-                }
-                if let Some(form) = &mut self.pages.management.management_state.form {
-                    if let Some(field) = form.fields.get_mut(index) {
-                        if let Some(value) = field.choices.get(selected) {
-                            field.value = value.clone();
-                        }
-                    }
-                }
-                self.pages.management.management_state.choice_field = None;
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .form
-                    .as_ref()
-                    .is_some_and(management_form_is_menu)
-                {
-                    self.submit_management_form();
-                }
-            }
-            _ => {}
-        }
-        self.keep_management_choice_visible();
-        true
-    }
-    fn keep_management_choice_visible(&mut self) {
         if self
             .pages
             .management
@@ -190,24 +18,35 @@ impl ShellSession {
             .choice_field
             .is_none()
         {
-            return;
+            return false;
         }
-        let model = self.to_management_view_model();
-        let Some(choice) = model.form.as_ref().and_then(|form| form.choice.as_ref()) else {
-            return;
+        let Some(mut dialog) = self.to_management_view_model().form else {
+            return false;
         };
-        let layout = ui::management_layout(self.management_main(), &model);
-        let page = layout.choice_rows.len().max(1);
-        let start = layout.choice_rows.first().map_or(0, |(index, _)| *index);
-        let selected = choice.selected.min(choice.values.len().saturating_sub(1));
-        self.pages.management.management_state.choice_scroll = if selected < start {
-            selected
-        } else if selected >= start.saturating_add(page) {
-            selected.saturating_add(1).saturating_sub(page)
+        let state = &self.pages.management.management_state;
+        let shortcut = state.form.as_ref().and_then(|form| {
+            let FormPurpose::Menu(items) = &form.purpose else {
+                return None;
+            };
+            state.shortcut_index(items, management_key(key)?)
+        });
+        let event = if let Some(index) = shortcut {
+            if key.phase != InputPhase::Press {
+                return true;
+            }
+            let event = dialog.activate_choice(index);
+            if matches!(event, ui::components::FormEvent::Choice { .. }) {
+                self.pages.management.management_state.shortcut_repeat_guard =
+                    Some(key.key.clone());
+            }
+            event
         } else {
-            start
+            dialog.handle_event(InputEvent::Key(key.clone()), self.management_main())
         };
+        self.apply_management_choice(dialog, event);
+        true
     }
+
     pub(super) fn open_management_choice_field(&mut self, index: usize) {
         let Some(field) = self
             .pages
@@ -222,6 +61,7 @@ impl ShellSession {
         if field.choices.is_empty() {
             return;
         }
+        let count = field.choices.len();
         let selected = field
             .choices
             .iter()
@@ -233,51 +73,45 @@ impl ShellSession {
         self.pages.management.management_state.choice_selected = selected;
         self.pages.management.management_state.choice_scroll = 0;
         self.pages.management.management_state.choice_columns = 0;
-        self.keep_management_choice_visible();
-    }
-    pub(super) fn search_management_choices(&mut self, value: &str, backspace: bool) {
-        if backspace {
-            self.edit_management_choice(InputEvent::key(InputKey::Backspace));
-        } else {
-            self.edit_management_choice(InputEvent::Paste(value.to_owned()));
-        }
+        let model = self.to_management_view_model();
+        let layout = ui::management_layout(self.management_main(), &model);
+        let page = layout.choice_rows.len().max(1);
+        self.pages.management.management_state.choice_scroll =
+            ui::components::ListViewport::new(count, page, 0)
+                .reveal(selected)
+                .start();
     }
 
-    fn edit_management_choice(&mut self, event: InputEvent) -> bool {
-        let Some(mut form) = self.to_management_view_model().form else {
-            return false;
+    pub(super) fn paste_management_choice(&mut self, value: &str) {
+        let Some(mut dialog) = self.to_management_view_model().form else {
+            return;
         };
-        let Some(choice) = &form.choice else {
-            return false;
-        };
-        if choice.hide_search {
-            return true;
-        }
-        let field_index = choice.field;
-        let selected = choice.original_index(choice.selected);
-        let activate = matches!(&event, InputEvent::Key(key) if key.key == InputKey::Enter && key.phase == InputPhase::Press)
-            && !choice.values.is_empty()
-            && !choice.is_disabled(choice.selected);
-        form.handle_event(event, self.management_main());
+        let event =
+            dialog.handle_event(InputEvent::Paste(value.to_owned()), self.management_main());
+        self.apply_management_choice(dialog, event);
+    }
+
+    fn apply_management_choice(
+        &mut self,
+        dialog: ui::ManagementForm,
+        event: ui::components::FormEvent,
+    ) {
         let state = &mut self.pages.management.management_state;
-        if activate {
-            if let Some(field) = state
-                .form
-                .as_mut()
-                .and_then(|form| form.fields.get_mut(field_index))
-            {
-                if let Some(value) = field.choices.get(selected) {
-                    field.value = value.clone();
-                }
-            }
+        if let ui::components::FormEvent::Choice { field, index } = event {
+            let Some(form) = state.form.as_mut() else {
+                return;
+            };
+            let field = &mut form.fields[field];
+            field.value = field.choices[index].clone();
             state.choice_field = None;
-            if state.form.as_ref().is_some_and(management_form_is_menu) {
+            state.choice_selected = index;
+            if management_form_is_menu(form) {
                 self.submit_management_form();
             }
-        } else if let Some(choice) = form.choice {
+        } else if let Some(choice) = dialog.choice {
+            state.choice_selected = choice.original_index(choice.selected);
             state.choice_search = choice.search;
             state.choice_editing = choice.editing;
-            state.choice_selected = choice.selected;
             state.choice_scroll = choice.scroll;
         } else {
             state.choice_field = None;
@@ -285,8 +119,8 @@ impl ShellSession {
                 state.form = None;
             }
         }
-        true
     }
+
     pub(in crate::session) fn cancel_management_pointer_gesture(&mut self) {
         let Some(page) = self.pages.management.initialized_mut() else {
             return;
@@ -730,135 +564,12 @@ impl ShellSession {
             self.drag_management_scrollbar(point);
             return;
         }
-        if self
-            .pages
-            .management
-            .management_state
-            .choice_field
-            .is_some()
-        {
-            if layout.choice_cancel.contains(position) {
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .form
-                    .as_ref()
-                    .is_some_and(management_form_is_menu)
-                {
-                    self.pages.management.management_state.form = None;
-                }
-                self.pages.management.management_state.choice_field = None;
-                return;
-            }
-            if let Some((index, _)) = layout
-                .choice_rows
-                .iter()
-                .find(|(_, area)| area.contains(position))
-            {
-                if model
-                    .form
-                    .as_ref()
-                    .and_then(|form| form.choice.as_ref())
-                    .is_some_and(|choice| choice.is_disabled(*index))
-                {
-                    return;
-                }
-                let index = model
-                    .form
-                    .as_ref()
-                    .and_then(|form| form.choice.as_ref())
-                    .map_or(*index, |choice| choice.original_index(*index));
-                let field_index = self.pages.management.management_state.choice_field;
-                if let Some(form) = &mut self.pages.management.management_state.form {
-                    if let Some(field) = field_index.and_then(|field| form.fields.get_mut(field)) {
-                        field.value = field.choices[index].clone();
-                    }
-                }
-                self.pages.management.management_state.choice_field = None;
-                self.pages.management.management_state.choice_selected = index;
-                if self
-                    .pages
-                    .management
-                    .management_state
-                    .form
-                    .as_ref()
-                    .is_some_and(management_form_is_menu)
-                {
-                    self.submit_management_form();
-                }
-            }
-            return;
-        }
-        if self.pages.management.management_state.form.is_some()
-            && !self.pages.management.management_state.terminal_mode
-        {
-            if layout.submit.contains(position) {
-                if model.form.as_ref().is_some_and(|form| form.submit_disabled) {
-                    return;
-                }
-                self.submit_management_form();
-                self.reset_management_form_view();
-            } else if layout.cancel.contains(position) {
-                self.cancel_management_form();
-                self.reset_management_form_view();
-            } else if let Some((index, _)) = layout
-                .fields
-                .iter()
-                .find(|(_, area)| area.contains(position))
-            {
-                let field_view = &model.form.as_ref().unwrap().fields[*index];
-                if field_view.control != ui::ManagementFormControl::Text {
-                    let area = layout.fields.iter().find(|(i, _)| i == index).unwrap().1;
-                    let skip = layout
-                        .field_start
-                        .saturating_sub(layout.field_ranges[*index].0);
-                    let cell = ui::management_permission_cells(field_view, area, skip)
-                        .into_iter()
-                        .find(|(_, area)| area.contains(position))
-                        .map(|(cell, _)| cell);
-                    if field_view.control == ui::ManagementFormControl::Permissions
-                        && cell.is_none()
-                    {
-                        return;
-                    }
-                    let cell = cell.unwrap_or(0);
-                    if let Some(form) = &mut self.pages.management.management_state.form {
-                        form.selected = *index;
-                        super::input::toggle_management_check(form, *index, cell);
-                    }
-                    self.pages.management.management_state.permission_cell = cell;
-                    return;
-                }
-                let choice = if let Some(form) = &mut self.pages.management.management_state.form {
-                    form.selected = *index;
-                    if !form.fields[*index].choices.is_empty() {
-                        Some(
-                            form.fields[*index]
-                                .choices
-                                .iter()
-                                .position(|value| value == &form.fields[*index].value)
-                                .unwrap_or(0),
-                        )
-                    } else {
-                        let input_area =
-                            ui::management_field_input_area(&layout, *index, field_view);
-                        if input_area.contains(position) {
-                            form.edit_field(*index, InputEvent::Mouse(mouse), input_area);
-                        }
-                        None
-                    }
-                } else {
-                    None
-                };
-                if let Some(selected) = choice {
-                    self.pages.management.management_state.choice_search.clear();
-                    self.pages.management.management_state.choice_field = Some(*index);
-                    self.pages.management.management_state.choice_selected = selected;
-                    self.pages.management.management_state.choice_scroll = 0;
-                    self.pages.management.management_state.choice_columns = 0;
-                    self.keep_management_choice_visible();
-                }
+        if let Some(mut dialog) = model.form {
+            if dialog.choice.is_some() {
+                let event = dialog.activate_pointer_in(mouse, &layout);
+                self.apply_management_choice(dialog, event);
+            } else {
+                self.handle_management_form_pointer(dialog, &layout, mouse);
             }
             return;
         }

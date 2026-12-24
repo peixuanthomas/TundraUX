@@ -55,7 +55,7 @@ impl ShellSession {
             .choice_field
             .is_some()
         {
-            self.search_management_choices(value, false);
+            self.paste_management_choice(value);
             return;
         }
         if self.handle_management_form_event(InputEvent::Paste(value.to_owned())) {

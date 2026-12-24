@@ -108,34 +108,6 @@ impl ManagementEditor {
     fn requires_answer(&self) -> bool {
         matches!(&self.purpose, FormPurpose::Answer(id) if question_requires_answer(id))
     }
-
-    fn edit_field(&mut self, index: usize, event: InputEvent, area: Rect) {
-        let Some(field) = self.fields.get_mut(index) else {
-            return;
-        };
-        if field.control != FieldControl::Text || !field.choices.is_empty() {
-            return;
-        }
-        let added = match &event {
-            InputEvent::Paste(value) => value.len(),
-            InputEvent::Key(key) => match key.key {
-                InputKey::Char(c) => c.len_utf8(),
-                InputKey::Space => 1,
-                _ => 0,
-            },
-            _ => 0,
-        };
-        if added > 0 && field.value.len() + added > 16 * 1024 {
-            return;
-        }
-        let editing = self.input_states.entry(index).or_default();
-        if field.secret && matches!(event, InputEvent::Mouse(_)) {
-            let mut masked = "•".repeat(field.value.chars().count());
-            editing.handle_event(&mut masked, event, area);
-        } else {
-            editing.handle_event(&mut field.value, event, area);
-        }
-    }
 }
 
 fn next_management_form_instance() -> u64 {
@@ -1850,7 +1822,18 @@ impl ShellSession {
                 .form
                 .as_ref()
                 .filter(|_| !s.terminal_mode)
-                .map(|f| ui::ManagementForm {
+                .map(|f| {
+                    let submit_disabled = self.management_form_submit_disabled(f);
+                    let mut message = f.message.clone();
+                    if submit_disabled && let FormPurpose::Action(action, _) = &f.purpose {
+                        if !message.is_empty() {
+                            message.push('\n');
+                        }
+                        message.push_str(&action.disabled_reason.clone().unwrap_or_else(|| {
+                            i18n::tr!("management-problem-unavailable")
+                        }));
+                    }
+                    ui::ManagementForm {
                     cancel_label:match &f.purpose{FormPurpose::Scheduled(wizard)=>wizard.back_label(),_=>None},
                     dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if EditorDialog::from_id(action).is_some_and(EditorDialog::dismiss_only)),
                     submit_label: Some(match &f.purpose {
@@ -1863,7 +1846,7 @@ impl ShellSession {
                         FormPurpose::Configuration(action)=>editor_config::submit_label(action),
                         _=>i18n::tr!("management-form-submit"),
                     }),
-                    submit_disabled: self.management_form_submit_disabled(f),
+                    submit_disabled,
                     identity: format!("{}.{}",f.instance,match &f.purpose {
                         FormPurpose::Scheduled(_)=>"scheduled-task".into(),
                         FormPurpose::Action(action, row) => format!(
@@ -1881,10 +1864,13 @@ impl ShellSession {
                         f.fields.get(index).map(|field| {
                             let menu = file_list || matches!(&f.purpose, FormPurpose::Menu(_))
                                 || matches!(&f.purpose, FormPurpose::Configuration(action) if action == "menu");
-                            let options = field.choices.iter().enumerate()
-                                .map(|(index, value)| (index, label(f, field, value)))
+                            let labels = field.choices.iter()
+                                .map(|value| label(f, field, value))
+                                .collect::<Vec<_>>();
+                            let options = labels.iter().enumerate()
                                 .filter(|(_, value)| menu || ui::components::selection_matches(&s.choice_search, [value.as_str()]))
                                 .collect::<Vec<_>>();
+                            let selected = options.iter().position(|(index, _)| *index == s.choice_selected).unwrap_or(0);
                             ui::ManagementChoices {
                                 search: s.choice_search.clone(),
                                 editing: s.choice_editing.clone(),
@@ -1895,8 +1881,9 @@ impl ShellSession {
                                     _ => vec![],
                                 },
                                 field: index,
-                                values: options.into_iter().map(|(_, value)| value).collect(),
-                                selected: s.choice_selected,
+                                values: options.into_iter().map(|(_, value)| value.clone()).collect(),
+                                labels,
+                                selected,
                                 scroll: s.choice_scroll,
                                 columns: s.choice_columns,
                             }
@@ -1904,7 +1891,7 @@ impl ShellSession {
                     }),
                     message_scroll: f.message_scroll,
                     title: f.title.clone(),
-                    message: f.message.clone(),
+                    message,
                     selected: f.selected,
                     fields: f
                         .fields
@@ -1940,6 +1927,7 @@ impl ShellSession {
                         })
                         .collect(),
                     ..Default::default()
+                    }
                 }),
         }
     }

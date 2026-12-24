@@ -1,5 +1,5 @@
 use super::*;
-use ui::components::{FormAction, FormEvent, TextEditState};
+use ui::components::{FormAction, FormDialog, FormEvent, FormLayout, TextEditState};
 
 impl ShellSession {
     pub(super) fn handle_management_form_key(&mut self, key: &KeyInput) -> bool {
@@ -20,9 +20,30 @@ impl ShellSession {
     }
 
     pub(super) fn handle_management_form_event(&mut self, event: InputEvent) -> bool {
-        let Some(mut dialog) = self.to_management_view_model().form else {
+        let Some(dialog) = self.to_management_view_model().form else {
             return false;
         };
+        let layout = dialog.layout(self.management_main());
+        self.apply_management_form_input(dialog, |dialog| dialog.handle_event_in(event, &layout));
+        true
+    }
+
+    pub(super) fn handle_management_form_pointer(
+        &mut self,
+        dialog: FormDialog,
+        layout: &FormLayout,
+        mouse: MouseInput,
+    ) {
+        self.apply_management_form_input(dialog, |dialog| {
+            dialog.activate_pointer_in(mouse, layout)
+        });
+    }
+
+    fn apply_management_form_input(
+        &mut self,
+        mut dialog: FormDialog,
+        handle: impl FnOnce(&mut FormDialog) -> FormEvent,
+    ) {
         let source = self
             .pages
             .management
@@ -43,7 +64,8 @@ impl ShellSession {
                 );
             }
         }
-        let event = dialog.handle_event(event, self.management_main());
+        let instance = source.instance;
+        let event = handle(&mut dialog);
         let state = &mut self.pages.management.management_state;
         state.form_field_scroll = dialog.field_scroll;
         let source = state.form.as_mut().unwrap();
@@ -83,6 +105,15 @@ impl ShellSession {
             FormEvent::Action(FormAction::Cancel) => self.cancel_management_form(),
             _ => {}
         }
-        true
+        if self
+            .pages
+            .management
+            .management_state
+            .form
+            .as_ref()
+            .is_none_or(|form| form.instance != instance)
+        {
+            self.reset_management_form_view();
+        }
     }
 }

@@ -53,12 +53,9 @@ impl ShellSession {
         let main = self.logs_main_area()?;
         let model = self.to_logs_display_model();
         let layout = ui::logs_layout(main, &model);
-        if let Some(form) = &model.filter_form {
-            let form_model = ui::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            };
-            return ui::management_button_regions(main, &form_model)
+        if let (Some(form), Some(form_layout)) = (&model.filter_form, &layout.filter_form) {
+            return form
+                .button_regions_in(form_layout)
                 .into_iter()
                 .find(|region| rect_contains(region.area, point));
         }
