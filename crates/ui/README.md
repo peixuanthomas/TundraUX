@@ -172,7 +172,7 @@ Changing a selected record or batch also cancels pending action presses, includi
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
 - `ListViewport` maps measured rows to record indices and reveals a focused row on request. `ListNavigation` uses the measured page size and can skip rows the caller marks as unavailable.
 - `SidebarWorkspaceLayout` provides a padded navigation surface, list, and detail columns, switching to top navigation and a vertical layout in narrow windows.
-- Packages, management tables and Logs use the same row viewport for rendering and hit testing, and the same column ordering rules with their own sort values. Logs places its details beneath the list in narrow panes and keeps the current event visible when following the selection.
+- Packages, management tables and Logs use the same row viewport for rendering and hit testing, and the same column ordering rules with their own sort values. Logs places details beneath the list in narrow panes. Source availability notices use the full list and detail area.
 - When log data changes, the UI restores the selected and first visible event IDs while following is paused, or scrolls to the newest records when following.
 - `ManagementWorkspace` organizes search, details, action bars, and expert areas that stay expanded when the selected object changes. It measures the editable search area alongside the prefix and toolbar controls.
 - A successful package installation can show an Add to Launcher button beside Close in the AutoAdmin result. The dialog uses the same button areas for rendering and pointer input.

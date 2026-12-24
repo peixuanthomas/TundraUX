@@ -304,16 +304,7 @@ pub fn render_logs_content_with_layout(
             Paragraph::new(reason)
                 .style(theme.muted_style())
                 .wrap(Wrap { trim: true }),
-            Rect::new(
-                layout.content.list_panel.x,
-                layout.content.list_panel.y,
-                layout
-                    .content
-                    .detail_panel
-                    .right()
-                    .saturating_sub(layout.content.list_panel.x),
-                layout.content.list_panel.height,
-            ),
+            layout.content.list_panel.union(layout.content.detail_panel),
         );
     } else {
         render_logs_event_table(frame, &layout.content, model, &background_context);

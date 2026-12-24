@@ -444,6 +444,29 @@ fn a_released_action_cannot_use_a_different_selection() {
 }
 
 #[test]
+fn double_click_opens_the_same_record_only_if_focus_was_retained() {
+    let area = Rect::new(1, 2, 106, 16);
+    for keep_focus in [false, true] {
+        let mut logs = Logs::new(3);
+        let mut controller = ListDetailController::new();
+        let (snapshot, _) = render(&mut controller, &logs, area, ColorCapability::Ansi);
+        let row = point(node(&snapshot, "row.event-1/select"));
+        assert!(matches!(
+            logs.tap(&mut controller, row, KeyModifiers::NONE, area),
+            Some(Event::Selection(_))
+        ));
+        if !keep_focus {
+            logs.event(&mut controller, InputEvent::FocusLost, area);
+            logs.event(&mut controller, InputEvent::FocusGained, area);
+        }
+        assert_eq!(
+            logs.tap(&mut controller, row, KeyModifiers::NONE, area),
+            keep_focus.then(|| Event::Details("event-1".into()))
+        );
+    }
+}
+
+#[test]
 fn pointer_releases_validate_targets_and_touch_can_toggle_and_scroll() {
     let area = Rect::new(1, 2, 106, 16);
     let mut logs = Logs::new(80);
