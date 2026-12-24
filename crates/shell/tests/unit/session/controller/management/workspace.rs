@@ -115,6 +115,24 @@ fn management_search_pointer_places_the_cursor_after_wide_text() {
 }
 
 #[test]
+fn management_list_ignores_the_empty_space_below_its_records() {
+    let mut session = selection::list_state(ManagementKind::Services);
+    let layout = ui::management_layout(
+        session.management_main(),
+        &session.to_management_view_model(),
+    );
+    let point = (layout.list_rows.x, layout.list_rows.y + 3);
+    assert!(layout.list_rows.contains(point.into()));
+    assert_eq!(layout.row_at(point), None);
+    session.handle_management_pointer(MouseInput::new(
+        point.0,
+        point.1,
+        ui::MouseEventKind::Down(PointerButton::Left),
+    ));
+    assert_eq!(session.pages.management.management_state.selected, 1);
+}
+
+#[test]
 fn physical_space_activates_focused_management_buttons() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     for (kind, action) in [

@@ -1,9 +1,9 @@
 use crate::{
     RenderContext,
     components::{
-        Button, FormLayout, FormScrollTarget, ScrollbarLayout, Surface, TextInput,
-        clipped_line as management_clipped_line, right_track,
-        text_area_with_scrollbar as text_area,
+        Button, FormLayout, FormScrollTarget, ListViewport, ScrollbarLayout,
+        SidebarWorkspaceLayout, Surface, TextInput, clipped_line as management_clipped_line,
+        right_track, text_area_with_scrollbar as text_area,
     },
 };
 use ratatui::{
@@ -194,6 +194,7 @@ pub struct ManagementLayout {
     pub list: Rect,
     pub list_rows: Rect,
     pub list_capacity: usize,
+    pub list_window: ListViewport,
     pub headers: Vec<(usize, Rect)>,
     pub column_widths: Vec<usize>,
     pub details: Rect,
@@ -226,6 +227,29 @@ impl std::ops::Deref for ManagementLayout {
 }
 
 impl ManagementLayout {
+    pub fn form_layout(&self) -> &FormLayout {
+        &self.form_layout
+    }
+
+    pub fn row_at(&self, point: (u16, u16)) -> Option<usize> {
+        self.list_rows
+            .contains(point.into())
+            .then(|| self.list_window.at(usize::from(point.1 - self.list_rows.y)))
+            .flatten()
+    }
+
+    fn visible_rows(&self) -> impl Iterator<Item = (usize, Rect)> {
+        self.list_window.range().enumerate().map(|(offset, index)| {
+            let row = Rect::new(
+                self.list_rows.x,
+                self.list_rows.y + offset as u16,
+                self.list_rows.width,
+                1,
+            );
+            (index, row)
+        })
+    }
+
     pub fn scrollbar_hit_test(&self, bar: &ManagementScrollbar, point: (u16, u16)) -> bool {
         let position = point.into();
         bar.track.contains(position)
@@ -511,21 +535,12 @@ fn management_content_layout(
         })
     };
     let (mut list, mut details) = if model.workspace.is_some() {
-        crate::components::SidebarWorkspaceLayout::panes(content, compact_actions)
+        SidebarWorkspaceLayout::panes(content, compact_actions)
     } else if compact_actions {
         (Rect::default(), content)
     } else if main.width >= 90 {
         let available = content.width.saturating_sub(2);
-        let left = available * 58 / 100;
-        (
-            Rect::new(content.x, content.y, left, content.height),
-            Rect::new(
-                content.x + left + 2,
-                content.y,
-                available.saturating_sub(left),
-                content.height,
-            ),
-        )
+        SidebarWorkspaceLayout::split_columns(content, 2, available * 58 / 100)
     } else {
         let minimum_details = if detail_start.is_some() {
             detail_button_rows(content.width).saturating_add(5)
@@ -534,15 +549,7 @@ fn management_content_layout(
         };
         let available = content.height.saturating_sub(1);
         let list_height = (available * 3 / 4).min(available.saturating_sub(minimum_details));
-        (
-            Rect::new(content.x, content.y, content.width, list_height),
-            Rect::new(
-                content.x,
-                content.y + list_height + 1,
-                content.width,
-                available.saturating_sub(list_height),
-            ),
-        )
+        SidebarWorkspaceLayout::split_rows(content, 1, list_height)
     };
     let mut details_canvas = if compact_actions {
         details
@@ -655,6 +662,7 @@ fn management_content_layout(
         offset += width;
     }
     let list_capacity = usize::from(list_rows.height);
+    let list_window = ListViewport::new(model.rows.len(), list_capacity, model.scroll);
     details_canvas = text_area(pane_inner(details_canvas));
     let mut details_text = text_area(pane_inner(details)).intersection(details_canvas);
     let output_text = text_area(content);
@@ -669,7 +677,7 @@ fn management_content_layout(
         ),
         model.rows.len(),
         list_capacity,
-        model.scroll,
+        list_window.start(),
         false,
     ) {
         scrollbars.push(bar);
@@ -793,6 +801,7 @@ fn management_content_layout(
         list,
         list_rows,
         list_capacity,
+        list_window,
         headers,
         column_widths,
         details,
@@ -1087,19 +1096,8 @@ pub fn render_management_content_with_layout(
                 &model.title,
                 layout.list,
             );
-            for (index, row) in model
-                .rows
-                .iter()
-                .enumerate()
-                .skip(model.scroll)
-                .take(layout.list_capacity)
-            {
-                let row_area = Rect::new(
-                    layout.list_rows.x,
-                    layout.list_rows.y + (index - model.scroll) as u16,
-                    layout.list_rows.width,
-                    1,
-                );
+            for (index, row_area) in layout.visible_rows() {
+                let row = &model.rows[index];
                 let _row = crate::automation::scope(&format!("row.{index}"), "row", "", row_area);
                 crate::automation::control(
                     "select",
@@ -1130,19 +1128,7 @@ pub fn render_management_content_with_layout(
                 }
             }
         }
-        for (index, row) in model
-            .rows
-            .iter()
-            .enumerate()
-            .skip(model.scroll)
-            .take(layout.list_capacity)
-        {
-            let row_area = Rect::new(
-                layout.list_rows.x,
-                layout.list_rows.y + (index - model.scroll) as u16,
-                layout.list_rows.width,
-                1,
-            );
+        for (index, row_area) in layout.visible_rows() {
             let state = crate::components::ComponentState {
                 selected: model
                     .selected_rows
@@ -1161,7 +1147,7 @@ pub fn render_management_content_with_layout(
                 row_area,
                 Style::default().bg(style.bg.unwrap_or(context.theme.surface)),
             );
-            lines.push(Line::styled(table_line(row), style));
+            lines.push(Line::styled(table_line(&model.rows[index]), style));
         }
         let area = Rect::new(
             layout.list_rows.x,

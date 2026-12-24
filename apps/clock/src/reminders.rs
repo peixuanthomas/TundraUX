@@ -43,7 +43,7 @@ pub(super) fn due(entries: Vec<Entry>) -> Vec<Effect> {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
-pub struct PendingReminders(Option<Text>);
+pub(super) struct PendingReminders(Option<Text>);
 
 impl PendingReminders {
     pub fn remember(&mut self, summary: Text) {

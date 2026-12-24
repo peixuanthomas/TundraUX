@@ -55,7 +55,7 @@ impl ShellSession {
             .choice_field
             .is_some()
         {
-            self.search_management_choices(value, false);
+            self.paste_management_choice(value);
             return;
         }
         if self.handle_management_form_event(InputEvent::Paste(value.to_owned())) {
@@ -439,40 +439,44 @@ impl ShellSession {
                     self.activate_management_action(index);
                 }
             }
-            InputKey::Up
-            | InputKey::Down
-            | InputKey::PageUp
-            | InputKey::PageDown
-            | InputKey::Home
-            | InputKey::End => {
-                let actions = self.management_actions();
-                let rows_count = self.pages.management.management_state.snapshot.rows.len();
-                let (selected, count) = if self.pages.management.management_state.actions_focused {
-                    (
-                        &mut self.pages.management.management_state.selected_action,
-                        actions.len(),
-                    )
-                } else {
-                    (
-                        &mut self.pages.management.management_state.selected,
-                        rows_count,
-                    )
-                };
-                *selected = match key.key {
-                    InputKey::Up => selected.saturating_sub(1),
-                    InputKey::Down => (*selected + 1).min(count.saturating_sub(1)),
-                    InputKey::PageUp => selected.saturating_sub(10),
-                    InputKey::PageDown => (*selected + 10).min(count.saturating_sub(1)),
-                    InputKey::Home => 0,
-                    InputKey::End => count.saturating_sub(1),
-                    _ => *selected,
-                };
-                let state = &mut self.pages.management.management_state;
-                if !state.actions_focused {
-                    state.sync_selection();
+            _ => {
+                use ui::components::ListNavigation;
+                if let Some(navigation) = ListNavigation::from_key(key) {
+                    let actions_focused = self.pages.management.management_state.actions_focused;
+                    let page = if matches!(
+                        navigation,
+                        ListNavigation::PageUp | ListNavigation::PageDown
+                    ) {
+                        let model = self.to_management_view_model();
+                        let layout = ui::management_layout(self.management_main(), &model);
+                        if actions_focused {
+                            layout
+                                .actions
+                                .iter()
+                                .filter(|area| !area.is_empty())
+                                .count()
+                        } else {
+                            layout.list_capacity
+                        }
+                    } else {
+                        1
+                    };
+                    let action_count = if actions_focused {
+                        self.management_actions().len()
+                    } else {
+                        0
+                    };
+                    let state = &mut self.pages.management.management_state;
+                    if actions_focused {
+                        state.selected_action =
+                            navigation.index(state.selected_action, action_count, page);
+                    } else {
+                        state.selected =
+                            navigation.index(state.selected, state.snapshot.rows.len(), page);
+                        state.sync_selection();
+                    }
                 }
             }
-            _ => {}
         }
         self.clamp_management_scroll();
     }
@@ -584,12 +588,10 @@ impl ShellSession {
             self.refresh_management();
             return;
         }
-        state.snapshot.rows.sort_by(|a, b| {
-            sort.compare(
-                a.cells.get(column).map_or("", String::as_str),
-                b.cells.get(column).map_or("", String::as_str),
-            )
-        });
+        state
+            .snapshot
+            .rows
+            .sort_by(|a, b| sort.compare_rows(&a.cells, &b.cells));
         state.selected = selected
             .and_then(|id| {
                 state

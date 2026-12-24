@@ -1,18 +1,42 @@
 #![doc = include_str!("../README.md")]
 
-pub mod live;
-pub mod query;
+mod live;
+mod query;
 pub use live::merge_live_events;
 mod feedback;
 mod help;
 pub use help::help;
 
-use tundra_sdk::logs::{Effect, Event, Field, Filters, Level, LogTemplate, Page, Record, Source};
+use tundra_sdk::logs::{
+    Effect, Event, Field, Filters, Level, LevelPresentation, LogRules, LogTemplate, Page, Record,
+    Source,
+};
 use tundra_sdk::{App, Close, Instance, Launch, Text, msg};
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: include_str!("../locales/en-US/logs.ftl"),
     chinese: include_str!("../locales/zh-CN/logs.ftl"),
+};
+
+pub const LOG_RULES: LogRules = LogRules {
+    link: |draft| {
+        query::related_service(draft.row, draft.scope, |key| {
+            draft.attributes.get(key).map(String::as_str)
+        })
+    },
+    refresh_interval: live::REFRESH_INTERVAL,
+    newest_order: |timestamps| {
+        let mut order = (0..timestamps.len()).collect::<Vec<_>>();
+        live::newest_first(&mut order, |&index| timestamps[index]);
+        order
+    },
+    merge: live::merge_live_events,
+    level: |level| LevelPresentation {
+        label: live::level_label(level),
+        rank: live::level_order(level),
+        severity: live::severity(level),
+    },
+    phase: live::phase_label,
 };
 
 pub fn create() -> Instance<LogTemplate> {
@@ -178,6 +202,20 @@ impl Logs {
         };
         vec![Effect::Query { reset: true }]
     }
+
+    fn apply(&mut self, mut filters: Filters) -> Vec<Effect> {
+        if let Err(error) = validate(&filters) {
+            return vec![Effect::Invalid(error)];
+        }
+        if let Some(path) = filters.file {
+            filters = Filters {
+                source: Source::Linux,
+                file: Some(path),
+                ..Default::default()
+            };
+        }
+        self.reset(filters)
+    }
 }
 
 impl App<LogTemplate> for Logs {
@@ -195,19 +233,11 @@ impl App<LogTemplate> for Logs {
                     ..Default::default()
                 });
             }
-            Event::Apply(mut filters) => {
-                if let Err(error) = validate(&filters) {
-                    return vec![Effect::Invalid(error)];
-                }
-                if let Some(path) = filters.file {
-                    filters = Filters {
-                        source: Source::Linux,
-                        file: Some(path),
-                        ..Default::default()
-                    };
-                }
-                return self.reset(filters);
+            Event::Apply(filters) => return self.apply(filters),
+            Event::ApplyForm(fields) => {
+                return self.apply(query::form(|id| fields.get(id).map(String::as_str)));
             }
+            Event::ApplyService(link) => return self.apply(query::service(&link)),
             Event::Incidents(only) => self.filters.minimum = only.then_some(Level::Critical),
             Event::NextLevel => {
                 self.filters.minimum = match self.filters.minimum {

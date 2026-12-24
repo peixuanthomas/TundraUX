@@ -1,11 +1,7 @@
 //! This is the one place where the executable links concrete App crates.
-pub(crate) use app_browser::{
-    downloads as browser_downloads, engine as browser_engine, view as browser_view,
-};
-pub(crate) use app_clock::PendingReminders;
-pub(crate) use app_command_line::{
-    RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,
-};
+pub(crate) const BROWSER_RULES: tundra_sdk::web::BrowserRules = app_browser::BROWSER_RULES;
+pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
+    app_command_line::LIFECYCLE;
 pub(crate) use app_editor::{
     config as editor_config, dialog as editor_dialog, files as editor_files, pdf as editor_pdf,
     recovery as editor_recovery, search as editor_search, table as editor_table,
@@ -16,9 +12,8 @@ pub(crate) use app_explorer::locations as explorer_locations;
 pub(crate) use app_explorer::properties as explorer_properties;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::{entries as launcher_entries, plan_launch};
-pub(crate) use app_logs::{live as log_live, query as log_query};
-pub(crate) use app_packages::operations as package_operations;
-pub(crate) use app_scheduled_tasks::draft as schedule_draft;
+pub(crate) const LOG_RULES: tundra_sdk::logs::LogRules = app_logs::LOG_RULES;
+pub(crate) const PACKAGE_RULES: tundra_sdk::PackageRules = app_packages::SERVICE_RULES;
 pub(crate) use app_script_editor::runnable_path as runnable_script_path;
 pub(crate) use app_settings::{
     forms as settings_forms, system_time as settings_time, update as settings_update,
@@ -28,7 +23,6 @@ pub(crate) use app_system_status::{
     CheckSummary, diagnostics as status_diagnostics, layout as status_layout,
     metrics as status_metrics, repair_plan, report as status_report,
 };
-pub(crate) use app_tasks::history as task_history;
 use launch_service::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};
 use serde::{Deserialize, Serialize};
@@ -130,6 +124,12 @@ impl Entry {
 
     pub fn model<T: RegisteredTemplate>(self) -> Instance<T> {
         self.launch::<T>().0
+    }
+
+    pub fn resources(self) -> tundra_sdk::ApplicationResources {
+        self.registration()
+            .expect("registered application")
+            .resources
     }
 
     pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {

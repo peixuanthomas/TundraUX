@@ -11,12 +11,7 @@ pub(super) fn reorder<T>(
         return;
     }
     let mut order = (0..rows.len()).collect::<Vec<_>>();
-    order.sort_by(|a, b| {
-        sort.compare(
-            cells[*a].get(sort.column).map_or("", String::as_str),
-            cells[*b].get(sort.column).map_or("", String::as_str),
-        )
-    });
+    order.sort_by(|&a, &b| sort.compare_rows(&cells[a], &cells[b]));
     *selected = order
         .iter()
         .position(|index| index == selected)

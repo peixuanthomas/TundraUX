@@ -1,7 +1,24 @@
 use super::{CATEGORIES, MAINTENANCE, OPERATIONS};
 use PackageOperation::*;
 use PackageScope::*;
-use tundra_sdk::{PackageOperation, PackageScope, Text, msg};
+use tundra_sdk::{PackageOperation, PackageRules, PackageScope, PackageServiceMessage, Text, msg};
+
+pub const SERVICE_RULES: PackageRules = PackageRules {
+    scope_id,
+    available: in_scope,
+    label,
+    target_label,
+    message: |kind| {
+        use PackageServiceMessage::*;
+        match kind {
+            MissingDetails => msg!("app-packages-details-missing"),
+            InvalidSelection => msg!("app-packages-selection-invalid"),
+            OperationUnavailable => msg!("app-packages-operation-unavailable"),
+            NoUpdates => msg!("app-packages-no-updates"),
+        }
+        .into()
+    },
+};
 
 pub fn scope_id(scope: PackageScope) -> &'static str {
     CATEGORIES

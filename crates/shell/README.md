@@ -90,6 +90,7 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | Special surfaces | `screen_keyboard`, `screen_saver` | Own the visible keyboard target and track idle weather and wake state |
 
 Packages offers Add to Launcher after a successful install and for selected packages in Installed. A batch lets the user pick a package. Multiple commands open a searchable list. A single command fills the existing custom Launcher form, and an empty result leaves the command editable. The Shell saves the entry when the user confirms.
+The native package adapter uses the SDK package rules registered by the app for scope, availability and operation labels before it checks native records and permissions.
 
 ### Page controllers
 
@@ -103,6 +104,14 @@ Packages offers Add to Launcher after a successful install and for selected pack
 | `logs/`, `diagnostics/`, `system_status/`, `notifications/`, `help/` | Screen-specific selection, filtering, detail or repair actions, notifications, and contextual F1 help |
 
 Management search places the cursor using the editable rectangle measured by UI, accounting for the localized prefix and available space.
+Management and Logs page keys move by the number of visible records. The Logs Home key still resumes following. Sort and row activation use the records in the current UI viewport, including after a resize.
+Management and Logs edit and scroll forms through the same `FormDialog` events. Management retains the service field IDs and checks authorization and the target when the form submits.
+The task history service passes source names to the active management page's refresh rules, then applies the returned plan to the authorized data and local history store.
+Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, and restore the viewport using UI's selected and visible event IDs.
+Scheduled-task forms send field values and path and preview results to the application-owned SDK draft. The host retains the worker, permission checks and original native task target.
+The embedded prompt reads its translations from the registry and uses the Command Line application's SDK rules for shutdown and restart. Shell validates native options and handles the workspace request.
+The reminder scheduler reports persisted changes and storage errors to a Clock instance that lives with the session and supplies notices even when the Clock window is closed.
+The browser runtime adapter uses registered SDK rules to apply navigation updates, schedule engine work and track transfers. It owns the browser process, file delivery and worker cancellation.
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 

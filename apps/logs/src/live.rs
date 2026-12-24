@@ -58,35 +58,6 @@ pub fn newest_first<T, K: Ord>(rows: &mut [T], timestamp: impl Fn(&T) -> K) {
 pub const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 const LIVE_LIMIT: usize = 1_000;
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Position {
-    Latest,
-    Keep { selected: usize, top: Option<usize> },
-}
-
-pub fn after_refresh(
-    page: &tundra_sdk::logs::Page<'_>,
-    background: bool,
-    selected: usize,
-    selected_id: Option<&str>,
-    top_id: Option<&str>,
-) -> Position {
-    if background && page.following {
-        return Position::Latest;
-    }
-    let find = |id: &str| page.records.iter().position(|record| record.id == id);
-    Position::Keep {
-        selected: selected_id
-            .and_then(find)
-            .unwrap_or_else(|| selected.min(page.records.len().saturating_sub(1))),
-        top: if background {
-            top_id.and_then(find)
-        } else {
-            None
-        },
-    }
-}
-
 fn file_offset(id: &str) -> Option<&str> {
     id.strip_prefix("file:")?
         .rsplit_once(':')

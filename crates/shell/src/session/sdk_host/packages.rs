@@ -1,11 +1,13 @@
-use crate::process_host::registry::package_operations::{self, in_scope};
+use crate::process_host::registry::PACKAGE_RULES;
 use platform::management::selection::{self, Target};
 use platform::management::{
     ManagementAction, ManagementCommand, ManagementKind, ManagementQuery, ManagementRow,
     ManagementSnapshot,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use tundra_sdk::{Capability, PackageList, PackageOperation, PackageScope, Record, Text};
+use tundra_sdk::{
+    Capability, PackageList, PackageOperation, PackageScope, PackageServiceMessage, Record, Text,
+};
 
 use PackageOperation::*;
 use PackageScope::*;
@@ -27,7 +29,7 @@ pub(super) fn query(
     ManagementQuery {
         kind: ManagementKind::Packages,
         filter,
-        scope: package_operations::scope_id(scope).into(),
+        scope: (PACKAGE_RULES.scope_id)(scope).into(),
         target,
         options: BTreeMap::new(),
     }
@@ -52,7 +54,8 @@ pub(super) fn sdk_list(scope: PackageScope, snapshot: &ManagementSnapshot) -> Pa
             .iter()
             .filter_map(capability)
             .filter(|capability| {
-                capability.operation.global() && in_scope(capability.operation, scope)
+                capability.operation.global()
+                    && (PACKAGE_RULES.available)(capability.operation, scope)
             })
             .collect(),
         notices: snapshot.notices.iter().cloned().map(Text::from).collect(),
@@ -78,7 +81,8 @@ pub(super) fn sdk_list(scope: PackageScope, snapshot: &ManagementSnapshot) -> Pa
                 .iter()
                 .filter_map(capability)
                 .filter(|capability| {
-                    !capability.operation.global() && in_scope(capability.operation, scope)
+                    !capability.operation.global()
+                        && (PACKAGE_RULES.available)(capability.operation, scope)
                 })
                 .collect(),
         );
@@ -89,7 +93,9 @@ pub(super) fn sdk_list(scope: PackageScope, snapshot: &ManagementSnapshot) -> Pa
 
 pub(super) fn sdk_detail(snapshot: &ManagementSnapshot, target: &str) -> Result<Record, Text> {
     let Some(row) = unique_row(snapshot, target) else {
-        return Err(i18n::msg!("app-packages-details-missing").into());
+        return Err((PACKAGE_RULES.message)(
+            PackageServiceMessage::MissingDetails,
+        ));
     };
     Ok(record(row))
 }
@@ -130,7 +136,7 @@ fn capability(action: &ManagementAction) -> Option<Capability> {
     let operation = operation(&action.id)?;
     Some(Capability {
         operation,
-        label: package_operations::label(operation, &action.id),
+        label: (PACKAGE_RULES.label)(operation, &action.id),
         disabled: action.disabled_reason.clone().map(Text::from),
         dangerous: action.dangerous,
         batch: selection::supports(ManagementKind::Packages, &action.id),
@@ -150,7 +156,7 @@ fn is_installed(row: &ManagementRow) -> bool {
 }
 
 fn target_label(row: &ManagementRow) -> String {
-    package_operations::target_label(&row.id, row.cells.first().unwrap_or(&row.id))
+    (PACKAGE_RULES.target_label)(&row.id, row.cells.first().unwrap_or(&row.id))
 }
 
 pub(super) fn prepare(
@@ -159,9 +165,9 @@ pub(super) fn prepare(
     requested: PackageOperation,
     targets: &[String],
 ) -> Result<Prepared, Text> {
-    let invalid = || Text::from(i18n::msg!("app-packages-selection-invalid"));
-    let unavailable = || Text::from(i18n::msg!("app-packages-operation-unavailable"));
-    if !in_scope(requested, scope) {
+    let invalid = || (PACKAGE_RULES.message)(PackageServiceMessage::InvalidSelection);
+    let unavailable = || (PACKAGE_RULES.message)(PackageServiceMessage::OperationUnavailable);
+    if !(PACKAGE_RULES.available)(requested, scope) {
         return Err(invalid());
     }
     let action_for = |actions: &[ManagementAction]| {
@@ -175,7 +181,7 @@ pub(super) fn prepare(
             return Err(invalid());
         }
         if requested == UpgradeAll && snapshot.rows.is_empty() {
-            return Err(i18n::msg!("app-packages-no-updates").into());
+            return Err((PACKAGE_RULES.message)(PackageServiceMessage::NoUpdates));
         }
         let action = &snapshot.actions[action_for(&snapshot.actions).ok_or_else(unavailable)?];
         let capability = capability(action).ok_or_else(unavailable)?;

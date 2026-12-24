@@ -2,7 +2,7 @@ use super::*;
 use engine::{Engine, Progress, Recovery, Release};
 
 pub(super) struct Operation {
-    pub(super) plan: browser_engine::Operation,
+    pub(super) plan: web::EngineOperation,
     pub(super) progress: mpsc::Receiver<Progress>,
     pub(super) worker: Worker<(Outcome, Recovery)>,
 }
@@ -34,7 +34,11 @@ impl BrowserHost {
             .as_ref()
             .is_some_and(|op| op.plan.requested == Job::Install)
             || page.job == Some(Job::Install)
-            || page.view.transfers.iter().any(browser_downloads::pending)
+            || page
+                .view
+                .transfers
+                .iter()
+                .any(BROWSER_RULES.download_pending)
     }
 
     pub(super) fn manage(
@@ -45,10 +49,11 @@ impl BrowserHost {
     ) -> bool {
         let mut changed = false;
         if let Some(op) = &mut self.management {
-            if op
-                .plan
-                .handle_pending(&mut page.job, page.view.offer_install)
-            {
+            if (BROWSER_RULES.engine.handle_pending)(
+                &mut op.plan,
+                &mut page.job,
+                page.view.offer_install,
+            ) {
                 op.worker.cancel.cancel();
             }
             if let Some(progress) = op.progress.try_iter().last() {
@@ -65,7 +70,7 @@ impl BrowserHost {
         if page.view.engine.directory.as_os_str().is_empty() {
             return changed;
         }
-        let Some(plan) = browser_engine::Operation::next(
+        let Some(plan) = (BROWSER_RULES.engine.next)(
             &mut page.job,
             self.save.is_some(),
             !page.settings_actions.is_empty(),
@@ -73,7 +78,11 @@ impl BrowserHost {
         ) else {
             return changed;
         };
-        let action = match plan.action(&engine_status(&page.view.engine), page.view.offer_install) {
+        let action = match (BROWSER_RULES.engine.action)(
+            plan,
+            &engine_status(&page.view.engine),
+            page.view.offer_install,
+        ) {
             Ok(action) => action,
             Err(message) => {
                 page.view.focus = Control::Settings;
@@ -205,10 +214,11 @@ impl BrowserHost {
                 return;
             }
             Err(error) => {
-                if op
-                    .plan
-                    .report_error(v.panel == Panel::Engine, page.feedback.error.is_some())
-                {
+                if (BROWSER_RULES.engine.report_error)(
+                    op.plan,
+                    v.panel == Panel::Engine,
+                    page.feedback.error.is_some(),
+                ) {
                     failed(&mut page.feedback, error);
                     self.settings_error = page.feedback.error.clone();
                 }
@@ -224,7 +234,7 @@ impl BrowserHost {
                     page.links.clear();
                 }
                 if let Some(data) = data {
-                    v.transfers = browser_downloads::saved_transfers(&data);
+                    v.transfers = (BROWSER_RULES.saved_transfers)(&data);
                     v.data = Arc::new(data);
                     application(&mut page.app).update(web::Event::Library(v.data.clone()));
                 } else {
@@ -241,11 +251,14 @@ impl BrowserHost {
                 }
             }
             Outcome::Checked(release) => {
-                op.plan
-                    .checked(&mut page.job, op.worker.cancel.is_cancelled());
+                (BROWSER_RULES.engine.checked)(
+                    op.plan,
+                    &mut page.job,
+                    op.worker.cancel.is_cancelled(),
+                );
                 if page.feedback.error.is_none()
                     && (v.panel == Panel::Engine || v.web())
-                    && let Some(label) = browser_engine::version_notice(
+                    && let Some(label) = (BROWSER_RULES.engine.version_notice)(
                         v.engine.installed.as_deref(),
                         &release.version,
                         v.panel == Panel::Engine,

@@ -1,9 +1,17 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use tundra_sdk::management::{Control, Values, Wizard};
+use tundra_sdk::management::{
+    Control, DraftEffect, DraftEvent, DraftPage, DraftPathKind, Values, Wizard, WizardDraft,
+    WizardDraftTemplate,
+};
+use tundra_sdk::{App, Close, Launch};
+
+pub(crate) fn create(page: Wizard) -> WizardDraft {
+    WizardDraft::new(Draft::new(page))
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Draft {
+struct Draft {
     pub page: Wizard,
     values: Option<Values>,
     preview: Preview,
@@ -19,18 +27,82 @@ enum Preview {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Tick {
+enum Tick {
     Unchanged,
     Changed,
     Start,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum Submit {
+enum Submit {
     Wait,
     Apply,
     Redisplay(Option<&'static str>),
     Next,
+}
+
+impl App<WizardDraftTemplate> for Draft {
+    fn start(&mut self, _: Launch) -> Vec<DraftEffect> {
+        Vec::new()
+    }
+
+    fn update(&mut self, event: DraftEvent) -> Vec<DraftEffect> {
+        let effect = match event {
+            DraftEvent::Field { id, value, choices } => {
+                self.set(id, value, &choices);
+                None
+            }
+            DraftEvent::Step(page) => {
+                self.page = page;
+                None
+            }
+            DraftEvent::Submit(paths) => Some(
+                match self.submit(
+                    |path| paths.get(path) == Some(&DraftPathKind::Directory),
+                    |path| paths.get(path) == Some(&DraftPathKind::File),
+                ) {
+                    Submit::Wait => DraftEffect::Wait,
+                    Submit::Apply => DraftEffect::Apply,
+                    Submit::Redisplay(error) => DraftEffect::Redisplay(error),
+                    Submit::Next => DraftEffect::Next,
+                },
+            ),
+            DraftEvent::Tick(now) => match self.tick(now) {
+                Tick::Unchanged => None,
+                Tick::Changed => Some(DraftEffect::PreviewChanged),
+                Tick::Start => Some(DraftEffect::StartPreview),
+            },
+            DraftEvent::PreviewStarted(id) => {
+                self.started(id);
+                None
+            }
+            DraftEvent::PreviewInterrupted => {
+                self.interrupted();
+                None
+            }
+            DraftEvent::PreviewUnavailable => {
+                self.unavailable();
+                None
+            }
+            DraftEvent::PreviewResult(id, result) => {
+                self.finish(id, result).map(DraftEffect::PreviewMessage)
+            }
+        };
+        effect.into_iter().collect()
+    }
+
+    fn page(&self) -> DraftPage<'_> {
+        DraftPage {
+            step: &self.page,
+            reviewed: self.reviewed(),
+            deadline: self.deadline(),
+            submit_disabled: self.submit_disabled(),
+        }
+    }
+
+    fn request_close(&mut self) -> Close {
+        Close::Allow
+    }
 }
 
 impl Draft {

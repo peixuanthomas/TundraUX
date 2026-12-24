@@ -47,6 +47,79 @@ fn sort_rows_keep_the_table_order_and_do_not_replace_display_labels() {
 }
 
 #[test]
+fn resizing_logs_keeps_the_selected_record_in_the_measured_list() {
+    let mut model = model();
+    model.selected_event = 24;
+    for (width, height) in [(178, 46), (106, 16), (63, 24)] {
+        let main = Rect::new(1, 2, width, height);
+        let layout = logs_layout(main, &model);
+        let row = layout
+            .content
+            .rows
+            .iter()
+            .find(|row| row.index == model.selected_event)
+            .expect("current record remains visible");
+        assert_eq!(
+            logs_hit_test(main, &model, (row.area.x, row.area.y)),
+            Some(LogsHitTarget::Event(24))
+        );
+        let list = layout.content.list_panel;
+        let detail = layout.content.detail_panel;
+        if width < 74 {
+            assert!(list.bottom() < detail.y);
+            assert_eq!(list.width, detail.width);
+        } else {
+            assert!(list.right() < detail.x);
+            assert_eq!(list.y, detail.y);
+        }
+    }
+}
+
+#[test]
+fn refreshed_logs_follow_the_newest_or_restore_the_visible_event_ids() {
+    use tundra_sdk::logs::{Level, Page, Record};
+    use ui::{LogsRefreshPosition, logs_refresh_position};
+
+    let records = ["new", "top", "focus"].map(|id| Record {
+        id: id.into(),
+        level: Level::Info,
+        module: String::new(),
+        operation: String::new(),
+        summary: String::new(),
+        incident: None,
+        timestamp_usec: 0,
+    });
+    let mut page = Page {
+        records: &records,
+        level_filter: "".into(),
+        summary: "".into(),
+        filters: &Default::default(),
+        modules: &[],
+        following: true,
+        unread: 0,
+    };
+    assert_eq!(
+        logs_refresh_position(&page, true, 1, Some("focus"), Some("top")),
+        LogsRefreshPosition::Latest
+    );
+    page.following = false;
+    assert_eq!(
+        logs_refresh_position(&page, true, 1, Some("focus"), Some("top")),
+        LogsRefreshPosition::Keep {
+            selected: 2,
+            top: Some(1)
+        }
+    );
+    assert_eq!(
+        logs_refresh_position(&page, false, 11, Some("gone"), None),
+        LogsRefreshPosition::Keep {
+            selected: 2,
+            top: None
+        }
+    );
+}
+
+#[test]
 fn more_menu_reuses_button_geometry_and_covers_background_controls() {
     let mut model = model();
     model.more_selected = Some(0);

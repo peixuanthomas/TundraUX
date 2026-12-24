@@ -5,7 +5,10 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tundra_sdk::web::{DOWNLOAD_LIMIT, Download, DownloadState, Library, Transfer};
+use tundra_sdk::web::{
+    DOWNLOAD_LIMIT, Download, DownloadOpen as Open, DownloadPrompt as Prompt, DownloadState,
+    DownloadTracker, Library, Transfer,
+};
 
 pub(super) fn alternate_name(requested: &Path, collisions: u64) -> Option<OsString> {
     let mut name = requested.file_stem()?.to_os_string();
@@ -56,19 +59,13 @@ pub fn saved_transfers(data: &Library) -> Vec<Transfer> {
         .collect()
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Prompt {
-    Save(usize),
-    Dismiss(usize),
-}
-
 #[derive(Default)]
 pub struct Downloads {
     samples: HashMap<String, (Instant, u64)>,
 }
 
-impl Downloads {
-    pub fn update(
+impl DownloadTracker for Downloads {
+    fn update(
         &mut self,
         transfers: &mut Vec<Transfer>,
         info: Download,
@@ -126,14 +123,14 @@ impl Downloads {
         }
     }
 
-    pub fn cancel(&mut self, transfers: &mut [Transfer], id: &str) {
+    fn cancel(&mut self, transfers: &mut [Transfer], id: &str) {
         self.samples.remove(id);
         if let Some(t) = transfers.iter_mut().find(|t| t.info.id == id) {
             cancel(t);
         }
     }
 
-    pub fn cancel_all(&mut self, transfers: &mut [Transfer]) {
+    fn cancel_all(&mut self, transfers: &mut [Transfer]) {
         self.samples.clear();
         for transfer in transfers {
             cancel(transfer);
@@ -146,12 +143,6 @@ fn cancel(t: &mut Transfer) {
         t.info.state = DownloadState::Cancelled;
         t.saving = false;
     }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Open {
-    Show(PathBuf),
-    ChooseDestination,
 }
 
 pub fn open(transfer: &Transfer) -> Option<Open> {

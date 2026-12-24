@@ -1,8 +1,10 @@
 use ratatui::layout::Rect;
 
 use super::{LogsCategory, LogsViewModel};
-use crate::components::{PageAction, PageActionBar, TabItem, Tabs};
-use crate::screens::diagnostics::diagnostic_list_layout;
+use crate::components::{
+    ListViewport, PageAction, PageActionBar, SidebarWorkspaceLayout, TabItem, Tabs,
+};
+use crate::screens::diagnostics::{diagnostic_list_layout, diagnostic_list_panes};
 use crate::screens::shell::{centered_rect, inset_rect, line_in_rect, rect_contains};
 use crate::{DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsTab};
 
@@ -58,9 +60,34 @@ pub struct LogsLayout {
     pub detail_scrollbar: Option<crate::ManagementScrollbar>,
     pub menu: Rect,
     pub(super) menu_chrome: crate::components::DialogLayout,
-    pub filter_form: Option<Box<crate::ManagementLayout>>,
+    pub filter_form: Option<Box<crate::components::FormLayout>>,
     pub menu_controls: Vec<LogsControlLayout>,
     pub menu_scrollbar: Option<crate::ManagementScrollbar>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LogsRefreshPosition {
+    Latest,
+    Keep { selected: usize, top: Option<usize> },
+}
+
+pub fn logs_refresh_position(
+    page: &tundra_sdk::logs::Page<'_>,
+    background: bool,
+    selected: usize,
+    selected_id: Option<&str>,
+    top_id: Option<&str>,
+) -> LogsRefreshPosition {
+    if background && page.following {
+        return LogsRefreshPosition::Latest;
+    }
+    let find = |id: &str| page.records.iter().position(|record| record.id == id);
+    LogsRefreshPosition::Keep {
+        selected: selected_id
+            .and_then(find)
+            .unwrap_or_else(|| selected.min(page.records.len().saturating_sub(1))),
+        top: top_id.filter(|_| background).and_then(find),
+    }
 }
 
 pub(super) fn category_tabs() -> Tabs {
@@ -175,8 +202,13 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
     } else {
         model.events.len()
     };
+    let panes = if content_area.width < 74 {
+        SidebarWorkspaceLayout::panes(content_area, false)
+    } else {
+        diagnostic_list_panes(content_area, LogsViewModel::TABLE_COLUMNS)
+    };
     let mut content = diagnostic_list_layout(
-        content_area,
+        panes,
         DiagnosticsTab::Health,
         LogsViewModel::TABLE_COLUMNS,
         count,
@@ -243,9 +275,7 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
         false,
     );
     let height = usize::from(detail_text.height);
-    let start = model
-        .detail_scroll
-        .min(detail_lines.len().saturating_sub(height));
+    let start = ListViewport::new(detail_lines.len(), height, model.detail_scroll).start();
     let detail_lines = detail_lines.into_iter().skip(start).take(height).collect();
     let menu_items = logs_more_controls();
     let menu_bounds = if main.width >= 12 && main.height >= 8 {
@@ -320,15 +350,10 @@ pub fn logs_layout(main: Rect, model: &LogsViewModel) -> LogsLayout {
     } else {
         vec![]
     };
-    let filter_form = model.filter_form.as_ref().map(|form| {
-        Box::new(crate::management_layout(
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-        ))
-    });
+    let filter_form = model
+        .filter_form
+        .as_ref()
+        .map(|form| Box::new(form.layout(main)));
     LogsLayout {
         panel: main,
         category_tabs_area,
@@ -356,7 +381,14 @@ pub fn logs_hit_test(
     model: &LogsViewModel,
     position: (u16, u16),
 ) -> Option<LogsHitTarget> {
-    let layout = logs_layout(main, model);
+    logs_hit_test_with_layout(model, &logs_layout(main, model), position)
+}
+
+pub fn logs_hit_test_with_layout(
+    model: &LogsViewModel,
+    layout: &LogsLayout,
+    position: (u16, u16),
+) -> Option<LogsHitTarget> {
     let (x, y) = position;
     if let Some(form_layout) = &layout.filter_form {
         if rect_contains(form_layout.submit, x, y) {

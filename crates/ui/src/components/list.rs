@@ -11,12 +11,32 @@ use ratatui::widgets::{
 use crate::TundraTheme;
 
 use super::{
-    ComponentEvent, ComponentId, ComponentState, ComponentTone, InputEvent, Key, MouseButton,
-    MouseKind, Surface, contains_point, foundation::row_style,
+    ComponentEvent, ComponentId, ComponentState, ComponentTone, InputEvent, Key, KeyModifiers,
+    MouseButton, MouseKind, Surface, contains_point, foundation::row_style,
 };
 
 mod viewport;
 pub use viewport::{ListNavigation, ListViewport};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListPointerSelection {
+    Single,
+    Toggle,
+    Range { additive: bool },
+}
+
+impl ListPointerSelection {
+    pub fn from_modifiers(modifiers: KeyModifiers, multi: bool, mode: bool) -> Self {
+        let toggle = modifiers.is_control() || modifiers.super_key || modifiers.meta;
+        if multi && modifiers.shift {
+            Self::Range { additive: toggle }
+        } else if multi && (toggle || mode) {
+            Self::Toggle
+        } else {
+            Self::Single
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItem {

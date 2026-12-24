@@ -1,4 +1,9 @@
 //! Data and commands for system administration lists. Native targets stay with the service.
+mod wizard_draft;
+pub use wizard_draft::{
+    DraftEffect, DraftEvent, DraftPage, DraftPathKind, WizardDraft, WizardDraftTemplate,
+};
+
 use crate::help::Key;
 use crate::{
     App, Close, Command, Instance, Launch, ListDetail, Record, Role, Selection, Shortcut, Template,
@@ -428,6 +433,24 @@ impl TaskHistory {
     }
 }
 
+/// The history page plans refreshes without access to native rows or files.
+#[derive(Clone, Copy)]
+pub struct HistoryRules {
+    pub total_size: fn(&[u64]) -> String,
+    pub refresh: fn(bool, &[&str], &[&str], &[Option<&str>]) -> HistoryRefresh,
+}
+
+pub struct HistoryRefresh {
+    pub read_local: bool,
+    pub cached: Option<CachedHistory>,
+}
+
+pub struct CachedHistory {
+    pub usage: Vec<usize>,
+    pub rows: Vec<usize>,
+    pub notice: Option<Text>,
+}
+
 pub type Label = (&'static str, &'static str);
 pub type OptionLabel = (&'static str, &'static str, &'static str, &'static str);
 
@@ -462,11 +485,13 @@ pub struct Page<'a> {
     pub filter_form: Option<FilterForm>,
     pub details_mode: DetailsMode,
     pub task_history: Option<TaskHistory>,
+    pub history_rules: Option<HistoryRules>,
     pub menu_only: bool,
     pub output_visible: bool,
     pub empty: Option<Text>,
     pub wizard: &'static [&'static str],
     pub wizard_defaults: Option<WizardDefaults>,
+    pub wizard_draft: Option<fn(Wizard) -> WizardDraft>,
     pub step: Option<&'a Wizard>,
     pub advanced_form: Option<&'static str>,
     pub preferred_pair: Option<(&'static str, &'static str)>,
@@ -497,11 +522,13 @@ impl<'a> Page<'a> {
             filter_form: None,
             details_mode: DetailsMode::Service,
             task_history: None,
+            history_rules: None,
             menu_only: false,
             output_visible: false,
             empty: None,
             wizard: &[],
             wizard_defaults: None,
+            wizard_draft: None,
             step: None,
             advanced_form: None,
             preferred_pair: None,
@@ -763,18 +790,8 @@ impl State {
                 previous,
                 toggle,
             } => {
-                if toggle || selection.mode {
-                    let batch = selection
-                        .batch
-                        .get_or_insert_with(|| previous.into_iter().collect());
-                    if !batch.remove(&id) {
-                        batch.insert(id.clone());
-                    }
-                } else {
-                    selection.batch = None;
-                }
                 self.anchor = Some(id.clone());
-                selection.current = Some(id);
+                selection.choose(id, previous, toggle);
             }
             Event::Range {
                 id,
@@ -783,12 +800,7 @@ impl State {
                 additive,
             } => {
                 self.anchor = Some(anchor);
-                let batch = selection.batch.get_or_insert_with(BTreeSet::new);
-                if !additive && !selection.mode {
-                    batch.clear();
-                }
-                batch.extend(records);
-                selection.current = Some(id);
+                selection.choose_range(id, records, additive);
             }
             Event::Context(id) => {
                 if !selection

@@ -59,7 +59,7 @@ pub use foundation::{
 };
 pub use grid_reorder::{GridDropSide, GridDropTarget};
 pub(crate) use grid_reorder::{grid_drag_label, grid_drop_target, render_grid_drop_indicator};
-pub use list::{List, ListItem, ListNavigation, ListViewport};
+pub use list::{List, ListItem, ListNavigation, ListPointerSelection, ListViewport};
 pub use metric_card::MetricCard;
 pub use nav_rail::{NavRail, NavRailItem};
 pub use page_action_bar::{

@@ -1,7 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use crate::process_host::registry::{browser_downloads, browser_engine, browser_view};
+use crate::process_host::registry::BROWSER_RULES;
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, web};
@@ -26,7 +26,7 @@ pub(super) struct BrowserHost {
     save: Option<Worker<()>>,
     pending_save: Option<Arc<BrowserData>>,
     deliveries: HashMap<String, Worker<PathBuf>>,
-    downloads: browser_downloads::Downloads,
+    downloads: Option<Box<dyn web::DownloadTracker>>,
     prompts: VecDeque<Prompt>,
     viewport: Option<Command>,
     jpeg_height: Option<u16>,
@@ -271,7 +271,10 @@ impl BrowserHost {
             self.settings_error = None;
         }
         if page.job.is_none()
-            && self.management.as_ref().is_none_or(|op| !op.plan.startup())
+            && self
+                .management
+                .as_ref()
+                .is_none_or(|op| !(BROWSER_RULES.engine.startup)(op.plan))
             && let Some(action) = page.settings_actions.pop_front()
         {
             self.settings_error = None;
@@ -451,9 +454,10 @@ impl BrowserHost {
                 v.editing = None;
                 page.feedback.notice(i18n::tr!("web-stale-input"), true);
             }
-            Event::Error(error) => page
-                .feedback
-                .notice(browser_engine::error_message(error).render_current(), true),
+            Event::Error(error) => page.feedback.notice(
+                (BROWSER_RULES.engine.error_message)(error).render_current(),
+                true,
+            ),
             Event::Closed => {
                 self.browser.take();
                 self.reset_page(page);
@@ -619,8 +623,8 @@ impl Drop for BrowserHost {
     }
 }
 
-fn document(page: &browser_runtime::Page) -> browser_view::Document<'_> {
-    browser_view::Document {
+fn document(page: &browser_runtime::Page) -> web::ViewDocument<'_> {
+    web::ViewDocument {
         tab: page.tab,
         document: page.document,
         url: &page.url,
@@ -632,12 +636,12 @@ fn document(page: &browser_runtime::Page) -> browser_view::Document<'_> {
 fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: u16) {
     let v = &mut page.view;
     let old = &v.page;
-    let browser_view::Change {
+    let web::ViewChange {
         replaced,
         address,
         focus_address,
         visit,
-    } = browser_view::change(
+    } = (BROWSER_RULES.view_change)(
         document(old),
         document(&next),
         v.new_tab(),

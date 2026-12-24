@@ -37,6 +37,9 @@ pub enum Mutation {
 
 pub enum Event {
     Due(Vec<Entry>),
+    RememberReminder(Text),
+    RemindersSaved,
+    ReminderSaveFailed(Text),
     Snooze(u64),
     SnoozeFailed(u64),
     Snapshot { entries: Vec<Entry>, writable: bool },
@@ -61,6 +64,7 @@ pub enum Effect {
         message: Text,
     },
     Toast(Text),
+    ReminderSaveError(Text),
     Manage {
         id: u64,
         title: Text,

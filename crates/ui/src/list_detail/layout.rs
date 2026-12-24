@@ -4,8 +4,9 @@ use tundra_sdk::{ListDetail, Record};
 use super::commands::{CommandId, Commands};
 use super::{Focus, ListDetailController, Overlay};
 use crate::components::{
-    ButtonRegion, ComponentTone, PageActionBar, PageActionBarLayout, PageActionStatus, Scrollbar,
-    ScrollbarLayout, SidebarWorkspaceLayout, TextInput, right_track, terminal_width, wrapped_lines,
+    ButtonRegion, ComponentTone, ListViewport, PageActionBar, PageActionBarLayout,
+    PageActionStatus, Scrollbar, ScrollbarLayout, SidebarWorkspaceLayout, TextInput, right_track,
+    terminal_width, wrapped_lines,
 };
 use crate::{equal_table_widths, table_header_areas};
 
@@ -59,6 +60,7 @@ impl Hit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ScrollLayout {
     pub(super) viewport: Rect,
+    pub(super) window: ListViewport,
     pub(super) scrollbar: Option<ScrollbarLayout<()>>,
     pub(super) bar: Scrollbar,
 }
@@ -66,9 +68,11 @@ pub(super) struct ScrollLayout {
 impl ScrollLayout {
     fn new(region: Rect, len: usize, offset: usize) -> Self {
         let height = usize::from(region.height);
-        let max = len.saturating_sub(height);
+        let window = ListViewport::new(len, height, offset);
         let scrollbar = (region.width >= 3)
-            .then(|| ScrollbarLayout::new((), right_track(region), len, height, offset, false))
+            .then(|| {
+                ScrollbarLayout::new((), right_track(region), len, height, window.start(), false)
+            })
             .flatten();
         let viewport = if scrollbar.is_some() {
             Rect {
@@ -80,13 +84,14 @@ impl ScrollLayout {
         };
         Self {
             viewport,
+            window,
             scrollbar,
-            bar: Scrollbar::new(len, height, offset.min(max)),
+            bar: Scrollbar::new(len, height, window.start()),
         }
     }
 
     pub(super) fn max(self) -> usize {
-        self.bar.content_len.saturating_sub(self.bar.viewport_len)
+        self.window.max_start()
     }
 }
 
@@ -225,14 +230,7 @@ impl ListDetailController {
         } else {
             let summary = (body.height / 3).min(4);
             let gap = u16::from(summary > 0 && body.height >= 4);
-            let list = Rect {
-                height: body.height - summary - gap,
-                ..body
-            };
-            (
-                list,
-                Rect::new(body.x, list.bottom() + gap, body.width, summary),
-            )
+            SidebarWorkspaceLayout::split_rows(body, gap, body.height - summary - gap)
         };
 
         let header_height = u16::from(list.height > 0 && !page.columns.is_empty());
@@ -244,17 +242,14 @@ impl ListDetailController {
         );
         let visible = usize::from(row_area.height);
         if !full {
+            let mut window = ListViewport::new(self.order.len(), visible, self.list_scroll);
             if self.reveal_current && visible > 0 {
                 if let Some(position) = self.current_position() {
-                    self.list_scroll = self
-                        .list_scroll
-                        .clamp(position.saturating_add(1).saturating_sub(visible), position);
+                    window = window.reveal(position);
                 }
                 self.reveal_current = false;
             }
-            self.list_scroll = self
-                .list_scroll
-                .min(self.order.len().saturating_sub(visible));
+            self.list_scroll = window.start();
             self.list_viewport = visible;
             let top = self.record(page, self.list_scroll).map(|record| &record.id);
             if self.top_record.as_ref() != top {
@@ -349,10 +344,7 @@ impl ListDetailController {
             control(Target::Sort(index), area, true, false);
         }
         if !full {
-            for (offset, position) in (self.list_scroll..self.order.len())
-                .take(visible)
-                .enumerate()
-            {
+            for (offset, position) in rows.window.range().enumerate() {
                 let record = self.record(page, position).unwrap();
                 let row = Rect::new(table.x, rows.viewport.y + offset as u16, table.width, 1);
                 control(Target::Row(record.id.clone()), row, true, true);

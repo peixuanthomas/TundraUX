@@ -8,9 +8,18 @@ use tundra_sdk::web::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg};
 
 mod address;
-pub mod downloads;
-pub mod engine;
-pub mod view;
+mod downloads;
+mod engine;
+mod view;
+
+pub const BROWSER_RULES: BrowserRules = BrowserRules {
+    new_download_tracker: || Box::new(downloads::Downloads::default()),
+    saved_transfers: downloads::saved_transfers,
+    open_download: downloads::open,
+    download_pending: downloads::pending,
+    engine: engine::RULES,
+    view_change: view::change,
+};
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {
     english: include_str!("../locales/en-US/browser.ftl"),

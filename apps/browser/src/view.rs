@@ -1,20 +1,4 @@
-use tundra_sdk::web::Event;
-
-#[derive(Clone, Copy)]
-pub struct Document<'a> {
-    pub tab: u64,
-    pub document: u64,
-    pub url: &'a str,
-    pub title: &'a str,
-    pub loading: bool,
-}
-
-pub struct Change<'a> {
-    pub replaced: bool,
-    pub address: Option<&'a str>,
-    pub focus_address: bool,
-    pub visit: Option<Event>,
-}
+use tundra_sdk::web::{Event, ViewChange as Change, ViewDocument as Document};
 
 fn address(url: &str) -> &str {
     if url == "about:blank" { "" } else { url }

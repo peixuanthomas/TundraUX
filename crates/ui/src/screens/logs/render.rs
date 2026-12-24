@@ -411,7 +411,7 @@ pub fn render_logs_overlay(
 
 pub fn render_logs_overlay_with_layout(
     frame: &mut Frame<'_>,
-    main: Rect,
+    _main: Rect,
     model: &LogsViewModel,
     context: &RenderContext,
     layout: &LogsLayout,
@@ -452,15 +452,6 @@ pub fn render_logs_overlay_with_layout(
         }
     }
     if let (Some(form), Some(form_layout)) = (&model.filter_form, &layout.filter_form) {
-        crate::render_management_overlay_with_layout(
-            frame,
-            main,
-            &crate::ManagementViewModel {
-                form: Some(form.clone()),
-                ..Default::default()
-            },
-            context,
-            form_layout,
-        );
+        form.render_in(frame, form_layout, context);
     }
 }

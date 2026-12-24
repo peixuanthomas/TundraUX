@@ -1,16 +1,20 @@
-use crate::process_host::registry::command_lifecycle;
-pub(crate) use command_lifecycle::{Command, overview};
+use crate::process_host::registry::COMMAND_LIFECYCLE;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+pub(crate) use tundra_sdk::terminal::LifecycleCommand as Command;
 use workspace_protocol::SessionLifecycle;
 
 pub(crate) const REQUEST_ENV: &str = "TUNDRA_COMMAND_LINE_LIFECYCLE_REQUEST";
 pub(crate) const EXIT_CODE: u32 = 77;
 const MAX_REQUEST_BYTES: u64 = 64 * 1024;
 
+pub(crate) fn overview() -> String {
+    (COMMAND_LIFECYCLE.overview)()
+}
+
 pub(crate) fn parse(args: &[String], directory: Option<&Path>) -> Option<Result<Command, String>> {
-    let result = command_lifecycle::parse(args, directory, |launch| {
+    let result = (COMMAND_LIFECYCLE.parse)(args, directory, &mut |launch| {
         let (mut options, _) = platform::LaunchOptions::parse_prefix_indexed(launch)?;
         crate::launch_args::prepare_restart_options(&mut options, launch)?;
         Ok(options.arguments())
@@ -31,7 +35,7 @@ pub(crate) fn send(path: &Path, request: &SessionLifecycle, delay: Duration) -> 
         return Err(io::ErrorKind::InvalidInput.into());
     }
     if !delay.is_zero() {
-        println!("{}", command_lifecycle::delayed(request, delay));
+        println!("{}", (COMMAND_LIFECYCLE.delayed)(request, delay));
         io::stdout().flush()?;
         std::thread::sleep(delay);
     }

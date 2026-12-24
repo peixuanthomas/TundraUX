@@ -116,6 +116,7 @@ impl FormField {
         if self.secret && matches!(event, InputEvent::Mouse(_)) {
             let mut masked = input.clone();
             masked.set_value("•".repeat(self.value.chars().count()));
+            masked.set_cursor(input.cursor());
             masked.handle_event_borderless(event, area);
             input.set_cursor(masked.cursor());
             input.set_selection_anchor(masked.selection_anchor());
@@ -133,6 +134,8 @@ pub struct FormChoices {
     pub source_indices: Vec<usize>,
     pub hide_search: bool,
     pub field: usize,
+    /// Optional translated labels in the original option order.
+    pub labels: Vec<String>,
     pub values: Vec<String>,
     pub selected: usize,
     pub scroll: usize,
@@ -199,6 +202,7 @@ impl FormButton {
 pub enum FormEvent {
     None,
     Changed,
+    Choice { field: usize, index: usize },
     Action(FormAction),
 }
 
@@ -213,6 +217,10 @@ pub struct FormInteraction {
 impl FormInteraction {
     pub fn is_dragging(&self) -> bool {
         self.scrollbar.is_some()
+    }
+
+    pub fn scrollbar_target(&self) -> Option<FormScrollTarget> {
+        self.scrollbar.map(|(target, _)| target)
     }
 
     pub fn cancel_pointer(&mut self) {
@@ -314,7 +322,7 @@ impl FormDialog {
         self.button_regions_in(&self.layout(main))
     }
 
-    pub(crate) fn button_regions_in(&self, layout: &FormLayout) -> Vec<ButtonRegion> {
+    pub fn button_regions_in(&self, layout: &FormLayout) -> Vec<ButtonRegion> {
         let form = self;
         let mut buttons = Vec::new();
         let mut push = |id: String, area: Rect, disabled: bool| {
@@ -366,7 +374,7 @@ impl FormDialog {
                         .field_start
                         .saturating_sub(layout.field_ranges[*index].0);
                     for (cell, area) in form_permission_cells(field, *area, skip) {
-                        push(form_permission_id(form, *index, cell), area, false);
+                        push(form_permission_id(form, *index, cell), area, field.disabled);
                     }
                 } else {
                     push(form_field_id(form, *index), *area, field.disabled);
@@ -392,6 +400,11 @@ impl FormDialog {
     }
 
     pub fn handle_event(&mut self, event: InputEvent, main: Rect) -> FormEvent {
+        let layout = self.layout(main);
+        self.handle_event_in(event, &layout)
+    }
+
+    pub fn handle_event_in(&mut self, event: InputEvent, layout: &FormLayout) -> FormEvent {
         if let InputEvent::Mouse(mouse) = &event
             && mouse.kind == crate::MouseEventKind::Moved
         {
@@ -405,10 +418,9 @@ impl FormDialog {
             }
             return FormEvent::None;
         }
-        let layout = self.layout(main);
         if self.choice.is_some() && matches!(event, InputEvent::Key(_) | InputEvent::Paste(_)) {
             self.interaction = Default::default();
-            return self.handle_choice(event, &layout);
+            return self.handle_choice(event, layout);
         }
         match event {
             InputEvent::Key(key) => {
@@ -535,9 +547,9 @@ impl FormDialog {
                         return FormEvent::Changed;
                     }
                 }
-                self.edit_selected(InputEvent::Key(key), &layout)
+                self.edit_selected(InputEvent::Key(key), layout)
             }
-            InputEvent::Paste(value) => self.edit_selected(InputEvent::Paste(value), &layout),
+            InputEvent::Paste(value) => self.edit_selected(InputEvent::Paste(value), layout),
             InputEvent::Mouse(mouse) => {
                 let point = mouse.coordinates();
                 if let Some((target, grab)) = self.interaction.scrollbar {
@@ -567,7 +579,7 @@ impl FormDialog {
                             self.interaction.scrollbar = Some((bar.target, grab));
                         } else {
                             self.interaction.pressed =
-                                self.button_regions_in(&layout).into_iter().find(|button| {
+                                self.button_regions_in(layout).into_iter().find(|button| {
                                     !button.disabled
                                         && contains_point(button.area, point.0, point.1)
                                 });
@@ -579,7 +591,7 @@ impl FormDialog {
                             {
                                 self.selected = *index;
                                 if self.fields[*index].is_text() {
-                                    return self.edit_selected(InputEvent::Mouse(mouse), &layout);
+                                    return self.edit_selected(InputEvent::Mouse(mouse), layout);
                                 }
                             }
                         }
@@ -588,17 +600,24 @@ impl FormDialog {
                     crate::MouseEventKind::Up(super::MouseButton::Left) => {
                         if self.interaction.pressed.take().is_some_and(|pressed| {
                             contains_point(pressed.area, point.0, point.1)
-                                && self.button_regions_in(&layout).contains(&pressed)
+                                && self.button_regions_in(layout).contains(&pressed)
                         }) {
                             if self.choice.is_none()
                                 && let Some(field) = self.fields.get(self.selected)
                             {
-                                let input = form_field_input_area(&layout, self.selected, field);
+                                let input = form_field_input_area(layout, self.selected, field);
                                 if field.is_text() && contains_point(input, point.0, point.1) {
-                                    return self.edit_selected(InputEvent::Mouse(mouse), &layout);
+                                    return self.edit_selected(InputEvent::Mouse(mouse), layout);
                                 }
                             }
-                            self.activate_at(main, point)
+                            self.activate_pointer_in(
+                                super::MouseInput::click(
+                                    point.0,
+                                    point.1,
+                                    super::MouseButton::Left,
+                                ),
+                                layout,
+                            )
                         } else {
                             FormEvent::None
                         }
@@ -613,7 +632,7 @@ impl FormDialog {
                             self.interaction.pressed = None;
                         }
                         if self.choice.is_none() {
-                            self.edit_selected(InputEvent::Mouse(mouse), &layout)
+                            self.edit_selected(InputEvent::Mouse(mouse), layout)
                         } else {
                             FormEvent::None
                         }
@@ -626,25 +645,25 @@ impl FormDialog {
                         self.interaction.pressed = None;
                         let target = if self.choice.is_some() {
                             FormScrollTarget::Choices
-                        } else if contains_point(layout.message, point.0, point.1) {
-                            FormScrollTarget::Message
-                        } else {
+                        } else if contains_point(layout.fields_area, point.0, point.1) {
                             FormScrollTarget::Fields
-                        };
-                        let offset = if let Some(choice) = &self.choice {
-                            choice.scroll
-                        } else if target == FormScrollTarget::Message {
-                            usize::from(self.message_scroll)
                         } else {
-                            layout.field_start
+                            FormScrollTarget::Message
+                        };
+                        let Some(bar) = layout.scrollbars.iter().find(|bar| bar.target == target)
+                        else {
+                            return FormEvent::None;
+                        };
+                        let delta = match direction {
+                            crate::ScrollDirection::Up => -3,
+                            crate::ScrollDirection::Down => 3,
+                            _ => return FormEvent::None,
                         };
                         self.scroll(
                             target,
-                            if direction == crate::ScrollDirection::Up {
-                                offset.saturating_sub(3)
-                            } else {
-                                offset.saturating_add(3)
-                            },
+                            bar.offset
+                                .saturating_add_signed(delta)
+                                .min(bar.content_len.saturating_sub(bar.viewport_len)),
                         );
                         FormEvent::Changed
                     }
@@ -669,19 +688,30 @@ impl FormDialog {
     }
 
     pub fn activate_pointer(&mut self, main: Rect, mouse: super::MouseInput) -> FormEvent {
-        let point = mouse.coordinates();
         let layout = self.layout(main);
+        self.activate_pointer_in(mouse, &layout)
+    }
+
+    pub fn activate_pointer_in(
+        &mut self,
+        mouse: super::MouseInput,
+        layout: &FormLayout,
+    ) -> FormEvent {
+        let point = mouse.coordinates();
         if let Some(choice) = &mut self.choice {
             let search = choice.areas(layout.dialog.body).0;
             if contains_point(search, point.0, point.1) {
-                return FormEvent::None;
+                choice
+                    .editing
+                    .handle_event(&mut choice.search, InputEvent::Mouse(mouse), search);
+                return FormEvent::Changed;
             }
-            return self.activate_choice_at(&layout, point);
+            return self.activate_choice_at(layout, point);
         }
         for (index, _) in &layout.fields {
             if matches!(self.fields[*index].control, FormControl::Number { .. }) {
                 for (direction, area) in [-1, 1].into_iter().zip(form_number_buttons(
-                    &layout,
+                    layout,
                     *index,
                     &self.fields[*index],
                 )) {
@@ -696,22 +726,24 @@ impl FormDialog {
             .iter()
             .find(|(_, area)| contains_point(*area, point.0, point.1))
         {
-            self.selected = *index;
-            if self.fields[*index].is_text() {
-                let input = form_field_input_area(&layout, *index, &self.fields[*index]);
-                self.fields[*index].edit(InputEvent::Mouse(mouse), input);
-                return FormEvent::Changed;
-            }
             if self.fields[*index].control == FormControl::Permissions {
                 let skip = layout
                     .field_start
                     .saturating_sub(layout.field_ranges[*index].0);
-                if let Some((cell, _)) = form_permission_cells(&self.fields[*index], *area, skip)
+                let Some((cell, _)) = form_permission_cells(&self.fields[*index], *area, skip)
                     .iter()
                     .find(|(_, cell)| contains_point(*cell, point.0, point.1))
-                {
-                    self.fields[*index].selected_cell = Some(*cell);
-                }
+                    .copied()
+                else {
+                    return FormEvent::None;
+                };
+                self.fields[*index].selected_cell = Some(cell);
+            }
+            self.selected = *index;
+            if self.fields[*index].is_text() {
+                let input = form_field_input_area(layout, *index, &self.fields[*index]);
+                self.fields[*index].edit(InputEvent::Mouse(mouse), input);
+                return FormEvent::Changed;
             }
             self.activate_field(*index)
         } else if let Some((index, _)) = layout
@@ -728,23 +760,31 @@ impl FormDialog {
 
     /// For hosts that already check matching pointer presses and releases.
     pub fn handle_confirmed_pointer(&mut self, mouse: super::MouseInput, main: Rect) -> FormEvent {
-        if mouse.kind != crate::MouseEventKind::Down(super::MouseButton::Left) {
-            return self.handle_event(InputEvent::Mouse(mouse), main);
-        }
         let layout = self.layout(main);
-        if !layout
+        self.handle_confirmed_pointer_in(mouse, &layout)
+    }
+
+    pub fn handle_confirmed_pointer_in(
+        &mut self,
+        mouse: super::MouseInput,
+        layout: &FormLayout,
+    ) -> FormEvent {
+        if matches!(
+            mouse.kind,
+            crate::MouseEventKind::Down(super::MouseButton::Left)
+                | crate::MouseEventKind::Click(super::MouseButton::Left)
+        ) && !layout
             .scrollbars
             .iter()
             .any(|bar| layout.scrollbar_hit_test(bar, mouse.coordinates()))
         {
-            self.activate_pointer(main, mouse)
+            self.activate_pointer_in(mouse, layout)
         } else {
-            self.handle_event(InputEvent::Mouse(mouse), main)
+            self.handle_event_in(InputEvent::Mouse(mouse), layout)
         }
     }
 
     fn activate_choice_at(&mut self, layout: &FormLayout, point: (u16, u16)) -> FormEvent {
-        let choice = self.choice.as_ref().unwrap();
         if contains_point(layout.choice_cancel, point.0, point.1) {
             self.choice = None;
         } else if let Some((index, _)) = layout
@@ -752,15 +792,31 @@ impl FormDialog {
             .iter()
             .find(|(_, area)| contains_point(*area, point.0, point.1))
         {
-            if choice.is_disabled(*index) {
-                return FormEvent::None;
-            }
-            self.fields[choice.field].value = choice.values[*index].clone();
-            self.choice = None;
+            return self.activate_choice(*index);
         } else {
             return FormEvent::None;
         }
         FormEvent::Changed
+    }
+
+    pub fn activate_choice(&mut self, index: usize) -> FormEvent {
+        let Some(choice) = &self.choice else {
+            return FormEvent::None;
+        };
+        let Some(label) = choice
+            .values
+            .get(index)
+            .filter(|_| !choice.is_disabled(index))
+        else {
+            return FormEvent::None;
+        };
+        let field = choice.field;
+        let index = choice.original_index(index);
+        if let Some(value) = self.fields.get_mut(field) {
+            value.value = value.choices.get(index).unwrap_or(label).clone();
+        }
+        self.choice = None;
+        FormEvent::Choice { field, index }
     }
 
     fn edit_selected(&mut self, event: InputEvent, layout: &FormLayout) -> FormEvent {
@@ -875,17 +931,24 @@ impl FormDialog {
                     choice.scroll = offset;
                 }
             }
-            _ => {}
+            FormScrollTarget::ChoiceColumns => {
+                if let Some(choice) = &mut self.choice {
+                    choice.columns = offset;
+                }
+            }
         }
     }
 
     fn handle_choice(&mut self, event: InputEvent, layout: &FormLayout) -> FormEvent {
+        use super::{ListNavigation, ListViewport};
+
         let choice = self.choice.as_mut().unwrap();
         match event {
             InputEvent::Key(key) if !key.phase.is_press_like() => return FormEvent::None,
             InputEvent::Key(key) if !key.has_non_shift_modifier() => {
                 if key.phase != InputPhase::Press
-                    && matches!(key.key, Key::Enter | Key::Space | Key::Escape)
+                    && (matches!(key.key, Key::Enter | Key::Space | Key::Escape)
+                        || choice.hide_search && key.key == Key::Char(' '))
                 {
                     return FormEvent::None;
                 }
@@ -894,69 +957,63 @@ impl FormDialog {
                         self.choice = None;
                     }
                     Key::Enter => {
-                        if !choice.values.is_empty() && !choice.is_disabled(choice.selected) {
-                            if let Some(value) = choice.values.get(choice.selected) {
-                                self.fields[choice.field].value = value.clone();
-                            }
-                            self.choice = None;
-                        }
+                        let index = choice.selected;
+                        return self.activate_choice(index);
                     }
-                    Key::Up | Key::BackTab => choice.selected = choice.selected.saturating_sub(1),
-                    Key::Tab if key.modifiers.shift => {
-                        choice.selected = choice.selected.saturating_sub(1)
-                    }
-                    Key::Down | Key::Tab => {
-                        choice.selected =
-                            (choice.selected + 1).min(choice.values.len().saturating_sub(1))
-                    }
-                    Key::Home => choice.selected = 0,
-                    Key::End => choice.selected = choice.values.len().saturating_sub(1),
-                    Key::PageUp => {
-                        choice.selected = choice
-                            .selected
-                            .saturating_sub(layout.choice_rows.len().max(1))
-                    }
-                    Key::PageDown => {
-                        choice.selected = (choice.selected + layout.choice_rows.len().max(1))
-                            .min(choice.values.len().saturating_sub(1))
+                    Key::Space | Key::Char(' ') if choice.hide_search => {
+                        let index = choice.selected;
+                        return self.activate_choice(index);
                     }
                     _ => {
-                        let area = choice.areas(layout.dialog.body).0;
-                        let previous = choice.search.clone();
-                        choice
-                            .editing
-                            .handle_event(&mut choice.search, InputEvent::Key(key), area);
-                        if choice.search != previous {
-                            self.filter_choices();
+                        let navigation = match key.key {
+                            Key::BackTab => Some(ListNavigation::Previous),
+                            Key::Tab if key.modifiers.shift => Some(ListNavigation::Previous),
+                            Key::Tab => Some(ListNavigation::Next),
+                            _ => ListNavigation::from_key(&key),
+                        };
+                        if let Some(navigation) = navigation {
+                            choice.selected = navigation.index(
+                                choice.selected,
+                                choice.values.len(),
+                                layout.choice_rows.len(),
+                            );
+                        } else if !choice.hide_search {
+                            self.edit_choice_search(InputEvent::Key(key), layout);
                         }
                     }
                 }
             }
-            event @ (InputEvent::Paste(_) | InputEvent::Key(_)) => {
-                let area = choice.areas(layout.dialog.body).0;
-                let previous = choice.search.clone();
-                choice.editing.handle_event(&mut choice.search, event, area);
-                if choice.search != previous {
-                    self.filter_choices();
-                }
+            event @ (InputEvent::Paste(_) | InputEvent::Key(_)) if !choice.hide_search => {
+                self.edit_choice_search(event, layout);
             }
             _ => return FormEvent::None,
         }
         if let Some(choice) = &mut self.choice {
-            let capacity = layout.choice_rows.len().max(1);
-            if choice.selected < choice.scroll {
-                choice.scroll = choice.selected;
-            } else if choice.selected >= choice.scroll + capacity {
-                choice.scroll = choice.selected + 1 - capacity;
-            }
+            choice.scroll = ListViewport::new(
+                choice.values.len(),
+                layout.choice_rows.len().max(1),
+                choice.scroll,
+            )
+            .reveal(choice.selected)
+            .start();
         }
         FormEvent::Changed
     }
 
-    fn filter_choices(&mut self) {
+    fn edit_choice_search(&mut self, event: InputEvent, layout: &FormLayout) {
         let choice = self.choice.as_mut().unwrap();
-        let matches = self.fields[choice.field]
-            .choices
+        let area = choice.areas(layout.dialog.body).0;
+        let previous = choice.search.clone();
+        choice.editing.handle_event(&mut choice.search, event, area);
+        if choice.search == previous {
+            return;
+        }
+        let labels = if choice.labels.is_empty() {
+            &self.fields[choice.field].choices
+        } else {
+            &choice.labels
+        };
+        let matches = labels
             .iter()
             .enumerate()
             .filter(|(_, value)| super::selection_matches(&choice.search, [value.as_str()]))

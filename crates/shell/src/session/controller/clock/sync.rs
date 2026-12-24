@@ -1,4 +1,5 @@
 use crate::session::*;
+use tundra_sdk::App as _;
 impl ShellSession {
     pub fn current_time_label(&self) -> String {
         clock_display_label(self.app.current_clock_display())
@@ -95,7 +96,8 @@ impl ShellSession {
                 match self.persist_clock_scheduler_at(&snapshot, Instant::now()) {
                     Ok(()) => {
                         self.clock_persist_pending = false;
-                        self.clock_reminders.clear();
+                        self.clock_reminders
+                            .update(tundra_sdk::clock::Event::RemindersSaved);
                         self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                     }
                     Err(error) => {

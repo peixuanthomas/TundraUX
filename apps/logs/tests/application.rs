@@ -228,8 +228,7 @@ fn live_refresh_bounds_the_history_and_reports_omitted_entries() {
 }
 
 #[test]
-fn follow_moves_to_newest_and_a_paused_list_restores_event_ids() {
-    use app_logs::live::{Position, after_refresh};
+fn follow_and_pause_keep_application_records_in_service_order() {
     let mut app = create();
     app.start(Launch::default());
     app.update(Event::Records {
@@ -240,25 +239,44 @@ fn follow_moves_to_newest_and_a_paused_list_restores_event_ids() {
         ],
         added: 1,
     });
-    let position = |page: &tundra_sdk::logs::Page<'_>| {
-        after_refresh(page, true, 1, Some("focus"), Some("top"))
-    };
-    assert_eq!(position(&app.page()), Position::Latest);
+    assert!(app.page().following);
     app.update(Event::Follow(false));
+    assert!(!app.page().following);
+    let page = app.page();
     assert_eq!(
-        position(&app.page()),
-        Position::Keep {
-            selected: 2,
-            top: Some(1)
-        }
+        page.records
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>(),
+        ["new", "top", "focus"]
     );
+    assert_eq!(app.update(Event::Follow(true)), vec![Effect::FollowLatest]);
+}
+
+#[test]
+fn source_forms_and_links_use_the_same_validated_queries() {
+    use tundra_sdk::logs::ServiceLink;
+    let mut app = create();
     assert_eq!(
-        after_refresh(&app.page(), false, 11, Some("gone"), None),
-        Position::Keep {
-            selected: 2,
-            top: None
-        }
+        app.update(Event::ApplyService(ServiceLink {
+            unit: "printer.service".into(),
+            scope: "user".into(),
+            ..Default::default()
+        })),
+        vec![Effect::Query { reset: true }]
     );
+    assert_eq!(app.page().filters.boot.as_deref(), Some("0"));
+    let fields = [
+        ("unit".into(), " printer.service ".into()),
+        ("scope".into(), "user".into()),
+        ("boot".into(), "0".into()),
+    ];
+    let previous = app.page().filters.clone();
+    assert_eq!(
+        app.update(Event::ApplyForm(fields.into_iter().collect())),
+        vec![Effect::Query { reset: true }]
+    );
+    assert_eq!(app.page().filters, &previous);
 }
 
 #[test]

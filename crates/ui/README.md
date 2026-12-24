@@ -153,6 +153,8 @@ form.render_frame(frame, area, context);
 
 Enter moves to the next field and submits from the last field; Space or a tap toggles a switch; Ctrl+Enter submits directly; F10 activates the default submit button. When rebuilding a form, use `interaction_state()` and `with_interaction()` to preserve scroll and drag positions. `ManagementForm` is a compatibility name.
 
+Choice dialogs can display translated labels while returning the original option index and retaining the original field value. Keyboard and pointer confirmation share the same availability check. Form scrollbars use the same measured range for scrolling and dragging.
+
 ### Lists and page layouts
 
 SDK list pages pass the host's content area to [`ListDetailController`](src/list_detail/mod.rs). At 92 columns after the sidebar, the template puts the record list and details side by side. At smaller widths, it shows the current record and summary beneath the list. Open Details or F4 opens a full detail view and Back restores the previous focus and list position.
@@ -164,6 +166,8 @@ Keyboard, mouse, touch, and automation use the template's shared geometry. The c
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
 - `ListViewport` maps measured rows to record indices and reveals a focused row on request. `ListNavigation` uses the measured page size and can skip rows the caller marks as unavailable.
 - `SidebarWorkspaceLayout` provides a padded navigation surface, list, and detail columns, switching to top navigation and a vertical layout in narrow windows.
+- Packages, management tables and Logs use the same row viewport for rendering and hit testing, and the same column ordering rules with their own sort values. Logs places its details beneath the list in narrow panes and keeps the current event visible when following the selection.
+- When log data changes, the UI restores the selected and first visible event IDs while following is paused, or scrolls to the newest records when following.
 - `ManagementWorkspace` organizes search, details, action bars, and expert areas that stay expanded when the selected object changes. It measures the editable search area alongside the prefix and toolbar controls.
 - A successful package installation can show an Add to Launcher button beside Close in the AutoAdmin result. The dialog uses the same button areas for rendering and pointer input.
 - The management details scrollbar uses the wrapped line count for both the scroll range and offset clamping.

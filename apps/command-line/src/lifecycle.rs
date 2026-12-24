@@ -2,22 +2,20 @@
 use std::path::Path;
 use std::time::Duration;
 use tundra_sdk::msg;
-use tundra_sdk::terminal::SessionLifecycle;
+use tundra_sdk::terminal::{
+    LifecycleCommand as Command, LifecycleParseError as ParseError, LifecycleRules,
+    SessionLifecycle,
+};
 
 pub const COMMANDS: &[&str] = &["shutdown", "reboot"];
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Command {
-    Help(String),
-    Request(SessionLifecycle, Duration),
-}
-
-#[derive(Debug)]
-pub struct ParseError {
-    pub index: usize,
-    pub reason: String,
-    pub help: String,
-}
+pub const LIFECYCLE: LifecycleRules = LifecycleRules {
+    commands: COMMANDS,
+    completions,
+    overview,
+    delayed,
+    parse: |args, directory, prepare| parse(args, directory, prepare),
+};
 
 pub fn completions(group: &str, words: &[&str]) -> Vec<String> {
     if matches!(

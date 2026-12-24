@@ -1,5 +1,5 @@
 //! Suggestions use known UX and system syntax, never execute commands or read secrets.
-use crate::process_host::registry::command_lifecycle;
+use crate::process_host::registry::COMMAND_LIFECYCLE;
 use rustyline::hint::Hint;
 use std::{
     borrow::Cow,
@@ -391,7 +391,8 @@ pub(super) fn system_words(os: &str, words: &[String]) -> Vec<String> {
 
 fn next_words(words: &[String], embedded: bool) -> Vec<String> {
     let commands = COMMANDS.iter().copied().chain(
-        command_lifecycle::COMMANDS
+        COMMAND_LIFECYCLE
+            .commands
             .iter()
             .copied()
             .filter(|_| embedded),
@@ -417,8 +418,8 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
             .filter(|word| word != "help" && !word.starts_with('-'))
             .collect();
     }
-    if embedded && command_lifecycle::COMMANDS.contains(&group) {
-        return command_lifecycle::completions(group, &words[1..]);
+    if embedded && COMMAND_LIFECYCLE.commands.contains(&group) {
+        return (COMMAND_LIFECYCLE.completions)(group, &words[1..]);
     }
     if words.len() == 1 {
         return match group {

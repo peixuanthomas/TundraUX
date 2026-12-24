@@ -1,4 +1,10 @@
 //! Browser service data. A settings snapshot never contains page contents or profile paths.
+mod rules;
+pub use rules::{
+    BrowserRules, DownloadOpen, DownloadPrompt, DownloadTracker, EngineOperation, EngineRules,
+    ViewChange, ViewDocument,
+};
+
 use crate::{Template, Text};
 use std::{
     path::{Path, PathBuf},

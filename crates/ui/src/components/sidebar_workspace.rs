@@ -139,24 +139,29 @@ impl SidebarWorkspaceLayout {
         }
         if area.width >= 74 {
             let available = area.width.saturating_sub(2);
-            let width = available * 3 / 5;
-            (
-                Rect::new(area.x, area.y, width, area.height),
-                Rect::new(area.x + width + 2, area.y, available - width, area.height),
-            )
+            Self::split_columns(area, 2, available * 3 / 5)
         } else {
             let available = area.height.saturating_sub(1);
-            let height = available / 2;
-            (
-                Rect::new(area.x, area.y, area.width, height),
-                Rect::new(
-                    area.x,
-                    area.y + height + u16::from(area.height > 0),
-                    area.width,
-                    available - height,
-                ),
-            )
+            Self::split_rows(area, 1, available / 2)
         }
+    }
+
+    pub(crate) fn split_columns(area: Rect, gap: u16, leading: u16) -> (Rect, Rect) {
+        let gap = gap.min(area.width);
+        let available = area.width - gap;
+        let leading = leading.min(available);
+        let list = Rect::new(area.x, area.y, leading, area.height);
+        let detail = Rect::new(list.right() + gap, area.y, available - leading, area.height);
+        (list, detail)
+    }
+
+    pub(crate) fn split_rows(area: Rect, gap: u16, leading: u16) -> (Rect, Rect) {
+        let gap = gap.min(area.height);
+        let available = area.height - gap;
+        let leading = leading.min(available);
+        let list = Rect::new(area.x, area.y, area.width, leading);
+        let detail = Rect::new(area.x, list.bottom() + gap, area.width, available - leading);
+        (list, detail)
     }
 
     pub fn render_navigation(
