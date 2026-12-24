@@ -31,10 +31,19 @@ function! s:Send(message) abort
 endfunction
 
 function! s:MouseCanTarget() abort
-  if s:busy || s:writing || !empty(getcmdwintype()) || !empty(state('maosSw')) || pumvisible()
+  if s:busy || s:writing || !empty(getcmdwintype()) || pumvisible()
     return 0
   endif
   let mode = mode(1)
+  let pending = state('maosSw')
+  if !empty(pending)
+    if empty(s:last_controls) && mode ==# 'n' && pending ==# 'S'
+      " Vim can wait outside SafeState after a shell command. Give it one
+      " chance to recheck without completing a pending count or motion.
+      call feedkeys("\<Ignore>", 'n')
+    endif
+    return 0
+  endif
   if mode =~# '^n\%(i.\)\?$'
     let mouse_mode = 'n'
   elseif mode =~# '^[iR]'

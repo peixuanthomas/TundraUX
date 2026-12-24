@@ -101,16 +101,29 @@ fn real_vim_reports_live_editing_windows() {
     assert!(original.focused && original.enabled && !original.sensitive);
 
     if cfg!(unix) {
-        host.send_bytes(b":silent !true\r3G").unwrap();
-        until(&mut host, |poll| {
-            (0..poll.terminal.columns).any(|column| {
-                poll.terminal
-                    .cell(column, 2)
-                    .is_some_and(|cell| cell.cursor)
-            }) && poll.terminal.controls.first().is_some_and(|control| {
-                control.id == original.id && control.actionable && control.focused
+        let focused = |poll: &VimPoll, actionable| {
+            poll.terminal.controls.first().is_some_and(|control| {
+                control.id == original.id && control.focused && control.actionable == actionable
             })
-        });
+        };
+        for (keys, finish, column, row) in [
+            (":silent !true\r3G", None, 0, 2),
+            (":silent !true\r5", Some("G"), 0, 4),
+            (":silent !true\rf", Some("w"), 6, 4),
+        ] {
+            host.send_bytes(keys.as_bytes()).unwrap();
+            if let Some(rest) = finish {
+                until(&mut host, |poll| focused(poll, false));
+                host.send_bytes(rest.as_bytes()).unwrap();
+            }
+            until(&mut host, |poll| {
+                focused(poll, true)
+                    && poll
+                        .terminal
+                        .cell(column, row)
+                        .is_some_and(|cell| cell.cursor)
+            });
+        }
     }
 
     host.send_bytes(b":rightbelow vnew second.txt\r").unwrap();

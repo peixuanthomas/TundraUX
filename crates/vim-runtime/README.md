@@ -35,6 +35,8 @@ The host sends a liveness probe with `request_ping`. Vim's channel callback echo
 
 The Vim bridge reports regular editing windows in the current Vim tab. A window's `vim-window-<id>` uses Vim's own window ID, so the ID stays the same when the window moves, resizes, or displays another buffer. Controls use the buffer's file name for their label and the zero-based editing area for their bounds, excluding separators, status lines, the tab line, and the command line. The current Vim window is focused. Mouse-disabled modes and overlapping popups make affected controls non-actionable without changing native Vim input.
 
+Vim may still report a pending command when it resumes after running an external program. On the first window report, the bridge can ask Vim to check its input state again with `<Ignore>`. It keeps clicks disabled until Vim reports a safe state. A partially typed count or character search still waits for its next key.
+
 Vim reports changes through `TUNDRA_UI_CONTROLS` on the PTY where raw OSC is supported. Windows console Vim and engines without the raw output or Base64 functions instead send the same report over the authenticated bridge for the matching PTY size. The host requests a fresh declaration after resize. The terminal's normal mouse-reporting mode still determines whether Shell can turn a control click into PTY input.
 
 ## Controlled saving
