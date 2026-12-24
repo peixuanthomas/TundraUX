@@ -2690,6 +2690,7 @@ fn cursor_form_value(state: &ShellSession, id: &str) -> String {
 }
 
 fn click_editor_setting(state: &mut ShellSession, platform: &MockPlatform, id: &str) {
+    let _language = i18n::enter_snapshot(state.language_snapshot());
     let form = state
         .to_editor_view_model()
         .settings
