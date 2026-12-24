@@ -68,6 +68,7 @@ impl SettingsUpdateHistoryView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsUpdateHistoryInput {
     Select(String),
+    Reveal,
     Install,
     Unchanged,
 }
@@ -135,14 +136,17 @@ impl SettingsUpdateGraphLayout {
             });
         }
         let movement = ListNavigation::from_key(key)?;
+        if !self.selectable {
+            return Some(Unchanged);
+        }
         let target = movement.target(current, self.total, self.capacity.max(1), |index| {
-            self.selectable && self.sha(index).is_some()
+            self.sha(index).is_some()
         });
         Some(
             target
                 .filter(|target| *target != current)
                 .and_then(|target| self.sha(target))
-                .map_or(Unchanged, |sha| Select(sha.to_owned())),
+                .map_or(Reveal, |sha| Select(sha.to_owned())),
         )
     }
 }

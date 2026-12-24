@@ -1208,6 +1208,10 @@ fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
             .as_ref()
             .unwrap();
         assert!((graph.offset..graph.offset + graph.capacity).contains(&22));
+        assert_eq!(
+            graph.key(&ui::KeyEvent::new(ui::Key::End)),
+            Some(ui::SettingsUpdateHistoryInput::Reveal),
+        );
         let point = (graph.rows.x, graph.rows.y + (22 - graph.offset) as u16);
         assert_eq!(
             settings_hit_test(&layout, point),

@@ -260,6 +260,12 @@ impl ShellSession {
                     ui::SettingsUpdateHistoryInput::Select(sha) => {
                         self.select_update_commit(sha, graph.offset);
                     }
+                    ui::SettingsUpdateHistoryInput::Reveal => {
+                        self.pages
+                            .settings
+                            .update_history
+                            .follow_selection(graph.offset);
+                    }
                     ui::SettingsUpdateHistoryInput::Install => self.open_update_confirmation(),
                     ui::SettingsUpdateHistoryInput::Unchanged => {}
                 }
