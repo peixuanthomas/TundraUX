@@ -274,7 +274,7 @@ When closing a page with running work, users can continue in the background, can
 
 Click the workspace title to open the power menu, which includes Tasks. Click the status beside the title to open the notification panel. The full message updates with the top bar while the panel stays open. Warnings, errors, and critical reports appear below it. Each card names its source and can be dismissed individually. Closed and hidden windows keep their history on the desktop. After an abnormal exit, the panel offers that session’s report to users with diagnostics access. **Settings → System → Top bar contents** controls status alignment and the visibility of Help, clock, and Back.
 
-First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
+First-time setup uses a full-screen, three-step guide for language and time, theme and frame, then icons and motion. Completed steps can be reopened from the left rail. Space activates the focused field or action. Enter advances from a field and invokes a focused navigation action. Shell enables image icons when the startup probe verifies graphics support. Saving the last step opens Home immediately with the selected preferences. F9 opens Home with the default appearance.
 
 After either save succeeds, Home shows a one-time guide to the power menu, notifications and clock. Clicking a highlighted control dismisses the guide and opens that feature. Click **Close** or press Esc, Enter or Space to return focus to Home. Opening an existing profile skips the guide.
 
@@ -381,6 +381,8 @@ Standalone previews draw the latest queued hover position. Presses, drags, relea
 Right-click a user-added Launcher entry and choose **Draw text icon** to edit a 5 × 2 area. Clear both rows to restore the default. Home uses the same drawing as Launcher.
 
 In image mode, choose **Set ICO icon** in the same menu. Paste the full path to an `.ico` file, or clear the path to remove it. Keep the file in place. Home and Launcher share the decoded icon, sized for the current tile or details row. If the file cannot be loaded, the tile uses the saved text drawing or default icon.
+
+When Launcher search has focus, V types a character. In the list, V switches and saves the user’s view unless icons are being organized.
 
 Launcher confirmations use the current shared layout to capture button presses and releases before a redraw. Their search field and list remain covered. Explorer popup wheels move the popup selection, and right clicks retain the active popup without changing the covered file list.
 

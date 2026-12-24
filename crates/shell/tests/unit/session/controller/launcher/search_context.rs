@@ -183,6 +183,35 @@ fn launcher_search_reuses_unicode_cursor_selection_and_clipboard_without_shutdow
 }
 
 #[test]
+fn view_preferences_round_trip_except_while_organizing() {
+    use ui::LauncherViewMode::{Details, LargeIcons};
+
+    let mut fixture = Fixture::new();
+    let storage = fixture.state.storage_manager.clone().unwrap();
+    let key = fixture.state.launcher_preference_key().unwrap();
+    fixture.input(InputEvent::key(InputKey::Char('v')));
+    assert_eq!(fixture.state.to_launcher_view_model().search.value(), "v");
+    fixture.input(InputEvent::key(InputKey::Backspace));
+    fixture.input(InputEvent::key(InputKey::Down));
+    assert!(!fixture.state.to_launcher_view_model().search.state.focused);
+    for (mode, preference) in [(Details, "details"), (LargeIcons, "large_icons")] {
+        fixture.input(InputEvent::key(InputKey::Char('v')));
+        assert_eq!(fixture.state.to_launcher_view_model().view_mode, mode);
+        let saved = storage.load_state().unwrap();
+        assert_eq!(saved.values[&key], preference);
+        assert_eq!(
+            ui::LauncherViewMode::from_preference(Some(&saved.values[&key])),
+            mode
+        );
+    }
+    fixture.input(InputEvent::key(InputKey::F(2)));
+    assert!(fixture.state.pages.launcher.organizing());
+    fixture.input(InputEvent::key(InputKey::Char('v')));
+    assert_eq!(fixture.state.to_launcher_view_model().view_mode, LargeIcons);
+    assert_eq!(storage.load_state().unwrap().values[&key], "large_icons");
+}
+
+#[test]
 fn launcher_filtered_organize_never_overwrites_the_full_order() {
     let mut fixture = Fixture::new();
     fixture.input(InputEvent::key(InputKey::F(2)));

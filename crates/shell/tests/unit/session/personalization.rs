@@ -130,6 +130,51 @@ fn advance_to_icons(state: &mut ShellSession) {
 }
 
 #[test]
+fn enter_advances_while_space_activates_the_current_field() {
+    use tundra_sdk::wizard::Event;
+
+    let (_guard, manager, session) = fixture(true);
+    let mut state = linux_state(&manager, true);
+    state.set_setup_graphics_support(&ui::TerminalGraphicsProbeStatus::Verified(
+        ui::EditorGraphicsProtocol::Kitty,
+    ));
+    state.attach_system_session(session);
+    let language = state.to_setup_view_model();
+    assert_eq!(language.interaction.focused, Some("SetupLanguage"));
+    state.apply_input(InputEvent::key(InputKey::Space));
+    assert_eq!(
+        state.to_setup_view_model().page.selection("SetupLanguage"),
+        language.page.selection("SetupLanguage")
+    );
+    state.apply_input(InputEvent::key(InputKey::Enter));
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
+    focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
+    let before = state.to_setup_view_model();
+    state.apply_input(InputEvent::key(InputKey::Char(' ')));
+    assert_ne!(
+        state.to_setup_view_model().page.selection("SetupBorder"),
+        before.page.selection("SetupBorder")
+    );
+    advance_to_icons(&mut state);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupIcons"));
+    state.apply_input(InputEvent::key(InputKey::Space));
+    let mut model = state.to_setup_view_model();
+    assert_eq!(model.page.selection("SetupIcons"), Some("image"));
+    for id in [
+        "SetupReviewLanguageTime",
+        "SetupReviewThemeFrame",
+        "SetupDefaults",
+        "SetupBack",
+        "SetupNext",
+    ] {
+        model.interaction.focused = Some(id);
+        for enter in [true, false] {
+            assert_eq!(model.activate_focus(enter), Some(Event::Invoke(id)));
+        }
+    }
+}
+
+#[test]
 fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices() {
     for images in [false, true] {
         let (_guard, manager, session) = fixture(true);
