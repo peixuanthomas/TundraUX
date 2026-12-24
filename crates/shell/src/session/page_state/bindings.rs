@@ -130,6 +130,10 @@ macro_rules! template_bindings {
                         $(self.app.register_page(id, crate::host_state::ServiceKind::$model);)?
                     }
                 )+
+                if matches!(self.pages.common.focused_component, ShellComponent::Wizard(_)) {
+                    self.configure_setup();
+                    self.begin_setup_step();
+                }
             }
 
             pub(in crate::session) fn select_owner(&mut self, id: PageInstanceId) {

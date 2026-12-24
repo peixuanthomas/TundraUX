@@ -77,11 +77,16 @@ impl ShellSession {
         self.pages.setup.update(Event::Configure(choices));
     }
 
-    fn open_setup_step(&mut self) {
+    pub(in crate::session) fn begin_setup_step(&mut self) {
         let page = self.pages.setup.model();
-        self.pages.common.error_message = None;
         self.pages.setup.interaction.begin_step(&page);
-        self.pages.common.focused_component = self.setup_active_key_component();
+        self.pages.common.focused_component =
+            ShellComponent::Wizard(self.pages.setup.interaction.focused.unwrap_or("Wizard"));
+    }
+
+    fn open_setup_step(&mut self) {
+        self.pages.common.error_message = None;
+        self.begin_setup_step();
         self.reveal_setup_focus();
         self.refresh_hit_map();
     }
@@ -91,15 +96,6 @@ impl ShellSession {
             .focus_order()
             .map(ShellComponent::Wizard)
             .collect()
-    }
-
-    pub(in crate::session) fn setup_active_key_component(&self) -> ShellComponent {
-        ShellComponent::Wizard(
-            self.to_setup_view_model()
-                .interaction
-                .focused
-                .unwrap_or("Wizard"),
-        )
     }
 
     pub(in crate::session) fn activate_setup(
@@ -333,7 +329,6 @@ impl ShellSession {
                     return;
                 }
                 self.reset_navigation(ShellScreen::FirstRunSetup);
-                self.configure_setup();
                 let config = self.app.storage_config();
                 let appearance = &config.appearance;
                 let environment = Environment {
