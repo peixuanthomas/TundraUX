@@ -286,6 +286,75 @@ fn compact_list_navigation_keeps_selection_visible_and_ignores_key_release() {
 }
 
 #[test]
+fn debugger_list_navigation_uses_the_visible_rows_and_stops_wheel_scroll_at_the_end() {
+    let mut state = session();
+    saved_script(&mut state);
+    pause(&mut state);
+    let count = 80_usize;
+    let variables = (0..count)
+        .map(|index| tundra_sdk::document::script::ScriptVariable {
+            name: format!("var{index}"),
+            value: index.to_string(),
+            children: vec![],
+        })
+        .collect();
+    deliver(
+        &mut state,
+        ScriptEventKind::Inspected {
+            variables,
+            stack: Vec::new(),
+        },
+    );
+    state.pages.editor.script.focus = Pane::Variables;
+    state.pages.editor.script.detail = Pane::Variables;
+    let platform = platform::mock::UnsupportedPlatform;
+    let visible_rows = |state: &ShellSession| {
+        state
+            .script_layout()
+            .rows
+            .into_iter()
+            .filter(|(pane, _, _)| *pane == Pane::Variables)
+            .collect::<Vec<_>>()
+    };
+
+    for size in [(108, 24), (180, 50)] {
+        state.terminal_size = size;
+        state.advance_script_details(ui::MotionFrame::default());
+        let rows = visible_rows(&state);
+        let capacity = rows.len();
+        let (_, _, row) = rows[0];
+        for _ in 0..count {
+            state.handle_script_pointer(
+                MouseInput::scroll(row.x, row.y, ScrollDirection::Down),
+                &platform,
+            );
+        }
+        let at_end = visible_rows(&state);
+        assert_eq!(at_end.last().unwrap().1, count - 1);
+        state.handle_script_pointer(
+            MouseInput::scroll(row.x, row.y, ScrollDirection::Up),
+            &platform,
+        );
+        assert_eq!(visible_rows(&state)[0].1, at_end[0].1.saturating_sub(3));
+
+        for (key, expected) in [
+            (InputKey::Home, 0),
+            (InputKey::PageDown, capacity),
+            (InputKey::End, count - 1),
+            (InputKey::PageUp, count - 1 - capacity),
+        ] {
+            assert!(state.handle_script_key(&KeyInput::new(key), &platform));
+            assert_eq!(state.pages.editor.script.selected_variable, expected);
+            assert!(
+                visible_rows(&state)
+                    .iter()
+                    .any(|(_, index, _)| *index == expected)
+            );
+        }
+    }
+}
+
+#[test]
 fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_stays_still() {
     let mut state = session();
     saved_script(&mut state);

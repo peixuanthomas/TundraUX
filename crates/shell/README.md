@@ -107,6 +107,8 @@ The browser runtime adapter uses registered SDK rules to apply navigation update
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
+The [script debugger tests](tests/unit/session/controller/script.rs) cover list navigation after a resize and reversing the wheel at the end of a list.
+
 Shell forwards the file types and selection mode requested by Music. Shell supplies user directories, volume scans and saved paths to Explorer, which chooses startup and picker directories and builds the shortcut list.
 
 Opening an archive in Explorer prompts for an extraction folder. **More → Compress to…** creates an archive from selected files and folders. Explorer chooses the archive name, format and conflict action. Shell masks passwords, reopens the form after password errors and verifies permissions and the identity of a file selected for replacement. The Tasks view tracks progress and cancellation.
