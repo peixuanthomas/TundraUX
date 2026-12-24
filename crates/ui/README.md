@@ -148,6 +148,7 @@ form.render_frame(frame, area, context);
 Enter moves to the next field and submits from the last field; Space or a tap toggles a switch; Ctrl+Enter submits directly; F10 activates the default submit button. When rebuilding a form, use `interaction_state()` and `with_interaction()` to preserve scroll and drag positions. `ManagementForm` is a compatibility name.
 
 Choice dialogs can display translated labels while returning the original option index and retaining the original field value. Keyboard and pointer confirmation share the same availability check. Form scrollbars use the same measured range for scrolling and dragging.
+Disabled permission cells and buttons keep their disabled appearance and expose the same availability in automation.
 
 ### Lists and page layouts
 

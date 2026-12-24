@@ -57,6 +57,48 @@ fn confirmed_scrollbar_drag_uses_the_form_layout_and_focus_loss_cancels_it() {
 }
 
 #[test]
+fn disabled_permissions_have_the_same_rendered_and_input_state() {
+    let area = Rect::new(0, 0, 80, 25);
+    let mut form = FormDialog::new(
+        "readonly",
+        "Review",
+        vec![FormField {
+            disabled: true,
+            control: FormControl::Permissions,
+            ..FormField::text("permissions", "Permissions", "000000000")
+        }],
+    );
+    let region = form
+        .button_regions(area)
+        .into_iter()
+        .find(|region| region.id.as_str().contains("permission"))
+        .unwrap();
+    assert!(region.disabled);
+    assert_eq!(
+        form.activate_at(area, (region.area.x, region.area.y)),
+        FormEvent::None
+    );
+    assert_eq!(
+        form.handle_event(InputEvent::key(Key::Space), area),
+        FormEvent::None
+    );
+    assert_eq!(form.fields[0].value, "000000000");
+    let capture = ui::automation::FrameCapture::begin(area, "Review");
+    let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+    terminal
+        .draw(|frame| form.render_frame(frame, area, &RenderContext::default()))
+        .unwrap();
+    let snapshot = capture.finish(terminal.backend().buffer());
+    let node = snapshot
+        .nodes
+        .iter()
+        .find(|node| node.id.ends_with(region.id.as_str()))
+        .unwrap();
+    assert_eq!(node.rect, region.area);
+    assert!(!node.enabled && !node.actionable);
+}
+
+#[test]
 fn enter_advances_each_field_then_submits_without_changing_controls() {
     let area = Rect::new(0, 0, 80, 25);
     let mut form = example();

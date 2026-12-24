@@ -584,10 +584,11 @@ impl FormDialog {
                                         && contains_point(button.area, point.0, point.1)
                                 });
                             if self.choice.is_none()
-                                && let Some((index, _)) = layout
-                                    .fields
-                                    .iter()
-                                    .find(|(_, area)| contains_point(*area, point.0, point.1))
+                                && let Some((index, _)) =
+                                    layout.fields.iter().find(|(index, area)| {
+                                        !self.fields[*index].disabled
+                                            && contains_point(*area, point.0, point.1)
+                                    })
                             {
                                 self.selected = *index;
                                 if self.fields[*index].is_text() {
@@ -726,6 +727,9 @@ impl FormDialog {
             .iter()
             .find(|(_, area)| contains_point(*area, point.0, point.1))
         {
+            if self.fields[*index].disabled {
+                return FormEvent::None;
+            }
             if self.fields[*index].control == FormControl::Permissions {
                 let skip = layout
                     .field_start
@@ -751,6 +755,9 @@ impl FormDialog {
             .iter()
             .find(|(_, area)| contains_point(*area, point.0, point.1))
         {
+            if self.actions()[*index].disabled {
+                return FormEvent::None;
+            }
             self.selected = self.fields.len() + index;
             self.activate_button(*index)
         } else {
