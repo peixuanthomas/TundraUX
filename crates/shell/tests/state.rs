@@ -1285,7 +1285,7 @@ fn home_entry_coordinates(state: &ShellSession, index: usize) -> (u16, u16) {
     };
     let tile = ui::home_layout(main, &state.to_home_view_model())
         .items
-        .into_iter()
+        .iter()
         .find(|item| item.index == index)
         .map(|item| item.area)
         .unwrap_or_else(|| panic!("missing home entry tile at index {index}"));
