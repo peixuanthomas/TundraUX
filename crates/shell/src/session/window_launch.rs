@@ -49,6 +49,7 @@ impl WindowOwner {
         if let Self::App(entry) = self
             && entry != default
             && entry.is_plain_launch()
+            && !matches!(default, Entry::Management(kind) if !entry.needs(HostService::Management(kind)))
             && let Some(target) = default.registration()
             && std::mem::discriminant(&entry.registered().factory)
                 == std::mem::discriminant(&target.factory)
@@ -301,7 +302,11 @@ impl WindowLaunch {
                 Factory::Grid(_) => state.open_launcher(platform),
                 Factory::Web(_) => state.open_browser(None),
                 Factory::Terminal(_) => state.open_terminal_page(None, None, None, false),
-                Factory::Table(_) => unreachable!("management requires a service scope"),
+                Factory::Table(_) => {
+                    if let Some(kind) = entry.registered().management_scope() {
+                        state.open_management(kind);
+                    }
+                }
             },
             Self::Browser { url } => state.open_browser(url),
             Self::CommandLine {
@@ -417,7 +422,9 @@ impl ShellSession {
             WindowOwner::App(_)
                 if matches!(
                     launch,
-                    WindowLaunch::CommandLine { .. } | WindowLaunch::Browser { .. }
+                    WindowLaunch::CommandLine { .. }
+                        | WindowLaunch::Browser { .. }
+                        | WindowLaunch::Management(_)
                 ) && self.window_owner.owns_template(launch.application()) =>
             {
                 false
@@ -434,8 +441,9 @@ impl ShellSession {
             {
                 false
             }
-            WindowOwner::App(Settings)
-                if launch.application() == Management(ManagementKind::SystemSettings) =>
+            WindowOwner::App(owner)
+                if owner.needs(HostService::SystemSettings)
+                    && launch.application() == Management(ManagementKind::SystemSettings) =>
             {
                 false
             }

@@ -196,10 +196,20 @@ impl ManagementState {
         self.application.request_close()
     }
 
+    #[cfg(test)]
     fn bind(&mut self, kind: ManagementKind) -> bool {
+        self.bind_for(kind, WindowOwner::Local)
+    }
+
+    fn bind_for(&mut self, kind: ManagementKind, owner: WindowOwner) -> bool {
         self.kind = Some(kind);
-        let (app, effects) = crate::process_host::registry::launch_management(kind)
-            .unwrap_or_else(|| Application::launch(Application::default, Default::default()));
+        let entry = owner.template_entry(WindowApplication::Management(kind));
+        let (app, effects) = if entry.is_plain_launch() {
+            entry.launch()
+        } else {
+            crate::process_host::registry::launch_management(kind)
+                .unwrap_or_else(|| Application::launch(Application::default, Default::default()))
+        };
         self.application = app;
         self.selection_anchor.set(None);
         if let Some(query) = &mut self.query {
@@ -593,7 +603,8 @@ impl ShellSession {
                 workspace_focus: ui::components::WorkspaceFocus::List,
                 ..Default::default()
             };
-            refresh = self.pages.management.management_state.bind(kind);
+            let owner = self.window_owner;
+            refresh = self.pages.management.management_state.bind_for(kind, owner);
         }
         self.pages.common.focused_component = ShellComponent::Management;
         self.resolve_notification_alert(&self.management_alert_key());
@@ -1174,7 +1185,8 @@ impl ShellSession {
                     {
                         self.pages.management.management_state.query =
                             Some(ManagementQuery::new(kind));
-                        self.pages.management.management_state.bind(kind);
+                        let owner = self.window_owner;
+                        self.pages.management.management_state.bind_for(kind, owner);
                         self.pages.management.management_state.snapshot =
                             ManagementSnapshot::default();
                         self.pages.management.management_state.snapshot_language = None;
@@ -1672,7 +1684,10 @@ impl ShellSession {
         }
         let mut heading = Vec::new();
         if let Some(kind) = s.kind {
-            if self.window_owner != WindowOwner::App(WindowApplication::Management(kind)) {
+            if !self
+                .window_owner
+                .owns_template(WindowApplication::Management(kind))
+            {
                 heading.push(title.clone());
             }
             if let (Some(history), Some(rules)) = (page.task_history, page.history_rules) {

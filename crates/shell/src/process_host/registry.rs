@@ -178,6 +178,7 @@ pub(crate) enum HostService {
     Script,
     Terminal,
     Diagnostics,
+    Management(ManagementKind),
     SystemSettings,
     LaunchCatalog,
     LauncherCommands,
@@ -204,9 +205,41 @@ impl Application {
         self.descriptor.id.trim_start_matches("builtin.")
     }
 
+    pub fn management_scope(&self) -> Option<ManagementKind> {
+        if let Entry::Management(kind) = self.entry {
+            return Some(kind);
+        }
+        match self.services {
+            [HostService::Management(kind)] => Some(*kind),
+            _ => None,
+        }
+    }
+
     pub fn available_on(&self, platform: PlatformKind, can_execute_command_line: bool) -> bool {
-        self.descriptor.available_on_platform(platform)
-            && (!self.descriptor.admin_only || can_execute_command_line)
+        if !self.descriptor.available_on_platform(platform)
+            || (self.descriptor.admin_only && !can_execute_command_line)
+        {
+            return false;
+        }
+        let required = match self.factory {
+            Factory::List(_) | Factory::Wizard(_) | Factory::Clock(_) => return true,
+            Factory::Player(_) => HostService::Playback,
+            Factory::Terminal(_) => HostService::Terminal,
+            Factory::Document(_) => HostService::Document,
+            Factory::Files(_) => HostService::Directory,
+            Factory::Settings(_) => HostService::SystemSettings,
+            Factory::Dashboard(_) | Factory::Logs(_) => HostService::Diagnostics,
+            Factory::Web(_) => HostService::Web,
+            Factory::Grid(_) if self.entry == Entry::Home => return true,
+            Factory::Grid(_) => HostService::LaunchCatalog,
+            Factory::Table(_) => {
+                return self
+                    .management_scope()
+                    .and_then(|kind| Entry::Management(kind).registration())
+                    .is_some_and(|owner| owner.descriptor.available_on_platform(platform));
+            }
+        };
+        self.services.contains(&required)
     }
 
     pub fn launch<T: RegisteredTemplate>(&self, launch: Launch) -> (Instance<T>, Vec<T::Effect>) {
@@ -229,7 +262,7 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $template:ident $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident),+])?;)+) => {
+    ($($key:literal, $app:ident, $template:ident $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?;)+) => {
         // Only plain launches travel as an ID. Layers and scoped requests need their own payload.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         pub(crate) enum Entry {
@@ -254,7 +287,7 @@ macro_rules! applications {
 
         static CATALOG: [Application; [$($key),+].len()] = [$(
             Application {
-                services: &[$($(HostService::$service),+)?],
+                services: &[$($(HostService::$service $((ManagementKind::$scope))?),+)?],
                 commands: OnceLock::new(),
                 descriptor: BuiltInApplicationDescriptor {
                     id: concat!("builtin.", $key),

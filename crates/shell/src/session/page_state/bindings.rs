@@ -299,7 +299,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.logs.get_mut(id)?.logs_app.get_mut()?.request_close()),
     }
     management: ManagementPageState => Management | Editor {
-        application: |state| state.management_help_kind().map(Entry::Management),
+        application: |state| state.management_help_kind().map(|kind| state.window_owner.template_entry(Entry::Management(kind))),
         focus: ShellComponent::Management,
         reflow: |state, _| state.resize_management_terminal(),
         view: |state, _| Box::new(state.to_management_view_model()),

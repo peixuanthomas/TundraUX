@@ -357,3 +357,45 @@ fn application_services_follow_the_registration() {
         );
     }
 }
+
+#[test]
+fn a_template_cannot_launch_without_its_required_service() {
+    for app in APPLICATIONS {
+        let platform = app
+            .descriptor
+            .platforms
+            .iter()
+            .copied()
+            .find(|&platform| app.available_on(platform, true))
+            .unwrap_or_else(|| panic!("no supported platform for {}", app.key()));
+        if matches!(app.factory, Factory::Terminal(_)) {
+            assert!(!app.available_on(platform, false));
+        }
+        if matches!(
+            app.factory,
+            Factory::List(_) | Factory::Wizard(_) | Factory::Clock(_)
+        ) || matches!(app.entry, Entry::Home | Entry::Management(_))
+        {
+            continue;
+        }
+        let mut missing = app.clone();
+        missing.services = &[];
+        assert!(!missing.available_on(platform, true), "{}", app.key());
+    }
+}
+
+#[test]
+fn an_additional_table_cannot_expand_a_service_beyond_its_supported_platforms() {
+    let mut app = Entry::Management(ManagementKind::Services)
+        .registered()
+        .clone();
+    // Emulate a plain registration on all platforms, with a Linux-only service.
+    app.entry = Entry::Clock;
+    app.descriptor.platforms = ALL;
+    assert!(!app.available_on(PlatformKind::Linux, true));
+    app.services = &[HostService::Management(ManagementKind::Services)];
+    assert!(app.available_on(PlatformKind::Linux, true));
+    assert!(!app.available_on(PlatformKind::Macos, true));
+    app.services = &[HostService::Management(ManagementKind::SystemSettings)];
+    assert!(!app.available_on(PlatformKind::Linux, true));
+}
