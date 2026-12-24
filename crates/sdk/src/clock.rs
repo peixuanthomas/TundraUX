@@ -5,6 +5,13 @@ pub const TIME_LIMITS: [u8; 3] = [23, 59, 59];
 pub const ALARM_KEY: u8 = 3;
 pub const TIMER_KEY: u8 = 4;
 
+pub enum ServiceError {
+    Load(String),
+    ReadOnly,
+    NoIds,
+    EntryMissing,
+}
+
 pub struct ClockTemplate;
 
 impl Template for ClockTemplate {

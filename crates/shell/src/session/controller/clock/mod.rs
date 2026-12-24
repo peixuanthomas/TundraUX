@@ -1,8 +1,9 @@
 mod input;
 pub(in crate::session) mod sync;
+use crate::process_host::registry::CLOCK_ERROR;
 use crate::session::*;
 use crate::session_services::SessionServicesClient;
-use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation};
+use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, ServiceError};
 use tundra_sdk::{App, Instance};
 
 fn new_clock() -> Instance<ClockTemplate> {
@@ -59,7 +60,7 @@ impl ShellSession {
             Err(error) => {
                 self.notify_alert_with_key(
                     CLOCK_STORAGE_ALERT_KEY,
-                    i18n::msg!("app-clock-load-failed", reason = error.to_string()),
+                    CLOCK_ERROR(ServiceError::Load(error.to_string())),
                     ui::NotificationTone::Error,
                 );
                 return;
@@ -346,9 +347,7 @@ impl ShellSession {
 
     pub(in crate::session) fn open_clock_create_dialog(&mut self) {
         if self.is_strict_guest() {
-            self.notify_status(i18n::LocalizedText::from(i18n::msg!(
-                "app-clock-guest-clock-is-read-only"
-            )));
+            self.notify_status(CLOCK_ERROR(ServiceError::ReadOnly));
             return;
         }
         if self.clock_scheduler.is_none() {
@@ -771,7 +770,7 @@ impl ShellSession {
 
 fn clock_scheduler_error_message(error: &ClockSchedulerError) -> i18n::LocalizedText {
     match error {
-        ClockSchedulerError::IdSpaceExhausted => i18n::msg!("app-clock-input-exhausted").into(),
-        ClockSchedulerError::EntryNotFound => i18n::msg!("app-clock-entry-no-longer-exists").into(),
+        ClockSchedulerError::IdSpaceExhausted => CLOCK_ERROR(ServiceError::NoIds),
+        ClockSchedulerError::EntryNotFound => CLOCK_ERROR(ServiceError::EntryMissing),
     }
 }

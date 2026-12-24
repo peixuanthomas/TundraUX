@@ -5,13 +5,23 @@ mod reminders;
 pub use help::help;
 use reminders::{can_snooze, due};
 
-use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, Page};
+use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, Page, ServiceError};
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: include_str!("../locales/en-US/clock.ftl"),
     chinese: include_str!("../locales/zh-CN/clock.ftl"),
 };
+
+pub fn service_error(error: ServiceError) -> Text {
+    match error {
+        ServiceError::Load(reason) => msg!("app-clock-load-failed", reason = reason),
+        ServiceError::ReadOnly => msg!("app-clock-guest-clock-is-read-only"),
+        ServiceError::NoIds => msg!("app-clock-input-exhausted"),
+        ServiceError::EntryMissing => msg!("app-clock-entry-no-longer-exists"),
+    }
+    .into()
+}
 
 pub fn create() -> Instance<ClockTemplate> {
     Instance::new(Clock::default())
@@ -65,7 +75,7 @@ impl Clock {
             }
             Mutation::Delete(id) | Mutation::ToggleStrong(id) => {
                 let Some(entry) = self.entry(id) else {
-                    return Effect::Invalid(msg!("app-clock-entry-no-longer-exists").into());
+                    return Effect::Invalid(service_error(ServiceError::EntryMissing));
                 };
                 if matches!(mutation, Mutation::Delete(_)) {
                     msg!("app-clock-entry-deleted")
@@ -109,9 +119,7 @@ impl App<ClockTemplate> for Clock {
             }
             Event::Select(id) if self.entry(id).is_some() => self.selected = Some(id),
             Event::Manage(_) | Event::Submit(_) | Event::Snooze(_) if !self.writable => {
-                return vec![Effect::Invalid(
-                    msg!("app-clock-guest-clock-is-read-only").into(),
-                )];
+                return vec![Effect::Invalid(service_error(ServiceError::ReadOnly))];
             }
             Event::SnoozeFailed(id) => {
                 return self
@@ -121,9 +129,7 @@ impl App<ClockTemplate> for Clock {
             }
             Event::Snooze(id) => {
                 let Some(entry) = self.entry(id) else {
-                    return vec![Effect::Invalid(
-                        msg!("app-clock-entry-no-longer-exists").into(),
-                    )];
+                    return vec![Effect::Invalid(service_error(ServiceError::EntryMissing))];
                 };
                 if !can_snooze(entry) {
                     return vec![Effect::Invalid(msg!("app-clock-snooze-unavailable").into())];
@@ -135,9 +141,7 @@ impl App<ClockTemplate> for Clock {
             }
             Event::Manage(id) => {
                 let Some(entry) = self.entry(id) else {
-                    return vec![Effect::Invalid(
-                        msg!("app-clock-entry-no-longer-exists").into(),
-                    )];
+                    return vec![Effect::Invalid(service_error(ServiceError::EntryMissing))];
                 };
                 let (title, kind_label) = match entry.kind {
                     Kind::Alarm => (

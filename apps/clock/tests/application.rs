@@ -10,6 +10,24 @@ fn launch_and_close_without_a_terminal() {
     assert_eq!(app.request_close(), Close::Allow);
 }
 
+#[test]
+fn scheduler_messages_use_the_active_language_without_an_open_window() {
+    use tundra_sdk::clock::ServiceError;
+    let load = app_clock::service_error(ServiceError::Load("I/O".into()));
+    let missing = app_clock::service_error(ServiceError::EntryMissing);
+    for (code, label) in [
+        ("en-US", "Clock entry no longer exists"),
+        ("zh-CN", "时钟条目已不存在"),
+    ] {
+        RESOURCES
+            .with_language(code, || {
+                assert!(load.render_current().contains("I/O"));
+                assert_eq!(missing.render_current(), label);
+            })
+            .unwrap();
+    }
+}
+
 fn entry(id: u64, kind: Kind, strong: bool) -> Entry {
     Entry {
         id,

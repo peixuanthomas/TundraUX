@@ -4,7 +4,7 @@
 
 Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
 
-Clock pages declare the three limits for a time draft. The application validates submitted times independently of the control.
+Clock service errors can be reported without a page. Clock pages declare the three limits for a time draft. The application validates submitted times independently of the control.
 
 Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Key timing and acceleration are handled by UI.
 

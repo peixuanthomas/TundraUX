@@ -1,6 +1,6 @@
 # app-clock
 
-Clock uses the [Tundra SDK](../../crates/sdk/README.md) to validate alarms and countdowns, select entries by ID and request changes. A completed write can only finish its matching request. An incoming snapshot keeps the current selection when another window changes a different entry.
+Clock uses the [Tundra SDK](../../crates/sdk/README.md) to validate alarms and countdowns, select entries by ID and request changes. Clock supplies localized scheduler errors even when its window is closed. A completed write can only finish its matching request. An incoming snapshot keeps the current selection when another window changes a different entry.
 
 Clock supplies the field limits used for validation to the [time form](../../crates/ui/src/screens/clock/input.rs). UI handles cursor movement, digit replacement, wrapping adjustments, focus and pointer input.
 

@@ -4,7 +4,7 @@ All 24 entries register a typed factory for one of 13 SDK templates. The registr
 
 `shell` provides `tundra-shell` and coordinates the workspace. The guardian supervises Shell, SessionServices and one AppHost per managed window. Each AppHost runs the Shell code that binds an application to UI templates and renders the window. The Shell worker reads the terminal, composes those frames and writes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
-The registry supplies window and status names to navigation and focus announcements. Browser failures and download errors use the same SDK error formatter as the web page.
+The scheduler can report an alarm error without creating a Clock window. The registry supplies window and status names to navigation and focus announcements. Browser failures and download errors use the same SDK error formatter as the web page.
 
 The [host state](src/host_state/) stores session data and the service handles for each window. It uses [session-core](../session-core/README.md) for instance storage and notifications. The [App and service guide](docs/applications.md) identifies where edits, file operations, launches and diagnostics are decided and performed.
 
