@@ -29,10 +29,9 @@ impl ClockEntryViewModel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClockCreateDialogViewModel {
     pub interaction: crate::components::FormInteraction,
-    pub cursor: usize,
-    pub values: [u8; 3],
+    pub input: super::input::TimeInput,
     pub active_field: usize,
-    pub error: Option<String>,
+    pub error: Option<i18n::LocalizedText>,
     pub focus: ClockCreateDialogFocus,
 }
 
@@ -52,17 +51,17 @@ impl ClockCreateDialogViewModel {
             let mut field = FormField::text(
                 index.to_string(),
                 label,
-                format!("{:02}", self.values[index]),
+                format!("{:02}", self.input.values[index]),
             );
             field.control = FormControl::Number {
                 minimum: 0,
-                maximum: if index == 0 { 23 } else { 59 },
+                maximum: self.input.limits[index].into(),
                 step: 1,
             };
             field.read_only = true;
             let mut input = TextInput::new(index.to_string());
             input.set_value(field.value.clone());
-            input.set_cursor(self.cursor);
+            input.set_cursor(self.input.cursor());
             field.input = Some(input);
             field
         })
@@ -73,7 +72,11 @@ impl ClockCreateDialogViewModel {
             fields,
         );
         form.columns = 3;
-        form.message = self.error.clone().unwrap_or_default();
+        form.message = self
+            .error
+            .as_ref()
+            .map(i18n::LocalizedText::render_current)
+            .unwrap_or_default();
         form.selected = match self.focus {
             ClockCreateDialogFocus::Input => self.active_field,
             ClockCreateDialogFocus::CreateAlarm => 3,
@@ -103,12 +106,13 @@ impl ClockCreateDialogViewModel {
         form.with_interaction(self.interaction.clone())
     }
 
-    pub fn new(values: [u8; 3]) -> Self {
+    pub fn with_limits(limits: [u8; 3]) -> Self {
+        let mut input = super::input::TimeInput::default();
+        input.limits = limits;
         Self {
             interaction: Default::default(),
-            values,
+            input,
             active_field: 0,
-            cursor: 2,
             error: None,
             focus: ClockCreateDialogFocus::Input,
         }
@@ -117,7 +121,7 @@ impl ClockCreateDialogViewModel {
 
 impl Default for ClockCreateDialogViewModel {
     fn default() -> Self {
-        Self::new([0; 3])
+        Self::with_limits(tundra_sdk::clock::TIME_LIMITS)
     }
 }
 

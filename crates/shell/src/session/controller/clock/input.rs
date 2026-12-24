@@ -54,39 +54,13 @@ impl ShellSession {
             };
         }
 
-        if let Some(create) = &self.pages.clock.clock_create_state {
+        if self.pages.clock.clock_create_state.is_some() {
             let target = RoutedTarget::Modal(ShellComponent::ClockCreateDialog);
             return (
                 target,
-                match key.key {
-                    _ if action == Some("alarm") => ShellCommand::ClockCreateAlarm,
-                    _ if action == Some("countdown") => ShellCommand::ClockCreateCountdown,
-                    InputKey::Char(sign @ ('+' | '=' | '-'))
-                        if create.focus == ui::ClockCreateDialogFocus::Input =>
-                    {
-                        ShellCommand::ClockCreateAdjust(
-                            create.active_field,
-                            if sign == '-' { -1 } else { 1 },
-                        )
-                    }
-                    InputKey::Char(character)
-                        if character.is_ascii_digit()
-                            && create.focus == ui::ClockCreateDialogFocus::Input =>
-                    {
-                        ShellCommand::ClockCreateAppend(character)
-                    }
-                    InputKey::Backspace if create.focus == ui::ClockCreateDialogFocus::Input => {
-                        ShellCommand::ClockCreateBackspace
-                    }
-                    InputKey::Left | InputKey::Right
-                        if create.focus == ui::ClockCreateDialogFocus::Input =>
-                    {
-                        ShellCommand::ClockCreateMoveCursor(if key.key == InputKey::Left {
-                            -1
-                        } else {
-                            1
-                        })
-                    }
+                match action {
+                    Some("alarm") => ShellCommand::ClockCreateAlarm,
+                    Some("countdown") => ShellCommand::ClockCreateCountdown,
                     _ => ShellCommand::ClockCreateFormInput(InputEvent::Key(key.clone())),
                 },
             );
@@ -176,14 +150,6 @@ impl ShellSession {
         let modal_target = RoutedTarget::Modal(ShellComponent::ClockCreateDialog);
 
         if self.pages.clock.clock_create_state.is_some() {
-            if mouse.kind == ui::MouseEventKind::Down(PointerButton::Left)
-                && let Some(
-                    command @ (ShellCommand::ClockCreateAdjust(_, _)
-                    | ShellCommand::ClockCreateSelectField(_)),
-                ) = self.clock_create_control_at(coordinates)
-            {
-                return (modal_target, command);
-            }
             return (
                 modal_target,
                 ShellCommand::ClockCreateFormInput(InputEvent::Mouse(mouse)),
@@ -217,33 +183,6 @@ impl ShellSession {
             }
             _ => (target, ShellCommand::RecordInput),
         }
-    }
-
-    pub(in crate::session) fn clock_create_control_at(
-        &self,
-        coordinates: CellPosition,
-    ) -> Option<ShellCommand> {
-        let (width, height) = self.terminal_size;
-        let ui::ShellLayout::Full { main, .. } =
-            self.shell_layout_for(Rect::new(0, 0, width, height))
-        else {
-            return None;
-        };
-        let layout = ui::clock_page_layout(main, &self.to_clock_view_model()).create_dialog?;
-        for field in 0..3 {
-            if rect_contains(layout.increments[field], coordinates) {
-                return Some(ShellCommand::ClockCreateAdjust(field, 1));
-            }
-            if rect_contains(layout.decrements[field], coordinates) {
-                return Some(ShellCommand::ClockCreateAdjust(field, -1));
-            }
-            if rect_contains(layout.values[field], coordinates)
-                || rect_contains(layout.labels[field], coordinates)
-            {
-                return Some(ShellCommand::ClockCreateSelectField(field));
-            }
-        }
-        None
     }
 
     pub(in crate::session) fn clock_entry_id_at(&self, coordinates: CellPosition) -> Option<u64> {

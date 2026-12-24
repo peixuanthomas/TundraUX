@@ -1304,19 +1304,7 @@ impl ShellSession {
             .then_some(self.clock_selected_entry_id())
             .flatten();
         model.entry_window_start = self.pages.clock.clock_entry_window_start;
-        model.create_dialog = self.pages.clock.clock_create_state.as_ref().map(|state| {
-            ui::ClockCreateDialogViewModel {
-                interaction: state.interaction.clone(),
-                cursor: state.input.cursor(),
-                values: state.input.values,
-                active_field: state.active_field,
-                error: state
-                    .error
-                    .as_ref()
-                    .map(i18n::LocalizedText::render_current),
-                focus: state.focus,
-            }
-        });
+        model.create_dialog = self.pages.clock.clock_create_state.clone();
         model
     }
 

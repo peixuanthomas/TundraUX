@@ -93,12 +93,9 @@ fn entry_window_slices_alarms_then_countdowns_and_preserves_ids() {
 fn create_dialog_renders_time_fields_error_and_both_focusable_actions() {
     let mut model = clock_model();
     model.create_dialog = Some(ClockCreateDialogViewModel {
-        interaction: Default::default(),
-        cursor: 2,
-        values: [0; 3],
-        active_field: 0,
-        error: Some("Use hh mm ss".to_string()),
+        error: Some("Use hh mm ss".to_string().into()),
         focus: ClockCreateDialogFocus::CreateCountdown,
+        ..Default::default()
     });
 
     let (terminal, main) = render(100, 30, &model);
@@ -142,14 +139,12 @@ fn narrow_layout_keeps_digital_time_and_operable_panel_without_panicking() {
 #[test]
 fn small_fallback_keeps_entries_and_compacts_dialog_controls() {
     let mut model = clock_model();
-    model.create_dialog = Some(ClockCreateDialogViewModel {
-        interaction: Default::default(),
-        cursor: 2,
-        values: [1, 2, 3],
-        active_field: 0,
-        error: Some("Example error".to_string()),
-        focus: ClockCreateDialogFocus::Input,
-    });
+    let mut dialog = ClockCreateDialogViewModel {
+        error: Some("Example error".to_string().into()),
+        ..Default::default()
+    };
+    dialog.input.values = [1, 2, 3];
+    model.create_dialog = Some(dialog);
 
     let (terminal, main) = render(50, 12, &model);
     let layout = clock_page_layout(main, &model);

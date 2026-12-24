@@ -298,26 +298,7 @@ pub(super) struct LauncherDragState {
     pub(super) target: Option<ui::LauncherDropTarget>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ClockCreateState {
-    pub(super) interaction: ui::components::FormInteraction,
-    pub(super) input: crate::process_host::registry::ClockInput,
-    pub(super) active_field: usize,
-    pub(super) error: Option<i18n::LocalizedText>,
-    pub(super) focus: ui::ClockCreateDialogFocus,
-}
-
-impl Default for ClockCreateState {
-    fn default() -> Self {
-        Self {
-            interaction: Default::default(),
-            input: Default::default(),
-            active_field: 0,
-            error: None,
-            focus: ui::ClockCreateDialogFocus::Input,
-        }
-    }
-}
+pub(super) use ui::ClockCreateDialogViewModel as ClockCreateState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ClickItem {

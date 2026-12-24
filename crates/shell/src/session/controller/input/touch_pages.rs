@@ -446,30 +446,8 @@ impl ShellSession {
         {
             let model = self.to_clock_view_model_at(&self.app.snapshot().clock, Instant::now());
             let layout = ui::clock_page_layout(self.touch_main(), &model);
-            if let Some(dialog) = layout.create_dialog {
-                if rect_contains(dialog.cancel, point) {
-                    return Some(ShellCommand::ClockCloseCreate);
-                }
-                if rect_contains(dialog.create_alarm, point) {
-                    return Some(ShellCommand::ClockCreateAlarm);
-                }
-                if rect_contains(dialog.create_countdown, point) {
-                    return Some(ShellCommand::ClockCreateCountdown);
-                }
-                for field in 0..3 {
-                    if rect_contains(dialog.increments[field], point) {
-                        return Some(ShellCommand::ClockCreateAdjust(field, 1));
-                    }
-                    if rect_contains(dialog.decrements[field], point) {
-                        return Some(ShellCommand::ClockCreateAdjust(field, -1));
-                    }
-                    if rect_contains(dialog.values[field], point)
-                        || rect_contains(dialog.labels[field], point)
-                    {
-                        return Some(ShellCommand::ClockCreateSelectField(field));
-                    }
-                }
-                return Some(ShellCommand::CaptureOverlayInput);
+            if layout.create_dialog.is_some() {
+                return Some(ShellCommand::ClockCreateFormInput(InputEvent::Mouse(mouse)));
             } else {
                 if rect_contains(layout.new_button, point) {
                     return Some(ShellCommand::ClockOpenCreate);

@@ -352,7 +352,8 @@ impl ShellSession {
         }
         self.capture_modal_focus_context();
         self.begin_workspace_draft();
-        self.pages.clock.clock_create_state = Some(ClockCreateState::default());
+        let limits = self.clock_app().page().field_limits;
+        self.pages.clock.clock_create_state = Some(ClockCreateState::with_limits(limits));
         self.refresh_hit_map();
     }
 
@@ -366,34 +367,19 @@ impl ShellSession {
 
     pub(in crate::session) fn handle_clock_create_form_input(&mut self, event: InputEvent) {
         use ui::components::{FormAction, FormEvent};
-        let Some(model) = self.to_clock_view_model().create_dialog else {
+        let area = self.touch_main();
+        let Some(dialog) = &mut self.pages.clock.clock_create_state else {
             return;
         };
-        let mut form = model.dialog();
-        let previous = form.selected;
-        let result = match event {
-            InputEvent::Mouse(mouse) => form.handle_confirmed_pointer(mouse, self.touch_main()),
-            event => form.handle_event(event, self.touch_main()),
+        let result = dialog.handle_event(event, area);
+        self.pages.common.focused_component = match dialog.focus {
+            ui::ClockCreateDialogFocus::Input => ShellComponent::ClockCreateInput,
+            ui::ClockCreateDialogFocus::CreateAlarm => ShellComponent::ClockCreateAlarmButton,
+            ui::ClockCreateDialogFocus::CreateCountdown => {
+                ShellComponent::ClockCreateCountdownButton
+            }
+            ui::ClockCreateDialogFocus::Cancel => ShellComponent::ClockCreateCancelButton,
         };
-        if form.selected != previous {
-            if form.selected < 3 {
-                self.select_clock_create_field(form.selected);
-            } else {
-                self.set_clock_create_focus(
-                    [
-                        ui::ClockCreateDialogFocus::CreateAlarm,
-                        ui::ClockCreateDialogFocus::CreateCountdown,
-                        ui::ClockCreateDialogFocus::Cancel,
-                    ][form.selected - 3],
-                );
-            }
-        }
-        if let Some(state) = &mut self.pages.clock.clock_create_state {
-            state.interaction = form.interaction_state();
-            for (index, field) in form.fields.iter().enumerate() {
-                state.input.values[index] = field.value.parse().unwrap();
-            }
-        }
         match result {
             FormEvent::Action(FormAction::Submit) => {
                 self.create_clock_entry(ScheduledClockEntryKind::DailyAlarm)
@@ -403,80 +389,6 @@ impl ShellSession {
             }
             FormEvent::Action(FormAction::Cancel) => self.close_clock_create_dialog(),
             _ => {}
-        }
-    }
-
-    pub(in crate::session) fn move_clock_create_focus(&mut self, direction: i8) {
-        let Some(state) = self.pages.clock.clock_create_state.as_mut() else {
-            return;
-        };
-        let current = match state.focus {
-            ui::ClockCreateDialogFocus::Input => state.active_field,
-            ui::ClockCreateDialogFocus::CreateAlarm => 3,
-            ui::ClockCreateDialogFocus::CreateCountdown => 4,
-            ui::ClockCreateDialogFocus::Cancel => 5,
-        };
-        let next = (current as isize + direction as isize).rem_euclid(6) as usize;
-        match next {
-            0..=2 => self.select_clock_create_field(next),
-            3 => self.set_clock_create_focus(ui::ClockCreateDialogFocus::CreateAlarm),
-            4 => self.set_clock_create_focus(ui::ClockCreateDialogFocus::CreateCountdown),
-            _ => self.set_clock_create_focus(ui::ClockCreateDialogFocus::Cancel),
-        }
-    }
-
-    pub(in crate::session) fn set_clock_create_focus(&mut self, focus: ui::ClockCreateDialogFocus) {
-        let Some(state) = self.pages.clock.clock_create_state.as_mut() else {
-            return;
-        };
-        state.focus = focus;
-        state.input.reset_cursor();
-        self.pages.common.focused_component = match focus {
-            ui::ClockCreateDialogFocus::Input => ShellComponent::ClockCreateInput,
-            ui::ClockCreateDialogFocus::CreateAlarm => ShellComponent::ClockCreateAlarmButton,
-            ui::ClockCreateDialogFocus::CreateCountdown => {
-                ShellComponent::ClockCreateCountdownButton
-            }
-            ui::ClockCreateDialogFocus::Cancel => ShellComponent::ClockCreateCancelButton,
-        };
-    }
-
-    pub(in crate::session) fn select_clock_create_field(&mut self, field: usize) {
-        if field >= 3 {
-            return;
-        }
-        self.set_clock_create_focus(ui::ClockCreateDialogFocus::Input);
-        if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-            state.active_field = field;
-        }
-    }
-
-    pub(in crate::session) fn adjust_clock_create_field(&mut self, field: usize, delta: i8) {
-        if field >= 3 {
-            return;
-        }
-        self.select_clock_create_field(field);
-        if let Some(state) = self.pages.clock.clock_create_state.as_mut() {
-            state.input.adjust(field, delta);
-            state.error = None;
-        }
-    }
-
-    pub(in crate::session) fn append_clock_create_char(&mut self, character: char) {
-        if let Some(state) = &mut self.pages.clock.clock_create_state
-            && state.focus == ui::ClockCreateDialogFocus::Input
-            && state.input.insert(state.active_field, character)
-        {
-            state.error = None;
-        }
-    }
-
-    pub(in crate::session) fn clock_create_backspace(&mut self) {
-        if let Some(state) = &mut self.pages.clock.clock_create_state
-            && state.focus == ui::ClockCreateDialogFocus::Input
-            && state.input.backspace(state.active_field)
-        {
-            state.error = None;
         }
     }
 

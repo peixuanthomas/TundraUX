@@ -302,16 +302,7 @@ pub enum ShellCommand {
     DiagnosticsOpenLogsInExplorer,
     DiagnosticsOpenReport,
     ClockOpenCreate,
-    ClockCloseCreate,
     ClockCreateFormInput(InputEvent),
-    ClockCreateFocusNext,
-    ClockCreateFocusPrevious,
-    ClockCreateSetFocus(ui::ClockCreateDialogFocus),
-    ClockCreateSelectField(usize),
-    ClockCreateAdjust(usize, i8),
-    ClockCreateAppend(char),
-    ClockCreateBackspace,
-    ClockCreateMoveCursor(i8),
     ClockCreateAlarm,
     ClockCreateCountdown,
     ClockSelectPrevious,
@@ -426,7 +417,6 @@ impl ShellCommand {
                 | Self::ExplorerCancelOperation
                 | Self::CancelExplorerInput
                 | Self::DiagnosticsCancelRepair
-                | Self::ClockCloseCreate
                 | Self::ClosePopup
                 | Self::CloseTimeSyncDialog
                 | Self::NotificationCancel

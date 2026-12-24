@@ -1,3 +1,4 @@
+mod input;
 mod layout;
 mod model;
 mod render;

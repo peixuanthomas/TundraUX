@@ -1841,47 +1841,9 @@ impl ShellSession {
                 self.open_clock_create_dialog();
                 ShellAction::Redraw
             }
-            ShellCommand::ClockCloseCreate => {
-                self.close_clock_create_dialog();
-                ShellAction::Redraw
-            }
             ShellCommand::ClockCreateFormInput(event) => {
                 self.handle_clock_create_form_input(event);
                 self.refresh_hit_map();
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateFocusNext => {
-                self.move_clock_create_focus(1);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateFocusPrevious => {
-                self.move_clock_create_focus(-1);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateSetFocus(focus) => {
-                self.set_clock_create_focus(focus);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateSelectField(field) => {
-                self.select_clock_create_field(field);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateAdjust(field, delta) => {
-                self.adjust_clock_create_field(field, delta);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateAppend(character) => {
-                self.append_clock_create_char(character);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateMoveCursor(direction) => {
-                if let Some(state) = &mut self.pages.clock.clock_create_state {
-                    state.input.move_cursor(direction);
-                }
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockCreateBackspace => {
-                self.clock_create_backspace();
                 ShellAction::Redraw
             }
             ShellCommand::ClockCreateAlarm => {

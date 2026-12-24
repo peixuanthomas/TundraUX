@@ -276,7 +276,7 @@ fn flattened_clock_entries(model: &ClockViewModel) -> Vec<(ClockEntryKind, &Cloc
         .collect()
 }
 
-fn clock_create_dialog_layout(
+pub(super) fn clock_create_dialog_layout(
     area: Rect,
     model: &super::model::ClockCreateDialogViewModel,
 ) -> (ClockCreateDialogLayout, Box<crate::components::FormLayout>) {

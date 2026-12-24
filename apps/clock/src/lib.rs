@@ -1,10 +1,8 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
-mod input;
 mod reminders;
 pub use help::help;
-pub use input::TimeInput;
 pub use reminders::PendingReminders;
 use reminders::{can_snooze, due};
 
@@ -30,7 +28,7 @@ struct Clock {
 }
 
 const SNOOZE_MINUTES: u64 = 5;
-const FIELD_LIMITS: [u8; 3] = [23, 59, 59];
+use tundra_sdk::clock::TIME_LIMITS as FIELD_LIMITS;
 
 fn entry_label(entry: &Entry) -> Text {
     match entry.kind {
