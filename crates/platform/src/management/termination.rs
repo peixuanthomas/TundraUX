@@ -137,12 +137,20 @@ impl ProcessTree {
         self.refresh()?;
         let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
         let mut failure = None;
+        // Killing a child first can let a waiting shell report a normal exit.
+        if force
+            && self.include_root
+            && let Some(root) = self.processes.get_mut(&self.root)
+        {
+            failure = root.signal(signal).err();
+        }
         // Retain descendant handles even when their parent exits so a later
         // force-stop still reaches them. Each signal uses the stable handle.
         for (&pid, process) in self.processes.iter_mut().rev() {
-            if (pid != self.root || self.include_root)
-                && let Err(error) = process.signal(signal)
-            {
+            if pid == self.root && (force || !self.include_root) {
+                continue;
+            }
+            if let Err(error) = process.signal(signal) {
                 failure.get_or_insert(error);
             }
         }
