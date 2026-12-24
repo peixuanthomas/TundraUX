@@ -1455,8 +1455,17 @@ impl ShellSession {
                     self.apply_explorer_command(ExplorerCommand::ToggleSubfolders, platform)
                 }
                 ExplorerToolbarAction::SelectionMode => {
-                    let current = self.explorer_focused_path();
-                    self.pages.explorer.interaction.cancel_pointer();
+                    let current = self.app.explorer_state().and_then(|state| {
+                        let rows = ui::ExplorerRows {
+                            len: state.entries.len(),
+                            path: &|index| &state.entries[index].path,
+                        };
+                        self.ui
+                            .pages
+                            .explorer
+                            .interaction
+                            .switch_selection_mode(rows, state.selection_reference())
+                    });
                     self.apply_explorer_command(
                         ExplorerCommand::ToggleSelectionMode { current },
                         platform,
@@ -1918,6 +1927,7 @@ impl ShellSession {
         }
     }
 
+    #[cfg(test)]
     pub(in crate::session) fn explorer_focused_path(&self) -> Option<PathBuf> {
         let state = self.app.explorer_state()?;
         let rows = ui::ExplorerRows {

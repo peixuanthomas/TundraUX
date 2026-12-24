@@ -1615,6 +1615,94 @@ fn file_rows_share_keyboard_range_and_touch_selection_between_browse_and_picker(
 }
 
 #[test]
+fn explorer_select_button_returns_to_the_current_file_and_restarts_the_range() {
+    use ui::{ExplorerFocus, ExplorerToolbarAction};
+
+    for browse in [true, false] {
+        let (mut state, platform, _guard, root) = shared_picker_fixture(false);
+        if browse {
+            state.pages.explorer.explorer_purpose = ExplorerPurpose::Browse;
+        }
+        state.apply_explorer_command(ExplorerCommand::ClearSelection, &platform);
+        let first = root.join("first.mp3");
+        let second = root.join("second.mp3");
+        let click_select = |state: &mut ShellSession| {
+            let layout = explorer_test_layout(state);
+            let button = layout
+                .toolbar_buttons
+                .iter()
+                .chain(&layout.page_actions)
+                .find(|button| button.action == ExplorerToolbarAction::SelectionMode)
+                .unwrap();
+            let point = (button.area.x + button.area.width / 2, button.area.y);
+            state.apply_input_with_platform(
+                InputEvent::mouse_down(PointerButton::Left, point),
+                &platform,
+            );
+            state.apply_input_with_platform(
+                InputEvent::mouse_up(PointerButton::Left, point),
+                &platform,
+            );
+        };
+        let paths = |state: &ShellSession| {
+            state
+                .app
+                .explorer_state()
+                .unwrap()
+                .effective_selected_paths()
+        };
+
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::CTRL),
+            &platform,
+        );
+        assert_eq!(state.explorer_focused_path(), Some(first.clone()));
+        click_select(&mut state);
+        assert!(state.app.explorer_state().unwrap().selection_mode);
+        assert_eq!(
+            state.to_explorer_layout_view_model().focus,
+            ExplorerFocus::Files
+        );
+        assert!(paths(&state).is_empty());
+
+        state.apply_input_with_platform(InputEvent::key(InputKey::Down), &platform);
+        assert_eq!(state.explorer_focused_path(), Some(second.clone()));
+        assert!(paths(&state).is_empty());
+        state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+        assert!(state.app.explorer_state().unwrap().selection_mode);
+        assert_eq!(paths(&state), [second.clone()]);
+        state.apply_input_with_platform(InputEvent::key(InputKey::Up), &platform);
+        assert_eq!(state.explorer_focused_path(), Some(first.clone()));
+        assert_eq!(paths(&state), [second.clone()]);
+
+        click_select(&mut state);
+        assert!(!state.app.explorer_state().unwrap().selection_mode);
+        assert_eq!(
+            state.to_explorer_layout_view_model().focus,
+            ExplorerFocus::Files
+        );
+        assert_eq!(paths(&state), [first.clone()]);
+        state.apply_input_with_platform(
+            InputEvent::key_with_modifiers(InputKey::Down, InputModifiers::SHIFT),
+            &platform,
+        );
+        assert_eq!(paths(&state), [first, second]);
+
+        state.apply_explorer_command(ExplorerCommand::Search("no-such-file".into()), &platform);
+        assert!(state.app.explorer_state().unwrap().entries.is_empty());
+        click_select(&mut state);
+        assert!(state.app.explorer_state().unwrap().selection_mode);
+        assert_eq!(
+            state.to_explorer_layout_view_model().focus,
+            ExplorerFocus::Toolbar(ExplorerToolbarAction::SelectionMode)
+        );
+        state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+        assert!(!state.app.explorer_state().unwrap().selection_mode);
+        assert!(paths(&state).is_empty());
+    }
+}
+
+#[test]
 fn file_drag_submits_once_and_discards_old_coordinates_after_interruptions() {
     for interruption in [
         None,
