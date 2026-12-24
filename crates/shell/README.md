@@ -100,6 +100,8 @@ Packages offers Add to Launcher after a successful install and for selected pack
 | `account/`, `settings/`, `clock/` | First-run setup and account actions, configuration and update dialogs, and clock-item editing and synchronization |
 | `logs/`, `diagnostics/`, `system_status/`, `notifications/`, `help/` | Screen-specific selection, filtering, detail or repair actions, notifications, and contextual F1 help |
 
+Management search places the cursor using the editable rectangle measured by UI, accounting for the localized prefix and available space.
+
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
 Shell forwards the file types and selection mode requested by Music. Shell supplies user directories, volume scans and saved paths to Explorer, which chooses startup and picker directories and builds the shortcut list.

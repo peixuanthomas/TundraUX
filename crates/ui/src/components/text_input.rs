@@ -206,6 +206,12 @@ impl TextInput {
         self.handle_event_in(event, area, false)
     }
 
+    /// Editable cells of a borderless input with a non-editable prefix.
+    pub(crate) fn borderless_edit_area(area: Rect, prefix: &str) -> Rect {
+        let width = terminal_width(prefix).min(usize::from(area.width)) as u16;
+        Rect::new(area.x + width, area.y, area.width - width, area.height)
+    }
+
     fn handle_event_in(&mut self, event: InputEvent, area: Rect, bordered: bool) -> ComponentEvent {
         if self.state.disabled {
             return ComponentEvent::None;
@@ -498,15 +504,11 @@ impl TextInput {
         prefix: &str,
     ) -> Paragraph<'static> {
         self.capture(area);
-        let prefix_width = terminal_width(prefix);
+        let edit_area = Self::borderless_edit_area(area, prefix);
         let tokens = theme.tokens();
         let style = self.field_style(theme, tokens.raised);
         let background = style.bg.unwrap();
-        let mut line = self.display_line(
-            (area.width as usize).saturating_sub(prefix_width),
-            theme,
-            background,
-        );
+        let mut line = self.display_line(usize::from(edit_area.width), theme, background);
         let prefix_style = if self.state.disabled {
             style
         } else {

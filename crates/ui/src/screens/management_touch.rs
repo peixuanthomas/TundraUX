@@ -1,7 +1,7 @@
 use crate::{
     RenderContext,
     components::{
-        Button, FormLayout, FormScrollTarget, ScrollbarLayout, Surface,
+        Button, FormLayout, FormScrollTarget, ScrollbarLayout, Surface, TextInput,
         clipped_line as management_clipped_line, right_track,
         text_area_with_scrollbar as text_area,
     },
@@ -188,6 +188,8 @@ pub struct ManagementLayout {
     pub compact_actions: bool,
     pub heading: Rect,
     pub filter: Rect,
+    pub filter_input: Rect,
+    filter_prefix: String,
     pub controls: Vec<(ManagementControl, Rect)>,
     pub list: Rect,
     pub list_rows: Rect,
@@ -399,6 +401,8 @@ fn management_content_layout(
         search.x.saturating_sub(filter_x),
         refresh.height,
     );
+    let filter_prefix = management_search_prefix(filter.width);
+    let filter_input = TextInput::borderless_edit_area(filter, &filter_prefix);
     let header_end = header_y.saturating_add(refresh.height).min(main.bottom());
     let status = Rect::new(
         main.x,
@@ -783,6 +787,8 @@ fn management_content_layout(
         compact_actions,
         heading,
         filter,
+        filter_input,
+        filter_prefix,
         controls,
         list,
         list_rows,
@@ -1009,12 +1015,7 @@ pub fn render_management_content_with_layout(
         .with_cursor_symbol("_")
         .with_horizontal_scroll(true);
     filter.set_focused(model.filtering && model.form.is_none());
-    filter.render_borderless_frame_with_prefix(
-        frame,
-        layout.filter,
-        &theme,
-        &management_search_prefix(layout.filter.width),
-    );
+    filter.render_borderless_frame_with_prefix(frame, layout.filter, &theme, &layout.filter_prefix);
     if model.terminal {
         if let Some(snapshot) = &model.terminal_snapshot {
             super::super::command_line::render_terminal_snapshot(
@@ -1424,7 +1425,7 @@ pub fn render_management_overlay_with_layout(
     form.render_in(frame, layout, &context);
 }
 
-pub fn management_search_prefix(width: u16) -> String {
+fn management_search_prefix(width: u16) -> String {
     let label = format!("{} ", i18n::tr!("management-search"));
     if usize::from(width) >= label.width() + 5 {
         label

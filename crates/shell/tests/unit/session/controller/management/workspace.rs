@@ -102,11 +102,9 @@ fn management_search_pointer_places_the_cursor_after_wide_text() {
         session.management_main(),
         &session.to_management_view_model(),
     );
-    let prefix =
-        ratatui::text::Line::from(ui::management_search_prefix(layout.filter.width)).width() as u16;
     session.handle_management_pointer(MouseInput::new(
-        layout.filter.x + prefix + 3,
-        layout.filter.y,
+        layout.filter_input.x + 3,
+        layout.filter_input.y,
         ui::MouseEventKind::Down(PointerButton::Left),
     ));
     session.handle_management_paste("X");
