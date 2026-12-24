@@ -221,19 +221,8 @@ impl ShellSession {
                         state.terminal_mode = false;
                         state.application.update(AppEvent::CloseOutput);
                     }
-                    InputKey::Up | InputKey::PageUp => {
-                        self.scroll_management_terminal(if key.key == InputKey::PageUp {
-                            10
-                        } else {
-                            1
-                        })
-                    }
-                    InputKey::Down | InputKey::PageDown => {
-                        self.scroll_management_terminal(if key.key == InputKey::PageDown {
-                            -10
-                        } else {
-                            -1
-                        })
+                    InputKey::Up | InputKey::Down | InputKey::PageUp | InputKey::PageDown => {
+                        self.scroll_management_by_key(key, &[ui::ManagementScrollTarget::Output]);
                     }
                     _ => {}
                 }
