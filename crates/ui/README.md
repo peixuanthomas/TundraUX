@@ -200,7 +200,7 @@ The [search bar](src/screens/editor/search.rs) uses document labels for its opti
 
 The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
 
-Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code.
+Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code. Debugger lists use the same measured rows for paging, scrolling, drawing and pointer targets.
 
 The [time form](src/screens/clock/input.rs) applies the limits supplied by the clock page to typed digits and wrapping adjustments. It uses the same measured buttons for touch and mouse.
 

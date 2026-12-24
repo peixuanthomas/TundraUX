@@ -209,43 +209,20 @@ pub fn render_script_images_with_layout(
             .render_inline_frame(frame, *rect, &theme);
     }
     for (pane, scrollbar) in &layout.scrollbars {
-        let (offset, count, capacity) = match pane {
-            ScriptPane::Variables => (
-                model.scrolls[pane.index()],
-                variables.len(),
-                scrollbar.track.height,
-            ),
-            ScriptPane::Stack => (
-                model.scrolls[pane.index()],
-                model.state.stack.len(),
-                scrollbar.track.height,
-            ),
-            ScriptPane::Expression => (
-                model.scrolls[pane.index()],
-                layout.expression_lines.len(),
-                scrollbar.track.height,
-            ),
-            ScriptPane::Breakpoints => (
-                model.scrolls[pane.index()],
-                model.state.breakpoints.len(),
-                scrollbar.track.height,
-            ),
-            ScriptPane::Output => model.output.as_ref().map_or((0, 0, 0), |output| {
-                (
-                    output
-                        .scrollback_rows
-                        .saturating_sub(output.scrollback_offset),
-                    output.scrollback_rows + usize::from(output.rows.min(scrollbar.track.height)),
-                    output.rows.min(scrollbar.track.height),
-                )
-            }),
-            ScriptPane::Source => (0, 0, 0),
-        };
-        Scrollbar::new(count, usize::from(capacity), offset).render_frame(
-            frame,
-            scrollbar.track,
-            context,
-        );
+        let scroll = layout.list_scroll(*pane).or_else(|| {
+            let output = model.output.as_ref()?;
+            let capacity = usize::from(output.rows.min(scrollbar.track.height));
+            Some(Scrollbar::new(
+                output.scrollback_rows + capacity,
+                capacity,
+                output
+                    .scrollback_rows
+                    .saturating_sub(output.scrollback_offset),
+            ))
+        });
+        if let Some(scroll) = scroll {
+            scroll.render_frame(frame, scrollbar.track, context);
+        }
     }
     primary_action_bar(model.actions, model.editor.dirty)
         .with_selected(

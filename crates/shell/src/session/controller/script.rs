@@ -8,6 +8,7 @@ use tundra_sdk::document::{
     Effect as DocumentEffect, ScriptEvent as Input, script::BREAKPOINT_KEY,
 };
 use tundra_sdk::help::Key;
+use ui::components::{ListNavigation, ListViewport};
 use ui::{ScriptAction as Action, ScriptHitTarget as Hit, ScriptPane as Pane};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -782,45 +783,23 @@ impl ShellSession {
             }
             return true;
         }
-        let delta = match key.key {
-            InputKey::Up => -1,
-            InputKey::Down => 1,
-            InputKey::PageUp => -5,
-            InputKey::PageDown => 5,
-            _ => 0,
-        };
-        if delta != 0 {
-            let count = match pane {
-                Pane::Variables => self.to_script_view_model().variable_rows().len(),
-                Pane::Stack => self.pages.editor.script_state().stack.len(),
-                Pane::Breakpoints => self.pages.editor.script_state().breakpoints.len(),
-                _ => usize::MAX,
+        if let Some(navigation) = ListNavigation::from_key(key) {
+            let Some(list) = self.script_layout().list_scroll(pane) else {
+                return true;
             };
-            let capacity = self
-                .script_layout()
-                .rows
-                .iter()
-                .filter(|(row_pane, _, _)| *row_pane == pane)
-                .count()
-                .max(1);
             let script = &mut self.pages.editor.script;
             script.selected_action = None;
             let selected = match pane {
                 Pane::Variables => &mut script.selected_variable,
                 Pane::Stack => &mut script.selected_stack,
                 Pane::Breakpoints => &mut script.selected_breakpoint,
-                _ => &mut script.scrolls[pane as usize],
+                _ => return true,
             };
-            *selected = selected
-                .saturating_add_signed(delta)
-                .min(count.saturating_sub(1));
-            let index = *selected;
-            let scroll = &mut script.scrolls[pane as usize];
-            if index < *scroll {
-                *scroll = index;
-            } else if index >= scroll.saturating_add(capacity) {
-                *scroll = index.saturating_add(1).saturating_sub(capacity);
-            }
+            *selected = navigation.index(*selected, list.content_len, list.viewport_len);
+            script.scrolls[pane.index()] =
+                ListViewport::new(list.content_len, list.viewport_len, list.offset)
+                    .reveal(*selected)
+                    .start();
         } else if matches!(key.key, InputKey::Enter | InputKey::Char(' '))
             && key.phase == InputPhase::Press
         {
@@ -1011,14 +990,13 @@ impl ShellSession {
                             .output
                             .as_ref()
                             .map_or(0, |output| output.scrollback_rows);
-                        let total = match pane {
-                            Pane::Variables => self.to_script_view_model().variable_rows().len(),
-                            Pane::Stack => self.pages.editor.script_state().stack.len(),
-                            Pane::Breakpoints => self.pages.editor.script_state().breakpoints.len(),
-                            Pane::Expression => layout.expression_lines.len(),
-                            Pane::Output => history + usize::from(bar.track.height),
-                            _ => 0,
-                        };
+                        let (total, capacity) = layout.list_scroll(pane).map_or_else(
+                            || {
+                                let capacity = usize::from(bar.track.height);
+                                (history + capacity, capacity)
+                            },
+                            |list| (list.content_len, list.viewport_len),
+                        );
                         let position = scrollbar_window_start(
                             mouse.row(),
                             grab,
@@ -1026,7 +1004,7 @@ impl ShellSession {
                             bar.track.height,
                             bar.thumb.height,
                             total,
-                            usize::from(bar.track.height),
+                            capacity,
                         );
                         self.pages.editor.script.scrolls[pane as usize] = if pane == Pane::Output {
                             history.saturating_sub(position)
@@ -1132,9 +1110,13 @@ impl ShellSession {
                             [index]
                             .saturating_add_signed(-delta)
                             .min(history);
-                    } else {
-                        self.pages.editor.script.scrolls[index] =
-                            self.pages.editor.script.scrolls[index].saturating_add_signed(delta);
+                    } else if let Some(list) = layout.list_scroll(pane) {
+                        self.pages.editor.script.scrolls[index] = ListViewport::new(
+                            list.content_len,
+                            list.viewport_len,
+                            list.offset.saturating_add_signed(delta),
+                        )
+                        .start();
                     }
                     if pane == Pane::Source {
                         if let Some(source) = &mut self.pages.editor.script.source_view {
