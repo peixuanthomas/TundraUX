@@ -23,7 +23,7 @@ fn package_snapshot() -> ManagementSnapshot {
             .into_iter()
             .map(|id| ManagementRow {
                 id: id.into(),
-                cells: vec!["Demo".into()],
+                cells: vec!["Demo 数据e\u{301}".into()],
                 identity: BTreeMap::from([("installed_version".into(), "1.0".into())]),
                 detail: vec![("Target".into(), id.into())],
                 actions: vec![
@@ -130,18 +130,28 @@ fn act(
 
 #[test]
 fn package_template_keeps_targets_and_confirmation_across_layouts_and_input() {
-    let mut language = i18n::LanguageSnapshot::embedded(1);
-    crate::process_host::registry::add_resources(&mut language).unwrap();
-    let _language = i18n::enter_snapshot(Arc::new(language));
-    for (width, height, method) in [
-        (178, 46, InputMethod::Keyboard),
-        (106, 16, InputMethod::Mouse),
-        (63, 24, InputMethod::Touch),
-    ] {
-        for approve in [false, true] {
-            fixture(config(AutoAdminPolicy::Automatic), |services| {
-                check_package_case(Rect::new(1, 2, width, height), method, approve, services);
-            });
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for language in ["en-US", "zh-CN"] {
+        let prepared = crate::session::localization::PreparedLanguage::load(&root, language);
+        assert_eq!(prepared.snapshot.code(), language);
+        let _language = i18n::enter_snapshot(prepared.snapshot);
+        for (width, height) in [(178, 46), (118, 32), (106, 16), (63, 24)] {
+            for method in [
+                InputMethod::Keyboard,
+                InputMethod::Mouse,
+                InputMethod::Touch,
+            ] {
+                for approve in [false, true] {
+                    fixture(config(AutoAdminPolicy::Automatic), |services| {
+                        check_package_case(
+                            Rect::new(1, 2, width, height),
+                            method,
+                            approve,
+                            services,
+                        );
+                    });
+                }
+            }
         }
     }
 }
@@ -186,7 +196,14 @@ fn check_package_case(area: Rect, method: InputMethod, approve: bool, services: 
         assert!(node(&resized, &target_row).selected);
     }
 
-    let details = input(app, &mut controller, area, InputEvent::key(Key::F(4)));
+    let details = act(
+        app,
+        &mut controller,
+        area,
+        method,
+        "packages.details.open",
+        Key::F(4),
+    );
     let [Effect::Request(request, SystemRequest::Details { target, .. })] = details.as_slice()
     else {
         panic!("expected package details");
@@ -199,7 +216,17 @@ fn check_package_case(area: Rect, method: InputMethod, approve: bool, services: 
     );
     let snapshot = render(app, &mut controller, area, None);
     assert!(snapshot.lines.join("\n").contains(TARGET));
-    input(app, &mut controller, area, InputEvent::key(Key::Escape));
+    assert!(
+        act(
+            app,
+            &mut controller,
+            area,
+            method,
+            "packages.details.back",
+            Key::Escape
+        )
+        .is_empty()
+    );
     assert!(node(&render(app, &mut controller, area, None), &target_row).focused);
 
     assert!(

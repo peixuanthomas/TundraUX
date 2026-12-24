@@ -583,7 +583,10 @@ impl ListDetailController {
         if press.button != MouseButton::Left {
             return None;
         }
-        self.focus = press.hit.target.focus();
+        // A pointer shortcut to details should keep the same return focus as F4.
+        if !matches!(press.hit.target, Target::Command(CommandId::Details)) {
+            self.focus = press.hit.target.focus();
+        }
         match &press.hit.target {
             Target::Command(id) => self.activate(page, commands, id),
             Target::Sort(column) => {

@@ -331,6 +331,43 @@ fn keyboard_search_details_and_return_keep_the_previous_list_viewport() {
 }
 
 #[test]
+fn detail_buttons_keep_the_previously_focused_control() {
+    let area = Rect::new(1, 2, 106, 16);
+    let mut logs = Logs::new(8);
+    let mut controller = ListDetailController::new();
+    logs.key(&mut controller, Key::Down, area);
+    let current = logs.selection.current.clone().unwrap();
+    let row = format!("row.{current}/select");
+    let open = "log-example.details.open";
+    for origin in [row.as_str(), open] {
+        let (mut before, _) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
+        if origin == open {
+            for _ in 0..before.nodes.len() {
+                if node(&before, origin).focused {
+                    break;
+                }
+                logs.key(&mut controller, Key::Tab, area);
+                before = render(&mut controller, &logs, area, ColorCapability::TrueColor).0;
+            }
+        }
+        assert!(node(&before, origin).focused);
+        let button = point(node(&before, open));
+        assert_eq!(
+            logs.tap(&mut controller, button, KeyModifiers::NONE, area),
+            Some(Event::Details(current.clone()))
+        );
+        let (full, _) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
+        let back = point(node(&full, "log-example.details.back"));
+        assert_eq!(
+            logs.tap(&mut controller, back, KeyModifiers::NONE, area),
+            None
+        );
+        let (after, _) = render(&mut controller, &logs, area, ColorCapability::TrueColor);
+        assert!(node(&after, origin).focused, "{origin}");
+    }
+}
+
+#[test]
 fn sorting_display_cells_keeps_the_selected_record_even_with_duplicate_labels() {
     use ui::TableSort;
 
