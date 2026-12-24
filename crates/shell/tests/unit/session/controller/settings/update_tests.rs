@@ -370,7 +370,7 @@ fn beta_keeps_history_when_current_and_confirms_a_different_build() {
     );
     assert!(!view.action.unwrap().enabled);
 
-    assert!((SETTINGS_UPDATE.select_build)(&mut update, older));
+    assert!((SETTINGS_UPDATE.select_build)(&mut update, older.clone()));
     update.confirmed_sha = (SETTINGS_UPDATE.selected_build)(&update).map(str::to_owned);
     let (cards, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(cards[0].items[2].value.contains("bbbbbbb"));

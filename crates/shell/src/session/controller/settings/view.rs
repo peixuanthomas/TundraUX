@@ -485,7 +485,8 @@ pub(in crate::session) fn settings_picker_options(
     let options: Vec<ui::SettingsPickerOptionViewModel> = match picker.kind {
         ui::SettingsPickerKind::AutoAdmin => SETTINGS_FORMS
             .auto_admin_policies
-            .into_iter()
+            .iter()
+            .copied()
             .map(|policy| {
                 ui::SettingsPickerOptionViewModel::new(
                     crate::session::controller::auto_admin::policy_label(policy),
@@ -502,7 +503,8 @@ pub(in crate::session) fn settings_picker_options(
             .collect(),
         ui::SettingsPickerKind::TopBarStatusAlignment => SETTINGS_FORMS
             .top_bar_alignments
-            .into_iter()
+            .iter()
+            .copied()
             .map(|alignment| {
                 ui::SettingsPickerOptionViewModel::new(
                     (SETTINGS_FORMS.status_alignment_label)(alignment),

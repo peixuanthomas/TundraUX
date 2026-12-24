@@ -384,7 +384,7 @@ fn explorer_shortcut_and_context_menu_resolve_the_same_live_target() {
 
 #[test]
 fn explorer_trash_properties_show_the_restore_location() {
-    let (mut state, platform, _guard) = explorer_terminal_test_fixture();
+    let (mut state, _platform, _guard) = explorer_terminal_test_fixture();
     let _language = i18n::enter_snapshot(state.language.clone());
     let original = std::path::PathBuf::from("/original/first.txt");
     for (path, expected) in [
@@ -743,7 +743,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 .unwrap();
             assert!(model.entries[index].name.contains("inside"));
             state.apply_explorer_command(
-                ExplorerCommand::Select(file_service::FileSelection::Replace(path)),
+                ExplorerCommand::Select(file_service::FileSelection::Replace(path.clone())),
                 &platform,
             );
             state.apply_explorer_command(ExplorerCommand::Copy, &platform);
@@ -1383,14 +1383,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
     };
     let choose = |state: &mut ShellSession, path: &std::path::Path| {
         state.apply_explorer_command(ExplorerCommand::Refresh, &platform);
-        state.update_explorer_state(|explorer| {
-            let index = explorer
-                .entries
-                .iter()
-                .position(|entry| entry.path == path)
-                .unwrap();
-            explorer.select_path(explorer.entries[index].path.clone());
-        });
+        assert!(state.select_explorer_path(path));
         state.set_explorer_focus(ui::ExplorerFocus::Files);
     };
 
@@ -1458,7 +1451,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
     let row = explorer_test_layout(&state)
         .rows
         .into_iter()
-        .find(|row| row.index == state.app.explorer_state().unwrap().selected_index)
+        .find(|row| Some(row.index) == state.to_explorer_layout_view_model().selected_index)
         .unwrap()
         .area;
     let point = (row.x + 1, row.y);
@@ -1485,7 +1478,7 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
     let row = explorer_test_layout(&state)
         .rows
         .into_iter()
-        .find(|row| row.index == state.app.explorer_state().unwrap().selected_index)
+        .find(|row| Some(row.index) == state.to_explorer_layout_view_model().selected_index)
         .unwrap()
         .area;
     state.apply_input_with_platform(

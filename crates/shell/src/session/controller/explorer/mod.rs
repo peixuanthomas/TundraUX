@@ -184,6 +184,7 @@ impl ShellSession {
             path: &|index| &state.entries[index].path,
         };
         if let Some(selection) = self
+            .ui
             .pages
             .explorer
             .interaction
@@ -201,7 +202,7 @@ impl ShellSession {
             len: state.entries.len(),
             path: &|index| &state.entries[index].path,
         };
-        let interaction = &mut self.pages.explorer.interaction;
+        let interaction = &mut self.ui.pages.explorer.interaction;
         if let Some(index) = interaction.focused_index(rows, state.selection_reference())
             && let Some(selection) = interaction.toggle_focused(rows, index)
         {
@@ -587,7 +588,7 @@ impl ShellSession {
                         len: state.entries.len(),
                         path: &|index| &state.entries[index].path,
                     };
-                    let interaction = &mut self.pages.explorer.interaction;
+                    let interaction = &mut self.ui.pages.explorer.interaction;
                     let index = interaction.focused_index(rows, state.selection_reference());
                     interaction.set_anchor_to_focus(rows, index);
                     if command == ExplorerCommand::SelectAll {
@@ -1262,7 +1263,7 @@ impl ShellSession {
         modifiers: InputModifiers,
         platform: &dyn Platform,
     ) {
-        self.pages.explorer.interaction.cancel_pointer();
+        self.ui.pages.explorer.interaction.cancel_pointer();
         let model = self.to_explorer_layout_view_model();
         let layout = ui::explorer_layout(self.touch_main(), &model);
         let Some(hit_target) = layout.hit_test(coordinates.0, coordinates.1) else {
@@ -1328,7 +1329,7 @@ impl ShellSession {
             }
             ui::ExplorerHitTarget::EmptyTable => {
                 self.set_explorer_focus(ui::ExplorerFocus::Files);
-                self.pages.explorer.interaction.clear_anchor();
+                self.ui.pages.explorer.interaction.clear_anchor();
                 self.apply_explorer_command(ExplorerCommand::ClearSelection, platform);
                 return;
             }
@@ -1343,7 +1344,7 @@ impl ShellSession {
             len: state.entries.len(),
             path: &|index| &state.entries[index].path,
         };
-        let interaction = &mut self.pages.explorer.interaction;
+        let interaction = &mut self.ui.pages.explorer.interaction;
         interaction.follow_files(layout.visible_start);
         let selection = interaction.click_row(
             rows,
@@ -1381,7 +1382,7 @@ impl ShellSession {
             .explorer_state()
             .filter(|state| !state.current_location.is_trash())
         {
-            self.pages.explorer.interaction.begin_drag(
+            self.ui.pages.explorer.interaction.begin_drag(
                 coordinates,
                 state.listing_revision,
                 state.effective_selected_paths(),
@@ -1859,12 +1860,12 @@ impl ShellSession {
             self.clear_explorer_pointer_capture();
             return;
         }
-        if !self.pages.explorer.interaction.has_pointer_capture() {
+        if !self.ui.pages.explorer.interaction.has_pointer_capture() {
             return;
         }
         if let Some(state) = self.app.explorer_state() {
             let destination = self.explorer_drop_destination_at(coordinates);
-            self.pages.explorer.interaction.track_drag(
+            self.ui.pages.explorer.interaction.track_drag(
                 coordinates,
                 state.listing_revision,
                 destination,
@@ -1886,7 +1887,7 @@ impl ShellSession {
             return;
         };
         let destination = self.explorer_drop_destination_at(coordinates);
-        if let Some(transfer) = self.pages.explorer.interaction.finish_drag(
+        if let Some(transfer) = self.ui.pages.explorer.interaction.finish_drag(
             coordinates,
             state.listing_revision,
             destination,

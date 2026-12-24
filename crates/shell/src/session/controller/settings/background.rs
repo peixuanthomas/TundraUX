@@ -3,10 +3,10 @@ use crate::session::*;
 
 impl ShellSession {
     pub(super) fn select_update_commit(&mut self, sha: String, offset: usize) {
-        let Some(state) = self.pages.settings.settings_state.as_mut() else {
+        let Some(state) = self.ui.pages.settings.settings_state.as_mut() else {
             return;
         };
-        if (SETTINGS_UPDATE.select_build)(&mut self.settings_update_state, sha) {
+        if (SETTINGS_UPDATE.select_build)(&mut self.ui.settings_update_state, sha) {
             state.focus = ui::SettingsFocus::Content;
             state.selected_field = ui::SettingsField::UpdateGitTree;
             self.pages.settings.update_history.follow_selection(offset);

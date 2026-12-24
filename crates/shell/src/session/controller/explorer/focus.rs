@@ -81,7 +81,8 @@ impl ShellSession {
             .explorer_state()
             .and_then(|state| state.quick_locations.get(index))
         {
-            self.pages
+            self.ui
+                .pages
                 .explorer
                 .interaction
                 .remember_location(location.id.clone());
