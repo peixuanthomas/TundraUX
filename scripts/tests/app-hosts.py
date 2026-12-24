@@ -157,6 +157,19 @@ def main():
                 frame = until(step, lambda f: f["page"] == "FirstRunSetup" and control(f, f"setup.{step}"))
                 if step == "language.0":
                     setup_pid, = hosts(child.pid).values()
+                    x, y = smoke.control_position(frame, control(frame, "setup.continue")["id"])
+                    send(f"\x1b[<0;{x};{y}M".encode())
+                    until("pressed Next", lambda f: f["number"] > frame["number"] and control(f, "setup.language.0"))
+                    # No SIGWINCH here. The Shell must cancel the press even when it polls the new size.
+                    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 107, 0, 0))
+                    small = until("suspended setup", lambda f: f["page"] == "terminal_size")
+                    assert not any(n["actionable"] for n in small["nodes"])
+                    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 180, 0, 0))
+                    until("restored setup", lambda f: control(f, "setup.language.0"))
+                    send(f"\x1b[<0;{x};{y}m".encode())
+                    smoke.wait_for_output_quiet(master, output, child)
+                    frame = smoke.control_snapshot(master, output, child, binary, env)
+                    assert control(frame, "setup.language.0"), "stale release advanced setup"
                 assert list(hosts(child.pid).values()) == [setup_pid]
                 if image_icons and step == "icons.ascii":
                     tap(frame, "setup.icons.image")

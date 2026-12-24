@@ -1044,6 +1044,16 @@ impl ScreenCompositor {
         self.toast_area = None;
         self.motion.cancel_for_bounds_change();
     }
+    pub(super) fn cancel_for_resize(
+        &mut self,
+        workspace: Option<&mut super::workspace::Workspace>,
+    ) {
+        self.cancel_for_bounds_change();
+        // A full-screen size notice can bypass workspace layout until the original size returns.
+        if let Some(windows) = workspace {
+            windows.invalidate_layout();
+        }
+    }
     pub(super) fn take_deferred_close(&mut self, state: &ShellSession) -> Option<RoutedEvent> {
         self.motion.take_deferred_close(state)
     }

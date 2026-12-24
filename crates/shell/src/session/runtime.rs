@@ -1179,7 +1179,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
 
             if resize_runtime_session(&mut state, crossterm::terminal::size()?, platform.as_ref()) {
                 control.invalidate();
-                compositor.cancel_for_bounds_change();
+                compositor.cancel_for_resize(workspace.as_mut());
                 redraw.request_redraw();
             }
 
@@ -1376,7 +1376,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                         (bounds.width, bounds.height),
                         platform.as_ref(),
                     ) {
-                        compositor.cancel_for_bounds_change();
+                        compositor.cancel_for_resize(workspace.as_mut());
                     }
                     if let Err(error) =
                         terminal_size_requirement.validate((bounds.width, bounds.height))
@@ -1609,13 +1609,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                     if let event::Event::Resize(width, height) = &terminal_event {
                         redraw.request_input_redraw();
                         control.invalidate();
-                        compositor.cancel_for_bounds_change();
+                        compositor.cancel_for_resize(workspace.as_mut());
                         state.details_motion = None;
                         state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
                         resize_runtime_session(&mut state, (*width, *height), platform.as_ref());
-                        if let Some(windows) = workspace.as_mut() {
-                            windows.invalidate_layout();
-                        }
                         redraw.request_redraw();
                         if workspace.is_some() {
                             break;
