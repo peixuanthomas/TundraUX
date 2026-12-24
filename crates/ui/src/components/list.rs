@@ -15,6 +15,9 @@ use super::{
     MouseKind, Surface, contains_point, foundation::row_style,
 };
 
+mod viewport;
+pub use viewport::{ListNavigation, ListViewport};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItem {
     pub id: ComponentId,
@@ -196,9 +199,10 @@ impl List {
                 if matches!(key.key, Key::Up | Key::Down | Key::Home | Key::End)
                     && let (Some(start), Some(selected)) = (self.viewport_start, self.selected)
                 {
-                    let rows = usize::from(self.inner(area, bordered).height);
-                    let next =
-                        start.clamp(Self::automatic_viewport_start(selected, rows), selected);
+                    let next = self
+                        .viewport(area, bordered, start)
+                        .reveal(selected)
+                        .start();
                     self.viewport_start = Some(next);
                     if next != start && result == ComponentEvent::Consumed {
                         return ComponentEvent::Changed(self.id.clone());
@@ -221,7 +225,6 @@ impl List {
                         if contains_point(area, mouse.column(), mouse.row()) =>
                     {
                         self.hovered = None;
-                        let rows = usize::from(self.inner(area, bordered).height);
                         let start = self.viewport_offset(area, bordered);
                         let delta = if mouse.kind == MouseKind::ScrollDown {
                             1
@@ -229,9 +232,8 @@ impl List {
                             -1
                         };
                         self.viewport_start = Some(
-                            start
-                                .saturating_add_signed(delta)
-                                .min(self.items.len().saturating_sub(rows)),
+                            self.viewport(area, bordered, start.saturating_add_signed(delta))
+                                .start(),
                         );
                         ComponentEvent::Changed(self.id.clone())
                     }
@@ -346,10 +348,8 @@ impl List {
             return None;
         }
 
-        let index = self
-            .viewport_offset(area, bordered)
-            .saturating_add(row.saturating_sub(inner.y) as usize);
-        self.items.get(index).map(|_| index)
+        self.viewport(area, bordered, self.viewport_offset(area, bordered))
+            .at(usize::from(row.saturating_sub(inner.y)))
     }
 
     fn ratatui_widget<'a>(
@@ -512,13 +512,21 @@ impl List {
             return 0;
         }
 
-        self.viewport_start
-            .unwrap_or_else(|| {
-                self.selected
-                    .map(|selected| Self::automatic_viewport_start(selected, height))
-                    .unwrap_or(0)
-            })
-            .min(self.items.len().saturating_sub(height))
+        if let Some(start) = self.viewport_start {
+            self.viewport(area, bordered, start).start()
+        } else {
+            self.viewport(area, bordered, 0)
+                .reveal(self.selected.unwrap_or(0))
+                .start()
+        }
+    }
+
+    fn viewport(&self, area: Rect, bordered: bool, offset: usize) -> ListViewport {
+        ListViewport::new(
+            self.items.len(),
+            usize::from(self.inner(area, bordered).height),
+            offset,
+        )
     }
 
     fn inner(&self, area: Rect, bordered: bool) -> Rect {
