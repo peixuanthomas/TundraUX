@@ -80,6 +80,7 @@ impl ShellSession {
         let owner = if self.auto_admin_visible() {
             self.auto_admin_keyboard_job().map(KeyboardOwner::AutoAdmin)
         } else if self.active_screen() == ShellScreen::FirstRunSetup
+            && !self.managed_surface()
             && self.interactive_overlays().is_empty()
         {
             Some(KeyboardOwner::Setup(self.active_page_id()))

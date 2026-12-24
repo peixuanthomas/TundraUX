@@ -1031,7 +1031,9 @@ impl TemplateDriver for AppHost<Pages> {
                 &self.view.compositor.workspace_masks,
             );
         }
-        frame.keyboard_available = !self.view.state.input_keyboard_open()
+        // A fullscreen frame already includes its keyboard button in the captured content.
+        frame.keyboard_available = self.content_top != 0
+            && !self.view.state.input_keyboard_open()
             && self.view.state.screen_keyboard.visibility == 0
             && self.view.state.keyboard_launcher_area().is_some();
         frame.status_report = self.view.state.app.notification_center().active_report_id();

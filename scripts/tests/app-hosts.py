@@ -170,6 +170,16 @@ def main():
                     smoke.wait_for_output_quiet(master, output, child)
                     frame = smoke.control_snapshot(master, output, child, binary, env)
                     assert control(frame, "setup.language.0"), "stale release advanced setup"
+                    launchers = [n["id"] for n in frame["nodes"]
+                                 if n["actionable"] and "/input.keyboard" in n["id"]]
+                    assert launchers == ["keyboard/input.keyboard"], launchers
+                    tap(frame, "input.keyboard")
+                    keyboard = until("setup keyboard", lambda f: control(f, "screen-keyboard.toggle"))
+                    assert not any("/input.keyboard" in n["id"] for n in keyboard["nodes"])
+                    tap(keyboard, "screen-keyboard.toggle")
+                    frame = until("closed keyboard", lambda f: control(f, "input.keyboard")
+                                  and not control(f, "screen-keyboard.toggle"))
+                    assert control(frame, "setup.language.0")
                 assert list(hosts(child.pid).values()) == [setup_pid]
                 if image_icons and step == "icons.ascii":
                     tap(frame, "setup.icons.image")
