@@ -1,25 +1,16 @@
 //! UI drivers for self-contained list and playback pages.
-#[cfg(test)]
-use super::app_host::HostSession;
-use super::app_host::{
-    AppHost, HostLaunch, HostWindow, Paint, TemplateDriver, WINDOW_CLOSE_TASK_KEY, WindowClose,
-    lifecycle::draw_window,
-};
-use super::screen_keyboard::InputKeyboard;
 use super::*;
-use crate::process_host::registry::{Application, Factory, HostService};
-use crate::session_services::{SessionProfile, SessionServicesClient};
+use crate::process_host::registry::{Application, Factory};
+use crate::session::screen_keyboard::InputKeyboard;
+use crate::session_services::SessionProfile;
+use lifecycle::draw_window;
 use list::ListHost;
 use player::PlayerHost;
-#[cfg(test)]
-use ratatui::{Terminal, backend::TestBackend};
 use services::Services;
 use tundra_sdk::{App, Close, Effect, Event, Launch, Notification};
 use ui::components::{FormAction, FormDialog, FormEvent};
 use ui::list_detail::ListDetailController;
-use workspace_protocol::{AppStartupTimings, BackAction, CursorShape, WindowStatus};
-#[cfg(test)]
-use workspace_protocol::{LayoutGeneration, Size};
+use workspace_protocol::BackAction;
 
 mod input;
 mod list;
@@ -418,5 +409,5 @@ impl TemplateDriver for AppHost<Controls> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/session/sdk_host.rs"]
+#[path = "../../../../tests/unit/session/template_controls.rs"]
 mod tests;

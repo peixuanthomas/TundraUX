@@ -336,7 +336,9 @@ mod tests {
             .iter()
             .map(|row| row.id.clone())
             .collect::<Vec<_>>();
-        let prepared = crate::process_host::registry::PACKAGE_RESOURCES
+        let prepared = crate::process_host::registry::SdkApp::Packages
+            .registration()
+            .resources
             .with_language("en-US", || {
                 prepare(&snapshot, Search, Install, &targets).unwrap()
             })
@@ -475,7 +477,9 @@ mod tests {
             list_detail::ListDetailController,
         };
         for code in ["en-US", "zh-CN"] {
-            crate::process_host::registry::PACKAGE_RESOURCES
+            crate::process_host::registry::SdkApp::Packages
+                .registration()
+                .resources
                 .with_language(code, || {
                     let mut controller = ListDetailController::new();
                     let (mut app, mut effects) = crate::process_host::registry::SdkApp::Packages

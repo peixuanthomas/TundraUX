@@ -387,8 +387,5 @@ pub(crate) fn add_resources(
 }
 
 #[cfg(test)]
-pub(crate) use app_packages::RESOURCES as PACKAGE_RESOURCES;
-
-#[cfg(test)]
 #[path = "../../tests/unit/application_catalog.rs"]
 mod tests;

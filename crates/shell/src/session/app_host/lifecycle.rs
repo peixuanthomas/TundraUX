@@ -3,7 +3,7 @@ use super::*;
 use crate::process_host::registry::{Application, Factory};
 
 impl HostLaunch {
-    pub(in crate::session) fn authorize(
+    pub(super) fn authorize(
         mut init: WindowInit,
         services: &SessionServicesClient,
         registration: Option<&Application>,
@@ -66,7 +66,7 @@ pub(super) fn start(
 }
 
 impl<V> AppHost<V> {
-    pub(in crate::session) fn new(
+    pub(super) fn new(
         window: HostWindow,
         view: V,
         init: &WindowInit,
@@ -91,7 +91,7 @@ impl<V> AppHost<V> {
         }
     }
 
-    pub(in crate::session) fn bounds(&self) -> Rect {
+    pub(super) fn bounds(&self) -> Rect {
         Rect::new(0, self.content_top, self.size.width, self.size.height)
     }
 }
@@ -303,7 +303,7 @@ where
 }
 
 // The backend retains old symbols below wide characters. Capture the whole completed frame.
-pub(in crate::session) fn draw_window(
+pub(super) fn draw_window(
     terminal: &mut Terminal<TestBackend>,
     layout: LayoutGeneration,
     content: Rect,

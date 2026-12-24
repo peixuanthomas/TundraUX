@@ -95,17 +95,17 @@ impl Dialog {
 }
 
 impl Services {
-    pub(in crate::session::sdk_host) fn visible(&self) -> bool {
+    pub(in crate::session::app_host::controls) fn visible(&self) -> bool {
         self.dialog.visible
     }
 
-    pub(in crate::session::sdk_host) fn awaiting_approval(&self) -> bool {
+    pub(in crate::session::app_host::controls) fn awaiting_approval(&self) -> bool {
         self.operation
             .as_ref()
             .is_some_and(|operation| operation.job.phase() == JobPhase::Waiting)
     }
 
-    pub(in crate::session::sdk_host) fn accepts_keyboard(&self) -> bool {
+    pub(in crate::session::app_host::controls) fn accepts_keyboard(&self) -> bool {
         self.visible()
             && self
                 .operation
@@ -113,7 +113,7 @@ impl Services {
                 .is_some_and(|operation| operation.job.accepts_input())
     }
 
-    pub(in crate::session::sdk_host) fn back_action(&self) -> Option<BackAction> {
+    pub(in crate::session::app_host::controls) fn back_action(&self) -> Option<BackAction> {
         let job = &self.operation.as_ref()?.job;
         (self.visible()
             && (job.phase() != JobPhase::Running
@@ -136,13 +136,17 @@ impl Services {
         self.cancel_pointer();
     }
 
-    pub(in crate::session::sdk_host) fn cancel_pointer(&mut self) {
+    pub(in crate::session::app_host::controls) fn cancel_pointer(&mut self) {
         self.dialog.press = None;
         self.dialog.scrollbar = None;
         self.dialog.pointer = None;
     }
 
-    pub(in crate::session::sdk_host) fn guard_opening_key(&mut self, key: &KeyEvent, now: Instant) {
+    pub(in crate::session::app_host::controls) fn guard_opening_key(
+        &mut self,
+        key: &KeyEvent,
+        now: Instant,
+    ) {
         self.dialog.key_guard = Some((key.key.clone(), now));
     }
 
@@ -160,7 +164,7 @@ impl Services {
         model
     }
 
-    pub(in crate::session::sdk_host) fn render(
+    pub(in crate::session::app_host::controls) fn render(
         &self,
         frame: &mut Frame<'_>,
         area: Rect,
@@ -196,7 +200,7 @@ impl Services {
         }
     }
 
-    pub(in crate::session::sdk_host) fn resize(&self, area: Rect) {
+    pub(in crate::session::app_host::controls) fn resize(&self, area: Rect) {
         if let Some(operation) = self
             .operation
             .as_ref()
@@ -215,7 +219,7 @@ impl Services {
         }
     }
 
-    pub(in crate::session::sdk_host) fn handle_keyboard(&mut self, input: &InputEvent) {
+    pub(in crate::session::app_host::controls) fn handle_keyboard(&mut self, input: &InputEvent) {
         if !self.accepts_keyboard() {
             return;
         }
@@ -232,7 +236,7 @@ impl Services {
         self.redraw = true;
     }
 
-    pub(in crate::session::sdk_host) fn handle_event(
+    pub(in crate::session::app_host::controls) fn handle_event(
         &mut self,
         input: &InputEvent,
         area: Rect,
