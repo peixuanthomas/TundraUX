@@ -145,167 +145,116 @@ pub enum EditorQuickAction {
     Heading(u8),
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum EditorSettingsField {
-    #[default]
-    Enabled,
-    ActivationDelay,
-    RampDuration,
-    HorizontalMaxStep,
-    VerticalMaxStep,
-    RestoreDefaults,
-    Save,
-    Cancel,
-}
-
-impl EditorSettingsField {
-    pub const ALL: [Self; 8] = [
-        Self::Enabled,
-        Self::ActivationDelay,
-        Self::RampDuration,
-        Self::HorizontalMaxStep,
-        Self::VerticalMaxStep,
-        Self::RestoreDefaults,
-        Self::Save,
-        Self::Cancel,
-    ];
-
-    pub fn next(self) -> Self {
-        let index = Self::ALL
-            .iter()
-            .position(|field| *field == self)
-            .unwrap_or_default();
-        Self::ALL[(index + 1) % Self::ALL.len()]
-    }
-
-    pub fn previous(self) -> Self {
-        let index = Self::ALL
-            .iter()
-            .position(|field| *field == self)
-            .unwrap_or_default();
-        Self::ALL[(index + Self::ALL.len() - 1) % Self::ALL.len()]
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorSettingsControl {
-    ToggleEnabled,
-    Decrease(EditorSettingsField),
-    Increase(EditorSettingsField),
-    RestoreDefaults,
-    Save,
-    Cancel,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorSettingsViewModel {
+    pub description: tundra_sdk::document::cursor::Form,
     pub interaction: crate::components::FormInteraction,
-    pub numeric_limits: [(u32, u32, u32); 4],
-    pub editable: bool,
-    pub enabled: bool,
-    pub activation_delay_ms: u32,
-    pub ramp_duration_ms: u32,
-    pub horizontal_max_step: u8,
-    pub vertical_max_step: u8,
-    pub selected: EditorSettingsField,
+    pub selected: usize,
 }
 
 impl EditorSettingsViewModel {
     pub fn dialog(&self) -> crate::components::FormDialog {
-        use crate::components::{FormAction, FormButton, FormControl, FormDialog, FormField};
-        let mut fields = vec![FormField::toggle(
-            "enabled",
-            format!(
-                "{} {}",
-                crate::components::Key::Char('T').label(),
-                i18n::tr!("ui-editor-cursor-acceleration-padded").trim()
-            ),
-            self.enabled,
-        )];
-        for ((id, label, value), (minimum, maximum, step)) in [
-            (
-                "delay",
-                i18n::tr!("ui-editor-start-delay-padded"),
-                self.activation_delay_ms,
-            ),
-            (
-                "ramp",
-                i18n::tr!("ui-editor-ramp-to-maximum-padded"),
-                self.ramp_duration_ms,
-            ),
-            (
-                "horizontal",
-                i18n::tr!("ui-editor-horizontal-maximum-padded"),
-                u32::from(self.horizontal_max_step),
-            ),
-            (
-                "vertical",
-                i18n::tr!("ui-editor-vertical-maximum-padded"),
-                u32::from(self.vertical_max_step),
-            ),
-        ]
-        .into_iter()
-        .zip(self.numeric_limits)
-        {
-            let mut field = FormField::text(id, label.trim(), value.to_string());
-            field.control = FormControl::Number {
-                minimum,
-                maximum,
-                step,
-            };
-            field.read_only = true;
-            let mut input = crate::components::TextInput::new(id);
-            input.set_value(match id {
-                "delay" | "ramp" => i18n::tr!("ui-editor-milliseconds", count = value),
-                "horizontal" => i18n::tr!("ui-editor-cells", count = value),
-                _ => i18n::tr!("ui-editor-lines", count = value),
-            });
-            field.input = Some(input);
-            fields.push(field);
-        }
-        for field in &mut fields {
-            field.disabled = !self.editable;
-        }
+        use crate::components::{
+            FormAction, FormButton, FormControl, FormDialog, FormField, TextInput,
+        };
+        use tundra_sdk::document::cursor::{Action, Value};
+
+        let description = &self.description;
+        let fields = description
+            .fields
+            .iter()
+            .map(|field| {
+                let label = field.label.render_current();
+                let label = match field.shortcut {
+                    Some(key) => format!("{} {label}", key.label()),
+                    None => label,
+                };
+                let mut input = match &field.value {
+                    Value::Enabled(enabled) => FormField::toggle(field.id, label, *enabled),
+                    Value::Number {
+                        value,
+                        limits: (minimum, maximum, step),
+                        display,
+                        ..
+                    } => {
+                        let mut input = TextInput::new(field.id);
+                        input.set_value(display.render_current());
+                        FormField {
+                            control: FormControl::Number {
+                                minimum: *minimum,
+                                maximum: *maximum,
+                                step: *step,
+                            },
+                            read_only: true,
+                            input: Some(input),
+                            ..FormField::text(field.id, label, value.to_string())
+                        }
+                    }
+                };
+                input.disabled = !description.editable;
+                input
+            })
+            .collect();
         let mut form = FormDialog::new(
             "editor.settings",
-            i18n::tr!("ui-editor-editor-settings-padded").trim(),
+            description.title.render_current(),
             fields,
         );
-        form.message = i18n::tr!(if self.editable {
-            "ui-editor-hold-one-direction-to-accelerate-with-a-quadratic-curve"
-        } else {
-            "ui-editor-read-only-administrator-permission-is-required-to-change-these-settings"
-        });
-        form.selected = EditorSettingsField::ALL
+        form.message = description.message.render_current();
+        form.selected = self.selected;
+        form.buttons = description
+            .actions
             .iter()
-            .position(|field| *field == self.selected)
-            .unwrap_or(0);
-        form.buttons = vec![
-            FormButton::new(
-                "restore",
-                i18n::tr!("ui-editor-restore-defaults-button")
-                    .trim_matches(['[', ']'])
-                    .to_owned(),
-                FormAction::Custom("restore".into()),
-            ),
-            FormButton::new(
-                "save",
-                i18n::tr!("ui-editor-save-button")
-                    .trim_matches(['[', ']'])
-                    .to_owned(),
-                FormAction::Submit,
-            ),
-            FormButton::new(
-                "cancel",
-                i18n::tr!("ui-editor-cancel-button")
-                    .trim_matches(['[', ']'])
-                    .to_owned(),
-                FormAction::Cancel,
-            ),
-        ];
-        form.buttons[0].disabled = !self.editable;
-        form.buttons[1].disabled = !self.editable;
+            .map(|action| {
+                let kind = match action.action {
+                    Action::RestoreDefaults => FormAction::Custom(action.id.into()),
+                    Action::Save => FormAction::Submit,
+                    Action::Cancel => FormAction::Cancel,
+                };
+                let label = format!(
+                    "{} {}",
+                    action.shortcut.label(),
+                    action.label.render_current()
+                );
+                let mut button = FormButton::new(action.id, label, kind);
+                button.disabled = !description.editable && action.action != Action::Cancel;
+                button
+            })
+            .collect();
         form.with_interaction(self.interaction.clone())
+    }
+
+    pub fn activate_shortcut(
+        &self,
+        form: &mut crate::components::FormDialog,
+        key: &crate::KeyEvent,
+    ) -> Option<crate::components::FormEvent> {
+        use crate::components::{AppShortcut, FormEvent};
+
+        let shortcut = key.shortcut()?;
+        let index = self
+            .description
+            .fields
+            .iter()
+            .map(|field| field.shortcut)
+            .chain(
+                self.description
+                    .actions
+                    .iter()
+                    .map(|action| Some(action.shortcut)),
+            )
+            .position(|key| key == Some(shortcut))?;
+        if key.phase != crate::InputPhase::Press {
+            return Some(FormEvent::None);
+        }
+        form.interaction.cancel_pointer();
+        form.selected = index;
+        form.field_scroll = None;
+        Some(if let Some(button) = index.checked_sub(form.fields.len()) {
+            form.activate_button(button)
+        } else {
+            form.activate_field(index)
+        })
     }
 }
 

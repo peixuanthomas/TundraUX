@@ -10,7 +10,7 @@ The SDK document rules expose file checks, dialogs and search decisions to both 
 
 [File handling](src/files.rs) selects read-only previews, log reloads and the protected configuration editor. UI keeps the reading position when a log reloads and follows its end if already visible. Save conflicts use the same reason for foreground, background and Vim writes.
 
-The [cursor preferences](../../crates/sdk/src/document/cursor.rs) define the ranges used by Editor and Settings. UI calculates movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
+Editor declares the [cursor settings form](src/cursor.rs), including its fields, units and local shortcuts. The [SDK preferences](../../crates/sdk/src/document/cursor.rs) define the ranges shared by Editor and Settings. UI calculates movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
 
 The [recovery schedule](src/recovery.rs) tells the host when to write, retry or clear a draft. Undoing a saved draft back to the original document clears the stale copy. If edits arrive during a save, Editor requests an immediate write of the newer draft. The host keeps the file lease and can flush on exit.
 

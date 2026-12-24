@@ -1,5 +1,5 @@
 //! Shared settings for cursor acceleration in document templates.
-use crate::settings::Field;
+use crate::{Text, help::Key, settings::Field};
 
 const TIME: (u32, u32, u32) = (250, 10_000, 250);
 const HORIZONTAL: (u32, u32, u32) = (2, 16, 1);
@@ -54,6 +54,49 @@ impl Preferences {
         }
         self.normalized()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Form {
+    pub title: Text,
+    pub message: Text,
+    pub editable: bool,
+    pub fields: Vec<FormField>,
+    pub actions: Vec<FormAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormField {
+    pub id: &'static str,
+    pub label: Text,
+    pub shortcut: Option<Key>,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Value {
+    Enabled(bool),
+    Number {
+        preference: Field,
+        value: u32,
+        limits: (u32, u32, u32),
+        display: Text,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    RestoreDefaults,
+    Save,
+    Cancel,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormAction {
+    pub id: &'static str,
+    pub label: Text,
+    pub shortcut: Key,
+    pub action: Action,
 }
 
 #[cfg(test)]

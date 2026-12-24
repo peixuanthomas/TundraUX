@@ -17,27 +17,6 @@ pub struct EditorMenuItemLayout {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EditorSettingsFieldLayout {
-    pub field: EditorSettingsField,
-    pub area: Rect,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EditorSettingsControlLayout {
-    pub control: EditorSettingsControl,
-    pub area: Rect,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorSettingsLayout {
-    pub main: Rect,
-    pub form: Box<crate::components::FormLayout>,
-    pub dialog: Rect,
-    pub fields: Vec<EditorSettingsFieldLayout>,
-    pub controls: Vec<EditorSettingsControlLayout>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EditorReadWindowViewModel {
     pub start_byte: u64,
     pub total_bytes: u64,
@@ -166,8 +145,6 @@ pub enum EditorHitTarget {
     Pdf(EditorPdfAction),
     MenuScroll,
     Search(EditorSearchControl),
-    SettingsControl(EditorSettingsControl),
-    SettingsField(EditorSettingsField),
     SettingsDialog,
     QuickMenuAction(EditorQuickAction),
     QuickMenuPopup,
@@ -276,7 +253,7 @@ pub struct EditorLayout {
     pub menus: Vec<EditorMenuLayout>,
     pub menu_popup: Option<Rect>,
     pub menu_items: Vec<EditorMenuItemLayout>,
-    pub settings: Option<EditorSettingsLayout>,
+    pub settings: Option<Box<crate::components::FormLayout>>,
     pub pdf_jump: Option<Box<crate::components::FormLayout>>,
     pub vim_install: Option<(crate::components::DialogLayout, Rect)>,
     pub config_form: Option<Box<crate::ManagementLayout>>,
@@ -345,21 +322,7 @@ impl EditorLayout {
         if let Some(pdf) = &self.pdf {
             return pdf.action_at((x, y)).map(EditorHitTarget::Pdf);
         }
-        if let Some(settings) = self.settings.as_ref() {
-            if let Some(control) = settings
-                .controls
-                .iter()
-                .find(|control| contains(control.area, x, y))
-            {
-                return Some(EditorHitTarget::SettingsControl(control.control));
-            }
-            if let Some(field) = settings
-                .fields
-                .iter()
-                .find(|field| contains(field.area, x, y))
-            {
-                return Some(EditorHitTarget::SettingsField(field.field));
-            }
+        if self.settings.is_some() {
             return Some(EditorHitTarget::SettingsDialog);
         }
         if let Some(item) = self
@@ -804,7 +767,7 @@ pub(crate) fn editor_layout_in(
         layout.settings = model
             .settings
             .as_ref()
-            .map(|settings| settings_layout(workspace, settings));
+            .map(|settings| Box::new(settings.dialog().layout(workspace)));
         if let Some(form) = &model.config_form {
             layout.config_form = Some(Box::new(crate::management_layout(workspace, form)));
         }
@@ -1504,61 +1467,6 @@ pub(super) fn menu_popup_layout(
         })
         .collect();
     (Some(popup), items)
-}
-
-fn settings_layout(area: Rect, settings: &EditorSettingsViewModel) -> EditorSettingsLayout {
-    let form = settings.dialog();
-    let layout = form.layout(area);
-    let mut fields = layout
-        .fields
-        .iter()
-        .map(|(index, area)| EditorSettingsFieldLayout {
-            field: EditorSettingsField::ALL[*index],
-            area: *area,
-        })
-        .collect::<Vec<_>>();
-    let mut controls = Vec::new();
-    if let Some((_, area)) = layout.fields.iter().find(|(index, _)| *index == 0) {
-        controls.push(EditorSettingsControlLayout {
-            control: EditorSettingsControl::ToggleEnabled,
-            area: *area,
-        });
-    }
-    for (index, _) in layout.fields.iter().filter(|(index, _)| *index > 0) {
-        for (control, area) in [
-            EditorSettingsControl::Decrease(EditorSettingsField::ALL[*index]),
-            EditorSettingsControl::Increase(EditorSettingsField::ALL[*index]),
-        ]
-        .into_iter()
-        .zip(crate::management_number_buttons(
-            &layout,
-            *index,
-            &form.fields[*index],
-        )) {
-            controls.push(EditorSettingsControlLayout { control, area });
-        }
-    }
-    for (index, area) in &layout.form_buttons {
-        fields.push(EditorSettingsFieldLayout {
-            field: EditorSettingsField::ALL[5 + index],
-            area: *area,
-        });
-        controls.push(EditorSettingsControlLayout {
-            control: [
-                EditorSettingsControl::RestoreDefaults,
-                EditorSettingsControl::Save,
-                EditorSettingsControl::Cancel,
-            ][*index],
-            area: *area,
-        });
-    }
-    EditorSettingsLayout {
-        main: area,
-        dialog: layout.form,
-        form: Box::new(layout),
-        fields,
-        controls,
-    }
 }
 
 pub(super) fn quick_menu_layout(

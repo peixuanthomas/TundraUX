@@ -44,8 +44,14 @@ pub fn help() -> Help {
                 msg!("app-editor-help-settings"),
                 vec![
                     row("Tab / Shift+Tab", msg!("app-editor-help-controls")),
-                    row("Ctrl+S", msg!("app-editor-help-number-save-all")),
-                    row("Esc", msg!("app-editor-help-settings-cancel")),
+                    row(
+                        super::cursor::SAVE.label(),
+                        msg!("app-editor-help-number-save-all"),
+                    ),
+                    row(
+                        super::cursor::CANCEL.label(),
+                        msg!("app-editor-help-settings-cancel"),
+                    ),
                 ],
             ),
             Section::DocumentWindow,

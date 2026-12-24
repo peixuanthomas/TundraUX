@@ -257,11 +257,10 @@ use support::terminal_output;
 use ui::{
     EditorBlockSourceMap, EditorDocumentPosition, EditorFocus, EditorHitTarget, EditorMenu,
     EditorMenuAction, EditorQuickAction, EditorQuickMenuViewModel, EditorRenderBlock,
-    EditorRenderSpan, EditorSelection, EditorSettingsControl, EditorSettingsField,
-    EditorSettingsViewModel, EditorSourceRange, EditorSourceSelection, EditorSourceWindowLine,
-    EditorTableAlignment, EditorTableCell, EditorTableEdge, EditorTextPosition,
-    EditorToolbarAction, EditorViewModel, NodeId, RichPosition, RichRange, TundraTheme,
-    editor_layout,
+    EditorRenderSpan, EditorSelection, EditorSettingsViewModel, EditorSourceRange,
+    EditorSourceSelection, EditorSourceWindowLine, EditorTableAlignment, EditorTableCell,
+    EditorTableEdge, EditorTextPosition, EditorToolbarAction, EditorViewModel, NodeId,
+    RichPosition, RichRange, TundraTheme, editor_layout,
 };
 
 #[test]
@@ -579,50 +578,151 @@ fn settings_button_opens_a_modal_acceleration_panel_with_clickable_controls() {
         "settings.md",
         vec![EditorRenderBlock::paragraph("canvas content")],
     );
+    use tundra_sdk::document::cursor::{Action, Form, FormAction, FormField, Value};
+    use tundra_sdk::{help::Key as Shortcut, settings::Field};
+    use ui::components::FormEvent;
+
     model.settings = Some(EditorSettingsViewModel {
         interaction: Default::default(),
-        numeric_limits: [(250, 10000, 250), (250, 10000, 250), (2, 16, 1), (1, 8, 1)],
-        editable: true,
-        enabled: true,
-        activation_delay_ms: 2_000,
-        ramp_duration_ms: 3_000,
-        horizontal_max_step: 8,
-        vertical_max_step: 3,
-        selected: EditorSettingsField::ActivationDelay,
+        selected: 0,
+        description: Form {
+            title: "Editor Settings".into(),
+            message: "Adjust cursor settings.".into(),
+            editable: true,
+            fields: vec![
+                FormField {
+                    id: "delay",
+                    label: "Start delay".into(),
+                    shortcut: None,
+                    value: Value::Number {
+                        preference: Field::CursorDelay,
+                        value: 2_000,
+                        limits: (250, 10_000, 250),
+                        display: "2000 ms".into(),
+                    },
+                },
+                FormField {
+                    id: "enabled",
+                    label: "Cursor acceleration".into(),
+                    shortcut: Some(Shortcut::letter('v')),
+                    value: Value::Enabled(true),
+                },
+                FormField {
+                    id: "horizontal",
+                    label: "Horizontal maximum".into(),
+                    shortcut: None,
+                    value: Value::Number {
+                        preference: Field::CursorHorizontalStep,
+                        value: 8,
+                        limits: (2, 16, 1),
+                        display: "8 cells".into(),
+                    },
+                },
+            ],
+            actions: vec![
+                FormAction {
+                    id: "cancel",
+                    label: "Cancel".into(),
+                    shortcut: Shortcut::Escape,
+                    action: Action::Cancel,
+                },
+                FormAction {
+                    id: "save",
+                    label: "Save".into(),
+                    shortcut: Shortcut::Ctrl('s'),
+                    action: Action::Save,
+                },
+                FormAction {
+                    id: "restore",
+                    label: "Reset".into(),
+                    shortcut: Shortcut::letter('r'),
+                    action: Action::RestoreDefaults,
+                },
+            ],
+        },
     });
-    let layout = editor_layout(Rect::new(0, 0, 100, 24), &model);
+    let area = Rect::new(0, 0, 100, 24);
+    let layout = editor_layout(area, &model);
     assert!(
         layout
             .menus
             .iter()
             .any(|menu| menu.menu == EditorMenu::File)
     );
-    let settings = layout.settings.as_ref().expect("settings modal");
-    let increase_delay = settings
-        .controls
-        .iter()
-        .find(|control| {
-            control.control == EditorSettingsControl::Increase(EditorSettingsField::ActivationDelay)
-        })
+    let settings = model.settings.as_ref().unwrap();
+    let mut form = settings.dialog();
+    let form_layout = layout.settings.as_ref().unwrap();
+    let id = "management.field.editor.settings.delay.increase";
+    let increase = form
+        .button_regions_in(form_layout)
+        .into_iter()
+        .find(|region| region.id.as_str() == id)
         .expect("increase delay control");
+    let draw = |width| {
+        let context = ui::RenderContext::default();
+        let mut terminal = Terminal::new(TestBackend::new(width, area.height)).unwrap();
+        terminal
+            .draw(|frame| {
+                let layout = ui::render_editor_contextual(frame, frame.area(), &model, &context);
+                ui::render_editor_overlay(frame, &layout, &model, &context);
+            })
+            .unwrap();
+        terminal
+    };
+    let snapshot = ui::automation::FrameCapture::begin(area, "Editor Settings");
+    let terminal = draw(area.width);
+    let snapshot = snapshot.finish(terminal.backend().buffer());
+    let node = snapshot
+        .nodes
+        .iter()
+        .find(|node| node.id.ends_with(id))
+        .unwrap();
+    assert!(node.enabled && node.actionable);
     assert_eq!(
-        layout.hit_test(increase_delay.area.x, increase_delay.area.y),
-        Some(EditorHitTarget::SettingsControl(
-            EditorSettingsControl::Increase(EditorSettingsField::ActivationDelay)
-        ))
+        (node.rect.x, node.rect.y),
+        (increase.area.x, increase.area.y)
+    );
+    assert_eq!(
+        layout.hit_test(node.rect.x, node.rect.y),
+        Some(EditorHitTarget::SettingsDialog)
+    );
+    let mouse = ui::MouseEvent::down(node.rect.x, node.rect.y, ui::MouseButton::Left);
+    assert_eq!(
+        form.handle_confirmed_pointer_in(mouse, form_layout),
+        FormEvent::Changed
+    );
+    assert_eq!(form.fields[0].value, "2250");
+    assert_eq!(
+        settings.activate_shortcut(&mut form, &ui::KeyEvent::new(ui::Key::Char('v'))),
+        Some(FormEvent::Changed)
+    );
+    assert_eq!(form.fields[1].value, "false");
+    let mut locked = settings.clone();
+    locked.description.editable = false;
+    let mut locked_form = locked.dialog();
+    assert_eq!(
+        locked.activate_shortcut(
+            &mut locked_form,
+            &ui::KeyEvent::with_modifiers(ui::Key::Char('s'), ui::KeyModifiers::CTRL),
+        ),
+        Some(FormEvent::None)
+    );
+    assert_eq!(
+        locked.activate_shortcut(&mut locked_form, &ui::KeyEvent::new(ui::Key::Escape)),
+        Some(FormEvent::Action(ui::components::FormAction::Cancel))
     );
     assert_eq!(
         layout.hit_test(layout.area.x, layout.area.y),
         Some(EditorHitTarget::SettingsDialog)
     );
 
-    let output = terminal_output(&render(&model, 100, 24));
+    let output = terminal_output(&terminal);
     assert!(output.contains("Editor Settings"));
     assert!(output.contains("Cursor acceleration"));
     assert!(output.contains("2000 ms"));
     assert!(output.contains("Horizontal maximum"));
     for width in [52, 64, 100] {
-        let output = terminal_output(&render(&model, width, 24));
+        let output = terminal_output(&draw(width));
         for hint in ["[On]", "R Reset", "Ctrl+S Save", "Esc Cancel"] {
             assert!(output.contains(hint), "{hint} must fit at width {width}");
         }

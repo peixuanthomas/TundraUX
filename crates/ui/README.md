@@ -200,7 +200,7 @@ The [search bar](src/screens/editor/search.rs) uses document labels for its opti
 
 [Document cursor input](src/screens/editor/cursor.rs) reads the shared preferences, tracks held arrows and distinguishes reported key repeats from rapid presses on legacy terminals. The editor layout captures the current log position before a reload and restores it against the new viewport, even after a resize.
 
-The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms.
+The configuration menu reads Editor’s localized action labels through the document template, matching the keyboard menu and review forms. Cursor settings use `FormDialog` to lay out, draw and handle the fields, actions and key bindings supplied by the App.
 
 Editor keeps the document title visible during operation feedback. Loading and saving progress, search matches and input validation stay with the document. Video keeps the last available frame and retry control on playback failure. The script status line shows the execution state, location and exit code. Debugger lists use the same measured rows for paging, scrolling, drawing and pointer targets. The expression prompt shares its measured text area and enabled state between painting and pointer input.
 

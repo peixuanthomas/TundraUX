@@ -74,7 +74,7 @@ The SDK defines the file browser's location, property and archive contracts. The
 
 Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
 
-Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Key timing and acceleration are handled by UI.
+Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Document rules supply the cursor settings form with stable field and action IDs, display values and shortcuts. UI handles key timing and acceleration.
 
 Document policies carry semantic playback commands, PDF cache estimates, table-edit feedback and recovery data. The registry binds these interfaces to the App that supplies the decisions.
 

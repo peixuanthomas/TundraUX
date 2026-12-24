@@ -117,7 +117,7 @@ fn editor_overlay(layout: &EditorLayout, kind: MotionOverlayKind) -> Option<Rect
     }
     match kind {
         MotionOverlayKind::Popover => layout.menu_popup.or(layout.quick_menu_popup),
-        MotionOverlayKind::Dialog => layout.settings.as_ref().map(|settings| settings.dialog),
+        MotionOverlayKind::Dialog => layout.settings.as_ref().map(|settings| settings.form),
         MotionOverlayKind::Toast => None,
     }
 }

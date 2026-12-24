@@ -196,9 +196,7 @@ pub fn render_editor_overlay(
     render_menu_popup(frame, layout, model, context);
     render_quick_menu(frame, layout, context);
     if let (Some(settings_layout), Some(settings)) = (&layout.settings, &model.settings) {
-        settings
-            .dialog()
-            .render_in(frame, &settings_layout.form, context);
+        settings.dialog().render_in(frame, settings_layout, context);
     }
     if let (Some(form), Some(config)) = (&model.config_form, &layout.config_form) {
         crate::render_management_overlay_with_layout(frame, layout.area, form, context, config);

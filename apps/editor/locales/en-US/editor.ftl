@@ -153,3 +153,24 @@ app-editor-table-right = right
 app-editor-recovery-read-failed = Could not read the Editor recovery: { $error }
 app-editor-recovery-write-failed = Could not save recovery: { $error }
 app-editor-recovery-clear-failed = Could not clear recovery: { $error }
+
+app-editor-cursor-settings = Editor Settings
+app-editor-cursor-explanation = Hold one direction to accelerate with a quadratic curve.
+app-editor-cursor-read-only = Read-only: administrator permission is required to change these settings.
+app-editor-cursor-acceleration = Cursor acceleration
+app-editor-cursor-delay = Start delay
+app-editor-cursor-ramp = Ramp to maximum
+app-editor-cursor-horizontal = Horizontal maximum
+app-editor-cursor-vertical = Vertical maximum
+app-editor-cursor-reset = Reset
+app-editor-cursor-save = Save
+app-editor-cursor-cancel = Cancel
+app-editor-cursor-milliseconds = { $count } ms
+app-editor-cursor-cells = { $count ->
+    [one] { $count } cell
+   *[other] { $count } cells
+    }
+app-editor-cursor-lines = { $count ->
+    [one] { $count } line
+   *[other] { $count } lines
+    }

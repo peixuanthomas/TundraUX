@@ -191,7 +191,7 @@ Explorer and file pickers use the same input, focus and scrolling adapter. Selec
 
 The registry binds Explorer's location, property and archive rules through the SDK. Shell adapters send native facts and use the returned paths, property rows and archive decisions. Archive forms, Save As errors, the search engine picker and the dashboard discard prompt render localized text supplied by their applications.
 
-Both document workspaces get search options, dialog labels, file decisions and table messages from the App. UI restores the reader’s log position using the current viewport. AppHost checks the revision before replacing text.
+Both document workspaces get search options, dialog labels, file decisions and table messages from the App. Shell supplies the current cursor preferences and access to the App’s cursor settings form. The host saves those preferences after checking permission. UI restores the reader’s log position using the current viewport. AppHost checks the revision before replacing text.
 
 The document host uses registered SDK policies for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
 
