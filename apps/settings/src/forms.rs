@@ -287,6 +287,7 @@ pub const RULES: FormRules = FormRules {
     validate_server,
     reset_confirmation,
     picker_access,
+    browser_search_label: super::browser::search_engine_label,
     browser_selection,
     parse_extensions,
     format_extensions,

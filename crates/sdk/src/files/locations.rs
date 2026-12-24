@@ -98,6 +98,7 @@ pub type Volumes = Vec<(PathBuf, Option<String>)>;
 
 pub struct LocationRules {
     pub document_hint: fn(save: bool) -> Text,
+    pub save_unavailable: fn() -> Text,
     pub save_filename: fn(&str) -> Result<&str, Text>,
     pub reopen: fn(
         bool,

@@ -1,4 +1,4 @@
-use app_system_status::{RESOURCES, create};
+use app_system_status::{LAYOUT_RULES, RESOURCES, create};
 use std::time::{Duration, UNIX_EPOCH};
 use tundra_sdk::dashboard::{
     DashboardProfile, Effect, Event, Metric, PlacementChange, Pressure, Reading,
@@ -146,6 +146,22 @@ fn diagnostics_returns_to_dashboard_and_save_replies_respect_the_active_draft() 
     assert_eq!(app.page().draft.unwrap().widgets, [Metric::Memory]);
     app.update(Event::Cancel);
     assert!(app.page().confirm_discard);
+    let (title, message) = (LAYOUT_RULES.discard_confirmation)();
+    for (language, expected_title, expected_message) in [
+        (
+            "en-US",
+            "Discard dashboard changes?",
+            "Your unsaved widget layout changes will be lost.",
+        ),
+        ("zh-CN", "放弃仪表盘更改？", "未保存的组件布局更改将丢失。"),
+    ] {
+        RESOURCES
+            .with_language(language, || {
+                assert_eq!(title.render_current(), expected_title);
+                assert_eq!(message.render_current(), expected_message);
+            })
+            .unwrap();
+    }
     assert!(app.update(Event::Save).is_empty());
     app.update(Event::Continue);
     assert_eq!(

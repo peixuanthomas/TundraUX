@@ -54,9 +54,7 @@ impl ShellSession {
             .explorer_state()
             .map(|state| state.current_path.clone())
         else {
-            self.report_editor_error(i18n::LocalizedText::from(i18n::msg!(
-                "app-explorer-save-unavailable"
-            )));
+            self.report_editor_error((EXPLORER_LOCATIONS.save_unavailable)());
             return true;
         };
         let path = directory.join(name);

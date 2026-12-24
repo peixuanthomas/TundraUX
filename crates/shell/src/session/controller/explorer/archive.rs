@@ -25,7 +25,11 @@ impl std::fmt::Debug for ExplorerArchiveDialog {
 fn password_field() -> FormField {
     FormField {
         secret: true,
-        ..FormField::text("password", i18n::tr!("app-explorer-archive-password"), "")
+        ..FormField::text(
+            "password",
+            (EXPLORER_ARCHIVE.password_label)().render_current(),
+            "",
+        )
     }
 }
 
@@ -61,9 +65,10 @@ impl ShellSession {
         let Some(draft) = (EXPLORER_ARCHIVE.create)(paths, directory) else {
             return;
         };
+        let labels = (EXPLORER_ARCHIVE.form_labels)(&draft.inputs);
         let mut format = FormField::text(
             "format",
-            i18n::tr!("app-explorer-archive-format"),
+            (EXPLORER_ARCHIVE.format_label)().render_current(),
             EXPLORER_ARCHIVE.formats[0].1,
         );
         format.choices = EXPLORER_ARCHIVE
@@ -73,18 +78,18 @@ impl ShellSession {
             .collect();
         let mut form = FormDialog::new(
             "explorer-archive-create",
-            i18n::tr!("app-explorer-compress"),
+            labels.title.render_current(),
             vec![
                 FormField::text(
                     "destination",
-                    i18n::tr!("app-explorer-archive-save-as"),
+                    labels.destination.render_current(),
                     draft.original_target.to_string_lossy(),
                 ),
                 format,
                 password_field(),
             ],
         );
-        form.submit_label = Some(i18n::tr!("app-explorer-archive-create"));
+        form.submit_label = Some(labels.submit.render_current());
         self.pages.explorer.archive_dialog = Some(ExplorerArchiveDialog {
             form,
             draft,
@@ -115,9 +120,10 @@ impl ShellSession {
             ));
             return;
         }
+        let labels = (EXPLORER_ARCHIVE.form_labels)(&draft.inputs);
         let mut fields = vec![FormField::text(
             "destination",
-            i18n::tr!("app-explorer-archive-extract-to"),
+            labels.destination.render_current(),
             draft.original_target.to_string_lossy(),
         )];
         if draft.format.supports_password() {
@@ -125,10 +131,10 @@ impl ShellSession {
         }
         let mut form = FormDialog::new(
             "explorer-archive-extract",
-            i18n::tr!("app-explorer-extract"),
+            labels.title.render_current(),
             fields,
         );
-        form.submit_label = Some(i18n::tr!("app-explorer-archive-extract"));
+        form.submit_label = Some(labels.submit.render_current());
         if let Some(message) = password_retry {
             form.message = message;
             form.selected = 1;

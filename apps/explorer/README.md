@@ -6,9 +6,9 @@ The [browser](src/browser/mod.rs) owns the selected paths, navigation history, a
 
 [File properties](src/properties.rs) and directory rows share size and attribute labels. The dialog shows the original location in Trash, any opening restriction and a selection count when there is no single item.
 
-The [archive dialog](src/archive.rs) selects names and formats, keeps native paths intact and resolves collisions. The file service checks the destination identity again before replacing a file.
+The [archive dialog](src/archive.rs) selects names and formats, keeps native paths intact, resolves collisions and supplies localized form labels. The file service checks the destination identity again before replacing a file.
 
-[Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information. The save picker validates one filename for both Save As and downloads using the same SDK check as the file service.
+[Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information. The save picker validates one filename for both Save As and downloads using the same SDK check as the file service. Explorer also supplies the message for an unavailable Save As destination.
 
 The host registers the browser, location, property and archive rules through SDK types and stores a separate browser state for each window. The file service provides borrowed directory records, checks permissions and performs native reads, transfers, shared clipboard operations and undo. Navigation history changes only after a directory read succeeds.
 

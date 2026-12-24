@@ -114,6 +114,7 @@ pub fn shortcuts(
 
 pub const RULES: LocationRules = LocationRules {
     document_hint,
+    save_unavailable: || msg!("app-explorer-save-unavailable").into(),
     save_filename,
     reopen: |browsing, config, load, readable| reopen(browsing, config, load, readable),
     start: |folders, working, readable| start(folders, working, readable),
@@ -131,6 +132,17 @@ mod tests {
         assert_eq!(save_filename("  笔记 1.md ").unwrap(), "笔记 1.md");
         for invalid in [" ", ".", "..", "/tmp", "a/b", "a\\b", "a/", "a/."] {
             assert!(save_filename(invalid).is_err(), "{invalid}");
+        }
+        let unavailable = (RULES.save_unavailable)();
+        for (language, expected) in [
+            ("en-US", "Save As destination is unavailable"),
+            ("zh-CN", "另存为目标不可用"),
+        ] {
+            crate::RESOURCES
+                .with_language(language, || {
+                    assert_eq!(unavailable.render_current(), expected);
+                })
+                .unwrap();
         }
     }
 

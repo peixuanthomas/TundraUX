@@ -8,7 +8,7 @@ Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls a
 
 The host registers Settings form, time and update rules through the SDK. The application still decides which settings can be edited and which values and revisions are accepted.
 
-Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
+Browser actions use a settings snapshot. The search engine picker and its settings row share one localized label. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
 Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.
 

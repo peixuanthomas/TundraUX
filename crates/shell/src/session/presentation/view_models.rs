@@ -1,6 +1,8 @@
 use super::super::window_launch::{WindowApplication, WindowOwner};
 use super::super::*;
-use crate::process_host::registry::{EXPLORER_PROPERTIES, STATUS_DIAGNOSTICS, STATUS_METRICS};
+use crate::process_host::registry::{
+    EXPLORER_PROPERTIES, STATUS_DIAGNOSTICS, STATUS_LAYOUT, STATUS_METRICS,
+};
 use tundra_sdk::dashboard::metrics::Process;
 use tundra_sdk::files::format_bytes;
 
@@ -343,9 +345,10 @@ impl ShellSession {
             size_picker: self.pages.system_status.system_status_size_picker.clone(),
             picker_window_start: self.pages.system_status.system_status_picker_window_start,
             dialog: self.dashboard_model().confirm_discard.then(|| {
+                let (title, message) = (STATUS_LAYOUT.discard_confirmation)();
                 ui::SystemStatusDialogViewModel {
-                    title: i18n::tr!("app-system-status-discard-changes"),
-                    message: i18n::tr!("app-system-status-discard-message"),
+                    title: title.render_current(),
+                    message: message.render_current(),
                     confirm_label: i18n::tr!("shell-discard"),
                     cancel_label: i18n::tr!("shell-continue-editing"),
                     selected_action: usize::from(

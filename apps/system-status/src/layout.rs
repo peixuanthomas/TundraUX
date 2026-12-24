@@ -106,6 +106,12 @@ impl Draft {
 }
 
 pub const RULES: tundra_sdk::dashboard::LayoutRules = tundra_sdk::dashboard::LayoutRules {
+    discard_confirmation: || {
+        (
+            msg!("app-system-status-discard-changes").into(),
+            msg!("app-system-status-discard-message").into(),
+        )
+    },
     detail_denied,
     disabled_reason,
 };
