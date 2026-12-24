@@ -92,11 +92,13 @@ impl AppHost<Controls> {
         let HostLaunch {
             mut init,
             platform,
+            session,
+        } = context;
+        let WindowSession {
             auth,
             config: (config_revision, config),
             profile,
-            ..
-        } = context;
+        } = session;
         let auth = auth.ok_or(io::ErrorKind::PermissionDenied)?;
         let (profile_revision, profile) = profile.ok_or(io::ErrorKind::PermissionDenied)?;
         let policy = PermissionService::new(DebugPolicy::current_build());
@@ -315,8 +317,7 @@ impl TemplateDriver for AppHost<Controls> {
             .as_ref()
             .is_ok_and(|v| v.revision != self.view.config_revision)
         {
-            let (revision, config) =
-                SessionServicesClient::decode::<storage::StorageConfig>(&snapshot.config)?;
+            let (revision, config) = SessionServicesClient::decode_config(&snapshot)?;
             self.view.config_revision = revision;
             if self.view.language.code() != config.language {
                 changed = true;

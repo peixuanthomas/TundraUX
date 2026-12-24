@@ -30,17 +30,18 @@ impl HostLaunch {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }
         }
-        let config = SessionServicesClient::decode(&snapshot.config)?;
+        let config = SessionServicesClient::decode_config(&snapshot)?;
         let profile = user
             .map(|_| SessionServicesClient::decode(&snapshot.profile))
             .transpose()?;
         Ok(Self {
             init,
             platform,
-            auth,
-            snapshot,
-            config,
-            profile,
+            session: WindowSession {
+                auth,
+                config,
+                profile,
+            },
         })
     }
 }

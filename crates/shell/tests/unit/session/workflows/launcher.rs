@@ -46,8 +46,7 @@ fn launcher_keeps_cached_icons_until_explicit_theme_refresh() {
             editor: ShellEditorTaskRuntime::unavailable(),
             settings: ShellSettingsTaskRuntime::unavailable(),
             window_owner: Default::default(),
-            inherited_auth: None,
-            session_snapshot: None,
+            window_session: None,
         },
         None,
     );

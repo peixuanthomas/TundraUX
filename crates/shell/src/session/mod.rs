@@ -120,6 +120,12 @@ pub use runtime::*;
 use ui_state::*;
 pub use ui_state::{ShellSession, UiSessionState};
 
+struct WindowSession {
+    auth: Option<AuthSession>,
+    config: (u64, storage::StorageConfig),
+    profile: Option<(u64, crate::session_services::SessionProfile)>,
+}
+
 pub(in crate::session) struct ShellRuntimeServices {
     language: Option<PreparedLanguage>,
     terminal_capabilities: ui::RenderCapabilities,
@@ -128,8 +134,7 @@ pub(in crate::session) struct ShellRuntimeServices {
     editor: ShellEditorTaskRuntime,
     settings: ShellSettingsTaskRuntime,
     window_owner: window_launch::WindowOwner,
-    inherited_auth: Option<AuthSession>,
-    session_snapshot: Option<Arc<workspace_protocol::ServiceSessionSnapshot>>,
+    window_session: Option<WindowSession>,
 }
 
 mod tasks;

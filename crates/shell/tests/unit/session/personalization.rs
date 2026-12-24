@@ -80,8 +80,7 @@ fn linux_state(manager: &StorageManager, images: bool) -> ShellSession {
         ui::RuntimeAsciiAssets::from_store(store),
         ShellRuntimeServices {
             window_owner: Default::default(),
-            inherited_auth: None,
-            session_snapshot: None,
+            window_session: None,
             language: None,
             terminal_capabilities: ui::RenderCapabilities {
                 image_protocol: images,

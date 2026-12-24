@@ -129,10 +129,7 @@ trait HostSession {
 struct HostLaunch {
     init: WindowInit,
     platform: Arc<dyn Platform>,
-    auth: Option<AuthSession>,
-    snapshot: Arc<workspace_protocol::ServiceSessionSnapshot>,
-    config: (u64, storage::StorageConfig),
-    profile: Option<(u64, crate::session_services::SessionProfile)>,
+    session: WindowSession,
 }
 
 struct AppHost<V> {

@@ -304,15 +304,7 @@ impl SessionServicesClient {
             state.refresh_home_preferences();
             changed = true;
         }
-        let (_, mut config): (_, storage::StorageConfig) = Self::decode(&snapshot.config)?;
-        config.session_revision = Some(
-            snapshot
-                .config
-                .as_ref()
-                .map_err(|error| service_error(error.clone()))?
-                .revision,
-        );
-        config.session_authorization_revision = Some(auth.0);
+        let (_, mut config) = Self::decode_config(snapshot)?;
         if state.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync") {
             config.time_sync.source = storage::TimeSyncSource::OperatingSystem;
             config.time_sync.server_url = None;

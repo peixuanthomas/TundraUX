@@ -333,7 +333,7 @@ impl SessionServicesClient {
         let version = domain
             .as_ref()
             .map_err(|error| service_error(error.clone()))?;
-        serde_json::from_value(version.value.clone())
+        T::deserialize(&version.value)
             .map(|value| (version.revision, value))
             .map_err(io::Error::other)
     }
@@ -369,8 +369,9 @@ impl SessionServicesClient {
         serde_json::to_value(value).map_err(io::Error::other)
     }
 
-    pub(crate) fn read_config(&self) -> io::Result<(u64, storage::StorageConfig)> {
-        let (_, _, snapshot) = self.snapshot()?;
+    pub(crate) fn decode_config(
+        snapshot: &ServiceSessionSnapshot,
+    ) -> io::Result<(u64, storage::StorageConfig)> {
         let (revision, mut config): (_, storage::StorageConfig) = Self::decode(&snapshot.config)?;
         config.session_revision = Some(revision);
         config.session_authorization_revision = Some(
@@ -380,6 +381,12 @@ impl SessionServicesClient {
                 .map_err(|error| service_error(error.clone()))?
                 .revision,
         );
+        Ok((revision, config))
+    }
+
+    pub(crate) fn read_config(&self) -> io::Result<(u64, storage::StorageConfig)> {
+        let (_, _, snapshot) = self.snapshot()?;
+        let (revision, config) = Self::decode_config(&snapshot)?;
         if JOB_AUTHORIZATION.with(|revision| {
             revision
                 .get()

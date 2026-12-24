@@ -46,22 +46,20 @@ impl AppHost<Pages> {
     ) -> io::Result<Self> {
         let HostLaunch {
             mut init,
-            auth,
             platform,
-            config: (_, config),
-            snapshot: session_snapshot,
-            ..
+            session,
         } = context;
         let launch = init.launch.clone();
         let application = launch.application();
         let document = application.needs(HostService::Document);
         let language_ready = init.language.take().map(|data| {
+            let code = session.config.1.language.clone();
             let (sender, receiver) = std::sync::mpsc::sync_channel(1);
             let task = watchdog::OwnedTask::spawn_blocking_on(
                 crate::process_host::event_loop::runtime().handle(),
                 move || {
                     let started = Instant::now();
-                    let language = PreparedLanguage::restore_from_shell(data, &config.language);
+                    let language = PreparedLanguage::restore_from_shell(data, &code);
                     let _ = sender.send((language, started.elapsed().as_micros() as u64));
                 },
             );
@@ -141,8 +139,7 @@ impl AppHost<Pages> {
                 },
                 settings,
                 window_owner: WindowOwner::App(application),
-                inherited_auth: auth,
-                session_snapshot: Some(session_snapshot),
+                window_session: Some(session),
             },
             Some(&mut construction_language_us),
         );

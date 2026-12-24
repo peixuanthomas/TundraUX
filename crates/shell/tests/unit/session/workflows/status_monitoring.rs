@@ -1081,8 +1081,7 @@ fn system_status_live_service_home_open_refresh_and_background_close() {
         ui::RuntimeAsciiAssets::load_default().unwrap(),
         ShellRuntimeServices {
             window_owner: Default::default(),
-            inherited_auth: None,
-            session_snapshot: None,
+            window_session: None,
             language: None,
             terminal_capabilities: Default::default(),
             explorer: None,

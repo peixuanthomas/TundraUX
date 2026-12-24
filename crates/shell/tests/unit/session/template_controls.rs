@@ -89,35 +89,23 @@ fn versioned(value: impl serde::Serialize) -> ServiceDomain {
     })
 }
 
-fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>)) {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path();
-    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
-        root.join("reports"),
-        root.join("fallback"),
-        root.join("watchdog"),
-        "sdk-host-test",
-        "test",
-    ))
-    .unwrap();
-    let watchdog = process
-        .register_app(AppDescriptor::new(
-            AppId::from_static("sdk-host-test"),
-            "SDK host test",
-            "test",
-            AppCriticality::Optional,
-        ))
-        .unwrap();
+fn launch_input(
+    registration: &Application,
+    role: UserRole,
+) -> (WindowInit, Arc<SessionServicesClient>) {
     let auth = AuthSession {
         source: identity::IdentitySource::SystemCurrentProcess,
         session_id: "sdk-host-test".into(),
         user_id: "fixture".into(),
         username: "fixture".into(),
-        role: UserRole::User,
+        role,
         started_at_epoch_ms: 1,
     };
     let session = SessionServicesClient::for_test(ServiceSessionSnapshot {
-        authorization: versioned(&auth),
+        authorization: Ok(ServiceVersion {
+            revision: 7,
+            value: serde_json::to_value(&auth).unwrap(),
+        }),
         config: versioned(storage::StorageConfig {
             language: "en-US".into(),
             ..Default::default()
@@ -148,6 +136,50 @@ fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>
         text_sizing: false,
         ansi_colors: true,
     };
+    (init, session)
+}
+
+#[test]
+fn window_launch_passes_checked_revisions_and_keeps_guest_profiles_private() {
+    let page = WindowApplication::Settings.registration().unwrap();
+    let (init, session) = launch_input(page, UserRole::User);
+    let context = HostLaunch::authorize(init, &session, Some(page)).unwrap();
+    let (revision, config) = &context.session.config;
+    assert_eq!(*revision, 1);
+    assert_eq!(config.session_revision, Some(*revision));
+    assert_eq!(config.session_authorization_revision, Some(7));
+    assert_eq!(context.session.profile.as_ref().unwrap().0, 1);
+
+    let (init, guest) = launch_input(page, UserRole::Guest);
+    assert!(HostLaunch::authorize(init.clone(), &session, Some(page)).is_err());
+    let context = HostLaunch::authorize(init, &guest, Some(page)).unwrap();
+    assert!(context.session.profile.is_none());
+
+    let list = SdkApp::Packages.registration();
+    let (init, guest) = launch_input(list, UserRole::Guest);
+    assert!(HostLaunch::authorize(init, &guest, Some(list)).is_err());
+}
+
+fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>)) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.join("reports"),
+        root.join("fallback"),
+        root.join("watchdog"),
+        "sdk-host-test",
+        "test",
+    ))
+    .unwrap();
+    let watchdog = process
+        .register_app(AppDescriptor::new(
+            AppId::from_static("sdk-host-test"),
+            "SDK host test",
+            "test",
+            AppCriticality::Optional,
+        ))
+        .unwrap();
+    let (init, session) = launch_input(registration, UserRole::User);
     let context = HostLaunch::authorize(init, &session, Some(registration)).unwrap();
     let window = HostWindow::new(session, Instant::now());
     let mut host = AppHost::controls(
@@ -211,7 +243,10 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
         assert_eq!(host.window.close_status, WindowClose::Idle);
         assert!(host.frame(now).unwrap().unwrap().status.is_empty());
 
-        snapshot.authorization = versioned(None::<AuthSession>);
+        snapshot.authorization = Ok(ServiceVersion {
+            revision: 8,
+            value: serde_json::Value::Null,
+        });
         client.refresh_for_test(Some(snapshot));
         host.poll(now).unwrap();
         assert_eq!(host.window.close_status, WindowClose::Confirmed);

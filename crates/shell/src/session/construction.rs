@@ -79,8 +79,7 @@ impl ShellSession {
                 editor: editor_task_runtime,
                 settings: settings_task_runtime,
                 window_owner: Default::default(),
-                inherited_auth: None,
-                session_snapshot: None,
+                window_session: None,
             },
             None,
         )
@@ -99,23 +98,21 @@ impl ShellSession {
             .as_ref()
             .is_some_and(ShellDiagnosticsTaskRuntime::restart_required);
         let home_mode = resolved_home_mode(launch_config, &startup);
-        let mut storage_config = if let Some(snapshot) = &runtime_services.session_snapshot {
-            let (revision, mut config): (_, storage::StorageConfig) =
-                crate::session_services::SessionServicesClient::decode(&snapshot.config)
-                    .expect("AppHost startup configuration was validated");
-            config.session_revision = Some(revision);
-            config.session_authorization_revision = snapshot
-                .authorization
-                .as_ref()
-                .ok()
-                .map(|auth| auth.revision);
-            config
-        } else {
-            startup
-                .storage_manager
-                .as_ref()
-                .and_then(|storage| storage.load_config().ok())
-                .unwrap_or_default()
+        let (mut storage_config, auth, profile) = match runtime_services.window_session {
+            Some(WindowSession {
+                auth,
+                config: (_, config),
+                profile,
+            }) => (config, auth, profile),
+            None => (
+                startup
+                    .storage_manager
+                    .as_ref()
+                    .and_then(|storage| storage.load_config().ok())
+                    .unwrap_or_default(),
+                None,
+                None,
+            ),
         };
         if startup.platform_kind == PlatformKind::Linux && !storage::selected_at_launch("time_sync")
         {
@@ -315,8 +312,11 @@ impl ShellSession {
             );
         }
         if state.window_owner.is_app() {
-            if let Some(session) = runtime_services.inherited_auth {
-                state.attach_window_profile(session, runtime_services.session_snapshot.as_deref());
+            if let Some(session) = auth {
+                if let Some((_, profile)) = profile {
+                    state.apply_workspace_profile(profile);
+                }
+                state.attach_window_session(session);
             }
         } else if let Some(session) = startup.system_session {
             state.attach_system_session(session);
@@ -327,37 +327,7 @@ impl ShellSession {
         state
     }
 
-    fn attach_window_profile(
-        &mut self,
-        session: AuthSession,
-        snapshot: Option<&workspace_protocol::ServiceSessionSnapshot>,
-    ) {
-        if let Some(snapshot) = snapshot {
-            if let Ok((_, profile)) =
-                crate::session_services::SessionServicesClient::decode(&snapshot.profile)
-            {
-                self.apply_workspace_profile(profile);
-            }
-        } else {
-            let profile = self
-                .storage_manager
-                .as_ref()
-                .and_then(|storage| storage.load_profile(&session.username).ok().flatten());
-            if let Some(profile) = profile {
-                self.app.dispatch_at(
-                    crate::host_state::SessionCommand::SetActiveAppearance(Some(
-                        profile.appearance,
-                    )),
-                    Instant::now(),
-                );
-                self.app.dispatch_at(
-                    crate::host_state::SessionCommand::SetActiveSystemStatusDashboard(Some(
-                        profile.system_status_dashboard,
-                    )),
-                    Instant::now(),
-                );
-            }
-        }
+    fn attach_window_session(&mut self, session: AuthSession) {
         self.reset_navigation(ShellScreen::Home);
         self.app.dispatch_at(
             crate::host_state::SessionCommand::SetAuthSession(Some(session.clone())),

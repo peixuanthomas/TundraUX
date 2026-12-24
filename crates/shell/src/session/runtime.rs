@@ -960,8 +960,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
             } else {
                 WindowOwner::Local
             },
-            inherited_auth: None,
-            session_snapshot: None,
+            window_session: None,
         },
         None,
     );
