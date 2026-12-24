@@ -1,4 +1,5 @@
 use crate::session::*;
+use ui::components::ListNavigation;
 
 impl ShellSession {
     pub(in crate::session) fn route_clock_key(
@@ -84,37 +85,15 @@ impl ShellSession {
             {
                 (target, ShellCommand::ClockActivateSelected)
             }
-            InputKey::Up
-                if action == Some("select")
-                    && self.pages.common.focused_component == ShellComponent::ClockEntryList =>
+            _ if self.pages.common.focused_component == ShellComponent::ClockEntryList
+                && (!matches!(key.key, InputKey::Up | InputKey::Down)
+                    || action == Some("select")) =>
             {
-                (target, ShellCommand::ClockSelectPrevious)
-            }
-            InputKey::Down
-                if action == Some("select")
-                    && self.pages.common.focused_component == ShellComponent::ClockEntryList =>
-            {
-                (target, ShellCommand::ClockSelectNext)
-            }
-            InputKey::PageUp
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
-            {
-                (target, ShellCommand::ClockSelectPageUp)
-            }
-            InputKey::PageDown
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
-            {
-                (target, ShellCommand::ClockSelectPageDown)
-            }
-            InputKey::Home
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
-            {
-                (target, ShellCommand::ClockSelectFirst)
-            }
-            InputKey::End
-                if self.pages.common.focused_component == ShellComponent::ClockEntryList =>
-            {
-                (target, ShellCommand::ClockSelectLast)
+                (
+                    target,
+                    ListNavigation::from_key(key)
+                        .map_or(ShellCommand::RecordInput, ShellCommand::ClockNavigate),
+                )
             }
             _ => (target, ShellCommand::RecordInput),
         }
@@ -162,18 +141,23 @@ impl ShellSession {
             ui::MouseEventKind::Scroll(ScrollDirection::Up)
                 if hit_target == Some(ShellComponent::ClockEntryList) =>
             {
-                (target, ShellCommand::ClockSelectPrevious)
+                (
+                    target,
+                    ShellCommand::ClockNavigate(ListNavigation::Previous),
+                )
             }
             ui::MouseEventKind::Scroll(ScrollDirection::Down)
                 if hit_target == Some(ShellComponent::ClockEntryList) =>
             {
-                (target, ShellCommand::ClockSelectNext)
+                (target, ShellCommand::ClockNavigate(ListNavigation::Next))
             }
             ui::MouseEventKind::Down(PointerButton::Left) => match hit_target {
                 Some(ShellComponent::ClockButton) => (target, ShellCommand::CloseClock),
                 Some(ShellComponent::ClockNewButton) => (target, ShellCommand::ClockOpenCreate),
                 Some(ShellComponent::ClockEntryList) => self
-                    .clock_entry_id_at(coordinates)
+                    .clock_layout_at(Instant::now())
+                    .1
+                    .entry_at(coordinates, self.clock_selected_entry_id())
                     .map(|id| (target, ShellCommand::ClockManageEntry(id)))
                     .unwrap_or((target, ShellCommand::RecordInput)),
                 _ => (target, ShellCommand::RecordInput),
@@ -183,21 +167,6 @@ impl ShellSession {
             }
             _ => (target, ShellCommand::RecordInput),
         }
-    }
-
-    pub(in crate::session) fn clock_entry_id_at(&self, coordinates: CellPosition) -> Option<u64> {
-        let (width, height) = self.terminal_size;
-        let area = Rect::new(0, 0, width, height);
-        let ui::ShellLayout::Full { main, .. } = self.shell_layout_for(area) else {
-            return None;
-        };
-        let snapshot = self.app.snapshot().clock;
-        let model = self.to_clock_view_model_at(&snapshot, Instant::now());
-        ui::clock_page_layout(main, &model)
-            .entry_rows
-            .into_iter()
-            .find(|row| rect_contains(row.area, coordinates))
-            .map(|row| row.id)
     }
 
     pub(in crate::session) fn route_time_sync_dialog_mouse(

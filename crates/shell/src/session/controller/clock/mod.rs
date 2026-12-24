@@ -5,6 +5,7 @@ use crate::session::*;
 use crate::session_services::SessionServicesClient;
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, ServiceError};
 use tundra_sdk::{App, Instance};
+use ui::components::ListNavigation;
 
 fn new_clock() -> Instance<ClockTemplate> {
     crate::process_host::registry::Entry::Clock.model()
@@ -556,16 +557,6 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn ordered_clock_entry_ids_at(&self, now: Instant) -> Vec<u64> {
-        let model = self.to_clock_view_model_at(&self.app.snapshot().clock, now);
-        model
-            .alarms
-            .iter()
-            .chain(&model.countdowns)
-            .map(|entry| entry.id)
-            .collect()
-    }
-
     pub(in crate::session) fn sync_clock_selection(&mut self) {
         self.sync_clock_selection_at(Instant::now());
     }
@@ -585,81 +576,47 @@ impl ShellSession {
     fn sync_current_clock(&mut self, now: Instant) {
         let previous = self.clock_selected_entry_id();
         self.update_clock_entries(now);
-        if self.clock_selected_entry_id() != previous
-            && let Some(&id) = self.ordered_clock_entry_ids_at(now).first()
-        {
-            self.clock_app().update(Event::Select(id));
-        }
-        self.sync_clock_window_at(now);
+        let fallback =
+            (self.clock_selected_entry_id() != previous).then_some(ListNavigation::First);
+        self.follow_clock_entry(now, fallback);
     }
 
-    pub(in crate::session) fn clock_entry_capacity_at(&self, now: Instant) -> usize {
+    pub(in crate::session) fn clock_layout_at(
+        &self,
+        now: Instant,
+    ) -> (ui::ClockViewModel, ui::ClockPageLayout) {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let (width, height) = self.terminal_size;
-        let area = Rect::new(0, 0, width, height);
-        let main = match self.shell_layout_for(area) {
-            ui::ShellLayout::Full { main, .. } | ui::ShellLayout::Compact(main) => main,
-        };
-        let snapshot = self.app.snapshot().clock;
-        let model = self.to_clock_view_model_at(&snapshot, now);
-        ui::clock_page_layout(main, &model).entry_capacity.max(1)
+        let model = self.to_clock_view_model_at(&self.app.snapshot().clock, now);
+        let layout = ui::clock_page_layout(self.touch_main(), &model);
+        (model, layout)
     }
 
     pub(in crate::session) fn sync_clock_window_at(&mut self, now: Instant) {
-        let ids = self.ordered_clock_entry_ids_at(now);
-        let capacity = self.clock_entry_capacity_at(now);
-        let max_start = ids.len().saturating_sub(capacity);
-        self.pages.clock.clock_entry_window_start =
-            self.pages.clock.clock_entry_window_start.min(max_start);
-        let Some(index) = self
-            .clock_selected_entry_id()
-            .and_then(|selected| ids.iter().position(|id| *id == selected))
-        else {
+        self.follow_clock_entry(now, None);
+    }
+
+    fn follow_clock_entry(&mut self, now: Instant, movement: Option<ListNavigation>) {
+        let (model, layout) = self.clock_layout_at(now);
+        let selected = self.clock_selected_entry_id();
+        let Some((id, offset)) = layout.navigate(&model, selected, movement) else {
             self.pages.clock.clock_entry_window_start = 0;
             return;
         };
-        if index < self.pages.clock.clock_entry_window_start {
-            self.pages.clock.clock_entry_window_start = index;
-        } else if index
-            >= self
-                .pages
-                .clock
-                .clock_entry_window_start
-                .saturating_add(capacity)
-        {
-            self.pages.clock.clock_entry_window_start =
-                index.saturating_add(1).saturating_sub(capacity);
-        }
-    }
-
-    pub(in crate::session) fn select_clock_entry_delta(&mut self, delta: isize) {
-        let now = Instant::now();
-        self.update_clock_entries(now);
-        let ids = self.ordered_clock_entry_ids_at(now);
-        if ids.is_empty() {
-            self.pages.common.focused_component = ShellComponent::ClockNewButton;
-            return;
-        }
-        let current = self
-            .clock_selected_entry_id()
-            .and_then(|selected| ids.iter().position(|id| *id == selected))
-            .unwrap_or(0);
-        let next =
-            (current as isize + delta).clamp(0, ids.len().saturating_sub(1) as isize) as usize;
-        self.clock_app().update(Event::Select(ids[next]));
-        self.pages.common.focused_component = ShellComponent::ClockEntryList;
-        self.sync_clock_window_at(now);
-    }
-
-    pub(in crate::session) fn select_clock_entry_edge(&mut self, last: bool) {
-        let now = Instant::now();
-        self.update_clock_entries(now);
-        let ids = self.ordered_clock_entry_ids_at(now);
-        if let Some(&id) = if last { ids.last() } else { ids.first() } {
+        if selected != Some(id) {
             self.clock_app().update(Event::Select(id));
-            self.pages.common.focused_component = ShellComponent::ClockEntryList;
         }
-        self.sync_clock_window_at(now);
+        self.pages.clock.clock_entry_window_start = offset;
+    }
+
+    pub(in crate::session) fn navigate_clock(&mut self, navigation: ListNavigation) {
+        let now = Instant::now();
+        self.update_clock_entries(now);
+        self.follow_clock_entry(now, Some(navigation));
+        self.pages.common.focused_component = if self.clock_selected_entry_id().is_some() {
+            ShellComponent::ClockEntryList
+        } else {
+            ShellComponent::ClockNewButton
+        };
     }
 
     pub(in crate::session) fn select_clock_entry(&mut self, id: u64) {

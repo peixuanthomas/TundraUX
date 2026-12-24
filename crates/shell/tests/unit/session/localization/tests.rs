@@ -114,7 +114,7 @@ fn clock_entry_capacity_measures_session_labels_and_restores_the_ambient_languag
     assert!(localized.new_button.width > ambient.new_button.width);
     assert!(localized.entry_capacity < ambient.entry_capacity);
     assert_eq!(
-        f.state.clock_entry_capacity_at(now),
+        f.state.clock_layout_at(now).1.entry_capacity,
         localized.entry_capacity
     );
     assert!(Arc::ptr_eq(&i18n::current_snapshot(), &english));

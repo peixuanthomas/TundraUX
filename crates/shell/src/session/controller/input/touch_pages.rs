@@ -73,23 +73,20 @@ mod tests {
         let model = clock.to_clock_view_model_at(&clock.app.snapshot().clock, Instant::now());
         let main = clock.touch_main();
         let new = ui::clock_page_layout(main, &model).new_button;
-        assert!(matches!(
-            clock.route_touch_pages_pointer(MouseInput::new(
-                new.x,
-                new.y,
-                ui::MouseEventKind::Down(PointerButton::Left)
-            )),
-            Some(ShellCommand::ClockOpenCreate)
-        ));
-        assert!(
+        clock.refresh_hit_map();
+        let press = |x, y| MouseInput::new(x, y, ui::MouseEventKind::Down(PointerButton::Left));
+        assert_eq!(
             clock
-                .route_touch_pages_pointer(MouseInput::new(
-                    main.right() - 1,
-                    main.y.saturating_sub(1),
-                    ui::MouseEventKind::Down(PointerButton::Left)
-                ))
-                .is_none()
+                .route_mouse_input(press(new.x, new.y), Instant::now())
+                .1,
+            ShellCommand::ClockOpenCreate
         );
+        let header = press(main.right() - 1, main.y.saturating_sub(1));
+        assert!(clock.route_touch_pages_pointer(header).is_none());
+        assert!(!matches!(
+            clock.route_mouse_input(header, Instant::now()).1,
+            ShellCommand::ClockOpenCreate | ShellCommand::ClockManageEntry(_)
+        ));
         clock.cancel_touch_pages_pointer();
         let mut setup = state(ShellScreen::FirstRunSetup);
         setup.pages.setup.set_step("theme-frame");
@@ -478,8 +475,7 @@ impl ShellSession {
                 }
             }
             ShellScreen::Clock => {
-                let model = self.to_clock_view_model_at(&self.app.snapshot().clock, Instant::now());
-                let layout = ui::clock_page_layout(self.touch_main(), &model);
+                let (model, layout) = self.clock_layout_at(Instant::now());
                 if layout.create_dialog.is_none() {
                     add(
                         TouchScroll::Clock,
@@ -580,34 +576,6 @@ impl ShellSession {
             && self.touch_scrollbar_at(point)
         {
             return Some(ShellCommand::TouchPagesPointer(mouse));
-        }
-        if !rect_contains(self.touch_main(), point) {
-            return None;
-        }
-        if self.active_screen() == ShellScreen::Clock
-            && matches!(mouse.kind, ui::MouseEventKind::Down(PointerButton::Left))
-        {
-            let model = self.to_clock_view_model_at(&self.app.snapshot().clock, Instant::now());
-            let layout = ui::clock_page_layout(self.touch_main(), &model);
-            if layout.create_dialog.is_some() {
-                return Some(ShellCommand::ClockCreateFormInput(InputEvent::Mouse(mouse)));
-            } else {
-                if rect_contains(layout.new_button, point) {
-                    return Some(ShellCommand::ClockOpenCreate);
-                }
-                if rect_contains(layout.manage_button, point) {
-                    return self
-                        .clock_selected_entry_id()
-                        .map(ShellCommand::ClockManageEntry);
-                }
-                if let Some(row) = layout
-                    .entry_rows
-                    .iter()
-                    .find(|row| rect_contains(row.area, point))
-                {
-                    return Some(ShellCommand::ClockManageEntry(row.id));
-                }
-            }
         }
         None
     }

@@ -396,6 +396,9 @@ impl ShellSession {
                     self.reveal_source_caret();
                 }
                 self.resize_management_terminal();
+                if self.active_screen() == ShellScreen::Clock {
+                    self.sync_clock_window_at(received_at);
+                }
                 if self.active_screen() == ShellScreen::SystemStatus {
                     self.clamp_system_status_dashboard_scroll();
                 }
@@ -1703,34 +1706,8 @@ impl ShellSession {
                 self.create_clock_entry(ScheduledClockEntryKind::Countdown);
                 ShellAction::Redraw
             }
-            ShellCommand::ClockSelectPrevious => {
-                self.select_clock_entry_delta(-1);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectNext => {
-                self.select_clock_entry_delta(1);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectPageUp => {
-                let page = self.clock_entry_capacity_at(Instant::now()) as isize;
-                self.select_clock_entry_delta(-page.max(1));
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectPageDown => {
-                let page = self.clock_entry_capacity_at(Instant::now()) as isize;
-                self.select_clock_entry_delta(page.max(1));
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectFirst => {
-                self.select_clock_entry_edge(false);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectLast => {
-                self.select_clock_entry_edge(true);
-                ShellAction::Redraw
-            }
-            ShellCommand::ClockSelectEntry(id) => {
-                self.select_clock_entry(id);
+            ShellCommand::ClockNavigate(navigation) => {
+                self.navigate_clock(navigation);
                 ShellAction::Redraw
             }
             ShellCommand::ClockActivateSelected => {

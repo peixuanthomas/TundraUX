@@ -73,20 +73,11 @@ pub(super) struct BrowserPageState {
     pub(super) links: VecDeque<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct ClockPageState {
     pub(super) clock_app: Option<tundra_sdk::Instance<tundra_sdk::clock::ClockTemplate>>,
     pub(super) clock_entry_window_start: usize,
     pub(super) clock_create_state: Option<ClockCreateState>,
-}
-impl Default for ClockPageState {
-    fn default() -> Self {
-        Self {
-            clock_app: None,
-            clock_entry_window_start: 0,
-            clock_create_state: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

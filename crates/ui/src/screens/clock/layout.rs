@@ -1,3 +1,4 @@
+use crate::components::{ListNavigation, ListViewport};
 use ratatui::layout::Rect;
 
 use super::model::{ClockEntryViewModel, ClockViewModel};
@@ -66,6 +67,35 @@ pub struct ClockPageLayout {
     pub entry_capacity: usize,
     pub create_dialog: Option<ClockCreateDialogLayout>,
     pub(super) create_form: Option<Box<crate::components::FormLayout>>,
+}
+
+impl ClockPageLayout {
+    pub fn entry_at(&self, point: (u16, u16), selected: Option<u64>) -> Option<u64> {
+        if self.manage_button.contains(point.into()) {
+            return selected;
+        }
+        self.entry_rows
+            .iter()
+            .find(|row| row.area.contains(point.into()))
+            .map(|row| row.id)
+    }
+
+    /// Move in the displayed order, or reveal an ID after a service update or sort.
+    pub fn navigate(
+        &self,
+        model: &ClockViewModel,
+        selected: Option<u64>,
+        movement: Option<ListNavigation>,
+    ) -> Option<(u64, usize)> {
+        let len = model.alarms.len() + model.countdowns.len();
+        let current = flattened_clock_entries(model)
+            .position(|(_, entry)| Some(entry.id) == selected)
+            .unwrap_or(0);
+        let index = movement.map_or(current, |nav| nav.index(current, len, self.entry_capacity));
+        let (_, entry) = flattened_clock_entries(model).nth(index)?;
+        let viewport = ListViewport::new(len, self.entry_capacity, self.entry_window_start);
+        Some((entry.id, viewport.reveal(index).start()))
+    }
 }
 
 /// Computes every interactive rectangle used by the Clock page.
@@ -187,11 +217,9 @@ pub fn clock_page_layout(main: Rect, model: &ClockViewModel) -> ClockPageLayout 
         .saturating_sub(u16::from(scrollbar.is_some()) * 2);
     let help = Rect::default();
     let total_entries = model.alarms.len().saturating_add(model.countdowns.len());
-    let entry_window_start = model
-        .entry_window_start
-        .min(total_entries.saturating_sub(entry_capacity));
+    let viewport = ListViewport::new(total_entries, entry_capacity, model.entry_window_start);
+    let entry_window_start = viewport.start();
     let visible = flattened_clock_entries(model)
-        .into_iter()
         .skip(entry_window_start)
         .take(entry_capacity)
         .collect::<Vec<_>>();
@@ -262,7 +290,9 @@ pub fn clock_page_layout(main: Rect, model: &ClockViewModel) -> ClockPageLayout 
     }
 }
 
-fn flattened_clock_entries(model: &ClockViewModel) -> Vec<(ClockEntryKind, &ClockEntryViewModel)> {
+fn flattened_clock_entries(
+    model: &ClockViewModel,
+) -> impl Iterator<Item = (ClockEntryKind, &ClockEntryViewModel)> {
     model
         .alarms
         .iter()
@@ -273,7 +303,6 @@ fn flattened_clock_entries(model: &ClockViewModel) -> Vec<(ClockEntryKind, &Cloc
                 .iter()
                 .map(|entry| (ClockEntryKind::Countdown, entry)),
         )
-        .collect()
 }
 
 pub(super) fn clock_create_dialog_layout(

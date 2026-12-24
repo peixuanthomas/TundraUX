@@ -1315,14 +1315,9 @@ impl ShellSession {
         .with_read_only(self.is_strict_guest());
         model.alarm_sort = self.pages.common.table_sorts.get("clock.0").copied();
         model.countdown_sort = self.pages.common.table_sorts.get("clock.1").copied();
-        if let Some(sort) = model.alarm_sort {
-            alarms.sort_by(|a, b| sort.compare(&a.label, &b.label));
-        }
-        if let Some(sort) = model.countdown_sort {
-            countdowns.sort_by(|a, b| sort.compare(&a.label, &b.label));
-        }
         model.alarms = alarms;
         model.countdowns = countdowns;
+        model.sort_entries();
         model.selected_entry_id = (self.pages.common.focused_component
             == ShellComponent::ClockEntryList)
             .then_some(self.clock_selected_entry_id())

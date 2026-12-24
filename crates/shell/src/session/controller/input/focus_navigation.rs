@@ -182,7 +182,7 @@ impl ShellSession {
                 ),
                 _ => (
                     self.is_strict_guest(),
-                    !self.ordered_clock_entry_ids_at(Instant::now()).is_empty(),
+                    !self.clock_rows(Instant::now()).is_empty(),
                 ),
             };
             if read_only {

@@ -209,6 +209,16 @@ impl PartialEq for ClockViewModel {
 impl Eq for ClockViewModel {}
 
 impl ClockViewModel {
+    pub fn sort_entries(&mut self) {
+        if let Some(sort) = self.alarm_sort {
+            self.alarms.sort_by(|a, b| sort.compare(&a.label, &b.label));
+        }
+        if let Some(sort) = self.countdown_sort {
+            self.countdowns
+                .sort_by(|a, b| sort.compare(&a.label, &b.label));
+        }
+    }
+
     /// Compatibility constructor for callers which only have a formatted time label.
     /// New code should prefer [`ClockViewModel::at`].
     pub fn new(current_time: impl Into<String>) -> Self {

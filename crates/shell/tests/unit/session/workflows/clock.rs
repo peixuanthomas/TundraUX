@@ -320,6 +320,40 @@ fn clock_create_arrows_are_clickable_once_and_fields_accept_replacement_digits()
 }
 
 #[test]
+fn clock_paging_and_resize_keep_the_selected_alarm_in_view() {
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 36),
+        ShellHomeMode::User,
+    );
+    let mut clock = ClockScheduler::default();
+    let snapshot = state.app.snapshot().clock;
+    for minute in 0..40 {
+        clock
+            .add_daily_alarm(
+                chrono::NaiveTime::from_hms_opt(7, minute, 0).unwrap(),
+                &snapshot,
+            )
+            .unwrap();
+    }
+    state.clock_scheduler = Some(clock);
+    state.open_clock();
+    state.pages.common.focused_component = ShellComponent::ClockEntryList;
+    let now = Instant::now();
+    let (model, layout) = state.clock_layout_at(now);
+    state.apply_input(InputEvent::key(InputKey::Home));
+    state.apply_input(InputEvent::key(InputKey::PageDown));
+    let id = model.alarms[layout.entry_capacity].id;
+    assert_eq!(state.clock_selected_entry_id(), Some(id));
+    for (width, height) in [(108, 20), (180, 50), (120, 36)] {
+        state.apply_input(InputEvent::Resize { width, height });
+        assert_eq!(state.clock_selected_entry_id(), Some(id));
+        let (_, layout) = state.clock_layout_at(now);
+        assert!(layout.entry_rows.iter().any(|row| row.id == id));
+    }
+}
+
+#[test]
 fn compact_clock_keeps_visible_controls_and_keyboard_access() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (49, 11));
     state.set_navigation_path(vec![ShellScreen::Clock]);

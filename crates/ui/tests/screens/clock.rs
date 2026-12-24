@@ -90,6 +90,46 @@ fn entry_window_slices_alarms_then_countdowns_and_preserves_ids() {
 }
 
 #[test]
+fn navigation_and_hits_follow_sorted_alarm_and_countdown_ids_on_resize() {
+    use ui::components::ListNavigation::{First, Last, PageDown, Previous};
+    let mut model = ClockViewModel::new("14:32:08");
+    model.alarms = (1..=10)
+        .map(|id| ClockEntryViewModel::new(id, format!("Alarm {id:02}"), false))
+        .collect();
+    model.countdowns = (11..=20)
+        .map(|id| ClockEntryViewModel::new(id, format!("Timer {id:02}"), false))
+        .collect();
+    model.alarm_sort = Some(ui::TableSort {
+        column: 0,
+        descending: true,
+    });
+    model.sort_entries();
+    let area = Rect::new(0, 0, 80, 18);
+    let layout = clock_page_layout(area, &model);
+    assert_eq!(layout.navigate(&model, Some(1), Some(First)), Some((10, 0)));
+    assert_eq!(
+        layout.navigate(&model, Some(11), Some(Previous)),
+        Some((1, 0))
+    );
+    let (id, offset) = layout.navigate(&model, Some(10), Some(PageDown)).unwrap();
+    assert_eq!((id, offset), (16, 1));
+    model.entry_window_start = offset;
+    let compact = Rect::new(0, 0, 40, 12);
+    let resized = clock_page_layout(compact, &model);
+    let (same, new_offset) = resized.navigate(&model, Some(id), None).unwrap();
+    assert_eq!(id, same);
+    model.entry_window_start = new_offset;
+    let layout = clock_page_layout(compact, &model);
+    let row = layout.entry_rows.last().unwrap();
+    assert_eq!(row.id, id);
+    assert_eq!(
+        layout.entry_at((row.area.x, row.area.y), Some(10)),
+        Some(id)
+    );
+    assert_eq!(layout.navigate(&model, Some(id), Some(Last)).unwrap().0, 20);
+}
+
+#[test]
 fn create_dialog_renders_time_fields_error_and_both_focusable_actions() {
     let mut model = clock_model();
     model.create_dialog = Some(ClockCreateDialogViewModel {
