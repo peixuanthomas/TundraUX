@@ -428,6 +428,24 @@ impl TaskHistory {
     }
 }
 
+/// The history page plans refreshes without access to native rows or files.
+#[derive(Clone, Copy)]
+pub struct HistoryRules {
+    pub total_size: fn(&[u64]) -> String,
+    pub refresh: fn(bool, &[&str], &[&str], &[Option<&str>]) -> HistoryRefresh,
+}
+
+pub struct HistoryRefresh {
+    pub read_local: bool,
+    pub cached: Option<CachedHistory>,
+}
+
+pub struct CachedHistory {
+    pub usage: Vec<usize>,
+    pub rows: Vec<usize>,
+    pub notice: Option<Text>,
+}
+
 pub type Label = (&'static str, &'static str);
 pub type OptionLabel = (&'static str, &'static str, &'static str, &'static str);
 
@@ -462,6 +480,7 @@ pub struct Page<'a> {
     pub filter_form: Option<FilterForm>,
     pub details_mode: DetailsMode,
     pub task_history: Option<TaskHistory>,
+    pub history_rules: Option<HistoryRules>,
     pub menu_only: bool,
     pub output_visible: bool,
     pub empty: Option<Text>,
@@ -497,6 +516,7 @@ impl<'a> Page<'a> {
             filter_form: None,
             details_mode: DetailsMode::Service,
             task_history: None,
+            history_rules: None,
             menu_only: false,
             output_visible: false,
             empty: None,

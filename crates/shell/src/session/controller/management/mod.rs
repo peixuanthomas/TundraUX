@@ -1652,12 +1652,13 @@ impl ShellSession {
             if self.window_owner != WindowOwner::App(WindowApplication::Management(kind)) {
                 heading.push(title.clone());
             }
-            if let Some(history) = page.task_history {
-                let size = crate::process_host::registry::task_history::total_size(
-                    s.snapshot
+            if let (Some(history), Some(rules)) = (page.task_history, page.history_rules) {
+                let size = (rules.total_size)(
+                    &s.snapshot
                         .task_history_usage
                         .iter()
-                        .map(|usage| usage.bytes),
+                        .map(|usage| usage.bytes)
+                        .collect::<Vec<_>>(),
                 );
                 heading.push(i18n::tr!(history.size_label, size = size));
             }

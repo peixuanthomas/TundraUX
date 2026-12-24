@@ -104,6 +104,7 @@ The native package adapter uses the SDK package rules registered by the app for 
 Management search places the cursor using the editable rectangle measured by UI, accounting for the localized prefix and available space.
 Management and Logs page keys move by the number of visible records. The Logs Home key still resumes following. Sort and row activation use the records in the current UI viewport, including after a resize.
 Management and Logs edit forms through the same `FormDialog` events. Management retains the service field IDs and checks authorization and the target when the form submits.
+The task history service passes source names to the active management page's refresh rules, then applies the returned plan to the authorized data and local history store.
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 

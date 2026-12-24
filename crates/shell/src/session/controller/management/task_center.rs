@@ -1,5 +1,4 @@
 use super::*;
-use crate::process_host::registry::task_history;
 use platform::task_history::HistoryStore;
 use std::collections::BTreeSet;
 
@@ -53,29 +52,39 @@ impl ShellSession {
         snapshot: &mut ManagementSnapshot,
         query: Option<&ManagementQuery>,
     ) {
-        if self.pages.management.management_state.kind != Some(ManagementKind::Tasks) {
+        let Some(rules) = self
+            .pages
+            .management
+            .management_state
+            .application
+            .page()
+            .history_rules
+        else {
             return;
-        }
+        };
         let query = query
             .cloned()
             .or_else(|| self.pages.management.management_state.query.clone())
             .unwrap_or_else(|| ManagementQuery::new(ManagementKind::Tasks));
         let old = &self.pages.management.management_state.snapshot;
-        let plan = task_history::refresh(
+        let plan = (rules.refresh)(
             query
                 .options
                 .get("personal_refresh")
                 .is_some_and(|value| value == "true"),
-            snapshot
+            &snapshot
                 .task_history_usage
                 .iter()
-                .map(|usage| usage.source.as_str()),
-            old.task_history_usage
+                .map(|usage| usage.source.as_str())
+                .collect::<Vec<_>>(),
+            &old.task_history_usage
                 .iter()
-                .map(|usage| usage.source.as_str()),
-            old.rows
+                .map(|usage| usage.source.as_str())
+                .collect::<Vec<_>>(),
+            &old.rows
                 .iter()
-                .map(|row| row.identity.get("bucket").map(String::as_str)),
+                .map(|row| row.identity.get("bucket").map(String::as_str))
+                .collect::<Vec<_>>(),
         );
         if let Some(cached) = plan.cached {
             snapshot.refresh_action = old.refresh_action.clone();

@@ -1,7 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
-pub mod history;
+mod history;
 pub use help::help;
 
 use tundra_sdk::management::{
@@ -133,6 +133,7 @@ impl App<ManagementTemplate> for Tasks {
                     ("script", Some("script-editor")),
                 ],
             }),
+            history_rules: Some(history::RULES),
             filter_form: Some(FilterForm {
                 action: "task_filter",
                 fields: &[("status", "status", FilterInput::Choice("all"))],
