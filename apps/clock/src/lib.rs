@@ -5,7 +5,6 @@ mod input;
 mod reminders;
 pub use help::help;
 pub use input::TimeInput;
-pub use reminders::PendingReminders;
 use reminders::{can_snooze, due};
 
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, Page};
@@ -27,6 +26,7 @@ struct Clock {
     writable: bool,
     request: RequestId,
     pending: Option<Text>,
+    pending_reminders: reminders::PendingReminders,
 }
 
 const SNOOZE_MINUTES: u64 = 5;
@@ -92,6 +92,13 @@ impl App<ClockTemplate> for Clock {
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Due(entries) => return due(entries),
+            Event::RememberReminder(summary) => self.pending_reminders.remember(summary),
+            Event::RemindersSaved => self.pending_reminders.clear(),
+            Event::ReminderSaveFailed(reason) => {
+                return vec![Effect::ReminderSaveError(
+                    self.pending_reminders.save_failed(reason),
+                )];
+            }
             Event::Snapshot { entries, writable } => {
                 self.entries = entries;
                 self.writable = writable;

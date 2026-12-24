@@ -2,7 +2,7 @@
 pub(crate) use app_browser::{
     downloads as browser_downloads, engine as browser_engine, view as browser_view,
 };
-pub(crate) use app_clock::{PendingReminders, TimeInput as ClockInput};
+pub(crate) use app_clock::TimeInput as ClockInput;
 pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
     app_command_line::LIFECYCLE;
 pub(crate) use app_editor::{

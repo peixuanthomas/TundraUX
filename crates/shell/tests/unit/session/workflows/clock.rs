@@ -65,7 +65,10 @@ fn strong_clock_due_events_keep_reminder_semantics_and_dismiss_actions() {
 #[test]
 fn clock_storage_retry_keeps_the_due_summary_visible() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (80, 24));
-    state.clock_reminders.remember("Countdown finished".into());
+    tundra_sdk::App::update(
+        &mut state.clock_reminders,
+        tundra_sdk::clock::Event::RememberReminder("Countdown finished".into()),
+    );
 
     state.report_clock_storage_error("first failure");
     state.report_clock_storage_error("retry failure");
