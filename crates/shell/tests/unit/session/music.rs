@@ -325,17 +325,24 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
             for (width, height) in [(108, 20), (120, 36), (180, 50)] {
                 let screen = Rect::new(0, 0, width, height);
                 let area = Rect::new(1, 2, width - 2, height - 4);
-                for devices_open in [false, true] {
+                for (devices_open, page_id) in [
+                    (false, "music"),
+                    (true, "music"),
+                    (false, "podcast"),
+                    (true, "podcast"),
+                ] {
                     let mut view = music();
                     apply_snapshot(&mut view, area, state.clone());
                     view.app.update(Event::Select(1));
                     if devices_open {
                         view.app.update(Event::Activate(Control::Output));
                     }
-                    let model = view.app.page();
+                    let mut model = view.app.page();
+                    model.id = page_id;
                     view.controls.sync(model.player, area);
                     let controls = ui::player::layout(area, model.player, &view.controls);
-                    let capture = FrameCapture::begin(screen, "music");
+                    let capture = FrameCapture::begin(screen, page_id);
+                    let prefix = format!("screen/{page_id}.");
                     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
                     terminal
                         .draw(|frame| view.controls.render(&model, frame, area, &context))
@@ -371,7 +378,7 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
                             .nodes
                             .iter()
                             .find(|node| {
-                                node.id.starts_with("screen/music.")
+                                node.id.starts_with(&prefix)
                                     && node.rect.x == rect.x
                                     && node.rect.y == rect.y
                             })

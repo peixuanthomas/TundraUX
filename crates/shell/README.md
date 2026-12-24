@@ -144,7 +144,9 @@ The host delivers session updates, negotiates close, schedules redraws and captu
 
 [List and player controls](src/session/app_host/controls/mod.rs) keep just their SDK instance, controls and requested services. [Page services](src/session/app_host/pages.rs) attach the native runtimes needed by the selected content. [Page bindings](src/session/page_state/bindings.rs) declare the control state, initial focus, keyboard and pointer routes, view and close probe together. Covered pages keep their bindings for service replies. Dialogs and global shortcuts take precedence, while terminal programs keep their native key events. Only terminal and document windows need terminal processes. Browser, Vim and script runtimes attach to the respective content.
 
-[Player services](src/session/app_host/controls/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Package services](src/session/app_host/controls/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
+[Player services](src/session/app_host/controls/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Player tests](tests/unit/session/music.rs) check controls under two page IDs at three window sizes.
+
+[Package services](src/session/app_host/controls/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
 
 Run the [application and workspace checks](../../docs/app-host-validation.md) after changing the registry or the window lifecycle.
 

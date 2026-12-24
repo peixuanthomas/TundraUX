@@ -12,7 +12,7 @@ use ratatui::{
     style::Style,
     widgets::Paragraph,
 };
-use tundra_sdk::media::{Control, Labels, Page, Player};
+use tundra_sdk::media::{Control, Page, Player};
 
 impl PlayerController {
     pub fn render(
@@ -115,7 +115,7 @@ impl PlayerController {
             } else if matches!(control, Seek | Volume) {
                 self.render_slider(page, frame, rect, context, control, component);
             } else {
-                let (id, label) = action_label(control, model, labels);
+                let (id, label) = action_label(control, page);
                 let mut button = Button::new(id, label);
                 button.state = component;
                 if let Track(index) | Device(index) = control {
@@ -159,16 +159,17 @@ impl PlayerController {
                 _ => state.position,
             };
             let (label, ratio) = timeline(position, state.duration);
-            ("music.seek", label, ratio)
+            ("seek", label, ratio)
         } else {
             let level = self.preview_percent.unwrap_or(state.volume);
             (
-                "music.volume",
+                "volume",
                 format!("{}  {level}%", page.labels.volume.render_current()),
                 f64::from(level) / 100.0,
             )
         };
-        crate::components::render_media_slider(frame, rect, context, component, id, label, ratio);
+        let id = format!("{}.{id}", page.id);
+        crate::components::render_media_slider(frame, rect, context, component, &id, label, ratio);
     }
 }
 
@@ -182,8 +183,10 @@ fn filename(model: &Player, index: usize) -> String {
         .collect()
 }
 
-fn action_label(control: Control, model: &Player, labels: &Labels) -> (String, String) {
+fn action_label(control: Control, page: &Page<'_>) -> (String, String) {
     use Control::*;
+    let model = page.player;
+    let labels = &page.labels;
     let state = &model.snapshot;
     let (id, label) = match control {
         Open => ("open", labels.open.render_current()),
@@ -197,7 +200,7 @@ fn action_label(control: Control, model: &Player, labels: &Labels) -> (String, S
                 " "
             };
             return (
-                format!("music.track.{index}"),
+                format!("{}.track.{index}", page.id),
                 format!("{marker} {:02}  {}", index + 1, filename(model, index)),
             );
         }
@@ -212,7 +215,10 @@ fn action_label(control: Control, model: &Player, labels: &Labels) -> (String, S
             } else {
                 state.devices[index - 1].clone()
             };
-            return (format!("music.device.{index}"), format!("{marker} {name}"));
+            return (
+                format!("{}.device.{index}", page.id),
+                format!("{marker} {name}"),
+            );
         }
         Refresh => ("refresh", labels.refresh.render_current()),
         Back => ("back", labels.back.render_current()),
@@ -227,5 +233,5 @@ fn action_label(control: Control, model: &Player, labels: &Labels) -> (String, S
         Mute => ("mute", labels.mute.render_current()),
         Seek | Volume | Scroll => unreachable!(),
     };
-    (format!("music.{id}"), label)
+    (format!("{}.{id}", page.id), label)
 }
