@@ -159,22 +159,20 @@ pub(super) fn render(
                     .unwrap_or_else(|| {
                         let mut input = TextInput::new(form_field_id(form, *index))
                             .with_horizontal_scroll(true);
-                        input.set_value(if field.secret {
-                            "•".repeat(field.value.chars().count())
-                        } else {
-                            field.value.clone()
-                        });
+                        if !field.secret {
+                            input.set_value(field.value.clone());
+                        }
                         input
                     })
                     .with_capture_name(&field.label)
                     .with_sensitive(field.secret);
                 input.id = form_field_id(form, *index).into();
                 if field.secret {
-                    let cursor = input.cursor();
-                    let anchor = input.selection_anchor();
-                    input.set_value("•".repeat(field.value.chars().count()));
-                    input.set_cursor(cursor);
-                    input.set_selection_anchor(anchor);
+                    input.set_value(super::masked_value(&field.value));
+                    if let Some(editing) = &field.input {
+                        input.set_cursor(editing.cursor());
+                        input.set_selection_anchor(editing.selection_anchor());
+                    }
                 }
                 input.state.disabled = field.disabled;
                 input.set_focused(form.selected == *index && !field.disabled);

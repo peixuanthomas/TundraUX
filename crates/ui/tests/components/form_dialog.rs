@@ -407,3 +407,19 @@ fn secrets_are_masked_by_the_shared_renderer() {
     assert!(!text.contains("secret"));
     assert!(text.contains("••••••••"));
 }
+
+#[test]
+fn password_columns_do_not_change_dialog_or_control_bounds() {
+    let area = Rect::new(0, 0, 108, 20);
+    let mut form = example();
+    form.fields[0].secret = true;
+    form.fields[0].value = "a".repeat(32);
+    let narrow = form.layout(area);
+    form.fields[0].value = "界".repeat(32);
+    assert_eq!(form.layout(area), narrow);
+    form.fields[0].value = "e\u{301}".repeat(16);
+    assert_eq!(form.layout(area), narrow);
+    form.fields[0].secret = false;
+    form.fields[0].value = "界".repeat(32);
+    assert_ne!(form.layout(area).form, narrow.form);
+}

@@ -122,6 +122,8 @@ First-run setup displays which settings are fixed by launch options. Settings ro
 
 `DialogLayout` gives shared and page-specific dialogs the same padded header, top-right close action, body, and raised footer. Its geometry also drives hit testing and automation. Shell dims covered content; only the topmost dialog receives input. Selection lists keep a fixed marker column and a full-row background, while supporting text stays muted.
 
+Password fields use the same mask for measuring the dialog, positioning the cursor and drawing. Submission preserves the original value.
+
 `components::FormDialog` handles form-dialog layout, input, options, switches, scrolling, and buttons in one place. Management, Launcher, Settings and SDK dialogs share its layout, rendering and pointer handling. The caller supplies fields and buttons and the component returns a submit, cancel, or custom action. The caller performs application checks and saving.
 
 ```rust

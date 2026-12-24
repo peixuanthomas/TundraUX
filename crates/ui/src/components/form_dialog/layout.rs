@@ -391,7 +391,7 @@ pub(super) fn field_lines(field: &FormField, width: u16) -> Vec<String> {
             "[ ]".into()
         }
     } else if field.secret {
-        "•".repeat(field.value.chars().count())
+        super::masked_value(&field.value)
     } else {
         field.value.clone()
     };
@@ -472,6 +472,11 @@ fn content_form(main: Rect, form: &FormDialog, bar: &PageActionBar, close: Optio
                         .width()
                         .max(i18n::tr!("settings-off").width())
                     + 4
+            } else if field.secret {
+                field
+                    .label
+                    .width()
+                    .max(super::masked_value(&field.value).width())
             } else {
                 field.label.width().max(field.value.width())
             }

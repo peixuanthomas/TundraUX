@@ -42,6 +42,10 @@ pub struct FormField {
     pub input: Option<TextInput>,
 }
 
+fn masked_value(value: &str) -> String {
+    "•".repeat(value.chars().count())
+}
+
 impl FormField {
     pub fn text(id: impl Into<String>, label: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
@@ -115,8 +119,9 @@ impl FormField {
         input.set_focused(true);
         if self.secret && matches!(event, InputEvent::Mouse(_)) {
             let mut masked = input.clone();
-            masked.set_value("•".repeat(self.value.chars().count()));
+            masked.set_value(masked_value(&self.value));
             masked.set_cursor(input.cursor());
+            masked.set_selection_anchor(input.selection_anchor());
             masked.handle_event_borderless(event, area);
             input.set_cursor(masked.cursor());
             input.set_selection_anchor(masked.selection_anchor());
