@@ -598,6 +598,19 @@ impl ShellSession {
             }
             _ => {}
         }
+        if matches!(
+            command,
+            ExplorerCommand::Select(_)
+                | ExplorerCommand::SelectAll
+                | ExplorerCommand::InvertSelection
+                | ExplorerCommand::ClearSelection
+                | ExplorerCommand::ToggleSelectionMode { .. }
+                | ExplorerCommand::CancelSelectionMode
+        ) {
+            self.app.update_explorer_selection(command);
+            self.refresh_hit_map();
+            return;
+        }
         // Keyboard and automation commands can arrive after the selection has changed.
         use tundra_sdk::files::Action;
         let action = match command {
