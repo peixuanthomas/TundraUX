@@ -36,6 +36,7 @@ impl ShellSession {
 
     pub(in crate::session) fn shell_chrome_visible(&self) -> bool {
         self.content_screen() != ShellScreen::FirstRunSetup
+            || self.page_application() != Some(window_launch::WindowApplication::Setup)
     }
 
     pub(in crate::session) fn shell_frame_layout(

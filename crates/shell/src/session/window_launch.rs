@@ -284,6 +284,10 @@ impl WindowLaunch {
                         state.route_window_launch(Self::App(entry));
                     }
                 }
+                Factory::Wizard(_) => {
+                    state.enter_new_page(ShellScreen::FirstRunSetup);
+                    state.load_wizard();
+                }
                 Factory::Clock(_) => state.open_clock(),
                 Factory::Document(_) => state.open_editor(),
                 Factory::Files(_) => state.open_explorer(platform),

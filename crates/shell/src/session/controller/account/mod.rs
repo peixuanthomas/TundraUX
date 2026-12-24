@@ -55,6 +55,70 @@ impl ShellSession {
         }
     }
 
+    pub(in crate::session) fn bind_wizard(&mut self) {
+        let entry = self.window_owner.template_entry(WindowApplication::Setup);
+        let effects = self.pages.setup.start(entry);
+        self.configure_setup();
+        self.begin_setup_step();
+        self.apply_wizard_effects(effects);
+    }
+
+    pub(in crate::session) fn load_wizard(&mut self) {
+        let config = self.app.storage_config();
+        let appearance = &config.appearance;
+        let environment = Environment {
+            current: Preferences {
+                language: config.language.clone(),
+                timezone: Some(config.timezone.clone()),
+                theme: appearance.color_scheme.clone(),
+                classic: appearance.color_mode == storage::ColorMode::Classic,
+                square: appearance.border_shape == storage::BorderShape::Square,
+                images: appearance.icon_display_mode == storage::IconDisplayMode::Image,
+                reduced_motion: appearance.motion_preference.reduced(),
+            },
+            active_language: self.language.code().to_string(),
+            default_images: self.default_icon_display_mode == storage::IconDisplayMode::Image,
+            external_config: platform::LaunchOptions::current().config.is_some(),
+        };
+        let effects = self.pages.setup.update(Event::Load(environment));
+        if self.apply_wizard_effects(effects) {
+            self.open_setup_step();
+            if let Some(message) = self.pages.setup.model().initial_notice {
+                self.notify_status(message);
+            }
+        }
+    }
+
+    fn apply_wizard_effects(&mut self, effects: Vec<Effect>) -> bool {
+        for effect in effects {
+            match effect {
+                Effect::PreviewLanguage(code) => self.select_setup_language(code),
+                Effect::Save {
+                    request,
+                    preferences,
+                } => {
+                    if self.page_application() == Some(WindowApplication::Setup) {
+                        self.finish_first_run_setup(request, preferences);
+                    } else {
+                        self.report_personalization_save_error(
+                            request,
+                            i18n::tr!("workspace-services-unavailable"),
+                        );
+                    }
+                    return false;
+                }
+                Effect::Complete(message) => {
+                    if self.page_application() != Some(WindowApplication::Setup) {
+                        self.return_from_screen(ShellScreen::FirstRunSetup);
+                        self.notify_status(message);
+                    }
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     pub(in crate::session) fn configure_setup(&mut self) {
         let page = self.pages.setup.model();
         let choices = Capabilities {
@@ -145,18 +209,9 @@ impl ShellSession {
         self.pages.setup.interaction.focused = Some(field);
         self.pages.common.focused_component = ShellComponent::Wizard(field);
         self.pages.common.error_message = None;
-        for effect in self.pages.setup.update(event) {
-            match effect {
-                Effect::PreviewLanguage(code) => self.select_setup_language(code),
-                Effect::Save {
-                    request,
-                    preferences,
-                } => {
-                    self.finish_first_run_setup(request, preferences);
-                    return;
-                }
-                Effect::Complete(_) => unreachable!("save response only"),
-            }
+        let effects = self.pages.setup.update(event);
+        if !self.apply_wizard_effects(effects) {
+            return;
         }
         if self.pages.setup.model().step != before.step {
             self.open_setup_step();
@@ -329,29 +384,8 @@ impl ShellSession {
                     return;
                 }
                 self.reset_navigation(ShellScreen::FirstRunSetup);
-                let config = self.app.storage_config();
-                let appearance = &config.appearance;
-                let environment = Environment {
-                    current: Preferences {
-                        language: config.language.clone(),
-                        timezone: Some(config.timezone.clone()),
-                        theme: appearance.color_scheme.clone(),
-                        classic: appearance.color_mode == storage::ColorMode::Classic,
-                        square: appearance.border_shape == storage::BorderShape::Square,
-                        images: appearance.icon_display_mode == storage::IconDisplayMode::Image,
-                        reduced_motion: appearance.motion_preference.reduced(),
-                    },
-                    active_language: self.language.code().to_string(),
-                    default_images: self.default_icon_display_mode
-                        == storage::IconDisplayMode::Image,
-                    external_config: platform::LaunchOptions::current().config.is_some(),
-                };
-                self.pages.setup.update(Event::Load(environment));
                 self.pending_personalization_session = Some(session);
-                self.open_setup_step();
-                if let Some(message) = self.pages.setup.model().initial_notice {
-                    self.notify_status(message);
-                }
+                self.load_wizard();
             }
             Err(error) => {
                 self.pages.common.error_message = Some(

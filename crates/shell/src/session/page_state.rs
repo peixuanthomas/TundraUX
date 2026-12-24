@@ -87,6 +87,15 @@ pub(super) struct SetupPageState {
 }
 
 impl SetupPageState {
+    pub(super) fn start(
+        &mut self,
+        entry: window_launch::WindowApplication,
+    ) -> Vec<tundra_sdk::wizard::Effect> {
+        let (app, effects) = entry.launch::<tundra_sdk::wizard::WizardTemplate>();
+        self.app = app.into();
+        effects
+    }
+
     pub(super) fn model(&self) -> tundra_sdk::wizard::Page {
         use tundra_sdk::App;
         self.app

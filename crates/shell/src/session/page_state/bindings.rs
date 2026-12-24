@@ -73,7 +73,7 @@ impl ShellSession {
 // A binding owns its controls and may use a document or directory model.
 // Background delivery selects the same bindings as the foreground page.
 macro_rules! template_bindings {
-    ($($field:ident: $state:ty => $screen:ident $(| $owner:ident)* $(, $model:ident)? { $($driver:tt)* })+) => {
+    ($($field:ident: $state:ty => $screen:ident $(| $owner:ident)* $(, $model:ident)? $(; $start:ident)? { $($driver:tt)* })+) => {
         #[derive(Debug, Clone, Default, PartialEq, Eq)]
         pub(in crate::session) struct TemplateBindings {
             pub(in crate::session) screens: BTreeMap<PageInstanceId, ShellScreen>,
@@ -142,12 +142,9 @@ macro_rules! template_bindings {
                         self.ui.pages.$field.create(id);
                         self.ui.pages.$field.select(Some(id));
                         $(self.app.register_page(id, crate::host_state::ServiceKind::$model);)?
+                        $(self.$start();)?
                     }
                 )+
-                if matches!(self.pages.common.focused_component, ShellComponent::Wizard(_)) {
-                    self.configure_setup();
-                    self.begin_setup_step();
-                }
             }
 
             pub(in crate::session) fn select_owner(&mut self, id: PageInstanceId) {
@@ -184,7 +181,7 @@ template_bindings! {
         pointer: |_, _, _, _| None,
         close: |state, id| Some(state.pages.home.get_mut(id)?.app.as_mut()?.request_close()),
     }
-    setup: SetupPageState => FirstRunSetup {
+    setup: SetupPageState => FirstRunSetup; bind_wizard {
         application: |state| Some(state.window_owner.template_entry(Entry::Setup)),
         focus: ShellComponent::Wizard("Wizard"),
         reflow: |state, _| state.ensure_touch_auth_focus_visible(),
