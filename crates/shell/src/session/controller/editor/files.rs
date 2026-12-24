@@ -1,6 +1,7 @@
-use crate::process_host::registry::{FILE_TYPES, editor_config, editor_files, editor_recovery};
+use crate::process_host::registry::{EDITOR_RECOVERY, FILE_TYPES, editor_config, editor_files};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
+use tundra_sdk::document::recovery as editor_recovery;
 use tundra_sdk::document::{
     Content, Effect as DocumentEffect, Event as DocumentEvent, Next, ScriptEvent,
 };
@@ -474,7 +475,7 @@ impl ShellSession {
                 {
                     self.editor_task_runtime.defer_recovery_cleanup(lease);
                     self.notify_alert_with_tone(
-                        editor_recovery::clear_failed(error.to_string()),
+                        (EDITOR_RECOVERY.clear_failed)(error.to_string()),
                         ui::NotificationTone::Error,
                     );
                 }

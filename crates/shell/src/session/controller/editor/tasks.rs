@@ -499,7 +499,10 @@ impl ShellEditorTaskRuntime {
             .recovery_cleanup
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push((lease, Instant::now() + super::editor_recovery::INTERVAL));
+            .push((
+                lease,
+                Instant::now() + crate::process_host::registry::EDITOR_RECOVERY.retry_interval,
+            ));
     }
 
     pub(in crate::session) fn recovery_cleanup_poll_timeout(
@@ -530,7 +533,7 @@ impl ShellEditorTaskRuntime {
                 if document_engine::recovery::clear_editor_recovery(lease).is_ok() {
                     return false;
                 }
-                *retry_at = now + super::editor_recovery::INTERVAL;
+                *retry_at = now + crate::process_host::registry::EDITOR_RECOVERY.retry_interval;
                 true
             });
     }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::EDITOR_RECOVERY;
 use crate::session::*;
 
 #[cfg(test)]
@@ -26,7 +27,7 @@ impl ShellSession {
             Ok(Some(record)) => record,
             Ok(None) => return,
             Err(error) => {
-                self.report_editor_error(editor_recovery::read_failed(error.to_string()));
+                self.report_editor_error((EDITOR_RECOVERY.read_failed)(error.to_string()));
                 return;
             }
         };
@@ -73,7 +74,7 @@ impl ShellSession {
         now: Instant,
     ) {
         use editor_recovery::Action;
-        match self.pages.editor.recovery.update(change, dirty, now) {
+        match (EDITOR_RECOVERY.update)(&mut self.pages.editor.recovery, change, dirty, now) {
             Action::Wait => {}
             Action::Write => {
                 self.persist_editor_recovery_now(now);
@@ -92,7 +93,8 @@ impl ShellSession {
         {
             return false;
         }
-        self.pages.editor.recovery.due(now) && !self.persist_editor_recovery_now(now)
+        (EDITOR_RECOVERY.due)(&mut self.pages.editor.recovery, now)
+            && !self.persist_editor_recovery_now(now)
     }
 
     /// Writes the current dirty buffer without debounce. Interactive exit
@@ -141,11 +143,11 @@ impl ShellSession {
             ) {
                 Ok(lease) => self.pages.editor.editor_recovery_lease = Some(lease),
                 Err(error) => {
-                    let message = self
-                        .pages
-                        .editor
-                        .recovery
-                        .write_failed(now, error.to_string());
+                    let message = (EDITOR_RECOVERY.write_failed)(
+                        &mut self.pages.editor.recovery,
+                        now,
+                        error.to_string(),
+                    );
                     self.report_editor_error(message);
                     return false;
                 }
@@ -163,11 +165,11 @@ impl ShellSession {
                 true
             }
             Err(error) => {
-                let message = self
-                    .pages
-                    .editor
-                    .recovery
-                    .write_failed(now, error.to_string());
+                let message = (EDITOR_RECOVERY.write_failed)(
+                    &mut self.pages.editor.recovery,
+                    now,
+                    error.to_string(),
+                );
                 self.report_editor_error(message);
                 false
             }
@@ -202,7 +204,7 @@ impl ShellSession {
             && let Some(lease) = self.pages.editor.editor_recovery_lease.as_ref()
             && let Err(error) = document_engine::recovery::clear_editor_recovery(lease)
         {
-            self.report_editor_error(editor_recovery::clear_failed(error.to_string()));
+            self.report_editor_error((EDITOR_RECOVERY.clear_failed)(error.to_string()));
             return false;
         }
         self.pages.editor.recovery = Default::default();

@@ -1,6 +1,7 @@
 use super::*;
-use crate::process_host::registry::editor_table;
+use crate::process_host::registry::EDITOR_TABLE_STATUS;
 use crate::session::*;
+use tundra_sdk::document::text::TableFeedback;
 use tundra_sdk::{document::commands::from_key, help::Key};
 
 impl ShellSession {
@@ -768,7 +769,12 @@ impl ShellSession {
                             start_x: coordinates.0,
                             start_width: width,
                         });
-                        self.notify_status(editor_table::begin_resize(column_index, width));
+                        if let Some(message) = EDITOR_TABLE_STATUS(TableFeedback::Resizing {
+                            column: column_index,
+                            width,
+                        }) {
+                            self.notify_status(message);
+                        }
                     }
                     Some(ui::EditorHitTarget::Canvas(position)) => {
                         if let Some(search) = &mut self.pages.editor.editor_search_bar {
@@ -994,7 +1000,12 @@ impl ShellSession {
             .entry(resize.table_id)
             .or_default();
         let width = resize.resize(x, columns);
-        self.notify_status(editor_table::resized(resize.column_index, width));
+        if let Some(message) = EDITOR_TABLE_STATUS(TableFeedback::Resized {
+            column: resize.column_index,
+            width,
+        }) {
+            self.notify_status(message);
+        }
     }
 
     pub(in crate::session) fn edit_editor_table_edge(
@@ -1020,7 +1031,11 @@ impl ShellSession {
                 .editor_table_column_widths
                 .remove(&table_id);
         }
-        if let Some(message) = editor_table::edited(edge, edit, changed) {
+        if let Some(message) = EDITOR_TABLE_STATUS(TableFeedback::Edited {
+            edge,
+            edit,
+            changed,
+        }) {
             self.notify_status(message);
         }
         self.pages.editor.editor_open_menu = None;

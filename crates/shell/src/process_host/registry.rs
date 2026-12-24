@@ -8,9 +8,15 @@ pub(crate) use app_command_line::{
 };
 pub(crate) use app_editor::{
     config as editor_config, cursor as editor_cursor, dialog as editor_dialog,
-    files as editor_files, pdf as editor_pdf, recovery as editor_recovery, search as editor_search,
-    table as editor_table, video as editor_video,
+    files as editor_files, search as editor_search,
 };
+pub(crate) const EDITOR_PDF: tundra_sdk::document::pdf::Policy = app_editor::PDF_POLICY;
+pub(crate) const EDITOR_VIDEO: tundra_sdk::document::video::Policy = app_editor::VIDEO_POLICY;
+pub(crate) const EDITOR_RECOVERY: tundra_sdk::document::recovery::Policy =
+    app_editor::RECOVERY_POLICY;
+pub(crate) const EDITOR_TABLE_STATUS: fn(
+    tundra_sdk::document::text::TableFeedback,
+) -> Option<tundra_sdk::Text> = app_editor::TABLE_STATUS;
 pub(crate) use app_explorer::archive as explorer_archive;
 pub(crate) use app_explorer::locations as explorer_locations;
 pub(crate) use app_explorer::properties as explorer_properties;

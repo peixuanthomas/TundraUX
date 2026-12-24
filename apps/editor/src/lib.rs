@@ -5,11 +5,18 @@ pub mod cursor;
 pub mod dialog;
 pub mod files;
 mod help;
-pub mod pdf;
-pub mod recovery;
+mod pdf;
+mod recovery;
 pub mod search;
-pub mod table;
-pub mod video;
+mod table;
+mod video;
+
+pub const PDF_POLICY: tundra_sdk::document::pdf::Policy = pdf::POLICY;
+pub const VIDEO_POLICY: tundra_sdk::document::video::Policy = video::update;
+pub const RECOVERY_POLICY: tundra_sdk::document::recovery::Policy = recovery::POLICY;
+pub const TABLE_STATUS: fn(tundra_sdk::document::text::TableFeedback) -> Option<tundra_sdk::Text> =
+    table::status;
+
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

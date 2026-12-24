@@ -1,8 +1,18 @@
 use tundra_sdk::{Text, msg};
 
-pub const MAX_CACHED_PAGES: usize = 12;
-pub const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_CACHED_PAGES: usize = 12;
+const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
 const PREFETCH_RADIUS: usize = 2;
+
+pub const POLICY: tundra_sdk::document::pdf::Policy = tundra_sdk::document::pdf::Policy {
+    max_cached_pages: MAX_CACHED_PAGES,
+    max_cache_bytes: MAX_CACHE_BYTES,
+    page_label,
+    page_number,
+    turn,
+    candidates,
+    fit,
+};
 
 pub fn page_label(total: usize) -> Text {
     msg!("app-editor-pdf-page-number", total = total).into()
@@ -23,7 +33,10 @@ pub fn turn(page: usize, total: usize, forward: bool) -> Option<usize> {
         .filter(|&next| next < total)
 }
 
-pub fn targets(page: usize, total: usize, estimate: impl Fn(usize) -> usize) -> Vec<usize> {
+fn candidates(page: usize, total: usize) -> Vec<usize> {
+    if page >= total {
+        return Vec::new();
+    }
     let radius = if total <= MAX_CACHED_PAGES {
         total - 1
     } else {
@@ -31,22 +44,23 @@ pub fn targets(page: usize, total: usize, estimate: impl Fn(usize) -> usize) -> 
     };
     let neighbors = (1..=radius).flat_map(|distance| {
         [
-            (page + distance < total).then_some(page + distance),
+            page.checked_add(distance)
+                .filter(|&candidate| candidate < total),
             page.checked_sub(distance),
         ]
         .into_iter()
         .flatten()
     });
+    std::iter::once(page).chain(neighbors).collect()
+}
+
+fn fit(estimates: &[(usize, usize)]) -> Vec<usize> {
     let mut remaining = MAX_CACHE_BYTES;
-    std::iter::once(page)
-        .chain(neighbors)
-        .filter(|&page| {
-            let cost = estimate(page);
-            if cost > remaining {
-                return false;
-            }
-            remaining -= cost;
-            true
+    estimates
+        .iter()
+        .filter_map(|&(page, cost)| {
+            remaining = remaining.checked_sub(cost)?;
+            Some(page)
         })
         .collect()
 }
@@ -69,6 +83,13 @@ mod tests {
 
     #[test]
     fn prefetch_prefers_the_next_page_and_skips_pages_that_do_not_fit() {
+        let targets = |page, total, estimate: fn(usize) -> usize| {
+            let estimates: Vec<_> = candidates(page, total)
+                .into_iter()
+                .map(|page| (page, estimate(page)))
+                .collect();
+            fit(&estimates)
+        };
         assert_eq!(targets(2, 6, |_| 1), [2, 3, 1, 4, 0, 5]);
         assert_eq!(targets(3, 15, |_| 1), [3, 4, 2, 5, 1]);
         assert_eq!(
