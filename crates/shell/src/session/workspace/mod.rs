@@ -554,16 +554,15 @@ impl Workspace {
                 self.selection.tree.as_ref(),
             );
         }
-        if let Some(id) = self.layer() {
+        if let Some(id) = self.layer()
+            && !layout.blocked
+        {
             let area = if self.windows[&id].launch == WindowLaunch::Setup {
                 bounds
             } else {
                 available
             };
-            if !area.is_empty() {
-                layout.blocked = false;
-                layout.panes = vec![WorkspacePaneLayout::layer(id, area)];
-            }
+            layout.panes = vec![WorkspacePaneLayout::layer(id, area)];
         }
         let dimensions_changed = self.width != bounds.width
             || self.height != bounds.height

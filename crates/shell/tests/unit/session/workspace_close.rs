@@ -1825,6 +1825,37 @@ fn only_the_desktop_host_allocates_the_home_grid() {
 }
 
 #[test]
+fn undersized_terminals_suspend_system_layers_until_the_minimum_fits_again() {
+    for launch in [
+        WindowLaunch::Home,
+        WindowLaunch::Launcher {
+            select: None,
+            command: None,
+        },
+        WindowLaunch::Setup,
+    ] {
+        let mut workspace = Workspace::new(None, false);
+        let id = SessionId(1);
+        let mut layer = window(Size::new(106, 16));
+        layer.launch = launch;
+        workspace.windows.insert(id, layer);
+        for (width, height) in [(108, 20), (107, 20), (108, 19), (108, 20)] {
+            let bounds = Rect::new(0, 0, width, height);
+            let available = Rect::new(0, 1, width, height - 2);
+            workspace.relayout(bounds, available, false);
+            if (width, height) == (108, 20) {
+                assert_eq!(workspace.input_focus, Some(id));
+                assert_eq!(workspace.layout.panes[0].id, id);
+            } else {
+                assert_eq!(workspace.focused_page(), Some("terminal_size"));
+                assert!(workspace.layout.panes.is_empty());
+                assert_eq!(workspace.input_focus, None);
+            }
+        }
+    }
+}
+
+#[test]
 fn system_layers_preserve_four_panes_and_restore_only_live_windows() {
     let mut workspace = Workspace::new(None, false);
     let bounds = Rect::new(0, 0, 240, 48);
