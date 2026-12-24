@@ -283,6 +283,35 @@ fn manual_and_automatic_present_one_confirmation_with_a_safe_default() {
 const ACTION_KEY_WAIT: Duration = Duration::from_secs(1);
 
 #[test]
+fn an_empty_operation_channel_waits_for_a_reply_or_disconnect_after_worker_exit() {
+    for deliver in [true, false] {
+        fixture(config(AutoAdminPolicy::Manual), |services| {
+            services.start_operation(1, 7, AutoAdminPolicy::Manual, prepared());
+            let operation = services.operation.as_mut().unwrap();
+            // Hold the real denial between an empty poll and the next delivery.
+            let (sender, receiver) = mpsc::channel();
+            let original = operation.result.replace(receiver).unwrap();
+            operation.job.decide(false);
+            let timeout = Duration::from_secs(5);
+            let denial = original.recv_timeout(timeout).unwrap();
+            assert!(matches!(denial, ServiceResult::Denied(_)));
+            assert_eq!(services.group.clone().shutdown(timeout).still_running, 0);
+            assert_eq!(services.poll(Instant::now()), []);
+            let expected = if deliver {
+                sender.send(denial.clone()).unwrap();
+                denial
+            } else {
+                ServiceResult::Unknown(i18n::msg!("sdk-operation-unknown").into())
+            };
+            drop(sender);
+            assert_eq!(services.poll(Instant::now()), [Event::Result(1, expected)]);
+            assert!(!services.running());
+            assert!(services.poll(Instant::now()).is_empty());
+        });
+    }
+}
+
+#[test]
 fn operation_checks_policy_after_the_confirmation() {
     fixture(config(AutoAdminPolicy::Deny), |services| {
         services.start_operation(1, 7, AutoAdminPolicy::Manual, prepared());

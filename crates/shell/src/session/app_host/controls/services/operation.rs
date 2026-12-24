@@ -10,7 +10,6 @@ use std::{
     sync::Mutex,
 };
 use tundra_sdk::PackageServiceMessage;
-use watchdog::ManagedThreadHandle;
 
 pub(super) struct Operation {
     pub(super) id: RequestId,
@@ -24,8 +23,7 @@ pub(super) struct Operation {
     authorization: u64,
     cancelled: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<Text>>>,
-    result: Option<mpsc::Receiver<ServiceResult>>,
-    worker: Option<ManagedThreadHandle<()>>,
+    pub(super) result: Option<mpsc::Receiver<ServiceResult>>,
     launch_targets: Vec<String>,
     revision: u64,
     revoked: bool,
@@ -128,7 +126,7 @@ impl Services {
         };
         let privileged = prepared.privileged;
         let task = TaskId::new(format!("operation-{id}")).expect("bounded request ID");
-        let worker = match auto_admin::spawn_task(
+        if auto_admin::spawn_task(
             &self.group,
             task,
             self.language.clone(),
@@ -137,16 +135,15 @@ impl Services {
                 let result = worker_context.run(command, privileged, receiver);
                 let _ = sender.send(result);
             },
-        ) {
-            Ok(worker) => worker,
-            Err(_) => {
-                self.reply(
-                    id,
-                    ServiceResult::Failed(i18n::msg!("management-worker-unavailable").into()),
-                );
-                return;
-            }
-        };
+        )
+        .is_err()
+        {
+            self.reply(
+                id,
+                ServiceResult::Failed(i18n::msg!("management-worker-unavailable").into()),
+            );
+            return;
+        }
         self.operation = Some(Operation {
             id,
             job,
@@ -160,7 +157,6 @@ impl Services {
             cancelled,
             progress,
             result: Some(result),
-            worker: Some(worker),
             launch_targets: prepared.launch_targets,
             revision: 0,
             revoked: false,
@@ -214,15 +210,9 @@ impl Services {
         };
         let result = match receiver.try_recv() {
             Ok(result) => Some(result),
-            Err(_)
-                if operation
-                    .worker
-                    .as_ref()
-                    .is_some_and(|worker| !worker.is_finished()) =>
-            {
-                None
-            }
-            Err(_) => {
+            // The worker can send and exit between an empty read and a thread status check.
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
                 operation.job.emit(&OperationEvent::Disconnected {
                     message: i18n::tr!("sdk-operation-unknown"),
                 });
@@ -231,7 +221,6 @@ impl Services {
         };
         if let Some(mut result) = result {
             operation.result = None;
-            operation.worker = None;
             if operation.revoked {
                 result = ServiceResult::Denied(i18n::msg!("sdk-operation-session-denied").into());
             }
