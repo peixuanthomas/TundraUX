@@ -546,15 +546,15 @@ mod tests {
                                 area,
                             )
                             .unwrap();
-                        assert_eq!(event, Event::Command(next.into()));
-                        effects = app.update(event);
+                        assert_eq!(event, tundra_sdk::list::Event::Command(next.into()));
+                        effects = app.update(event.into());
                     }
                     for (key, id) in [(6, "search"), (7, "installed"), (8, "updates")] {
                         let event = controller
                             .handle_event(&app.page(), InputEvent::key(Key::F(key)), area)
                             .unwrap();
-                        assert_eq!(event, Event::Command(id.into()));
-                        app.update(event);
+                        assert_eq!(event, tundra_sdk::list::Event::Command(id.into()));
+                        app.update(event.into());
                         assert_eq!(app.page().active, id);
                     }
                 })
@@ -591,7 +591,7 @@ mod tests {
         let action = controller
             .handle_event(&app.page(), InputEvent::key(Key::Char('x')), area)
             .unwrap();
-        let effects = app.update(action);
+        let effects = app.update(action.into());
         let [
             Effect::Request(
                 id,

@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use ratatui::layout::Rect;
-use tundra_sdk::{Event, ListDetail, management::ListCommand};
+use tundra_sdk::{ListDetail, list::Event, management::ListCommand};
 
 use super::commands::{CommandId, Commands};
 use super::layout::{Hit, Target, ViewLayout};

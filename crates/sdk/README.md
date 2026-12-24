@@ -32,6 +32,8 @@ fn page(records: &[Record], revision: u64) -> ListDetail<'_> {
 
 The host delivers `Event::Command("reload".into())` to the application. The application can then request fresh records. A test may call the same interface, inspect the returned view, and supply events without a Shell process. On a close request, allow immediate exit, cancel it, or wait for work to settle.
 
+For a list that needs a different service, implement `App<list::Template<Request, Reply>>`. Choose the two types in the application contract. Submit `list::Effect::Request(id, request)` and handle `list::Event::Result(id, reply)`. Cancellation uses the original ID. UI input uses `list::Event` with no possible service result. The existing top-level `ListTemplate`, `Event` and `Effect` names preserve the Packages interface.
+
 ### Commands and help
 
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.

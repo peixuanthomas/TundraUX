@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use i18n::{LanguageSnapshot, LanguageSnapshotData, msg, with_snapshot};
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Color};
-use tundra_sdk::{Choice, Command, Event, ListDetail, Record, Role, Selection, Shortcut};
+use tundra_sdk::{Choice, Command, ListDetail, Record, Role, Selection, Shortcut, list::Event};
 use ui::automation::{FrameCapture, Node, Snapshot};
 use ui::list_detail::ListDetailController;
 use ui::{

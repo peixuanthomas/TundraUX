@@ -11,6 +11,7 @@ mod delegated;
 mod desktop;
 pub(crate) mod event_loop;
 mod guardian;
+pub(crate) mod list;
 pub(crate) mod registry;
 mod terminal;
 pub(crate) mod transport;

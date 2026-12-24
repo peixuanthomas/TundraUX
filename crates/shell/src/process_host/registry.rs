@@ -46,6 +46,7 @@ pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
     &RULES
 }
 
+use super::list::ListFactory;
 use tundra_sdk::{Instance, Launch, Template};
 
 pub(crate) trait RegisteredTemplate: Template + Sized + 'static {
@@ -56,6 +57,7 @@ macro_rules! templates {
     ($($name:ident => $ty:ty;)+) => {
         #[derive(Clone, Copy)]
         pub(crate) enum Factory {
+            List(ListFactory),
             $($name(fn() -> Instance<$ty>),)+
         }
 
@@ -70,6 +72,12 @@ macro_rules! templates {
             fn check_lifecycle(self) -> tundra_sdk::Close {
                 use tundra_sdk::App;
                 match self {
+                    Self::List(factory) => {
+                        let mut app = factory.create(false);
+                        app.start(Launch::default());
+                        let _ = app.page();
+                        app.request_close()
+                    }
                     $(Self::$name(create) => {
                         let (mut app, _) = Instance::launch(create, Launch::default());
                         let _ = app.page();
@@ -81,8 +89,16 @@ macro_rules! templates {
     };
 }
 
+impl RegisteredTemplate for tundra_sdk::ListTemplate {
+    fn factory(factory: Factory) -> Option<fn() -> Instance<Self>> {
+        match factory {
+            Factory::List(ListFactory::Standard(create)) => Some(create),
+            _ => None,
+        }
+    }
+}
+
 templates! {
-    List => tundra_sdk::ListTemplate;
     Player => tundra_sdk::media::PlayerTemplate;
     Terminal => tundra_sdk::terminal::TerminalTemplate;
     Document => tundra_sdk::document::DocumentTemplate;
@@ -262,7 +278,7 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $template:ident $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?;)+) => {
+    ($($key:literal, $app:ident, $template:ident $(($service_factory:path))? $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?;)+) => {
         // Only plain launches travel as an ID. Layers and scoped requests need their own payload.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
         pub(crate) enum Entry {
@@ -294,12 +310,12 @@ macro_rules! applications {
                     name: concat!("app-", $key, "-name"),
                     description: concat!("app-", $key, "-description"),
                     type_label: "Built-in application",
-                    admin_only: matches!(Factory::$template($app::create), Factory::Terminal(_)),
+                    admin_only: matches!(applications!(@factory $app $template $(($service_factory))?), Factory::Terminal(_)),
                     platforms: $platforms,
                 },
                 entry: $(Entry::$direct)? $($route)?,
                 resources: $app::RESOURCES,
-                factory: Factory::$template($app::create),
+                factory: applications!(@factory $app $template $(($service_factory))?),
                 preferences: applications!(@preferences $app $($preferences)?),
                 help: applications!(@help $app $template),
                 split_order: applications!(@rank $($rank)?),
@@ -319,6 +335,11 @@ macro_rules! applications {
             }
         }
     };
+    (@factory $app:ident List($service:path)) => {
+        Factory::List(ListFactory::Bound(|| super::list::bind($app::create(), $service())))
+    };
+    (@factory $app:ident List) => { Factory::List(ListFactory::Standard($app::create)) };
+    (@factory $app:ident $kind:ident) => { Factory::$kind($app::create) };
     (@preferences $app:ident) => { None };
     (@preferences $app:ident Preferences) => { Some($app::PREFERENCES) };
     // List and player templates derive help from their active commands.

@@ -148,6 +148,8 @@ Disabled permission cells and buttons keep their disabled appearance and expose 
 
 ### Lists and page layouts
 
+The list controller returns `tundra_sdk::list::Event`. Only the service bound to the window can send a reply. The same controller handles local rows, package inventory and lists with their own request types.
+
 SDK list pages pass the host's content area to [`ListDetailController`](src/list_detail/mod.rs). At 92 columns after the sidebar, the template puts the record list and details side by side. At smaller widths, it shows the current record and summary beneath the list. Open Details or F4 opens a full detail view and Back restores the previous focus and list position.
 
 Keyboard, mouse, touch, and automation use the template's shared geometry. The controller indexes records by ID and prepares only the rows in view when it draws. Sorting and refresh retain record identity, including the range selection anchor. The page's command definitions supply the action bar, More menu, shortcuts, and F1 help. Search and selection dialogs preserve the application IDs, and covered controls stay unavailable to input and automation. Opening details by button or F4 restores the previous focus on return. This includes a button reached by Tab. AppHost automation exposes the detail document's focus and scrolling controls. The host can schedule loading redraws through `redraw_interval`.

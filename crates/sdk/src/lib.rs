@@ -8,6 +8,7 @@ pub mod grid;
 pub mod help;
 pub mod install;
 mod instance;
+pub mod list;
 mod list_detail;
 pub mod logs;
 pub mod management;
@@ -41,12 +42,17 @@ pub trait Template {
     type Effect;
 }
 
-pub struct ListTemplate;
+// Keep the original package application source-compatible.
+pub type ListTemplate = list::Template<SystemRequest, ServiceResult>;
+pub type Event = list::Event<ServiceResult>;
+pub type Effect = list::Effect<SystemRequest>;
 
-impl Template for ListTemplate {
-    type Page<'a> = ListDetail<'a>;
-    type Event = Event;
-    type Effect = Effect;
+impl From<list::Event> for Event {
+    fn from(input: list::Event) -> Self {
+        input
+            .input()
+            .expect("a list control cannot produce a service reply")
+    }
 }
 
 pub trait App<T: Template = ListTemplate> {
@@ -54,25 +60,6 @@ pub trait App<T: Template = ListTemplate> {
     fn update(&mut self, event: T::Event) -> Vec<T::Effect>;
     fn page(&self) -> T::Page<'_>;
     fn request_close(&mut self) -> Close;
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Event {
-    Command(String),
-    Filter(String),
-    Selection(Selection),
-    Details(String),
-    Choice(Option<String>),
-    LanguageChanged,
-    Result(RequestId, ServiceResult),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Effect {
-    Request(RequestId, SystemRequest),
-    Cancel(RequestId),
-    AddLauncherCommand { name: String, command: String },
-    Notify(Notification),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

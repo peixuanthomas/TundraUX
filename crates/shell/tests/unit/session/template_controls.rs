@@ -240,14 +240,91 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 }
 
 #[test]
+fn list_with_its_own_service_runs_without_package_access() {
+    use crate::process_host::list::{ListFactory, ListService};
+    use tundra_sdk::list;
+
+    #[derive(Clone, PartialEq, Eq)]
+    struct Counter(u64);
+
+    impl App<list::Template<u64, u64>> for Counter {
+        fn start(&mut self, _: Launch) -> Vec<list::Effect<u64>> {
+            vec![
+                list::Effect::Request(1, 15),
+                list::Effect::Request(2, 40),
+                list::Effect::Cancel(2),
+            ]
+        }
+        fn update(&mut self, event: list::Event<u64>) -> Vec<list::Effect<u64>> {
+            match event {
+                list::Event::Result(1, value) => self.0 += value,
+                list::Event::Result(..) => panic!("cancelled or unknown reply"),
+                list::Event::Command(id) if id == "advance" => self.0 += 1,
+                _ => {}
+            }
+            vec![]
+        }
+        fn page(&self) -> ListDetail<'_> {
+            let mut refresh = Command::new("advance", "Advance");
+            refresh.shortcut = Some(Shortcut::Function(5));
+            ListDetail {
+                id: "counter",
+                revision: self.0,
+                refresh: Some(refresh),
+                ..Default::default()
+            }
+        }
+        fn request_close(&mut self) -> Close {
+            Close::Allow
+        }
+    }
+
+    #[derive(Default)]
+    struct Doubler(Vec<(u64, u64)>);
+    impl ListService for Doubler {
+        type Request = u64;
+        type Reply = u64;
+        fn submit(&mut self, id: u64, value: u64) {
+            self.0.push((id, value * 2));
+            self.0.push((id, value * 2));
+        }
+        fn poll(&mut self) -> Vec<(u64, u64)> {
+            std::mem::take(&mut self.0)
+        }
+        fn cancel(&mut self, id: u64) {
+            // Simulate replies already in flight when cancellation reaches the service.
+            assert_eq!(id, 2);
+        }
+    }
+
+    let mut registration = Entry::Packages.registered().clone();
+    registration.services = &[];
+    registration.factory = Factory::List(ListFactory::Bound(|| {
+        crate::process_host::list::bind(tundra_sdk::Instance::new(Counter(0)), Doubler::default())
+    }));
+    with_host(&registration, |host| {
+        let now = Instant::now();
+        host.poll(now).unwrap();
+        assert_eq!(host.frame(now).unwrap().unwrap().page, "counter");
+        host.receive(key(1, 1, InputKey::F(5))).unwrap();
+        let Content::List(list) = &host.view.content else {
+            panic!()
+        };
+        assert!(list.services.is_none());
+        assert!(!list.app.waiting());
+        assert_eq!(list.app.page().revision, 31);
+    });
+}
+
+#[test]
 fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
     let mut registration = Entry::Packages.registered().clone();
-    registration.factory = Factory::List(|| {
+    registration.factory = Factory::List(crate::process_host::list::ListFactory::Standard(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Allow,
         })
-    });
+    }));
     with_host(&registration, |host| {
         let client = host.window.services.clone();
         let mut snapshot = (*client.snapshot().unwrap().2).clone();
@@ -290,12 +367,12 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
 #[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
     let mut registration = Entry::Packages.registered().clone();
-    registration.factory = Factory::List(|| {
+    registration.factory = Factory::List(crate::process_host::list::ListFactory::Standard(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Cancel,
         })
-    });
+    }));
     with_host(&registration, |host| {
         let now = Instant::now();
         host.poll(now).unwrap();

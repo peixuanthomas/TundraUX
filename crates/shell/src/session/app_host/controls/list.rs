@@ -1,9 +1,9 @@
 use super::*;
 
 pub(super) struct ListHost {
-    pub app: tundra_sdk::Instance,
+    pub app: Box<dyn crate::process_host::list::HostedList>,
     pub view: ListDetailController,
-    pub services: Services,
+    pub services: Option<Services>,
     pub can_add_to_launcher: bool,
 }
 
@@ -39,8 +39,11 @@ impl ListHost {
         for effect in effects {
             match effect {
                 Effect::Request(id, request) => {
-                    self.services.submit(id, request);
-                    if let Some(configuration) = self.services.configuration.take() {
+                    let Some(service) = &mut self.services else {
+                        return Err(io::ErrorKind::PermissionDenied.into());
+                    };
+                    service.submit(id, request);
+                    if let Some(configuration) = service.configuration.take() {
                         let request = WindowRequest::Open {
                             launch: WindowLaunch::PackageConfig(configuration),
                             new_session: true,
@@ -48,7 +51,11 @@ impl ListHost {
                         window.output.push_back(AppToShell::OpenApp(request));
                     }
                 }
-                Effect::Cancel(id) => self.services.cancel(id),
+                Effect::Cancel(id) => {
+                    if let Some(service) = &mut self.services {
+                        service.cancel(id);
+                    }
+                }
                 Effect::AddLauncherCommand { name, command } => {
                     if self.can_add_to_launcher {
                         let request = WindowRequest::AddLauncherCommand { name, command };
@@ -60,11 +67,13 @@ impl ListHost {
         }
         let page = self.app.page();
         self.view.sync(&page);
-        self.services.set_launcher_available(
-            page.actions
-                .iter()
-                .any(|action| action.completion_action && action.disabled.is_none()),
-        );
+        if let Some(service) = &mut self.services {
+            service.set_launcher_available(
+                page.actions
+                    .iter()
+                    .any(|action| action.completion_action && action.disabled.is_none()),
+            );
+        }
         Ok(())
     }
 }

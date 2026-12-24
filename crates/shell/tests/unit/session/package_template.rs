@@ -102,7 +102,7 @@ fn input(
     event: InputEvent,
 ) -> Vec<Effect> {
     let event = controller.handle_event(&app.page(), event, area);
-    event.map_or_else(Vec::new, |event| app.update(event))
+    event.map_or_else(Vec::new, |event| app.update(event.into()))
 }
 
 fn act(

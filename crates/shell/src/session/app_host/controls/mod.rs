@@ -27,17 +27,21 @@ enum Content {
 impl Content {
     fn stop(&mut self) {
         match self {
-            Self::List(list) => list.services.stop(),
+            Self::List(list) => {
+                if let Some(service) = &mut list.services {
+                    service.stop();
+                }
+            }
             Self::Player(player) => player.stop(),
         }
     }
 
     fn running(&self) -> bool {
-        matches!(self, Self::List(list) if list.services.running())
+        matches!(self, Self::List(list) if list.services.as_ref().is_some_and(Services::running))
     }
 
     fn dialog_visible(&self) -> bool {
-        matches!(self, Self::List(list) if list.services.visible())
+        matches!(self, Self::List(list) if list.services.as_ref().is_some_and(Services::visible))
     }
 }
 
@@ -129,22 +133,29 @@ impl AppHost<Controls> {
             can_add_to_launcher,
         };
         let content = match registration.factory {
-            Factory::List(_) => {
-                let storage = StorageManager::from_layout(storage::StorageLayout::from_app_paths(
-                    &platform.app_paths().map_err(io::Error::other)?,
-                ));
-                let (app, effects) = registration.launch(launch);
-                let mut list = Box::new(ListHost {
-                    app,
-                    view: ListDetailController::new(),
-                    services: Services::new(
+            Factory::List(factory) => {
+                let services = if registration.services.contains(&HostService::Packages) {
+                    let storage =
+                        StorageManager::from_layout(storage::StorageLayout::from_app_paths(
+                            &platform.app_paths().map_err(io::Error::other)?,
+                        ));
+                    Some(Services::new(
                         &watchdog,
                         window.services.clone(),
                         Some(auth.clone()),
                         &storage,
                         language.clone(),
                         registration,
-                    ),
+                    ))
+                } else {
+                    None
+                };
+                let mut app = factory.create(services.is_some());
+                let effects = app.start(launch);
+                let mut list = Box::new(ListHost {
+                    app,
+                    view: ListDetailController::new(),
+                    services,
                     can_add_to_launcher,
                 });
                 list.apply(effects, &mut window, &mut notifications)?;
@@ -209,8 +220,10 @@ impl TemplateDriver for AppHost<Controls> {
     }
 
     fn resize(&mut self, _: u16, _: u16) {
-        if let Content::List(list) = &self.view.content {
-            list.services.resize(self.area());
+        if let Content::List(list) = &self.view.content
+            && let Some(service) = &list.services
+        {
+            service.resize(self.area());
         }
     }
 
@@ -256,9 +269,10 @@ impl TemplateDriver for AppHost<Controls> {
 
     fn service_message(&mut self, message: ShellToApp) -> io::Result<()> {
         let changed = match (&mut self.view.content, message) {
-            (Content::List(list), ShellToApp::TaskAction { id, cancel }) => {
-                list.services.task_action(&id, cancel)
-            }
+            (Content::List(list), ShellToApp::TaskAction { id, cancel }) => list
+                .services
+                .as_mut()
+                .is_some_and(|s| s.task_action(&id, cancel)),
             (Content::Player(player), message) if self.window.close_status == WindowClose::Idle => {
                 player.receive(message, &mut self.window, &mut self.view.notifications)?
             }
@@ -323,7 +337,9 @@ impl TemplateDriver for AppHost<Controls> {
                 }
                 match &mut self.view.content {
                     Content::List(list) => {
-                        list.services.set_language(self.view.language.clone());
+                        if let Some(service) = &mut list.services {
+                            service.set_language(self.view.language.clone());
+                        }
                         list.update(
                             Event::LanguageChanged,
                             &mut self.window,
@@ -348,19 +364,31 @@ impl TemplateDriver for AppHost<Controls> {
         let mut status = WindowStatus::default();
         match &mut self.view.content {
             Content::List(list) => {
-                for event in list.services.poll(now) {
-                    if self.window.close_status == WindowClose::Idle
-                        || self.view.close_dialog.is_some()
-                    {
-                        list.update(event, &mut self.window, &mut self.view.notifications)?;
-                        self.redraw.request_input_redraw();
+                let active = self.window.close_status == WindowClose::Idle
+                    || self.view.close_dialog.is_some();
+                if let Some(service) = &mut list.services {
+                    for event in service.poll(now) {
+                        if active {
+                            list.update(event, &mut self.window, &mut self.view.notifications)?;
+                            self.redraw.request_input_redraw();
+                        }
                     }
                 }
-                changed |= list.services.take_redraw();
-                status.busy = list.services.busy();
-                status.running_operations = list.services.running();
-                status.awaiting_approval = list.services.awaiting_approval();
-                status.task_ids = list.services.task_ids();
+                if active
+                    && list.app.waiting()
+                    && let Some(effects) = list.app.poll()
+                {
+                    list.apply(effects, &mut self.window, &mut self.view.notifications)?;
+                    self.redraw.request_input_redraw();
+                }
+                status.busy = list.app.waiting();
+                if let Some(service) = &mut list.services {
+                    changed |= service.take_redraw();
+                    status.busy |= service.busy();
+                    status.running_operations = service.running();
+                    status.awaiting_approval = service.awaiting_approval();
+                    status.task_ids = service.task_ids();
+                }
             }
             Content::Player(player) => {
                 changed |= player.poll(&mut self.window, &mut self.view.notifications)?;
@@ -389,10 +417,13 @@ impl TemplateDriver for AppHost<Controls> {
     }
 
     fn service_timeout(&self, now: Instant) -> Duration {
-        if let Content::List(list) = &self.view.content
-            && let Some(next) = list.services.next_deadline()
-        {
-            return next.saturating_duration_since(now);
+        if let Content::List(list) = &self.view.content {
+            if list.app.waiting() {
+                return HOST_TICK;
+            }
+            if let Some(next) = list.services.as_ref().and_then(Services::next_deadline) {
+                return next.saturating_duration_since(now);
+            }
         }
         Duration::MAX
     }

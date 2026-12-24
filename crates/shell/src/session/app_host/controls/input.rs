@@ -27,8 +27,10 @@ impl AppHost<Controls> {
     pub(super) fn accepts_keyboard(&self) -> bool {
         self.window.close_status == WindowClose::Idle
             && match &self.view.content {
-                Content::List(list) if list.services.visible() => list.services.accepts_keyboard(),
-                Content::List(list) => list.view.accepts_text_input(),
+                Content::List(list) => list.services.as_ref().filter(|s| s.visible()).map_or_else(
+                    || list.view.accepts_text_input(),
+                    Services::accepts_keyboard,
+                ),
                 Content::Player(_) => false,
             }
     }
@@ -45,8 +47,10 @@ impl AppHost<Controls> {
             self.view.keyboard.open = !self.view.keyboard.open;
             self.view.keyboard.modifiers = Default::default();
             self.view.keyboard.physical.clear();
-            if let Content::List(list) = &self.view.content {
-                list.services.resize(self.area());
+            if let Content::List(list) = &self.view.content
+                && let Some(service) = &list.services
+            {
+                service.resize(self.area());
             }
             self.redraw.request_input_redraw();
         }
@@ -57,8 +61,10 @@ impl AppHost<Controls> {
             Some(BackAction::Cancel)
         } else {
             match &self.view.content {
-                Content::List(list) if list.services.visible() => list.services.back_action(),
-                Content::List(list) => list.view.can_go_back().then_some(BackAction::Cancel),
+                Content::List(list) => list.services.as_ref().filter(|s| s.visible()).map_or_else(
+                    || list.view.can_go_back().then_some(BackAction::Cancel),
+                    Services::back_action,
+                ),
                 Content::Player(player) => player.view.can_go_back().then_some(BackAction::Cancel),
             }
         }
@@ -68,7 +74,9 @@ impl AppHost<Controls> {
         match &mut self.view.content {
             Content::List(list) => {
                 list.view.cancel_pointer();
-                list.services.cancel_pointer();
+                if let Some(service) = &mut list.services {
+                    service.cancel_pointer();
+                }
             }
             Content::Player(player) => player.view.cancel_pointer(),
         }
@@ -157,7 +165,9 @@ impl AppHost<Controls> {
                 None,
                 &SessionTextClipboard::authenticated(&self.view.auth),
             ) {
-                list.services.cancel_pointer();
+                if let Some(service) = &mut list.services {
+                    service.cancel_pointer();
+                }
                 list.view.cancel_pointer();
                 match panel {
                     PanelInput::Consumed => return Ok(()),
@@ -169,17 +179,21 @@ impl AppHost<Controls> {
                         self.view.notifications.notify_status(message);
                         return Ok(());
                     }
-                    PanelInput::Event(key) if list.services.visible() => {
-                        list.services.handle_keyboard(&key);
-                        return Ok(());
+                    PanelInput::Event(key) => {
+                        if let Some(service) = list.services.as_mut().filter(|s| s.visible()) {
+                            service.handle_keyboard(&key);
+                            return Ok(());
+                        }
+                        event = key;
                     }
-                    PanelInput::Event(key) => event = key,
                 }
             }
         }
-        if list.services.handle_event(&event, area, now) {
+        if let Some(service) = &mut list.services
+            && service.handle_event(&event, area, now)
+        {
             list.view.cancel_pointer();
-            if list.services.take_launcher_request() {
+            if service.take_launcher_request() {
                 let action = list
                     .app
                     .page()
@@ -196,15 +210,27 @@ impl AppHost<Controls> {
             }
         } else {
             let opening_key = match &event {
-                InputEvent::Key(key) if !list.services.awaiting_approval() => Some(key.clone()),
+                InputEvent::Key(key)
+                    if !list
+                        .services
+                        .as_ref()
+                        .is_some_and(Services::awaiting_approval) =>
+                {
+                    Some(key.clone())
+                }
                 _ => None,
             };
             if let Some(action) = list.view.handle_event(&list.app.page(), event, area) {
-                list.update(action, &mut self.window, &mut self.view.notifications)?;
-                if list.services.awaiting_approval()
+                list.update(
+                    action.into(),
+                    &mut self.window,
+                    &mut self.view.notifications,
+                )?;
+                if let Some(service) = &mut list.services
+                    && service.awaiting_approval()
                     && let Some(key) = opening_key
                 {
-                    list.services.guard_opening_key(&key, now);
+                    service.guard_opening_key(&key, now);
                 }
             }
         }

@@ -146,6 +146,8 @@ The host delivers session updates, negotiates close, schedules redraws and captu
 
 [Player services](src/session/app_host/controls/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Player tests](tests/unit/session/music.rs) check controls under two page IDs at three window sizes.
 
+Local lists do not initialize package storage, workers or approval dialogs. A list can register a host-side [ListService](src/process_host/list.rs) with `List(create_service) => EntryName`. The constructor runs once per window. Submit work without blocking, return final replies from `poll`, and cancel by request ID. The host drops duplicate and late replies. Each service is responsible for checking permission to use its native resources.
+
 [Package services](src/session/app_host/controls/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
 
 Run the [application and workspace checks](../../docs/app-host-validation.md) after changing the registry or the window lifecycle.

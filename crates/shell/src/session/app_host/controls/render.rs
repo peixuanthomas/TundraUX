@@ -83,10 +83,10 @@ impl AppHost<Controls> {
                         let page = list.app.page();
                         let capture = begin(page.id);
                         list.view.render(&page, frame, area, &context);
-                        if dialog {
-                            list.services.resize(area);
+                        if let Some(service) = list.services.as_ref().filter(|s| s.visible()) {
+                            service.resize(area);
                             capture.set_group("authorization", "dialog", area, closing);
-                            list.services.render(frame, area, &context);
+                            service.render(frame, area, &context);
                         } else if !closing {
                             interval = list.view.redraw_interval(
                                 &page,
