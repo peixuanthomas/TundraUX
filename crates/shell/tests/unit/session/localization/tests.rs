@@ -164,6 +164,7 @@ fn same_language_selection_reloads_disk_and_keeps_retained_messages() {
 fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
     let mut f = fixture();
     f.state.save_region_picker_value(Some("zh-CN".into()), None);
+    f.state.configure_setup();
     f.state
         .pages
         .setup
