@@ -893,7 +893,7 @@ impl ShellSession {
             {
                 self.focus_management_workspace(ui::components::WorkspaceFocus::Search);
             }
-            self.edit_management_filter(InputEvent::Mouse(mouse));
+            self.edit_management_filter(InputEvent::Mouse(mouse), layout.filter_input);
             return;
         }
         if self.pages.management.management_state.terminal_mode {

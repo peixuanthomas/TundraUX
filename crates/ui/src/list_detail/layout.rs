@@ -5,7 +5,7 @@ use super::commands::{CommandId, Commands};
 use super::{Focus, ListDetailController, Overlay};
 use crate::components::{
     ButtonRegion, ComponentTone, PageActionBar, PageActionBarLayout, PageActionStatus, Scrollbar,
-    ScrollbarLayout, SidebarWorkspaceLayout, right_track, terminal_width, wrapped_lines,
+    ScrollbarLayout, SidebarWorkspaceLayout, TextInput, right_track, terminal_width, wrapped_lines,
 };
 use crate::{equal_table_widths, table_header_areas};
 
@@ -115,13 +115,7 @@ impl ViewLayout {
     }
 
     pub(super) fn search_edit_area(&self) -> Rect {
-        let prefix = terminal_width(SEARCH_PREFIX).min(usize::from(self.search.width)) as u16;
-        Rect::new(
-            self.search.x + prefix,
-            self.search.y,
-            self.search.width - prefix,
-            self.search.height,
-        )
+        TextInput::borderless_edit_area(self.search, SEARCH_PREFIX)
     }
 }
 

@@ -35,23 +35,7 @@ impl ShellSession {
         ))
     }
 
-    pub(super) fn edit_management_filter(&mut self, event: InputEvent) {
-        let area = if matches!(event, InputEvent::Mouse(_)) {
-            let model = self.to_management_view_model();
-            let layout = ui::management_layout(self.management_main(), &model);
-            let prefix = ratatui::text::Line::from(ui::management_search_prefix(
-                layout.filter.width,
-            ))
-            .width() as u16;
-            Rect::new(
-                layout.filter.x + prefix,
-                layout.filter.y,
-                layout.filter.width.saturating_sub(prefix),
-                layout.filter.height,
-            )
-        } else {
-            Rect::default()
-        };
+    pub(super) fn edit_management_filter(&mut self, event: InputEvent, area: Rect) {
         let state = &mut self.pages.management.management_state;
         if let InputEvent::Paste(value) = &event {
             if state.filter_input.len() + value.len() > 16 * 1024 {
@@ -78,7 +62,7 @@ impl ShellSession {
             return;
         }
         if self.pages.management.management_state.filtering {
-            self.edit_management_filter(InputEvent::Paste(value.to_owned()));
+            self.edit_management_filter(InputEvent::Paste(value.to_owned()), Rect::default());
         } else if self.pages.management.management_state.terminal_mode {
             let bracketed = self
                 .pages
@@ -217,7 +201,7 @@ impl ShellSession {
                 {
                     self.management_touch_control(ui::ManagementControl::Refresh);
                 }
-                _ => self.edit_management_filter(InputEvent::Key(key.clone())),
+                _ => self.edit_management_filter(InputEvent::Key(key.clone()), Rect::default()),
             }
             return;
         }

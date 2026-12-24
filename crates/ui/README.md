@@ -158,7 +158,7 @@ Keyboard, mouse, touch, and automation use the template's shared geometry. The c
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
 - `ListViewport` maps measured rows to record indices and reveals a focused row on request. `ListNavigation` uses the measured page size and can skip rows the caller marks as unavailable.
 - `SidebarWorkspaceLayout` provides a padded navigation surface, list, and detail columns, switching to top navigation and a vertical layout in narrow windows.
-- `ManagementWorkspace` organizes search, details, action bars, and expert areas that stay expanded when the selected object changes.
+- `ManagementWorkspace` organizes search, details, action bars, and expert areas that stay expanded when the selected object changes. It measures the editable search area alongside the prefix and toolbar controls.
 - A successful package installation can show an Add to Launcher button beside Close in the AutoAdmin result. The dialog uses the same button areas for rendering and pointer input.
 - The management details scrollbar uses the wrapped line count for both the scroll range and offset clamping.
 - `PageActionBar` supports primary and danger colors, disabled states, and wrapping at the full button-text width in narrow windows, without fixed button-count or three-row limits. Log expert tools reuse the same layout without covering the list. Logs and System Status use the header for feedback. Diagnostics keeps repair progress alongside its actions.

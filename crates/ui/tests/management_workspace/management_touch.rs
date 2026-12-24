@@ -570,14 +570,11 @@ fn management_search_cursor_is_visible_for_empty_chinese_and_long_input() {
                 .draw(|frame| render_management_content(frame, area, &model, &context))
                 .unwrap();
             let buffer = terminal.backend().buffer();
-            let cursor = (layout.filter.x..layout.filter.right())
+            let cursor = (layout.filter_input.x..layout.filter_input.right())
                 .find(|&x| buffer[(x, layout.filter.y)].symbol() == "_")
                 .expect("focused search shows a visible cursor");
             if model.filter.is_empty() {
-                assert_eq!(
-                    cursor - layout.filter.x,
-                    management_search_prefix(layout.filter.width).width() as u16
-                );
+                assert_eq!(cursor, layout.filter_input.x);
             } else {
                 assert_eq!(
                     buffer[(cursor - 2, layout.filter.y)].symbol(),
