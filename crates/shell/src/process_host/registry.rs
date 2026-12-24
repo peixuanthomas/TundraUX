@@ -3,9 +3,8 @@ pub(crate) use app_browser::{
     downloads as browser_downloads, engine as browser_engine, view as browser_view,
 };
 pub(crate) use app_clock::{PendingReminders, TimeInput as ClockInput};
-pub(crate) use app_command_line::{
-    RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,
-};
+pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
+    app_command_line::LIFECYCLE;
 pub(crate) use app_editor::{
     config as editor_config, cursor as editor_cursor, dialog as editor_dialog,
     files as editor_files, pdf as editor_pdf, recovery as editor_recovery, search as editor_search,
@@ -85,6 +84,12 @@ pub(crate) enum Entry {
 impl Entry {
     pub fn registration(self) -> Option<&'static Application> {
         APPLICATIONS.iter().find(|app| app.entry == self)
+    }
+
+    pub fn resources(self) -> tundra_sdk::ApplicationResources {
+        self.registration()
+            .expect("registered application")
+            .resources
     }
 
     pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {

@@ -208,7 +208,7 @@ where
             })
             .unwrap_or_else(|| i18n::LanguageSnapshot::embedded(0));
         language
-            .add_application(crate::process_host::registry::COMMAND_LINE_RESOURCES)
+            .add_application(crate::process_host::registry::Entry::CommandLine.resources())
             .expect("built-in Command Line translations");
         Some(i18n::enter_snapshot(Arc::new(language)))
     } else {

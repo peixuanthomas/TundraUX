@@ -1,5 +1,6 @@
 //! Application policy for one child terminal. The host owns the process and screen.
 use crate::{Template, Text};
+use std::{path::Path, time::Duration};
 
 /// A restart with no arguments reuses the current options. An explicit empty list resets them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -11,6 +12,34 @@ use crate::{Template, Text};
 pub enum SessionLifecycle {
     Shutdown,
     Reboot(Option<Vec<String>>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum LifecycleCommand {
+    Help(String),
+    Request(SessionLifecycle, Duration),
+}
+
+#[derive(Debug)]
+pub struct LifecycleParseError {
+    pub index: usize,
+    pub reason: String,
+    pub help: String,
+}
+
+pub type RestartArguments = Result<Vec<String>, (usize, String)>;
+
+/// Embedded prompt commands. Native restart options are checked by the host adapter.
+pub struct LifecycleRules {
+    pub commands: &'static [&'static str],
+    pub completions: fn(&str, &[&str]) -> Vec<String>,
+    pub overview: fn() -> String,
+    pub delayed: fn(&SessionLifecycle, Duration) -> String,
+    pub parse: fn(
+        &[String],
+        Option<&Path>,
+        &mut dyn FnMut(&[String]) -> RestartArguments,
+    ) -> Option<Result<LifecycleCommand, LifecycleParseError>>,
 }
 
 pub struct TerminalTemplate;

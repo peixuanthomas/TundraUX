@@ -1,8 +1,9 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
-pub mod lifecycle;
+mod lifecycle;
 pub use help::help;
+pub use lifecycle::LIFECYCLE;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: include_str!("../locales/en-US/command-line.ftl"),
