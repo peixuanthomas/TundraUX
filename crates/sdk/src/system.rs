@@ -14,6 +14,23 @@ pub enum PackageScope {
     Status,
 }
 
+/// Package page rules used by a native package service adapter.
+pub struct PackageRules {
+    pub scope_id: fn(PackageScope) -> &'static str,
+    pub available: fn(PackageOperation, PackageScope) -> bool,
+    pub label: fn(PackageOperation, &str) -> Text,
+    pub target_label: fn(&str, &str) -> String,
+    pub message: fn(PackageServiceMessage) -> Text,
+}
+
+#[derive(Clone, Copy)]
+pub enum PackageServiceMessage {
+    MissingDetails,
+    InvalidSelection,
+    OperationUnavailable,
+    NoUpdates,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackageOperation {
     Install,

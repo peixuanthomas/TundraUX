@@ -17,7 +17,7 @@ pub(crate) use app_explorer::properties as explorer_properties;
 pub(crate) use app_home::default_shortcuts as default_home_shortcuts;
 pub(crate) use app_launcher::{entries as launcher_entries, plan_launch};
 pub(crate) use app_logs::{live as log_live, query as log_query};
-pub(crate) use app_packages::operations as package_operations;
+pub(crate) const PACKAGE_RULES: tundra_sdk::PackageRules = app_packages::SERVICE_RULES;
 pub(crate) use app_scheduled_tasks::draft as schedule_draft;
 pub(crate) use app_script_editor::runnable_path as runnable_script_path;
 pub(crate) use app_settings::{

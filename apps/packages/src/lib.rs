@@ -2,8 +2,9 @@
 
 mod configuration;
 mod launcher;
-pub mod operations;
+mod operations;
 pub use configuration::configuration;
+pub use operations::SERVICE_RULES;
 mod records;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

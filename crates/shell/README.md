@@ -88,6 +88,7 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | Special surfaces | `screen_keyboard`, `screen_saver` | Own the visible keyboard target and track idle weather and wake state |
 
 Packages offers Add to Launcher after a successful install and for selected packages in Installed. A batch lets the user pick a package. Multiple commands open a searchable list. A single command fills the existing custom Launcher form, and an empty result leaves the command editable. The Shell saves the entry when the user confirms.
+The native package adapter uses the SDK package rules registered by the app for scope, availability and operation labels before it checks native records and permissions.
 
 ### Page controllers
 

@@ -2,7 +2,7 @@
 
 The software packages app builds the categories, package records, details, actions and launcher choices from the native fields supplied through `tundra-sdk`. The host keeps native identities and rechecks targets, session permissions and supported operations before confirming and running changes.
 
-The category list and host adapter share [operation rules](src/operations.rs) for category IDs, available actions and confirmation labels. Launcher choices use the same target names as package confirmations. Whole-system upgrades keep their explicit wording.
+The category list and host adapter share [operation rules](src/operations.rs) for category IDs, available actions, messages and confirmation labels through the SDK package service contract. Launcher choices use the same target names as package confirmations. Whole-system upgrades keep their explicit wording.
 
 The configuration page declares which actions open Sources or Conflicts and whether each one needs a specific package record. The host checks that request against the declaration, then rechecks the record identity, enabled action and values in the new process.
 
