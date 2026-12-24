@@ -124,7 +124,7 @@ impl ShellSession {
             Some(ShellComponent::Settings) => {
                 ShellCommand::SettingsFormInput(InputEvent::Paste(value.to_owned()))
             }
-            Some(ShellComponent::Logs) => {
+            Some(ShellComponent::Logs) if self.logs_keyboard_target().is_some() => {
                 ShellCommand::LogsFormInput(InputEvent::Paste(value.to_owned()))
             }
             Some(ShellComponent::Launcher) if self.pages.launcher.entry_editor.is_some() => {

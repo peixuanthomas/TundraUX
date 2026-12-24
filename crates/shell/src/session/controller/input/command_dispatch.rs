@@ -41,6 +41,7 @@ impl ShellSession {
                     | ShellScreen::Explorer
                     | ShellScreen::Launcher
                     | ShellScreen::Browser
+                    | ShellScreen::Logs
             )
             && self.page_keyboard_identity().is_some()
         {

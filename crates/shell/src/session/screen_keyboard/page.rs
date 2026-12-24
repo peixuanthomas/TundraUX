@@ -58,6 +58,7 @@ impl ShellSession {
                         || self.pages.system_status.system_status_size_picker.is_some()
                 }
                 Some(ShellComponent::ClockCreateInput) => true,
+                Some(ShellComponent::Logs) => self.logs_keyboard_target().is_some(),
                 _ => false,
             };
             return accepts_text.then(|| overlay.id.clone());
@@ -140,6 +141,11 @@ impl ShellSession {
                     .and_then(|state| state.animation_editor.as_ref())
                 {
                     target.push_str(&format!(":animation:{}", editor.form.selected));
+                }
+            }
+            ShellScreen::Logs => {
+                if let Some((field, searching)) = self.logs_keyboard_target() {
+                    target.push_str(&format!(":{field}:{searching}"));
                 }
             }
             ShellScreen::Clock => {
