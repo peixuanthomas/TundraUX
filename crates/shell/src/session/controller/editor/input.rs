@@ -743,7 +743,7 @@ impl ShellSession {
                         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
                     }
                     Some(ui::EditorHitTarget::TableEdge { .. }) => {
-                        self.notify_status(i18n::msg!("app-editor-table-structure-needs-rich"));
+                        self.report_table(TableFeedback::StructureNeedsRich);
                     }
                     Some(ui::EditorHitTarget::RichTableEdge { table_id, edge }) => {
                         self.edit_editor_table_edge(
@@ -754,7 +754,7 @@ impl ShellSession {
                         );
                     }
                     Some(ui::EditorHitTarget::TableResize { .. }) => {
-                        self.notify_status(i18n::msg!("app-editor-table-resize-needs-rich"));
+                        self.report_table(TableFeedback::ResizeNeedsRich);
                     }
                     Some(ui::EditorHitTarget::RichTableResize {
                         table_id,
@@ -770,12 +770,10 @@ impl ShellSession {
                             start_x: coordinates.0,
                             start_width: width,
                         });
-                        if let Some(message) = (DOCUMENT.table_status)(TableFeedback::Resizing {
+                        self.report_table(TableFeedback::Resizing {
                             column: column_index,
                             width,
-                        }) {
-                            self.notify_status(message);
-                        }
+                        });
                     }
                     Some(ui::EditorHitTarget::Canvas(position)) => {
                         if let Some(search) = &mut self.pages.editor.editor_search_bar {
@@ -1001,10 +999,14 @@ impl ShellSession {
             .entry(resize.table_id)
             .or_default();
         let width = resize.resize(x, columns);
-        if let Some(message) = (DOCUMENT.table_status)(TableFeedback::Resized {
+        self.report_table(TableFeedback::Resized {
             column: resize.column_index,
             width,
-        }) {
+        });
+    }
+
+    fn report_table(&mut self, feedback: TableFeedback) {
+        if let Some(message) = (DOCUMENT.table_status)(feedback) {
             self.notify_status(message);
         }
     }
@@ -1032,13 +1034,11 @@ impl ShellSession {
                 .editor_table_column_widths
                 .remove(&table_id);
         }
-        if let Some(message) = (DOCUMENT.table_status)(TableFeedback::Edited {
+        self.report_table(TableFeedback::Edited {
             edge,
             edit,
             changed,
-        }) {
-            self.notify_status(message);
-        }
+        });
         self.pages.editor.editor_open_menu = None;
         self.pages.editor.editor_focus = ui::EditorFocus::Canvas;
         self.pages.editor.editor_drag_anchor = None;

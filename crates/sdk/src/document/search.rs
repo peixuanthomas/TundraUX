@@ -46,7 +46,15 @@ pub struct PreviewTarget {
 
 use crate::management::ManagementField;
 
+pub enum Status {
+    Searching,
+    Matches { current: usize, count: usize },
+    NoMatch,
+    PreviewLimit,
+}
+
 pub struct Rules {
+    pub status: fn(Status) -> crate::Text,
     pub initial_query: fn(Option<String>) -> Option<String>,
     pub fields: fn(bool, &str, &[ManagementField]) -> Vec<ManagementField>,
     pub help: fn() -> String,

@@ -3,6 +3,10 @@ use tundra_sdk::{Text, msg};
 
 pub(super) fn status(feedback: TableFeedback) -> Option<Text> {
     match feedback {
+        TableFeedback::StructureNeedsRich => {
+            Some(msg!("app-editor-table-structure-needs-rich").into())
+        }
+        TableFeedback::ResizeNeedsRich => Some(msg!("app-editor-table-resize-needs-rich").into()),
         TableFeedback::Resizing { column, width } => Some(begin_resize(column, width)),
         TableFeedback::Resized { column, width } => Some(resized(column, width)),
         TableFeedback::Edited {

@@ -1,6 +1,6 @@
 use super::*;
 use tundra_sdk::document::config::{Effect as ConfigEffect, State as ConfigState};
-use tundra_sdk::document::search::Preview;
+use tundra_sdk::document::search::{Preview, Status as SearchStatus};
 
 /// Private editor state. Configuration contents never enter recovery drafts or task output.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -141,7 +141,11 @@ impl ShellSession {
                     query.replacement,
                     target,
                 );
-                self.config_form("replace", i18n::tr!("app-editor-search-working"), fields);
+                self.config_form(
+                    "replace",
+                    (DOCUMENT.search.status)(SearchStatus::Searching).render_current(),
+                    fields,
+                );
             } else {
                 let result = engine.preview_for(&source, &query.replacement, target);
                 self.finish_editor_preview(result, fields);
@@ -162,7 +166,7 @@ impl ShellSession {
                 .and_then(|s| s.search.as_ref())
                 .is_some_and(|s| !s.pending && s.total_matches == 0)
             {
-                self.notify_status(i18n::msg!("app-editor-config-not-found"));
+                self.notify_status((DOCUMENT.search.status)(SearchStatus::NoMatch));
             }
             self.reveal_source_caret();
         }
@@ -216,7 +220,7 @@ impl ShellSession {
         let Ok(replacements) = result else {
             self.config_form(
                 "replace",
-                i18n::tr!("app-editor-search-preview-limit"),
+                (DOCUMENT.search.status)(SearchStatus::PreviewLimit).render_current(),
                 fields,
             );
             return;

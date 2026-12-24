@@ -363,6 +363,8 @@ impl SourceLineChange {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableFeedback {
+    StructureNeedsRich,
+    ResizeNeedsRich,
     Resizing {
         column: usize,
         width: usize,

@@ -2,7 +2,7 @@ use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 use document_engine::{EditorCommand, search::SearchEngine};
 use tundra_sdk::App;
-use tundra_sdk::document::search::Preview;
+use tundra_sdk::document::search::{Preview, Status as SearchStatus};
 use ui::EditorSearchAction as Action;
 use ui::EditorSearchControl as Control;
 
@@ -233,7 +233,7 @@ impl ShellSession {
                 );
                 self.run_edit_search(false, false);
             }
-            Err(_) => self.notify_status(i18n::msg!("app-editor-search-preview-limit")),
+            Err(_) => self.notify_status((DOCUMENT.search.status)(SearchStatus::PreviewLimit)),
         }
         true
     }

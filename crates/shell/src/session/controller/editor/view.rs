@@ -1,5 +1,6 @@
 use super::*;
 use crate::session::*;
+use tundra_sdk::document::search::Status as SearchStatus;
 
 impl ShellSession {
     pub(super) fn editor_image_protocol(&self) -> ui::EditorImageProtocolStatus {
@@ -443,7 +444,7 @@ impl ShellSession {
                         .editor
                         .editor_inline_replace_request
                         .as_ref()
-                        .map(|_| i18n::tr!("app-editor-search-working"))
+                        .map(|_| (DOCUMENT.search.status)(SearchStatus::Searching).render_current())
                 })
         };
         if !reading
@@ -451,17 +452,15 @@ impl ShellSession {
             && let Some(search) = &state.search
             && search.revision == state.revision()
         {
-            model.status_message = Some(if search.pending {
-                i18n::tr!("app-editor-search-working")
+            let status = if search.pending {
+                SearchStatus::Searching
             } else {
-                i18n::tr!(
-                    "app-editor-search-count",
-                    next_key = ui::EditorMenuAction::FindNext.shortcut_label().unwrap(),
-                    previous_key = ui::EditorMenuAction::FindPrevious.shortcut_label().unwrap(),
-                    current = search.current.map_or(0, |i| search.first_match + i + 1),
-                    count = search.total_matches
-                )
-            });
+                SearchStatus::Matches {
+                    current: search.current.map_or(0, |i| search.first_match + i + 1),
+                    count: search.total_matches,
+                }
+            };
+            model.status_message = Some((DOCUMENT.search.status)(status).render_current());
         }
         if self.pages.editor.script_enabled() {
             model.script_breakpoints = Some(

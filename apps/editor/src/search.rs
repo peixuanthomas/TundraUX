@@ -3,13 +3,16 @@ use std::ops::Range;
 use tundra_sdk::{
     document::{
         commands::EditorMenuAction,
-        search::{PreviewTarget, Query, Replacement, ReplacementPreview, Rules, SearchOptions},
+        search::{
+            PreviewTarget, Query, Replacement, ReplacementPreview, Rules, SearchOptions, Status,
+        },
     },
     management::ManagementField as Field,
     msg,
 };
 
 pub(super) const RULES: Rules = Rules {
+    status,
     initial_query,
     fields,
     help,
@@ -70,6 +73,22 @@ fn fields(replace: bool, selected: &str, remembered: &[Field]) -> Vec<Field> {
         });
     }
     fields
+}
+
+fn status(status: Status) -> tundra_sdk::Text {
+    match status {
+        Status::Searching => msg!("app-editor-search-working"),
+        Status::Matches { current, count } => msg!(
+            "app-editor-search-count",
+            next_key = EditorMenuAction::FindNext.shortcut_label().unwrap(),
+            previous_key = EditorMenuAction::FindPrevious.shortcut_label().unwrap(),
+            current = current,
+            count = count
+        ),
+        Status::NoMatch => msg!("app-editor-config-not-found"),
+        Status::PreviewLimit => msg!("app-editor-search-preview-limit"),
+    }
+    .into()
 }
 
 fn help() -> String {
@@ -137,6 +156,26 @@ fn preview(replacements: &[Replacement]) -> Result<ReplacementPreview<'_>, tundr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_count_uses_the_same_keys_as_the_help() {
+        let count = status(Status::Matches {
+            current: 2,
+            count: 5,
+        });
+        for lang in ["en-US", "zh-CN"] {
+            crate::RESOURCES
+                .with_language(lang, || {
+                    let summary = count.render_current();
+                    assert!(summary.contains("2 / 5"));
+                    for key in [EditorMenuAction::FindNext, EditorMenuAction::FindPrevious] {
+                        let label = key.shortcut_label().unwrap();
+                        assert!(summary.contains(&label) && help().contains(&label));
+                    }
+                })
+                .unwrap();
+        }
+    }
 
     #[test]
     fn the_same_fields_select_an_individual_match_in_either_language() {

@@ -2,7 +2,7 @@
 
 [Instance::launch](src/instance.rs) creates a model, starts it once and hands the initial effects to its template. List, player and document controls use the same typed instance interface for events, pages and close decisions.
 
-Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
+Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
 
 Clock service errors can be reported without a page. Clock pages declare the three limits for a time draft. The application validates submitted times independently of the control.
 
