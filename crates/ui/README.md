@@ -306,4 +306,4 @@ Home and Launcher use the shared [grid measurement](src/components/grid.rs) for 
 
 Grid renderers use the App-provided headings, search prefix, action labels and edit prompts. The Launcher search field receives pointer input in the same measured editable area used to render it.
 
-The [wizard layout](src/screens/auth/layout.rs) measures each declared field and action. It places short options on one row, stacks wide labels, and scrolls lists and longer pages. The resulting controls drive drawing, hit testing and automation using the same rectangles. Keyboard focus belongs to the current field ID. The layout follows selected values while wheel browsing leaves the draft intact.
+The [wizard layout](src/screens/auth/layout.rs) measures each declared field and action. It places short options on one row, stacks wide labels, and scrolls lists and longer pages. The resulting controls identify their step and drive drawing, hit testing and automation using the same rectangles. Keyboard focus belongs to the current field ID. The layout follows selected values while wheel browsing leaves the draft intact.

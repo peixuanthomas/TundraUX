@@ -6,6 +6,7 @@ use crate::components::{ScrollbarLayout, contains_point, terminal_width};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WizardControl {
+    pub step: Id,
     pub field: Id,
     pub area: Rect,
     pub enabled: bool,
@@ -304,7 +305,7 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
             .filter(|_| step.id != model.page.step && step.complete)
         {
             let rect = layout.project(layout.rail_step_row(index));
-            push_action(&mut layout.controls, action, rect);
+            push_action(&mut layout.controls, model.page.step, action, rect);
         }
     }
     let content = Rect::new(column_x, 0, controls_width, canvas.height);
@@ -369,6 +370,7 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
                 let area = layout.project(area.intersection(rows));
                 if !area.is_empty() {
                     layout.controls.push(WizardControl {
+                        step: model.page.step,
                         field: field.id,
                         area,
                         enabled: choice.enabled,
@@ -417,6 +419,7 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
         right -= width;
         push_action(
             &mut layout.controls,
+            model.page.step,
             action,
             Rect::new(right, footer.y, width, footer.height),
         );
@@ -433,6 +436,7 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
             .min(right.saturating_sub(left));
         push_action(
             &mut layout.controls,
+            model.page.step,
             action,
             Rect::new(left, footer.y, width, footer.height),
         );
@@ -441,9 +445,15 @@ pub fn setup_layout(area: Rect, model: &SetupViewModel) -> SetupLayout {
     layout
 }
 
-fn push_action(controls: &mut Vec<WizardControl>, action: &tundra_sdk::wizard::Action, area: Rect) {
+fn push_action(
+    controls: &mut Vec<WizardControl>,
+    step: Id,
+    action: &tundra_sdk::wizard::Action,
+    area: Rect,
+) {
     if !area.is_empty() {
         controls.push(WizardControl {
+            step,
             field: action.id,
             area,
             enabled: action.enabled,
