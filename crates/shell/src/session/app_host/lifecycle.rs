@@ -155,10 +155,10 @@ where
     fn receive(&mut self, message: ShellToApp) -> io::Result<()> {
         let _language = i18n::enter_snapshot(self.language());
         self.status_dirty = true;
-        let active = self.window.visible
+        let visible = self.window.visible
             && !self.window.frozen
-            && self.focused
             && self.window.close_status != WindowClose::Confirmed;
+        let active = visible && self.focused;
         match message {
             ShellToApp::Viewport {
                 layout,
@@ -171,12 +171,18 @@ where
                 layout,
                 event,
             } => {
-                if !active || layout != self.layout || serial <= self.window.input_fences.processed
+                if !visible || layout != self.layout || serial <= self.window.input_fences.processed
+                {
+                    return Ok(());
+                }
+                let mut input = serde_json::from_value(event)?;
+                // A split routes the wheel to the pane under the pointer without moving keyboard focus.
+                if !self.focused
+                    && !matches!(input, InputEvent::Mouse(mouse) if mouse.scroll_direction().is_some())
                 {
                     return Ok(());
                 }
                 self.window.input_fences.observe_input(serial);
-                let mut input = serde_json::from_value(event)?;
                 if let InputEvent::Mouse(mouse) = &mut input {
                     mouse.position.row = mouse.position.row.saturating_add(self.content_top);
                 }

@@ -1148,7 +1148,7 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
 }
 
 #[test]
-fn a_visible_unfocused_pane_drops_input_and_cancels_armed_controls() {
+fn a_visible_unfocused_pane_only_accepts_current_wheel_input_and_cancels_armed_controls() {
     with_browser_host(|host| {
         host.view.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
         host.receive(ShellToApp::Viewport {
@@ -1169,5 +1169,38 @@ fn a_visible_unfocused_pane_drops_input_and_cancels_armed_controls() {
         }
         assert_eq!(host.window.input_fences.processed, 0);
         assert!(!host.view.state.help_open);
+
+        let view = &mut host.view.state.pages.browser.view;
+        view.panel = ui::browser::Panel::Bookmarks;
+        Arc::make_mut(&mut view.data).bookmarks = (0..80)
+            .map(|index| tundra_sdk::web::Bookmark {
+                title: index.to_string(),
+                url: format!("https://example.org/{index}"),
+            })
+            .collect();
+        let wheel = |layout, serial| ShellToApp::Input {
+            serial,
+            layout: LayoutGeneration(layout),
+            event: serde_json::to_value(InputEvent::mouse_scroll(ScrollDirection::Down, (24, 10)))
+                .unwrap(),
+        };
+        host.receive(wheel(1, 3)).unwrap();
+        assert_eq!(host.view.state.pages.browser.view.offset(), 0);
+        host.receive(wheel(2, 4)).unwrap();
+        host.receive(wheel(2, 4)).unwrap();
+        assert_eq!(host.window.input_fences.processed, 4);
+        assert_eq!(host.view.state.pages.browser.view.offset(), 3);
+        assert!(!host.focused);
+
+        host.receive(ShellToApp::Viewport {
+            layout: LayoutGeneration(3),
+            size: Some(host.size),
+            visible: false,
+            focused: false,
+        })
+        .unwrap();
+        host.receive(wheel(3, 5)).unwrap();
+        assert_eq!(host.window.input_fences.processed, 4);
+        assert_eq!(host.view.state.pages.browser.view.offset(), 3);
     });
 }
