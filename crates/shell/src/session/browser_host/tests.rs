@@ -284,6 +284,68 @@ fn page_changes_retain_address_draft_focus_and_safe_indices() {
 }
 
 #[test]
+fn a_browser_row_replaced_before_release_does_not_activate() {
+    let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+    state.open_browser(None);
+    let area = state.touch_main();
+    let width = area.width.saturating_sub(1);
+    let mut snapshot = Page {
+        tab: 1,
+        document: 1,
+        title: "Original page".into(),
+        url: "https://example.org/".into(),
+        items: vec![Item {
+            kind: Kind::Link,
+            url: "https://example.org/article".into(),
+            ..item(11, "Read article")
+        }],
+        ..Default::default()
+    };
+    state
+        .pages
+        .browser
+        .view
+        .panel_to(Panel::Web, Control::Canvas);
+    update_page(&mut state.pages.browser, snapshot.clone(), width);
+    let row = Control::Row(0);
+    let rect = ui::browser::layout(area, &state.pages.browser.view)
+        .rect(row)
+        .unwrap();
+    let point = (rect.x + rect.width / 2, rect.y);
+
+    state.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, point));
+    assert_eq!(state.pages.browser.view.pressed, Some(row));
+    snapshot.title = "Updated title".into();
+    update_page(&mut state.pages.browser, snapshot.clone(), width);
+    state.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, point));
+    assert_eq!(
+        state.pages.browser.commands.pop_front(),
+        Some(Command::Activate(11))
+    );
+    assert!(state.pages.browser.commands.is_empty());
+
+    state.handle_browser_input(InputEvent::mouse_down(PointerButton::Left, point));
+    snapshot.items.insert(
+        0,
+        Item {
+            kind: Kind::Button,
+            ..item(22, "Show dialog")
+        },
+    );
+    update_page(&mut state.pages.browser, snapshot, width);
+    assert_eq!(
+        ui::browser::layout(area, &state.pages.browser.view).hit(point),
+        Some(row)
+    );
+    state.handle_browser_input(InputEvent::mouse_up(PointerButton::Left, point));
+    assert!(
+        state.pages.browser.commands.is_empty(),
+        "{:?}",
+        state.pages.browser.commands
+    );
+}
+
+#[test]
 fn switching_tabs_after_clearing_history_only_records_new_navigations() {
     let mut page = BrowserPageState::default();
     let first = Page {
