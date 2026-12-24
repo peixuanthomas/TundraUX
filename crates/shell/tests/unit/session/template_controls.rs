@@ -140,6 +140,23 @@ fn launch_input(
 }
 
 #[test]
+fn terminal_start_rechecks_the_same_permission_as_the_launcher() {
+    let app = WindowApplication::CommandLine.registration().unwrap();
+    for role in [UserRole::Guest, UserRole::User, UserRole::Admin] {
+        let (init, services) = launch_input(app, role);
+        let allowed = role != UserRole::Guest;
+        assert_eq!(
+            HostLaunch::authorize(init, &services, Some(app)).is_ok(),
+            allowed,
+            "{role}"
+        );
+    }
+    let (stale, _) = launch_input(app, UserRole::Admin);
+    let (_, current) = launch_input(app, UserRole::User);
+    assert!(HostLaunch::authorize(stale, &current, Some(app)).is_err());
+}
+
+#[test]
 fn window_launch_passes_checked_revisions_and_keeps_guest_profiles_private() {
     let page = WindowApplication::Settings.registration().unwrap();
     let (init, session) = launch_input(page, UserRole::User);

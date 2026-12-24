@@ -80,13 +80,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn can_execute_command_line(&self) -> bool {
-        PermissionService::new(self.debug_policy)
-            .authorize(
-                self.app.auth_session(),
-                PermissionAction::ExecuteCommandLine,
-                Some(launch_service::COMMAND_LINE_ID),
-            )
-            .allowed
+        command_line_authorization(self.debug_policy, self.app.auth_session()).allowed
     }
 
     #[cfg(test)]

@@ -6,6 +6,7 @@ pub(super) use auto_admin::{AutoAdminJob, AutoAdminState};
 mod browser;
 mod clock;
 mod command_line;
+pub(super) use command_line::command_line_authorization;
 mod diagnostics;
 mod editor;
 mod explorer;

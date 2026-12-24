@@ -108,13 +108,7 @@ impl AppHost<Controls> {
             && policy
                 .authorize(Some(&auth), PermissionAction::ManageLauncher, None)
                 .allowed
-            && policy
-                .authorize(
-                    Some(&auth),
-                    PermissionAction::ExecuteCommandLine,
-                    Some(launch_service::COMMAND_LINE_ID),
-                )
-                .allowed;
+            && command_line_authorization(DebugPolicy::current_build(), Some(&auth)).allowed;
         let appearance = profile.appearance.unwrap_or_default();
         let theme = crate::startup::appearance_theme(&appearance);
         let started = Instant::now();

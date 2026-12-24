@@ -1,5 +1,16 @@
 use crate::session::*;
 
+pub(in crate::session) fn command_line_authorization(
+    policy: DebugPolicy,
+    auth: Option<&AuthSession>,
+) -> identity::Authorization {
+    PermissionService::new(policy).authorize(
+        auth,
+        PermissionAction::ExecuteCommandLine,
+        Some(launch_service::COMMAND_LINE_ID),
+    )
+}
+
 impl ShellSession {
     #[cfg(test)]
     pub(in crate::session) fn open_command_line(&mut self) {
@@ -17,11 +28,7 @@ impl ShellSession {
         launcher_id: Option<String>,
         new_session: bool,
     ) {
-        let authorization = PermissionService::new(self.debug_policy).authorize(
-            self.app.auth_session(),
-            PermissionAction::ExecuteCommandLine,
-            Some(launch_service::COMMAND_LINE_ID),
-        );
+        let authorization = command_line_authorization(self.debug_policy, self.app.auth_session());
         if !authorization.allowed {
             let message = match authorization.reason.as_deref() {
                 Some("not_authenticated") => i18n::LocalizedText::from(i18n::msg!(

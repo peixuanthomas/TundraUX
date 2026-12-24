@@ -22,9 +22,8 @@ impl HostLaunch {
         }
         let user = auth.as_ref().filter(|actor| actor.role != UserRole::Guest);
         if let Some(app) = registration {
-            let descriptor = app.descriptor;
-            if !descriptor.available_on_platform(platform.kind())
-                || (descriptor.admin_only && user.is_none_or(|actor| actor.role != UserRole::Admin))
+            let terminal = command_line_authorization(DebugPolicy::current_build(), user);
+            if !app.available_on(platform.kind(), terminal.allowed)
                 || (matches!(app.factory, Factory::List(_) | Factory::Player(_)) && user.is_none())
             {
                 return Err(io::ErrorKind::PermissionDenied.into());

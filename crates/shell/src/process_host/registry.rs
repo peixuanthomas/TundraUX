@@ -212,6 +212,11 @@ impl Application {
         self.descriptor.id.trim_start_matches("builtin.")
     }
 
+    pub fn available_on(&self, platform: PlatformKind, can_execute_command_line: bool) -> bool {
+        self.descriptor.available_on_platform(platform)
+            && (!self.descriptor.admin_only || can_execute_command_line)
+    }
+
     pub fn launch<T: RegisteredTemplate>(&self, launch: Launch) -> (Instance<T>, Vec<T::Effect>) {
         let create = T::factory(self.factory).expect("registered template matches its driver");
         Instance::launch(create, launch)
@@ -311,12 +316,10 @@ applications! {
 
 pub(crate) fn available(
     platform: PlatformKind,
-    admin: bool,
+    can_execute_command_line: bool,
 ) -> impl Iterator<Item = &'static Application> {
     APPLICATIONS.iter().filter(move |app| {
-        !app.entry.is_layer()
-            && app.descriptor.available_on_platform(platform)
-            && (admin || !app.descriptor.admin_only)
+        !app.entry.is_layer() && app.available_on(platform, can_execute_command_line)
     })
 }
 
