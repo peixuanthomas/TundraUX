@@ -233,7 +233,6 @@ settings-category-name =
 
 settings-device-unavailable = 不可用
 
-settings-git-tree-unavailable = 无法读取 Git 历史。请确认已安装 Git，然后按 F5 重试。{ $reason }
 settings-release-latest = GitHub 最新正式版
 
 settings-check-mode-description = 检查所选更新模式，显示发布说明或 master 提交记录。

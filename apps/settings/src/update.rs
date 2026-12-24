@@ -1,6 +1,5 @@
 use tundra_sdk::{
     Text,
-    help::Key,
     install::{
         UpdateCheckResult, UpdatePhase, UpdateProgress, UpdateProgressDetail, UpdateRelation,
     },
@@ -26,8 +25,7 @@ pub struct State {
     pub mode: LinuxUpdateMode,
     pub activity: Option<Activity>,
     pub check_result: Option<UpdateCheckResult>,
-    pub git_selected: Option<usize>,
-    pub git_offset: usize,
+    pub selected_sha: Option<String>,
     pub phase: Option<UpdatePhase>,
     pub status: Text,
     pub error: Option<Text>,
@@ -42,8 +40,7 @@ impl Default for State {
             mode: LinuxUpdateMode::default(),
             activity: None,
             check_result: None,
-            git_selected: None,
-            git_offset: 0,
+            selected_sha: None,
             phase: None,
             status: msg!("app-settings-not-checked").into(),
             error: None,
@@ -55,39 +52,21 @@ impl Default for State {
 }
 
 impl State {
-    pub fn graph_focused(&self) -> bool {
-        self.git_selected
-            .zip(self.check_result.as_ref())
-            .is_some_and(|(selected, check)| selected < check.git_rows().len())
-    }
-
-    pub fn graph_target(&self, key: Key, capacity: usize) -> Option<usize> {
-        let rows = self.check_result.as_ref()?.git_rows();
-        let index = self.git_selected.filter(|index| *index < rows.len())?;
-        let first = || rows.iter().position(|row| row.commit.is_some());
-        let last = || rows.iter().rposition(|row| row.commit.is_some());
-        match key {
-            Key::Up => rows[..index].iter().rposition(|row| row.commit.is_some()),
-            Key::Down => rows[index + 1..]
-                .iter()
-                .position(|row| row.commit.is_some())
-                .map(|next| index + 1 + next),
-            Key::Home => first(),
-            Key::End => last(),
-            Key::PageUp => rows[..=index.saturating_sub(capacity)]
-                .iter()
-                .rposition(|row| row.commit.is_some())
-                .or_else(first),
-            Key::PageDown => {
-                let start = index.saturating_add(capacity).min(rows.len() - 1);
-                rows[start..]
-                    .iter()
-                    .position(|row| row.commit.is_some())
-                    .map(|next| start + next)
-                    .or_else(last)
-            }
-            _ => None,
+    pub fn select_build(&mut self, sha: String) -> bool {
+        if self.busy()
+            || self.confirmed_sha.is_some()
+            || !self.check_result.as_ref().is_some_and(|check| {
+                check.release.is_none()
+                    && check
+                        .git_rows()
+                        .iter()
+                        .any(|row| row.commit.as_ref().is_some_and(|commit| commit.sha == sha))
+            })
+        {
+            return false;
         }
+        self.selected_sha = Some(sha);
+        true
     }
 
     pub fn busy(&self) -> bool {
@@ -115,8 +94,7 @@ impl State {
         self.error = None;
         self.activity = None;
         self.check_result = None;
-        self.git_selected = None;
-        self.git_offset = 0;
+        self.selected_sha = None;
         self.busy = true;
         self.phase = Some(UpdatePhase::Checking);
         self.status = msg!("app-settings-checking-github").into();
@@ -128,11 +106,7 @@ impl State {
         self.phase = None;
         self.error = None;
         self.status = checked_update_label(&result);
-        self.git_selected = result.git_rows().iter().position(|row| {
-            row.commit
-                .as_ref()
-                .is_some_and(|commit| commit.sha == result.head_sha)
-        });
+        self.selected_sha = None;
         self.check_result = Some(result);
     }
 
@@ -234,12 +208,7 @@ impl State {
 
     pub fn selected_build(&self) -> Option<&str> {
         let check = self.check_result.as_ref()?;
-        Some(
-            self.git_selected
-                .and_then(|index| check.git_rows().get(index))
-                .and_then(|row| row.commit.as_ref())
-                .map_or(check.head_sha.as_str(), |commit| commit.sha.as_str()),
-        )
+        Some(self.selected_sha.as_deref().unwrap_or(&check.head_sha))
     }
 
     pub fn append_output(&mut self, text: &str) {
@@ -471,9 +440,24 @@ pub(super) fn page(build: &Build<'_>) -> Update {
             accept: msg!("app-settings-confirm").render_current(),
         }
     });
+    let history = source.then(|| UpdateHistory {
+        rows: build
+            .git_tree
+            .and_then(|tree| tree.as_ref().ok())
+            .cloned()
+            .unwrap_or_default(),
+        selected: build.selected.map(str::to_owned),
+        unavailable: match build.git_tree {
+            Some(Err(reason)) => {
+                Some(msg!("app-settings-git-tree-unavailable", reason = reason.clone()).into())
+            }
+            _ => None,
+        },
+        selection_enabled: !build.busy,
+    });
     Update {
         groups: vec![Group::new("", items)],
-        source,
+        history,
         action,
         confirmation,
     }

@@ -74,8 +74,12 @@ impl ShellSession {
         } else if state.category == ui::SettingsCategory::Update {
             let identity = update_service::current_build_identity();
             let build = self.settings_build(&identity);
-            let (cards, update) =
-                update_settings_view(settings.sections, &self.settings_update_state, &build);
+            let (cards, update) = update_settings_view(
+                settings.sections,
+                &self.settings_update_state,
+                &build,
+                self.pages.settings.update_history,
+            );
             (cards, Some(update))
         } else {
             let cards = if state.category.is_system_device() {
@@ -270,6 +274,10 @@ pub(super) fn settings_build<'a>(
             identical: check.relation == UpdateRelation::Identical,
             behind: matches!(check.relation, UpdateRelation::Behind { .. }),
         }),
+        git_tree: update
+            .check_result
+            .as_ref()
+            .and_then(|check| check.git_tree.as_ref()),
         selected: update.selected_build(),
         confirmed: update.confirmed_sha.as_deref(),
         dirty: identity.dirty,
@@ -283,17 +291,18 @@ pub(super) fn update_settings_view(
     sections: &dyn tundra_sdk::settings::Sections,
     update: &SettingsUpdateState,
     build: &tundra_sdk::settings::Build<'_>,
+    scroll: ui::SettingsUpdateHistoryView,
 ) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
     use ui::SettingsUpdatePanel as Panel;
     let check = update.check_result.as_ref();
     let tundra_sdk::settings::Update {
         groups,
-        source,
+        history,
         action,
         confirmation,
     } = sections.update(build);
     let mut activity = ui::components::UpdateActivityViewModel {
-        show_build_details: source,
+        show_build_details: history.is_some(),
         ..Default::default()
     };
     if let Some(progress) = &update.activity {
@@ -308,23 +317,10 @@ pub(super) fn update_settings_view(
         }
         activity.output.clone_from(&progress.output);
     }
-    let panel = if source {
-        let tree = check.and_then(|check| check.git_tree.as_ref());
-        let message = match tree {
-            Some(Err(reason)) => {
-                i18n::tr!("settings-git-tree-unavailable", reason = reason.clone())
-            }
-            _ => String::new(),
-        };
+    let panel = if let Some(history) = history {
         Panel::Source {
-            rows: tree
-                .and_then(|tree| tree.as_ref().ok())
-                .cloned()
-                .unwrap_or_default(),
-            message,
-            selected: update.git_selected,
-            offset: update.git_offset,
-            selectable: !build.busy,
+            history,
+            scroll,
             activity,
         }
     } else if action.is_some() {

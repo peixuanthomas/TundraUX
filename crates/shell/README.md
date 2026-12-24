@@ -6,6 +6,8 @@ The [host state](src/host_state/) stores session data and the service handles fo
 
 The [standalone template test](tests/template_backend.rs) uses only the Apps and SDK. It sends the same actions from two text layouts and checks the resulting selection, request or state. Both layouts can request reading mode without a graphics backend. See the [commands and results](../../docs/app-host-validation.md#independent-checks).
 
+The Settings update adapter passes the UI Kit's selected SHA to Settings. Settings validates the revision before Shell opens confirmation or submits work to the update service.
+
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
 
 The [application registry](src/process_host/registry.rs) lists the services needed by each entry. Both editors use the document service. AppHost connects the script runtime when a document first requests a script workspace, including when a regular Editor window switches to that workspace. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.

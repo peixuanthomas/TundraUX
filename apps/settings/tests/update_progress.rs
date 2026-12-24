@@ -76,11 +76,8 @@ fn update_progress_retains_meters_and_bounds_live_output() {
 }
 
 #[test]
-fn source_selection_skips_connectors_and_refresh_selects_the_remote_head() {
-    use tundra_sdk::{
-        help::Key,
-        install::{UpdateCheckResult, UpdateGitCommit, UpdateGitRow, UpdateRelation},
-    };
+fn source_installation_uses_the_selected_sha_and_refreshes_the_remote_head() {
+    use tundra_sdk::install::{UpdateCheckResult, UpdateGitCommit, UpdateGitRow, UpdateRelation};
     let mut state = State::default();
     let rows = [Some("head"), None, Some("branch"), None, Some("older")].map(|sha| UpdateGitRow {
         graph: String::new(),
@@ -98,17 +95,14 @@ fn source_selection_skips_connectors_and_refresh_selects_the_remote_head() {
         commits: vec![],
         git_tree: Some(Ok(rows.into())),
     });
-    assert_eq!(state.git_selected, Some(0));
     assert_eq!(state.selected_build(), Some("head"));
-    assert_eq!(state.graph_target(Key::Down, 1), Some(2));
-    assert_eq!(state.graph_target(Key::PageDown, 3), Some(4));
-    state.git_selected = Some(2);
+    assert!(!state.select_build("missing".into()));
+    assert!(state.select_build("branch".into()));
     assert_eq!(state.selected_build(), Some("branch"));
-    assert_eq!(state.graph_target(Key::Up, 1), Some(0));
-    assert_eq!(state.graph_target(Key::PageUp, 9), Some(0));
     assert!(!state.request_install(true, true, true, true).unwrap());
     assert!(state.request_install(false, true, false, true).is_err());
     assert!(state.request_install(false, true, true, true).unwrap());
+    assert!(!state.select_build("older".into()));
     assert!(state.take_confirmed(false).is_err());
     assert_eq!(state.take_confirmed(true).unwrap(), None);
     assert!(state.request_install(false, true, true, true).unwrap());
@@ -123,7 +117,7 @@ fn source_selection_skips_connectors_and_refresh_selects_the_remote_head() {
     assert!(state.begin_check(true, false));
     assert!(state.busy());
     assert!(state.selected_build().is_none());
-    assert!(!state.graph_focused());
+    assert!(!state.select_build("branch".into()));
 }
 
 #[test]

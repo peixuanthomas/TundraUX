@@ -1026,11 +1026,13 @@ fn update_activity_shows_both_meters_and_latest_output_with_page_scrolling() {
     model.cards.clear();
     model.update = Some(SettingsUpdateViewModel {
         panel: SettingsUpdatePanel::Source {
-            rows: Default::default(),
-            message: "Checking Git history".into(),
-            selected: None,
-            offset: 0,
-            selectable: false,
+            history: tundra_sdk::settings::UpdateHistory {
+                rows: Default::default(),
+                selected: None,
+                unavailable: Some("Checking Git history".into()),
+                selection_enabled: false,
+            },
+            scroll: Default::default(),
             activity: UpdateActivityViewModel {
                 show_build_details: true,
                 download: UpdateMeterViewModel {
@@ -1110,18 +1112,20 @@ fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
         commit('b', "| * ", "feature", "分支提交"),
     ]
     .into_iter()
-    .chain((0..20).map(|_| commit('c', "* ", "", "Earlier build")))
+    .chain(('c'..='v').map(|sha| commit(sha, "* ", "", "Earlier build")))
     .collect();
     let mut model = sample_model();
     model.cards.clear();
     model.selected_category = SettingsCategory::Update;
     model.update = Some(SettingsUpdateViewModel {
         panel: SettingsUpdatePanel::Source {
-            rows,
-            message: String::new(),
-            selected: Some(2),
-            offset: 0,
-            selectable: true,
+            history: tundra_sdk::settings::UpdateHistory {
+                rows,
+                selected: Some("b".repeat(40)),
+                unavailable: None,
+                selection_enabled: true,
+            },
+            scroll: Default::default(),
             activity: ui::components::UpdateActivityViewModel {
                 show_build_details: true,
                 ..Default::default()
@@ -1130,7 +1134,7 @@ fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
         action: None,
         confirmation: None,
     });
-    for (width, height) in [(108, 20), (64, 18)] {
+    for (width, height) in [(108, 20), (120, 36), (180, 50), (64, 18)] {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let mut layout = None;
         terminal
@@ -1153,15 +1157,28 @@ fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
             .as_ref()
             .unwrap();
         let row = graph.rows;
-        assert!(graph.scrollbar.is_some());
         assert_eq!(
             settings_hit_test(&layout, (row.x, row.y)),
-            Some(SettingsHitTarget::UpdateCommit(0))
+            Some(SettingsHitTarget::UpdateCommit("a".repeat(40)))
         );
         assert_eq!(settings_hit_test(&layout, (row.x, row.y + 1)), None);
         assert_eq!(
             settings_hit_test(&layout, (row.right() - 1, row.y + 2)),
-            Some(SettingsHitTarget::UpdateCommit(2))
+            Some(SettingsHitTarget::UpdateCommit("b".repeat(40)))
+        );
+        let movement = |key| graph.key(&ui::KeyEvent::new(key));
+        let select = |sha: char| {
+            Some(ui::SettingsUpdateHistoryInput::Select(
+                sha.to_string().repeat(40),
+            ))
+        };
+        assert_eq!(movement(ui::Key::Up), select('a'));
+        assert_eq!(movement(ui::Key::Down), select('c'));
+        assert_eq!(movement(ui::Key::End), select('v'));
+        let target = (graph.capacity + 2).min(22);
+        assert_eq!(
+            movement(ui::Key::PageDown),
+            select(char::from(b'c' + (target - 3) as u8))
         );
         for text in ["Git tree", "●", "│\\", "bbbbbbbb (feature)"] {
             assert!(terminal_output(&terminal).contains(text), "missing {text}");
@@ -1175,6 +1192,27 @@ fn update_git_tree_renders_merge_lines_and_only_targets_commit_rows() {
             x += cell.cell_width().max(1);
         }
         assert!(line.contains("bbbbbbbb (feature) 分支提交"), "{line}");
+    }
+    let SettingsUpdatePanel::Source { history, .. } = &mut model.update.as_mut().unwrap().panel
+    else {
+        unreachable!();
+    };
+    history.selected = Some("v".repeat(40));
+    for (width, height) in [(180, 50), (108, 20), (64, 18)] {
+        let layout = settings_layout(Rect::new(0, 0, width, height), &model);
+        let graph = layout
+            .update_content
+            .as_ref()
+            .unwrap()
+            .graph
+            .as_ref()
+            .unwrap();
+        assert!((graph.offset..graph.offset + graph.capacity).contains(&22));
+        let point = (graph.rows.x, graph.rows.y + (22 - graph.offset) as u16);
+        assert_eq!(
+            settings_hit_test(&layout, point),
+            Some(SettingsHitTarget::UpdateCommit("v".repeat(40)))
+        );
     }
 }
 

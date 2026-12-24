@@ -9,8 +9,8 @@ mod slider;
 pub use slider::SettingsSliderLayout;
 mod update;
 pub use update::{
-    SettingsUpdateConfirmationViewModel, SettingsUpdateGraphLayout, SettingsUpdateLayout,
-    SettingsUpdatePanel, SettingsUpdateViewModel,
+    SettingsUpdateConfirmationViewModel, SettingsUpdateGraphLayout, SettingsUpdateHistoryInput,
+    SettingsUpdateHistoryView, SettingsUpdateLayout, SettingsUpdatePanel, SettingsUpdateViewModel,
 };
 
 use ratatui::Frame;
@@ -246,7 +246,7 @@ pub struct SettingsPickerOptionLayout {
     pub area: Rect,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsHitTarget {
     Application(SettingsApplication),
     OverlayApply,
@@ -261,7 +261,7 @@ pub enum SettingsHitTarget {
     FileExtensionsEditor,
     TimeSyncServerEditor,
     NumberEditor,
-    UpdateCommit(usize),
+    UpdateCommit(String),
     UpdateConfirm,
     UpdateCancel,
 }
@@ -670,13 +670,13 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
     {
         return Some(SettingsHitTarget::Field(field.field));
     }
-    if let Some(index) = layout
+    if let Some(sha) = layout
         .update_content
         .as_ref()
         .and_then(|content| content.graph.as_ref())
         .and_then(|graph| graph.commit_at(point))
     {
-        return Some(SettingsHitTarget::UpdateCommit(index));
+        return Some(SettingsHitTarget::UpdateCommit(sha));
     }
     layout
         .category_cards

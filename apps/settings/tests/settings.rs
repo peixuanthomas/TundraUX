@@ -266,6 +266,7 @@ fn update_actions_follow_the_selected_build_permissions_and_progress() {
                     identical: true,
                     behind: false,
                 }),
+                git_tree: None,
                 selected: Some("aaaaaaaa"),
                 confirmed: None,
                 dirty: false,

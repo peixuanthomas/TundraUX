@@ -1,67 +1,15 @@
 use crate::session::*;
 
 impl ShellSession {
-    pub(super) fn select_update_commit(&mut self, index: usize) {
-        let update = &self.settings_update_state;
-        if update.busy() {
-            return;
-        }
+    pub(super) fn select_update_commit(&mut self, sha: String, offset: usize) {
         let Some(state) = self.pages.settings.settings_state.as_mut() else {
             return;
         };
-        state.focus = ui::SettingsFocus::Content;
-        state.selected_field = ui::SettingsField::UpdateGitTree;
-        self.settings_update_state.git_selected = Some(index);
-        self.reveal_selected_update_commit();
-    }
-
-    pub(super) fn reveal_selected_update_commit(&mut self) {
-        let Some(selected) = self.settings_update_state.git_selected else {
-            return;
-        };
-        let Some(graph) = self
-            .current_settings_layout()
-            .and_then(|layout| layout.update_content)
-            .and_then(|content| content.graph)
-        else {
-            return;
-        };
-        self.settings_update_state.git_offset = graph.offset.clamp(
-            selected.saturating_add(1).saturating_sub(graph.capacity),
-            selected,
-        );
-    }
-
-    pub(super) fn handle_update_graph_key(&mut self, key: &InputKey) -> bool {
-        let capacity = if matches!(key, InputKey::PageUp | InputKey::PageDown) {
-            self.current_settings_layout()
-                .and_then(|layout| layout.update_content)
-                .and_then(|content| content.graph)
-                .map_or(1, |graph| graph.capacity)
-        } else {
-            1
-        };
-        use tundra_sdk::help::Key;
-        if !self.settings_update_state.graph_focused() {
-            return false;
+        if self.settings_update_state.select_build(sha) {
+            state.focus = ui::SettingsFocus::Content;
+            state.selected_field = ui::SettingsField::UpdateGitTree;
+            self.pages.settings.update_history.follow_selection(offset);
         }
-        let key = match key {
-            InputKey::Up => Key::Up,
-            InputKey::Down => Key::Down,
-            InputKey::Home => Key::Home,
-            InputKey::End => Key::End,
-            InputKey::PageUp => Key::PageUp,
-            InputKey::PageDown => Key::PageDown,
-            InputKey::Enter | InputKey::Char(' ') => {
-                self.open_update_confirmation();
-                return true;
-            }
-            _ => return false,
-        };
-        if let Some(index) = self.settings_update_state.graph_target(key, capacity) {
-            self.select_update_commit(index);
-        }
-        true
     }
 
     pub(in crate::session) fn cancel_update(&mut self) {
@@ -144,6 +92,7 @@ impl ShellSession {
             self.notify_update_status();
             return;
         }
+        self.pages.settings.update_history = Default::default();
         match self.settings_task_runtime.submit_update_check(
             update_service::current_build_identity(),
             self.settings_update_state.mode,
@@ -281,7 +230,6 @@ impl ShellSession {
                 SettingsUpdateTaskEvent::CheckCompleted(Ok(result)) => {
                     self.settings_update_state.checked(result);
                     self.notify_update_status();
-                    self.reveal_selected_update_commit();
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Err(error))
                 | SettingsUpdateTaskEvent::PrepareCompleted(Err(error)) => {

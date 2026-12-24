@@ -152,6 +152,7 @@ pub(super) struct SettingsPageState {
     app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::settings::SettingsTemplate>>,
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
+    pub(super) update_history: ui::SettingsUpdateHistoryView,
 }
 
 impl SettingsPageState {

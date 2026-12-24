@@ -10,7 +10,7 @@ fn update_settings_view(
     use tundra_sdk::App as _;
     let app = crate::process_host::registry::settings();
     let build = super::view::settings_build(identity, update, platform, supported, admin);
-    super::view::update_settings_view(app.page().sections, update, &build)
+    super::view::update_settings_view(app.page().sections, update, &build, Default::default())
 }
 
 #[test]
@@ -359,12 +359,12 @@ fn beta_keeps_history_when_current_and_confirms_a_different_build() {
     .into()));
     let (_, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(
-        matches!(view.panel, ui::SettingsUpdatePanel::Source { ref rows, ref activity, .. }
-        if rows.len() == 1 && activity.show_build_details)
+        matches!(view.panel, ui::SettingsUpdatePanel::Source { ref history, ref activity, .. }
+        if history.rows.len() == 1 && activity.show_build_details)
     );
     assert!(!view.action.unwrap().enabled);
 
-    update.git_selected = Some(0);
+    assert!(update.select_build(older));
     update.confirmed_sha = update.selected_build().map(str::to_owned);
     let (cards, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(cards[0].items[2].value.contains("bbbbbbb"));

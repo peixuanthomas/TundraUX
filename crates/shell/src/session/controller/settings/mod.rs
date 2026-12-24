@@ -258,8 +258,16 @@ impl ShellSession {
             }
             if focus == ui::SettingsFocus::Content
                 && state.selected_field == ui::SettingsField::UpdateGitTree
-                && self.handle_update_graph_key(&key.key)
+                && let Some(graph) = self.current_update_graph()
+                && let Some(input) = graph.key(key)
             {
+                match input {
+                    ui::SettingsUpdateHistoryInput::Select(sha) => {
+                        self.select_update_commit(sha, graph.offset);
+                    }
+                    ui::SettingsUpdateHistoryInput::Install => self.open_update_confirmation(),
+                    ui::SettingsUpdateHistoryInput::Unchanged => {}
+                }
                 self.refresh_hit_map();
                 return;
             }
@@ -376,10 +384,10 @@ impl ShellSession {
                 if let Some(graph) = layout.update_content.and_then(|content| content.graph)
                     && rect_contains(graph.rows, point)
                 {
-                    self.settings_update_state.git_offset = graph
-                        .offset
-                        .saturating_add_signed(delta)
-                        .min(graph.total.saturating_sub(graph.capacity));
+                    self.pages
+                        .settings
+                        .update_history
+                        .scroll_to(graph.scrolled_offset(delta));
                     self.refresh_hit_map();
                     return;
                 }
@@ -439,8 +447,10 @@ impl ShellSession {
             }
             Some(ui::SettingsHitTarget::UpdateConfirm) => self.begin_confirmed_update(),
             Some(ui::SettingsHitTarget::UpdateCancel) => self.cancel_update_confirmation(),
-            Some(ui::SettingsHitTarget::UpdateCommit(index)) => {
-                self.select_update_commit(index);
+            Some(ui::SettingsHitTarget::UpdateCommit(sha)) => {
+                if let Some(graph) = layout.update_content.and_then(|content| content.graph) {
+                    self.select_update_commit(sha, graph.offset);
+                }
             }
             Some(ui::SettingsHitTarget::Category(category)) => {
                 self.select_settings_category(category);
@@ -554,7 +564,6 @@ impl ShellSession {
             {
                 self.begin_update_check();
             }
-            self.reveal_selected_update_commit();
         }
         if category == ui::SettingsCategory::RegionTime
             && self
@@ -612,8 +621,13 @@ impl ShellSession {
         }
         self.clamp_settings_scroll();
         self.notify_settings_selection();
-        if field == ui::SettingsField::UpdateGitTree {
-            self.reveal_selected_update_commit();
+        if field == ui::SettingsField::UpdateGitTree
+            && let Some(graph) = self.current_update_graph()
+        {
+            self.pages
+                .settings
+                .update_history
+                .follow_selection(graph.offset);
         }
     }
 
@@ -634,8 +648,8 @@ impl ShellSession {
                     fields.insert(0, ui::SettingsField::ApplicationList);
                 }
                 if let Some(update) = model.update {
-                    if let ui::SettingsUpdatePanel::Source { rows, .. } = update.panel
-                        && !rows.is_empty()
+                    if let ui::SettingsUpdatePanel::Source { history, .. } = update.panel
+                        && history.rows.iter().any(|row| row.commit.is_some())
                     {
                         fields.push(ui::SettingsField::UpdateGitTree);
                     }
@@ -666,6 +680,10 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } => main,
         };
         Some(ui::settings_layout(main, &model))
+    }
+
+    pub(in crate::session) fn current_update_graph(&self) -> Option<ui::SettingsUpdateGraphLayout> {
+        self.current_settings_layout()?.update_content?.graph
     }
 
     pub(in crate::session) fn clamp_settings_scroll(&mut self) {

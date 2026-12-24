@@ -263,6 +263,15 @@ impl ShellSession {
             .or_else(|| self.explorer_action_button_at(point))
             .or_else(|| self.explorer_save_button_at(point))
             .or_else(|| {
+                if self.active_screen() == ShellScreen::Settings
+                    && self.interactive_overlays().is_empty()
+                {
+                    self.current_update_graph()?.button_at(point)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
                 if (self.pages.editor.editor_pdf.is_some()
                     || self.pages.editor.editor_picture_zoom.is_some())
                     && self.hit_map.target_at(point) == Some(ShellComponent::Editor)
@@ -292,6 +301,7 @@ impl ShellSession {
                     .rev()
                     .find(|button| {
                         button.id.as_str() != "editor.markdown-reading-toggle"
+                            && !button.id.as_str().starts_with("settings.update.commit.")
                             && rect_contains(button.area, point)
                     })
                     .cloned()
