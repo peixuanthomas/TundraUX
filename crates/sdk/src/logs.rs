@@ -1,5 +1,6 @@
 //! Query and document choices for a live event list.
 use crate::{Template, Text};
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
@@ -63,7 +64,7 @@ pub struct ServiceLinkDraft<'a> {
 pub struct LogRules {
     pub link: fn(ServiceLinkDraft<'_>) -> ServiceLink,
     pub refresh_interval: Duration,
-    pub newest_order: fn(&[SystemTime]) -> Vec<usize>,
+    pub newest_first: fn(SystemTime, SystemTime) -> Ordering,
     pub merge: for<'a> fn(LiveBatch<'a>, LiveBatch<'a>) -> LiveUpdate,
     pub level: fn(Level) -> LevelPresentation,
     pub phase: fn(Phase) -> Text,

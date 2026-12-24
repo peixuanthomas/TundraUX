@@ -1,4 +1,4 @@
-use std::cmp::Reverse;
+use std::cmp::Ordering;
 use std::collections::HashSet;
 use tundra_sdk::logs::{Level, LiveBatch, LiveUpdate, Phase};
 use tundra_sdk::msg;
@@ -51,8 +51,8 @@ pub fn level_order(level: Level) -> u8 {
     }
 }
 
-pub fn newest_first<T, K: Ord>(rows: &mut [T], timestamp: impl Fn(&T) -> K) {
-    rows.sort_by_key(|row| Reverse(timestamp(row)));
+pub fn newest_first<T: Ord>(left: T, right: T) -> Ordering {
+    right.cmp(&left)
 }
 
 pub const REFRESH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -95,7 +95,7 @@ pub fn merge_live_events<'a>(new: LiveBatch<'a>, mut old: LiveBatch<'a>) -> Live
             rows.push((index, time));
         }
     }
-    newest_first(&mut rows, |&(_, time)| time);
+    rows.sort_by(|&(_, left), &(_, right)| newest_first(left, right));
     if rows.len() > LIVE_LIMIT {
         update.truncated = true;
         update.notices.push(msg!("app-logs-buffer-limited").into());
@@ -164,7 +164,7 @@ mod ordering_tests {
     #[test]
     fn restoring_live_order_keeps_equal_timestamps_stable() {
         let mut rows = [(1, "a"), (2, "b"), (2, "c")];
-        newest_first(&mut rows, |row| row.0);
+        rows.sort_by(|left, right| newest_first(left.0, right.0));
         assert_eq!(rows, [(2, "b"), (2, "c"), (1, "a")]);
     }
 }

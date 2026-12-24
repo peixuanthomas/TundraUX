@@ -105,7 +105,7 @@ Management search places the cursor using the editable rectangle measured by UI,
 Management and Logs page keys move by the number of visible records. The Logs Home key still resumes following. Sort and row activation use the records in the current UI viewport, including after a resize.
 Management and Logs edit and scroll forms through the same `FormDialog` events. Management retains the service field IDs and checks authorization and the target when the form submits.
 The task history service passes source names to the active management page's refresh rules, then applies the returned plan to the authorized data and local history store.
-Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, and restore the viewport using UI's selected and visible event IDs.
+Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, order the existing records by its timestamp comparison, and restore the viewport using UI's selected and visible event IDs.
 Scheduled-task forms send field values and path and preview results to the application-owned SDK draft. The host retains the worker, permission checks and original native task target.
 The embedded prompt reads its translations from the registry and uses the Command Line application's SDK rules for shutdown and restart. Shell validates native options and handles the workspace request.
 The reminder scheduler reports persisted changes and storage errors to a Clock instance that lives with the session and supplies notices even when the Clock window is closed.
