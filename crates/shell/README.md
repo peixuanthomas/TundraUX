@@ -426,3 +426,5 @@ The host reads Home defaults through its SDK page. For saved executables it chec
 The first-run AppHost uses the SDK wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to the App. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path. A button press belongs to its current wizard step, so changing steps cancels the pending release.
 
 The document host uses registered SDK policies for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
+
+The configuration editor collects the current candidate and routes review requests through the registered SDK workflow. The host checks the requested path, permission and version before invoking the system configuration service.

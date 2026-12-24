@@ -2,38 +2,34 @@
 use std::path::{Path, PathBuf};
 use tundra_sdk::document::{
     commands::EditorConfigAction as Action,
-    config::{ConfigCheck, ConfigDocument, ConfigDraft},
+    config::{ConfigCheck, ConfigDocument, ConfigDraft, Effect, Rules, State},
 };
 use tundra_sdk::management::{ManagementField as Field, Values};
 use tundra_sdk::{Text, msg};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct State {
-    pub path: Option<PathBuf>,
-    pub document: Option<ConfigDocument>,
-    pub draft: Option<ConfigDraft>,
-    pub properties: Values,
-    pub service: Option<String>,
-    pub scope: String,
-    pub compare_path: Option<String>,
-    pub restore_id: Option<String>,
-    pub restore_text: Option<String>,
-    pub restore_removes: bool,
-    pub checked_content: Option<String>,
-    pub check: ConfigCheck,
-}
+pub const RULES: Rules = Rules {
+    open,
+    from_draft,
+    save_as,
+    from_fields,
+    check_document_change,
+    save_action,
+    check_open,
+    title,
+    submit_label,
+    activate,
+    failure,
+    history,
+    preview,
+    save_disabled,
+    submit: |state, action, fields, text| submit(state, action, fields, text),
+    request_values: |state, action, extra, text| request_values(state, action, extra, text),
+    finish: |state, action, document, text, service_exists| {
+        finish(state, action, document, text, service_exists)
+    },
+};
 
-pub enum Effect {
-    Form(&'static str, String, Vec<Field>),
-    Request(&'static str, Values),
-    Open(PathBuf),
-    Logs(String, String),
-    Replace(String),
-    Preview,
-    Status(Text),
-}
-
-pub fn title(action: &str) -> String {
+fn title(action: &str) -> String {
     let command = match action {
         "menu" => Action::Menu,
         "open" => Action::Open,
@@ -48,7 +44,7 @@ pub fn title(action: &str) -> String {
     msg!(command.label()).render_current()
 }
 
-pub fn submit_label(action: &str) -> String {
+fn submit_label(action: &str) -> String {
     title(match action {
         "open" => "submit-open",
         "preview" => "check",
@@ -144,462 +140,473 @@ fn difference(before: &str, after: &str) -> String {
     text
 }
 
-impl State {
-    pub fn open(path: PathBuf) -> Self {
-        Self {
-            path: Some(path),
-            scope: "system".into(),
-            ..Default::default()
-        }
+fn open(path: PathBuf) -> State {
+    State {
+        path: Some(path),
+        scope: "system".into(),
+        ..Default::default()
     }
+}
 
-    pub fn from_draft(draft: ConfigDraft) -> Self {
-        let mut state = Self::open(draft.path.clone());
-        state.draft = Some(draft);
-        state
+fn from_draft(draft: ConfigDraft) -> State {
+    let mut state = open(draft.path.clone());
+    state.draft = Some(draft);
+    state
+}
+
+fn save_as(path: PathBuf, content: String) -> State {
+    from_draft(ConfigDraft {
+        path,
+        content,
+        validator: "auto".into(),
+        service: None,
+        scope: "system".into(),
+        expected_content: None,
+    })
+}
+
+fn from_fields(mut values: Values) -> Option<State> {
+    let path = PathBuf::from(values.remove("path")?);
+    let mut state = open(path.clone());
+    state.service = values.remove("service");
+    state.compare_path = values.remove("compare_path");
+    if let Some(scope) = values.remove("scope") {
+        state.scope = scope;
     }
-
-    pub fn save_as(path: PathBuf, content: String) -> Self {
-        Self::from_draft(ConfigDraft {
+    let validator = values.remove("validator");
+    if let Some(content) = values.remove("content") {
+        state.draft = Some(ConfigDraft {
             path,
             content,
-            validator: "auto".into(),
-            service: None,
-            scope: "system".into(),
-            expected_content: None,
-        })
+            validator: validator.clone().unwrap_or_else(|| "auto".into()),
+            service: state.service.clone(),
+            scope: state.scope.clone(),
+            expected_content: values.remove("expected_content"),
+        });
     }
-
-    pub fn from_fields(mut values: Values) -> Option<Self> {
-        let path = PathBuf::from(values.remove("path")?);
-        let mut state = Self::open(path.clone());
-        state.service = values.remove("service");
-        state.compare_path = values.remove("compare_path");
-        if let Some(scope) = values.remove("scope") {
-            state.scope = scope;
-        }
-        let validator = values.remove("validator");
-        if let Some(content) = values.remove("content") {
-            state.draft = Some(ConfigDraft {
-                path,
-                content,
-                validator: validator.clone().unwrap_or_else(|| "auto".into()),
-                service: state.service.clone(),
-                scope: state.scope.clone(),
-                expected_content: values.remove("expected_content"),
-            });
-        }
-        if let Some(validator) = validator {
-            state.properties.insert("validator".into(), validator);
-        }
-        Some(state)
+    if let Some(validator) = validator {
+        state.properties.insert("validator".into(), validator);
     }
+    Some(state)
+}
 
-    pub fn active(&self) -> bool {
-        self.path.is_some()
+fn active(configuration: &State) -> bool {
+    configuration.path.is_some()
+}
+
+fn check_document_change(configuration: &State) -> Result<(), Text> {
+    require_finished(active(configuration))
+}
+
+fn save_action(configuration: &State, target: &Path) -> Option<Action> {
+    (configuration.path.as_deref() == Some(target)).then_some(Action::Preview)
+}
+
+fn require_finished(blocked: bool) -> Result<(), Text> {
+    if blocked {
+        return Err(msg!("app-editor-config-finish-document").into());
     }
+    Ok(())
+}
 
-    pub fn check_document_change(&self) -> Result<(), Text> {
-        Self::require_finished(self.active())
+fn check_open(configuration: &State, replacing_busy_document: bool) -> Result<(), Text> {
+    require_finished(replacing_busy_document)?;
+    if !configuration
+        .path
+        .as_ref()
+        .is_some_and(|path| path.is_absolute())
+    {
+        return Err(msg!("app-editor-config-absolute-path").into());
     }
+    Ok(())
+}
 
-    pub fn save_action(&self, target: &Path) -> Option<Action> {
-        (self.path.as_deref() == Some(target)).then_some(Action::Preview)
-    }
-
-    fn require_finished(blocked: bool) -> Result<(), Text> {
-        if blocked {
-            return Err(msg!("app-editor-config-finish-document").into());
-        }
-        Ok(())
-    }
-
-    pub fn check_open(&self, replacing_busy_document: bool) -> Result<(), Text> {
-        Self::require_finished(replacing_busy_document)?;
-        if !self.path.as_ref().is_some_and(|path| path.is_absolute()) {
-            return Err(msg!("app-editor-config-absolute-path").into());
-        }
-        Ok(())
-    }
-
-    pub fn activate(&self, action: Action) -> Option<Effect> {
-        use Effect::*;
-        let action = if action == Action::Menu && self.path.is_none() {
-            Action::Open
-        } else {
-            action
-        };
-        Some(match action {
-            Action::Menu => {
-                let choices = MENU
-                    .iter()
-                    .map(|action| msg!(action.label()).render_current())
-                    .collect();
-                Form("menu", String::new(), vec![choice("action", "", choices)])
-            }
-            Action::Open => {
-                let path = self
-                    .path
-                    .as_ref()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_default();
-                Form(
-                    "open",
-                    title("open-help"),
-                    vec![field("path", "path", path)],
-                )
-            }
-            Action::Preview => Preview,
-            Action::Check => Request("check", Values::new()),
-            Action::Properties => {
-                let fields = properties(self.document.as_ref()?)
-                    .into_iter()
-                    .map(|(id, label, default)| {
-                        field(
-                            id,
-                            label,
-                            self.properties.get(id).cloned().unwrap_or(default),
-                        )
-                    })
-                    .collect();
-                Form("properties", title("properties-help"), fields)
-            }
-            Action::History => Request("history", Values::new()),
-            Action::Reload
-                if self
-                    .document
-                    .as_ref()
-                    .is_some_and(|doc| doc.validator == "systemd") =>
-            {
-                Form(
-                    "reload",
-                    title("reload-definitions"),
-                    vec![toggle("reload_service", "reload-service")],
-                )
-            }
-            Action::Reload => Request("reload", Values::new()),
-            Action::Logs => match &self.service {
-                Some(unit) => Logs(unit.clone(), self.scope.clone()),
-                None => Status(msg!("app-editor-config-no-service").into()),
-            },
-        })
-    }
-
-    pub fn result(&self, message: String) -> Effect {
-        let mut fields = Vec::new();
-        if self.document.is_some() {
-            let mut choices = vec![title("continue"), title("history")];
-            if self.service.is_some() {
-                choices.extend([title("logs"), title("reload")]);
-            }
-            fields.push(choice("next", &title("next"), choices));
-        }
-        Effect::Form("result", message, fields)
-    }
-
-    pub fn failure(&mut self, conflict: bool, message: String) -> Effect {
-        if self.document.is_none() {
-            self.path = None;
-        }
-        if conflict {
-            Effect::Form("conflict", title("conflict-help"), vec![])
-        } else {
-            self.result(message)
-        }
-    }
-
-    pub fn history(&self, ids: Vec<String>) -> Effect {
-        if ids.is_empty() {
-            return self.result(title("no-history"));
-        }
-        let mut field = choice("backup_id", &title("history"), ids);
-        field.required = true;
-        Effect::Form("history", String::new(), vec![field])
-    }
-
-    fn clear_restore(&mut self) {
-        self.restore_id = None;
-        self.restore_text = None;
-        self.restore_removes = false;
-    }
-
-    fn detach_edited_recovery(&mut self, text: &str) {
-        if self.restore_id.is_some() && self.restore_text.as_deref() != Some(text) {
-            self.clear_restore();
-        }
-    }
-
-    pub fn preview(&mut self, content: &str) -> Option<Effect> {
-        self.detach_edited_recovery(content);
-        let document = self.document.as_ref()?;
-        let mut text = difference(&document.content, content);
-        if self.restore_removes {
-            text.push_str(&format!("\n{}", title("restore-absence")));
-        }
-        for (key, label, original) in properties(document) {
-            if let Some(value) = self.properties.get(key) {
-                text.push_str(&format!("\n{}: {original} → {value}", title(label)));
-            }
-        }
-        Some(Effect::Form("preview", text, vec![]))
-    }
-
-    pub fn save_disabled(&self, fields: &[Field]) -> bool {
-        match self.check {
-            ConfigCheck::Failed(_) => true,
-            ConfigCheck::Passed => false,
-            _ => !fields
+fn activate(configuration: &State, action: Action) -> Option<Effect> {
+    use Effect::*;
+    let action = if action == Action::Menu && configuration.path.is_none() {
+        Action::Open
+    } else {
+        action
+    };
+    Some(match action {
+        Action::Menu => {
+            let choices = MENU
                 .iter()
-                .any(|f| f.id == "allow_unvalidated" && f.value == "true"),
+                .map(|action| msg!(action.label()).render_current())
+                .collect();
+            Form("menu", String::new(), vec![choice("action", "", choices)])
         }
-    }
-
-    pub fn submit(
-        &mut self,
-        action: &str,
-        fields: Vec<Field>,
-        text: impl FnOnce() -> String,
-    ) -> Option<Effect> {
-        use Effect::*;
-        if action == "check" {
-            if self.checked_content.as_deref() != Some(text().as_str()) {
-                return Some(Preview);
-            }
-            if self.save_disabled(&fields) {
-                return None;
-            }
+        Action::Open => {
+            let path = configuration
+                .path
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default();
+            Form(
+                "open",
+                title("open-help"),
+                vec![field("path", "path", path)],
+            )
         }
-        let mut values: Values = fields.into_iter().map(|f| (f.id, f.value)).collect();
-        Some(match action {
-            "result" | "menu" => {
-                let (key, actions) = if action == "result" {
-                    ("next", &[Action::History, Action::Logs, Action::Reload][..])
-                } else {
-                    ("action", MENU)
-                };
-                let selected = values.get(key)?;
-                let action = actions
-                    .iter()
-                    .find(|a| &msg!(a.label()).render_current() == selected)?;
-                return self.activate(*action);
-            }
-            "open" => Open(values.remove("path")?.into()),
-            "reload" => Request("reload", values),
-            "properties" => {
-                self.properties = values;
-                Preview
-            }
-            "preview" => Request("check", Values::new()),
-            "check" => Request(
-                if self.restore_id.is_some() {
-                    "restore"
-                } else {
-                    "apply"
-                },
-                values,
-            ),
-            "history" => {
-                self.restore_id = Some(values.remove("backup_id")?);
-                Request("preview_restore", Values::new())
-            }
-            "conflict" => Request("rebase", Values::new()),
-            _ => return None,
-        })
-    }
-
-    pub fn request_values(
-        &mut self,
-        action: &str,
-        extra: Values,
-        text: impl FnOnce() -> String,
-    ) -> Values {
-        let mut values = self.properties.clone();
-        if let Some(document) = &self.document {
-            values.insert("expected_version".into(), document.version.clone());
-            if action == "reload"
-                && document.validator == "sshd"
-                && let Some(id) = &document.backup_id
-            {
-                values.insert("backup_id".into(), id.clone());
-            }
+        Action::Preview => Preview,
+        Action::Check => Request("check", Values::new()),
+        Action::Properties => {
+            let fields = properties(configuration.document.as_ref()?)
+                .into_iter()
+                .map(|(id, label, default)| {
+                    field(
+                        id,
+                        label,
+                        configuration.properties.get(id).cloned().unwrap_or(default),
+                    )
+                })
+                .collect();
+            Form("properties", title("properties-help"), fields)
         }
-        if action == "compare"
-            && let Some(path) = &self.compare_path
+        Action::History => Request("history", Values::new()),
+        Action::Reload
+            if configuration
+                .document
+                .as_ref()
+                .is_some_and(|doc| doc.validator == "systemd") =>
         {
-            values.insert("path".into(), path.clone());
+            Form(
+                "reload",
+                title("reload-definitions"),
+                vec![toggle("reload_service", "reload-service")],
+            )
         }
-        if let Some(unit) = &self.service {
-            values.insert("service".into(), unit.clone());
+        Action::Reload => Request("reload", Values::new()),
+        Action::Logs => match &configuration.service {
+            Some(unit) => Logs(unit.clone(), configuration.scope.clone()),
+            None => Status(msg!("app-editor-config-no-service").into()),
+        },
+    })
+}
+
+fn result(configuration: &State, message: String) -> Effect {
+    let mut fields = Vec::new();
+    if configuration.document.is_some() {
+        let mut choices = vec![title("continue"), title("history")];
+        if configuration.service.is_some() {
+            choices.extend([title("logs"), title("reload")]);
         }
-        values.insert("scope".into(), self.scope.clone());
-        if matches!(action, "check" | "apply" | "permissions" | "restore") {
-            let text = text();
-            if action != "permissions" {
-                self.detach_edited_recovery(&text);
-            }
-            if action != "restore" {
-                values.insert("content".into(), text);
-            }
+        fields.push(choice("next", &title("next"), choices));
+    }
+    Effect::Form("result", message, fields)
+}
+
+fn failure(configuration: &mut State, conflict: bool, message: String) -> Effect {
+    if configuration.document.is_none() {
+        configuration.path = None;
+    }
+    if conflict {
+        Effect::Form("conflict", title("conflict-help"), vec![])
+    } else {
+        result(configuration, message)
+    }
+}
+
+fn history(configuration: &State, ids: Vec<String>) -> Effect {
+    if ids.is_empty() {
+        return result(configuration, title("no-history"));
+    }
+    let mut field = choice("backup_id", &title("history"), ids);
+    field.required = true;
+    Effect::Form("history", String::new(), vec![field])
+}
+
+fn clear_restore(configuration: &mut State) {
+    configuration.restore_id = None;
+    configuration.restore_text = None;
+    configuration.restore_removes = false;
+}
+
+fn detach_edited_recovery(configuration: &mut State, text: &str) {
+    if configuration.restore_id.is_some() && configuration.restore_text.as_deref() != Some(text) {
+        clear_restore(configuration);
+    }
+}
+
+fn preview(configuration: &mut State, content: &str) -> Option<Effect> {
+    detach_edited_recovery(configuration, content);
+    let document = configuration.document.as_ref()?;
+    let mut text = difference(&document.content, content);
+    if configuration.restore_removes {
+        text.push_str(&format!("\n{}", title("restore-absence")));
+    }
+    for (key, label, original) in properties(document) {
+        if let Some(value) = configuration.properties.get(key) {
+            text.push_str(&format!("\n{}: {original} → {value}", title(label)));
         }
-        if let Some(id) = &self.restore_id
-            && action != "reload"
+    }
+    Some(Effect::Form("preview", text, vec![]))
+}
+
+fn save_disabled(configuration: &State, fields: &[Field]) -> bool {
+    match configuration.check {
+        ConfigCheck::Failed(_) => true,
+        ConfigCheck::Passed => false,
+        _ => !fields
+            .iter()
+            .any(|f| f.id == "allow_unvalidated" && f.value == "true"),
+    }
+}
+
+fn submit(
+    configuration: &mut State,
+    action: &str,
+    fields: Vec<Field>,
+    text: impl FnOnce() -> String,
+) -> Option<Effect> {
+    use Effect::*;
+    if action == "check" {
+        if configuration.checked_content.as_deref() != Some(text().as_str()) {
+            return Some(Preview);
+        }
+        if save_disabled(configuration, &fields) {
+            return None;
+        }
+    }
+    let mut values: Values = fields.into_iter().map(|f| (f.id, f.value)).collect();
+    Some(match action {
+        "result" | "menu" => {
+            let (key, actions) = if action == "result" {
+                ("next", &[Action::History, Action::Logs, Action::Reload][..])
+            } else {
+                ("action", MENU)
+            };
+            let selected = values.get(key)?;
+            let action = actions
+                .iter()
+                .find(|a| &msg!(a.label()).render_current() == selected)?;
+            return activate(configuration, *action);
+        }
+        "open" => Open(values.remove("path")?.into()),
+        "reload" => Request("reload", values),
+        "properties" => {
+            configuration.properties = values;
+            Preview
+        }
+        "preview" => Request("check", Values::new()),
+        "check" => Request(
+            if configuration.restore_id.is_some() {
+                "restore"
+            } else {
+                "apply"
+            },
+            values,
+        ),
+        "history" => {
+            configuration.restore_id = Some(values.remove("backup_id")?);
+            Request("preview_restore", Values::new())
+        }
+        "conflict" => Request("rebase", Values::new()),
+        _ => return None,
+    })
+}
+
+fn request_values(
+    configuration: &mut State,
+    action: &str,
+    extra: Values,
+    text: impl FnOnce() -> String,
+) -> Values {
+    let mut values = configuration.properties.clone();
+    if let Some(document) = &configuration.document {
+        values.insert("expected_version".into(), document.version.clone());
+        if action == "reload"
+            && document.validator == "sshd"
+            && let Some(id) = &document.backup_id
         {
             values.insert("backup_id".into(), id.clone());
         }
-        values.extend(extra);
-        values
     }
-
-    fn infer_service(&mut self, document: &ConfigDocument, sshd_installed: impl FnOnce() -> bool) {
-        if self.service.is_some() {
-            return;
+    if action == "compare"
+        && let Some(path) = &configuration.compare_path
+    {
+        values.insert("path".into(), path.clone());
+    }
+    if let Some(unit) = &configuration.service {
+        values.insert("service".into(), unit.clone());
+    }
+    values.insert("scope".into(), configuration.scope.clone());
+    if matches!(action, "check" | "apply" | "permissions" | "restore") {
+        let text = text();
+        if action != "permissions" {
+            detach_edited_recovery(configuration, &text);
         }
-        match document.validator.as_str() {
-            "sshd" => {
-                self.service = Some(
-                    if sshd_installed() {
-                        "sshd.service"
-                    } else {
-                        "ssh.service"
-                    }
-                    .into(),
-                )
-            }
-            "systemd" => {
-                self.service = document
-                    .path
-                    .components()
-                    .filter_map(|c| c.as_os_str().to_str())
-                    .find_map(|name| {
-                        name.strip_suffix(".service.d")
-                            .map(|n| format!("{n}.service"))
-                    })
-                    .or_else(|| {
-                        document
-                            .path
-                            .file_name()?
-                            .to_str()
-                            .filter(|name| name.ends_with(".service"))
-                            .map(String::from)
-                    });
-                if document.path.to_string_lossy().contains("/systemd/user/") {
-                    self.scope = "user".into();
-                }
-            }
-            _ => {}
+        if action != "restore" {
+            values.insert("content".into(), text);
         }
     }
+    if let Some(id) = &configuration.restore_id
+        && action != "reload"
+    {
+        values.insert("backup_id".into(), id.clone());
+    }
+    values.extend(extra);
+    values
+}
 
-    fn checked(&mut self, document: ConfigDocument, current: &str) -> Effect {
-        self.checked_content = Some(document.content);
-        self.check = document.check;
-        let (message, fields) = match &self.check {
-            ConfigCheck::Passed => (title("check-passed"), vec![]),
-            ConfigCheck::Failed(reason) => (format!("{}\n{reason}", title("check-failed")), vec![]),
-            other => {
-                let reason = if let ConfigCheck::Unavailable(reason) = other {
-                    reason.as_str()
+fn infer_service(
+    configuration: &mut State,
+    document: &ConfigDocument,
+    sshd_installed: impl FnOnce() -> bool,
+) {
+    if configuration.service.is_some() {
+        return;
+    }
+    match document.validator.as_str() {
+        "sshd" => {
+            configuration.service = Some(
+                if sshd_installed() {
+                    "sshd.service"
                 } else {
-                    ""
-                };
-                (
-                    format!("{}\n{reason}", title("unchecked")),
-                    vec![toggle("allow_unvalidated", "allow-unvalidated")],
-                )
-            }
-        };
-        let preview = self
-            .document
-            .as_ref()
-            .map(|d| difference(&d.content, current))
-            .unwrap_or_default();
-        Effect::Form("check", format!("{message}\n\n{preview}"), fields)
-    }
-
-    fn saved(&mut self, document: ConfigDocument) -> Vec<Effect> {
-        let old = self.document.as_ref();
-        let content_changed = old
-            .is_none_or(|old| old.content != document.content || old.existed != document.existed);
-        let properties_changed = old.is_none_or(|old| {
-            (old.uid, old.gid, old.mode) != (document.uid, document.gid, document.mode)
-        });
-        let state = |changed| title(if changed { "applied" } else { "unchanged" });
-        let report = format!(
-            "{}: {}\n{}: {}\n{}",
-            title("content"),
-            state(content_changed),
-            title("properties"),
-            state(properties_changed),
-            title("saved")
-        );
-        let text = document.content.clone();
-        self.document = Some(document);
-        self.clear_restore();
-        self.properties.retain(|k, _| k == "validator");
-        vec![
-            Effect::Replace(text),
-            Effect::Status(msg!("app-editor-config-saved").into()),
-            self.result(report),
-        ]
-    }
-
-    pub fn finish(
-        &mut self,
-        action: &str,
-        document: ConfigDocument,
-        text: impl FnOnce() -> String,
-        sshd_installed: impl FnOnce() -> bool,
-    ) -> Vec<Effect> {
-        use Effect::*;
-        match action {
-            "read" | "rebase" => {
-                let mut content = if action == "rebase" {
-                    text()
-                } else {
-                    document.content.clone()
-                };
-                if let Some(draft) = self.draft.take() {
-                    if draft
-                        .expected_content
-                        .as_ref()
-                        .is_some_and(|s| s != &document.content)
-                    {
-                        let original = document.content.clone();
-                        self.document = Some(document);
-                        return vec![Replace(original), self.result(title("draft-stale"))];
-                    }
-                    content = draft.content;
-                    self.properties.insert("validator".into(), draft.validator);
-                    self.service = draft.service;
-                    self.scope = draft.scope;
+                    "ssh.service"
                 }
-                self.infer_service(&document, sshd_installed);
-                self.document = Some(document);
-                let mut effects = vec![
-                    Replace(content),
-                    Status(msg!("app-editor-config-loaded").into()),
-                ];
-                if action == "read" && self.compare_path.is_some() {
-                    effects.push(Request("compare", Values::new()));
-                } else if action == "rebase" {
-                    effects.push(Preview);
-                }
-                effects
-            }
-            "compare" | "preview_restore" if self.document.is_some() => {
-                if action == "preview_restore" {
-                    self.restore_text = Some(document.content.clone());
-                    self.restore_removes = !document.existed;
-                    self.properties.extend(
-                        properties(&document).map(|(key, _, value)| (key.to_owned(), value)),
-                    );
-                }
-                vec![Replace(document.content), Preview]
-            }
-            "check" => vec![self.checked(document, &text())],
-            "apply" | "permissions" | "restore" => self.saved(document),
-            _ => Vec::new(),
+                .into(),
+            )
         }
+        "systemd" => {
+            configuration.service = document
+                .path
+                .components()
+                .filter_map(|c| c.as_os_str().to_str())
+                .find_map(|name| {
+                    name.strip_suffix(".service.d")
+                        .map(|n| format!("{n}.service"))
+                })
+                .or_else(|| {
+                    document
+                        .path
+                        .file_name()?
+                        .to_str()
+                        .filter(|name| name.ends_with(".service"))
+                        .map(String::from)
+                });
+            if document.path.to_string_lossy().contains("/systemd/user/") {
+                configuration.scope = "user".into();
+            }
+        }
+        _ => {}
+    }
+}
+
+fn checked(configuration: &mut State, document: ConfigDocument, current: &str) -> Effect {
+    configuration.checked_content = Some(document.content);
+    configuration.check = document.check;
+    let (message, fields) = match &configuration.check {
+        ConfigCheck::Passed => (title("check-passed"), vec![]),
+        ConfigCheck::Failed(reason) => (format!("{}\n{reason}", title("check-failed")), vec![]),
+        other => {
+            let reason = if let ConfigCheck::Unavailable(reason) = other {
+                reason.as_str()
+            } else {
+                ""
+            };
+            (
+                format!("{}\n{reason}", title("unchecked")),
+                vec![toggle("allow_unvalidated", "allow-unvalidated")],
+            )
+        }
+    };
+    let preview = configuration
+        .document
+        .as_ref()
+        .map(|d| difference(&d.content, current))
+        .unwrap_or_default();
+    Effect::Form("check", format!("{message}\n\n{preview}"), fields)
+}
+
+fn saved(configuration: &mut State, document: ConfigDocument) -> Vec<Effect> {
+    let old = configuration.document.as_ref();
+    let content_changed =
+        old.is_none_or(|old| old.content != document.content || old.existed != document.existed);
+    let properties_changed = old.is_none_or(|old| {
+        (old.uid, old.gid, old.mode) != (document.uid, document.gid, document.mode)
+    });
+    let state = |changed| title(if changed { "applied" } else { "unchanged" });
+    let report = format!(
+        "{}: {}\n{}: {}\n{}",
+        title("content"),
+        state(content_changed),
+        title("properties"),
+        state(properties_changed),
+        title("saved")
+    );
+    let text = document.content.clone();
+    configuration.document = Some(document);
+    clear_restore(configuration);
+    configuration.properties.retain(|k, _| k == "validator");
+    vec![
+        Effect::Replace(text),
+        Effect::Status(msg!("app-editor-config-saved").into()),
+        result(configuration, report),
+    ]
+}
+
+fn finish(
+    configuration: &mut State,
+    action: &str,
+    document: ConfigDocument,
+    text: impl FnOnce() -> String,
+    sshd_installed: impl FnOnce() -> bool,
+) -> Vec<Effect> {
+    use Effect::*;
+    match action {
+        "read" | "rebase" => {
+            let mut content = if action == "rebase" {
+                text()
+            } else {
+                document.content.clone()
+            };
+            if let Some(draft) = configuration.draft.take() {
+                if draft
+                    .expected_content
+                    .as_ref()
+                    .is_some_and(|s| s != &document.content)
+                {
+                    let original = document.content.clone();
+                    configuration.document = Some(document);
+                    return vec![
+                        Replace(original),
+                        result(configuration, title("draft-stale")),
+                    ];
+                }
+                content = draft.content;
+                configuration
+                    .properties
+                    .insert("validator".into(), draft.validator);
+                configuration.service = draft.service;
+                configuration.scope = draft.scope;
+            }
+            infer_service(configuration, &document, sshd_installed);
+            configuration.document = Some(document);
+            let mut effects = vec![
+                Replace(content),
+                Status(msg!("app-editor-config-loaded").into()),
+            ];
+            if action == "read" && configuration.compare_path.is_some() {
+                effects.push(Request("compare", Values::new()));
+            } else if action == "rebase" {
+                effects.push(Preview);
+            }
+            effects
+        }
+        "compare" | "preview_restore" if configuration.document.is_some() => {
+            if action == "preview_restore" {
+                configuration.restore_text = Some(document.content.clone());
+                configuration.restore_removes = !document.existed;
+                configuration
+                    .properties
+                    .extend(properties(&document).map(|(key, _, value)| (key.to_owned(), value)));
+            }
+            vec![Replace(document.content), Preview]
+        }
+        "check" => vec![checked(configuration, document, &text())],
+        "apply" | "permissions" | "restore" => saved(configuration, document),
+        _ => Vec::new(),
     }
 }
 
@@ -626,13 +633,13 @@ mod tests {
     fn only_the_current_configuration_target_opens_review() {
         let target = Path::new("original.conf");
         let state = State::default();
-        assert!(state.check_document_change().is_ok());
-        assert_eq!(state.save_action(target), None);
+        assert!(check_document_change(&state).is_ok());
+        assert_eq!(save_action(&state, target), None);
 
-        let state = State::open(target.to_owned());
-        assert!(state.check_document_change().is_err());
-        assert_eq!(state.save_action(target), Some(Action::Preview));
-        assert_eq!(state.save_action(Path::new("copy.bin")), None);
+        let state = open(target.to_owned());
+        assert!(check_document_change(&state).is_err());
+        assert_eq!(save_action(&state, target), Some(Action::Preview));
+        assert_eq!(save_action(&state, Path::new("copy.bin")), None);
     }
 
     #[test]
@@ -665,23 +672,23 @@ mod tests {
                         document: Some(document("test")),
                         ..State::default()
                     };
-                    let Some(Effect::Form("menu", _, mut menu)) = state.activate(Action::Menu)
+                    let Some(Effect::Form("menu", _, mut menu)) = activate(&state, Action::Menu)
                     else {
                         panic!()
                     };
                     menu[0].value = title("properties");
                     let Some(Effect::Form("properties", _, mut fields)) =
-                        state.submit("menu", menu, || unreachable!())
+                        submit(&mut state, "menu", menu, || unreachable!())
                     else {
                         panic!()
                     };
                     assert_eq!(fields[2].value, "0640");
                     fields[2].value = "0600".into();
                     assert!(matches!(
-                        state.submit("properties", fields, || unreachable!()),
+                        submit(&mut state, "properties", fields, || unreachable!()),
                         Some(Effect::Preview)
                     ));
-                    let Some(Effect::Form("preview", text, _)) = state.preview("test") else {
+                    let Some(Effect::Form("preview", text, _)) = preview(&mut state, "test") else {
                         panic!()
                     };
                     assert!(text.contains(&title("permissions")));
@@ -700,27 +707,23 @@ mod tests {
         };
         let mut result = document("new");
         result.check = ConfigCheck::Unavailable("no validator".into());
-        let Effect::Form("check", _, mut fields) = state.checked(result, "new") else {
+        let Effect::Form("check", _, mut fields) = checked(&mut state, result, "new") else {
             panic!()
         };
-        assert!(state.save_disabled(&fields));
-        assert!(
-            state
-                .submit("check", fields.clone(), || "new".into())
-                .is_none()
-        );
+        assert!(save_disabled(&state, &fields));
+        assert!(submit(&mut state, "check", fields.clone(), || "new".into()).is_none());
         fields[0].value = "true".into();
-        assert!(!state.save_disabled(&fields));
+        assert!(!save_disabled(&state, &fields));
         assert!(matches!(
-            state.submit("check", fields.clone(), || "changed".into()),
+            submit(&mut state, "check", fields.clone(), || "changed".into()),
             Some(Effect::Preview)
         ));
         assert!(matches!(
-            state.submit("check", fields.clone(), || "new".into()),
+            submit(&mut state, "check", fields.clone(), || "new".into()),
             Some(Effect::Request("apply", _))
         ));
         state.check = ConfigCheck::Failed("error".into());
-        assert!(state.submit("check", fields, || "new".into()).is_none());
+        assert!(submit(&mut state, "check", fields, || "new".into()).is_none());
     }
 
     #[test]
@@ -737,7 +740,8 @@ mod tests {
             compare_path: Some("next".into()),
             ..Default::default()
         };
-        let effects = state.finish(
+        let effects = finish(
+            &mut state,
             "read",
             document("changed"),
             || unreachable!(),
@@ -752,7 +756,7 @@ mod tests {
     #[test]
     fn only_a_successful_open_can_attach_comparison_and_service_data() {
         let path = std::env::temp_dir().join("unit.service");
-        let state = State::from_fields(Values::from([
+        let state = from_fields(Values::from([
             ("path".into(), path.to_string_lossy().into_owned()),
             ("content".into(), "changed".into()),
             ("expected_content".into(), "original".into()),
@@ -761,8 +765,8 @@ mod tests {
             ("service".into(), "unit.service".into()),
         ]))
         .unwrap();
-        assert!(state.check_open(true).is_err());
-        assert!(state.check_open(false).is_ok());
+        assert!(check_open(&state, true).is_err());
+        assert!(check_open(&state, false).is_ok());
         assert_eq!(state.compare_path.as_deref(), Some("other"));
         let draft = state.draft.unwrap();
         assert_eq!(draft.path, path);
@@ -770,8 +774,8 @@ mod tests {
         assert_eq!(draft.service.as_deref(), Some("unit.service"));
         assert_eq!(draft.scope, "user");
         assert_eq!(draft.expected_content.as_deref(), Some("original"));
-        assert!(State::open("relative".into()).check_open(false).is_err());
-        assert!(State::from_fields(Values::new()).is_none());
+        assert!(check_open(&open("relative".into()), false).is_err());
+        assert!(from_fields(Values::new()).is_none());
     }
 
     #[test]
@@ -780,21 +784,27 @@ mod tests {
         let mut unit = document("sample");
         unit.path = "/home/user/.config/systemd/user/demo.service.d/override.conf".into();
         unit.validator = "systemd".into();
-        state.finish("read", unit, || unreachable!(), || unreachable!());
+        finish(
+            &mut state,
+            "read",
+            unit,
+            || unreachable!(),
+            || unreachable!(),
+        );
         assert_eq!(state.service.as_deref(), Some("demo.service"));
         assert_eq!(state.scope, "user");
         assert!(matches!(
-            state.activate(Action::Reload),
+            activate(&state, Action::Reload),
             Some(Effect::Form("reload", _, _))
         ));
         let mut state = State::default();
         let mut ssh = document("sample");
         ssh.validator = "sshd".into();
         ssh.backup_id = Some("saved".into());
-        state.finish("read", ssh, || unreachable!(), || false);
+        finish(&mut state, "read", ssh, || unreachable!(), || false);
         assert_eq!(state.service.as_deref(), Some("ssh.service"));
         state.restore_id = Some("other".into());
-        let values = state.request_values("reload", Values::new(), || unreachable!());
+        let values = request_values(&mut state, "reload", Values::new(), || unreachable!());
         assert_eq!(values["backup_id"], "saved");
         assert_eq!(values["expected_version"], "v1");
         assert!(!values.contains_key("content"));

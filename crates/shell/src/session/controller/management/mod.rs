@@ -8,7 +8,7 @@ mod task_center;
 mod workspace;
 use scheduled::ScheduledWizard;
 mod query;
-use crate::process_host::registry::editor_config;
+use crate::process_host::registry::EDITOR_CONFIG;
 use crate::process_host::registry::editor_dialog::Dialog as EditorDialog;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
@@ -1019,7 +1019,7 @@ impl ShellSession {
         if visible {
             if let Some(draft) = self.pages.management.management_state.pending_draft.take() {
                 changed = true;
-                self.begin_config_editor(editor_config::State::from_draft(draft));
+                self.begin_config_editor((EDITOR_CONFIG.from_draft)(draft));
             }
         }
         if !visible {
@@ -1863,7 +1863,7 @@ impl ShellSession {
                             Some(dialog) => dialog.submit_label(),
                             _ => i18n::tr!("management-form-apply"),
                         },
-                        FormPurpose::Configuration(action)=>editor_config::submit_label(action),
+                        FormPurpose::Configuration(action)=>(EDITOR_CONFIG.submit_label)(action),
                         _=>i18n::tr!("management-form-submit"),
                     }),
                     submit_disabled: self.management_form_submit_disabled(f),

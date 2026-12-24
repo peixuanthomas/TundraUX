@@ -1,4 +1,4 @@
-use crate::process_host::registry::{EDITOR_RECOVERY, FILE_TYPES, editor_config, editor_files};
+use crate::process_host::registry::{EDITOR_CONFIG, EDITOR_RECOVERY, FILE_TYPES, editor_files};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::document::recovery as editor_recovery;
@@ -739,7 +739,7 @@ impl ShellSession {
             FILE_TYPES,
             platform::management::is_system_config_path(&path),
         ) else {
-            self.begin_config_editor(editor_config::State::open(path));
+            self.begin_config_editor((EDITOR_CONFIG.open)(path));
             return self.config_editor_active();
         };
         if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
@@ -939,7 +939,9 @@ impl ShellSession {
         {
             return false;
         }
-        if let Some(action) = self.pages.editor.editor_config.edit.save_action(&path) {
+        if let Some(action) =
+            (EDITOR_CONFIG.save_action)(&self.pages.editor.editor_config.edit, &path)
+        {
             self.config_editor_action(action);
             return false;
         }

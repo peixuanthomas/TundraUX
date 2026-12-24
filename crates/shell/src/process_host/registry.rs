@@ -7,9 +7,10 @@ pub(crate) use app_command_line::{
     RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,
 };
 pub(crate) use app_editor::{
-    config as editor_config, cursor as editor_cursor, dialog as editor_dialog,
-    files as editor_files, search as editor_search,
+    cursor as editor_cursor, dialog as editor_dialog, files as editor_files,
+    search as editor_search,
 };
+pub(crate) const EDITOR_CONFIG: tundra_sdk::document::config::Rules = app_editor::CONFIG_RULES;
 pub(crate) const EDITOR_PDF: tundra_sdk::document::pdf::Policy = app_editor::PDF_POLICY;
 pub(crate) const EDITOR_VIDEO: tundra_sdk::document::video::Policy = app_editor::VIDEO_POLICY;
 pub(crate) const EDITOR_RECOVERY: tundra_sdk::document::recovery::Policy =

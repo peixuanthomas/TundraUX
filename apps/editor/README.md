@@ -25,3 +25,5 @@ Run `cargo test --locked -p app-editor`.
 [Keyboard help](src/help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../crates/sdk/src/document/commands.rs). Search buttons, result counts and keyboard help use the same next and previous match bindings. Editor and Script Editor use the same command labels in their menus and help. The configuration menu shortcut is available on Linux. The host checks the current document mode and permissions on each action.
 
 Editor supplies SDK policies for PDF cache planning, video controls, table feedback and recovery timing. The host supplies page-size estimates, schedules the decoder and holds file leases. The App chooses page priority, playback changes and recovery actions.
+
+Configuration review uses the SDK workflow contract. Editor still chooses the forms, builds the diff and checks the candidate against the reviewed text. The host keeps the operation and its permission checks.

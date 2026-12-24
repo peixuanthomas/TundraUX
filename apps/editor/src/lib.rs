@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
-pub mod config;
+mod config;
+pub const CONFIG_RULES: tundra_sdk::document::config::Rules = config::RULES;
 pub mod cursor;
 pub mod dialog;
 pub mod files;
