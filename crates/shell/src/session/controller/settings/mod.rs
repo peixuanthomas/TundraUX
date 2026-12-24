@@ -52,7 +52,10 @@ impl ShellSession {
                 Some(i18n::msg!("settings-storage-unavailable").into());
             return;
         };
-        if self.route_window_launch(WindowLaunch::App(WindowApplication::Settings)) {
+        let entry = self
+            .window_owner
+            .template_entry(WindowApplication::Settings);
+        if self.route_window_launch(WindowLaunch::App(entry)) {
             return;
         }
         let config = match storage.load_config() {
@@ -106,8 +109,17 @@ impl ShellSession {
             time_sync_server_editor: None,
             time_sync_validation_request_id: None,
         });
+        let mut effects = entry.start_in(&mut self.pages.settings.app);
+        effects.extend(
+            self.pages
+                .settings
+                .update(tundra_sdk::settings::Event::Register(
+                    crate::process_host::registry::preferences().collect(),
+                )),
+        );
         self.pages.common.error_message = None;
         self.notify_settings_selection();
+        self.apply_settings_effects(effects);
         self.refresh_hit_map();
     }
 

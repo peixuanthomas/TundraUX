@@ -110,6 +110,15 @@ impl Entry {
         self.registered().launch(Launch::default())
     }
 
+    pub fn start_in<T: RegisteredTemplate>(
+        self,
+        slot: &mut OnceLock<Instance<T>>,
+    ) -> Vec<T::Effect> {
+        let (app, effects) = self.launch();
+        *slot = app.into();
+        effects
+    }
+
     pub fn model<T: RegisteredTemplate>(self) -> Instance<T> {
         self.launch::<T>().0
     }

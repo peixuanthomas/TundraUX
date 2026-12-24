@@ -10,7 +10,7 @@ use tundra_sdk::{App, Close, Instance};
 impl EditorPageState {
     pub(in crate::session) fn document_mut(&mut self) -> &mut Instance<DocumentTemplate> {
         self.document
-            .get_or_insert_with(|| registry::Entry::Editor.model())
+            .get_or_insert_with(|| self.document_entry.model())
     }
 
     pub(in crate::session) fn document_event(&mut self, event: Event) -> Vec<Effect> {
@@ -58,7 +58,7 @@ impl EditorPageState {
         let entry = if enabled {
             registry::Entry::ScriptEditor
         } else {
-            registry::Entry::Editor
+            self.document_entry
         };
         let mut app = entry.model::<DocumentTemplate>();
         if let Some(old) = self.document.as_ref() {
@@ -69,6 +69,11 @@ impl EditorPageState {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn bind_document(&mut self) {
+        self.pages.editor.document_entry =
+            self.window_owner.template_entry(registry::Entry::Editor);
+    }
+
     pub(super) fn document_snapshot(&self, editor: &EditorState) -> Snapshot {
         Snapshot {
             revision: editor.revision(),

@@ -1,4 +1,4 @@
-use super::super::window_launch::{WindowApplication, WindowOwner};
+use super::super::window_launch::WindowApplication;
 use super::super::*;
 use crate::process_host::registry::{
     EXPLORER_PROPERTIES, STATUS_DIAGNOSTICS, STATUS_LAYOUT, STATUS_METRICS,
@@ -196,7 +196,9 @@ impl ShellSession {
             })
             .unwrap_or_default();
         let mut model = ui::SystemStatusViewModel {
-            show_title: self.window_owner != WindowOwner::App(WindowApplication::SystemStatus),
+            show_title: !self
+                .window_owner
+                .owns_template(WindowApplication::SystemStatus),
             content: ui::SystemStatusContentViewModel::Admin(ui::AdminSystemStatusViewModel {
                 overview: ui::SystemStatusOverviewViewModel {
                     storage_status: pressure_label(pressure).into(),
@@ -1518,7 +1520,7 @@ impl ShellSession {
                 Some(i18n::ids::PICKER_FOLDER_TITLE)
             }
             ExplorerPurpose::Pick(_) => Some(i18n::ids::PICKER_FILES_TITLE),
-            _ if self.window_owner == WindowOwner::App(WindowApplication::Explorer) => None,
+            _ if self.window_owner.owns_template(WindowApplication::Explorer) => None,
             _ => Some(i18n::ids::SHELL_EXPLORER),
         };
         let Some(state) = self.app.explorer_state() else {

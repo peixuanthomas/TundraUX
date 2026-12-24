@@ -82,20 +82,11 @@ pub(super) struct ClockPageState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SetupPageState {
-    app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::wizard::WizardTemplate>>,
+    pub(super) app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::wizard::WizardTemplate>>,
     pub(super) interaction: ui::WizardInteraction,
 }
 
 impl SetupPageState {
-    pub(super) fn start(
-        &mut self,
-        entry: window_launch::WindowApplication,
-    ) -> Vec<tundra_sdk::wizard::Effect> {
-        let (app, effects) = entry.launch::<tundra_sdk::wizard::WizardTemplate>();
-        self.app = app.into();
-        effects
-    }
-
     pub(super) fn model(&self) -> tundra_sdk::wizard::Page {
         use tundra_sdk::App;
         self.app
@@ -134,7 +125,8 @@ impl SetupPageState {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SettingsPageState {
-    app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::settings::SettingsTemplate>>,
+    pub(super) app:
+        std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::settings::SettingsTemplate>>,
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
     pub(super) update_history: ui::SettingsUpdateHistoryView,
@@ -294,7 +286,8 @@ impl Default for CommandLinePageState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ExplorerPageState {
-    application: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::files::FileTemplate>>,
+    pub(super) application:
+        std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::files::FileTemplate>>,
     pub(super) search_task: platform::task_events::Latest<file_service::ExplorerSearchResults>,
     pub(super) search_request: Option<(file_service::ExplorerSearchRequest, identity::AuthSession)>,
     pub(super) interaction: ui::ExplorerInteraction,
@@ -381,6 +374,7 @@ pub(super) struct EditorPageState {
     pub(super) editor_table_column_widths: std::collections::BTreeMap<ui::NodeId, Vec<usize>>,
     pub(super) editor_table_resize: Option<EditorTableResizeState>,
     pub(super) editor_fingerprint: Option<DocumentFingerprint>,
+    pub(super) document_entry: window_launch::WindowApplication,
     pub(super) document: Option<tundra_sdk::Instance<tundra_sdk::document::DocumentTemplate>>,
     pub(super) recovery: tundra_sdk::document::recovery::Schedule,
     pub(super) editor_read_session: Option<EditorReadSession>,
@@ -430,6 +424,7 @@ impl Default for EditorPageState {
             editor_table_column_widths: std::collections::BTreeMap::new(),
             editor_table_resize: None,
             editor_fingerprint: None,
+            document_entry: window_launch::WindowApplication::Editor,
             document: None,
             recovery: Default::default(),
             editor_read_session: None,

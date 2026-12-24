@@ -1,7 +1,7 @@
 pub(in crate::session) mod details;
 mod input;
 use crate::process_host::registry::STATUS_LAYOUT;
-use crate::session::window_launch::{WindowApplication, WindowOwner};
+use crate::session::window_launch::WindowApplication;
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
 use tundra_sdk::dashboard::{
@@ -82,7 +82,10 @@ impl ShellSession {
         if session.role == UserRole::Guest {
             return;
         }
-        if self.route_window_launch(WindowLaunch::App(WindowApplication::SystemStatus)) {
+        let entry = self
+            .window_owner
+            .template_entry(WindowApplication::SystemStatus);
+        if self.route_window_launch(WindowLaunch::App(entry)) {
             return;
         }
         if self
@@ -96,6 +99,8 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::SystemStatus);
+        let effects = entry.start_in(&mut self.pages.system_status.dashboard_app);
+        self.apply_system_status_alerts(effects);
         self.navigate_dashboard(None);
         self.pages.system_status.system_status_dashboard_scroll_row = 0;
         self.pages.system_status.system_status_add_picker = None;
@@ -181,15 +186,14 @@ impl ShellSession {
     }
 
     fn system_status_monitor_enabled(&self) -> bool {
-        matches!(
-            self.window_owner,
-            WindowOwner::Local
-                | WindowOwner::Shell
-                | WindowOwner::App(WindowApplication::SystemStatus)
-        ) && self
-            .app
-            .auth_session()
-            .is_some_and(|session| session.role != UserRole::Guest)
+        (!self.window_owner.is_app()
+            || self
+                .window_owner
+                .owns_template(WindowApplication::SystemStatus))
+            && self
+                .app
+                .auth_session()
+                .is_some_and(|session| session.role != UserRole::Guest)
     }
 
     pub(in crate::session) fn evaluate_system_status_alerts(
@@ -246,6 +250,14 @@ impl ShellSession {
                         ui::NotificationTone::Warning
                     };
                     self.notify_alert_with_key(&key, message, tone);
+                    changed = true;
+                }
+                Effect::Status(message) => {
+                    self.notify_status(message);
+                    changed = true;
+                }
+                Effect::Error(message) => {
+                    self.notify_page_error(message);
                     changed = true;
                 }
                 Effect::Resolve(key) => {

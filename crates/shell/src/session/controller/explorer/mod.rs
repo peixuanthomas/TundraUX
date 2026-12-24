@@ -301,8 +301,10 @@ impl ShellSession {
             return;
         };
 
-        if purpose == ExplorerPurpose::Browse
-            && self.route_window_launch(WindowLaunch::App(WindowApplication::Explorer))
+        let entry = self
+            .window_owner
+            .template_entry(WindowApplication::Explorer);
+        if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::App(entry))
         {
             return;
         }
@@ -363,6 +365,10 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::Explorer);
+        let entry = self
+            .window_owner
+            .template_entry(WindowApplication::Explorer);
+        let effects = entry.start_in(&mut self.pages.explorer.application);
         let explorer_config = self.app.storage_config().explorer.clone();
         self.replace_explorer_state(Some(ExplorerState::with_config(
             start_path,
@@ -376,8 +382,12 @@ impl ShellSession {
         self.pages.explorer.explorer_input_replace_all = false;
         self.pages.explorer.explorer_overlay_mode = None;
         self.pages.common.focused_component = ShellComponent::Explorer;
-        self.notify_status(i18n::LocalizedText::from(i18n::msg!("shell-explorer")));
+        self.notify_status(entry.registered().descriptor.localized_name());
         self.apply_explorer_command(ExplorerCommand::Refresh, platform);
+        for effect in effects {
+            let main = self.touch_main();
+            self.run_file_action(effect, (main.x, main.y), platform);
+        }
         self.refresh_hit_map();
     }
 

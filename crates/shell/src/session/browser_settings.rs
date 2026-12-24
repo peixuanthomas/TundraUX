@@ -122,7 +122,12 @@ impl ShellSession {
         if self.is_strict_guest() || self.active_screen() != ShellScreen::Settings {
             return;
         }
-        for effect in self.pages.settings.update(event) {
+        let effects = self.pages.settings.update(event);
+        self.apply_settings_effects(effects);
+    }
+
+    pub(in crate::session) fn apply_settings_effects(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
             match effect {
                 Effect::PickProvider => {
                     self.open_settings_picker(ui::SettingsPickerKind::BrowserSearchEngine)

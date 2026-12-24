@@ -256,8 +256,8 @@ template_bindings! {
         pointer: |state, mouse, hit, now| Some(state.route_explorer_mouse(mouse, hit, now)),
         close: ShellSession::probe_file_close,
     }
-    editor: EditorPageState => Editor, Editor {
-        application: |state| Some(if state.pages.editor.script_enabled() { Entry::ScriptEditor } else { state.window_owner.template_entry(Entry::Editor) }),
+    editor: EditorPageState => Editor, Editor; bind_document {
+        application: |state| Some(if state.pages.editor.script_enabled() { Entry::ScriptEditor } else { state.pages.editor.document_entry }),
         focus: ShellComponent::Editor,
         reflow: |state, _| {
             if state.pages.editor.editor_soft_wrap {

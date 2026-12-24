@@ -58,6 +58,10 @@ impl WindowOwner {
         default
     }
 
+    pub(super) fn owns_template(self, default: Entry) -> bool {
+        self == Self::App(self.template_entry(default))
+    }
+
     pub(super) fn needs(self, service: HostService) -> bool {
         matches!(self, Self::App(entry) if entry.needs(service))
     }
@@ -410,6 +414,12 @@ impl ShellSession {
             WindowOwner::Shell => true,
             WindowOwner::App(_) if new_session => true,
             WindowOwner::App(owner) if owner == launch.application() => false,
+            WindowOwner::App(owner)
+                if matches!(launch, WindowLaunch::ExplorerPath { .. })
+                    && owner.needs(HostService::Directory) =>
+            {
+                false
+            }
             WindowOwner::App(owner)
                 if matches!(launch, WindowLaunch::EditorPath(_))
                     && owner.needs(HostService::Document) =>

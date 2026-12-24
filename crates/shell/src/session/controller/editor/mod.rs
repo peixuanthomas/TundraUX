@@ -110,7 +110,8 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_editor(&mut self) {
-        if self.route_window_launch(WindowLaunch::App(WindowApplication::Editor)) {
+        let entry = self.window_owner.template_entry(WindowApplication::Editor);
+        if self.route_window_launch(WindowLaunch::App(entry)) {
             return;
         }
         self.initialize_editor_vim_mode();
@@ -136,7 +137,7 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_read_session = None;
-        let (document, effects) = WindowApplication::Editor.launch();
+        let (document, effects) = entry.launch();
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(

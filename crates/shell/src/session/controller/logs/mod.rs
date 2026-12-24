@@ -1,6 +1,6 @@
 use crate::process_host::registry::LOG_RULES;
 use crate::session::page_state::LogsPageState;
-use crate::session::window_launch::{WindowApplication, WindowOwner};
+use crate::session::window_launch::WindowApplication;
 use crate::session::*;
 use diagnostic_service::runtime_logs::{LogAccess, LogDocumentSelection, LogsSnapshot};
 use runtime_log::{LogLevel, LogQuery, LogSource, LogSourceState};
@@ -260,13 +260,13 @@ impl ShellSession {
         {
             return;
         }
-        if self.route_window_launch(WindowLaunch::App(WindowApplication::Logs)) {
+        let entry = self.window_owner.template_entry(WindowApplication::Logs);
+        if self.route_window_launch(WindowLaunch::App(entry)) {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);
-        self.notify_status(WindowLaunch::App(WindowApplication::Logs).localized_title());
-        let (app, effects) = WindowApplication::Logs.launch();
-        self.pages.logs.logs_app = app.into();
+        self.notify_status(entry.registered().descriptor.localized_name());
+        let effects = entry.start_in(&mut self.pages.logs.logs_app);
         self.apply_log_effects(effects);
         self.refresh_hit_map();
     }
@@ -1044,7 +1044,7 @@ impl ShellSession {
             ..Default::default()
         };
         ui::LogsViewModel {
-            show_title: self.window_owner != WindowOwner::App(WindowApplication::Logs),
+            show_title: !self.window_owner.owns_template(WindowApplication::Logs),
             category: self.logs_category(),
             sort: self
                 .pages

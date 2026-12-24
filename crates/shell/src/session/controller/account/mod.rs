@@ -57,7 +57,7 @@ impl ShellSession {
 
     pub(in crate::session) fn bind_wizard(&mut self) {
         let entry = self.window_owner.template_entry(WindowApplication::Setup);
-        let effects = self.pages.setup.start(entry);
+        let effects = entry.start_in(&mut self.pages.setup.app);
         self.configure_setup();
         self.begin_setup_step();
         self.apply_wizard_effects(effects);
