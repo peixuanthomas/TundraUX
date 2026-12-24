@@ -34,7 +34,7 @@ impl Default for PageInstanceId {
 pub struct PageInstances<T> {
     instances: BTreeMap<PageInstanceId, T>,
     selected: Option<PageInstanceId>,
-    empty: std::sync::OnceLock<T>,
+    empty: std::sync::OnceLock<Box<T>>,
 }
 
 impl<T: Default> Default for PageInstances<T> {
@@ -72,7 +72,7 @@ impl<T> PageInstances<T> {
     pub fn initialized_mut(&mut self) -> Option<&mut T> {
         match self.selected {
             Some(id) => self.instances.get_mut(&id),
-            None => self.empty.get_mut(),
+            None => self.empty.get_mut().map(Box::as_mut),
         }
     }
     pub fn get_mut(&mut self, id: PageInstanceId) -> Option<&mut T> {
@@ -108,7 +108,7 @@ impl<T: Default> Deref for PageInstances<T> {
     fn deref(&self) -> &T {
         self.selected
             .and_then(|id| self.instances.get(&id))
-            .unwrap_or_else(|| self.empty.get_or_init(T::default))
+            .unwrap_or_else(|| self.empty.get_or_init(Box::default))
     }
 }
 
@@ -117,7 +117,7 @@ impl<T: Default> DerefMut for PageInstances<T> {
         match self.selected {
             Some(id) => self.instances.get_mut(&id).expect("selected page instance"),
             None => {
-                self.empty.get_or_init(T::default);
+                self.empty.get_or_init(Box::default);
                 self.empty.get_mut().unwrap()
             }
         }

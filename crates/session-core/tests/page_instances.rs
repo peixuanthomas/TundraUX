@@ -24,3 +24,26 @@ fn unused_templates_do_not_construct_an_application() {
     assert_eq!(pages.initialized_mut().unwrap().0, 9);
     assert_eq!(STARTS.load(Ordering::Relaxed), 2);
 }
+
+#[test]
+fn unused_templates_do_not_reserve_a_full_page_in_each_window() {
+    assert_eq!(
+        size_of::<PageInstances<[u8; 8192]>>(),
+        size_of::<PageInstances<()>>()
+    );
+}
+
+#[test]
+fn selecting_a_real_page_never_replaces_or_clones_the_fallback() {
+    let mut pages = PageInstances::<String>::default();
+    pages.push_str("fallback");
+    let id = PageInstanceId::new();
+    pages.insert(id, "real".to_owned());
+    pages.select(Some(id));
+    pages.push('!');
+    assert_eq!(pages.get(id).map(String::as_str), Some("real!"));
+    assert_eq!(pages.remove(id).as_deref(), Some("real!"));
+    assert_eq!(pages.as_str(), "fallback");
+    pages.clear();
+    assert!(pages.initialized_mut().is_none());
+}
