@@ -23,7 +23,7 @@ For an existing list template, add `apps/<name>` with its Cargo manifest, README
 Link the crate from the [Shell manifest](../crates/shell/Cargo.toml). Add a single line to the [application catalog](../crates/shell/src/process_host/registry.rs). A minimal example for a new list named Probe is shown here.
 
 ```rust
-"probe", app_probe, List, Entry::Sdk, ALL => Probe;
+"probe", app_probe, List => Probe, ALL;
 ```
 
 Cargo updates the lockfile when the new dependency is built. The registry provides the launch ID, factory, language resources and availability. A local command and its shortcut travel with the list page. New native content or a new privilege requires an explicit implementation in the host. Keep any new drawing tests in UI and test business decisions directly in the App.

@@ -221,7 +221,7 @@ fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
 fn app_help_uses_only_its_own_resources_in_both_languages() {
     use tundra_sdk::help::Section;
     for app in APPLICATIONS {
-        if matches!(app.entry, Entry::Sdk(_)) {
+        if matches!(app.factory, Factory::List(_) | Factory::Player(_)) {
             assert!(app.help.is_none());
             continue;
         }
@@ -281,14 +281,22 @@ fn app_help_uses_only_its_own_resources_in_both_languages() {
 #[test]
 fn direct_template_ids_are_stable_on_the_wire_and_reject_unknown_entries() {
     for registered in APPLICATIONS {
-        let Entry::Sdk(id) = registered.entry else {
+        let entry = registered.entry;
+        if entry.is_layer()
+            || matches!(
+                entry,
+                Entry::Management(_) | Entry::CommandLine | Entry::Browser | Entry::ScriptEditor
+            )
+        {
+            assert!(serde_json::to_value(entry).is_err());
+            assert!(serde_json::from_value::<Entry>(serde_json::json!(entry.id())).is_err());
             continue;
-        };
-        let value = serde_json::to_value(id).unwrap();
-        assert_eq!(value.as_str(), Some(registered.entry.id()));
-        assert_eq!(serde_json::from_value::<SdkApp>(value).unwrap(), id);
+        }
+        let value = serde_json::to_value(entry).unwrap();
+        assert_eq!(value.as_str(), Some(entry.id()));
+        assert_eq!(serde_json::from_value::<Entry>(value).unwrap(), entry);
     }
-    assert!(serde_json::from_str::<SdkApp>(r#""unregistered""#).is_err());
+    assert!(serde_json::from_str::<Entry>(r#""unregistered""#).is_err());
 }
 
 #[test]
@@ -348,13 +356,9 @@ fn application_services_follow_the_registration() {
         if entry.needs(HostService::Web) || entry.needs(HostService::Playback) {
             assert!(entry.single_instance());
         }
-        if let Entry::Sdk(id) = entry {
-            assert_eq!(
-                id.registration()
-                    .services
-                    .contains(&HostService::LauncherCommands),
-                entry.needs(HostService::LauncherCommands)
-            );
-        }
+        assert_eq!(
+            app.services.contains(&HostService::LauncherCommands),
+            entry.needs(HostService::LauncherCommands)
+        );
     }
 }

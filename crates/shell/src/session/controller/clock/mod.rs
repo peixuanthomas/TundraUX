@@ -1,3 +1,4 @@
+use crate::session::window_launch::WindowApplication;
 mod input;
 pub(in crate::session) mod sync;
 use crate::process_host::registry::CLOCK_ERROR;
@@ -8,7 +9,7 @@ use tundra_sdk::{App, Instance};
 use ui::components::ListNavigation;
 
 fn new_clock() -> Instance<ClockTemplate> {
-    crate::process_host::registry::Entry::Clock.model()
+    WindowApplication::Clock.model()
 }
 
 fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
@@ -20,7 +21,7 @@ fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
 
 impl ShellSession {
     pub(in crate::session) fn open_clock(&mut self) {
-        if self.route_window_launch(WindowLaunch::Clock) {
+        if self.route_window_launch(WindowLaunch::App(WindowApplication::Clock)) {
             return;
         }
         self.enter_new_page(ShellScreen::Clock);
@@ -32,7 +33,7 @@ impl ShellSession {
             ShellComponent::ClockNewButton
         };
         self.sync_clock_selection();
-        self.notify_status(WindowLaunch::Clock.localized_title());
+        self.notify_status(WindowLaunch::App(WindowApplication::Clock).localized_title());
         self.refresh_hit_map();
     }
 

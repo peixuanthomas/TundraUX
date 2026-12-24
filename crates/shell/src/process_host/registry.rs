@@ -97,30 +97,12 @@ templates! {
     Grid => tundra_sdk::grid::GridTemplate;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Entry {
-    Sdk(SdkApp),
-    Browser,
-    Clock,
-    CommandLine,
-    Editor,
-    ScriptEditor,
-    Explorer,
-    Logs,
-    Management(ManagementKind),
-    Settings,
-    SystemStatus,
-    Setup,
-    Home,
-    Launcher,
-}
-
 impl Entry {
     pub fn registration(self) -> Option<&'static Application> {
         APPLICATIONS.iter().find(|app| app.entry == self)
     }
 
-    fn registered(self) -> &'static Application {
+    pub(crate) fn registered(self) -> &'static Application {
         self.registration().expect("registered application")
     }
 
@@ -237,10 +219,18 @@ const ALL: &[PlatformKind] = &[
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
 macro_rules! applications {
-    ($($key:literal, $app:ident, $template:ident, $target:expr, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $(=> $direct:ident)? $([$($service:ident),+])?;)+) => {
+    ($($key:literal, $app:ident, $template:ident $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident),+])?;)+) => {
+        // Only plain launches travel as an ID. Layers and scoped requests need their own payload.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-        pub(crate) enum SdkApp {
+        pub(crate) enum Entry {
             $($(#[serde(rename = $key)] $direct,)?)+
+            #[serde(skip)] Browser,
+            #[serde(skip)] CommandLine,
+            #[serde(skip)] ScriptEditor,
+            #[serde(skip)] Management(ManagementKind),
+            #[serde(skip)] Setup,
+            #[serde(skip)] Home,
+            #[serde(skip)] Launcher,
         }
 
         static CATALOG: [Application; [$($key),+].len()] = [$(
@@ -252,10 +242,10 @@ macro_rules! applications {
                     name: concat!("app-", $key, "-name"),
                     description: concat!("app-", $key, "-description"),
                     type_label: "Built-in application",
-                    admin_only: matches!($target $((SdkApp::$direct))?, Entry::CommandLine),
+                    admin_only: matches!($(Entry::$direct)? $($route)?, Entry::CommandLine),
                     platforms: $platforms,
                 },
-                entry: $target $((SdkApp::$direct))?,
+                entry: $(Entry::$direct)? $($route)?,
                 resources: $app::RESOURCES,
                 factory: Factory::$template($app::create),
                 preferences: applications!(@preferences $app $($preferences)?),
@@ -288,30 +278,30 @@ macro_rules! applications {
 }
 
 applications! {
-    "command-line", app_command_line, Terminal, Entry::CommandLine, ALL + Preferences [Terminal];
-    "editor", app_editor, Document, Entry::Editor, ALL + Preferences [Document, Script];
-    "script-editor", app_script_editor, Document, Entry::ScriptEditor, LINUX [Document, Script];
-    "explorer", app_explorer, Files, Entry::Explorer, ALL, 0 + Preferences [Directory];
-    "settings", app_settings, Settings, Entry::Settings, ALL, 13 [SystemSettings, Diagnostics];
-    "system-status", app_system_status, Dashboard, Entry::SystemStatus, ALL, 14 [Diagnostics];
-    "music", app_music, Player, Entry::Sdk, DESKTOP => Music [Playback];
-    "browser", app_browser, Web, Entry::Browser, ALL + Preferences [Web];
-    "clock", app_clock, Clock, Entry::Clock, ALL;
-    "users", app_users, Table, Entry::Management(ManagementKind::Users), LINUX, 8;
-    "logs", app_logs, Logs, Entry::Logs, ALL, 11 [Diagnostics];
-    "services", app_services, Table, Entry::Management(ManagementKind::Services), LINUX, 2;
-    "processes", app_processes, Table, Entry::Management(ManagementKind::Processes), LINUX, 3;
-    "packages", app_packages, List, Entry::Sdk, DESKTOP, 1 => Packages [Packages, LauncherCommands];
-    "network", app_network, Table, Entry::Management(ManagementKind::Network), LINUX, 4;
-    "disks", app_disks, Table, Entry::Management(ManagementKind::Disks), LINUX, 5;
-    "firewall", app_firewall, Table, Entry::Management(ManagementKind::Firewall), LINUX, 6;
-    "ssh", app_ssh, Table, Entry::Management(ManagementKind::Ssh), LINUX, 7;
-    "backups", app_backups, Table, Entry::Management(ManagementKind::Backups), LINUX, 12;
-    "scheduled-tasks", app_scheduled_tasks, Table, Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
-    "tasks", app_tasks, Table, Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
-    "setup", app_setup, Wizard, Entry::Setup, ALL;
-    "home", app_home, Grid, Entry::Home, ALL;
-    "launcher", app_launcher, Grid, Entry::Launcher, ALL [LaunchCatalog];
+    "command-line", app_command_line, Terminal: Entry::CommandLine, ALL + Preferences [Terminal];
+    "editor", app_editor, Document => Editor, ALL + Preferences [Document, Script];
+    "script-editor", app_script_editor, Document: Entry::ScriptEditor, LINUX [Document, Script];
+    "explorer", app_explorer, Files => Explorer, ALL, 0 + Preferences [Directory];
+    "settings", app_settings, Settings => Settings, ALL, 13 [SystemSettings, Diagnostics];
+    "system-status", app_system_status, Dashboard => SystemStatus, ALL, 14 [Diagnostics];
+    "music", app_music, Player => Music, DESKTOP [Playback];
+    "browser", app_browser, Web: Entry::Browser, ALL + Preferences [Web];
+    "clock", app_clock, Clock => Clock, ALL;
+    "users", app_users, Table: Entry::Management(ManagementKind::Users), LINUX, 8;
+    "logs", app_logs, Logs => Logs, ALL, 11 [Diagnostics];
+    "services", app_services, Table: Entry::Management(ManagementKind::Services), LINUX, 2;
+    "processes", app_processes, Table: Entry::Management(ManagementKind::Processes), LINUX, 3;
+    "packages", app_packages, List => Packages, DESKTOP, 1 [Packages, LauncherCommands];
+    "network", app_network, Table: Entry::Management(ManagementKind::Network), LINUX, 4;
+    "disks", app_disks, Table: Entry::Management(ManagementKind::Disks), LINUX, 5;
+    "firewall", app_firewall, Table: Entry::Management(ManagementKind::Firewall), LINUX, 6;
+    "ssh", app_ssh, Table: Entry::Management(ManagementKind::Ssh), LINUX, 7;
+    "backups", app_backups, Table: Entry::Management(ManagementKind::Backups), LINUX, 12;
+    "scheduled-tasks", app_scheduled_tasks, Table: Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
+    "tasks", app_tasks, Table: Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
+    "setup", app_setup, Wizard: Entry::Setup, ALL;
+    "home", app_home, Grid: Entry::Home, ALL;
+    "launcher", app_launcher, Grid: Entry::Launcher, ALL [LaunchCatalog];
 }
 
 pub(crate) fn available(
@@ -351,31 +341,18 @@ pub(crate) fn management(kind: ManagementKind) -> Option<tundra_sdk::management:
 }
 
 pub(crate) fn find(id: &str) -> Option<&'static Application> {
-    let key = SdkApp::canonical_key(id.strip_prefix("builtin.").unwrap_or(id));
+    let key = canonical_key(id.strip_prefix("builtin.").unwrap_or(id));
     APPLICATIONS
         .iter()
         .find(|app| app.descriptor.id.strip_prefix("builtin.") == Some(key))
 }
 
-impl SdkApp {
-    #[cfg(test)]
-    pub fn registration(self) -> &'static Application {
-        Entry::Sdk(self)
-            .registration()
-            .expect("registered SDK application")
-    }
-
-    pub fn player() -> Self {
-        Self::Music
-    }
-
-    pub fn canonical_key(key: &str) -> &str {
-        match key {
-            "music-next" => "music",
-            "packages-next" => "packages",
-            "system_status" => "system-status",
-            _ => key,
-        }
+pub(crate) fn canonical_key(key: &str) -> &str {
+    match key {
+        "music-next" => "music",
+        "packages-next" => "packages",
+        "system_status" => "system-status",
+        _ => key,
     }
 }
 

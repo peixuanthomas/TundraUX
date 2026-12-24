@@ -463,7 +463,7 @@ impl Workspace {
         auth: Option<&AuthSession>,
         source: Option<SessionId>,
     ) -> io::Result<()> {
-        let launch = WindowLaunch::Sdk(crate::process_host::registry::SdkApp::player());
+        let launch = WindowLaunch::App(window_launch::WindowApplication::Music);
         let id = self.open_window(launch, auth, source)?;
         self.windows
             .get_mut(&id)
@@ -1117,9 +1117,8 @@ impl Workspace {
             }
             AppToShell::ShellAction(HostAction::Reset(target)) => {
                 let allowed = match window.launch {
-                    WindowLaunch::Settings | WindowLaunch::BrowserSettings => {
-                        state.can_request_settings_reset(&target)
-                    }
+                    WindowLaunch::App(window_launch::WindowApplication::Settings)
+                    | WindowLaunch::BrowserSettings => state.can_request_settings_reset(&target),
                     WindowLaunch::CommandLine { external: None, .. } => {
                         target == workspace_protocol::ResetTarget::UserData
                     }

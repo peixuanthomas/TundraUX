@@ -1,3 +1,4 @@
+use crate::session::window_launch::WindowApplication;
 mod document;
 use tundra_sdk::{
     App,
@@ -109,7 +110,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_editor(&mut self) {
-        if self.route_window_launch(WindowLaunch::Editor) {
+        if self.route_window_launch(WindowLaunch::App(WindowApplication::Editor)) {
             return;
         }
         self.initialize_editor_vim_mode();
@@ -135,7 +136,7 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_read_session = None;
-        let (document, effects) = crate::process_host::registry::Entry::Editor.launch();
+        let (document, effects) = WindowApplication::Editor.launch();
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(

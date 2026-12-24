@@ -1,8 +1,9 @@
 use super::*;
+use crate::session::window_launch::WindowApplication;
 
 pub(super) fn window(minimum: Size) -> Window {
     Window {
-        launch: WindowLaunch::Clock,
+        launch: WindowLaunch::App(WindowApplication::Clock),
         worker: None,
         stream: None,
         init: None,
@@ -85,7 +86,7 @@ fn welcome_sends_latest_initialization_without_another_workspace_poll() {
     let (mut app, peer, _listener) = connected_window(Size::new(106, 16));
     app.worker = Some(worker);
     app.init = Some(WindowInit {
-        launch: WindowLaunch::Clock,
+        launch: WindowLaunch::App(WindowApplication::Clock),
         profile: None,
         language: None,
         size: Size::new(106, 16),
@@ -257,8 +258,10 @@ fn settings_reset_waits_for_windows_and_honors_a_cancelled_close() {
         workspace.windows.insert(id, window(Size::new(106, 16)));
         show(&mut workspace, id);
     }
-    workspace.windows.get_mut(&settings).unwrap().launch = WindowLaunch::Settings;
-    workspace.windows.get_mut(&editor).unwrap().launch = WindowLaunch::Editor;
+    workspace.windows.get_mut(&settings).unwrap().launch =
+        WindowLaunch::App(WindowApplication::Settings);
+    workspace.windows.get_mut(&editor).unwrap().launch =
+        WindowLaunch::App(WindowApplication::Editor);
     let reset = |target| AppToShell::ShellAction(HostAction::Reset(target));
     workspace
         .receive(settings, reset(ResetTarget::UserData), &mut state)
@@ -729,7 +732,12 @@ fn ordinary_open_reuses_the_exact_application_and_preserves_split_add() {
         .selection
         .split(script, WorkspaceSplitMode::LeftRight);
     workspace
-        .open_requested(WindowLaunch::Editor, false, None, None)
+        .open_requested(
+            WindowLaunch::App(WindowApplication::Editor),
+            false,
+            None,
+            None,
+        )
         .unwrap();
     assert_eq!(workspace.selection.visible(), vec![script, editor]);
     assert_eq!(workspace.selection.focused(), Some(editor));
@@ -737,8 +745,11 @@ fn ordinary_open_reuses_the_exact_application_and_preserves_split_add() {
 
     let original = &workspace.windows[&editor].launch;
     assert!(!WindowLaunch::EditorPath("/other.txt".into()).can_reuse(original));
-    assert!(!WindowLaunch::Editor.can_reuse(&WindowLaunch::Script));
-    assert_eq!(original.for_new_session(), WindowLaunch::Editor);
+    assert!(!WindowLaunch::App(WindowApplication::Editor).can_reuse(&WindowLaunch::Script));
+    assert_eq!(
+        original.for_new_session(),
+        WindowLaunch::App(WindowApplication::Editor)
+    );
 }
 
 #[test]
@@ -1248,7 +1259,7 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
     let (clock, editor) = (SessionId(3), SessionId(4));
     workspace.windows.insert(clock, window(Size::new(106, 16)));
     let mut editor_window = window(Size::new(106, 16));
-    editor_window.launch = WindowLaunch::Editor;
+    editor_window.launch = WindowLaunch::App(WindowApplication::Editor);
     workspace.windows.insert(editor, editor_window);
     workspace.selection.open(editor);
 
@@ -1319,8 +1330,14 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
     assert_eq!(cards.len(), 2);
     assert_eq!(cards[0].message, "Foreground app");
     assert_eq!(cards[1].message, "Background clock");
-    assert_eq!(cards[0].source, WindowLaunch::Editor.title());
-    assert_eq!(cards[1].source, WindowLaunch::Clock.title());
+    assert_eq!(
+        cards[0].source,
+        WindowLaunch::App(WindowApplication::Editor).title()
+    );
+    assert_eq!(
+        cards[1].source,
+        WindowLaunch::App(WindowApplication::Clock).title()
+    );
     state.activate_panel_action(Action::Dismiss(cards[0].id));
     assert_eq!(
         state.notification_history.pending_dismissals.get(&editor),
@@ -1829,7 +1846,11 @@ fn system_layers_preserve_four_panes_and_restore_only_live_windows() {
         (4, Some((2, WorkspaceSplitMode::TopBottom))),
         (5, Some((3, WorkspaceSplitMode::TopBottom))),
     ] {
-        insert(&mut workspace, id, WindowLaunch::Clock);
+        insert(
+            &mut workspace,
+            id,
+            WindowLaunch::App(WindowApplication::Clock),
+        );
         if let Some((source, axis)) = split {
             assert!(workspace.selection.split(SessionId(source), axis));
         }

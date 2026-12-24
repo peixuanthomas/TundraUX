@@ -1,3 +1,4 @@
+use crate::session::window_launch::WindowApplication;
 mod archive;
 pub(in crate::session) use archive::ExplorerArchiveDialog;
 mod focus;
@@ -300,7 +301,9 @@ impl ShellSession {
             return;
         };
 
-        if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::Explorer) {
+        if purpose == ExplorerPurpose::Browse
+            && self.route_window_launch(WindowLaunch::App(WindowApplication::Explorer))
+        {
             return;
         }
         if let Some(path) = (EXPLORER_LOCATIONS.reopen)(

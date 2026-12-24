@@ -1,4 +1,5 @@
 use crate::process_host::registry::{SETTINGS_FORMS, SETTINGS_TIME, SETTINGS_UPDATE};
+use crate::session::window_launch::WindowApplication;
 use tundra_sdk::settings::Value as PreferenceValue;
 use tundra_sdk::settings::forms::Reset as SettingsReset;
 mod animation;
@@ -51,7 +52,7 @@ impl ShellSession {
                 Some(i18n::msg!("settings-storage-unavailable").into());
             return;
         };
-        if self.route_window_launch(WindowLaunch::Settings) {
+        if self.route_window_launch(WindowLaunch::App(WindowApplication::Settings)) {
             return;
         }
         let config = match storage.load_config() {

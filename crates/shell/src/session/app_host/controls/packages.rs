@@ -291,7 +291,7 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::process_host::registry::{Entry, SdkApp};
+    use crate::process_host::registry::Entry;
 
     fn action(id: &str) -> ManagementAction {
         ManagementAction {
@@ -337,7 +337,7 @@ mod tests {
             .iter()
             .map(|row| row.id.clone())
             .collect::<Vec<_>>();
-        let prepared = Entry::Sdk(SdkApp::Packages)
+        let prepared = Entry::Packages
             .resources()
             .with_language("en-US", || {
                 prepare(&snapshot, Search, Install, &targets).unwrap()
@@ -477,12 +477,12 @@ mod tests {
             list_detail::ListDetailController,
         };
         for code in ["en-US", "zh-CN"] {
-            Entry::Sdk(SdkApp::Packages)
+            Entry::Packages
                 .resources()
                 .with_language(code, || {
                     let mut controller = ListDetailController::new();
                     let (mut app, mut effects) =
-                        Entry::Sdk(SdkApp::Packages).launch::<tundra_sdk::ListTemplate>();
+                        Entry::Packages.launch::<tundra_sdk::ListTemplate>();
                     let area = Rect::new(0, 0, 106, 16);
                     let mut terminal =
                         Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -567,7 +567,7 @@ mod tests {
         use tundra_sdk::{App, Effect, Event, ServiceResult, SystemRequest};
         use ui::{InputEvent, Key, list_detail::ListDetailController};
         let mut controller = ListDetailController::new();
-        let (mut app, _) = Entry::Sdk(SdkApp::Packages).launch::<tundra_sdk::ListTemplate>();
+        let (mut app, _) = Entry::Packages.launch::<tundra_sdk::ListTemplate>();
         let snapshot = ManagementSnapshot {
             backend: "winget".into(),
             rows: vec![row("org.demo", "1", &["remove"])],

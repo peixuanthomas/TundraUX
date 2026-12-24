@@ -1,10 +1,27 @@
 use super::*;
-use crate::process_host::registry::{SdkApp, add_resources};
+use crate::process_host::registry::{Entry, add_resources};
 use tundra_sdk::{Command, ListDetail, Shortcut};
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
 use workspace_protocol::{
     MIN_CONTENT_SIZE, ServiceDomain, ServiceError, ServiceSessionSnapshot, ServiceVersion,
 };
+
+#[test]
+fn registered_window_requests_round_trip_without_changing_their_owner() {
+    for registration in crate::process_host::registry::APPLICATIONS {
+        let launch = WindowLaunch::for_builtin(registration.descriptor.id);
+        if registration.entry.is_layer() {
+            assert!(launch.is_none());
+            continue;
+        }
+        let launch = launch.unwrap();
+        let payload = serde_json::to_vec(&launch).unwrap();
+        let decoded: WindowLaunch = serde_json::from_slice(&payload).unwrap();
+        assert_eq!(decoded, launch);
+        assert_eq!(decoded.application(), registration.entry);
+        assert_eq!(decoded.for_new_session().application(), registration.entry);
+    }
+}
 
 #[test]
 fn package_shortcuts_restore_the_registered_app() {
@@ -17,7 +34,7 @@ fn package_shortcuts_restore_the_registered_app() {
     assert!(new.can_reuse(&new.for_new_session()));
     for service in [HostService::Packages, HostService::LauncherCommands] {
         assert!(old.application().needs(service) && new.application().needs(service));
-        assert!(!WindowLaunch::Editor.application().needs(service));
+        assert!(!Entry::Editor.needs(service));
     }
     let configuration =
         WindowLaunch::PackageConfig(crate::session::window_launch::PackageConfiguration {
@@ -172,7 +189,7 @@ fn window_launch_passes_checked_revisions_and_keeps_guest_profiles_private() {
     let context = HostLaunch::authorize(init, &guest, Some(page)).unwrap();
     assert!(context.session.profile.is_none());
 
-    let list = SdkApp::Packages.registration();
+    let list = Entry::Packages.registered();
     let (init, guest) = launch_input(list, UserRole::Guest);
     assert!(HostLaunch::authorize(init, &guest, Some(list)).is_err());
 }
@@ -224,7 +241,7 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 
 #[test]
 fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
-    let mut registration = SdkApp::Packages.registration().clone();
+    let mut registration = Entry::Packages.registered().clone();
     registration.factory = Factory::List(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
@@ -272,7 +289,7 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
 
 #[test]
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
-    let mut registration = SdkApp::Packages.registration().clone();
+    let mut registration = Entry::Packages.registered().clone();
     registration.factory = Factory::List(|| {
         tundra_sdk::Instance::new(Probe {
             seen: 0,
@@ -342,7 +359,7 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
     use crate::session::window_launch::PickMode;
     use workspace_protocol::NativePath;
 
-    with_host(SdkApp::Music.registration(), |host| {
+    with_host(Entry::Music.registered(), |host| {
         let now = Instant::now();
         host.poll(now).unwrap();
         let frame = host.frame(now).unwrap().unwrap();

@@ -12,7 +12,7 @@ struct MusicView {
 }
 
 fn music() -> MusicView {
-    let Factory::Player(create) = SdkApp::Music.registration().factory else {
+    let Factory::Player(create) = Entry::Music.registered().factory else {
         panic!()
     };
     let mut view = MusicView {
@@ -264,7 +264,7 @@ fn modal_cancels_a_slider_and_buttons_only_fire_on_release() {
 
 #[test]
 fn playback_failures_report_once_until_the_player_recovers() {
-    with_host(SdkApp::Music.registration(), |host| {
+    with_host(Entry::Music.registered(), |host| {
         let Content::Player(player) = &mut host.view.content else {
             panic!()
         };

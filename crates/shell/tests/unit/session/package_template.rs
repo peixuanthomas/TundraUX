@@ -1,5 +1,5 @@
 use super::*;
-use crate::process_host::registry::{Entry, SdkApp};
+use crate::process_host::registry::Entry;
 use platform::management::{ManagementAction, ManagementRow};
 use tundra_sdk::{App, Effect};
 use ui::MouseButton;
@@ -157,7 +157,7 @@ fn package_template_keeps_targets_and_confirmation_across_layouts_and_input() {
 }
 
 fn check_package_case(area: Rect, method: InputMethod, approve: bool, services: &mut Services) {
-    let (mut instance, start) = Entry::Sdk(SdkApp::Packages).launch::<tundra_sdk::ListTemplate>();
+    let (mut instance, start) = Entry::Packages.launch::<tundra_sdk::ListTemplate>();
     let app = &mut instance;
     let [
         Effect::Request(

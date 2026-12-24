@@ -1,4 +1,4 @@
-use crate::process_host::registry::SdkApp;
+use crate::process_host::registry::canonical_key;
 use std::io;
 use storage::StorageManager;
 use workspace_protocol::{HomePreferences, HomeUpdate};
@@ -13,7 +13,7 @@ pub(crate) fn read(storage: &StorageManager, user: &str) -> io::Result<HomePrefe
             entries
                 .into_iter()
                 .map(|id| match id.as_str() {
-                    "music-next" | "packages-next" => SdkApp::canonical_key(&id).to_owned(),
+                    "music-next" | "packages-next" => canonical_key(&id).to_owned(),
                     _ => id,
                 })
                 .filter(|id| seen.insert(id.clone()))

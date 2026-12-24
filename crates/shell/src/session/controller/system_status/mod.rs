@@ -82,7 +82,7 @@ impl ShellSession {
         if session.role == UserRole::Guest {
             return;
         }
-        if self.route_window_launch(WindowLaunch::SystemStatus) {
+        if self.route_window_launch(WindowLaunch::App(WindowApplication::SystemStatus)) {
             return;
         }
         if self

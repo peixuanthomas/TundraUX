@@ -61,7 +61,7 @@ fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
         Some(auth),
         &storage,
         language,
-        crate::process_host::registry::SdkApp::Packages.registration(),
+        crate::process_host::registry::Entry::Packages.registered(),
     );
     check(&mut services);
     drop(services);

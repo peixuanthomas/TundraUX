@@ -1,5 +1,5 @@
 use super::*;
-use crate::process_host::registry::{self, Entry, HostService, SdkApp};
+use crate::process_host::registry::{self, Entry, Factory, HostService};
 use platform::management::{ManagementKind, ManagementQuery};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -78,25 +78,23 @@ pub(crate) enum WindowLaunch {
         select: Option<OsString>,
         command: Option<(String, String)>,
     },
-    Sdk(SdkApp),
+    #[serde(rename = "Sdk")]
+    App(Entry),
     Browser {
         url: Option<String>,
     },
-    Clock,
     CommandLine {
         directory: Option<OsString>,
         external: Option<ExternalTerminalLaunch>,
         #[serde(default)]
         launcher_id: Option<String>,
     },
-    Editor,
     EditorPath(OsString),
     EditorReport {
         path: OsString,
         log: bool,
         source: Option<LogsDocumentSource>,
     },
-    Explorer,
     ExplorerPicker {
         request: u64,
         mode: PickMode,
@@ -107,14 +105,11 @@ pub(crate) enum WindowLaunch {
         select: Option<OsString>,
         open: bool,
     },
-    Logs,
     ServiceLogs(tundra_sdk::logs::ServiceLink),
     PackageConfig(PackageConfiguration),
     Management(ManagementQuery),
     Script,
-    Settings,
     BrowserSettings,
-    SystemStatus,
 }
 
 impl WindowLaunch {
@@ -136,18 +131,12 @@ impl WindowLaunch {
 
     pub(super) fn for_builtin(key: &str) -> Option<Self> {
         Some(match registry::find(key)?.entry {
-            Entry::Sdk(app) => Self::Sdk(app),
-            Entry::Explorer => Self::Explorer,
-            Entry::Settings => Self::Settings,
-            Entry::SystemStatus => Self::SystemStatus,
-            Entry::Logs => Self::Logs,
             Entry::Browser => Self::Browser { url: None },
-            Entry::Clock => Self::Clock,
             Entry::CommandLine => Self::command_line(),
-            Entry::Editor => Self::Editor,
             Entry::ScriptEditor => Self::Script,
             Entry::Management(kind) => Self::Management(ManagementQuery::new(kind)),
             Entry::Setup | Entry::Home | Entry::Launcher => return None,
+            entry => Self::App(entry),
         })
     }
 
@@ -163,7 +152,6 @@ impl WindowLaunch {
             return running.launcher_id() == Some(id);
         }
         let regular_open = match self {
-            Self::Sdk(_) => true,
             Self::BrowserSettings => return matches!(running, Self::BrowserSettings),
             Self::CommandLine {
                 directory,
@@ -187,9 +175,9 @@ impl WindowLaunch {
         match self {
             Self::Browser { .. } => Self::Browser { url: None },
             Self::CommandLine { external: None, .. } => Self::command_line(),
-            Self::EditorPath(_) | Self::EditorReport { .. } => Self::Editor,
-            Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::Explorer,
-            Self::ServiceLogs(_) => Self::Logs,
+            Self::EditorPath(_) | Self::EditorReport { .. } => Self::App(Entry::Editor),
+            Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::App(Entry::Explorer),
+            Self::ServiceLogs(_) => Self::App(Entry::Logs),
             Self::PackageConfig(_) => {
                 Self::for_builtin("packages").expect("registered Packages app")
             }
@@ -205,22 +193,16 @@ impl WindowLaunch {
             Self::Setup => WindowApplication::Setup,
             Self::Home => WindowApplication::Home,
             Self::Launcher { .. } => WindowApplication::Launcher,
-            Self::Sdk(app) => WindowApplication::Sdk(*app),
+            Self::App(entry) => *entry,
             Self::Browser { .. } => WindowApplication::Browser,
-            Self::Clock => WindowApplication::Clock,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
-            Self::Editor | Self::EditorPath(_) | Self::EditorReport { .. } => {
-                WindowApplication::Editor
-            }
+            Self::EditorPath(_) | Self::EditorReport { .. } => WindowApplication::Editor,
             Self::Script => WindowApplication::ScriptEditor,
-            Self::Explorer | Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => {
-                WindowApplication::Explorer
-            }
-            Self::Logs | Self::ServiceLogs(_) => WindowApplication::Logs,
+            Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => WindowApplication::Explorer,
+            Self::ServiceLogs(_) => WindowApplication::Logs,
             Self::PackageConfig(_) => WindowApplication::Management(ManagementKind::Packages),
             Self::Management(query) => WindowApplication::Management(query.kind),
-            Self::Settings | Self::BrowserSettings => WindowApplication::Settings,
-            Self::SystemStatus => WindowApplication::SystemStatus,
+            Self::BrowserSettings => WindowApplication::Settings,
         }
     }
 
@@ -278,13 +260,21 @@ impl WindowLaunch {
                     state.open_launcher(platform);
                 }
             }
-            Self::Sdk(app) => {
-                if !state.is_strict_guest() && state.auth_session().is_some() {
-                    state.route_window_launch(Self::Sdk(app));
+            Self::App(entry) => match entry.registered().factory {
+                Factory::List(_) | Factory::Player(_) => {
+                    if !state.is_strict_guest() && state.auth_session().is_some() {
+                        state.route_window_launch(Self::App(entry));
+                    }
                 }
-            }
+                Factory::Clock(_) => state.open_clock(),
+                Factory::Document(_) => state.open_editor(),
+                Factory::Files(_) => state.open_explorer(platform),
+                Factory::Logs(_) => state.open_logs(),
+                Factory::Settings(_) => state.open_settings(),
+                Factory::Dashboard(_) => state.open_system_status(),
+                _ => unreachable!("layer and service launches use a typed payload"),
+            },
             Self::Browser { url } => state.open_browser(url),
-            Self::Clock => state.open_clock(),
             Self::CommandLine {
                 directory,
                 external,
@@ -292,7 +282,6 @@ impl WindowLaunch {
             } => {
                 state.open_terminal_page(directory.map(PathBuf::from), external, launcher_id, false)
             }
-            Self::Editor => state.open_editor(),
             Self::EditorPath(path) => {
                 state.open_editor_path(path.into());
             }
@@ -312,7 +301,6 @@ impl WindowLaunch {
                     Err(error) => state.report_editor_error(error),
                 }
             }
-            Self::Explorer => state.open_explorer(platform),
             Self::ExplorerPicker { mode, .. } => state.open_file_picker(platform, mode),
             Self::ExplorerPath {
                 path,
@@ -339,14 +327,11 @@ impl WindowLaunch {
                     }
                 }
             }
-            Self::Logs => state.open_logs(),
             Self::ServiceLogs(link) => state.open_related_logs(link),
             Self::PackageConfig(request) => state.open_package_configuration(request),
             Self::Management(query) => state.open_management_query(query),
             Self::Script => state.open_script_editor(),
-            Self::Settings => state.open_settings(),
             Self::BrowserSettings => state.open_browser_settings(),
-            Self::SystemStatus => state.open_system_status(),
         }
     }
 }
