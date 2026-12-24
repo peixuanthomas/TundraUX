@@ -1015,7 +1015,7 @@ impl ShellSession {
             self.pages.explorer.explorer_overlay_mode = None;
             self.pages.common.focused_component = ShellComponent::Explorer;
             self.notify_status(
-                crate::process_host::registry::explorer_locations::document_hint(false),
+                (crate::process_host::registry::EXPLORER_LOCATIONS.document_hint)(false)
             );
             self.apply_explorer_command(ExplorerCommand::Refresh, platform);
             self.refresh_hit_map();

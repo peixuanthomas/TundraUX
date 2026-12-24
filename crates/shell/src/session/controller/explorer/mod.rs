@@ -6,12 +6,12 @@ mod picker;
 mod save_picker;
 mod search;
 pub(in crate::session) mod tasks;
-use crate::process_host::registry::explorer_locations::{self, Folders};
+use crate::process_host::registry::EXPLORER_LOCATIONS;
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
 use file_service::{ExplorerClipboardMode, FileSelection};
 use tundra_sdk::App as _;
-use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Listing, Purpose};
+use tundra_sdk::files::{Effect as FileEffect, Event as FileEvent, Folders, Listing, Purpose};
 
 fn folders(dirs: &platform::UserDirs) -> Folders<'_> {
     Folders {
@@ -302,11 +302,11 @@ impl ShellSession {
         if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::Explorer) {
             return;
         }
-        if let Some(path) = explorer_locations::reopen(
+        if let Some(path) = (EXPLORER_LOCATIONS.reopen)(
             purpose == ExplorerPurpose::Browse,
             &self.app.storage_config().explorer,
-            || storage.load_explorer_directory(&self.app.auth_session()?.user_id),
-            |path| std::fs::read_dir(path).is_ok(),
+            &mut || storage.load_explorer_directory(&self.app.auth_session()?.user_id),
+            &|path| std::fs::read_dir(path).is_ok(),
         ) {
             self.open_explorer_at(platform, &storage, path, purpose);
             return;
@@ -325,10 +325,11 @@ impl ShellSession {
             }
         };
         let working_directory = std::env::current_dir().ok();
-        let (start_path, used_fallback) = folders(&user_dirs)
-            .start(working_directory.as_deref(), |path| {
-                std::fs::read_dir(path).is_ok()
-            });
+        let (start_path, used_fallback) = (EXPLORER_LOCATIONS.start)(
+            folders(&user_dirs),
+            working_directory.as_deref(),
+            &|path| std::fs::read_dir(path).is_ok(),
+        );
 
         self.open_explorer_at(platform, &storage, start_path, purpose);
         if used_fallback
@@ -452,13 +453,14 @@ impl ShellSession {
             volumes
                 .into_iter()
                 .map(|volume| (volume.root, volume.label))
+                .collect()
         });
         let _ = self.update_explorer_state(|state| {
-            state.quick_locations = explorer_locations::shortcuts(
+            state.quick_locations = (EXPLORER_LOCATIONS.shortcuts)(
                 dirs.as_ref().map(folders),
                 volumes,
                 &state.quick_locations,
-                |path| path.is_dir(),
+                &|path| path.is_dir(),
             );
         });
     }

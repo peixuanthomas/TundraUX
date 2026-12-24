@@ -1,4 +1,6 @@
 //! Archive formats and paths shared by the file service and file browser.
+use super::ExplorerConflictAction;
+use crate::Text;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -87,4 +89,30 @@ fn archive_suffix(path: &Path) -> Option<(Option<ArchiveFormat>, &'static str)> 
     .into_iter()
     .find(|suffix| extension.eq_ignore_ascii_case(suffix))
     .map(|suffix| (None, suffix))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Draft {
+    pub inputs: ArchiveInputs,
+    pub format: ArchiveFormat,
+    pub original_target: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Submission {
+    Cancel,
+    Invalid,
+    Ready {
+        target: PathBuf,
+        confirm: bool,
+        collision: ExplorerConflictAction,
+    },
+}
+
+pub struct ArchiveRules {
+    pub formats: &'static [(ArchiveFormat, &'static str)],
+    pub create: fn(Vec<PathBuf>, &Path) -> Option<Draft>,
+    pub extract: fn(PathBuf, Option<PathBuf>) -> Result<Draft, Text>,
+    pub submit: fn(&Draft, &str, Option<ExplorerConflictAction>, bool) -> Submission,
+    pub update_format: fn(&mut Draft, &str, &mut String) -> bool,
 }

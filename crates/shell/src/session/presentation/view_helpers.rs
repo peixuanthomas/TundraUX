@@ -1,6 +1,7 @@
 use super::super::*;
-use crate::process_host::registry::explorer_properties as properties;
+use crate::process_host::registry::EXPLORER_PROPERTIES;
 use crate::process_host::registry::status_report;
+use tundra_sdk::files::properties;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/unit/session/presentation/view_helpers_tests.rs"]
 mod tests;
@@ -258,7 +259,7 @@ pub(in crate::session) fn explorer_properties_view_model(
         original: entry.original_path.as_deref(),
         policy: entry.open_policy.reason(),
     });
-    let dialog = properties::dialog(
+    let dialog = (EXPLORER_PROPERTIES.dialog)(
         item,
         state.effective_selected_count(),
         state.current_location.is_trash(),
@@ -279,7 +280,7 @@ pub(in crate::session) fn explorer_properties_view_model(
 }
 
 pub(in crate::session) fn explorer_attribute_labels(attributes: &FileAttributes) -> Vec<String> {
-    properties::Attributes {
+    (EXPLORER_PROPERTIES.labels)(&properties::Attributes {
         readonly: attributes.readonly,
         hidden: attributes.hidden,
         system: attributes.system,
@@ -288,8 +289,7 @@ pub(in crate::session) fn explorer_attribute_labels(attributes: &FileAttributes)
         junction: attributes.junction,
         reparse: attributes.reparse_point,
         shortcut: attributes.shortcut,
-    }
-    .labels()
+    })
 }
 
 pub(in crate::session) fn terminal_flag_labels(flags: ShellTerminalFlags) -> Vec<String> {

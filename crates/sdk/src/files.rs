@@ -3,6 +3,7 @@ pub mod archive;
 mod browser;
 pub use browser::*;
 mod locations;
+pub mod properties;
 pub use locations::*;
 
 use crate::{Command, Template, Text};

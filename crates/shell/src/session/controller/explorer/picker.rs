@@ -16,8 +16,7 @@ impl ShellSession {
             ExplorerPurpose::EditorOpen
         };
         let preferred = self.explorer_user_dirs(platform).ok().and_then(|dirs| {
-            super::folders(&dirs)
-                .picker(&mode)
+            (super::EXPLORER_LOCATIONS.picker)(super::folders(&dirs), &mode)
                 .map(std::path::Path::to_owned)
         });
         if let Some(path) = preferred.filter(|p| p.is_dir())

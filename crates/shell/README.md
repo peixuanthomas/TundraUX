@@ -10,6 +10,8 @@ The Settings update adapter passes the UI Kit's selected SHA to Settings. Settin
 
 Explorer and file pickers use the same input, focus and scrolling adapter. Shell forwards the selected native paths and completed transfer requests to Explorer's rules before invoking the existing file service.
 
+The registry binds Explorer's location, property and archive rules through the SDK. Shell adapters send native facts and use the returned paths, property rows and archive decisions.
+
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
 
 The [application registry](src/process_host/registry.rs) lists the services needed by each entry. Both editors use the document service. AppHost connects the script runtime when a document first requests a script workspace, including when a regular Editor window switches to that workspace. Direct list and player entries use the registered ID on the wire. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.

@@ -10,7 +10,7 @@ The [archive dialog](src/archive.rs) selects names and formats, keeps native pat
 
 [Locations](src/locations.rs) chooses the startup and picker folders, orders shortcuts and retains known volumes when a scan fails. The host supplies native directory and volume information. The save picker validates one filename for both Save As and downloads using the same SDK check as the file service.
 
-The host registers the rules once and stores a separate SDK browser state for each window. The file service provides borrowed directory records, checks permissions and performs native reads, transfers, shared clipboard operations and undo. Navigation history changes only after a directory read succeeds.
+The host registers the browser, location, property and archive rules through SDK types and stores a separate browser state for each window. The file service provides borrowed directory records, checks permissions and performs native reads, transfers, shared clipboard operations and undo. Navigation history changes only after a directory read succeeds.
 
 The app also registers its preferences with Settings through the SDK.
 
