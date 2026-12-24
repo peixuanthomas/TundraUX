@@ -76,6 +76,50 @@ fn resizing_logs_keeps_the_selected_record_in_the_measured_list() {
 }
 
 #[test]
+fn refreshed_logs_follow_the_newest_or_restore_the_visible_event_ids() {
+    use tundra_sdk::logs::{Level, Page, Record};
+    use ui::{LogsRefreshPosition, logs_refresh_position};
+
+    let records = ["new", "top", "focus"].map(|id| Record {
+        id: id.into(),
+        level: Level::Info,
+        module: String::new(),
+        operation: String::new(),
+        summary: String::new(),
+        incident: None,
+        timestamp_usec: 0,
+    });
+    let mut page = Page {
+        records: &records,
+        level_filter: "".into(),
+        summary: "".into(),
+        filters: &Default::default(),
+        modules: &[],
+        following: true,
+        unread: 0,
+    };
+    assert_eq!(
+        logs_refresh_position(&page, true, 1, Some("focus"), Some("top")),
+        LogsRefreshPosition::Latest
+    );
+    page.following = false;
+    assert_eq!(
+        logs_refresh_position(&page, true, 1, Some("focus"), Some("top")),
+        LogsRefreshPosition::Keep {
+            selected: 2,
+            top: Some(1)
+        }
+    );
+    assert_eq!(
+        logs_refresh_position(&page, false, 11, Some("gone"), None),
+        LogsRefreshPosition::Keep {
+            selected: 2,
+            top: None
+        }
+    );
+}
+
+#[test]
 fn more_menu_reuses_button_geometry_and_covers_background_controls() {
     let mut model = model();
     model.more_selected = Some(0);

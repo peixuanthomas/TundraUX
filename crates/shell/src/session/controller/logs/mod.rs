@@ -1,4 +1,4 @@
-use crate::process_host::registry::{log_live, log_query};
+use crate::process_host::registry::LOG_RULES;
 use crate::session::page_state::LogsPageState;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
@@ -288,7 +288,7 @@ impl ShellSession {
         }
         let mut app = crate::process_host::registry::logs();
         app.start(Launch::default());
-        let effects = app.update(Event::Apply(log_query::service(&link)));
+        let effects = app.update(Event::ApplyService(link.clone()));
         if !matches!(effects.as_slice(), [Effect::Query { .. }]) {
             return;
         }
@@ -417,7 +417,7 @@ impl ShellSession {
             && self.pages.logs.logs_state.job.is_none()
             && let Some(last) = self.pages.logs.logs_state.last_refresh
         {
-            return maximum.min((last + log_live::REFRESH_INTERVAL).saturating_duration_since(now));
+            return maximum.min((last + LOG_RULES.refresh_interval).saturating_duration_since(now));
         }
         maximum
     }
@@ -511,7 +511,14 @@ impl ShellSession {
         match result {
             LogsJobResult::Snapshot(mut snapshot) => {
                 let selected_id = self.logs_id_at(self.pages.logs.logs_state.selected);
-                let top_id = self.logs_id_at(self.pages.logs.logs_state.scroll);
+                let top_id = if background && !self.pages.logs.model().following {
+                    self.logs_main_area().and_then(|area| {
+                        let layout = ui::logs_layout(area, &self.to_logs_display_model());
+                        self.logs_id_at(layout.visible_start)
+                    })
+                } else {
+                    None
+                };
                 let added = if background {
                     merge_live_events(&mut snapshot, &mut self.pages.logs.logs_state.snapshot)
                 } else {
@@ -520,7 +527,7 @@ impl ShellSession {
                 self.pages.logs.logs_state.snapshot = snapshot;
                 self.update_log_records(added);
                 self.apply_logs_sort();
-                let position = log_live::after_refresh(
+                let position = ui::logs_refresh_position(
                     &self.pages.logs.model(),
                     background,
                     self.pages.logs.logs_state.selected,
@@ -529,12 +536,12 @@ impl ShellSession {
                 );
                 let state = &mut self.pages.logs.logs_state;
                 match position {
-                    log_live::Position::Latest => {
+                    ui::LogsRefreshPosition::Latest => {
                         state.selected = 0;
                         state.scroll = 0;
                         state.explicit_scroll = false;
                     }
-                    log_live::Position::Keep { selected, top } => {
+                    ui::LogsRefreshPosition::Keep { selected, top } => {
                         state.selected = selected;
                         if let Some(top) = top {
                             state.scroll = top;
@@ -753,7 +760,7 @@ impl ShellSession {
                 .logs
                 .logs_state
                 .last_refresh
-                .is_some_and(|time| time.elapsed() >= log_live::REFRESH_INTERVAL)
+                .is_some_and(|time| time.elapsed() >= LOG_RULES.refresh_interval)
         {
             self.pages.logs.logs_state.background_refresh = true;
             self.request_logs_job(None);
@@ -765,9 +772,20 @@ impl ShellSession {
     fn logs_restore_event_order(&mut self) {
         let sort_key = self.logs_sort_key();
         self.pages.common.table_sorts.remove(&sort_key);
-        log_live::newest_first(
-            &mut self.pages.logs.logs_state.snapshot.result.events,
-            |event| event.timestamp,
+        let events = &mut self.pages.logs.logs_state.snapshot.result.events;
+        let timestamps = events
+            .iter()
+            .map(|event| event.timestamp.into())
+            .collect::<Vec<_>>();
+        let order = (LOG_RULES.newest_order)(&timestamps);
+        let mut original = std::mem::take(events)
+            .into_iter()
+            .map(Some)
+            .collect::<Vec<_>>();
+        events.extend(
+            order
+                .into_iter()
+                .map(|index| original[index].take().unwrap()),
         );
         self.update_log_records(0);
     }
@@ -783,13 +801,12 @@ impl ShellSession {
         let Some(form) = self.pages.logs.logs_state.filter_form.as_ref() else {
             return;
         };
-        let filters = log_query::form(|id| {
-            form.fields
-                .iter()
-                .find(|field| field.id == id)
-                .map(|field| field.value.as_str())
-        });
-        self.logs_event(Event::Apply(filters));
+        let fields = form
+            .fields
+            .iter()
+            .map(|field| (field.id.clone(), field.value.clone()))
+            .collect();
+        self.logs_event(Event::ApplyForm(fields));
     }
 
     fn logs_handle_filter_key(&mut self, key: &KeyInput) {
@@ -1054,6 +1071,7 @@ impl ShellSession {
                 .enumerate()
                 .map(|(index, (record, event))| {
                     let include_detail = all_details || index == state.selected;
+                    let level = (LOG_RULES.level)(record.level);
                     ui::LogsEventViewModel {
                         id: record.id.clone(),
                         timestamp: if include_detail {
@@ -1076,9 +1094,9 @@ impl ShellSession {
                                     .format("%H:%M:%S")
                                     .to_string()
                             }),
-                        level: log_live::level_label(record.level).render_current(),
-                        level_order: log_live::level_order(record.level),
-                        status: match log_live::severity(record.level) {
+                        level: level.label.render_current(),
+                        level_order: level.rank,
+                        status: match level.severity {
                             tundra_sdk::dashboard::Severity::Critical => {
                                 ui::DiagnosticsStatus::Fail
                             }
@@ -1135,7 +1153,7 @@ fn live_batch(snapshot: &LogsSnapshot) -> tundra_sdk::logs::LiveBatch<'_> {
 }
 
 fn merge_live_events(new: &mut LogsSnapshot, old: &mut LogsSnapshot) -> usize {
-    let update = log_live::merge_live_events(live_batch(new), live_batch(old));
+    let update = (LOG_RULES.merge)(live_batch(new), live_batch(old));
     let mut events: Vec<_> = new
         .result
         .events
@@ -1163,7 +1181,7 @@ fn log_event_fields(event: &runtime_log::RuntimeLogEvent) -> ui::LogsEventFields
         run_id: event.context.run_id.as_deref(),
         operation_id: event.context.operation_id.as_deref(),
         task_id: event.context.task_id.as_deref(),
-        phase: log_live::phase_label(match event.phase {
+        phase: (LOG_RULES.phase)(match event.phase {
             LogPhase::Started => Phase::Started,
             LogPhase::Succeeded => Phase::Succeeded,
             LogPhase::Failed => Phase::Failed,

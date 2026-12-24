@@ -65,6 +65,31 @@ pub struct LogsLayout {
     pub menu_scrollbar: Option<crate::ManagementScrollbar>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum LogsRefreshPosition {
+    Latest,
+    Keep { selected: usize, top: Option<usize> },
+}
+
+pub fn logs_refresh_position(
+    page: &tundra_sdk::logs::Page<'_>,
+    background: bool,
+    selected: usize,
+    selected_id: Option<&str>,
+    top_id: Option<&str>,
+) -> LogsRefreshPosition {
+    if background && page.following {
+        return LogsRefreshPosition::Latest;
+    }
+    let find = |id: &str| page.records.iter().position(|record| record.id == id);
+    LogsRefreshPosition::Keep {
+        selected: selected_id
+            .and_then(find)
+            .unwrap_or_else(|| selected.min(page.records.len().saturating_sub(1))),
+        top: top_id.filter(|_| background).and_then(find),
+    }
+}
+
 pub(super) fn category_tabs() -> Tabs {
     Tabs::new(
         "logs.categories",

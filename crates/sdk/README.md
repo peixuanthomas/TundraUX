@@ -52,7 +52,7 @@ The [dashboard layout](src/dashboard/layout.rs) is shared by System Status and p
 
 The Web template returns `ShowGraphics` for a temporary view change. The `ShowReading` request enters or leaves reading mode. The host controls picture support. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
 
-A `ServiceLink` carries a unit, scope and optional journal identifiers between windows. The [Logs template](src/logs.rs) passes event levels and phases to the app without exposing private log paths or errors. It reports source state and writer health after each query. The app can return a notification or keep the current status.
+A `ServiceLink` carries a unit, scope and optional journal identifiers between windows. The [Logs template](src/logs.rs) sends saved field values or a service link to the app for validation. The log services use the registered refresh, ordering and display rules with typed levels, phases, IDs and timestamps. It reports source state and writer health after each query. The app can return a notification or keep the current status.
 
 ### Shared application data
 

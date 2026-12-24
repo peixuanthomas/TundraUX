@@ -572,11 +572,14 @@ impl ShellSession {
         }
         if effect == AppEffect::OpenLogs {
             if let Some(row) = row {
-                self.open_related_logs(crate::process_host::registry::log_query::related_service(
-                    &row.id,
-                    row.identity.get("scope").map(String::as_str),
-                    |key| values.get(key).map(String::as_str),
-                ));
+                let link = (crate::process_host::registry::LOG_RULES.link)(
+                    tundra_sdk::logs::ServiceLinkDraft {
+                        row: &row.id,
+                        scope: row.identity.get("scope").map(String::as_str),
+                        attributes: &values,
+                    },
+                );
+                self.open_related_logs(link);
             }
             return;
         }

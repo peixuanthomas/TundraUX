@@ -2,7 +2,7 @@
 
 Logs uses the [Tundra SDK](../../crates/sdk/README.md) to keep the query, records, source form, module choices and unread count local to each window. [Filter values](src/query.rs) come from a source form or a service link. Logs resolves both process and service links to a unit and scope, preserving the boot, invocation and start time. Links default to the current boot. Logs validates exact service names, boot and invocation IDs and absolute file paths. A record ID selects the related incident even when the list has been sorted.
 
-[Live refresh](src/live.rs) chooses the polling interval, restores the selected and first visible records by ID when paused, compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The service retains the authorized log payloads. The application receives their IDs and timestamps and returns the order to show.
+[Live refresh](src/live.rs) chooses the polling interval, compares file identities and lengths, replaces a changed last line, counts new events and keeps up to 1,000 recent entries. The application receives IDs and timestamps through the SDK and returns the order to show. The service retains the authorized log payloads. UI restores the selected and first visible records by ID when paused.
 
 The level filter and rows share labels. Logs names each event phase. The UI receives the translated phase and formats the details using authorized fields from the host. Logs supplies a severity rank from Trace to Critical in every language. The host binds this rank to the level column. Following restores newest-first order while preserving the order of events with equal timestamps.
 

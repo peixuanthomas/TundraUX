@@ -1,6 +1,8 @@
 //! Query and document choices for a live event list.
 use crate::{Template, Text};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 pub struct LogTemplate;
 
@@ -49,6 +51,28 @@ pub struct ServiceLink {
     pub boot_id: Option<String>,
     pub invocation_id: Option<String>,
     pub since_usec: Option<u64>,
+}
+
+pub struct ServiceLinkDraft<'a> {
+    pub row: &'a str,
+    pub scope: Option<&'a str>,
+    pub attributes: &'a BTreeMap<String, String>,
+}
+
+/// Rules for combining authorized records and presenting their severity.
+pub struct LogRules {
+    pub link: fn(ServiceLinkDraft<'_>) -> ServiceLink,
+    pub refresh_interval: Duration,
+    pub newest_order: fn(&[SystemTime]) -> Vec<usize>,
+    pub merge: for<'a> fn(LiveBatch<'a>, LiveBatch<'a>) -> LiveUpdate,
+    pub level: fn(Level) -> LevelPresentation,
+    pub phase: fn(Phase) -> Text,
+}
+
+pub struct LevelPresentation {
+    pub label: Text,
+    pub rank: u8,
+    pub severity: crate::dashboard::Severity,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -123,6 +147,8 @@ pub enum Event {
     Refresh,
     Source(Source),
     Apply(Filters),
+    ApplyForm(BTreeMap<String, String>),
+    ApplyService(ServiceLink),
     Incidents(bool),
     NextLevel,
     NextTime,
