@@ -265,7 +265,7 @@ fn modal_cancels_a_slider_and_buttons_only_fire_on_release() {
 #[test]
 fn playback_failures_report_once_until_the_player_recovers() {
     with_host(SdkApp::Music.registration(), |host| {
-        let Content::Player(player) = &mut host.content else {
+        let Content::Player(player) = &mut host.view.content else {
             panic!()
         };
         for (error, count) in [(true, 1), (true, 0), (false, 0), (true, 1)] {
@@ -277,10 +277,10 @@ fn playback_failures_report_once_until_the_player_recovers() {
                 .update(
                     Event::Playback(snapshot),
                     &mut host.window,
-                    &mut host.notifications,
+                    &mut host.view.notifications,
                 )
                 .unwrap();
-            assert_eq!(host.notifications.take_reports().len(), count);
+            assert_eq!(host.view.notifications.take_reports().len(), count);
         }
     });
 }

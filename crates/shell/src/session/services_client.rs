@@ -66,6 +66,12 @@ impl PendingWrite {
     }
 }
 
+pub(super) struct SessionUpdate {
+    generation: u64,
+    pub failed: bool,
+    pub snapshot: Arc<workspace_protocol::ServiceSessionSnapshot>,
+}
+
 impl SessionServicesClient {
     pub(crate) fn is_session_ready(&self, state: &ShellSession) -> bool {
         let Ok((_, failed, snapshot)) = self.snapshot() else {
@@ -92,11 +98,27 @@ impl SessionServicesClient {
         })
     }
 
-    pub(crate) fn sync_session(&self, state: &mut ShellSession) -> bool {
+    pub(super) fn take_update(&self) -> io::Result<SessionUpdate> {
         self.acknowledge_updates();
-        let Ok((generation, failed, snapshot)) = self.snapshot() else {
-            return false;
-        };
+        let (generation, failed, snapshot) = self.snapshot()?;
+        Ok(SessionUpdate {
+            generation,
+            failed,
+            snapshot,
+        })
+    }
+
+    pub(crate) fn sync_session(&self, state: &mut ShellSession) -> bool {
+        self.take_update()
+            .is_ok_and(|update| self.apply_update(state, update))
+    }
+
+    pub(super) fn apply_update(&self, state: &mut ShellSession, update: SessionUpdate) -> bool {
+        let SessionUpdate {
+            generation,
+            failed,
+            snapshot,
+        } = update;
         let mut changed = false;
         let mut completed = Vec::new();
         if let Ok(mut pending) = self.completions.try_lock() {

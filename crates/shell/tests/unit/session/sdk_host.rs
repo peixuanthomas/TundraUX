@@ -74,7 +74,7 @@ fn versioned(value: impl serde::Serialize) -> ServiceDomain {
     })
 }
 
-fn with_host(registration: &Application, run: impl FnOnce(&mut SdkHost)) {
+fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
@@ -122,7 +122,7 @@ fn with_host(registration: &Application, run: impl FnOnce(&mut SdkHost)) {
         "catalog": i18n::LanguageCatalog::built_in(),
     });
     let init = WindowInit {
-        launch: WindowLaunch::Sdk(SdkApp::Packages),
+        launch: WindowLaunch::for_builtin(registration.key()).unwrap(),
         profile: Some(serde_json::to_value(auth).unwrap()),
         language: Some(Arc::new(language)),
         size: MIN_CONTENT_SIZE,
@@ -133,11 +133,13 @@ fn with_host(registration: &Application, run: impl FnOnce(&mut SdkHost)) {
         text_sizing: false,
         ansi_colors: true,
     };
-    let mut host = SdkHost::new(
-        init,
+    let context = HostLaunch::authorize(init, &session, Some(registration)).unwrap();
+    let window = HostWindow::new(session, Instant::now());
+    let mut host = AppHost::controls(
+        context,
+        window,
         registration,
         watchdog,
-        session,
         &mut Default::default(),
     )
     .unwrap();
@@ -176,7 +178,7 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
         host.poll(now).unwrap();
         assert_eq!(host.window.close_status, WindowClose::Idle);
         host.receive(key(1, 1, InputKey::F(5))).unwrap();
-        let Content::List(list) = &host.content else {
+        let Content::List(list) = &host.view.content else {
             panic!()
         };
         assert_eq!(list.app.page().revision, 1);
@@ -184,7 +186,8 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
         assert_eq!(frame.processed_input_serial, 1);
         assert_eq!(
             frame.status,
-            host.language
+            host.view
+                .language
                 .render(&i18n::msg!("workspace-services-unavailable"))
         );
 
@@ -214,13 +217,13 @@ fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
         host.poll(now).unwrap();
         assert_eq!(host.frame(now).unwrap().unwrap().page, "probe");
         assert!(host.frame(now + Duration::from_secs(1)).unwrap().is_none());
-        let Content::List(list) = &mut host.content else {
+        let Content::List(list) = &mut host.view.content else {
             panic!()
         };
         list.update(
             Event::Command("disabled".into()),
             &mut host.window,
-            &mut host.notifications,
+            &mut host.view.notifications,
         )
         .unwrap();
         host.receive(ShellToApp::RequestClose).unwrap();
@@ -243,12 +246,13 @@ fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
         assert!(host.frame(now).unwrap().is_none());
         host.receive(viewport(3, true)).unwrap();
         host.receive(key(2, 3, InputKey::F(5))).unwrap();
-        let Content::List(list) = &host.content else {
+        let Content::List(list) = &host.view.content else {
             panic!()
         };
         assert_eq!(list.app.page().revision, 0);
         host.receive(key(3, 4, InputKey::F(5))).unwrap();
-        let Content::List(list) = &host.content else {
+        host.receive(key(3, 4, InputKey::F(5))).unwrap();
+        let Content::List(list) = &host.view.content else {
             panic!()
         };
         assert_eq!(list.app.page().revision, 1);
@@ -343,7 +347,7 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
             assert!(now < deadline, "no background audio error report");
             std::thread::sleep(Duration::from_millis(5));
         }
-        let Content::Player(player) = &host.content else {
+        let Content::Player(player) = &host.view.content else {
             panic!()
         };
         let page = player.app.page();

@@ -1,20 +1,25 @@
-//! A single SDK application per AppHost process. No legacy page runtimes.
-use super::app_host::{HostSession, HostWindow, SERVICE_TICK, WINDOW_CLOSE_TASK_KEY, WindowClose};
+//! UI drivers for self-contained list and playback pages.
+#[cfg(test)]
+use super::app_host::HostSession;
+use super::app_host::{
+    AppHost, HostLaunch, HostWindow, Paint, TemplateDriver, WINDOW_CLOSE_TASK_KEY, WindowClose,
+    lifecycle::draw_window,
+};
 use super::screen_keyboard::InputKeyboard;
 use super::*;
 use crate::process_host::registry::{Application, Factory, HostService};
 use crate::session_services::{SessionProfile, SessionServicesClient};
 use list::ListHost;
 use player::PlayerHost;
+#[cfg(test)]
 use ratatui::{Terminal, backend::TestBackend};
 use services::Services;
 use tundra_sdk::{App, Close, Effect, Event, Launch, Notification};
 use ui::components::{FormAction, FormDialog, FormEvent};
 use ui::list_detail::ListDetailController;
-use workspace_protocol::{
-    AppStartupTimings, BackAction, Cursor, CursorShape, LayoutGeneration, Size, WindowFrame,
-    WindowStatus,
-};
+use workspace_protocol::{AppStartupTimings, BackAction, CursorShape, WindowStatus};
+#[cfg(test)]
+use workspace_protocol::{LayoutGeneration, Size};
 
 mod input;
 mod list;
@@ -45,8 +50,7 @@ impl Content {
     }
 }
 
-pub(super) struct SdkHost {
-    window: HostWindow,
+pub(super) struct Controls {
     content: Content,
     notifications: session_core::NotificationCenter,
     close_dialog: Option<FormDialog>,
@@ -59,16 +63,6 @@ pub(super) struct SdkHost {
     theme: ui::TundraTheme,
     ansi: bool,
     keyboard: InputKeyboard,
-    terminal: Terminal<TestBackend>,
-    size: Size,
-    layout: LayoutGeneration,
-    focused: bool,
-    last_status: Option<WindowStatus>,
-    started: Instant,
-    last_draw: Instant,
-    redraw: bool,
-    next_animation: Option<Instant>,
-    frame_sequence: u64,
 }
 
 fn load_language(code: &str) -> io::Result<Arc<i18n::LanguageSnapshot>> {
@@ -96,32 +90,24 @@ fn notify(notifications: &mut session_core::NotificationCenter, notification: No
     }
 }
 
-impl SdkHost {
-    pub(super) fn new(
-        init: WindowInit,
+impl AppHost<Controls> {
+    pub(super) fn controls(
+        context: HostLaunch,
+        mut window: HostWindow,
         registration: &Application,
         watchdog: AppWatchdog,
-        client: Arc<SessionServicesClient>,
         timings: &mut AppStartupTimings,
     ) -> io::Result<Self> {
-        let platform = platform::native_platform();
-        let (_, failed, snapshot) = client.snapshot()?;
-        let (_, auth) =
-            SessionServicesClient::decode::<Option<AuthSession>>(&snapshot.authorization)?;
+        let HostLaunch {
+            mut init,
+            platform,
+            auth,
+            config: (config_revision, config),
+            profile,
+            ..
+        } = context;
         let auth = auth.ok_or(io::ErrorKind::PermissionDenied)?;
-        if failed
-            || init
-                .profile
-                .map(serde_json::from_value::<AuthSession>)
-                .transpose()?
-                .as_ref()
-                != Some(&auth)
-            || auth.role == UserRole::Guest
-            || !registration.descriptor.platforms.contains(&platform.kind())
-            || (registration.descriptor.admin_only && auth.role != UserRole::Admin)
-        {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
+        let (profile_revision, profile) = profile.ok_or(io::ErrorKind::PermissionDenied)?;
         let policy = PermissionService::new(DebugPolicy::current_build());
         let can_add_to_launcher = registration
             .services
@@ -136,15 +122,12 @@ impl SdkHost {
                     Some(launch_service::COMMAND_LINE_ID),
                 )
                 .allowed;
-        let (config_revision, config) =
-            SessionServicesClient::decode::<storage::StorageConfig>(&snapshot.config)?;
-        let (profile_revision, profile) =
-            SessionServicesClient::decode::<SessionProfile>(&snapshot.profile)?;
         let appearance = profile.appearance.unwrap_or_default();
         let theme = crate::startup::appearance_theme(&appearance);
         let started = Instant::now();
         let language = match init
             .language
+            .take()
             .and_then(|data| PreparedLanguage::restore_from_shell(data, &config.language))
         {
             Some(language) => language.snapshot,
@@ -153,7 +136,6 @@ impl SdkHost {
         timings.language_load_us = started.elapsed().as_micros() as u64;
         timings.resources_us = timings.language_load_us;
         let _language = i18n::enter_snapshot(language.clone());
-        let mut window = HostWindow::new(client, started);
         let mut notifications = session_core::NotificationCenter::new(String::new());
         let activate = Instant::now();
         let launch = Launch {
@@ -189,9 +171,12 @@ impl SdkHost {
             }
             _ => return Err(io::ErrorKind::PermissionDenied.into()),
         };
-        let size = init.size;
-        let mut host = Self {
-            window,
+        let redraw = RedrawScheduler::new(
+            started,
+            RedrawIdentity::default(),
+            appearance.motion_preference == storage::MotionPreference::Reduced,
+        );
+        let view = Controls {
             content,
             notifications,
             close_dialog: None,
@@ -204,192 +189,230 @@ impl SdkHost {
             theme,
             ansi: init.ansi_colors,
             keyboard: InputKeyboard::default(),
-            terminal: Terminal::new(TestBackend::new(size.width, size.height))
-                .unwrap_or_else(|e| match e {}),
-            size,
-            layout: init.layout,
-            focused: init.focused,
-            last_status: None,
-            started,
-            last_draw: started,
-            redraw: true,
-            next_animation: None,
-            frame_sequence: 0,
         };
+        let mut host = Self::new(window, view, &init, 0, redraw);
         host.set_focus(init.focused);
         timings.launch_activate_us = activate.elapsed().as_micros() as u64;
         Ok(host)
     }
 
-    fn sync_session(&mut self, now: Instant) -> io::Result<()> {
-        self.window.next_service_sync = now + SERVICE_TICK;
-        self.window.services.acknowledge_updates();
-        let (_, failed, snapshot) = self.window.services.snapshot()?;
+    fn stop(&mut self) {
+        self.view.close_dialog = None;
+        self.view.content.stop();
+        self.window.close_status = if self.view.content.running() {
+            WindowClose::Checking
+        } else {
+            WindowClose::Confirmed
+        };
+        self.redraw.request_input_redraw();
+    }
+}
+
+impl TemplateDriver for AppHost<Controls> {
+    fn language(&self) -> Arc<i18n::LanguageSnapshot> {
+        self.view.language.clone()
+    }
+
+    fn focus_changed(&mut self, focused: bool) {
+        self.set_focus(focused);
+    }
+
+    fn cancel_pointer(&mut self, _: bool) {
+        self.clear_pointer();
+    }
+
+    fn resize(&mut self, _: u16, _: u16) {
+        if let Content::List(list) = &self.view.content {
+            list.services.resize(self.area());
+        }
+    }
+
+    fn input(&mut self, input: InputEvent, _: bool) -> io::Result<()> {
+        self.dispatch(input, Instant::now())
+    }
+
+    fn back_action(&self) -> Option<BackAction> {
+        self.control_back_action()
+    }
+
+    fn help(&mut self) -> io::Result<()> {
+        if !self.view.content.dialog_visible() {
+            self.input(InputEvent::key(InputKey::F(1)), false)?;
+        }
+        Ok(())
+    }
+
+    fn keyboard(&mut self) {
+        self.toggle_keyboard();
+    }
+
+    fn dismiss_report(&mut self, id: u64) {
+        self.view.notifications.dismiss_report(id);
+    }
+
+    fn begin_close(&mut self) {
+        let close = match &mut self.view.content {
+            Content::List(list) => list.app.request_close(),
+            Content::Player(player) => player.app.request_close(),
+        };
+        match close {
+            Close::Cancel => self.cancel_close(),
+            Close::Allow if !self.view.content.running() => self.stop(),
+            _ => {
+                self.clear_pointer();
+                self.window.close_status = WindowClose::Checking;
+                self.view.close_dialog = Some(Self::close_form());
+                self.sync_keyboard();
+            }
+        }
+    }
+
+    fn service_message(&mut self, message: ShellToApp) -> io::Result<()> {
+        let changed = match (&mut self.view.content, message) {
+            (Content::List(list), ShellToApp::TaskAction { id, cancel }) => {
+                list.services.task_action(&id, cancel)
+            }
+            (Content::Player(player), message) if self.window.close_status == WindowClose::Idle => {
+                player.receive(message, &mut self.window, &mut self.view.notifications)?
+            }
+            _ => false,
+        };
+        if changed {
+            self.redraw.request_input_redraw();
+        }
+        Ok(())
+    }
+
+    fn sync(&mut self, update: services_client::SessionUpdate) -> io::Result<bool> {
+        let services_client::SessionUpdate {
+            failed, snapshot, ..
+        } = update;
+        let mut changed = false;
         if SessionServicesClient::decode::<Option<AuthSession>>(&snapshot.authorization)
             .ok()
             .and_then(|(_, auth)| auth)
             .as_ref()
-            != Some(&self.auth)
+            != Some(&self.view.auth)
         {
             self.stop();
-            return Ok(());
+            return Ok(false);
         }
-        if self.services_unavailable != failed {
-            self.services_unavailable = failed;
-            self.redraw = true;
+        if self.view.services_unavailable != failed {
+            self.view.services_unavailable = failed;
+            changed = true;
         }
         if snapshot
             .profile
             .as_ref()
-            .is_ok_and(|v| v.revision != self.profile_revision)
+            .is_ok_and(|v| v.revision != self.view.profile_revision)
         {
             let (revision, profile) =
                 SessionServicesClient::decode::<SessionProfile>(&snapshot.profile)?;
-            self.profile_revision = revision;
-            self.appearance = profile.appearance.unwrap_or_default();
-            self.theme = crate::startup::appearance_theme(&self.appearance);
-            self.redraw = true;
+            self.view.profile_revision = revision;
+            self.view.appearance = profile.appearance.unwrap_or_default();
+            self.view.theme = crate::startup::appearance_theme(&self.view.appearance);
+            self.redraw.observe(
+                Instant::now(),
+                RedrawIdentity::default(),
+                self.view.appearance.motion_preference == storage::MotionPreference::Reduced,
+            );
+            self.clear_pointer();
+            changed = true;
         }
         if snapshot
             .config
             .as_ref()
-            .is_ok_and(|v| v.revision != self.config_revision)
+            .is_ok_and(|v| v.revision != self.view.config_revision)
         {
             let (revision, config) =
                 SessionServicesClient::decode::<storage::StorageConfig>(&snapshot.config)?;
-            self.config_revision = revision;
-            if self.language.code() != config.language {
-                self.language = load_language(&config.language)?;
-                let _language = i18n::enter_snapshot(self.language.clone());
-                self.cancel_pointer();
-                if self.close_dialog.is_some() {
-                    self.close_dialog = Some(Self::close_form());
+            self.view.config_revision = revision;
+            if self.view.language.code() != config.language {
+                changed = true;
+                self.view.language = load_language(&config.language)?;
+                let _language = i18n::enter_snapshot(self.view.language.clone());
+                self.clear_pointer();
+                if self.view.close_dialog.is_some() {
+                    self.view.close_dialog = Some(Self::close_form());
                 }
-                match &mut self.content {
+                match &mut self.view.content {
                     Content::List(list) => {
-                        list.services.set_language(self.language.clone());
+                        list.services.set_language(self.view.language.clone());
                         list.update(
                             Event::LanguageChanged,
                             &mut self.window,
-                            &mut self.notifications,
+                            &mut self.view.notifications,
                         )?;
                     }
                     Content::Player(player) => {
                         player.update(
                             tundra_sdk::media::Event::LanguageChanged,
                             &mut self.window,
-                            &mut self.notifications,
+                            &mut self.view.notifications,
                         )?;
                         player.view.refresh_help(&player.app.page());
                     }
                 }
             }
         }
-        Ok(())
+        Ok(changed)
     }
 
-    fn stop(&mut self) {
-        self.close_dialog = None;
-        self.content.stop();
-        self.window.close_status = if self.content.running() {
-            WindowClose::Checking
-        } else {
-            WindowClose::Confirmed
-        };
-        self.redraw = true;
-    }
-}
-
-impl HostSession for SdkHost {
-    fn window(&mut self) -> &mut HostWindow {
-        &mut self.window
-    }
-
-    fn receive(&mut self, message: ShellToApp) -> io::Result<()> {
-        let _language = i18n::enter_snapshot(self.language.clone());
-        self.receive_message(message)
-    }
-
-    fn poll(&mut self, now: Instant) -> io::Result<()> {
-        if now >= self.window.next_service_sync || self.window.services.has_updates() {
-            self.sync_session(now)?;
-        }
-        let _language = i18n::enter_snapshot(self.language.clone());
+    fn advance(&mut self, now: Instant, mut changed: bool) -> io::Result<Option<WindowStatus>> {
         let mut status = WindowStatus::default();
-        match &mut self.content {
+        match &mut self.view.content {
             Content::List(list) => {
                 for event in list.services.poll(now) {
-                    if self.window.close_status == WindowClose::Idle || self.close_dialog.is_some()
+                    if self.window.close_status == WindowClose::Idle
+                        || self.view.close_dialog.is_some()
                     {
-                        list.update(event, &mut self.window, &mut self.notifications)?;
-                        self.redraw = true;
+                        list.update(event, &mut self.window, &mut self.view.notifications)?;
+                        self.redraw.request_input_redraw();
                     }
                 }
-                self.redraw |= list.services.take_redraw();
+                changed |= list.services.take_redraw();
                 status.busy = list.services.busy();
                 status.running_operations = list.services.running();
                 status.awaiting_approval = list.services.awaiting_approval();
                 status.task_ids = list.services.task_ids();
             }
             Content::Player(player) => {
-                self.redraw |= player.poll(&mut self.window, &mut self.notifications)?;
+                changed |= player.poll(&mut self.window, &mut self.view.notifications)?;
             }
         }
         if self.window.close_status == WindowClose::Checking
-            && !self.content.running()
-            && self.close_dialog.is_none()
+            && !self.view.content.running()
+            && self.view.close_dialog.is_none()
         {
             self.window.close_status = WindowClose::Confirmed;
         }
         self.sync_keyboard();
-        self.redraw |= self
-            .window
-            .input_fences
-            .confirm_ready(|token| self.window.services.input_effect_fence_complete(token));
-        if self.last_status.as_ref() != Some(&status) {
-            self.last_status = Some(status.clone());
-            self.window.output.push_back(AppToShell::Status(status));
+        if changed {
+            self.redraw.request_input_redraw();
         }
-        for report in self.notifications.take_reports() {
+        for report in self.view.notifications.take_reports() {
             self.window
                 .output
                 .push_back(AppToShell::NotificationReport(report));
         }
-        Ok(())
+        Ok(Some(status))
     }
 
-    fn frame(&mut self, now: Instant) -> io::Result<Option<WindowFrame>> {
-        if !self.window.visible
-            || self.window.frozen
-            || (!self.redraw && !self.next_animation.is_some_and(|at| now >= at))
-        {
-            return Ok(None);
-        }
-        let _language = i18n::enter_snapshot(self.language.clone());
-        self.draw(now).map(Some)
+    fn paint(&mut self, now: Instant) -> io::Result<Paint> {
+        self.draw(now)
     }
 
-    fn poll_timeout(&self, now: Instant) -> Duration {
-        if self.window.services.has_updates() {
-            return Duration::ZERO;
-        }
-        let mut deadline = self.window.next_service_sync;
-        if self.window.visible
-            && !self.window.frozen
-            && let Some(next) = self.next_animation
-        {
-            deadline = deadline.min(next);
-        }
-        if let Content::List(list) = &self.content
+    fn service_timeout(&self, now: Instant) -> Duration {
+        if let Content::List(list) = &self.view.content
             && let Some(next) = list.services.next_deadline()
         {
-            deadline = deadline.min(next);
+            return next.saturating_duration_since(now);
         }
-        deadline.saturating_duration_since(now)
+        Duration::MAX
     }
 
-    fn shutdown(&mut self) -> io::Result<()> {
-        self.content.stop();
+    fn stop_services(&mut self) -> io::Result<()> {
+        self.view.content.stop();
         Ok(())
     }
 }

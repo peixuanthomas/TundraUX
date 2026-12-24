@@ -3,7 +3,7 @@ use super::*;
 const FRAME_INTERVAL: Duration = ui::ANIMATION_FRAME_INTERVAL;
 const STATE_CLOCK_INTERVAL: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct RedrawIdentity {
     language_generation: u64,
     screen: String,

@@ -12,7 +12,7 @@ impl Drop for TestDirectory {
     }
 }
 
-fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
+fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHost<Pages> {
     let now = Instant::now();
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
@@ -40,14 +40,22 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
     let storage = state.storage_manager.clone();
     let last_storage_config_revision = state.app.storage_config_revision();
     let unavailable = Err(ServiceError::Unavailable);
-    AppHostSession {
-        state,
-        platform: Arc::new(platform::mock::UnsupportedPlatform),
-        command_lines: Some(CommandLineHosts::new(watchdog.clone())),
-        vim: Some(vim_host::EditorVimHost::new(watchdog.clone())),
-        browser: Some(Default::default()),
-        scripts: Some(script_host::ScriptHosts::new(watchdog.clone())),
-        watchdog,
+    AppHost {
+        view: Pages {
+            state,
+            platform: Arc::new(platform::mock::UnsupportedPlatform),
+            command_lines: Some(CommandLineHosts::new(watchdog.clone())),
+            vim: Some(vim_host::EditorVimHost::new(watchdog.clone())),
+            browser: Some(Default::default()),
+            scripts: Some(script_host::ScriptHosts::new(watchdog.clone())),
+            watchdog,
+            compositor: ScreenCompositor::default(),
+            icons: None,
+            theme: ui::TundraTheme::default_dark(),
+            theme_reloader: UserThemeReloader::new(storage, now),
+            last_background_poll: now,
+            last_storage_config_revision,
+        },
         window: HostWindow {
             next_service_sync: now,
             ..HostWindow::new(
@@ -65,14 +73,9 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
                 now,
             )
         },
-        compositor: ScreenCompositor::default(),
-        icons: None,
         terminal: Terminal::new(TestBackend::new(120, 40)).unwrap(),
-        theme: ui::TundraTheme::default_dark(),
-        theme_reloader: UserThemeReloader::new(storage, now),
         redraw,
-        last_background_poll: now,
-        last_storage_config_revision,
+        content_top: 1,
         status_dirty: true,
         size: Size::new(120, 38),
         layout: LayoutGeneration(1),
@@ -82,7 +85,7 @@ fn host(watchdog: AppWatchdog, paths: &platform::AppPaths) -> AppHostSession {
     }
 }
 
-fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
+fn with_browser_host(run: impl FnOnce(&mut AppHost<Pages>)) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();
     let paths = platform::build_binary_dir_app_paths(&root).unwrap();
@@ -103,7 +106,7 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
         ))
         .unwrap();
     let mut host = host(watchdog, &paths);
-    host.state.enter_screen(ShellScreen::Browser);
+    host.view.state.enter_screen(ShellScreen::Browser);
     run(&mut host);
     host.shutdown().unwrap();
     drop(host);
@@ -115,17 +118,17 @@ fn with_browser_host(run: impl FnOnce(&mut AppHostSession)) {
 #[test]
 fn script_service_follows_the_document_when_editor_switches_workspaces() {
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowApplication::Editor);
-        host.state.enter_screen(ShellScreen::Editor);
-        host.scripts = None;
+        host.view.state.window_owner = WindowOwner::App(WindowApplication::Editor);
+        host.view.state.enter_screen(ShellScreen::Editor);
+        host.view.scripts = None;
         host.window.services.acknowledge_updates();
         host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
         host.poll(Instant::now()).unwrap();
-        assert!(host.scripts.is_none());
+        assert!(host.view.scripts.is_none());
 
-        host.state.pages.editor.set_script_workspace(true);
+        host.view.state.pages.editor.set_script_workspace(true);
         host.poll(Instant::now()).unwrap();
-        assert!(host.scripts.is_some());
+        assert!(host.view.scripts.is_some());
     });
 }
 
@@ -133,7 +136,8 @@ fn script_service_follows_the_document_when_editor_switches_workspaces() {
 fn background_queries_have_a_worker_without_enabling_settings_updates_in_other_windows() {
     use platform::management::ManagementKind;
     with_browser_host(|host| {
-        let startup = ShellStartupState::clean(host.platform.kind(), host.platform.capabilities());
+        let startup =
+            ShellStartupState::clean(host.view.platform.kind(), host.view.platform.capabilities());
         for application in [
             WindowApplication::Explorer,
             WindowApplication::Logs,
@@ -142,11 +146,11 @@ fn background_queries_have_a_worker_without_enabling_settings_updates_in_other_w
             WindowApplication::Management(ManagementKind::Tasks),
             WindowApplication::Settings,
         ] {
-            let runtime = AppHostSession::background_tasks(
+            let runtime = AppHost::<Pages>::background_tasks(
                 application,
-                host.watchdog.clone(),
+                host.view.watchdog.clone(),
                 &startup,
-                &host.platform,
+                &host.view.platform,
             );
             assert!(runtime.shared.task_group.is_some(), "{application:?}");
             assert_eq!(
@@ -169,10 +173,10 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
             "paths".into(),
             file_permissions::encode_paths(&[path.clone()]),
         );
-        host.state.platform_kind = PlatformKind::Linux;
-        host.state.window_owner = WindowOwner::App(WindowApplication::Explorer);
-        host.state.open_management_query(query);
-        let Some(WindowRequest::Open { launch, .. }) = host.state.window_launches.pop_front()
+        host.view.state.platform_kind = PlatformKind::Linux;
+        host.view.state.window_owner = WindowOwner::App(WindowApplication::Explorer);
+        host.view.state.open_management_query(query);
+        let Some(WindowRequest::Open { launch, .. }) = host.view.state.window_launches.pop_front()
         else {
             panic!("file properties must open a management window");
         };
@@ -181,20 +185,21 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
             application,
             WindowApplication::Management(ManagementKind::FilePermissions)
         );
-        let startup = ShellStartupState::clean(host.platform.kind(), host.platform.capabilities());
-        host.state.window_owner = WindowOwner::App(application);
-        host.state.settings_task_runtime = AppHostSession::background_tasks(
+        let startup =
+            ShellStartupState::clean(host.view.platform.kind(), host.view.platform.capabilities());
+        host.view.state.window_owner = WindowOwner::App(application);
+        host.view.state.settings_task_runtime = AppHost::<Pages>::background_tasks(
             application,
-            host.watchdog.clone(),
+            host.view.watchdog.clone(),
             &startup,
-            &host.platform,
+            &host.view.platform,
         );
-        launch.activate(&mut host.state, host.platform.as_ref());
-        assert_eq!(host.state.active_screen(), ShellScreen::Management);
+        launch.activate(&mut host.view.state, host.view.platform.as_ref());
+        assert_eq!(host.view.state.active_screen(), ShellScreen::Management);
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            host.state.poll_management();
-            let model = host.state.to_management_view_model();
+            host.view.state.poll_management();
+            let model = host.view.state.to_management_view_model();
             if !model.rows.is_empty() {
                 assert_eq!(model.rows[0][0], format!("{path:?}"));
                 break;
@@ -203,7 +208,8 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
             std::thread::sleep(HOST_TICK);
         }
         assert!(
-            host.state
+            host.view
+                .state
                 .all_management_actions()
                 .iter()
                 .any(|(action, _)| { action.id == "change_permissions" && action.privileged })
@@ -214,11 +220,11 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
 #[test]
 fn app_host_draws_grid_images_only_when_supported_and_selected() {
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowApplication::Home);
-        host.state.reset_navigation(ShellScreen::Home);
-        host.state.ascii_assets = ui::RuntimeAsciiAssets::load_default().unwrap();
-        host.state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
-        host.state.set_terminal_image_support(true);
+        host.view.state.window_owner = WindowOwner::App(WindowApplication::Home);
+        host.view.state.reset_navigation(ShellScreen::Home);
+        host.view.state.ascii_assets = ui::RuntimeAsciiAssets::load_default().unwrap();
+        host.view.state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
+        host.view.state.set_terminal_image_support(true);
         host.enable_workspace_images(WindowApplication::Home, 8, 16);
         for (mode, supported, expected) in [
             (storage::IconDisplayMode::Image, true, true),
@@ -226,12 +232,12 @@ fn app_host_draws_grid_images_only_when_supported_and_selected() {
             (storage::IconDisplayMode::Image, false, false),
             (storage::IconDisplayMode::Image, true, true),
         ] {
-            host.state.set_terminal_image_support(supported);
+            host.view.state.set_terminal_image_support(supported);
             let appearance = storage::AppearanceConfig {
                 icon_display_mode: mode,
                 ..Default::default()
             };
-            host.state.app.dispatch_at(
+            host.view.state.app.dispatch_at(
                 crate::host_state::SessionCommand::SetActiveAppearance(Some(appearance)),
                 Instant::now(),
             );
@@ -253,37 +259,45 @@ fn app_host_draws_grid_images_only_when_supported_and_selected() {
 fn setup_can_veto_window_close_and_then_finish_after_its_save() {
     use tundra_sdk::wizard::{Effect, Event, Field};
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowApplication::Setup);
-        host.state.reset_navigation(ShellScreen::FirstRunSetup);
+        host.view.state.window_owner = WindowOwner::App(WindowApplication::Setup);
+        host.view.state.reset_navigation(ShellScreen::FirstRunSetup);
         while host
+            .view
             .state
             .notification_dismiss_active_modal_without_response()
         {}
-        host.state
+        host.view
+            .state
             .pages
             .setup
             .update(Event::Initialize(Default::default()));
-        host.request_close();
+        host.receive(ShellToApp::RequestClose).unwrap();
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Cancelled);
+        assert_eq!(host.view.state.window_close, WindowClose::Cancelled);
 
-        host.state.window_close = WindowClose::Idle;
-        let save = host.state.pages.setup.update(Event::Choose {
+        host.poll_close();
+        assert_eq!(
+            host.window.output.pop_back(),
+            Some(AppToShell::CloseCancelled)
+        );
+        assert_eq!(host.window.close_status, WindowClose::Idle);
+        let save = host.view.state.pages.setup.update(Event::Choose {
             field: Field::Defaults,
             index: 0,
         });
         let [Effect::Save { request, .. }] = save.as_slice() else {
             panic!("expected setup save");
         };
-        host.request_close();
+        host.receive(ShellToApp::RequestClose).unwrap();
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Checking);
-        host.state
+        assert_eq!(host.view.state.window_close, WindowClose::Checking);
+        host.view
+            .state
             .pages
             .setup
             .update(Event::Saved(*request, Ok(())));
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Confirmed);
+        assert_eq!(host.view.state.window_close, WindowClose::Confirmed);
     });
 }
 
@@ -293,23 +307,25 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
     use tundra_sdk::clock::{Event, Kind, Mutation};
     use tundra_sdk::dashboard::{Effect as DashboardEffect, Event as DashboardEvent, Metric};
     with_browser_host(|host| {
-        host.state.reset_navigation(ShellScreen::SystemStatus);
+        host.view.state.reset_navigation(ShellScreen::SystemStatus);
         while host
+            .view
             .state
             .notification_dismiss_active_modal_without_response()
         {}
-        host.state.dashboard_update(DashboardEvent::Edit {
+        host.view.state.dashboard_update(DashboardEvent::Edit {
             revision: Some(1),
             dashboard: Default::default(),
         });
-        host.state
+        host.view
+            .state
             .dashboard_update(DashboardEvent::Exclude(Metric::Cpu));
         let Some(DashboardEffect::Save { request, .. }) =
-            host.state.dashboard_update(DashboardEvent::Save)
+            host.view.state.dashboard_update(DashboardEvent::Save)
         else {
             panic!("expected dashboard save");
         };
-        host.state.enter_new_page(ShellScreen::Clock);
+        host.view.state.enter_new_page(ShellScreen::Clock);
         let mut clock =
             crate::process_host::registry::Entry::Clock.model::<tundra_sdk::clock::ClockTemplate>();
         clock.update(Event::Snapshot {
@@ -317,16 +333,18 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
             writable: true,
         });
         clock.update(Event::Submit(Mutation::Create(Kind::Alarm, [0; 3])));
-        host.state.pages.clock.clock_app = Some(clock);
-        host.state.enter_new_page(ShellScreen::Logs);
-        host.request_close();
+        host.view.state.pages.clock.clock_app = Some(clock);
+        host.view.state.enter_new_page(ShellScreen::Logs);
+        host.receive(ShellToApp::RequestClose).unwrap();
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Checking);
-        host.state
+        assert_eq!(host.view.state.window_close, WindowClose::Checking);
+        host.view
+            .state
             .dashboard_update(DashboardEvent::Saved(request, Ok(Some(2))));
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Checking);
-        host.state
+        assert_eq!(host.view.state.window_close, WindowClose::Checking);
+        host.view
+            .state
             .pages
             .clock
             .clock_app
@@ -334,18 +352,18 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
             .unwrap()
             .update(Event::Saved(1, Ok(Some(42))));
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Confirmed);
-        assert!(host.state.pages.logs.logs_app.get().is_none());
+        assert_eq!(host.view.state.window_close, WindowClose::Confirmed);
+        assert!(host.view.state.pages.logs.logs_app.get().is_none());
     });
 }
 
 #[test]
 fn browser_keeps_native_frames_above_the_open_keyboard() {
     with_browser_host(|host| {
-        host.state.window_owner =
+        host.view.state.window_owner =
             WindowOwner::App(crate::session::window_launch::WindowApplication::Browser);
-        host.compositor.capture_workspace_images = true;
-        let view = &mut host.state.pages.browser.view;
+        host.view.compositor.capture_workspace_images = true;
+        let view = &mut host.view.state.pages.browser.view;
         view.panel_to(ui::browser::Panel::Web, ui::browser::Control::Address);
         view.engine.running = true;
         view.image_support = true;
@@ -364,11 +382,12 @@ fn browser_keeps_native_frames_above_the_open_keyboard() {
             rgba: vec![255; 320 * 180 * 4].into(),
             jpeg: None,
         });
-        host.state.toggle_input_keyboard();
-        host.state
+        host.view.state.toggle_input_keyboard();
+        host.view
+            .state
             .advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
-        let keyboard = host.state.input_keyboard_layout().keyboard;
-        assert!(host.state.input_keyboard_open() && !keyboard.is_empty());
+        let keyboard = host.view.state.input_keyboard_layout().keyboard;
+        assert!(host.view.state.input_keyboard_open() && !keyboard.is_empty());
         let frame = host.frame(Instant::now()).unwrap().unwrap();
         assert!(!frame.modal);
         let image = frame
@@ -383,34 +402,35 @@ fn browser_keeps_native_frames_above_the_open_keyboard() {
 #[test]
 fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
     with_browser_host(|host| {
-        host.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
+        host.view.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
         let moved = InputEvent::mouse_moved((2, 3));
-        host.state.update_button_input_mode(&moved);
-        assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+        host.view.state.update_button_input_mode(&moved);
+        assert_eq!(host.view.state.interaction.hover_position(), Some((2, 3)));
         host.redraw.did_draw(Instant::now());
 
         host.receive(ShellToApp::CancelPointer {
             layout: host.layout,
         })
         .unwrap();
-        assert_eq!(host.state.interaction.hover_position(), None);
-        assert_eq!(host.state.pages.browser.view.pressed, None);
+        assert_eq!(host.view.state.interaction.hover_position(), None);
+        assert_eq!(host.view.state.pages.browser.view.pressed, None);
         assert!(matches!(
-            host.state.pages.browser.commands.pop_front(),
+            host.view.state.pages.browser.commands.pop_front(),
             Some(browser_runtime::Command::CancelPointer)
         ));
         assert!(host.focused && host.redraw.is_due(Instant::now()));
-        host.state.update_button_input_mode(&moved);
-        assert_eq!(host.state.interaction.hover_position(), Some((2, 3)));
+        host.view.state.update_button_input_mode(&moved);
+        assert_eq!(host.view.state.interaction.hover_position(), Some((2, 3)));
     });
 }
 
 #[test]
 fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
-        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
-        host.state.notify_toast("Changed search engine");
+        host.view.state.window_owner =
+            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
+        host.view.state.notify_toast("Changed search engine");
         let frame = host.frame(Instant::now()).unwrap().unwrap();
         assert_eq!(frame.status, "Changed search engine");
         assert!(frame.status_report.is_none());
@@ -426,8 +446,9 @@ fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
 #[test]
 fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
-        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        host.view.state.window_owner =
+            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         for reported in [true, false] {
             let status = BrowserSettings {
                 error: Some("Cannot save preferences".into()),
@@ -437,14 +458,15 @@ fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
             host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
                 .unwrap();
             assert!(
-                host.state
+                host.view
+                    .state
                     .to_shell_chrome_view_model()
                     .status
                     .full_message()
                     .contains("Cannot save preferences")
             );
             assert_eq!(
-                host.state.app.take_notification_reports().len(),
+                host.view.state.app.take_notification_reports().len(),
                 usize::from(!reported)
             );
         }
@@ -454,10 +476,12 @@ fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
 #[test]
 fn browser_restore_toggle_sends_one_action_on_release() {
     with_browser_host(|host| {
-        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
-        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
+        host.view.state.window_owner =
+            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         host.frame(Instant::now()).unwrap().unwrap();
         let area = host
+            .view
             .state
             .button_regions
             .iter()
@@ -465,18 +489,20 @@ fn browser_restore_toggle_sends_one_action_on_release() {
             .unwrap()
             .area;
         let point = (area.x, area.y);
-        host.state
+        host.view
+            .state
             .apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert!(host.state.window_launches.is_empty());
-        host.state
+        assert!(host.view.state.window_launches.is_empty());
+        host.view
+            .state
             .apply_input(InputEvent::mouse_up(PointerButton::Left, point));
         assert!(matches!(
-            host.state.window_launches.pop_front(),
+            host.view.state.window_launches.pop_front(),
             Some(WindowRequest::BrowserAction(
                 tundra_sdk::web::Request::SetRestoreTabs(true)
             ))
         ));
-        assert!(host.state.window_launches.is_empty());
+        assert!(host.view.state.window_launches.is_empty());
     });
 }
 
@@ -484,10 +510,11 @@ fn browser_restore_toggle_sends_one_action_on_release() {
 fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
     use tundra_sdk::{settings::BrowserField, web::Request};
     with_browser_host(|host| {
-        let _language = i18n::enter_snapshot(host.state.language_snapshot());
-        host.state.window_owner = WindowOwner::App(WindowLaunch::BrowserSettings.application());
-        WindowLaunch::BrowserSettings.activate(&mut host.state, host.platform.as_ref());
-        let model = host.state.to_settings_view_model().unwrap();
+        let _language = i18n::enter_snapshot(host.view.state.language_snapshot());
+        host.view.state.window_owner =
+            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+        WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
+        let model = host.view.state.to_settings_view_model().unwrap();
         assert_eq!(model.selected_category, ui::SettingsCategory::Applications);
         assert_eq!(model.selected_application, ui::SettingsApplication::Browser);
         assert_eq!(
@@ -501,7 +528,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         status.engine.can_rollback = true;
         host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
             .unwrap();
-        let model = host.state.to_settings_view_model().unwrap();
+        let model = host.view.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[0].items[0].value, "Bing");
         let frame = host.frame(Instant::now()).unwrap().unwrap();
         assert_eq!(frame.status, i18n::tr!("app-settings-browser-search-help"));
@@ -511,7 +538,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         assert_eq!(engine.items.len(), 4);
         let mut terminal = Terminal::new(TestBackend::new(106, 16)).unwrap();
         let context =
-            ui::RenderContext::from_theme(&host.theme, Default::default(), Default::default());
+            ui::RenderContext::from_theme(&host.view.theme, Default::default(), Default::default());
         let capture = ui::automation::FrameCapture::begin(Rect::new(0, 0, 106, 16), "settings");
         terminal
             .draw(|frame| {
@@ -531,46 +558,60 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
         ] {
             assert!(text.contains(label), "{text}");
         }
-        host.state.apply_input(InputEvent::key(InputKey::Enter));
-        let picker = host.state.to_settings_view_model().unwrap().picker.unwrap();
+        host.view
+            .state
+            .apply_input(InputEvent::key(InputKey::Enter));
+        let picker = host
+            .view
+            .state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap();
         assert_eq!(picker.selected_index, 1);
-        host.state.apply_input(InputEvent::key(InputKey::Up));
-        host.state.apply_input(InputEvent::key(InputKey::Enter));
+        host.view.state.apply_input(InputEvent::key(InputKey::Up));
+        host.view
+            .state
+            .apply_input(InputEvent::key(InputKey::Enter));
         assert!(matches!(
-            host.state.window_launches.pop_back(),
+            host.view.state.window_launches.pop_back(),
             Some(WindowRequest::BrowserAction(Request::SetSearchEngine(
                 tundra_sdk::web::Provider::Google
             )))
         ));
-        host.state.apply_input(InputEvent::key(InputKey::Down));
-        host.state.apply_input(InputEvent::key(InputKey::Char(' ')));
+        host.view.state.apply_input(InputEvent::key(InputKey::Down));
+        host.view
+            .state
+            .apply_input(InputEvent::key(InputKey::Char(' ')));
         assert!(matches!(
-            host.state.window_launches.pop_back(),
+            host.view.state.window_launches.pop_back(),
             Some(WindowRequest::BrowserAction(Request::SetRestoreTabs(true)))
         ));
         status.restore_tabs = true;
         host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
             .unwrap();
-        let model = host.state.to_settings_view_model().unwrap();
+        let model = host.view.state.to_settings_view_model().unwrap();
         assert_eq!(
             model.selected_field,
             ui::SettingsField::Browser(BrowserField::RestoreTabs)
         );
         assert_eq!(model.cards[0].items[1].checked, Some(true));
-        host.state.apply_input(InputEvent::key(InputKey::Down));
+        host.view.state.apply_input(InputEvent::key(InputKey::Down));
         status.engine.busy = true;
         status.engine.progress = Some(Default::default());
         host.receive(ShellToApp::BrowserStatus(Some(status.clone())))
             .unwrap();
-        let model = host.state.to_settings_view_model().unwrap();
+        let model = host.view.state.to_settings_view_model().unwrap();
         assert_eq!(model.cards[1].items.len(), 1);
         assert_eq!(
             model.selected_field,
             ui::SettingsField::Browser(BrowserField::CancelJob)
         );
-        host.state.apply_input(InputEvent::key(InputKey::Enter));
+        host.view
+            .state
+            .apply_input(InputEvent::key(InputKey::Enter));
         assert!(matches!(
-            host.state.window_launches.pop_back(),
+            host.view.state.window_launches.pop_back(),
             Some(WindowRequest::BrowserAction(Request::CancelJob))
         ));
     });
@@ -580,20 +621,23 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
 fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_not() {
     with_browser_host(|host| {
         while host
+            .view
             .state
             .notification_dismiss_active_modal_without_response()
         {}
-        host.state.pages.browser.job = Some(tundra_sdk::web::Job::Check);
+        host.view.state.pages.browser.job = Some(tundra_sdk::web::Job::Check);
         assert!(!host.has_running_operations());
-        host.state.pages.browser.job = Some(tundra_sdk::web::Job::Install);
-        host.request_close();
+        host.view.state.pages.browser.job = Some(tundra_sdk::web::Job::Install);
+        host.receive(ShellToApp::RequestClose).unwrap();
         host.check_close();
-        assert_eq!(host.state.window_close, WindowClose::Checking);
-        assert!(host.state.notification_has_active_modal());
-        host.state.apply_input(InputEvent::key(InputKey::Escape));
-        assert_eq!(host.state.window_close, WindowClose::Cancelled);
+        assert_eq!(host.view.state.window_close, WindowClose::Checking);
+        assert!(host.view.state.notification_has_active_modal());
+        host.view
+            .state
+            .apply_input(InputEvent::key(InputKey::Escape));
+        assert_eq!(host.view.state.window_close, WindowClose::Cancelled);
         assert_eq!(
-            host.state.pages.browser.job,
+            host.view.state.pages.browser.job,
             Some(tundra_sdk::web::Job::Install)
         );
     });
@@ -639,34 +683,34 @@ fn scrolling_explorer_clears_wide_characters_from_shorter_type_labels() {
 
     let mut host = host(watchdog, &paths);
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
-    host.state.language = Arc::new(
+    host.view.state.language = Arc::new(
         i18n::LanguageSnapshot::load(assets, "zh-CN", 1)
             .unwrap()
             .snapshot,
     );
-    let _language = i18n::enter_snapshot(host.state.language.clone());
-    host.state.window_owner = WindowOwner::App(window_launch::WindowApplication::Explorer);
-    host.state.reset_navigation(ShellScreen::Home);
-    let storage = host.state.storage_manager.clone().unwrap();
-    host.state.open_explorer_at(
-        host.platform.as_ref(),
+    let _language = i18n::enter_snapshot(host.view.state.language.clone());
+    host.view.state.window_owner = WindowOwner::App(window_launch::WindowApplication::Explorer);
+    host.view.state.reset_navigation(ShellScreen::Home);
+    let storage = host.view.state.storage_manager.clone().unwrap();
+    host.view.state.open_explorer_at(
+        host.view.platform.as_ref(),
         &storage,
         files,
         ExplorerPurpose::Browse,
     );
 
     for (offset, expected) in [(3, "PDF 文件"), (2, "XLSX 文件"), (1, "文件夹")] {
-        host.state.update_explorer_state(|explorer| {
+        host.view.state.update_explorer_state(|explorer| {
             explorer.viewport_offset = offset;
             explorer.viewport_follows_focus = false;
         });
         host.redraw.request_input_redraw();
         let frame = host.frame(Instant::now()).unwrap().unwrap();
         let bounds = Rect::new(0, 0, host.size.width, host.size.height + 2);
-        let ui::ShellLayout::Full { main, .. } = host.state.shell_layout_for(bounds) else {
+        let ui::ShellLayout::Full { main, .. } = host.view.state.shell_layout_for(bounds) else {
             panic!("expected full shell layout");
         };
-        let layout = ui::explorer_layout(main, &host.state.to_explorer_view_model());
+        let layout = ui::explorer_layout(main, &host.view.state.to_explorer_view_model());
         let column = layout
             .columns
             .iter()
@@ -718,27 +762,28 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     std::fs::write(&document, "a readable document").unwrap();
 
     let mut host = host(watchdog.clone(), &paths);
-    host.state.window_owner =
+    host.view.state.window_owner =
         WindowOwner::App(crate::session::window_launch::WindowApplication::Editor);
-    host.state.reset_navigation(ShellScreen::Home);
-    host.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
-    host.compositor.capture_enabled = true;
+    host.view.state.reset_navigation(ShellScreen::Home);
+    host.view.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
+    host.view.compositor.capture_enabled = true;
     host.window.services.acknowledge_updates();
-    host.theme_reloader = UserThemeReloader::new(None, Instant::now());
+    host.view.theme_reloader = UserThemeReloader::new(None, Instant::now());
     host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
     while host
+        .view
         .state
         .notification_dismiss_active_modal_without_response()
     {}
 
-    let start_load = |host: &mut AppHostSession, path: &Path| {
+    let start_load = |host: &mut AppHost<Pages>, path: &Path| {
         WindowLaunch::EditorPath(path.as_os_str().to_owned())
-            .activate(&mut host.state, host.platform.as_ref());
-        assert!(host.state.pages.editor.editor_load_state.is_some());
+            .activate(&mut host.view.state, host.view.platform.as_ref());
+        assert!(host.view.state.pages.editor.editor_load_state.is_some());
     };
-    let wait_for_load = |host: &mut AppHostSession| {
+    let wait_for_load = |host: &mut AppHost<Pages>| {
         let deadline = Instant::now() + Duration::from_secs(5);
-        while host.state.pages.editor.editor_load_state.is_some() {
+        while host.view.state.pages.editor.editor_load_state.is_some() {
             host.poll(Instant::now()).unwrap();
             assert!(Instant::now() < deadline, "editor load did not finish");
             std::thread::sleep(HOST_TICK);
@@ -746,13 +791,14 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     };
 
     start_load(&mut host, &broken);
-    let editor = host.state.content_page_id();
+    let editor = host.view.state.content_page_id();
     wait_for_load(&mut host);
-    assert_eq!(host.state.content_screen(), ShellScreen::Editor);
-    assert_eq!(host.state.content_page_id(), editor);
-    assert_eq!(host.state.window_close, WindowClose::Idle);
+    assert_eq!(host.view.state.content_screen(), ShellScreen::Editor);
+    assert_eq!(host.view.state.content_page_id(), editor);
+    assert_eq!(host.view.state.window_close, WindowClose::Idle);
     assert_eq!(host.window.close_status, WindowClose::Idle);
     let reason = host
+        .view
         .state
         .to_shell_chrome_view_model()
         .status
@@ -769,7 +815,7 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
         if let Some(frame) = host.frame(now).unwrap() {
             assert_eq!(
                 frame.status_report,
-                host.state.app.notification_center().active_report_id()
+                host.view.state.app.notification_center().active_report_id()
             );
             assert!(frame.status_report.is_some());
             assert!(!frame.status.contains(&reason));
@@ -782,9 +828,13 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
 
     start_load(&mut host, &document);
     wait_for_load(&mut host);
-    assert_eq!(host.state.to_editor_view_model().file_name, "retry.txt");
+    assert_eq!(
+        host.view.state.to_editor_view_model().file_name,
+        "retry.txt"
+    );
     assert!(
-        host.state
+        host.view
+            .state
             .to_shell_chrome_view_model()
             .status
             .error
@@ -792,10 +842,13 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     );
     start_load(&mut host, &broken);
     wait_for_load(&mut host);
-    assert_eq!(host.state.content_page_id(), editor);
-    assert_eq!(host.state.to_editor_view_model().file_name, "retry.txt");
+    assert_eq!(host.view.state.content_page_id(), editor);
+    assert_eq!(
+        host.view.state.to_editor_view_model().file_name,
+        "retry.txt"
+    );
 
-    host.state.reset_navigation(ShellScreen::Home);
+    host.view.state.reset_navigation(ShellScreen::Home);
     start_load(&mut host, &broken);
     host.receive(ShellToApp::Input {
         serial: 1,
@@ -804,8 +857,8 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
     })
     .unwrap();
     host.poll(Instant::now()).unwrap();
-    assert_eq!(host.state.content_screen(), ShellScreen::Home);
-    assert_eq!(host.state.window_close, WindowClose::Confirmed);
+    assert_eq!(host.view.state.content_screen(), ShellScreen::Home);
+    assert_eq!(host.view.state.window_close, WindowClose::Confirmed);
 
     host.shutdown().unwrap();
     drop(host);
@@ -848,22 +901,24 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
     )
     .unwrap();
     let mut host = host(watchdog.clone(), &paths);
-    host.state.window_owner =
+    host.view.state.window_owner =
         WindowOwner::App(crate::session::window_launch::WindowApplication::Editor);
-    host.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
-    host.compositor.capture_enabled = true;
-    host.compositor.capture_workspace_images = true;
+    host.view.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
+    host.view.compositor.capture_enabled = true;
+    host.view.compositor.capture_workspace_images = true;
     host.window.services.acknowledge_updates();
-    host.theme_reloader = UserThemeReloader::new(None, Instant::now());
+    host.view.theme_reloader = UserThemeReloader::new(None, Instant::now());
     host.window.next_service_sync = Instant::now() + Duration::from_secs(60);
     while host
+        .view
         .state
         .notification_dismiss_active_modal_without_response()
     {}
-    WindowLaunch::EditorPath(path.into()).activate(&mut host.state, host.platform.as_ref());
-    assert!(host.state.pages.editor.editor_load_state.is_some());
+    WindowLaunch::EditorPath(path.into())
+        .activate(&mut host.view.state, host.view.platform.as_ref());
+    assert!(host.view.state.pages.editor.editor_load_state.is_some());
 
-    let wait_for_image = |host: &mut AppHostSession, after: u64, input: Option<u64>| {
+    let wait_for_image = |host: &mut AppHost<Pages>, after: u64, input: Option<u64>| {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let now = Instant::now();
@@ -874,7 +929,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
                 assert!(
                     !frame.modal,
                     "Unexpected test overlay: {:?}",
-                    host.state.to_notification_view_model()
+                    host.view.state.to_notification_view_model()
                 );
                 if let Some(image) = frame
                     .images
@@ -898,7 +953,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
 
     let first = wait_for_image(&mut host, 0, None);
     let deadline = Instant::now() + Duration::from_secs(5);
-    while host.state.editor_pdf_has_background_work() {
+    while host.view.state.editor_pdf_has_background_work() {
         host.poll(Instant::now()).unwrap();
         assert!(
             Instant::now() < deadline,
@@ -906,7 +961,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
         );
         std::thread::sleep(HOST_TICK);
     }
-    let press = |host: &mut AppHostSession, serial, key| {
+    let press = |host: &mut AppHost<Pages>, serial, key| {
         host.receive(ShellToApp::Input {
             serial,
             layout: host.layout,
@@ -935,7 +990,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
     .unwrap();
     let resized = wait_for_image(&mut host, scan.image_id, None);
     assert!(resized.width < scan.width && resized.height < scan.height);
-    assert_eq!(host.state.to_editor_view_model().pdf.unwrap().page, 1);
+    assert_eq!(host.view.state.to_editor_view_model().pdf.unwrap().page, 1);
 
     host.shutdown().unwrap();
     drop(host);
@@ -978,7 +1033,8 @@ fn an_explicit_debug_request_is_forwarded_before_close_without_panicking_the_hos
     let mut host = host(watchdog, &paths);
     host.command_line_event(CommandLineHostEvent::PanicRequested);
     assert_eq!(host.window.close_status, WindowClose::Idle);
-    assert_eq!(host.state.window_close, WindowClose::Idle);
+    assert_eq!(host.view.state.window_close, WindowClose::Idle);
+    host.receive(ShellToApp::RequestClose).unwrap();
     host.receive(ShellToApp::RequestClose).unwrap();
     assert_eq!(
         host.window.output.pop_front(),
@@ -1030,12 +1086,17 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
             ))
             .unwrap();
         let mut host = host(watchdog, &paths);
-        host.state.apply_editor_command(
+        host.view.state.apply_editor_command(
             document_engine::EditorCommand::InsertText("earlier draft".into()),
-            host.platform.as_ref(),
+            host.view.platform.as_ref(),
         );
-        assert!(host.state.persist_all_editor_recovery_now(Instant::now()));
+        assert!(
+            host.view
+                .state
+                .persist_all_editor_recovery_now(Instant::now())
+        );
         let recovery = host
+            .view
             .state
             .pages
             .editor
@@ -1044,17 +1105,18 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
             .unwrap()
             .path()
             .to_owned();
-        host.state.apply_editor_command(
+        host.view.state.apply_editor_command(
             document_engine::EditorCommand::InsertText(" plus latest GUI edits".into()),
-            host.platform.as_ref(),
+            host.view.platform.as_ref(),
         );
         if discard {
-            let page = host.state.active_page_id();
-            let revision = host.state.app.editor_state().unwrap().revision();
-            host.state
+            let page = host.view.state.active_page_id();
+            let revision = host.view.state.app.editor_state().unwrap().revision();
+            host.view
+                .state
                 .approved_editor_closes
                 .insert(page, (Some(revision), true));
-            host.state.window_close = WindowClose::Confirmed;
+            host.view.state.window_close = WindowClose::Confirmed;
             host.window.close_status = WindowClose::Confirmed;
         }
 
@@ -1072,11 +1134,36 @@ fn shutdown_preserves_latest_dirty_text_and_confirmed_discard_removes_it() {
                 record["payload"]["text"],
                 "earlier draft plus latest GUI edits"
             );
-            assert!(host.state.app.editor_state().unwrap().is_dirty());
+            assert!(host.view.state.app.editor_state().unwrap().is_dirty());
         }
         drop(host);
         drop(process);
         runtime.shutdown().unwrap();
         assert_eq!(recovery.exists(), !discard);
     }
+}
+
+#[test]
+fn a_visible_unfocused_pane_drops_input_and_cancels_armed_controls() {
+    with_browser_host(|host| {
+        host.view.state.pages.browser.view.pressed = Some(ui::browser::Control::Canvas);
+        host.receive(ShellToApp::Viewport {
+            layout: LayoutGeneration(2),
+            size: Some(host.size),
+            visible: true,
+            focused: false,
+        })
+        .unwrap();
+        assert!(host.view.state.pages.browser.view.pressed.is_none());
+        for layout in [1, 2] {
+            host.receive(ShellToApp::Input {
+                serial: layout,
+                layout: LayoutGeneration(layout),
+                event: serde_json::to_value(InputEvent::key(InputKey::F(1))).unwrap(),
+            })
+            .unwrap();
+        }
+        assert_eq!(host.window.input_fences.processed, 0);
+        assert!(!host.view.state.help_open);
+    });
 }

@@ -2,24 +2,20 @@ use super::*;
 use crate::session::screen_keyboard::PanelInput;
 use crate::session::text_clipboard::SessionTextClipboard;
 
-impl SdkHost {
-    pub(super) fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.size.width, self.size.height)
-    }
-
+impl AppHost<Controls> {
     pub(super) fn keyboard_layout(&self) -> ui::ScreenKeyboardLayout {
         ui::screen_keyboard_input_layout_with_visibility(
             self.bounds(),
-            self.keyboard.open,
-            self.keyboard.visibility,
-            self.content.dialog_visible(),
-            self.keyboard.section,
+            self.view.keyboard.open,
+            self.view.keyboard.visibility,
+            self.view.content.dialog_visible(),
+            self.view.keyboard.section,
         )
     }
 
     pub(super) fn area(&self) -> Rect {
         let mut area = self.bounds();
-        if self.keyboard.visibility != 0 {
+        if self.view.keyboard.visibility != 0 {
             let layout = self.keyboard_layout();
             if layout.usable {
                 area.height = layout.keyboard.y;
@@ -30,7 +26,7 @@ impl SdkHost {
 
     pub(super) fn accepts_keyboard(&self) -> bool {
         self.window.close_status == WindowClose::Idle
-            && match &self.content {
+            && match &self.view.content {
                 Content::List(list) if list.services.visible() => list.services.accepts_keyboard(),
                 Content::List(list) => list.view.accepts_text_input(),
                 Content::Player(_) => false,
@@ -38,29 +34,29 @@ impl SdkHost {
     }
 
     pub(super) fn sync_keyboard(&mut self) {
-        if self.keyboard.open && !self.accepts_keyboard() {
+        if self.view.keyboard.open && !self.accepts_keyboard() {
             self.toggle_keyboard();
         }
     }
 
-    fn toggle_keyboard(&mut self) {
-        if self.keyboard.open || self.accepts_keyboard() {
-            self.cancel_pointer();
-            self.keyboard.open = !self.keyboard.open;
-            self.keyboard.modifiers = Default::default();
-            self.keyboard.physical.clear();
-            if let Content::List(list) = &self.content {
+    pub(super) fn toggle_keyboard(&mut self) {
+        if self.view.keyboard.open || self.accepts_keyboard() {
+            self.clear_pointer();
+            self.view.keyboard.open = !self.view.keyboard.open;
+            self.view.keyboard.modifiers = Default::default();
+            self.view.keyboard.physical.clear();
+            if let Content::List(list) = &self.view.content {
                 list.services.resize(self.area());
             }
-            self.redraw = true;
+            self.redraw.request_input_redraw();
         }
     }
 
-    pub(super) fn back_action(&self) -> Option<BackAction> {
-        if self.close_dialog.is_some() || self.keyboard.open {
+    pub(super) fn control_back_action(&self) -> Option<BackAction> {
+        if self.view.close_dialog.is_some() || self.view.keyboard.open {
             Some(BackAction::Cancel)
         } else {
-            match &self.content {
+            match &self.view.content {
                 Content::List(list) if list.services.visible() => list.services.back_action(),
                 Content::List(list) => list.view.can_go_back().then_some(BackAction::Cancel),
                 Content::Player(player) => player.view.can_go_back().then_some(BackAction::Cancel),
@@ -68,31 +64,30 @@ impl SdkHost {
         }
     }
 
-    pub(super) fn cancel_pointer(&mut self) {
-        match &mut self.content {
+    pub(super) fn clear_pointer(&mut self) {
+        match &mut self.view.content {
             Content::List(list) => {
                 list.view.cancel_pointer();
                 list.services.cancel_pointer();
             }
             Content::Player(player) => player.view.cancel_pointer(),
         }
-        self.keyboard.pressed = None;
-        if let Some(form) = &mut self.close_dialog {
+        self.view.keyboard.pressed = None;
+        if let Some(form) = &mut self.view.close_dialog {
             form.interaction.cancel_pointer();
         }
-        self.redraw = true;
+        self.redraw.request_input_redraw();
     }
 
     pub(super) fn set_focus(&mut self, focused: bool) {
-        self.focused = focused;
-        self.cancel_pointer();
+        self.clear_pointer();
         let event = if focused {
             InputEvent::FocusGained
         } else {
             InputEvent::FocusLost
         };
         let area = self.area();
-        match &mut self.content {
+        match &mut self.view.content {
             Content::List(list) => {
                 list.view.handle_event(&list.app.page(), event, area);
             }
@@ -115,38 +110,16 @@ impl SdkHost {
         form
     }
 
-    fn cancel_close(&mut self) {
-        self.close_dialog = None;
-        self.window.close_status = WindowClose::Idle;
-        self.window.output.push_back(AppToShell::CloseCancelled);
-        self.cancel_pointer();
+    pub(super) fn cancel_close(&mut self) {
+        self.view.close_dialog = None;
+        self.window.cancel_close();
+        self.clear_pointer();
     }
 
-    fn request_close(&mut self) {
-        if self.window.close_status != WindowClose::Idle {
-            return;
-        }
-        self.window.output.push_back(AppToShell::CloseDeferred);
-        let close = match &mut self.content {
-            Content::List(list) => list.app.request_close(),
-            Content::Player(player) => player.app.request_close(),
-        };
-        match close {
-            Close::Cancel => self.cancel_close(),
-            Close::Allow if !self.content.running() => self.stop(),
-            _ => {
-                self.cancel_pointer();
-                self.window.close_status = WindowClose::Checking;
-                self.close_dialog = Some(Self::close_form());
-                self.sync_keyboard();
-            }
-        }
-    }
-
-    fn dispatch(&mut self, input: InputEvent, now: Instant) -> io::Result<()> {
-        self.redraw = true;
+    pub(super) fn dispatch(&mut self, input: InputEvent, now: Instant) -> io::Result<()> {
+        self.redraw.request_input_redraw();
         let area = self.area();
-        if let Some(form) = &mut self.close_dialog {
+        if let Some(form) = &mut self.view.close_dialog {
             if matches!(&input, InputEvent::Key(key) if key.phase != ui::InputPhase::Press) {
                 return Ok(());
             }
@@ -160,11 +133,11 @@ impl SdkHost {
         if self.window.close_status != WindowClose::Idle {
             return Ok(());
         }
-        let keyboard = self.keyboard.open.then(|| self.keyboard_layout());
-        let list = match &mut self.content {
+        let keyboard = self.view.keyboard.open.then(|| self.keyboard_layout());
+        let list = match &mut self.view.content {
             Content::Player(player) => {
                 if let Some(event) = player.view.handle_event(&player.app.page(), input, area) {
-                    player.update(event, &mut self.window, &mut self.notifications)?;
+                    player.update(event, &mut self.window, &mut self.view.notifications)?;
                 }
                 return Ok(());
             }
@@ -177,12 +150,12 @@ impl SdkHost {
                 self.toggle_keyboard();
                 return Ok(());
             }
-            if let Some(panel) = self.keyboard.route(
+            if let Some(panel) = self.view.keyboard.route(
                 &event,
                 now,
                 &layout,
                 None,
-                &SessionTextClipboard::authenticated(&self.auth),
+                &SessionTextClipboard::authenticated(&self.view.auth),
             ) {
                 list.services.cancel_pointer();
                 list.view.cancel_pointer();
@@ -193,7 +166,7 @@ impl SdkHost {
                         return Ok(());
                     }
                     PanelInput::Status(message) => {
-                        self.notifications.notify_status(message);
+                        self.view.notifications.notify_status(message);
                         return Ok(());
                     }
                     PanelInput::Event(key) if list.services.visible() => {
@@ -217,7 +190,7 @@ impl SdkHost {
                     list.update(
                         Event::Command(action.id),
                         &mut self.window,
-                        &mut self.notifications,
+                        &mut self.view.notifications,
                     )?;
                 }
             }
@@ -227,7 +200,7 @@ impl SdkHost {
                 _ => None,
             };
             if let Some(action) = list.view.handle_event(&list.app.page(), event, area) {
-                list.update(action, &mut self.window, &mut self.notifications)?;
+                list.update(action, &mut self.window, &mut self.view.notifications)?;
                 if list.services.awaiting_approval()
                     && let Some(key) = opening_key
                 {
@@ -236,90 +209,6 @@ impl SdkHost {
             }
         }
         self.sync_keyboard();
-        Ok(())
-    }
-
-    pub(super) fn receive_message(&mut self, message: ShellToApp) -> io::Result<()> {
-        let active = self.focused && self.window.visible && !self.window.frozen;
-        match message {
-            ShellToApp::Viewport {
-                layout,
-                size,
-                visible,
-                focused,
-            } if layout >= self.layout => {
-                if self.layout != layout
-                    || self.window.visible != visible
-                    || self.window.frozen != size.is_none()
-                {
-                    self.cancel_pointer();
-                }
-                self.layout = layout;
-                self.window.visible = visible;
-                self.window.frozen = size.is_none();
-                if let Some(size) = size
-                    && size != self.size
-                {
-                    self.size = size;
-                    self.terminal.backend_mut().resize(size.width, size.height);
-                    self.cancel_pointer();
-                    if let Content::List(list) = &self.content {
-                        list.services.resize(self.area());
-                    }
-                }
-                if self.focused != focused {
-                    self.set_focus(focused);
-                }
-            }
-            ShellToApp::Input {
-                serial,
-                layout,
-                event,
-            } if active && layout == self.layout => {
-                self.window.input_fences.observe_input(serial);
-                self.dispatch(serde_json::from_value(event)?, Instant::now())?;
-            }
-            ShellToApp::Back { layout, action }
-                if active && layout == self.layout && Some(action) == self.back_action() =>
-            {
-                self.dispatch(InputEvent::key(InputKey::Escape), Instant::now())?;
-            }
-            ShellToApp::Help { layout }
-                if active && layout == self.layout && !self.content.dialog_visible() =>
-            {
-                self.dispatch(InputEvent::key(InputKey::F(1)), Instant::now())?;
-            }
-            ShellToApp::Keyboard { layout } if active && layout == self.layout => {
-                self.toggle_keyboard()
-            }
-            ShellToApp::CancelPointer { layout } if layout == self.layout => self.cancel_pointer(),
-            ShellToApp::InputFence { serial } => {
-                self.window
-                    .input_fences
-                    .receive(serial, self.window.services.input_effect_fence());
-                self.redraw = true;
-            }
-            ShellToApp::TaskAction { id, cancel } => {
-                if let Content::List(list) = &mut self.content {
-                    self.redraw |= list.services.task_action(&id, cancel);
-                }
-            }
-            ShellToApp::DismissNotificationReports { ids } => {
-                for id in ids {
-                    self.notifications.dismiss_report(id);
-                }
-                self.redraw = true;
-            }
-            ShellToApp::RequestClose => self.request_close(),
-            message => {
-                if self.window.close_status == WindowClose::Idle
-                    && let Content::Player(player) = &mut self.content
-                {
-                    self.redraw |=
-                        player.receive(message, &mut self.window, &mut self.notifications)?;
-                }
-            }
-        }
         Ok(())
     }
 }
