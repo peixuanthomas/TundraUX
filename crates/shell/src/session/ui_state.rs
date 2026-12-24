@@ -70,7 +70,7 @@ pub(super) use ui::{EditorCursorAccelerationState, EditorCursorDirection};
 pub(super) struct EditorSettingsDialogState {
     pub(super) interaction: ui::components::FormInteraction,
     pub(super) draft: tundra_sdk::document::cursor::Preferences,
-    pub(super) selected: ui::EditorSettingsField,
+    pub(super) selected: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

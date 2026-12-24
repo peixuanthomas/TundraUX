@@ -20,6 +20,7 @@ use text::{EditorMode, EditorToolbarAction, FormatCommand, SourceLineChange};
 
 pub struct Rules {
     pub config: config::Rules,
+    pub cursor_form: fn(cursor::Preferences, bool) -> cursor::Form,
     pub dialog: dialog::Rules,
     pub pdf: pdf::Policy,
     pub recovery: recovery::Policy,

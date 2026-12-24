@@ -17,10 +17,7 @@ use shell::{
     ShellAction, ShellComponent, ShellLaunchConfig, ShellScreen, ShellSession,
     prepare_shell_startup,
 };
-use ui::{
-    EditorHitTarget, EditorMenu, EditorMode, EditorRenderBlock, EditorSettingsControl,
-    EditorSettingsField, ShellLayout,
-};
+use ui::{EditorHitTarget, EditorMenu, EditorMode, EditorRenderBlock, ShellLayout};
 
 fn default_config() -> ShellLaunchConfig {
     ShellLaunchConfig {
@@ -971,28 +968,26 @@ fn editor_settings_restore_defaults_and_persist_saved_acceleration_values() {
     open_editor_from_home(&mut state, &platform);
 
     open_editor_preferences(&mut state, &platform);
-    let defaults = state
-        .to_editor_view_model()
-        .settings
-        .expect("settings window");
-    assert!(defaults.enabled);
-    assert_eq!(defaults.activation_delay_ms, 750);
-    assert_eq!(defaults.horizontal_max_step, 8);
-    assert_eq!(defaults.vertical_max_step, 3);
+    assert_eq!(cursor_form_value(&state, "enabled"), "true");
+    assert_eq!(cursor_form_value(&state, "delay"), "750");
+    assert_eq!(cursor_form_value(&state, "horizontal"), "8");
+    assert_eq!(cursor_form_value(&state, "vertical"), "3");
 
-    click_editor_setting(&mut state, &platform, EditorSettingsControl::ToggleEnabled);
     click_editor_setting(
         &mut state,
         &platform,
-        EditorSettingsControl::Increase(EditorSettingsField::ActivationDelay),
+        "management.field.editor.settings.enabled",
     );
+    click_editor_setting(
+        &mut state,
+        &platform,
+        "management.field.editor.settings.delay.increase",
+    );
+    assert_eq!(cursor_form_value(&state, "enabled"), "false");
+    assert_eq!(cursor_form_value(&state, "delay"), "1000");
     state.apply_input_with_platform(InputEvent::from_key_label("R"), &platform);
-    let restored = state
-        .to_editor_view_model()
-        .settings
-        .expect("restored settings draft");
-    assert!(restored.enabled);
-    assert_eq!(restored.activation_delay_ms, 750);
+    assert_eq!(cursor_form_value(&state, "enabled"), "true");
+    assert_eq!(cursor_form_value(&state, "delay"), "750");
 
     state.apply_input_with_platform(InputEvent::from_key_label("T"), &platform);
     state.apply_input_with_platform(InputEvent::from_key_label("Tab"), &platform);
@@ -1015,13 +1010,13 @@ fn editor_settings_restore_defaults_and_persist_saved_acceleration_values() {
     let mut reloaded = system_home(&platform);
     open_editor_from_home(&mut reloaded, &platform);
     open_editor_preferences(&mut reloaded, &platform);
-    let loaded = reloaded
-        .to_editor_view_model()
-        .settings
-        .expect("persisted settings window");
-    assert!(!loaded.enabled);
-    assert_eq!(loaded.activation_delay_ms, 1_000);
-    click_editor_setting(&mut reloaded, &platform, EditorSettingsControl::Cancel);
+    assert_eq!(cursor_form_value(&reloaded, "enabled"), "false");
+    assert_eq!(cursor_form_value(&reloaded, "delay"), "1000");
+    click_editor_setting(
+        &mut reloaded,
+        &platform,
+        "management.cancel.editor.settings",
+    );
 
     type_text(&mut reloaded, &platform, "abcdefghijklmnopqrst");
     reloaded.apply_input_with_platform(ctrl_shift('m'), &platform);
@@ -2681,26 +2676,37 @@ fn assert_source_caret_rendered(state: &ShellSession) {
     assert_eq!(row, format!("line {:03}", cursor.line));
 }
 
-fn click_editor_setting(
-    state: &mut ShellSession,
-    platform: &MockPlatform,
-    expected: EditorSettingsControl,
-) {
-    let control = current_editor_layout(state)
+fn cursor_form_value(state: &ShellSession, id: &str) -> String {
+    state
+        .to_editor_view_model()
         .settings
-        .expect("settings layout")
-        .controls
+        .expect("settings form")
+        .dialog()
+        .fields
         .into_iter()
-        .find(|control| control.control == expected)
-        .unwrap_or_else(|| panic!("missing settings control: {expected:?}"));
-    state.apply_input_with_platform(
-        InputEvent::mouse_down(PointerButton::Left, (control.area.x, control.area.y)),
-        platform,
-    );
-    state.apply_input_with_platform(
-        InputEvent::mouse_up(PointerButton::Left, (control.area.x, control.area.y)),
-        platform,
-    );
+        .find(|field| field.id == id)
+        .unwrap()
+        .value
+}
+
+fn click_editor_setting(state: &mut ShellSession, platform: &MockPlatform, id: &str) {
+    let form = state
+        .to_editor_view_model()
+        .settings
+        .expect("settings form")
+        .dialog();
+    let layout = current_editor_layout(state)
+        .settings
+        .expect("settings layout");
+    let area = form
+        .button_regions_in(&layout)
+        .into_iter()
+        .find(|button| button.id.as_str() == id)
+        .unwrap_or_else(|| panic!("missing settings control {id}"))
+        .area;
+    let point = (area.x + area.width / 2, area.y + area.height / 2);
+    state.apply_input_with_platform(InputEvent::mouse_down(PointerButton::Left, point), platform);
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, point), platform);
 }
 
 fn open_editor_from_home(state: &mut ShellSession, platform: &MockPlatform) {

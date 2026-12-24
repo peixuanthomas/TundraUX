@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 mod config;
+mod cursor;
 mod dialog;
 mod files;
 mod help;
@@ -13,6 +14,7 @@ pub use help::help;
 
 pub const RULES: tundra_sdk::document::Rules = tundra_sdk::document::Rules {
     config: config::RULES,
+    cursor_form: cursor::form,
     dialog: dialog::RULES,
     pdf: pdf::POLICY,
     recovery: recovery::POLICY,

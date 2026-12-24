@@ -540,14 +540,11 @@ impl ShellSession {
             .editor_settings_dialog
             .as_ref()
             .map(|dialog| ui::EditorSettingsViewModel {
+                description: (DOCUMENT.cursor_form)(
+                    dialog.draft,
+                    self.can_change_editor_settings(),
+                ),
                 interaction: dialog.interaction.clone(),
-                numeric_limits: dialog.draft.limits(),
-                editable: self.can_change_editor_settings(),
-                enabled: dialog.draft.enabled,
-                activation_delay_ms: dialog.draft.delay_ms,
-                ramp_duration_ms: dialog.draft.ramp_ms,
-                horizontal_max_step: dialog.draft.horizontal,
-                vertical_max_step: dialog.draft.vertical,
                 selected: dialog.selected,
             })
     }

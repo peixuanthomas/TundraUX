@@ -96,7 +96,7 @@ impl ShellSession {
         let repeated = key.phase == InputPhase::Repeat;
         if self.pages.editor.editor_settings_dialog.is_some() {
             self.pages.editor.editor_cursor_acceleration = None;
-            self.handle_editor_settings_key(&key, repeated);
+            self.handle_editor_settings_form(InputEvent::Key(key));
             return;
         }
         if self.handle_edit_menu_key(&key, platform) {
@@ -839,8 +839,6 @@ impl ShellSession {
                         self.begin_editor_scrollbar_drag(coordinates, ScrollbarAxis::Horizontal);
                     }
                     Some(ui::EditorHitTarget::Pdf(_))
-                    | Some(ui::EditorHitTarget::SettingsControl(_))
-                    | Some(ui::EditorHitTarget::SettingsField(_))
                     | Some(ui::EditorHitTarget::SettingsDialog) => {}
                     None => self.pages.editor.editor_open_menu = None,
                 }

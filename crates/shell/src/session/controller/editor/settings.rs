@@ -2,57 +2,40 @@ use super::*;
 use crate::session::*;
 
 impl ShellSession {
-    pub(in crate::session) fn handle_editor_settings_key(
-        &mut self,
-        key: &KeyInput,
-        repeated: bool,
-    ) {
-        if self.pages.editor.editor_settings_dialog.is_none() {
-            return;
-        }
-        if !repeated
-            && key.modifiers.is_control_only()
-            && matches!(key.key, InputKey::Char('s' | 'S'))
-        {
-            self.save_editor_settings();
-            return;
-        }
-        if !key.has_non_shift_modifier() && !repeated {
-            match key.key {
-                InputKey::Char('t' | 'T') => {
-                    self.activate_editor_settings_control(ui::EditorSettingsControl::ToggleEnabled);
-                    return;
-                }
-                InputKey::Char('r' | 'R') => {
-                    self.activate_editor_settings_control(
-                        ui::EditorSettingsControl::RestoreDefaults,
-                    );
-                    return;
-                }
-                _ => {}
-            }
-        }
-        self.handle_editor_settings_form(InputEvent::Key(key.clone()));
-    }
-
     pub(in crate::session) fn handle_editor_settings_form(&mut self, event: InputEvent) {
         use ui::components::{FormAction, FormEvent};
         let Some(model) = self.editor_settings_view_model() else {
             return;
         };
         let mut form = model.dialog();
+        let main = self.touch_main();
         let result = match event {
-            InputEvent::Mouse(mouse) => form.handle_confirmed_pointer(mouse, self.touch_main()),
-            event => form.handle_event(event, self.touch_main()),
+            InputEvent::Mouse(mouse) => form.handle_confirmed_pointer(mouse, main),
+            InputEvent::Key(key) => {
+                if let Some(result) = model.activate_shortcut(&mut form, &key) {
+                    if result == FormEvent::None
+                        && key.phase == InputPhase::Press
+                        && !model.description.editable
+                    {
+                        self.reject_editor_settings_change();
+                    }
+                    result
+                } else {
+                    form.handle_event(InputEvent::Key(key), main)
+                }
+            }
+            event => form.handle_event(event, main),
         };
-        self.update_editor_settings_form(form);
+        self.update_editor_settings_form(&model.description, form);
         match result {
             FormEvent::Action(FormAction::Submit) => self.save_editor_settings(),
             FormEvent::Action(FormAction::Cancel) => {
-                self.pages.editor.editor_settings_dialog = None
+                self.pages.editor.editor_settings_dialog = None;
             }
-            FormEvent::Action(FormAction::Custom(_)) => {
-                self.activate_editor_settings_control(ui::EditorSettingsControl::RestoreDefaults)
+            FormEvent::Action(FormAction::Custom(_)) if self.can_change_editor_settings() => {
+                if let Some(dialog) = self.pages.editor.editor_settings_dialog.as_mut() {
+                    dialog.draft = cursor_preferences(&storage::EditorConfig::default());
+                }
             }
             _ => {}
         }
@@ -67,120 +50,39 @@ impl ShellSession {
         self.pages.editor.editor_settings_dialog = Some(EditorSettingsDialogState {
             interaction: Default::default(),
             draft: cursor_preferences(&self.app.storage_config().editor),
-            selected: ui::EditorSettingsField::Enabled,
+            selected: 0,
         });
         if !self.can_change_editor_settings() {
             self.reject_editor_settings_change();
         }
     }
 
-    pub(in crate::session) fn activate_editor_settings_control(
+    fn update_editor_settings_form(
         &mut self,
-        control: ui::EditorSettingsControl,
+        description: &editor_cursor::Form,
+        form: ui::components::FormDialog,
     ) {
-        use ui::{EditorSettingsControl as Control, EditorSettingsField as Field};
-        match control {
-            Control::ToggleEnabled => {
-                self.select_editor_setting(Field::Enabled);
-                self.activate_editor_setting(Field::Enabled);
-            }
-            Control::Decrease(field) => {
-                self.select_editor_setting(field);
-                self.adjust_editor_setting(field, -1);
-            }
-            Control::Increase(field) => {
-                self.select_editor_setting(field);
-                self.adjust_editor_setting(field, 1);
-            }
-            Control::RestoreDefaults => {
-                self.select_editor_setting(Field::RestoreDefaults);
-                self.activate_editor_setting(Field::RestoreDefaults);
-            }
-            Control::Save => {
-                self.select_editor_setting(Field::Save);
-                self.activate_editor_setting(Field::Save);
-            }
-            Control::Cancel => {
-                self.select_editor_setting(Field::Cancel);
-                self.activate_editor_setting(Field::Cancel);
-            }
-        }
-    }
+        use editor_cursor::Value;
 
-    pub(in crate::session) fn select_editor_setting(&mut self, field: ui::EditorSettingsField) {
-        if let Some(dialog) = self.pages.editor.editor_settings_dialog.as_mut() {
-            dialog.selected = field;
-        }
-    }
-
-    pub(in crate::session) fn activate_editor_setting(&mut self, field: ui::EditorSettingsField) {
-        use ui::EditorSettingsField as Field;
-        if field != Field::Cancel && !self.can_change_editor_settings() {
-            self.reject_editor_settings_change();
-            return;
-        }
-        match field {
-            Field::Enabled => {
-                if let Some(model) = self.editor_settings_view_model() {
-                    let mut form = model.dialog();
-                    form.selected = 0;
-                    form.activate_field(0);
-                    self.update_editor_settings_form(form);
-                }
-            }
-            Field::ActivationDelay
-            | Field::RampDuration
-            | Field::HorizontalMaxStep
-            | Field::VerticalMaxStep => self.adjust_editor_setting(field, 1),
-            Field::RestoreDefaults => {
-                if let Some(dialog) = self.pages.editor.editor_settings_dialog.as_mut() {
-                    dialog.draft = cursor_preferences(&storage::EditorConfig::default());
-                }
-            }
-            Field::Save => self.save_editor_settings(),
-            Field::Cancel => self.pages.editor.editor_settings_dialog = None,
-        }
-    }
-
-    pub(in crate::session) fn adjust_editor_setting(
-        &mut self,
-        field: ui::EditorSettingsField,
-        direction: i8,
-    ) {
-        if !self.can_change_editor_settings() {
-            self.reject_editor_settings_change();
-            return;
-        }
-        let Some(model) = self.editor_settings_view_model() else {
-            return;
-        };
-        let mut form = model.dialog();
-        let index = ui::EditorSettingsField::ALL
-            .iter()
-            .position(|candidate| *candidate == field)
-            .unwrap();
-        if index == 0 || index >= form.fields.len() {
-            return;
-        }
-        form.selected = index;
-        form.adjust_number(index, direction);
-        self.update_editor_settings_form(form);
-    }
-
-    fn update_editor_settings_form(&mut self, form: ui::components::FormDialog) {
         let editable = self.can_change_editor_settings();
         let dialog = self.pages.editor.editor_settings_dialog.as_mut().unwrap();
         dialog.interaction = form.interaction_state();
-        dialog.selected = ui::EditorSettingsField::ALL[form.selected];
+        dialog.selected = form.selected;
         if editable {
-            dialog.draft = editor_cursor::Preferences {
-                enabled: form.fields[0].value == "true",
-                delay_ms: form.fields[1].value.parse().unwrap(),
-                ramp_ms: form.fields[2].value.parse().unwrap(),
-                horizontal: form.fields[3].value.parse().unwrap(),
-                vertical: form.fields[4].value.parse().unwrap(),
+            for (field, edited) in description.fields.iter().zip(form.fields) {
+                match field.value {
+                    Value::Enabled(_) => dialog.draft.enabled = edited.value == "true",
+                    Value::Number {
+                        preference, value, ..
+                    } => {
+                        if let Ok(edited) = edited.value.parse::<u32>()
+                            && edited != value
+                        {
+                            dialog.draft = dialog.draft.with_number(preference, edited);
+                        }
+                    }
+                }
             }
-            .normalized();
         }
     }
 
