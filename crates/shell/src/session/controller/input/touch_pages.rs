@@ -583,7 +583,7 @@ impl ShellSession {
                     state.scroll_offset = offset.min(usize::from(u16::MAX)) as u16;
                 }
             }
-            TouchScroll::SettingsUpdateTree => self.settings_update_state.git_offset = offset,
+            TouchScroll::SettingsUpdateTree => self.pages.settings.update_history.scroll_to(offset),
             TouchScroll::SettingsPicker => {
                 if let Some(picker) = self
                     .pages

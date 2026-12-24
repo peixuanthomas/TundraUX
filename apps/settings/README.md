@@ -6,11 +6,13 @@ Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls a
 
 [System time](src/system_time.rs) selects inspection or editing based on the system’s available actions. The summary shows configured sources. Only the server form adds the service restart hint. Changing a server or automatic synchronization preserves the service identity and configuration version supplied by the host.
 
+The host registers Settings form, time and update rules through the SDK. The application still decides which settings can be edited and which values and revisions are accepted.
+
 Browser actions use a settings snapshot. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
 Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.
 
-The [update page](src/update.rs) tracks the selected revision, skips graph connectors when moving between commits, compares versions and handles progress, failures and cancellation. It keeps the latest 200 lines of output and waits for an explicit completion event before displaying 100%.
+The [update page](src/update.rs) supplies the history and tracks the selected SHA. The UI Kit handles navigation and scrolling. Settings validates the SHA against the latest check, compares versions and handles confirmation, progress, failures and cancellation. It keeps the latest 200 lines of output and waits for an explicit completion event before displaying 100%.
 
 Run `cargo test --locked -p app-settings` without a Shell process.
 

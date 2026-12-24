@@ -1,7 +1,9 @@
+mod interaction;
 mod layout;
 mod model;
 mod render;
 
+pub use interaction::{ExplorerInteraction, ExplorerRows, ExplorerTransfer};
 pub use layout::{
     ExplorerBreadcrumbLayout, ExplorerColumnLayout, ExplorerHitTarget, ExplorerLayout,
     ExplorerLayoutMode, ExplorerOverlayControl, ExplorerOverlayControlLayout,

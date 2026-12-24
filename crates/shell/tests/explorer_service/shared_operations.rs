@@ -1,5 +1,5 @@
 use file_service::{
-    ExplorerCommand, ExplorerController, ExplorerError, ExplorerFileService, ExplorerSelectionMode,
+    ExplorerCommand, ExplorerController, ExplorerError, ExplorerFileService,
     ExplorerSharedOperations, ExplorerSharedRequest, ExplorerSharedSnapshot, ExplorerState,
 };
 use identity::{AuthSession, IdentitySource, UserRole};
@@ -242,5 +242,5 @@ fn select(state: &mut ExplorerState, path: &Path) {
         .iter()
         .position(|entry| entry.path == path)
         .unwrap();
-    state.select_index(index, ExplorerSelectionMode::Replace);
+    state.select_path(state.entries[index].path.clone());
 }

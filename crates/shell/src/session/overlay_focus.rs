@@ -175,6 +175,9 @@ impl ShellSession {
         {
             form.interaction.cancel_pointer();
         }
+        if let Some(explorer) = pages.explorer.initialized_mut() {
+            explorer.interaction.cancel_pointer();
+        }
         if let Some(browser) = pages.browser.initialized_mut() {
             browser.cancel_press();
         }

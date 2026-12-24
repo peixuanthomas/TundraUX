@@ -280,6 +280,7 @@ app-settings-confirm = 确认
 app-settings-current-build = 当前构建
 app-settings-install-update = 安装更新
 app-settings-not-checked = 尚未检查
+app-settings-git-tree-unavailable = 无法读取 Git 历史。请确认已安装 Git，然后按 F5 重试。{ $reason }
 app-settings-release-install-body = 下载并校验 Linux 便携包，替换 Shell 和 CLI 后重启。首次启动失败时会恢复旧版本，个人文件和主题不受影响。
 app-settings-remote-build = 远端最新推送
 app-settings-replace-github = 替换为 GitHub 版本

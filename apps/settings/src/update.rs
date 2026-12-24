@@ -1,344 +1,281 @@
 use tundra_sdk::{
     Text,
-    help::Key,
     install::{
         UpdateCheckResult, UpdatePhase, UpdateProgress, UpdateProgressDetail, UpdateRelation,
     },
     msg,
-    settings::*,
+    settings::{
+        update::{Activity, Meter, State, UpdateRules},
+        *,
+    },
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Meter {
-    pub percent: Option<u16>,
-    pub label: Text,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Activity {
-    pub download: Option<Meter>,
-    pub compilation: Option<Meter>,
-    pub output: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct State {
-    pub mode: LinuxUpdateMode,
-    pub activity: Option<Activity>,
-    pub check_result: Option<UpdateCheckResult>,
-    pub git_selected: Option<usize>,
-    pub git_offset: usize,
-    pub phase: Option<UpdatePhase>,
-    pub status: Text,
-    pub error: Option<Text>,
-    pub confirmed_sha: Option<String>,
-    pub confirm_selected: bool,
-    pub busy: bool,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        Self {
-            mode: LinuxUpdateMode::default(),
-            activity: None,
-            check_result: None,
-            git_selected: None,
-            git_offset: 0,
-            phase: None,
-            status: msg!("app-settings-not-checked").into(),
-            error: None,
-            confirmed_sha: None,
-            confirm_selected: true,
-            busy: false,
-        }
+fn new_state(mode: LinuxUpdateMode) -> State {
+    State {
+        mode,
+        activity: None,
+        check_result: None,
+        selected_sha: None,
+        phase: None,
+        status: msg!("app-settings-not-checked").into(),
+        error: None,
+        confirmed_sha: None,
+        busy: false,
     }
 }
-
-impl State {
-    pub fn graph_focused(&self) -> bool {
-        self.git_selected
-            .zip(self.check_result.as_ref())
-            .is_some_and(|(selected, check)| selected < check.git_rows().len())
-    }
-
-    pub fn graph_target(&self, key: Key, capacity: usize) -> Option<usize> {
-        let rows = self.check_result.as_ref()?.git_rows();
-        let index = self.git_selected.filter(|index| *index < rows.len())?;
-        let first = || rows.iter().position(|row| row.commit.is_some());
-        let last = || rows.iter().rposition(|row| row.commit.is_some());
-        match key {
-            Key::Up => rows[..index].iter().rposition(|row| row.commit.is_some()),
-            Key::Down => rows[index + 1..]
-                .iter()
-                .position(|row| row.commit.is_some())
-                .map(|next| index + 1 + next),
-            Key::Home => first(),
-            Key::End => last(),
-            Key::PageUp => rows[..=index.saturating_sub(capacity)]
-                .iter()
-                .rposition(|row| row.commit.is_some())
-                .or_else(first),
-            Key::PageDown => {
-                let start = index.saturating_add(capacity).min(rows.len() - 1);
-                rows[start..]
+pub fn select_build(state: &mut State, sha: String) -> bool {
+    if busy(state)
+        || state.confirmed_sha.is_some()
+        || !state.check_result.as_ref().is_some_and(|check| {
+            check.release.is_none()
+                && check
+                    .git_rows()
                     .iter()
-                    .position(|row| row.commit.is_some())
-                    .map(|next| start + next)
-                    .or_else(last)
-            }
-            _ => None,
-        }
-    }
-
-    pub fn busy(&self) -> bool {
-        self.busy || self.phase == Some(UpdatePhase::WaitingForRestart)
-    }
-
-    pub fn next_mode(mode: LinuxUpdateMode) -> LinuxUpdateMode {
-        match mode {
-            LinuxUpdateMode::Release => LinuxUpdateMode::Beta,
-            LinuxUpdateMode::Beta => LinuxUpdateMode::Release,
-        }
-    }
-
-    pub fn begin_check(&mut self, supported: bool, worker_busy: bool) -> bool {
-        self.confirmed_sha = None;
-        if !supported {
-            self.status = msg!("app-settings-update-unsupported").into();
-            self.phase = None;
-            return false;
-        }
-        if self.busy || worker_busy {
-            self.status = msg!("app-settings-update-running").into();
-            return false;
-        }
-        self.error = None;
-        self.activity = None;
-        self.check_result = None;
-        self.git_selected = None;
-        self.git_offset = 0;
-        self.busy = true;
-        self.phase = Some(UpdatePhase::Checking);
-        self.status = msg!("app-settings-checking-github").into();
-        true
-    }
-
-    pub fn checked(&mut self, result: UpdateCheckResult) {
-        self.busy = false;
-        self.phase = None;
-        self.error = None;
-        self.status = checked_update_label(&result);
-        self.git_selected = result.git_rows().iter().position(|row| {
-            row.commit
-                .as_ref()
-                .is_some_and(|commit| commit.sha == result.head_sha)
-        });
-        self.check_result = Some(result);
-    }
-
-    pub fn request_install(
-        &mut self,
-        worker_busy: bool,
-        supported: bool,
-        admin: bool,
-        available: bool,
-    ) -> Result<bool, Text> {
-        if self.busy() || worker_busy {
-            self.status = msg!("app-settings-update-wait").into();
-            return Ok(false);
-        }
-        if !supported {
-            return Err(msg!("app-settings-update-unsupported").into());
-        }
-        if !admin {
-            return Err(msg!("app-settings-update-admin-required").into());
-        }
-        let Some(sha) = self.selected_build() else {
-            return Err(msg!("app-settings-update-check-first").into());
-        };
-        if !available {
-            self.status = msg!("app-settings-update-current-build").into();
-            return Ok(false);
-        }
-        self.confirmed_sha = Some(sha.to_owned());
-        self.confirm_selected = true;
-        Ok(true)
-    }
-
-    pub fn cancel_confirmation(&mut self) {
-        self.confirmed_sha = None;
-        self.confirm_selected = true;
-        self.status = msg!("app-settings-update-cancelled").into();
-    }
-
-    pub fn take_confirmed(&mut self, admin: bool) -> Result<Option<UpdateCheckResult>, Text> {
-        let Some(sha) = self.confirmed_sha.take() else {
-            return Ok(None);
-        };
-        if !admin {
-            return Err(msg!("app-settings-update-admin-required").into());
-        }
-        let check = self
-            .check_result
-            .as_ref()
-            .and_then(|check| check.for_selected_build(&sha))
-            .ok_or_else(|| Text::from(msg!("app-settings-update-check-expired")))?;
-        Ok(Some(check))
-    }
-
-    pub fn downloading(&mut self) {
-        self.busy = true;
-        self.error = None;
-        self.activity = Some(Activity::default());
-        self.phase = Some(UpdatePhase::Downloading);
-        self.status = msg!("app-settings-update-downloading").into();
-    }
-
-    pub fn cancelling(&mut self) {
-        self.error = None;
-        self.confirmed_sha = None;
-        self.busy = true;
-        self.phase = Some(UpdatePhase::Cancelling);
-        self.status = msg!("app-settings-update-cancelling").into();
-    }
-
-    pub fn cancelled(&mut self) {
-        self.busy = false;
-        self.phase = Some(UpdatePhase::Cancelled);
-        self.error = None;
-        self.status = msg!("app-settings-update-cancelled").into();
-    }
-
-    pub fn prepared(&mut self) {
-        self.busy = false;
-        self.phase = Some(UpdatePhase::WaitingForRestart);
-        self.status = msg!("app-settings-progress-phase-restart").into();
-    }
-
-    pub fn restarting(&mut self) {
-        self.status = msg!("app-settings-update-restarting").into();
-    }
-
-    pub fn failed(&mut self, message: Text) {
-        // Keep the original diagnostic even after the language changes.
-        let diagnostic = match &message {
-            Text::Raw(raw) => raw.clone(),
-            Text::Message(message) => format!("{} {:?}", message.id, message.args),
-        };
-        self.busy = false;
-        self.phase = Some(UpdatePhase::Failed);
-        self.status = msg!("app-settings-update-failed", reason = message.clone()).into();
-        self.error = Some(message);
-        self.append_output(&format!("ERROR: {diagnostic}"));
-    }
-
-    pub fn selected_build(&self) -> Option<&str> {
-        let check = self.check_result.as_ref()?;
-        Some(
-            self.git_selected
-                .and_then(|index| check.git_rows().get(index))
-                .and_then(|row| row.commit.as_ref())
-                .map_or(check.head_sha.as_str(), |commit| commit.sha.as_str()),
-        )
-    }
-
-    pub fn append_output(&mut self, text: &str) {
-        let activity = self.activity.get_or_insert_with(Default::default);
-        for line in text.lines() {
-            activity.output.push(
-                line.chars()
-                    .filter(|ch| !ch.is_control() || *ch == '\t')
-                    .take(4096)
-                    .collect(),
-            );
-        }
-        let excess = activity.output.len().saturating_sub(200);
-        activity.output.drain(..excess);
-    }
-
-    pub fn apply_progress(&mut self, progress: UpdateProgress) -> bool {
-        let changed = self.phase.as_ref() != Some(&progress.phase);
-        use UpdateProgressDetail as Detail;
-        let percent = |done: u64, total: Option<u64>, finished: bool| {
-            if finished {
-                Some(100)
-            } else {
-                total
-                    .filter(|total| *total > 0)
-                    .map(|total| ((u128::from(done) * 100 / u128::from(total)).min(99)) as u16)
-            }
-        };
-        match progress.detail {
-            Detail::Output => {
-                self.append_output(&progress.message);
-                return false;
-            }
-            Detail::Download {
-                received,
-                total,
-                finished,
-            } => {
-                let percent = percent(received, total, finished);
-                let size = format!("{:.2} MiB", received as f64 / 1048576.0);
-                let label = match percent {
-                    Some(value) => msg!(
-                        "app-settings-progress-download-known",
-                        percent = value,
-                        size = size
-                    )
-                    .into(),
-                    None => msg!("app-settings-progress-download-unknown", size = size).into(),
-                };
-                self.activity.get_or_insert_with(Default::default).download =
-                    Some(Meter { percent, label });
-            }
-            Detail::Compilation {
-                completed,
-                total,
-                finished,
-            } => {
-                let percent = percent(completed, total, finished);
-                let label = if finished {
-                    msg!("app-settings-progress-compile-complete").into()
-                } else if let Some(total) = total {
-                    msg!(
-                        "app-settings-progress-compile-known",
-                        percent = percent.unwrap_or(0),
-                        completed = completed,
-                        total = total
-                    )
-                    .into()
-                } else {
-                    msg!("app-settings-progress-compile-preparing").into()
-                };
-                self.activity
-                    .get_or_insert_with(Default::default)
-                    .compilation = Some(Meter { percent, label });
-            }
-            Detail::Status => {
-                if self.activity.is_some() {
-                    self.append_output(&progress.message);
-                }
-            }
-        }
-        self.phase = Some(progress.phase.clone());
-        self.status = msg!(match progress.phase {
-            UpdatePhase::Checking => "app-settings-progress-phase-checking",
-            UpdatePhase::Downloading => "app-settings-progress-phase-downloading",
-            UpdatePhase::CheckingToolchain => "app-settings-progress-phase-toolchain",
-            UpdatePhase::Compiling => "app-settings-progress-phase-compiling",
-            UpdatePhase::Staging => "app-settings-progress-phase-staging",
-            UpdatePhase::PreparingReplacement => "app-settings-progress-phase-replacing",
-            UpdatePhase::WaitingForRestart => "app-settings-progress-phase-restart",
-            UpdatePhase::Failed => "app-settings-progress-phase-failed",
-            UpdatePhase::Cancelling => "app-settings-progress-phase-cancelling",
-            UpdatePhase::Cancelled => "app-settings-progress-phase-cancelled",
+                    .any(|row| row.commit.as_ref().is_some_and(|commit| commit.sha == sha))
         })
-        .into();
-        changed
+    {
+        return false;
+    }
+    state.selected_sha = Some(sha);
+    true
+}
+
+pub fn busy(state: &State) -> bool {
+    state.busy || state.phase == Some(UpdatePhase::WaitingForRestart)
+}
+
+pub fn next_mode(mode: LinuxUpdateMode) -> LinuxUpdateMode {
+    match mode {
+        LinuxUpdateMode::Release => LinuxUpdateMode::Beta,
+        LinuxUpdateMode::Beta => LinuxUpdateMode::Release,
     }
 }
 
+pub fn begin_check(state: &mut State, supported: bool, worker_busy: bool) -> bool {
+    state.confirmed_sha = None;
+    if !supported {
+        state.status = msg!("app-settings-update-unsupported").into();
+        state.phase = None;
+        return false;
+    }
+    if state.busy || worker_busy {
+        state.status = msg!("app-settings-update-running").into();
+        return false;
+    }
+    state.error = None;
+    state.activity = None;
+    state.check_result = None;
+    state.selected_sha = None;
+    state.busy = true;
+    state.phase = Some(UpdatePhase::Checking);
+    state.status = msg!("app-settings-checking-github").into();
+    true
+}
+
+pub fn checked(state: &mut State, result: UpdateCheckResult) {
+    state.busy = false;
+    state.phase = None;
+    state.error = None;
+    state.status = checked_update_label(&result);
+    state.selected_sha = None;
+    state.check_result = Some(result);
+}
+
+pub fn request_install(
+    state: &mut State,
+    worker_busy: bool,
+    supported: bool,
+    admin: bool,
+    available: bool,
+) -> Result<bool, Text> {
+    if busy(state) || worker_busy {
+        state.status = msg!("app-settings-update-wait").into();
+        return Ok(false);
+    }
+    if !supported {
+        return Err(msg!("app-settings-update-unsupported").into());
+    }
+    if !admin {
+        return Err(msg!("app-settings-update-admin-required").into());
+    }
+    let Some(sha) = selected_build(state) else {
+        return Err(msg!("app-settings-update-check-first").into());
+    };
+    if !available {
+        state.status = msg!("app-settings-update-current-build").into();
+        return Ok(false);
+    }
+    state.confirmed_sha = Some(sha.to_owned());
+    Ok(true)
+}
+
+pub fn cancel_confirmation(state: &mut State) {
+    state.confirmed_sha = None;
+    state.status = msg!("app-settings-update-cancelled").into();
+}
+
+pub fn take_confirmed(state: &mut State, admin: bool) -> Result<Option<UpdateCheckResult>, Text> {
+    let Some(sha) = state.confirmed_sha.take() else {
+        return Ok(None);
+    };
+    if !admin {
+        return Err(msg!("app-settings-update-admin-required").into());
+    }
+    let check = state
+        .check_result
+        .as_ref()
+        .and_then(|check| check.for_selected_build(&sha))
+        .ok_or_else(|| Text::from(msg!("app-settings-update-check-expired")))?;
+    Ok(Some(check))
+}
+
+pub fn downloading(state: &mut State) {
+    state.busy = true;
+    state.error = None;
+    state.activity = Some(Activity::default());
+    state.phase = Some(UpdatePhase::Downloading);
+    state.status = msg!("app-settings-update-downloading").into();
+}
+
+pub fn cancelling(state: &mut State) {
+    state.error = None;
+    state.confirmed_sha = None;
+    state.busy = true;
+    state.phase = Some(UpdatePhase::Cancelling);
+    state.status = msg!("app-settings-update-cancelling").into();
+}
+
+pub fn cancelled(state: &mut State) {
+    state.busy = false;
+    state.phase = Some(UpdatePhase::Cancelled);
+    state.error = None;
+    state.status = msg!("app-settings-update-cancelled").into();
+}
+
+pub fn prepared(state: &mut State) {
+    state.busy = false;
+    state.phase = Some(UpdatePhase::WaitingForRestart);
+    state.status = msg!("app-settings-progress-phase-restart").into();
+}
+
+pub fn restarting(state: &mut State) {
+    state.status = msg!("app-settings-update-restarting").into();
+}
+
+pub fn failed(state: &mut State, message: Text) {
+    // Keep the original diagnostic even after the language changes.
+    let diagnostic = match &message {
+        Text::Raw(raw) => raw.clone(),
+        Text::Message(message) => format!("{} {:?}", message.id, message.args),
+    };
+    state.busy = false;
+    state.phase = Some(UpdatePhase::Failed);
+    state.status = msg!("app-settings-update-failed", reason = message.clone()).into();
+    state.error = Some(message);
+    append_output(state, &format!("ERROR: {diagnostic}"));
+}
+
+pub fn selected_build(state: &State) -> Option<&str> {
+    let check = state.check_result.as_ref()?;
+    Some(state.selected_sha.as_deref().unwrap_or(&check.head_sha))
+}
+
+pub fn append_output(state: &mut State, text: &str) {
+    let activity = state.activity.get_or_insert_with(Default::default);
+    for line in text.lines() {
+        activity.output.push(
+            line.chars()
+                .filter(|ch| !ch.is_control() || *ch == '\t')
+                .take(4096)
+                .collect(),
+        );
+    }
+    let excess = activity.output.len().saturating_sub(200);
+    activity.output.drain(..excess);
+}
+
+pub fn apply_progress(state: &mut State, progress: UpdateProgress) -> bool {
+    let changed = state.phase.as_ref() != Some(&progress.phase);
+    use UpdateProgressDetail as Detail;
+    let percent = |done: u64, total: Option<u64>, finished: bool| {
+        if finished {
+            Some(100)
+        } else {
+            total
+                .filter(|total| *total > 0)
+                .map(|total| ((u128::from(done) * 100 / u128::from(total)).min(99)) as u16)
+        }
+    };
+    match progress.detail {
+        Detail::Output => {
+            append_output(state, &progress.message);
+            return false;
+        }
+        Detail::Download {
+            received,
+            total,
+            finished,
+        } => {
+            let percent = percent(received, total, finished);
+            let size = format!("{:.2} MiB", received as f64 / 1048576.0);
+            let label = match percent {
+                Some(value) => msg!(
+                    "app-settings-progress-download-known",
+                    percent = value,
+                    size = size
+                )
+                .into(),
+                None => msg!("app-settings-progress-download-unknown", size = size).into(),
+            };
+            state.activity.get_or_insert_with(Default::default).download =
+                Some(Meter { percent, label });
+        }
+        Detail::Compilation {
+            completed,
+            total,
+            finished,
+        } => {
+            let percent = percent(completed, total, finished);
+            let label = if finished {
+                msg!("app-settings-progress-compile-complete").into()
+            } else if let Some(total) = total {
+                msg!(
+                    "app-settings-progress-compile-known",
+                    percent = percent.unwrap_or(0),
+                    completed = completed,
+                    total = total
+                )
+                .into()
+            } else {
+                msg!("app-settings-progress-compile-preparing").into()
+            };
+            state
+                .activity
+                .get_or_insert_with(Default::default)
+                .compilation = Some(Meter { percent, label });
+        }
+        Detail::Status => {
+            if state.activity.is_some() {
+                append_output(state, &progress.message);
+            }
+        }
+    }
+    state.phase = Some(progress.phase.clone());
+    state.status = msg!(match progress.phase {
+        UpdatePhase::Checking => "app-settings-progress-phase-checking",
+        UpdatePhase::Downloading => "app-settings-progress-phase-downloading",
+        UpdatePhase::CheckingToolchain => "app-settings-progress-phase-toolchain",
+        UpdatePhase::Compiling => "app-settings-progress-phase-compiling",
+        UpdatePhase::Staging => "app-settings-progress-phase-staging",
+        UpdatePhase::PreparingReplacement => "app-settings-progress-phase-replacing",
+        UpdatePhase::WaitingForRestart => "app-settings-progress-phase-restart",
+        UpdatePhase::Failed => "app-settings-progress-phase-failed",
+        UpdatePhase::Cancelling => "app-settings-progress-phase-cancelling",
+        UpdatePhase::Cancelled => "app-settings-progress-phase-cancelled",
+    })
+    .into();
+    changed
+}
 fn checked_update_label(result: &UpdateCheckResult) -> Text {
     if result.release.is_some() {
         match result.relation {
@@ -471,10 +408,46 @@ pub(super) fn page(build: &Build<'_>) -> Update {
             accept: msg!("app-settings-confirm").render_current(),
         }
     });
+    let history = source.then(|| UpdateHistory {
+        rows: build
+            .git_tree
+            .and_then(|tree| tree.as_ref().ok())
+            .cloned()
+            .unwrap_or_default(),
+        selected: build.selected.map(str::to_owned),
+        unavailable: match build.git_tree {
+            Some(Err(reason)) => {
+                Some(msg!("app-settings-git-tree-unavailable", reason = reason.clone()).into())
+            }
+            _ => None,
+        },
+        selection_enabled: !build.busy,
+    });
     Update {
         groups: vec![Group::new("", items)],
-        source,
+        history,
         action,
         confirmation,
     }
 }
+
+pub const RULES: UpdateRules = UpdateRules {
+    new_state,
+    select_build,
+    selected_build,
+    busy,
+    next_mode,
+    begin_check,
+    checked,
+    request_install,
+    cancel_confirmation,
+    take_confirmed,
+    downloading,
+    cancelling,
+    cancelled,
+    prepared,
+    restarting,
+    failed,
+    apply_progress,
+    update_relation_label,
+};

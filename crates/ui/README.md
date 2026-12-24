@@ -14,6 +14,10 @@ Management tables size columns by their declared meaning and measure translated 
 
 [TemplateLayout](src/screens/shell/geometry.rs) belongs to one page model at one window size. It measures each active content area on first use. Icons, text, images, overlay placement, button capture and the loading indicator can borrow the result. The directory renderer asks for file rows only after it knows the visible range.
 
+The Settings history uses its visible graph rows for arrow keys, page steps, scrolling and pointer targets. Connector rows are drawn as part of the graph. Commit controls and selection are tied to their SHA across resizes.
+
+Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. A drag completes only while its directory projection remains current.
+
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.
 
 The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands. Replacement previews show escaped snippets of up to 100 graphemes per value. The underlying edits keep the full text.

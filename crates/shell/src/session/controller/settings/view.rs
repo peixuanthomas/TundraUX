@@ -2,7 +2,7 @@ use super::*;
 use crate::session::*;
 
 pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
-    settings_forms::storage_key(field).is_some_and(storage::fields::locked)
+    (SETTINGS_FORMS.storage_key)(field).is_some_and(storage::fields::locked)
 }
 
 impl ShellSession {
@@ -74,8 +74,13 @@ impl ShellSession {
         } else if state.category == ui::SettingsCategory::Update {
             let identity = update_service::current_build_identity();
             let build = self.settings_build(&identity);
-            let (cards, update) =
-                update_settings_view(settings.sections, &self.settings_update_state, &build);
+            let (cards, update) = update_settings_view(
+                settings.sections,
+                &self.settings_update_state,
+                &build,
+                self.pages.settings.update_history,
+                self.pages.settings.update_confirm_selected,
+            );
             (cards, Some(update))
         } else {
             let cards = if state.category.is_system_device() {
@@ -167,7 +172,7 @@ impl ShellSession {
                 system_server_label: state.system_time.server_field.as_ref().and_then(|id| {
                     state
                         .system_time
-                        .action(settings_time::SERVERS)
+                        .action(SETTINGS_TIME.servers_action)
                         .and_then(|(_, action)| action.fields.iter().find(|field| &field.id == id))
                         .map(|field| field.label.clone())
                 }),
@@ -270,10 +275,14 @@ pub(super) fn settings_build<'a>(
             identical: check.relation == UpdateRelation::Identical,
             behind: matches!(check.relation, UpdateRelation::Behind { .. }),
         }),
-        selected: update.selected_build(),
+        git_tree: update
+            .check_result
+            .as_ref()
+            .and_then(|check| check.git_tree.as_ref()),
+        selected: (SETTINGS_UPDATE.selected_build)(update),
         confirmed: update.confirmed_sha.as_deref(),
         dirty: identity.dirty,
-        busy: update.busy(),
+        busy: (SETTINGS_UPDATE.busy)(update),
         supported,
         admin,
     }
@@ -283,17 +292,19 @@ pub(super) fn update_settings_view(
     sections: &dyn tundra_sdk::settings::Sections,
     update: &SettingsUpdateState,
     build: &tundra_sdk::settings::Build<'_>,
+    scroll: ui::SettingsUpdateHistoryView,
+    confirm_selected: bool,
 ) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
     use ui::SettingsUpdatePanel as Panel;
     let check = update.check_result.as_ref();
     let tundra_sdk::settings::Update {
         groups,
-        source,
+        history,
         action,
         confirmation,
     } = sections.update(build);
     let mut activity = ui::components::UpdateActivityViewModel {
-        show_build_details: source,
+        show_build_details: history.is_some(),
         ..Default::default()
     };
     if let Some(progress) = &update.activity {
@@ -308,23 +319,10 @@ pub(super) fn update_settings_view(
         }
         activity.output.clone_from(&progress.output);
     }
-    let panel = if source {
-        let tree = check.and_then(|check| check.git_tree.as_ref());
-        let message = match tree {
-            Some(Err(reason)) => {
-                i18n::tr!("settings-git-tree-unavailable", reason = reason.clone())
-            }
-            _ => String::new(),
-        };
+    let panel = if let Some(history) = history {
         Panel::Source {
-            rows: tree
-                .and_then(|tree| tree.as_ref().ok())
-                .cloned()
-                .unwrap_or_default(),
-            message,
-            selected: update.git_selected,
-            offset: update.git_offset,
-            selectable: !build.busy,
+            history,
+            scroll,
             activity,
         }
     } else if action.is_some() {
@@ -342,7 +340,7 @@ pub(super) fn update_settings_view(
         title: prompt.title,
         body: prompt.message,
         confirm_label: prompt.accept,
-        confirm_selected: update.confirm_selected,
+        confirm_selected,
     });
     (
         groups,
@@ -410,11 +408,11 @@ pub(in crate::session) fn settings_cards(
             let sync = if let Some(time) =
                 native_time.filter(|_| !storage::selected_at_launch("time_sync"))
             {
-                settings_time::summary(
+                (SETTINGS_TIME.summary)(
                     time.busy(),
                     time.snapshot.is_none() && time.error.is_none(),
-                    |id| time.action(id).map(|(_, action)| action.fields.as_slice()),
-                    |id| time.unavailable_reason(id),
+                    &|id| time.action(id).map(|(_, action)| action.fields.as_slice()),
+                    &|id| time.unavailable_reason(id),
                 )
             } else {
                 TimeSync::Local {
@@ -430,7 +428,7 @@ pub(in crate::session) fn settings_cards(
                     None => Some(timezone_label(&config.timezone)),
                 },
                 zone_unavailable: system_zone
-                    .and_then(|time| time.unavailable_reason(settings_time::TIMEZONE)),
+                    .and_then(|time| time.unavailable_reason(SETTINGS_TIME.timezone_action)),
                 weather: config.weather_location.clone(),
                 sync,
             }
@@ -443,7 +441,7 @@ pub(in crate::session) fn settings_cards(
             low_percentage: config.system_status.low_percentage,
             critical_available_gib: config.system_status.critical_available_gib,
             critical_percentage: config.system_status.critical_percentage,
-            alignment: settings_forms::status_alignment_label(config.top_bar.status_alignment),
+            alignment: (SETTINGS_FORMS.status_alignment_label)(config.top_bar.status_alignment),
             show_help: config.top_bar.show_help,
             show_time: config.top_bar.show_time,
             show_esc: config.top_bar.show_esc,
@@ -485,7 +483,8 @@ pub(in crate::session) fn settings_picker_options(
     languages: &[tundra_sdk::wizard::SetupLanguageOption],
 ) -> Vec<ui::SettingsPickerOptionViewModel> {
     let options: Vec<ui::SettingsPickerOptionViewModel> = match picker.kind {
-        ui::SettingsPickerKind::AutoAdmin => AUTO_ADMIN_POLICIES
+        ui::SettingsPickerKind::AutoAdmin => SETTINGS_FORMS
+            .auto_admin_policies
             .into_iter()
             .map(|policy| {
                 ui::SettingsPickerOptionViewModel::new(
@@ -494,17 +493,19 @@ pub(in crate::session) fn settings_picker_options(
                 )
             })
             .collect(),
-        ui::SettingsPickerKind::ScreenTimeout => SCREEN_TIMEOUT_OPTIONS
+        ui::SettingsPickerKind::ScreenTimeout => SETTINGS_FORMS
+            .timeout_options
             .iter()
             .map(|&seconds| {
-                ui::SettingsPickerOptionViewModel::new(settings_forms::timeout_label(seconds), "")
+                ui::SettingsPickerOptionViewModel::new((SETTINGS_FORMS.timeout_label)(seconds), "")
             })
             .collect(),
-        ui::SettingsPickerKind::TopBarStatusAlignment => TOP_BAR_ALIGNMENTS
+        ui::SettingsPickerKind::TopBarStatusAlignment => SETTINGS_FORMS
+            .top_bar_alignments
             .into_iter()
             .map(|alignment| {
                 ui::SettingsPickerOptionViewModel::new(
-                    settings_forms::status_alignment_label(alignment),
+                    (SETTINGS_FORMS.status_alignment_label)(alignment),
                     "",
                 )
             })

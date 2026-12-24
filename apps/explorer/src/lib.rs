@@ -3,14 +3,17 @@
 mod help;
 pub use help::help;
 
-pub mod archive;
+mod archive;
+pub use archive::RULES as ARCHIVE_RULES;
 mod browser;
 pub use browser::{Rules, rules};
 
 mod commands;
-pub mod locations;
+mod locations;
+pub use locations::RULES as LOCATION_RULES;
 mod options;
-pub mod properties;
+mod properties;
+pub use properties::RULES as PROPERTY_RULES;
 
 use std::sync::Arc;
 use tundra_sdk::files::{

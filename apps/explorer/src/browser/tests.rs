@@ -51,17 +51,11 @@ fn picking_and_recursive_search_share_visibility_and_natural_order() {
     };
     let accepts = |path: &Path| path.extension().is_some_and(|ext| ext == "mp3");
     assert_eq!(
-        rules.project(&mut state, entries, None, None, Some(&accepts)),
+        rules.project(&mut state, entries, None, Some(&accepts)),
         [3, 1, 0]
     );
     assert_eq!(
-        rules.project(
-            &mut state,
-            entries,
-            None,
-            Some(rows[4].path),
-            Some(&accepts)
-        ),
+        rules.project(&mut state, entries, Some(rows[4].path), Some(&accepts)),
         [3, 4, 1, 0]
     );
     rules.update(&mut state, entries, ExplorerCommand::Search("TRACK".into()));
@@ -80,13 +74,13 @@ fn picking_and_recursive_search_share_visibility_and_natural_order() {
         rules.search_match(&search, "track1.mp3", true, false),
         SearchMatch::Skip
     );
-    assert_eq!(rules.project(&mut state, entries, None, None, None), [1, 0]);
+    assert_eq!(rules.project(&mut state, entries, None, None), [1, 0]);
     rules.update(
         &mut state,
         entries,
         ExplorerCommand::SetSort(ExplorerSortField::Name),
     );
-    assert_eq!(rules.project(&mut state, entries, None, None, None), [0, 1]);
+    assert_eq!(rules.project(&mut state, entries, None, None), [0, 1]);
     assert_eq!(rules.recursive_query(&state), Some(search));
 }
 
@@ -99,35 +93,24 @@ fn moving_focus_does_not_select_unchecked_files_and_filtering_drops_stale_paths(
         len: rows.len(),
         get: &|i| rows[i],
     };
-    rules.update(&mut state, entries, ExplorerCommand::ToggleSelectionMode);
-    assert_eq!(rules.selected(&state, Some(rows[0].path)), Selected::Empty);
-    use ExplorerSelectionMode::*;
-    assert_eq!(
-        rules.selection_mode(&state, SelectionGesture::Keyboard(Replace)),
-        FocusOnly
-    );
-    let click = rules.selection_mode(
-        &state,
-        SelectionGesture::Pointer {
-            shift: false,
-            toggle: false,
-        },
-    );
-    assert_eq!(click, Toggle);
     rules.update(
         &mut state,
         entries,
-        ExplorerCommand::SelectIndexWithMode(0, click),
+        ExplorerCommand::ToggleSelectionMode { current: None },
+    );
+    assert_eq!(rules.selected(&state), Selected::Empty);
+    rules.update(
+        &mut state,
+        entries,
+        ExplorerCommand::Select(FileSelection::Toggle(rows[0].path.to_owned())),
     );
     rules.update(
         &mut state,
         entries,
-        ExplorerCommand::SelectIndexWithMode(1, Range),
-    );
-    rules.update(
-        &mut state,
-        entries,
-        ExplorerCommand::SelectIndexWithMode(2, FocusOnly),
+        ExplorerCommand::Select(FileSelection::Range {
+            paths: rows[..2].iter().map(|row| row.path.to_owned()).collect(),
+            additive: false,
+        }),
     );
     let defaults = Associations {
         extensions: &[],
@@ -143,14 +126,19 @@ fn moving_focus_does_not_select_unchecked_files_and_filtering_drops_stale_paths(
         }
     ));
     rules.update(&mut state, entries, ExplorerCommand::Search("other".into()));
+    assert_eq!(rules.project(&mut state, entries, None, None), [2]);
+    assert_eq!(rules.selected(&state), Selected::Empty);
     assert_eq!(
-        rules.project(&mut state, entries, Some(rows[2].path), None, None),
-        [2]
-    );
-    assert_eq!(rules.selected(&state, Some(rows[2].path)), Selected::Empty);
-    assert_eq!(
-        rules.update(&mut state, entries, ExplorerCommand::BeginDrag),
-        BrowserEffect::NothingSelected
+        rules.update(
+            &mut state,
+            entries,
+            ExplorerCommand::TransferSelection {
+                sources: vec![rows[0].path.to_owned()],
+                destination: "target".into(),
+                mode: ExplorerTransferMode::Move,
+            }
+        ),
+        BrowserEffect::None
     );
 }
 

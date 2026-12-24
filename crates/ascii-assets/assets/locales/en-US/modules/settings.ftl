@@ -233,7 +233,6 @@ settings-category-name =
 
 settings-device-unavailable = Unavailable
 
-settings-git-tree-unavailable = Could not load Git history. Check that Git is installed and try F5. { $reason }
 settings-release-latest = Latest GitHub release
 
 settings-check-mode-description = Refresh the selected update mode and its release notes or master commits.

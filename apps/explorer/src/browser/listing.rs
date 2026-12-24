@@ -28,7 +28,6 @@ pub(super) fn search_match(
 pub(super) fn project(
     state: &mut BrowserState,
     entries: Directory<'_>,
-    focused: Option<&Path>,
     reveal: Option<&Path>,
     picker: Option<&dyn Fn(&Path) -> bool>,
 ) -> Vec<usize> {
@@ -61,17 +60,19 @@ pub(super) fn project(
             .retain(|path| paths.contains(path.as_path()));
         state.selection_cleared = state.selected_paths.is_empty();
     }
-    if let Some(path) = focused
-        && let Some(index) = visible
-            .iter()
-            .position(|&index| (entries.get)(index).path == path)
+    if !state.selection_cleared
+        && !state.selection_mode
+        && state.selected_paths.is_empty()
+        && state.implicit_selection.as_ref().is_none_or(|path| {
+            !visible
+                .iter()
+                .any(|&index| (entries.get)(index).path == path)
+        })
     {
-        state.selected_index = index;
+        state.implicit_selection = visible
+            .first()
+            .map(|&index| (entries.get)(index).path.to_owned());
     }
-    if visible.is_empty() {
-        state.viewport_offset = 0;
-    }
-    state.selected_index = state.selected_index.min(visible.len().saturating_sub(1));
     visible
 }
 

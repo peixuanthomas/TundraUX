@@ -71,7 +71,7 @@ impl Rules {
         entries: Directory<'_>,
         associations: Associations<'_>,
     ) -> bool {
-        let selected = selection::selected(state, None);
+        let selected = selection::selected(state);
         if selected.count() < 2 || state.current_location.is_trash() {
             return false;
         }

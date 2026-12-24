@@ -342,8 +342,8 @@ impl ShellSession {
                 self.start_explorer_background_delete_paths(paths);
                 true
             }
-            ExplorerCommand::DropDrag => {
-                self.start_explorer_background_drop(platform);
+            ExplorerCommand::TransferSelection { .. } => {
+                self.start_explorer_background_drop(command.clone(), platform);
                 true
             }
             ExplorerCommand::ResolveConflict {
@@ -452,9 +452,13 @@ impl ShellSession {
         );
     }
 
-    pub(in crate::session) fn start_explorer_background_drop(&mut self, platform: &dyn Platform) {
+    fn start_explorer_background_drop(
+        &mut self,
+        command: ExplorerCommand,
+        platform: &dyn Platform,
+    ) {
         use tundra_sdk::files::BrowserEffect;
-        match self.update_explorer_state(|state| state.update_browser(ExplorerCommand::DropDrag)) {
+        match self.update_explorer_state(|state| state.update_browser(command)) {
             Some(BrowserEffect::Transfer {
                 sources,
                 mode,
@@ -467,9 +471,6 @@ impl ShellSession {
                 destination,
                 false,
                 platform,
-            ),
-            Some(BrowserEffect::DragWithoutDestination) => self.report_explorer_task_error(
-                i18n::LocalizedText::from(i18n::msg!("shell-drag-has-no-valid-destination")),
             ),
             _ => {}
         }

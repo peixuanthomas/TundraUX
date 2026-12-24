@@ -62,6 +62,7 @@ impl ExplorerState {
             entries: Vec::new(),
             subfolder_results: Default::default(),
             search_revision: 0,
+            listing_revision: 0,
             listing_warning_count: 0,
             quick_locations: Vec::new(),
             clipboard: None,
@@ -144,7 +145,18 @@ impl ExplorerState {
     }
 
     pub fn selected_entry(&self) -> Option<&ExplorerEntry> {
-        self.entries.get(self.selected_index)
+        let selected = self.selected();
+        self.entries
+            .iter()
+            .find(|entry| selected.contains(&entry.path))
+    }
+
+    pub fn selection_reference(&self) -> Option<&Path> {
+        match self.selected() {
+            Selected::Empty => None,
+            Selected::Implicit(path) => Some(path),
+            Selected::Explicit(paths) => paths.first().map(PathBuf::as_path),
+        }
     }
 
     pub fn selected_path(&self) -> Option<PathBuf> {
@@ -152,10 +164,7 @@ impl ExplorerState {
     }
 
     fn selected(&self) -> Selected<'_> {
-        self.rules.selected(
-            self,
-            self.selected_entry().map(|entry| entry.path.as_path()),
-        )
+        self.rules.selected(self)
     }
 
     pub fn effective_selected_count(&self) -> usize {
@@ -163,22 +172,15 @@ impl ExplorerState {
     }
 
     pub fn single_selected_entry(&self) -> Option<&ExplorerEntry> {
-        match self.selected() {
-            Selected::Focus(_) => self.selected_entry(),
-            Selected::Explicit(paths) if paths.len() == 1 => {
-                let path = paths.first()?;
-                self.selected_entry()
-                    .filter(|entry| &entry.path == path)
-                    .or_else(|| self.entries.iter().find(|entry| &entry.path == path))
-            }
-            _ => None,
-        }
+        (self.effective_selected_count() == 1)
+            .then(|| self.selected_entry())
+            .flatten()
     }
 
     pub fn effective_selected_paths(&self) -> Vec<PathBuf> {
         match self.selected() {
             Selected::Empty => Vec::new(),
-            Selected::Focus(path) => vec![path.to_owned()],
+            Selected::Implicit(path) => vec![path.to_owned()],
             Selected::Explicit(paths) => self
                 .entries
                 .iter()
@@ -204,8 +206,8 @@ impl ExplorerState {
         )
     }
 
-    pub fn select_index(&mut self, index: usize, mode: ExplorerSelectionMode) {
-        self.update_browser(ExplorerCommand::SelectIndexWithMode(index, mode));
+    pub fn select_path(&mut self, path: PathBuf) {
+        self.update_browser(ExplorerCommand::Select(FileSelection::Replace(path)));
     }
 
     pub fn select_all(&mut self) {
@@ -224,10 +226,10 @@ impl ExplorerState {
         if !self.entries.iter().any(|entry| entry.path == path) {
             self.project(Some(path));
         }
-        let Some(index) = self.entries.iter().position(|entry| entry.path == path) else {
+        if !self.entries.iter().any(|entry| entry.path == path) {
             return false;
-        };
-        self.select_index(index, ExplorerSelectionMode::Replace);
+        }
+        self.select_path(path.to_owned());
         true
     }
 
@@ -245,10 +247,6 @@ impl ExplorerState {
             root.get(index)
                 .unwrap_or_else(|| &nested[index - root.len()])
         };
-        let focused = self
-            .entries
-            .get(self.browser.selected_index)
-            .map(|entry| entry.path.as_path());
         let accepts = |path: &Path| {
             self.picker_filter
                 .as_ref()
@@ -264,10 +262,10 @@ impl ExplorerState {
                 len: root.len() + nested.len(),
                 get: &|index| entry(index).row(),
             },
-            focused,
             reveal,
             picker,
         );
+        self.listing_revision = self.listing_revision.wrapping_add(1);
         self.entries = visible
             .into_iter()
             .map(|index| entry(index).clone())

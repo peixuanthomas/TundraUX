@@ -738,7 +738,7 @@ fn explorer_dialog_navigation_wraps_and_preserves_input_focus() {
     ] {
         let (mut state, _, _fixture) = explorer_terminal_test_fixture();
         state.update_explorer_state(|explorer| {
-            explorer.select_index(0, file_service::ExplorerSelectionMode::Replace);
+            explorer.select_path(explorer.entries[0].path.clone());
         });
         state.begin_explorer_input(mode);
         assert_eq!(state.pages.explorer.explorer_input_mode, mode);

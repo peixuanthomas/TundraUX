@@ -284,6 +284,7 @@ app-settings-confirm = Confirm
 app-settings-current-build = Current build
 app-settings-install-update = Install update
 app-settings-not-checked = Not checked
+app-settings-git-tree-unavailable = Could not load Git history. Check that Git is installed and try F5. { $reason }
 app-settings-release-install-body = Download and verify the Linux portable release, replace Shell and CLI, then restart. If the first startup fails, the previous version is restored. Personal files and themes are not affected.
 app-settings-remote-build = Latest remote build
 app-settings-replace-github = Replace with GitHub version

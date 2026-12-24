@@ -1,67 +1,16 @@
+use crate::process_host::registry::SETTINGS_UPDATE;
 use crate::session::*;
 
 impl ShellSession {
-    pub(super) fn select_update_commit(&mut self, index: usize) {
-        let update = &self.settings_update_state;
-        if update.busy() {
-            return;
-        }
+    pub(super) fn select_update_commit(&mut self, sha: String, offset: usize) {
         let Some(state) = self.pages.settings.settings_state.as_mut() else {
             return;
         };
-        state.focus = ui::SettingsFocus::Content;
-        state.selected_field = ui::SettingsField::UpdateGitTree;
-        self.settings_update_state.git_selected = Some(index);
-        self.reveal_selected_update_commit();
-    }
-
-    pub(super) fn reveal_selected_update_commit(&mut self) {
-        let Some(selected) = self.settings_update_state.git_selected else {
-            return;
-        };
-        let Some(graph) = self
-            .current_settings_layout()
-            .and_then(|layout| layout.update_content)
-            .and_then(|content| content.graph)
-        else {
-            return;
-        };
-        self.settings_update_state.git_offset = graph.offset.clamp(
-            selected.saturating_add(1).saturating_sub(graph.capacity),
-            selected,
-        );
-    }
-
-    pub(super) fn handle_update_graph_key(&mut self, key: &InputKey) -> bool {
-        let capacity = if matches!(key, InputKey::PageUp | InputKey::PageDown) {
-            self.current_settings_layout()
-                .and_then(|layout| layout.update_content)
-                .and_then(|content| content.graph)
-                .map_or(1, |graph| graph.capacity)
-        } else {
-            1
-        };
-        use tundra_sdk::help::Key;
-        if !self.settings_update_state.graph_focused() {
-            return false;
+        if (SETTINGS_UPDATE.select_build)(&mut self.settings_update_state, sha) {
+            state.focus = ui::SettingsFocus::Content;
+            state.selected_field = ui::SettingsField::UpdateGitTree;
+            self.pages.settings.update_history.follow_selection(offset);
         }
-        let key = match key {
-            InputKey::Up => Key::Up,
-            InputKey::Down => Key::Down,
-            InputKey::Home => Key::Home,
-            InputKey::End => Key::End,
-            InputKey::PageUp => Key::PageUp,
-            InputKey::PageDown => Key::PageDown,
-            InputKey::Enter | InputKey::Char(' ') => {
-                self.open_update_confirmation();
-                return true;
-            }
-            _ => return false,
-        };
-        if let Some(index) = self.settings_update_state.graph_target(key, capacity) {
-            self.select_update_commit(index);
-        }
-        true
     }
 
     pub(in crate::session) fn cancel_update(&mut self) {
@@ -70,7 +19,7 @@ impl ShellSession {
             Ok(true) => {
                 // The worker remains registered until its processes and private files are gone.
                 self.update_apply_manifest = None;
-                self.settings_update_state.cancelling();
+                (SETTINGS_UPDATE.cancelling)(&mut self.settings_update_state);
                 self.notify_update_status();
             }
             Ok(false) => {}
@@ -102,13 +51,11 @@ impl ShellSession {
         };
         let result = (|| {
             let mut config = storage.load_config()?;
-            config.linux_update_mode = SettingsUpdateState::next_mode(config.linux_update_mode);
+            config.linux_update_mode = (SETTINGS_UPDATE.next_mode)(config.linux_update_mode);
             if self.defer_workspace_config(config.clone(), |state, result| match result {
                 Ok(config) => {
-                    state.settings_update_state = SettingsUpdateState {
-                        mode: config.linux_update_mode,
-                        ..Default::default()
-                    };
+                    state.settings_update_state =
+                        (SETTINGS_UPDATE.new_state)(config.linux_update_mode);
                     state.replace_storage_config(config);
                     state.begin_update_check();
                 }
@@ -122,10 +69,7 @@ impl ShellSession {
         match result {
             Ok(None) => return,
             Ok(Some(config)) => {
-                self.settings_update_state = SettingsUpdateState {
-                    mode: config.linux_update_mode,
-                    ..Default::default()
-                };
+                self.settings_update_state = (SETTINGS_UPDATE.new_state)(config.linux_update_mode);
                 self.replace_storage_config(config);
                 self.begin_update_check();
             }
@@ -140,10 +84,11 @@ impl ShellSession {
     pub(in crate::session) fn begin_update_check(&mut self) {
         let supported = self.settings_task_runtime.update_supported();
         let busy = self.settings_task_runtime.update_busy();
-        if !self.settings_update_state.begin_check(supported, busy) {
+        if !(SETTINGS_UPDATE.begin_check)(&mut self.settings_update_state, supported, busy) {
             self.notify_update_status();
             return;
         }
+        self.pages.settings.update_history = Default::default();
         match self.settings_task_runtime.submit_update_check(
             update_service::current_build_identity(),
             self.settings_update_state.mode,
@@ -167,24 +112,27 @@ impl ShellSession {
             .update_available(&build);
         let (supported, admin) = (build.supported, build.admin);
         let busy = self.settings_task_runtime.update_busy();
-        match self
-            .settings_update_state
-            .request_install(busy, supported, admin, available)
-        {
-            Ok(true) => {}
+        match (SETTINGS_UPDATE.request_install)(
+            &mut self.settings_update_state,
+            busy,
+            supported,
+            admin,
+            available,
+        ) {
+            Ok(true) => self.pages.settings.update_confirm_selected = true,
             Ok(false) => self.notify_update_status(),
             Err(error) => self.set_update_error(error),
         }
     }
 
     pub(in crate::session) fn cancel_update_confirmation(&mut self) {
-        self.settings_update_state.cancel_confirmation();
+        (SETTINGS_UPDATE.cancel_confirmation)(&mut self.settings_update_state);
         self.notify_update_status();
     }
 
     pub(in crate::session) fn begin_confirmed_update(&mut self) {
         let admin = self.can_change_global_settings();
-        let check = match self.settings_update_state.take_confirmed(admin) {
+        let check = match (SETTINGS_UPDATE.take_confirmed)(&mut self.settings_update_state, admin) {
             Ok(Some(check)) => check,
             Ok(None) => return,
             Err(error) => return self.set_update_error(error),
@@ -205,7 +153,7 @@ impl ShellSession {
         {
             Ok(()) => {
                 self.register_settings_update(TaskClass::Operation);
-                self.settings_update_state.downloading();
+                (SETTINGS_UPDATE.downloading)(&mut self.settings_update_state);
                 self.notify_update_status();
             }
             Err(error) => self.set_update_error(error),
@@ -214,7 +162,7 @@ impl ShellSession {
 
     pub(in crate::session) fn set_update_error(&mut self, message: impl Into<i18n::LocalizedText>) {
         self.update_restart_requested = false;
-        self.settings_update_state.failed(message.into());
+        (SETTINGS_UPDATE.failed)(&mut self.settings_update_state, message.into());
         self.notify_page_error(self.settings_update_state.status.clone());
     }
 
@@ -267,7 +215,7 @@ impl ShellSession {
             }
             match event {
                 SettingsUpdateTaskEvent::Progress(progress) => {
-                    if self.settings_update_state.apply_progress(progress)
+                    if (SETTINGS_UPDATE.apply_progress)(&mut self.settings_update_state, progress)
                         && self
                             .pages
                             .settings
@@ -279,9 +227,8 @@ impl ShellSession {
                     }
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Ok(result)) => {
-                    self.settings_update_state.checked(result);
+                    (SETTINGS_UPDATE.checked)(&mut self.settings_update_state, result);
                     self.notify_update_status();
-                    self.reveal_selected_update_commit();
                 }
                 SettingsUpdateTaskEvent::CheckCompleted(Err(error))
                 | SettingsUpdateTaskEvent::PrepareCompleted(Err(error)) => {
@@ -291,13 +238,13 @@ impl ShellSession {
                     self.set_update_error(error.to_string());
                 }
                 SettingsUpdateTaskEvent::PrepareCompleted(Ok(manifest_path)) => {
-                    self.settings_update_state.prepared();
+                    (SETTINGS_UPDATE.prepared)(&mut self.settings_update_state);
                     self.notify_update_status();
                     self.update_apply_manifest = Some(manifest_path);
                 }
                 SettingsUpdateTaskEvent::Cancelled => {
                     self.update_apply_manifest = None;
-                    self.settings_update_state.cancelled();
+                    (SETTINGS_UPDATE.cancelled)(&mut self.settings_update_state);
                     self.notify_update_status();
                 }
             }
@@ -308,7 +255,7 @@ impl ShellSession {
             && !self.update_restart_requested
         {
             changed = true;
-            self.settings_update_state.restarting();
+            (SETTINGS_UPDATE.restarting)(&mut self.settings_update_state);
             self.notify_update_status();
             self.update_restart_requested = true;
         }

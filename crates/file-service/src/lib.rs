@@ -41,9 +41,8 @@ use tundra_sdk::files::{
     Directory, FileRow, Navigation, OpenDecision, OpenFile, OpenPolicy, SearchMatch, Selected,
 };
 pub use tundra_sdk::files::{
-    ExplorerCommand, ExplorerConflict, ExplorerConflictAction, ExplorerDragState,
-    ExplorerEntryKind, ExplorerLocation, ExplorerOpenTarget, ExplorerSelectionMode,
-    ExplorerTransferMode,
+    ExplorerCommand, ExplorerConflict, ExplorerConflictAction, ExplorerEntryKind, ExplorerLocation,
+    ExplorerOpenTarget, ExplorerTransferMode, FileSelection,
 };
 pub use tundra_sdk::settings::{ExplorerSortDirection, ExplorerSortField};
 
@@ -56,6 +55,7 @@ pub struct ExplorerState {
     pub entries: Vec<ExplorerEntry>,
     pub subfolder_results: Option<ExplorerSearchResults>,
     search_revision: u64,
+    pub listing_revision: u64,
     pub listing_warning_count: usize,
     pub quick_locations: Vec<ExplorerQuickLocation>,
     pub clipboard: Option<ExplorerClipboard>,
@@ -647,10 +647,8 @@ fn clear_location_listing(state: &mut ExplorerState) {
     state.invalidate_subfolder_search();
     state.all_entries.clear();
     state.entries.clear();
+    state.listing_revision = state.listing_revision.wrapping_add(1);
     state.clear_selection();
-    state.selected_index = 0;
-    state.viewport_offset = 0;
-    state.viewport_follows_focus = true;
     state.listing_warning_count = 0;
 }
 

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use tundra_sdk::files::{
-    ExplorerQuickLocation as Location, ExplorerQuickLocationKind as Kind, PickMode,
+    ExplorerQuickLocation as Location, ExplorerQuickLocationKind as Kind, Folders, LocationRules,
+    PickMode,
 };
 use tundra_sdk::{Text, msg, settings::ExplorerConfig};
 
@@ -19,15 +20,6 @@ pub fn save_filename(value: &str) -> Result<&str, Text> {
         .ok_or_else(|| msg!("app-explorer-invalid-filename").into())
 }
 
-pub struct Folders<'a> {
-    pub desktop: &'a Path,
-    pub documents: &'a Path,
-    pub downloads: &'a Path,
-    pub pictures: &'a Path,
-    pub music: &'a Path,
-    pub videos: &'a Path,
-}
-
 pub fn reopen(
     browsing: bool,
     config: &ExplorerConfig,
@@ -40,33 +32,31 @@ pub fn reopen(
     load().filter(|path| path.is_absolute() && readable(path))
 }
 
-impl<'a> Folders<'a> {
-    pub fn start(
-        &self,
-        working: Option<&Path>,
-        readable: impl Fn(&Path) -> bool,
-    ) -> (PathBuf, bool) {
-        let path = [
-            self.documents,
-            self.desktop,
-            self.downloads,
-            self.pictures,
-            self.videos,
-            self.music,
-        ]
-        .into_iter()
-        .chain(working)
-        .find(|path| readable(path))
-        .unwrap_or_else(|| working.unwrap_or(self.documents));
-        (path.to_owned(), path != self.documents)
-    }
+fn start(
+    folders: Folders<'_>,
+    working: Option<&Path>,
+    readable: impl Fn(&Path) -> bool,
+) -> (PathBuf, bool) {
+    let path = [
+        folders.documents,
+        folders.desktop,
+        folders.downloads,
+        folders.pictures,
+        folders.videos,
+        folders.music,
+    ]
+    .into_iter()
+    .chain(working)
+    .find(|path| readable(path))
+    .unwrap_or_else(|| working.unwrap_or(folders.documents));
+    (path.to_owned(), path != folders.documents)
+}
 
-    pub fn picker(&self, mode: &PickMode) -> Option<&'a Path> {
-        match mode {
-            PickMode::Download(_) => Some(self.downloads),
-            PickMode::Folder => Some(self.music),
-            _ => None,
-        }
+fn picker<'a>(folders: Folders<'a>, mode: &PickMode) -> Option<&'a Path> {
+    match mode {
+        PickMode::Download(_) => Some(folders.downloads),
+        PickMode::Folder => Some(folders.music),
+        _ => None,
     }
 }
 
@@ -122,6 +112,17 @@ pub fn shortcuts(
     locations
 }
 
+pub const RULES: LocationRules = LocationRules {
+    document_hint,
+    save_filename,
+    reopen: |browsing, config, load, readable| reopen(browsing, config, load, readable),
+    start: |folders, working, readable| start(folders, working, readable),
+    picker,
+    shortcuts: |folders, volumes, previous, available| {
+        shortcuts(folders, volumes.map(Vec::into_iter), previous, available)
+    },
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,20 +150,21 @@ mod tests {
         let dirs = folders();
         let working = Some(Path::new("working"));
         assert_eq!(
-            dirs.start(working, |_| true),
+            start(dirs, working, |_| true),
             (dirs.documents.into(), false)
         );
         assert_eq!(
-            dirs.start(working, |path| path == dirs.downloads || path == dirs.music),
+            start(dirs, working, |path| path == dirs.downloads
+                || path == dirs.music),
             (dirs.downloads.into(), true)
         );
         assert_eq!(
-            dirs.start(working, |_| false),
+            start(dirs, working, |_| false),
             (PathBuf::from("working"), true)
         );
-        assert_eq!(dirs.picker(&PickMode::Folder), Some(dirs.music));
+        assert_eq!(picker(dirs, &PickMode::Folder), Some(dirs.music));
         assert_eq!(
-            dirs.picker(&PickMode::Download("name".into())),
+            picker(dirs, &PickMode::Download("name".into())),
             Some(dirs.downloads)
         );
         let config = ExplorerConfig {

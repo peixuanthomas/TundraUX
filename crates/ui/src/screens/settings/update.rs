@@ -8,13 +8,15 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use tundra_sdk::install::UpdateGitRow;
+use tundra_sdk::settings::UpdateHistory;
 
 use super::{SettingsField, SettingsFocus, SettingsItemViewModel, SettingsViewModel};
-use crate::RenderContext;
 use crate::components::{
-    Button, ButtonEmphasis, Scrollbar, SidebarWorkspaceLayout, Surface, UpdateActivity,
-    UpdateActivityViewModel, terminal_width, visible_scrolled_rect,
+    Button, ButtonEmphasis, ButtonRegion, ListNavigation, ListViewport, Scrollbar,
+    SidebarWorkspaceLayout, Surface, UpdateActivity, UpdateActivityViewModel, terminal_width,
+    visible_scrolled_rect,
 };
+use crate::{InputPhase, Key, KeyEvent, RenderContext};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsUpdateConfirmationViewModel {
@@ -39,13 +41,36 @@ pub enum SettingsUpdatePanel {
         activity: UpdateActivityViewModel,
     },
     Source {
-        rows: Arc<[UpdateGitRow]>,
-        message: String,
-        selected: Option<usize>,
-        offset: usize,
-        selectable: bool,
+        history: UpdateHistory,
+        scroll: SettingsUpdateHistoryView,
         activity: UpdateActivityViewModel,
     },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SettingsUpdateHistoryView {
+    offset: usize,
+    manually_scrolled: bool,
+}
+
+impl SettingsUpdateHistoryView {
+    pub fn scroll_to(&mut self, offset: usize) {
+        self.offset = offset;
+        self.manually_scrolled = true;
+    }
+
+    pub fn follow_selection(&mut self, offset: usize) {
+        self.offset = offset;
+        self.manually_scrolled = false;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsUpdateHistoryInput {
+    Select(String),
+    Reveal,
+    Install,
+    Unchanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,15 +81,73 @@ pub struct SettingsUpdateGraphLayout {
     pub capacity: usize,
     pub total: usize,
     title: Option<Rect>,
-    first_visible: usize,
+    records: Arc<[UpdateGitRow]>,
+    selected: Option<usize>,
+    selectable: bool,
     targets: Vec<(usize, Rect)>,
 }
 
 impl SettingsUpdateGraphLayout {
-    pub(super) fn commit_at(&self, point: (u16, u16)) -> Option<usize> {
+    pub(super) fn commit_at(&self, point: (u16, u16)) -> Option<String> {
+        let (sha, _) = self.commit_region_at(point)?;
+        self.selectable.then(|| sha.to_owned())
+    }
+
+    pub fn button_at(&self, point: (u16, u16)) -> Option<ButtonRegion> {
+        let (sha, area) = self.commit_region_at(point)?;
+        Some(ButtonRegion {
+            id: format!("settings.update.commit.{sha}").into(),
+            area,
+            disabled: !self.selectable,
+        })
+    }
+
+    fn commit_region_at(&self, point: (u16, u16)) -> Option<(&str, Rect)> {
         self.targets
             .iter()
-            .find_map(|(index, area)| area.contains(point.into()).then_some(*index))
+            .find(|(_, area)| area.contains(point.into()))
+            .and_then(|(index, area)| Some((self.sha(*index)?, *area)))
+    }
+
+    fn sha(&self, index: usize) -> Option<&str> {
+        Some(&self.records.get(index)?.commit.as_ref()?.sha)
+    }
+
+    pub fn scrolled_offset(&self, delta: isize) -> usize {
+        ListViewport::new(
+            self.total,
+            self.capacity,
+            self.offset.saturating_add_signed(delta),
+        )
+        .start()
+    }
+
+    pub fn key(&self, key: &KeyEvent) -> Option<SettingsUpdateHistoryInput> {
+        use SettingsUpdateHistoryInput::*;
+        let current = self.selected?;
+        if !key.is_press_like() || key.has_non_shift_modifier() {
+            return None;
+        }
+        if matches!(key.key, Key::Enter | Key::Space | Key::Char(' ')) {
+            return Some(if key.phase == InputPhase::Press && self.selectable {
+                Install
+            } else {
+                Unchanged
+            });
+        }
+        let movement = ListNavigation::from_key(key)?;
+        if !self.selectable {
+            return Some(Unchanged);
+        }
+        let target = movement.target(current, self.total, self.capacity.max(1), |index| {
+            self.sha(index).is_some()
+        });
+        Some(
+            target
+                .filter(|target| *target != current)
+                .and_then(|target| self.sha(target))
+                .map_or(Reveal, |sha| Select(sha.to_owned())),
+        )
     }
 }
 
@@ -112,10 +195,7 @@ impl SettingsUpdateLayout {
                 row += height;
             }
             SettingsUpdatePanel::Source {
-                rows,
-                offset,
-                selectable,
-                ..
+                history, scroll, ..
             } => {
                 let action_height = u16::from(update.action.is_some()) * 2;
                 let available = clip.height.saturating_sub(row + action_height);
@@ -125,49 +205,56 @@ impl SettingsUpdateLayout {
                     Rect::new(clip.x, row, clip.width, height),
                     false,
                 );
-                let capacity = usize::from(graph.height.saturating_sub(1));
-                let total = rows.len();
-                let offset = (*offset).min(total.saturating_sub(capacity));
-                let track = (total > capacity && graph.width > 1)
-                    .then(|| Rect::new(graph.right() - 1, graph.y + 1, 1, capacity as u16));
-                let row_area = Rect::new(
+                let (mut visible, _) = project(Rect::new(
                     graph.x,
                     graph.y + 1,
-                    graph.width.saturating_sub(u16::from(track.is_some()) * 2),
-                    capacity as u16,
-                );
-                let (visible, skipped) = project(row_area).unwrap_or_default();
-                let first_visible = offset + usize::from(skipped);
-                let targets = if *selectable {
-                    rows.iter()
-                        .enumerate()
-                        .skip(first_visible)
-                        .take(usize::from(visible.height))
-                        .filter(|(_, row)| row.commit.is_some())
-                        .map(|(index, _)| {
-                            (
-                                index,
-                                Rect::new(
-                                    visible.x,
-                                    visible.y + (index - first_visible) as u16,
-                                    visible.width,
-                                    1,
-                                ),
-                            )
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
+                    graph.width,
+                    graph.height.saturating_sub(1),
+                ))
+                .unwrap_or_default();
+                let capacity = usize::from(visible.height);
+                let total = history.rows.len();
+                let track = (total > capacity && capacity > 0 && visible.width > 1)
+                    .then(|| Rect::new(visible.right() - 1, visible.y, 1, visible.height));
+                visible.width = visible.width.saturating_sub(u16::from(track.is_some()) * 2);
+                let selected = history.selected.as_deref().and_then(|sha| {
+                    history
+                        .rows
+                        .iter()
+                        .position(|row| row.commit.as_ref().is_some_and(|commit| commit.sha == sha))
+                });
+                let viewport = ListViewport::new(total, capacity, scroll.offset);
+                let viewport = match selected {
+                    Some(index) if !scroll.manually_scrolled => viewport.reveal(index),
+                    _ => viewport,
                 };
+                let offset = viewport.start();
+                let targets = viewport
+                    .range()
+                    .filter(|&index| history.rows[index].commit.is_some())
+                    .map(|index| {
+                        (
+                            index,
+                            Rect::new(
+                                visible.x,
+                                visible.y + (index - offset) as u16,
+                                visible.width,
+                                1,
+                            ),
+                        )
+                    })
+                    .collect();
                 layout.graph = Some(SettingsUpdateGraphLayout {
                     rows: visible,
-                    scrollbar: track.and_then(|track| project(track).map(|(area, _)| area)),
+                    scrollbar: track,
                     offset,
                     capacity,
                     total,
                     title: project(Rect::new(graph.x, graph.y, graph.width, 1))
                         .map(|(area, _)| area),
-                    first_visible,
+                    records: Arc::clone(&history.rows),
+                    selected,
+                    selectable: history.selection_enabled,
                     targets,
                 });
                 let build_clip = Rect::new(build.x, clip.y, build.width, clip.height);
@@ -229,12 +316,7 @@ impl SettingsUpdateLayout {
                 }
             }
             SettingsUpdatePanel::Source {
-                rows,
-                message,
-                selected,
-                selectable,
-                activity,
-                ..
+                history, activity, ..
             } => {
                 if let Some((clip, y, height)) = self.activity {
                     UpdateActivity::new(activity).render_scrolled(frame, clip, y, height, context);
@@ -242,10 +324,7 @@ impl SettingsUpdateLayout {
                 if let Some(graph) = &self.graph {
                     graph.render(
                         frame,
-                        rows,
-                        message,
-                        *selected,
-                        *selectable,
+                        history,
                         focused(SettingsField::UpdateGitTree),
                         context,
                     );
@@ -259,10 +338,7 @@ impl SettingsUpdateGraphLayout {
     fn render(
         &self,
         frame: &mut Frame<'_>,
-        rows: &[UpdateGitRow],
-        message: &str,
-        selected: Option<usize>,
-        selectable: bool,
+        history: &UpdateHistory,
         focused: bool,
         context: &RenderContext,
     ) {
@@ -277,21 +353,27 @@ impl SettingsUpdateGraphLayout {
             Scrollbar::new(self.total, self.capacity, self.offset)
                 .render_frame(frame, track, context);
         }
-        if rows.is_empty() {
-            frame.render_widget(Paragraph::new(message).wrap(Wrap { trim: true }), self.rows);
+        if self.records.is_empty() {
+            if let Some(message) = &history.unavailable {
+                frame.render_widget(
+                    Paragraph::new(message.render_current()).wrap(Wrap { trim: true }),
+                    self.rows,
+                );
+            }
             return;
         }
         let theme = &context.compatibility_theme();
         let graph_style = Style::default().fg(context.theme.accent);
-        for (index, row) in rows
+        for (index, row) in self
+            .records
             .iter()
             .enumerate()
-            .skip(self.first_visible)
+            .skip(self.offset)
             .take(usize::from(self.rows.height))
         {
             let area = Rect::new(
                 self.rows.x,
-                self.rows.y + (index - self.first_visible) as u16,
+                self.rows.y + (index - self.offset) as u16,
                 self.rows.width,
                 1,
             );
@@ -300,7 +382,7 @@ impl SettingsUpdateGraphLayout {
                 graph_style,
             )];
             if let Some(commit) = &row.commit {
-                let sha = &commit.sha[..8];
+                let sha = commit.sha.chars().take(8).collect::<String>();
                 let branches = if commit.branches.is_empty() {
                     String::new()
                 } else {
@@ -310,11 +392,11 @@ impl SettingsUpdateGraphLayout {
                     format!("settings.update.commit.{}", commit.sha),
                     format!("{sha} {branches}{}", commit.subject),
                 )
-                .with_current(selected == Some(index))
+                .with_current(self.selected == Some(index))
                 .with_capture_role("row");
-                button.set_focused(focused && selected == Some(index));
-                button.set_disabled(!selectable);
-                if !selectable && selected == Some(index) {
+                button.set_focused(focused && self.selected == Some(index));
+                button.set_disabled(!self.selectable);
+                if !self.selectable && self.selected == Some(index) {
                     button = button.with_background(context.theme.selected_row_background());
                 }
                 button.render_surface_frame(frame, area, theme);

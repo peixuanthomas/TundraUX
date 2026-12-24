@@ -1,8 +1,9 @@
-use crate::process_host::registry::explorer_archive::{Draft, FORMATS, Submission};
+use crate::process_host::registry::EXPLORER_ARCHIVE;
 use crate::session::*;
 use file_service::tasks::{ExplorerArchivePlan, ExplorerTaskPlan};
 use file_service::{ExplorerConflict, ExplorerConflictAction};
 use std::path::PathBuf;
+use tundra_sdk::files::archive::{Draft, Submission};
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -33,7 +34,7 @@ impl ExplorerArchiveDialog {
         let [field, choice, ..] = self.form.fields.as_mut_slice() else {
             return;
         };
-        if !self.draft.update_format(&choice.value, &mut field.value) {
+        if !(EXPLORER_ARCHIVE.update_format)(&mut self.draft, &choice.value, &mut field.value) {
             return;
         }
         field.input = None;
@@ -57,15 +58,16 @@ impl ShellSession {
         if state.operation.is_some() {
             return;
         }
-        let Some(draft) = Draft::create(paths, directory) else {
+        let Some(draft) = (EXPLORER_ARCHIVE.create)(paths, directory) else {
             return;
         };
         let mut format = FormField::text(
             "format",
             i18n::tr!("app-explorer-archive-format"),
-            FORMATS[0].1,
+            EXPLORER_ARCHIVE.formats[0].1,
         );
-        format.choices = FORMATS
+        format.choices = EXPLORER_ARCHIVE
+            .formats
             .iter()
             .map(|(_, label)| (*label).to_owned())
             .collect();
@@ -96,7 +98,7 @@ impl ShellSession {
         destination: Option<PathBuf>,
         password_retry: Option<String>,
     ) {
-        let draft = match Draft::extract(source, destination) {
+        let draft = match (EXPLORER_ARCHIVE.extract)(source, destination) {
             Ok(draft) => draft,
             Err(message) => {
                 self.report_explorer_task_error(message);
@@ -170,25 +172,26 @@ impl ShellSession {
         let Some(dialog) = &mut self.pages.explorer.archive_dialog else {
             return;
         };
-        let (target, confirm, collision) =
-            match dialog
-                .draft
-                .submit(&dialog.form.fields[0].value, decision, confirm)
-            {
-                Submission::Cancel => {
-                    self.pages.explorer.archive_dialog = None;
-                    return;
-                }
-                Submission::Invalid => {
-                    dialog.form.message = i18n::tr!("explorer-archive-destination");
-                    return;
-                }
-                Submission::Ready {
-                    target,
-                    confirm,
-                    collision,
-                } => (target, confirm, collision),
-            };
+        let (target, confirm, collision) = match (EXPLORER_ARCHIVE.submit)(
+            &dialog.draft,
+            &dialog.form.fields[0].value,
+            decision,
+            confirm,
+        ) {
+            Submission::Cancel => {
+                self.pages.explorer.archive_dialog = None;
+                return;
+            }
+            Submission::Invalid => {
+                dialog.form.message = i18n::tr!("explorer-archive-destination");
+                return;
+            }
+            Submission::Ready {
+                target,
+                confirm,
+                collision,
+            } => (target, confirm, collision),
+        };
         let dialog = self.pages.explorer.archive_dialog.as_ref().unwrap();
         let checks = self
             .preflight_explorer_permissions(PermissionAction::ReadFile, dialog.draft.inputs.paths())

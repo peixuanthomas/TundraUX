@@ -12,6 +12,14 @@ An application owns its state and operation rules. It supplies page data, availa
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.
 
+The Settings template's update history declares revision rows, the selected SHA and whether selection is available. The application rechecks the SHA when it receives a selection and again before installation.
+
+The Settings form, system time and update contracts carry typed values and service facts. Registered rules supply validation, labels and update decisions. Hosts keep the window state and connect accepted actions to storage or system services.
+
+The file browser accepts native paths for replacing, toggling and extending a selection. A transfer carries the selected paths, the destination and the requested copy or move. The UI Kit owns the range anchor, viewport and pending gesture.
+
+The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The registered application supplies the policy and localized values.
+
 Use `help::bind(id, &[Key], description)` to declare an action and its shortcuts together. Give destructive actions a role. Use a plain help row for instructions such as entering digits. The registry caches just the bindings. Hosts check the current target and permissions before applying the action.
 
 ## First application

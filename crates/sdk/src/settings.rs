@@ -1,5 +1,11 @@
 //! Data and actions for the grouped settings template.
-use crate::{Template, Text, web};
+use std::sync::Arc;
+
+use crate::{Template, Text, install::UpdateGitRow, web};
+
+pub mod forms;
+pub mod system_time;
+pub mod update;
 
 pub const DEFAULT_SCREEN_TIMEOUT_SECONDS: u64 = 300;
 
@@ -510,6 +516,7 @@ pub struct Build<'a> {
     pub version: &'a str,
     pub revision: Option<&'a str>,
     pub remote: Option<RemoteBuild<'a>>,
+    pub git_tree: Option<&'a Result<Arc<[UpdateGitRow]>, String>>,
     pub selected: Option<&'a str>,
     pub confirmed: Option<&'a str>,
     pub dirty: bool,
@@ -528,9 +535,17 @@ pub struct RemoteBuild<'a> {
 
 pub struct Update {
     pub groups: Vec<Group>,
-    pub source: bool,
+    pub history: Option<UpdateHistory>,
     pub action: Option<Item>,
     pub confirmation: Option<Confirmation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateHistory {
+    pub rows: Arc<[UpdateGitRow]>,
+    pub selected: Option<String>,
+    pub unavailable: Option<Text>,
+    pub selection_enabled: bool,
 }
 
 pub struct Confirmation {

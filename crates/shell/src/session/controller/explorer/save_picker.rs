@@ -1,4 +1,4 @@
-use crate::process_host::registry::explorer_locations;
+use crate::process_host::registry::EXPLORER_LOCATIONS;
 use crate::session::*;
 use ui::{ExplorerFocus, ExplorerSaveFocus};
 
@@ -12,7 +12,7 @@ impl ShellSession {
         self.pages.explorer.editor_picker_save_submitted = false;
         let Some(suggested_name) = suggested_name else {
             self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
-            self.notify_status(explorer_locations::document_hint(false));
+            self.notify_status((EXPLORER_LOCATIONS.document_hint)(false));
             return;
         };
         let mut input = ui::components::TextInput::new("explorer.save.filename")
@@ -26,7 +26,7 @@ impl ShellSession {
         self.set_explorer_focus(ui::ExplorerFocus::SavePicker(
             ui::ExplorerSaveFocus::Filename,
         ));
-        self.notify_status(explorer_locations::document_hint(true));
+        self.notify_status((EXPLORER_LOCATIONS.document_hint)(true));
     }
 
     pub(in crate::session) fn submit_editor_save_as_from_explorer(
@@ -39,7 +39,7 @@ impl ShellSession {
         else {
             return false;
         };
-        let name = match explorer_locations::save_filename(input.value()) {
+        let name = match (EXPLORER_LOCATIONS.save_filename)(input.value()) {
             Ok(name) => name,
             Err(message) => {
                 let _ = self.update_explorer_state(|state| {
@@ -105,9 +105,7 @@ impl ShellSession {
                 return true;
             }
             self.update_explorer_state(|state| {
-                if let Some(index) = state.entries.iter().position(|entry| entry.path == path) {
-                    state.select_index(index, file_service::ExplorerSelectionMode::Replace);
-                }
+                state.select_path(path.clone());
             });
         }
         let ExplorerPurpose::EditorSaveAs { input, .. } = &mut self.pages.explorer.explorer_purpose
@@ -131,7 +129,7 @@ impl ShellSession {
         ) {
             return;
         }
-        let focus = self.pages.explorer.explorer_focus;
+        let focus = self.pages.explorer.interaction.focus;
         let filename = focus == ExplorerFocus::SavePicker(ExplorerSaveFocus::Filename);
         if let InputEvent::Key(key) = &event {
             if key.phase == InputPhase::Release {

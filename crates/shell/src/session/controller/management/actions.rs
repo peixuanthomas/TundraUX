@@ -371,7 +371,7 @@ impl ShellSession {
             );
         }
         if self.pages.management.management_state.kind == Some(ManagementKind::SystemSettings) {
-            message = crate::process_host::registry::settings_time::form_help(
+            message = (crate::process_host::registry::SETTINGS_TIME.form_help)(
                 &action.id,
                 i18n::tr!("system-settings-help"),
                 i18n::tr!("system-settings-servers-help"),

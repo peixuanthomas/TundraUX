@@ -49,14 +49,7 @@ impl ShellSession {
             ));
         }
         let state = self.app.explorer_state()?;
-        let (action, command) = if state.drag.is_some()
-            || matches!(
-                self.scrollbar_drag,
-                Some(
-                    ScrollbarDragState::Explorer { .. }
-                        | ScrollbarDragState::ExplorerLocations { .. }
-                )
-            ) {
+        let (action, command) = if self.pages.explorer.interaction.has_pointer_capture() {
             (BackAction::Cancel, ShellCommand::ExplorerCancelDrag)
         } else if self.pages.explorer.explorer_input_mode == ExplorerInputMode::Address {
             (BackAction::Cancel, ShellCommand::CancelExplorerInput)
@@ -216,7 +209,7 @@ impl ShellSession {
         {
             return (target, ShellCommand::ConfirmPicker);
         }
-        let focus = self.pages.explorer.explorer_focus;
+        let focus = self.pages.explorer.interaction.focus;
         if matches!(
             self.pages.explorer.explorer_purpose,
             ExplorerPurpose::EditorSaveAs { .. }
@@ -298,7 +291,7 @@ impl ShellSession {
             return (
                 target,
                 if key.phase == InputPhase::Press {
-                    ShellCommand::ExplorerToggleSelection
+                    ShellCommand::ExplorerToggleFocused
                 } else {
                     ShellCommand::Noop
                 },
@@ -343,46 +336,10 @@ impl ShellSession {
                 return (target, command);
             }
         }
-        match &key.key {
-            InputKey::Up
-            | InputKey::Down
-            | InputKey::Home
-            | InputKey::End
-            | InputKey::PageUp
-            | InputKey::PageDown
-                if focus == ExplorerFocus::Files
-                    && !key.modifiers.alt
-                    && (key.modifiers.control
-                        || key.modifiers.super_key
-                        || matches!(
-                            key.key,
-                            InputKey::Home | InputKey::End | InputKey::PageUp | InputKey::PageDown
-                        )) =>
-            {
-                use file_service::ExplorerSelectionMode;
-                let toggle = key.modifiers.control || key.modifiers.super_key;
-                let mode = match (key.modifiers.shift, toggle) {
-                    (true, true) => ExplorerSelectionMode::AddRange,
-                    (true, false) => ExplorerSelectionMode::Range,
-                    (false, true) => ExplorerSelectionMode::FocusOnly,
-                    (false, false) => ExplorerSelectionMode::Replace,
-                };
-                (
-                    target,
-                    ShellCommand::ExplorerNavigateSelection(key.key.clone(), mode),
-                )
-            }
-            InputKey::Up if focus == ExplorerFocus::Files && key.modifiers.shift => {
-                (target, ShellCommand::ExplorerPreviousExtend)
-            }
-            InputKey::Down if focus == ExplorerFocus::Files && key.modifiers.shift => {
-                (target, ShellCommand::ExplorerNextExtend)
-            }
-            InputKey::Up if focus == ExplorerFocus::Files => {
-                (target, ShellCommand::ExplorerPrevious)
-            }
-            InputKey::Down if focus == ExplorerFocus::Files => (target, ShellCommand::ExplorerNext),
-            _ => (target, ShellCommand::RecordInput),
+        if focus == ExplorerFocus::Files && ui::ExplorerInteraction::navigation_key(key) {
+            (target, ShellCommand::ExplorerNavigateSelection(key.clone()))
+        } else {
+            (target, ShellCommand::RecordInput)
         }
     }
 
@@ -430,10 +387,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn clear_explorer_pointer_capture(&mut self) {
-        let _ = self.update_explorer_state(|state| {
-            state.drag = None;
-        });
-        self.clear_explorer_scrollbar_drag();
+        self.pages.explorer.interaction.cancel_pointer();
         self.last_click = None;
     }
 
@@ -542,20 +496,13 @@ impl ShellSession {
                     ShellCommand::ExplorerPointerDown(coordinates, click, mouse.modifiers),
                 )
             }
-            ui::MouseEventKind::Drag(PointerButton::Left) => (
-                target,
-                ShellCommand::ExplorerDragUpdate(coordinates, mouse.modifiers),
-            ),
+            ui::MouseEventKind::Drag(PointerButton::Left) => {
+                (target, ShellCommand::ExplorerDragUpdate(coordinates))
+            }
             ui::MouseEventKind::Up(PointerButton::Left) => (
                 target,
                 ShellCommand::ExplorerDrop(coordinates, mouse.modifiers),
             ),
-            ui::MouseEventKind::Scroll(ScrollDirection::Up) => {
-                (target, ShellCommand::ExplorerScroll(-3))
-            }
-            ui::MouseEventKind::Scroll(ScrollDirection::Down) => {
-                (target, ShellCommand::ExplorerScroll(3))
-            }
             ui::MouseEventKind::Down(_)
             | ui::MouseEventKind::Up(_)
             | ui::MouseEventKind::Click(_)

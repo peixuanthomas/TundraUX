@@ -408,7 +408,7 @@ impl ShellSession {
         true
     }
 
-    fn change_system_time(&mut self, change: settings_time::Change) {
+    fn change_system_time(&mut self, change: tundra_sdk::settings::system_time::Change) {
         let Some(time) = self
             .pages
             .settings
@@ -418,11 +418,11 @@ impl ShellSession {
         else {
             return;
         };
-        let id = change.action();
+        let id = (SETTINGS_TIME.action)(&change);
         let Some((_, action)) = time.action(id) else {
             return;
         };
-        if let Some((key, value)) = change.value(&action.fields)
+        if let Some((key, value)) = (SETTINGS_TIME.value)(change, &action.fields)
             && let Some(mut command) = time.command(id)
         {
             command.values.insert(key, value);
@@ -431,11 +431,13 @@ impl ShellSession {
     }
 
     pub(super) fn set_system_timezone(&mut self, timezone: String) {
-        self.change_system_time(settings_time::Change::Timezone(timezone));
+        self.change_system_time(tundra_sdk::settings::system_time::Change::Timezone(
+            timezone,
+        ));
     }
 
     pub(super) fn toggle_system_time_sync(&mut self) {
-        self.change_system_time(settings_time::Change::ToggleAutomatic);
+        self.change_system_time(tundra_sdk::settings::system_time::Change::ToggleAutomatic);
     }
 
     pub(super) fn open_system_time_servers(&mut self) {
@@ -444,16 +446,16 @@ impl ShellSession {
         };
         let fields = state
             .system_time
-            .action(settings_time::SERVERS)
+            .action(SETTINGS_TIME.servers_action)
             .map(|(_, action)| action.fields.as_slice());
-        let options = match settings_time::servers(fields) {
-            settings_time::ServerPicker::Inspect(action) => {
+        let options = match (SETTINGS_TIME.servers)(fields) {
+            tundra_sdk::settings::system_time::ServerPicker::Inspect(action) => {
                 if let Some(command) = state.system_time.command(action) {
                     self.submit_system_time_command(command);
                 }
                 return;
             }
-            settings_time::ServerPicker::Choose(options) => options,
+            tundra_sdk::settings::system_time::ServerPicker::Choose(options) => options,
         };
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
             state.system_time.server_field = None;
@@ -475,7 +477,7 @@ impl ShellSession {
         };
         let Some(field) = state
             .system_time
-            .action(settings_time::SERVERS)
+            .action(SETTINGS_TIME.servers_action)
             .and_then(|(_, action)| action.fields.get(index))
             .cloned()
         else {
@@ -502,6 +504,9 @@ impl ShellSession {
         let Some(field) = state.system_time.server_field.clone() else {
             return;
         };
-        self.change_system_time(settings_time::Change::Server { id: field, value });
+        self.change_system_time(tundra_sdk::settings::system_time::Change::Server {
+            id: field,
+            value,
+        });
     }
 }

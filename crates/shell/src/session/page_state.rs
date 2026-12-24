@@ -148,6 +148,8 @@ pub(super) struct SettingsPageState {
     app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::settings::SettingsTemplate>>,
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
+    pub(super) update_history: ui::SettingsUpdateHistoryView,
+    pub(super) update_confirm_selected: bool,
 }
 
 impl SettingsPageState {
@@ -306,8 +308,7 @@ pub(super) struct ExplorerPageState {
     application: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::files::FileTemplate>>,
     pub(super) search_task: platform::task_events::Latest<file_service::ExplorerSearchResults>,
     pub(super) search_request: Option<(file_service::ExplorerSearchRequest, identity::AuthSession)>,
-    pub(super) explorer_focus: ui::ExplorerFocus,
-    pub(super) explorer_location_focus: Option<String>,
+    pub(super) interaction: ui::ExplorerInteraction,
     pub(super) archive_dialog: Option<super::controller::ExplorerArchiveDialog>,
     pub(super) explorer_input_mode: ExplorerInputMode,
     pub(super) explorer_input: String,
@@ -320,7 +321,6 @@ pub(super) struct ExplorerPageState {
     pub(super) explorer_purpose: ExplorerPurpose,
     pub(super) editor_picker_owner: Option<PageInstanceId>,
     pub(super) editor_picker_save_submitted: bool,
-    pub(super) explorer_locations_scroll: Option<usize>,
 }
 impl ExplorerPageState {
     pub(super) fn application(&self) -> &tundra_sdk::Instance<tundra_sdk::files::FileTemplate> {
@@ -341,8 +341,7 @@ impl Default for ExplorerPageState {
             application: Default::default(),
             search_task: Default::default(),
             search_request: None,
-            explorer_focus: ui::ExplorerFocus::Files,
-            explorer_location_focus: None,
+            interaction: Default::default(),
             archive_dialog: None,
             explorer_input_mode: ExplorerInputMode::Browse,
             explorer_input: String::new(),
@@ -355,7 +354,6 @@ impl Default for ExplorerPageState {
             explorer_purpose: ExplorerPurpose::Browse,
             editor_picker_owner: None,
             editor_picker_save_submitted: false,
-            explorer_locations_scroll: None,
         }
     }
 }

@@ -11,7 +11,13 @@ fn update_settings_view(
     let app = crate::process_host::registry::Entry::Settings
         .model::<tundra_sdk::settings::SettingsTemplate>();
     let build = super::view::settings_build(identity, update, platform, supported, admin);
-    super::view::update_settings_view(app.page().sections, update, &build)
+    super::view::update_settings_view(
+        app.page().sections,
+        update,
+        &build,
+        Default::default(),
+        true,
+    )
 }
 
 #[test]
@@ -201,13 +207,12 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
         category = format!("{:?}", ui::SettingsCategory::RegionTime)
     )
     .into();
-    let invalid = settings_forms::parse_extensions("bad/suffix").unwrap_err();
-    let relation = crate::process_host::registry::settings_update::update_relation_label(
-        &update_service::UpdateRelation::Diverged {
+    let invalid = (SETTINGS_FORMS.parse_extensions)("bad/suffix").unwrap_err();
+    let relation =
+        (SETTINGS_UPDATE.update_relation_label)(&update_service::UpdateRelation::Diverged {
             remote_ahead: 2,
             local_ahead: 3,
-        },
-    );
+        });
     let error: i18n::LocalizedText = i18n::msg!(
         "app-settings-update-failed",
         reason = i18n::msg!("settings-admin-required")
@@ -314,7 +319,7 @@ fn checked_update_state(relation: update_service::UpdateRelation) -> SettingsUpd
                 message: "Release notes\nwith body".into(),
             }],
         }),
-        ..Default::default()
+        ..(SETTINGS_UPDATE.new_state)(Default::default())
     }
 }
 
@@ -360,13 +365,13 @@ fn beta_keeps_history_when_current_and_confirms_a_different_build() {
     .into()));
     let (_, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(
-        matches!(view.panel, ui::SettingsUpdatePanel::Source { ref rows, ref activity, .. }
-        if rows.len() == 1 && activity.show_build_details)
+        matches!(view.panel, ui::SettingsUpdatePanel::Source { ref history, ref activity, .. }
+        if history.rows.len() == 1 && activity.show_build_details)
     );
     assert!(!view.action.unwrap().enabled);
 
-    update.git_selected = Some(0);
-    update.confirmed_sha = update.selected_build().map(str::to_owned);
+    assert!((SETTINGS_UPDATE.select_build)(&mut update, older));
+    update.confirmed_sha = (SETTINGS_UPDATE.selected_build)(&update).map(str::to_owned);
     let (cards, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(cards[0].items[2].value.contains("bbbbbbb"));
     assert!(view.action.unwrap().enabled);
@@ -410,5 +415,100 @@ fn background_update_completion_invalidates_without_input_or_a_hit_map_refresh()
         !state
             .poll_background_at(&platform::mock::UnsupportedPlatform, Instant::now())
             .1
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
+    use tundra_sdk::install::{UpdateGitCommit, UpdateGitRow, UpdateRelation};
+    use ui::{SettingsCategory, SettingsField, SettingsFocus};
+
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (180, 50),
+        ShellHomeMode::User,
+    );
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetActiveAppearance(Some(Default::default())),
+        Instant::now(),
+    );
+    state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Settings]);
+    state.pages.settings.settings_state = Some(SettingsState {
+        focus: SettingsFocus::Content,
+        form_selected: 0,
+        form_interaction: Default::default(),
+        application: Default::default(),
+        system_time: SystemTimeSettings::default(),
+        animation_editor: None,
+        number_editor: None,
+        category: SettingsCategory::Update,
+        selected_field: SettingsField::UpdateGitTree,
+        scroll_offset: 0,
+        picker: None,
+        color_editor: None,
+        weather_location_editor: None,
+        file_extensions_editor: None,
+        time_sync_server_editor: None,
+        time_sync_validation_request_id: None,
+    });
+    let head = "a".repeat(40);
+    let older = "b".repeat(40);
+    state.settings_update_state = (SETTINGS_UPDATE.new_state)(storage::LinuxUpdateMode::Beta);
+    let mut check = checked_update_state(UpdateRelation::Identical)
+        .check_result
+        .unwrap();
+    check.head_sha.clone_from(&head);
+    check.release = None;
+    check.git_tree = Some(Ok([Some(&head), None, Some(&older)]
+        .map(|sha| UpdateGitRow {
+            graph: "* ".into(),
+            commit: sha.map(|sha| UpdateGitCommit {
+                sha: sha.clone(),
+                branches: String::new(),
+                subject: String::new(),
+            }),
+        })
+        .into()));
+    (SETTINGS_UPDATE.checked)(&mut state.settings_update_state, check);
+    state.refresh_hit_map();
+    let platform = platform::mock::UnsupportedPlatform;
+    state.apply_input_with_platform(InputEvent::key(InputKey::Down), &platform);
+    assert_eq!(
+        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        Some(older.as_str())
+    );
+    state.apply_input_with_platform(
+        InputEvent::Resize {
+            width: 108,
+            height: 20,
+        },
+        &platform,
+    );
+    assert_eq!(
+        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        Some(older.as_str())
+    );
+    let graph = state.current_update_graph().unwrap();
+    let first = (graph.rows.x, graph.rows.y);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(PointerButton::Left, first),
+        &platform,
+    );
+    state.apply_input_with_platform(InputEvent::FocusLost, &platform);
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, first), &platform);
+    assert_eq!(
+        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        Some(older.as_str())
+    );
+    state.apply_input_with_platform(InputEvent::FocusGained, &platform);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(PointerButton::Left, first),
+        &platform,
+    );
+    state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, first), &platform);
+    assert_eq!(
+        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        Some(head.as_str())
     );
 }

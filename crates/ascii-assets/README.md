@@ -4,6 +4,8 @@
 
 Shared catalogs contain host and component messages, common key names and interaction hints. Each [application](../../apps) supplies its own commands, F1 text, validation, and status messages. The host combines these resources when loading a language. For example, [Clock](../../apps/clock/locales/) describes reminders and save failures. Shared services only supply the storage error detail. The UI catalog localizes the fields in a log detail panel and the line numbers and text pairs in a replacement preview. [Editor](../../apps/editor/locales/) supplies separate messages for reading, saving and clearing a recovery file.
 
+The Settings catalog in [app-settings](../../apps/settings/locales/) supplies the update history error. The shared UI catalog supplies the graph's title.
+
 Home and Launcher share ASCII artwork and 256 × 256 PNG icons. The picker catalog contains file and folder selection controls. Explorer supplies document hints, filename errors and file properties. Shortcuts for shared management hints and document search come from the active commands.
 
 ## Modules

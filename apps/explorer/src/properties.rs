@@ -1,7 +1,9 @@
-use std::path::Path;
 use tundra_sdk::{
     Text,
-    files::{ExplorerEntryKind, binary_size},
+    files::{
+        ExplorerEntryKind, binary_size,
+        properties::{Attributes, Dialog, Item, PropertyRules},
+    },
     msg,
     settings::ExplorerSizeFormat,
 };
@@ -18,67 +20,34 @@ pub fn size_label(bytes: u64, format: ExplorerSizeFormat) -> String {
     }
 }
 
-#[derive(Default)]
-pub struct Attributes {
-    pub readonly: bool,
-    pub hidden: bool,
-    pub system: bool,
-    pub archive: bool,
-    pub symlink: bool,
-    pub junction: bool,
-    pub reparse: bool,
-    pub shortcut: bool,
-}
-
-impl Attributes {
-    pub fn labels(&self) -> Vec<String> {
-        let mut labels = Vec::new();
-        if self.readonly {
-            labels.push(msg!("app-explorer-attr-readonly").render_current());
-        }
-        if self.hidden {
-            labels.push(msg!("app-explorer-attr-hidden").render_current());
-        }
-        if self.system {
-            labels.push(msg!("app-explorer-attr-system").render_current());
-        }
-        if self.archive {
-            labels.push(msg!("app-explorer-attr-archive").render_current());
-        }
-        if self.symlink {
-            labels.push(msg!("app-explorer-attr-symlink").render_current());
-        }
-        if self.junction {
-            labels.push(msg!("app-explorer-attr-junction").render_current());
-        }
-        if self.reparse {
-            labels.push(msg!("app-explorer-attr-reparse").render_current());
-        }
-        if self.shortcut {
-            labels.push(msg!("app-explorer-attr-shortcut").render_current());
-        }
-        labels
+pub fn labels(attributes: &Attributes) -> Vec<String> {
+    let mut labels = Vec::new();
+    if attributes.readonly {
+        labels.push(msg!("app-explorer-attr-readonly").render_current());
     }
+    if attributes.hidden {
+        labels.push(msg!("app-explorer-attr-hidden").render_current());
+    }
+    if attributes.system {
+        labels.push(msg!("app-explorer-attr-system").render_current());
+    }
+    if attributes.archive {
+        labels.push(msg!("app-explorer-attr-archive").render_current());
+    }
+    if attributes.symlink {
+        labels.push(msg!("app-explorer-attr-symlink").render_current());
+    }
+    if attributes.junction {
+        labels.push(msg!("app-explorer-attr-junction").render_current());
+    }
+    if attributes.reparse {
+        labels.push(msg!("app-explorer-attr-reparse").render_current());
+    }
+    if attributes.shortcut {
+        labels.push(msg!("app-explorer-attr-shortcut").render_current());
+    }
+    labels
 }
-
-pub struct Item<'a> {
-    pub name: &'a str,
-    pub path: &'a Path,
-    pub kind: ExplorerEntryKind,
-    pub type_label: Text,
-    pub size: u64,
-    pub modified: Option<String>,
-    pub attributes: Vec<String>,
-    pub original: Option<&'a Path>,
-    pub policy: Option<&'a str>,
-}
-
-pub struct Dialog {
-    pub title: Text,
-    pub rows: Vec<(Text, Text)>,
-    pub close: Text,
-}
-
 pub fn dialog(
     item: Option<Item<'_>>,
     selected: usize,
@@ -146,10 +115,17 @@ pub fn dialog(
     }
 }
 
+pub const RULES: PropertyRules = PropertyRules {
+    size_label,
+    labels,
+    dialog,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ExplorerSizeFormat::*;
+    use std::path::Path;
 
     #[test]
     fn binary_sizes_keep_one_decimal_below_ten_and_raw_mode_never_rounds() {
@@ -193,12 +169,11 @@ mod tests {
                     assert_eq!(regular.rows[5].1.render_current(), none);
                     let trashed = dialog(Some(item()), 1, true, Bytes);
                     assert_eq!(trashed.rows[2].1.render_current(), unavailable);
-                    let attributes = Attributes {
+                    let attributes = labels(&Attributes {
                         hidden: true,
                         readonly: true,
                         ..Default::default()
-                    }
-                    .labels();
+                    });
                     assert_eq!(attributes.len(), 2);
                     let folder = dialog(
                         Some(Item {

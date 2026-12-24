@@ -1,8 +1,6 @@
-use crate::process_host::registry::settings_forms::{
-    self, AUTO_ADMIN_POLICIES, SCREEN_TIMEOUT_OPTIONS, TOP_BAR_ALIGNMENTS,
-};
-use crate::process_host::registry::settings_time;
+use crate::process_host::registry::{SETTINGS_FORMS, SETTINGS_TIME, SETTINGS_UPDATE};
 use tundra_sdk::settings::Value as PreferenceValue;
+use tundra_sdk::settings::forms::Reset as SettingsReset;
 mod animation;
 mod applications;
 mod background;
@@ -81,10 +79,7 @@ impl ShellSession {
         };
 
         if self.settings_update_state.mode != config.linux_update_mode {
-            self.settings_update_state = SettingsUpdateState {
-                mode: config.linux_update_mode,
-                ..Default::default()
-            };
+            self.settings_update_state = (SETTINGS_UPDATE.new_state)(config.linux_update_mode);
         }
         self.replace_storage_config(config);
         self.app.dispatch_at(
@@ -183,11 +178,11 @@ impl ShellSession {
             match key.key {
                 InputKey::Escape => self.cancel_update_confirmation(),
                 InputKey::Left | InputKey::Right | InputKey::Tab | InputKey::BackTab => {
-                    self.settings_update_state.confirm_selected =
-                        !self.settings_update_state.confirm_selected;
+                    self.pages.settings.update_confirm_selected =
+                        !self.pages.settings.update_confirm_selected;
                 }
                 InputKey::Enter | InputKey::Char(' ') => {
-                    if self.settings_update_state.confirm_selected {
+                    if self.pages.settings.update_confirm_selected {
                         self.begin_confirmed_update();
                     } else {
                         self.cancel_update_confirmation();
@@ -258,8 +253,22 @@ impl ShellSession {
             }
             if focus == ui::SettingsFocus::Content
                 && state.selected_field == ui::SettingsField::UpdateGitTree
-                && self.handle_update_graph_key(&key.key)
+                && let Some(graph) = self.current_update_graph()
+                && let Some(input) = graph.key(key)
             {
+                match input {
+                    ui::SettingsUpdateHistoryInput::Select(sha) => {
+                        self.select_update_commit(sha, graph.offset);
+                    }
+                    ui::SettingsUpdateHistoryInput::Reveal => {
+                        self.pages
+                            .settings
+                            .update_history
+                            .follow_selection(graph.offset);
+                    }
+                    ui::SettingsUpdateHistoryInput::Install => self.open_update_confirmation(),
+                    ui::SettingsUpdateHistoryInput::Unchanged => {}
+                }
                 self.refresh_hit_map();
                 return;
             }
@@ -376,10 +385,10 @@ impl ShellSession {
                 if let Some(graph) = layout.update_content.and_then(|content| content.graph)
                     && rect_contains(graph.rows, point)
                 {
-                    self.settings_update_state.git_offset = graph
-                        .offset
-                        .saturating_add_signed(delta)
-                        .min(graph.total.saturating_sub(graph.capacity));
+                    self.pages
+                        .settings
+                        .update_history
+                        .scroll_to(graph.scrolled_offset(delta));
                     self.refresh_hit_map();
                     return;
                 }
@@ -439,8 +448,10 @@ impl ShellSession {
             }
             Some(ui::SettingsHitTarget::UpdateConfirm) => self.begin_confirmed_update(),
             Some(ui::SettingsHitTarget::UpdateCancel) => self.cancel_update_confirmation(),
-            Some(ui::SettingsHitTarget::UpdateCommit(index)) => {
-                self.select_update_commit(index);
+            Some(ui::SettingsHitTarget::UpdateCommit(sha)) => {
+                if let Some(graph) = layout.update_content.and_then(|content| content.graph) {
+                    self.select_update_commit(sha, graph.offset);
+                }
             }
             Some(ui::SettingsHitTarget::Category(category)) => {
                 self.select_settings_category(category);
@@ -554,7 +565,6 @@ impl ShellSession {
             {
                 self.begin_update_check();
             }
-            self.reveal_selected_update_commit();
         }
         if category == ui::SettingsCategory::RegionTime
             && self
@@ -612,8 +622,13 @@ impl ShellSession {
         }
         self.clamp_settings_scroll();
         self.notify_settings_selection();
-        if field == ui::SettingsField::UpdateGitTree {
-            self.reveal_selected_update_commit();
+        if field == ui::SettingsField::UpdateGitTree
+            && let Some(graph) = self.current_update_graph()
+        {
+            self.pages
+                .settings
+                .update_history
+                .follow_selection(graph.offset);
         }
     }
 
@@ -634,8 +649,8 @@ impl ShellSession {
                     fields.insert(0, ui::SettingsField::ApplicationList);
                 }
                 if let Some(update) = model.update {
-                    if let ui::SettingsUpdatePanel::Source { rows, .. } = update.panel
-                        && !rows.is_empty()
+                    if let ui::SettingsUpdatePanel::Source { history, .. } = update.panel
+                        && history.rows.iter().any(|row| row.commit.is_some())
                     {
                         fields.push(ui::SettingsField::UpdateGitTree);
                     }
@@ -666,6 +681,10 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } => main,
         };
         Some(ui::settings_layout(main, &model))
+    }
+
+    pub(in crate::session) fn current_update_graph(&self) -> Option<ui::SettingsUpdateGraphLayout> {
+        self.current_settings_layout()?.update_content?.graph
     }
 
     pub(in crate::session) fn clamp_settings_scroll(&mut self) {
@@ -722,10 +741,10 @@ impl ShellSession {
             ui::SettingsField::ResetAnimationSpeed => self.reset_settings_animation_speed(),
             ui::SettingsField::RestoreDefaults => self.request_settings_restore_defaults(),
             ui::SettingsField::ResetAllSettings => {
-                self.request_settings_reset(settings_forms::Reset::Settings)
+                self.request_settings_reset(SettingsReset::Settings)
             }
             ui::SettingsField::ResetUserData => {
-                self.request_settings_reset(settings_forms::Reset::UserData)
+                self.request_settings_reset(SettingsReset::UserData)
             }
             ui::SettingsField::UpdateMode => self.switch_update_mode(),
             ui::SettingsField::CheckUpdates => self.begin_update_check(),
