@@ -39,7 +39,7 @@ impl ShellSession {
                     self.editor_settings_view_model()
                         .map(|settings| settings.dialog())
                 }),
-            ShellScreen::Clock if !self.is_strict_guest() => {
+            ShellScreen::Clock if !self.clock_read_only() => {
                 Some(self.to_clock_view_model().create_dialog?.dialog())
             }
             _ => None,

@@ -163,6 +163,7 @@ impl Entry {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HostService {
+    Clock,
     Directory,
     Document,
     Script,
@@ -233,6 +234,15 @@ macro_rules! applications {
             #[serde(skip)] Launcher,
         }
 
+        impl Entry {
+            pub fn is_plain_launch(self) -> bool {
+                match self {
+                    $($(Self::$direct => true,)?)+
+                    _ => false,
+                }
+            }
+        }
+
         static CATALOG: [Application; [$($key),+].len()] = [$(
             Application {
                 services: &[$($(HostService::$service),+)?],
@@ -286,7 +296,7 @@ applications! {
     "system-status", app_system_status, Dashboard => SystemStatus, ALL, 14 [Diagnostics];
     "music", app_music, Player => Music, DESKTOP [Playback];
     "browser", app_browser, Web: Entry::Browser, ALL + Preferences [Web];
-    "clock", app_clock, Clock => Clock, ALL;
+    "clock", app_clock, Clock => Clock, ALL [Clock];
     "users", app_users, Table: Entry::Management(ManagementKind::Users), LINUX, 8;
     "logs", app_logs, Logs => Logs, ALL, 11 [Diagnostics];
     "services", app_services, Table: Entry::Management(ManagementKind::Services), LINUX, 2;

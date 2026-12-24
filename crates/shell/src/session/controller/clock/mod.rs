@@ -1,7 +1,7 @@
 use crate::session::window_launch::WindowApplication;
 mod input;
 pub(in crate::session) mod sync;
-use crate::process_host::registry::CLOCK_ERROR;
+use crate::process_host::registry::{CLOCK_ERROR, HostService};
 use crate::session::*;
 use crate::session_services::SessionServicesClient;
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, ServiceError};
@@ -20,20 +20,26 @@ fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn clock_read_only(&self) -> bool {
+        self.is_strict_guest()
+            || self.window_owner.is_app() && !self.window_owner.needs(HostService::Clock)
+    }
+
     pub(in crate::session) fn open_clock(&mut self) {
-        if self.route_window_launch(WindowLaunch::App(WindowApplication::Clock)) {
+        let entry = self.window_owner.template_entry(WindowApplication::Clock);
+        if self.route_window_launch(WindowLaunch::App(entry)) {
             return;
         }
         self.enter_new_page(ShellScreen::Clock);
         self.pages.common.active_popup = None;
         self.pages.clock.clock_create_state = None;
-        self.pages.common.focused_component = if self.is_strict_guest() {
+        self.pages.common.focused_component = if self.clock_read_only() {
             ShellComponent::ClockButton
         } else {
             ShellComponent::ClockNewButton
         };
         self.sync_clock_selection();
-        self.notify_status(WindowLaunch::App(WindowApplication::Clock).localized_title());
+        self.notify_status(entry.registered().descriptor.localized_name());
         self.refresh_hit_map();
     }
 
@@ -348,7 +354,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_clock_create_dialog(&mut self) {
-        if self.is_strict_guest() {
+        if self.clock_read_only() {
             self.notify_status(CLOCK_ERROR(ServiceError::ReadOnly));
             return;
         }
@@ -407,7 +413,11 @@ impl ShellSession {
     }
 
     fn clock_app(&mut self) -> &mut Instance<ClockTemplate> {
-        self.pages.clock.clock_app.get_or_insert_with(new_clock)
+        let owner = self.window_owner;
+        self.pages
+            .clock
+            .clock_app
+            .get_or_insert_with(|| owner.template_entry(WindowApplication::Clock).model())
     }
 
     fn clock_entries(&self, now: Instant) -> Vec<Entry> {
@@ -427,28 +437,29 @@ impl ShellSession {
     }
 
     fn update_clock_entries(&mut self, now: Instant) {
-        let writable = self.clock_scheduler.is_some() && !self.is_strict_guest();
+        let writable = self.clock_scheduler.is_some() && !self.clock_read_only();
         let entries = self.clock_entries(now);
         self.clock_app()
             .update(Event::Snapshot { entries, writable });
     }
 
     pub(in crate::session) fn clock_rows(&self, now: Instant) -> Vec<(Entry, i18n::LocalizedText)> {
-        if self.clock_scheduler.is_none() {
+        let Some(app) = self.pages.clock.clock_app.as_ref() else {
             return Vec::new();
-        }
-        let label = self
-            .pages
-            .clock
-            .clock_app
-            .as_ref()
-            .map(|app| app.page().label)
-            .unwrap_or_else(|| new_clock().page().label);
-        self.clock_entries(now)
+        };
+        let page = app.page();
+        // Keep the App's row order and refresh live countdowns by ID between snapshots.
+        let mut live: std::collections::HashMap<_, _> = self
+            .clock_entries(now)
             .into_iter()
-            .map(|entry| {
-                let text = label(&entry);
-                (entry, text)
+            .map(|entry| (entry.id, entry))
+            .collect();
+        page.entries
+            .iter()
+            .filter_map(|item| {
+                let entry = live.remove(&item.id)?;
+                let text = (page.label)(&entry);
+                Some((entry, text))
             })
             .collect()
     }
@@ -465,6 +476,10 @@ impl ShellSession {
     }
 
     fn submit_clock_change(&mut self, mutation: Mutation) {
+        if self.clock_read_only() {
+            self.clock_change_failed(CLOCK_ERROR(ServiceError::ReadOnly));
+            return;
+        }
         let now = Instant::now();
         let Some(previous) = self.clock_scheduler.clone() else {
             if let Some(state) = self.pages.clock.clock_create_state.as_mut() {

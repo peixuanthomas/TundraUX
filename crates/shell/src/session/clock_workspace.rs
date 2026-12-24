@@ -1,7 +1,5 @@
-use super::{
-    window_launch::{WindowApplication, WindowOwner},
-    *,
-};
+use super::{window_launch::WindowOwner, *};
+use crate::process_host::registry::HostService;
 use crate::session_services::{
     SessionServicesClient,
     clock::{ClockAnchor, SharedClockProfile},
@@ -206,7 +204,7 @@ pub(super) fn sync_clock_workspace(
             )?;
             state.workspace_clock.publish_pending = true;
         }
-    } else if state.window_owner == WindowOwner::App(WindowApplication::Clock) {
+    } else if state.window_owner.needs(HostService::Clock) {
         let (revision, anchor): (_, Option<ClockAnchor>) =
             client.read(ServiceOperation::ReadClockTime)?;
         if let Some(anchor) = anchor

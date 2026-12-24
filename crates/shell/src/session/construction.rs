@@ -333,8 +333,9 @@ impl ShellSession {
             crate::host_state::SessionCommand::SetAuthSession(Some(session.clone())),
             Instant::now(),
         );
-        if self.window_owner
-            == window_launch::WindowOwner::App(window_launch::WindowApplication::Clock)
+        if self
+            .window_owner
+            .needs(crate::process_host::registry::HostService::Clock)
             && crate::session_services::SessionServicesClient::current().is_none()
         {
             self.load_clock_for_session(&session);

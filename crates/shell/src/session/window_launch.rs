@@ -44,6 +44,24 @@ pub(super) enum WindowOwner {
 }
 
 impl WindowOwner {
+    // Nested pages keep their own registration when they use a different template.
+    pub(super) fn template_entry(self, default: Entry) -> Entry {
+        if let Self::App(entry) = self
+            && entry != default
+            && entry.is_plain_launch()
+            && let Some(target) = default.registration()
+            && std::mem::discriminant(&entry.registered().factory)
+                == std::mem::discriminant(&target.factory)
+        {
+            return entry;
+        }
+        default
+    }
+
+    pub(super) fn needs(self, service: HostService) -> bool {
+        matches!(self, Self::App(entry) if entry.needs(service))
+    }
+
     pub(super) fn is_app(self) -> bool {
         matches!(self, Self::App(_))
     }

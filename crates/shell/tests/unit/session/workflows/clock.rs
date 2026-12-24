@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn only_a_registered_clock_owner_can_change_the_shared_scheduler() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 36),
+        ShellHomeMode::User,
+    );
+    set_test_auth_role(&mut state, UserRole::User);
+    state.window_owner = WindowOwner::App(WindowApplication::Clock);
+    state.clock_scheduler = Some(ClockScheduler::default());
+    state.open_clock();
+    state.open_clock_create_dialog();
+    assert!(state.pages.clock.clock_create_state.is_some());
+    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.create_clock_entry(ScheduledClockEntryKind::DailyAlarm);
+    assert!(
+        state
+            .clock_scheduler
+            .as_ref()
+            .unwrap()
+            .entries(Instant::now())
+            .is_empty()
+    );
+    state.close_clock_create_dialog();
+    state.open_clock_create_dialog();
+    assert!(state.pages.clock.clock_create_state.is_none());
+}
+
+#[test]
 fn clock_management_enter_cancels_without_deleting_or_changing_entries() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),

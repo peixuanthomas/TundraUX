@@ -1328,7 +1328,7 @@ impl ShellSession {
             snapshot.time.second() as u8,
         )
         .with_ascii_assets(self.ascii_assets.clone())
-        .with_read_only(self.is_strict_guest());
+        .with_read_only(self.clock_read_only());
         model.alarm_sort = self.pages.common.table_sorts.get("clock.0").copied();
         model.countdown_sort = self.pages.common.table_sorts.get("clock.1").copied();
         model.alarms = alarms;

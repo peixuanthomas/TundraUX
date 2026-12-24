@@ -42,7 +42,7 @@ impl ShellSession {
         {
             return (target, ShellCommand::RecordInput);
         }
-        if self.is_strict_guest() {
+        if self.clock_read_only() {
             return match &key.key {
                 InputKey::Escape => (RoutedTarget::Global, ShellCommand::CloseClock),
                 InputKey::Enter | InputKey::Char(' ')

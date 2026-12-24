@@ -181,7 +181,7 @@ impl ShellSession {
                     !model.alarms.is_empty() || !model.countdowns.is_empty(),
                 ),
                 _ => (
-                    self.is_strict_guest(),
+                    self.clock_read_only(),
                     !self.clock_rows(Instant::now()).is_empty(),
                 ),
             };

@@ -282,12 +282,7 @@ fn app_help_uses_only_its_own_resources_in_both_languages() {
 fn direct_template_ids_are_stable_on_the_wire_and_reject_unknown_entries() {
     for registered in APPLICATIONS {
         let entry = registered.entry;
-        if entry.is_layer()
-            || matches!(
-                entry,
-                Entry::Management(_) | Entry::CommandLine | Entry::Browser | Entry::ScriptEditor
-            )
-        {
+        if !entry.is_plain_launch() {
             assert!(serde_json::to_value(entry).is_err());
             assert!(serde_json::from_value::<Entry>(serde_json::json!(entry.id())).is_err());
             continue;
