@@ -44,7 +44,6 @@ pub struct HomeViewModel {
     display_mode: HomeDisplayMode,
     diagnostics: Option<DebugDiagnosticsViewModel>,
     home_icon_assets: Option<RuntimeAsciiAssets>,
-    pub(crate) current_user: Option<String>,
     pub(crate) current_time: Option<String>,
     entries: Vec<ShellEntry>,
     selected_entry_index: usize,
@@ -61,7 +60,6 @@ impl PartialEq for HomeViewModel {
     fn eq(&self, other: &Self) -> bool {
         self.display_mode == other.display_mode
             && self.diagnostics == other.diagnostics
-            && self.current_user == other.current_user
             && self.current_time == other.current_time
             && self.entries == other.entries
             && self.selected_entry_index == other.selected_entry_index
@@ -83,7 +81,6 @@ impl HomeViewModel {
             display_mode: HomeDisplayMode::Debug,
             diagnostics: Some(diagnostics),
             home_icon_assets: None,
-            current_user: None,
             current_time: None,
             entries: Vec::new(),
             selected_entry_index: 0,
@@ -171,13 +168,15 @@ impl HomeViewModel {
             display_mode: HomeDisplayMode::User,
             diagnostics: None,
             home_icon_assets: Some(home_icon_assets),
-            current_user: Some(current_user.into()),
             current_time: Some(current_time.into()),
             entries,
             selected_entry_index,
             viewport_offset: 0,
             title: String::new(),
-            labels: Default::default(),
+            labels: tundra_sdk::grid::ShortcutLabels {
+                summary: current_user.into(),
+                ..Default::default()
+            },
             can_organize: true,
             editing: false,
             edit_selected: false,
