@@ -1,26 +1,8 @@
-use std::time::{Duration, Instant};
-use tundra_sdk::settings::Field;
+//! Shared settings for cursor acceleration in document templates.
+use crate::settings::Field;
 
 const TIME: (u32, u32, u32) = (250, 10_000, 250);
 const HORIZONTAL: (u32, u32, u32) = (2, 16, 1);
-// Legacy terminals send repeated presses without releases.
-const REPEAT_GAP: Duration = Duration::from_millis(150);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Left,
-    Right,
-    Up,
-    Down,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Hold {
-    pub direction: Direction,
-    started_at: Instant,
-    last_event_at: Instant,
-    reports_repeat: bool,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Preferences {
@@ -72,47 +54,6 @@ impl Preferences {
         }
         self.normalized()
     }
-
-    pub fn steps(
-        self,
-        hold: &mut Option<Hold>,
-        direction: Direction,
-        repeat: bool,
-        now: Instant,
-    ) -> u8 {
-        if !self.enabled {
-            *hold = None;
-            return 1;
-        }
-        let restart = hold.is_none_or(|state| {
-            state.direction != direction
-                || (!repeat
-                    && (state.reports_repeat
-                        || now.saturating_duration_since(state.last_event_at) > REPEAT_GAP))
-        });
-        if restart {
-            *hold = Some(Hold {
-                direction,
-                started_at: now,
-                last_event_at: now,
-                reports_repeat: repeat,
-            });
-            return 1;
-        }
-        let state = hold.as_mut().unwrap();
-        state.last_event_at = now;
-        state.reports_repeat |= repeat;
-        let held = now.saturating_duration_since(state.started_at).as_millis();
-        let maximum = match direction {
-            Direction::Left | Direction::Right => self.horizontal,
-            Direction::Up | Direction::Down => self.vertical,
-        };
-        let ramp = u128::from(self.ramp_ms.max(1));
-        let elapsed = held.saturating_sub(self.delay_ms.into()).min(ramp);
-        let extra =
-            (u128::from(maximum.saturating_sub(1)) * elapsed * elapsed).div_ceil(ramp * ramp);
-        1 + extra as u8
-    }
 }
 
 #[cfg(test)]
@@ -144,26 +85,5 @@ mod tests {
         let narrowed = PREFS.with_number(Field::CursorHorizontalStep, 3);
         assert_eq!((narrowed.horizontal, narrowed.vertical), (3, 2));
         assert_eq!(prefs.number(Field::AnimationSpeed), None);
-    }
-
-    #[test]
-    fn acceleration_resets_on_direction_changes_and_fresh_presses() {
-        let mut held = None;
-        let now = Instant::now();
-        let mut steps = |direction, repeat, time| {
-            PREFS.steps(
-                &mut held,
-                direction,
-                repeat,
-                now + Duration::from_millis(time),
-            )
-        };
-        assert_eq!(steps(Direction::Left, false, 0), 1);
-        assert_eq!(steps(Direction::Left, true, 500), 1);
-        assert_eq!(steps(Direction::Left, true, 1000), 3);
-        assert_eq!(steps(Direction::Left, true, 1600), 9);
-        assert_eq!(steps(Direction::Left, false, 1610), 1);
-        assert_eq!(steps(Direction::Down, true, 1620), 1);
-        assert_eq!(steps(Direction::Down, true, 3200), 4);
     }
 }

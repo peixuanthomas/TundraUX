@@ -70,14 +70,12 @@ pub(super) fn scrollbar_window_start(
 
 pub(super) use ui::EditorTableResizeState;
 
-pub(super) use crate::process_host::registry::editor_cursor::{
-    Direction as EditorCursorDirection, Hold as EditorCursorAccelerationState,
-};
+pub(super) use ui::{EditorCursorAccelerationState, EditorCursorDirection};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorSettingsDialogState {
     pub(super) interaction: ui::components::FormInteraction,
-    pub(super) draft: crate::process_host::registry::editor_cursor::Preferences,
+    pub(super) draft: tundra_sdk::document::cursor::Preferences,
     pub(super) selected: ui::EditorSettingsField,
 }
 

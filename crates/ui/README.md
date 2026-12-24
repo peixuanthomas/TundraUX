@@ -1,5 +1,7 @@
 # ui
 
+[Document cursor input](src/screens/editor/cursor.rs) reads the shared preferences, tracks held arrows and distinguishes reported key repeats from rapid presses on legacy terminals.
+
 [ScreenContent](src/screens/shell/content.rs) is the renderer interface inside UI. Apps expose typed [SDK pages](../sdk/README.md) and actions. AppHost binds them to controls and content areas, then asks UI to lay out, draw and capture the active surface. The workspace paints the returned frames. A content area can expose a document, web surface or native session to the host for clipping and image reuse. These APIs and their drawing types stay out of App crates.
 
 File rows, grid status, icon limits and installation progress use [SDK](../sdk/README.md) data. The renderer draws them without importing the file, launch, diagnostic or update services. Document previews use the [document engine](../document-engine/README.md) directly for shared text and image data.

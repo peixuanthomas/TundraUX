@@ -1,5 +1,7 @@
 # Tundra SDK
 
+Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Key timing and acceleration are handled by UI.
+
 An application owns its state and operation rules. It supplies page data, available actions and service requests. Shell binds those requests to a [UI template](../ui/README.md), handles input, renders each window and composes the final screen. All 24 built-in application crates depend only on this SDK. It uses the localization library, URL parsing and optional Serde support for wire types. [Packages](../../apps/packages/README.md) uses the default list template. [Music](../../apps/music/README.md) uses the player template.
 
 For F1, return [Help](src/help.rs) with localized groups and rows or shared sections such as list selection. List and player templates derive help from the active actions. Hosts resolve language and platform key names at display time.

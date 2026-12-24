@@ -19,7 +19,6 @@ pub(in crate::session) mod tasks;
 pub(in crate::session) mod video;
 mod view;
 mod vim;
-use crate::process_host::registry::editor_cursor;
 use crate::process_host::registry::editor_dialog;
 use crate::process_host::registry::editor_recovery;
 use crate::session::*;
@@ -29,19 +28,8 @@ pub(in crate::session) use preview_layout::EditorReadOnlyLayoutJob;
 pub(in crate::session) use rich_blocks::{
     editor_reading_render_blocks, editor_reading_text_blocks, editor_rich_render_blocks,
 };
-
-pub(in crate::session) fn editor_cursor_direction(key: &KeyInput) -> Option<EditorCursorDirection> {
-    if key.has_non_shift_modifier() {
-        return None;
-    }
-    match key.key {
-        InputKey::Left => Some(EditorCursorDirection::Left),
-        InputKey::Right => Some(EditorCursorDirection::Right),
-        InputKey::Up => Some(EditorCursorDirection::Up),
-        InputKey::Down => Some(EditorCursorDirection::Down),
-        _ => None,
-    }
-}
+use tundra_sdk::document::cursor as editor_cursor;
+use ui::editor_cursor_direction;
 
 fn preview_pan_direction(key: &KeyInput) -> Option<[i32; 2]> {
     Some(match editor_cursor_direction(key)? {

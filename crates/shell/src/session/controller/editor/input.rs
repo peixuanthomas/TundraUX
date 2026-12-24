@@ -501,7 +501,8 @@ impl ShellSession {
         phase: InputPhase,
         received_at: Instant,
     ) -> u8 {
-        cursor_preferences(&self.app.storage_config().editor).steps(
+        ui::editor_cursor_steps(
+            cursor_preferences(&self.app.storage_config().editor),
             &mut self.pages.editor.editor_cursor_acceleration,
             direction,
             phase == InputPhase::Repeat,

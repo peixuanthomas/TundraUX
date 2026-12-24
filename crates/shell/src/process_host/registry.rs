@@ -7,9 +7,9 @@ pub(crate) use app_command_line::{
     RESOURCES as COMMAND_LINE_RESOURCES, lifecycle as command_lifecycle,
 };
 pub(crate) use app_editor::{
-    config as editor_config, cursor as editor_cursor, dialog as editor_dialog,
-    files as editor_files, pdf as editor_pdf, recovery as editor_recovery, search as editor_search,
-    table as editor_table, video as editor_video,
+    config as editor_config, dialog as editor_dialog, files as editor_files, pdf as editor_pdf,
+    recovery as editor_recovery, search as editor_search, table as editor_table,
+    video as editor_video,
 };
 pub(crate) use app_explorer::archive as explorer_archive;
 pub(crate) use app_explorer::locations as explorer_locations;

@@ -14,6 +14,7 @@ use crate::TundraTheme;
 pub use document_engine::EditorMode;
 pub use document_engine::rich_document::{NodeId, RichPosition, RichRange};
 
+mod cursor;
 mod document;
 mod layout;
 mod model;
@@ -27,6 +28,7 @@ mod vim_install;
 pub use video::{EditorVideoAction, EditorVideoLayout, EditorVideoViewModel, editor_video_canvas};
 pub use vim_install::editor_vim_install_layout;
 
+pub use cursor::*;
 pub use layout::*;
 pub use model::*;
 pub use pdf::{

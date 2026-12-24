@@ -2,6 +2,7 @@
 use crate::{Close, Template, Text, msg};
 pub mod commands;
 pub mod config;
+pub mod cursor;
 pub mod script;
 pub mod search;
 pub mod text;
