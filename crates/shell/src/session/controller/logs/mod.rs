@@ -641,16 +641,23 @@ impl ShellSession {
             ui::ShellLayout::Full { main, .. } | ui::ShellLayout::Compact(main) => Some(main),
         }
     }
-    fn logs_move(&mut self, delta: isize) {
+    fn logs_navigate(&mut self, navigation: ui::components::ListNavigation) {
+        use ui::components::ListNavigation;
+        let page = if matches!(
+            navigation,
+            ListNavigation::PageUp | ListNavigation::PageDown
+        ) {
+            self.logs_main_area().map_or(1, |area| {
+                ui::logs_layout(area, &self.to_logs_display_model()).visible_capacity
+            })
+        } else {
+            1
+        };
+        let count = self.logs_count();
         self.pause_log_following();
-        self.pages.logs.logs_state.selected = self
-            .pages
-            .logs
-            .logs_state
-            .selected
-            .saturating_add_signed(delta)
-            .min(self.logs_count().saturating_sub(1));
-        self.pages.logs.logs_state.explicit_scroll = false;
+        let state = &mut self.pages.logs.logs_state;
+        state.selected = navigation.index(state.selected, count, page);
+        state.explicit_scroll = false;
     }
     fn logs_open_selected(&mut self) {
         self.logs_event(Event::OpenEvents);
@@ -994,17 +1001,12 @@ impl ShellSession {
                     ui::LogsCategory::Ux
                 })
             }
-            InputKey::Up => self.logs_move(-1),
-            InputKey::Down => self.logs_move(1),
-            InputKey::PageUp => self.logs_move(-10),
-            InputKey::PageDown => self.logs_move(10),
             InputKey::Home => self.logs_event(Event::Follow(true)),
-            InputKey::End => {
-                self.pages.logs.logs_state.selected = self.logs_count().saturating_sub(1);
-                self.pages.logs.logs_state.explicit_scroll = false;
-                self.pause_log_following();
+            _ => {
+                if let Some(navigation) = ui::components::ListNavigation::from_key(key) {
+                    self.logs_navigate(navigation);
+                }
             }
-            _ => {}
         }
     }
     pub(in crate::session) fn to_logs_view_model(&self) -> ui::LogsViewModel {

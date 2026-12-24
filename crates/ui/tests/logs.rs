@@ -47,6 +47,35 @@ fn sort_rows_keep_the_table_order_and_do_not_replace_display_labels() {
 }
 
 #[test]
+fn resizing_logs_keeps_the_selected_record_in_the_measured_list() {
+    let mut model = model();
+    model.selected_event = 24;
+    for (width, height) in [(178, 46), (106, 16), (63, 24)] {
+        let main = Rect::new(1, 2, width, height);
+        let layout = logs_layout(main, &model);
+        let row = layout
+            .content
+            .rows
+            .iter()
+            .find(|row| row.index == model.selected_event)
+            .expect("current record remains visible");
+        assert_eq!(
+            logs_hit_test(main, &model, (row.area.x, row.area.y)),
+            Some(LogsHitTarget::Event(24))
+        );
+        let list = layout.content.list_panel;
+        let detail = layout.content.detail_panel;
+        if width < 74 {
+            assert!(list.bottom() < detail.y);
+            assert_eq!(list.width, detail.width);
+        } else {
+            assert!(list.right() < detail.x);
+            assert_eq!(list.y, detail.y);
+        }
+    }
+}
+
+#[test]
 fn more_menu_reuses_button_geometry_and_covers_background_controls() {
     let mut model = model();
     model.more_selected = Some(0);

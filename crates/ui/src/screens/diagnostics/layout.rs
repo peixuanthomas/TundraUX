@@ -1,7 +1,9 @@
 use ratatui::layout::Rect;
 
 use super::model::{DiagnosticsRepairDialogViewModel, DiagnosticsTab, DiagnosticsViewModel};
-use crate::components::{DialogLayout, Scrollbar, ScrollbarOrientation};
+use crate::components::{
+    DialogLayout, ListViewport, Scrollbar, ScrollbarOrientation, SidebarWorkspaceLayout,
+};
 use crate::screens::shell::{centered_rect, line_in_rect, rect_contains, usize_to_u16};
 
 const DIAGNOSTICS_LIST_MIN_WIDTH: u16 = 28;
@@ -263,14 +265,15 @@ pub fn diagnostics_content_layout(
     content: Rect,
     model: &DiagnosticsViewModel,
 ) -> DiagnosticsContentLayout {
+    let columns = if model.table_columns.is_empty() {
+        3
+    } else {
+        model.table_columns.len()
+    };
     diagnostic_list_layout(
-        content,
+        diagnostic_list_panes(content, columns),
         model.tab,
-        if model.table_columns.is_empty() {
-            3
-        } else {
-            model.table_columns.len()
-        },
+        columns,
         model.item_count(),
         model.selected_index(),
         model.list_window_start,
@@ -278,15 +281,7 @@ pub fn diagnostics_content_layout(
     )
 }
 
-pub(crate) fn diagnostic_list_layout(
-    content: Rect,
-    tab: DiagnosticsTab,
-    columns: usize,
-    count: usize,
-    selected: usize,
-    window_start: usize,
-    explicit_window: bool,
-) -> DiagnosticsContentLayout {
+pub(crate) fn diagnostic_list_panes(content: Rect, columns: usize) -> (Rect, Rect) {
     let column_gap = 2.min(content.width);
     let available_width = content.width.saturating_sub(column_gap);
     let list_width = if columns > 3 && available_width >= 80 {
@@ -297,17 +292,18 @@ pub(crate) fn diagnostic_list_layout(
     } else {
         available_width / 2
     };
-    let detail_width = available_width.saturating_sub(list_width);
-    let list_panel = Rect::new(content.x, content.y, list_width, content.height);
-    let detail_panel = Rect::new(
-        content
-            .x
-            .saturating_add(list_width)
-            .saturating_add(column_gap),
-        content.y,
-        detail_width,
-        content.height,
-    );
+    SidebarWorkspaceLayout::split_columns(content, column_gap, list_width)
+}
+
+pub(crate) fn diagnostic_list_layout(
+    (list_panel, detail_panel): (Rect, Rect),
+    tab: DiagnosticsTab,
+    columns: usize,
+    count: usize,
+    selected: usize,
+    window_start: usize,
+    explicit_window: bool,
+) -> DiagnosticsContentLayout {
     let list_inner = crate::components::Surface::new()
         .titled("")
         .inner(list_panel);
@@ -340,8 +336,8 @@ pub(crate) fn diagnostic_list_layout(
     };
     let widths = crate::equal_table_widths(list_rows_area.width, columns);
     let headers = crate::table_header_areas(header_area, &widths);
-    let rows = (visible_start..count)
-        .take(visible_capacity)
+    let rows = ListViewport::new(count, visible_capacity, visible_start)
+        .range()
         .enumerate()
         .map(|(offset, index)| DiagnosticsRowLayout {
             index,
@@ -417,21 +413,17 @@ fn diagnostics_visible_start(
     visible_capacity: usize,
     requested_start_is_explicit: bool,
 ) -> usize {
-    if item_count == 0 || visible_capacity == 0 {
+    if visible_capacity == 0 {
         return 0;
     }
-
-    let selected = selected_index.min(item_count.saturating_sub(1));
-    let max_start = item_count.saturating_sub(visible_capacity);
-    let mut start = requested_start.min(max_start);
-    if !requested_start_is_explicit {
-        if selected < start {
-            start = selected;
-        } else if selected >= start.saturating_add(visible_capacity) {
-            start = selected.saturating_add(1).saturating_sub(visible_capacity);
-        }
+    let viewport = ListViewport::new(item_count, visible_capacity, requested_start);
+    if requested_start_is_explicit {
+        viewport.start()
+    } else {
+        viewport
+            .reveal(selected_index.min(item_count.saturating_sub(1)))
+            .start()
     }
-    start.min(max_start)
 }
 
 pub fn diagnostics_repair_dialog_layout(

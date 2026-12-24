@@ -763,18 +763,8 @@ impl State {
                 previous,
                 toggle,
             } => {
-                if toggle || selection.mode {
-                    let batch = selection
-                        .batch
-                        .get_or_insert_with(|| previous.into_iter().collect());
-                    if !batch.remove(&id) {
-                        batch.insert(id.clone());
-                    }
-                } else {
-                    selection.batch = None;
-                }
                 self.anchor = Some(id.clone());
-                selection.current = Some(id);
+                selection.choose(id, previous, toggle);
             }
             Event::Range {
                 id,
@@ -783,12 +773,7 @@ impl State {
                 additive,
             } => {
                 self.anchor = Some(anchor);
-                let batch = selection.batch.get_or_insert_with(BTreeSet::new);
-                if !additive && !selection.mode {
-                    batch.clear();
-                }
-                batch.extend(records);
-                selection.current = Some(id);
+                selection.choose_range(id, records, additive);
             }
             Event::Context(id) => {
                 if !selection

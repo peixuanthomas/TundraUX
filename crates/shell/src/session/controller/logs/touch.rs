@@ -184,7 +184,7 @@ impl ShellSession {
         ) {
             return;
         }
-        let Some(target) = ui::logs_hit_test(main, &model, point) else {
+        let Some(target) = ui::logs_hit_test_with_layout(&model, &layout, point) else {
             if self.pages.logs.logs_state.more_selected.is_some()
                 && !layout.menu.contains(point.into())
             {

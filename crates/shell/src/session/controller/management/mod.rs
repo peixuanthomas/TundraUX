@@ -421,12 +421,9 @@ impl ManagementState {
         if let Some(sort) = self.sort
             && !self.application.page().paged_sort
         {
-            snapshot.rows.sort_by(|a, b| {
-                sort.compare(
-                    a.cells.get(sort.column).map_or("", String::as_str),
-                    b.cells.get(sort.column).map_or("", String::as_str),
-                )
-            });
+            snapshot
+                .rows
+                .sort_by(|a, b| sort.compare_rows(&a.cells, &b.cells));
         }
         self.snapshot_language = Some(language.clone());
         self.snapshot_query = query.cloned();

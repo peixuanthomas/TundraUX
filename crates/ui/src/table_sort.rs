@@ -143,6 +143,13 @@ impl TableSort {
     pub fn compare(self, left: &str, right: &str) -> Ordering {
         self.order(compare_table_cells(left, right))
     }
+
+    pub fn compare_rows(self, left: &[String], right: &[String]) -> Ordering {
+        self.compare(
+            left.get(self.column).map_or("", String::as_str),
+            right.get(self.column).map_or("", String::as_str),
+        )
+    }
 }
 
 pub use tundra_sdk::grid::compare_table_cells;

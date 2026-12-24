@@ -7,7 +7,8 @@ use super::commands::{CommandId, Commands};
 use super::layout::{Hit, Target, ViewLayout};
 use super::{Focus, ListDetailController, Overlay};
 use crate::components::{
-    ComponentEvent, ContextMenu, FormAction, FormDialog, FormEvent, ScrollbarLayout,
+    ComponentEvent, ContextMenu, FormAction, FormDialog, FormEvent, ListNavigation,
+    ListPointerSelection, ScrollbarLayout,
 };
 use crate::{
     InputEvent, InputPhase, Key, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseKind,
@@ -38,14 +39,6 @@ enum Scroller {
 pub(super) struct ScrollDrag {
     target: Scroller,
     grab: u16,
-}
-
-#[derive(Clone, Copy)]
-enum SelectionGesture {
-    Move,
-    Single,
-    Toggle,
-    Range { additive: bool },
 }
 
 impl ListDetailController {
@@ -214,7 +207,11 @@ impl ListDetailController {
             && !key.has_non_shift_modifier()
         {
             self.focus = Focus::List;
-            return self.select_at(page, self.current_position()?, SelectionGesture::Toggle);
+            return self.select_at(
+                page,
+                self.current_position()?,
+                Some(ListPointerSelection::Toggle),
+            );
         }
         if !plain {
             return None;
@@ -246,29 +243,29 @@ impl ListDetailController {
                 }?;
                 self.activate(page, commands, &category.id)
             }
-            Focus::List if press && action_key && self.mode => {
-                self.select_at(page, self.current_position()?, SelectionGesture::Toggle)
-            }
+            Focus::List if press && action_key && self.mode => self.select_at(
+                page,
+                self.current_position()?,
+                Some(ListPointerSelection::Toggle),
+            ),
             Focus::List if press && key.key == Key::Enter => {
                 self.activate(page, commands, &CommandId::Details)
             }
             Focus::List => {
                 let last = self.order.len().checked_sub(1)?;
-                let current = self.current_position();
+                let navigation = ListNavigation::from_key(&key)?;
                 let page_size = usize::from(layout.rows.viewport.height.max(1));
-                let next = match key.key {
-                    Key::Up => current.map_or(last, |current| current.saturating_sub(1)),
-                    Key::Down => current.map_or(0, |current| (current + 1).min(last)),
-                    Key::PageUp => current
-                        .unwrap_or(self.list_scroll)
-                        .saturating_sub(page_size),
-                    Key::PageDown => (current.unwrap_or(self.list_scroll) + page_size).min(last),
-                    Key::Home => 0,
-                    Key::End => last,
-                    _ => return None,
+                let next = match (self.current_position(), navigation) {
+                    (None, ListNavigation::Previous) => last,
+                    (None, ListNavigation::Next) => 0,
+                    (current, navigation) => navigation.index(
+                        current.unwrap_or(self.list_scroll),
+                        self.order.len(),
+                        page_size,
+                    ),
                 };
                 self.reveal_current = true;
-                self.select_at(page, next, SelectionGesture::Move)
+                self.select_at(page, next, None)
             }
             Focus::Details => {
                 let scroll = layout.detail_scroll;
@@ -390,30 +387,26 @@ impl ListDetailController {
         &mut self,
         page: &ListDetail<'_>,
         index: usize,
-        gesture: SelectionGesture,
+        gesture: Option<ListPointerSelection>,
     ) -> Option<Event> {
         let record = self.record(page, index)?;
         let mut selection = page.selection.clone();
         match gesture {
-            SelectionGesture::Move => {
+            None => {
                 if selection.batch.is_none() {
                     self.anchor = Some(record.id.clone());
                 }
+                selection.current = Some(record.id.clone());
             }
-            SelectionGesture::Single => {
-                selection.batch = None;
+            Some(gesture @ (ListPointerSelection::Single | ListPointerSelection::Toggle)) => {
+                selection.choose(
+                    record.id.clone(),
+                    selection.current.clone(),
+                    gesture == ListPointerSelection::Toggle,
+                );
                 self.anchor = Some(record.id.clone());
             }
-            SelectionGesture::Toggle => {
-                let batch = selection
-                    .batch
-                    .get_or_insert_with(|| selection.current.iter().cloned().collect());
-                if !batch.remove(&record.id) {
-                    batch.insert(record.id.clone());
-                }
-                self.anchor = Some(record.id.clone());
-            }
-            SelectionGesture::Range { additive } => {
+            Some(ListPointerSelection::Range { additive }) => {
                 let anchor = self
                     .anchor
                     .as_ref()
@@ -422,18 +415,15 @@ impl ListDetailController {
                     .or_else(|| self.current_position())
                     .unwrap_or(index);
                 self.anchor = self.record(page, anchor).map(|row| row.id.clone());
-                let batch = selection.batch.get_or_insert_default();
-                if !additive && !selection.mode {
-                    batch.clear();
-                }
-                batch.extend(
+                selection.choose_range(
+                    record.id.clone(),
                     (anchor.min(index)..=anchor.max(index))
                         .filter_map(|row| self.record(page, row))
                         .map(|row| row.id.clone()),
+                    additive,
                 );
             }
         }
-        selection.current = Some(record.id.clone());
         (selection != page.selection).then_some(Event::Selection(selection))
     }
 
@@ -597,17 +587,13 @@ impl ListDetailController {
         if press.button == MouseButton::Right {
             let selection = if let Target::Row(id) = &press.hit.target {
                 self.focus = Focus::List;
-                let gesture = if self.mode
+                let preserve = self.mode
                     || page
                         .selection
                         .batch
                         .as_ref()
-                        .is_some_and(|batch| batch.contains(id))
-                {
-                    SelectionGesture::Move
-                } else {
-                    SelectionGesture::Single
-                };
+                        .is_some_and(|batch| batch.contains(id));
+                let gesture = (!preserve).then_some(ListPointerSelection::Single);
                 self.select_at(page, *self.positions.get(id)?, gesture)
             } else {
                 None
@@ -638,14 +624,9 @@ impl ListDetailController {
                 None
             }
             Target::Row(id) => {
-                let modifier = press.modifiers.is_control()
-                    || press.modifiers.super_key
-                    || press.modifiers.meta;
-                let gesture = if page.multi && press.modifiers.shift {
-                    SelectionGesture::Range { additive: modifier }
-                } else if page.multi && (modifier || self.mode) {
-                    SelectionGesture::Toggle
-                } else {
+                let gesture =
+                    ListPointerSelection::from_modifiers(press.modifiers, page.multi, self.mode);
+                if gesture == ListPointerSelection::Single {
                     if press.double && self.current.as_ref() == Some(id) {
                         return self.activate(page, commands, &CommandId::Details);
                     }
@@ -654,9 +635,8 @@ impl ListDetailController {
                         point: mouse.coordinates(),
                         at: Instant::now(),
                     });
-                    SelectionGesture::Single
-                };
-                self.select_at(page, *self.positions.get(id)?, gesture)
+                }
+                self.select_at(page, *self.positions.get(id)?, Some(gesture))
             }
             Target::Details => None,
         }

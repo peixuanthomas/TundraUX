@@ -581,26 +581,13 @@ impl ShellSession {
             .min(count.saturating_sub(1));
         let layout =
             ui::management_layout(self.management_main(), &self.to_management_view_model());
-        let page = layout.list_capacity.max(1);
-        self.pages.management.management_state.scroll = self
-            .pages
-            .management
-            .management_state
-            .scroll
-            .min(count.saturating_sub(page));
-        if !self.pages.management.management_state.list_scroll_explicit {
-            if self.pages.management.management_state.selected
-                < self.pages.management.management_state.scroll
-            {
-                self.pages.management.management_state.scroll =
-                    self.pages.management.management_state.selected;
-            }
-            if self.pages.management.management_state.selected
-                >= self.pages.management.management_state.scroll + page
-            {
-                self.pages.management.management_state.scroll =
-                    self.pages.management.management_state.selected + 1 - page;
-            }
+        if layout.list_capacity > 0 {
+            let state = &mut self.pages.management.management_state;
+            state.scroll = if state.list_scroll_explicit {
+                layout.list_window.start()
+            } else {
+                layout.list_window.reveal(state.selected).start()
+            };
         }
         self.pages.management.management_state.selected_action = self
             .pages
@@ -697,10 +684,8 @@ impl ShellSession {
                 return;
             }
             let row = layout
-                .list_rows
-                .contains(position)
-                .then(|| state.scroll + usize::from(point.1 - layout.list_rows.y))
-                .filter(|index| *index < state.snapshot.rows.len());
+                .row_at(point)
+                .filter(|&index| index < state.snapshot.rows.len());
             if let Some(index) = row {
                 let id = selection::row_id(
                     state.application.page().record_key,
@@ -917,30 +902,20 @@ impl ShellSession {
             .position(|area| area.contains(position))
         {
             self.activate_management_action(layout.action_start + index);
-        } else if layout.list_rows.contains(position) {
-            let index = (self.pages.management.management_state.scroll
-                + usize::from(point.1 - layout.list_rows.y))
-            .min(
-                self.pages
-                    .management
-                    .management_state
-                    .snapshot
-                    .rows
-                    .len()
-                    .saturating_sub(1),
-            );
-            if self.management_multiselect_available() {
-                if mouse.modifiers.alt || mouse.modifiers.hyper || mouse.modifiers.meta {
-                    return;
+        } else if let Some(index) = layout.row_at(point) {
+            use ui::components::ListPointerSelection;
+            let multi = self.management_multiselect_available();
+            if multi && (mouse.modifiers.alt || mouse.modifiers.hyper || mouse.modifiers.meta) {
+                return;
+            }
+            match ListPointerSelection::from_modifiers(mouse.modifiers, multi, model.selection_mode)
+            {
+                ListPointerSelection::Range { additive } => {
+                    self.select_management_range(index, additive);
                 }
-                let toggle = mouse.modifiers.is_control() || mouse.modifiers.super_key;
-                if mouse.modifiers.shift {
-                    self.select_management_range(index, toggle);
-                } else {
-                    self.select_management_row(index, toggle);
+                gesture => {
+                    self.select_management_row(index, gesture == ListPointerSelection::Toggle)
                 }
-            } else {
-                self.select_management_row(index, false);
             }
             self.pages.management.management_state.actions_focused = false;
             self.pages.management.management_state.details_scroll = 0;

@@ -175,8 +175,10 @@ impl ListDetailController {
         focused: bool,
     ) {
         let theme = context.compatibility_theme();
-        let rows = (view.rows.bar.offset..self.order.len())
-            .take(view.rows.bar.viewport_len)
+        let rows = view
+            .rows
+            .window
+            .range()
             .filter_map(|index| self.record(page, index))
             .collect::<Vec<_>>();
         let batch = page.selection.batch.as_ref();

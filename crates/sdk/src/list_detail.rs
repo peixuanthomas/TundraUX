@@ -9,6 +9,36 @@ pub struct Selection {
     pub mode: bool,
 }
 
+impl Selection {
+    pub fn choose(&mut self, id: String, previous: Option<String>, toggle: bool) {
+        if toggle || self.mode {
+            let batch = self
+                .batch
+                .get_or_insert_with(|| previous.into_iter().collect());
+            if !batch.remove(&id) {
+                batch.insert(id.clone());
+            }
+        } else {
+            self.batch = None;
+        }
+        self.current = Some(id);
+    }
+
+    pub fn choose_range(
+        &mut self,
+        id: String,
+        records: impl IntoIterator<Item = String>,
+        additive: bool,
+    ) {
+        let batch = self.batch.get_or_insert_default();
+        if !additive && !self.mode {
+            batch.clear();
+        }
+        batch.extend(records);
+        self.current = Some(id);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Record {
     pub id: String,

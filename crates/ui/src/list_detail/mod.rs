@@ -275,13 +275,7 @@ impl ListDetailController {
         self.order.extend(0..page.rows.len());
         if let Some(sort) = self.sort {
             self.order.sort_by(|&left, &right| {
-                let cell = |index: usize| {
-                    page.rows[index]
-                        .cells
-                        .get(sort.column)
-                        .map_or("", String::as_str)
-                };
-                sort.compare(cell(left), cell(right))
+                sort.compare_rows(&page.rows[left].cells, &page.rows[right].cells)
             });
         }
         self.positions.clear();
