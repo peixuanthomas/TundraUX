@@ -211,6 +211,61 @@ fn task_output_returns_to_the_list_with_escape_or_the_back_button() {
 }
 
 #[test]
+fn task_output_pages_by_visible_lines_and_reverses_at_the_end() {
+    let mut session = shortcut_action_state(ManagementKind::Tasks, "task_output");
+    let text = (1..=160)
+        .map(|line| format!("输出 {line}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let end = text.len() as u64;
+    session.apply_task_output(0, end, end + 100, text);
+    let output = session.to_management_view_model().output;
+    let scrollbar = |session: &ShellSession| {
+        ui::management_layout(
+            session.management_main(),
+            &session.to_management_view_model(),
+        )
+        .scrollbars
+        .into_iter()
+        .find(|bar| bar.target == ui::ManagementScrollTarget::Output)
+        .unwrap()
+    };
+    let offset = |session: &ShellSession| {
+        usize::from(session.pages.management.management_state.output_scroll)
+    };
+
+    session.apply_input(InputEvent::Resize {
+        width: 108,
+        height: 20,
+    });
+    let short = scrollbar(&session);
+    session.apply_input(InputEvent::key(InputKey::PageDown));
+    assert_eq!(offset(&session), short.viewport_len);
+
+    session.apply_input(InputEvent::Resize {
+        width: 180,
+        height: 50,
+    });
+    let tall = scrollbar(&session);
+    assert!(tall.viewport_len > short.viewport_len);
+    session.apply_input(InputEvent::key(InputKey::PageDown));
+    assert_eq!(offset(&session), short.viewport_len + tall.viewport_len);
+
+    for _ in 0..tall.content_len / tall.viewport_len + 2 {
+        session.apply_input(InputEvent::key(InputKey::PageDown));
+    }
+    let end = tall.content_len - tall.viewport_len;
+    assert_eq!(offset(&session), end);
+    session.apply_input(InputEvent::key(InputKey::PageUp));
+    assert_eq!(offset(&session), end - tall.viewport_len);
+    session.apply_input(InputEvent::key(InputKey::Up));
+    assert_eq!(offset(&session), end - tall.viewport_len - 1);
+    session.apply_input(InputEvent::key(InputKey::Down));
+    assert_eq!(offset(&session), end - tall.viewport_len);
+    assert_eq!(session.to_management_view_model().output, output);
+}
+
+#[test]
 fn backup_detail_queries_keep_the_page_and_clear_the_target_when_closed() {
     for authorized in [false, true] {
         let mut session = shortcut_action_state(ManagementKind::Backups, "inspect");
