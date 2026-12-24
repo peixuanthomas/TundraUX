@@ -20,7 +20,7 @@ The Settings history uses its visible graph rows for arrow keys, page steps, scr
 
 Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. A drag completes only while its directory projection remains current.
 
-The dashboard's [input handling](src/screens/system_status/interaction.rs) uses its measured profile for direction keys, Tab, drag and scroll. The detail table pages through its visible rows. Rendering and pointer capture use the same scrollbar.
+The dashboard's [input handling](src/screens/system_status/interaction.rs) uses its measured profile for direction keys, Tab, drag and scroll. A card drag previews the same SDK placement rules used for the saved profile. Releasing outside the canvas or changing the layout discards the preview. The detail table pages through its visible rows. Rendering and pointer capture use the same scrollbar.
 
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.
 

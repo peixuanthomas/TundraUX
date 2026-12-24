@@ -522,12 +522,7 @@ fn system_status_right_click_opens_contextual_edit_pickers() {
     state.pages.common.focused_component = ShellComponent::SystemStatus;
 
     let (_, layout) = state.system_status_layout().unwrap();
-    let widget = layout
-        .widgets
-        .iter()
-        .find(|widget| !widget.preview)
-        .copied()
-        .unwrap();
+    let widget = layout.widgets[0];
     let widget_point = (widget.area.x + 1, widget.area.y + 1);
     state.apply_input(InputEvent::mouse_down(PointerButton::Right, widget_point));
 
@@ -1087,10 +1082,21 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
             .grab_widget(kind, (card.area.x, card.area.y + 1))
             .unwrap()
     );
-    state.update_system_status_widget_drag((
+    let target = (
         layout.canvas.x + layout.column_stride * 2 - 1,
         layout.canvas.y + (ui::LOGICAL_ROW_HEIGHT + ui::LOGICAL_ROW_GAP) * 3 + 1,
-    ));
+    );
+    state.update_system_status_widget_drag(target);
+    let (_, preview) = state.system_status_layout().unwrap();
+    assert_eq!(
+        (
+            preview.widgets[0].logical_column,
+            preview.widgets[0].logical_row
+        ),
+        (1, 3)
+    );
+    assert!(!state.dashboard_model().dirty);
+    state.finish_system_status_widget_drag(target);
     let draft = state.dashboard_model().draft.unwrap();
     let placement = draft
         .wide
@@ -1099,6 +1105,80 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
         .find(|placement| placement.kind == storage::SystemStatusWidgetKind::Cpu)
         .unwrap();
     assert_eq!((placement.column, placement.row), (1, 3));
+}
+
+#[test]
+fn system_status_drag_previews_without_changing_the_draft_when_interrupted() {
+    for interruption in ["resize", "focus", "modal", "outside", "return"] {
+        let mut state = ShellSession::new_for_home_mode(
+            ShellLaunchConfig::default(),
+            (120, 40),
+            ShellHomeMode::User,
+        );
+        set_test_auth_role(&mut state, UserRole::User);
+        state.enter_screen(ShellScreen::SystemStatus);
+        state.pages.common.focused_component = ShellComponent::SystemStatus;
+        state.begin_system_status_dashboard_edit();
+        let original = state.dashboard_model().draft.unwrap().clone();
+        let (_, layout) = state.system_status_layout().unwrap();
+        let kind = ui::SystemStatusWidgetKind::Cpu;
+        let card = layout
+            .widgets
+            .iter()
+            .find(|card| card.kind == kind)
+            .unwrap();
+        let point = (card.area.x + 1, card.area.y + 1);
+        let target = (layout.canvas.x + 1, point.1);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        state.apply_input(InputEvent::mouse_drag(PointerButton::Left, target));
+        let (_, preview) = state.system_status_layout().unwrap();
+        let moved = preview
+            .widgets
+            .iter()
+            .find(|card| card.kind == kind)
+            .unwrap();
+        assert_ne!(moved.logical_column, card.logical_column);
+        assert_eq!(
+            state.dashboard_model().draft,
+            Some(&original),
+            "{interruption}"
+        );
+        assert!(!state.dashboard_model().can_save);
+        let mut release = target;
+        match interruption {
+            "resize" => {
+                state.apply_input(InputEvent::Resize {
+                    width: 108,
+                    height: 20,
+                });
+            }
+            "focus" => {
+                state.apply_input(InputEvent::FocusLost);
+            }
+            "modal" => state.cancel_pointer_gestures_for_modal(),
+            "outside" => release = (0, 0),
+            "return" => {
+                state.apply_input(InputEvent::mouse_drag(PointerButton::Left, point));
+                release = point;
+            }
+            _ => unreachable!(),
+        }
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, release));
+        assert!(
+            state
+                .pages
+                .system_status
+                .system_status_widget_drag
+                .is_none(),
+            "{interruption}"
+        );
+        assert_eq!(
+            state.dashboard_model().draft,
+            Some(&original),
+            "{interruption}"
+        );
+        assert!(!state.dashboard_model().dirty);
+    }
 }
 
 #[test]
@@ -1190,8 +1270,8 @@ fn system_status_drag_changes_only_active_profile_and_clears_capture() {
         started_at + Duration::from_millis(80),
     );
     assert!(state.dashboard_model().confirm_discard);
-    for (index, left) in layout.widgets.iter().filter(|w| !w.preview).enumerate() {
-        for right in layout.widgets.iter().filter(|w| !w.preview).skip(index + 1) {
+    for (index, left) in layout.widgets.iter().enumerate() {
+        for right in layout.widgets.iter().skip(index + 1) {
             assert!(
                 left.area.intersection(right.area).is_empty(),
                 "resolved placements do not overlap"
@@ -1228,10 +1308,10 @@ fn system_status_clipped_widget_click_release_preserves_drag_origin() {
     let clipped = layout
         .widgets
         .iter()
-        .find(|widget| widget.kind == overview.kind && !widget.preview)
+        .find(|widget| widget.kind == overview.kind)
         .unwrap();
     assert_eq!(clipped.area.y, layout.canvas.y);
-    let profile = crate::session::controller::system_status::storage_profile(layout.profile);
+    let profile = layout.profile;
     let before = state
         .dashboard_model()
         .draft

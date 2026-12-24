@@ -16,7 +16,7 @@ The registry binds Settings form, system time and update rules through the SDK. 
 
 System Status supplies registered SDK rules for dashboard availability, derived metrics, repair ordering and copied reports. Shell supplies current measurements and authorized diagnostic data. Diagnostics retains the original service actions through confirmation.
 
-The dashboard adapter routes input to the UI Kit's measured layout and forwards logical placement changes to System Status. Detail navigation and scrolling share the rendered row count.
+The dashboard adapter passes gestures to the UI Kit and submits a single placement to System Status on release. Cancelling a drag leaves the draft untouched. Detail navigation and scrolling share the rendered row count.
 
 Explorer and file pickers use the same input, focus and scrolling adapter. Selection changes use the current in-memory listing, so a directory background menu can clear the selection without opening storage. The Select control returns focus to the current file when the list has entries. Completed transfer requests go through Explorer's rules before Shell calls the file service.
 

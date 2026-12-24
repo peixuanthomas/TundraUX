@@ -5,7 +5,9 @@ mod overview;
 mod processes;
 mod render;
 
-pub use interaction::{DashboardGrab, DashboardNavigation, SystemStatusScrollPosition};
+pub use interaction::{
+    DashboardDrag, DashboardGrab, DashboardNavigation, SystemStatusScrollPosition,
+};
 pub use layout::{
     LOGICAL_ROW_GAP, LOGICAL_ROW_HEIGHT, SystemStatusHitTarget, SystemStatusLayout,
     SystemStatusRowLayout, SystemStatusWidgetLayout, system_status_hit_test, system_status_layout,
@@ -14,11 +16,11 @@ pub use model::{
     AdminSystemStatusViewModel, NetworkInterfaceRowViewModel, StorageVolumeRowViewModel,
     SystemStatusActionState, SystemStatusBarItem, SystemStatusContentViewModel,
     SystemStatusDashboardFocus, SystemStatusDashboardProfile, SystemStatusDashboardViewModel,
-    SystemStatusDetail, SystemStatusDialogViewModel, SystemStatusDragPreview,
-    SystemStatusOverviewViewModel, SystemStatusPickerItemViewModel, SystemStatusPickerViewModel,
-    SystemStatusProcessSort, SystemStatusProcessSortColumn, SystemStatusRoute,
-    SystemStatusSectionState, SystemStatusSizePickerViewModel, SystemStatusTab,
-    SystemStatusViewModel, SystemStatusWidgetKind, SystemStatusWidgetSize, SystemStatusWidgetState,
+    SystemStatusDetail, SystemStatusDialogViewModel, SystemStatusOverviewViewModel,
+    SystemStatusPickerItemViewModel, SystemStatusPickerViewModel, SystemStatusProcessSort,
+    SystemStatusProcessSortColumn, SystemStatusRoute, SystemStatusSectionState,
+    SystemStatusSizePickerViewModel, SystemStatusTab, SystemStatusViewModel,
+    SystemStatusWidgetKind, SystemStatusWidgetSize, SystemStatusWidgetState,
     SystemStatusWidgetViewModel, UserSystemStatusViewModel,
 };
 pub use render::{

@@ -237,7 +237,7 @@ fn size_shortcut_follows_the_page_options_and_wraps_to_the_first() {
 }
 
 #[test]
-fn clamped_movements_repeated_sizes_and_stale_drags_preserve_the_saved_order() {
+fn clamped_movements_repeated_sizes_and_stale_placements_preserve_the_saved_order() {
     let mut app = create();
     let original = Config::default();
     let profile = DashboardProfile::Wide;
@@ -254,8 +254,8 @@ fn clamped_movements_repeated_sizes_and_stale_drags_preserve_the_saved_order() {
             columns: 0,
             rows: i16::MIN,
         },
-        PlacementChange::Drag {
-            origin: old,
+        PlacementChange::Place {
+            expected: old,
             column: 0,
             row: 1,
         },
@@ -271,7 +271,7 @@ fn clamped_movements_repeated_sizes_and_stale_drags_preserve_the_saved_order() {
 }
 
 #[test]
-fn edits_touch_only_the_selected_profile_and_drag_uses_the_original_layout() {
+fn edits_touch_only_the_selected_profile_and_reject_outdated_layouts() {
     let mut app = create();
     let original = Config::default();
     let edit = |change| Event::Arrange {
@@ -287,18 +287,26 @@ fn edits_touch_only_the_selected_profile_and_drag_uses_the_original_layout() {
     });
     app.update(edit(PlacementChange::Resize(Size::Small)));
     assert!(!app.page().dirty);
-    let drag = |column, row| {
-        edit(PlacementChange::Drag {
-            origin: original.clone(),
+    let place = |column| {
+        edit(PlacementChange::Place {
+            expected: original.clone(),
             column,
-            row,
+            row: 0,
         })
     };
-    app.update(drag(0, 0));
+    app.update(place(0));
     assert!(app.page().dirty);
-    app.update(drag(4, 0));
-    assert_eq!(app.page().draft, Some(&original));
-    assert!(!app.page().dirty);
+    let placed = app.page().draft.unwrap().clone();
+    assert_eq!(placed.narrow, original.narrow);
+    assert_eq!(
+        placed
+            .placement(DashboardProfile::Wide, Metric::Cpu)
+            .unwrap()
+            .column,
+        0
+    );
+    app.update(place(4));
+    assert_eq!(app.page().draft, Some(&placed));
     app.update(edit(PlacementChange::MoveBy {
         columns: i16::MAX,
         rows: -1,

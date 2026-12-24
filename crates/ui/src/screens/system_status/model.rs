@@ -1,6 +1,8 @@
 use crate::components::ComponentTone;
 use crate::{DiagnosticsTab, DiagnosticsViewModel};
-pub use tundra_sdk::dashboard::SystemStatusWidgetSize;
+pub use tundra_sdk::dashboard::{
+    DashboardProfile as SystemStatusDashboardProfile, SystemStatusWidgetSize,
+};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum SystemStatusWidgetKind {
@@ -92,12 +94,6 @@ pub struct SystemStatusWidgetViewModel {
     pub bars: Vec<SystemStatusBarItem>,
     pub compact_rows: Vec<Vec<String>>,
     pub openable: bool,
-}
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum SystemStatusDashboardProfile {
-    #[default]
-    Wide,
-    Narrow,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SystemStatusDashboardFocus {
@@ -205,13 +201,6 @@ impl SystemStatusDialogViewModel {
         i18n::tr!("ui-system-status-cancel-shortcut", label = label)
     }
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SystemStatusDragPreview {
-    pub kind: SystemStatusWidgetKind,
-    pub column: u16,
-    pub row: u16,
-    pub valid: bool,
-}
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SystemStatusDashboardViewModel {
     /// Overview detail metrics are independent of the user's dashboard layout.
@@ -227,7 +216,6 @@ pub struct SystemStatusDashboardViewModel {
     pub size_picker: Option<SystemStatusSizePickerViewModel>,
     pub picker_window_start: Option<usize>,
     pub dialog: Option<SystemStatusDialogViewModel>,
-    pub dragging: Option<SystemStatusDragPreview>,
     pub actions: SystemStatusActionState,
     pub updated: String,
 }

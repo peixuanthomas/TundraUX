@@ -245,7 +245,10 @@ impl ShellSession {
         refreshed: &str,
     ) -> ui::SystemStatusDashboardViewModel {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let dashboard = self.system_status_dashboard_config();
+        let mut dashboard = self.system_status_dashboard_config();
+        if let Some(drag) = &self.pages.system_status.system_status_widget_drag {
+            drag.preview(&mut dashboard);
+        }
         let widgets_for = |profile: storage::DashboardProfile| {
             dashboard
                 .layout(profile)
@@ -359,7 +362,6 @@ impl ShellSession {
                     ),
                 }
             }),
-            dragging: None,
             actions: ui::SystemStatusActionState {
                 refresh_disabled: self.system_status_refresh_revision().is_some(),
                 edit_disabled: false,

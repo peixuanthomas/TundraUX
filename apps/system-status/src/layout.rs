@@ -81,16 +81,13 @@ impl Draft {
                 let row = item.row.saturating_add_signed(rows);
                 config.move_widget(profile, metric, column, row);
             }
-            PlacementChange::Drag {
-                mut origin,
+            PlacementChange::Place {
+                expected,
                 column,
                 row,
             } => {
-                // Starting from the grab point restores displaced cards when the drag reverses.
-                if origin.widgets == config.widgets
-                    && origin.move_widget(profile, metric, column, row)
-                {
-                    *config = origin;
+                if *config == expected {
+                    config.move_widget(profile, metric, column, row);
                 }
             }
         }

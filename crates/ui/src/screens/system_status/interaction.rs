@@ -1,6 +1,7 @@
 use super::*;
 use crate::components::{ListNavigation, ListViewport, ScrollbarLayout};
 use crate::{Key, KeyEvent};
+use tundra_sdk::dashboard::{Event, Metric, PlacementChange, SystemStatusDashboardConfig};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DashboardNavigation {
@@ -40,6 +41,50 @@ pub struct DashboardGrab {
     profile: SystemStatusDashboardProfile,
     column: u16,
     row: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DashboardDrag {
+    pub grab: DashboardGrab,
+    metric: Metric,
+    origin: SystemStatusDashboardConfig,
+    target: Option<(u8, u16)>,
+}
+
+impl DashboardDrag {
+    pub fn new(grab: DashboardGrab, metric: Metric, origin: SystemStatusDashboardConfig) -> Self {
+        Self {
+            grab,
+            metric,
+            origin,
+            target: None,
+        }
+    }
+
+    pub fn update(&mut self, layout: &SystemStatusLayout, point: (u16, u16)) {
+        self.target = layout.widget_drop(self.grab, point);
+    }
+
+    pub fn preview(&self, dashboard: &mut SystemStatusDashboardConfig) {
+        if *dashboard == self.origin
+            && let Some((column, row)) = self.target
+        {
+            dashboard.move_widget(self.grab.profile, self.metric, column, row);
+        }
+    }
+
+    pub fn finish(self, layout: &SystemStatusLayout, point: (u16, u16)) -> Option<Event> {
+        let (column, row) = layout.widget_drop(self.grab, point)?;
+        Some(Event::Arrange {
+            profile: self.grab.profile,
+            metric: self.metric,
+            change: PlacementChange::Place {
+                expected: self.origin,
+                column,
+                row,
+            },
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,9 +232,10 @@ impl SystemStatusLayout {
         kind: SystemStatusWidgetKind,
         point: (u16, u16),
     ) -> Option<DashboardGrab> {
-        let widget = self.widgets.iter().find(|widget| {
-            widget.kind == kind && !widget.preview && widget.area.contains(point.into())
-        })?;
+        let widget = self
+            .widgets
+            .iter()
+            .find(|widget| widget.kind == kind && widget.area.contains(point.into()))?;
         let column = (point.0.saturating_sub(widget.area.x) / self.column_stride.max(1))
             .min(u16::from(widget.size.columns()).saturating_sub(1));
         let hidden = self.visible_row_start.saturating_sub(widget.logical_row);
@@ -206,7 +252,7 @@ impl SystemStatusLayout {
     }
 
     pub fn widget_drop(&self, grab: DashboardGrab, point: (u16, u16)) -> Option<(u8, u16)> {
-        if self.profile != grab.profile || self.canvas.is_empty() {
+        if self.profile != grab.profile || !self.canvas.contains(point.into()) {
             return None;
         }
         let column = (point.0.saturating_sub(self.canvas.x) / self.column_stride.max(1))

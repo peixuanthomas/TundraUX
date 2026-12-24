@@ -162,14 +162,6 @@ pub(super) struct SystemStatusAddPickerState {
 
 pub(super) use tundra_sdk::settings::update::State as SettingsUpdateState;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct SystemStatusWidgetDragState {
-    pub(super) kind: storage::SystemStatusWidgetKind,
-    pub(super) profile: storage::DashboardProfile,
-    pub(super) origin: storage::SystemStatusDashboardConfig,
-    pub(super) grab: ui::DashboardGrab,
-}
-
 pub(super) use tundra_sdk::document::files::Reload as EditorReloadPolicy;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -667,7 +667,7 @@ impl ShellSession {
             return;
         };
         self.dashboard_update(Event::Arrange {
-            profile: storage_profile(layout.profile),
+            profile: layout.profile,
             metric: kind,
             change: PlacementChange::CycleSize,
         });
@@ -688,7 +688,7 @@ impl ShellSession {
         let model = self.dashboard_model();
         let Some(selected) = model
             .draft
-            .and_then(|draft| draft.placement(storage_profile(layout.profile), kind))
+            .and_then(|draft| draft.placement(layout.profile, kind))
             .and_then(|item| model.sizes.iter().position(|size| *size == item.size))
         else {
             return;
@@ -769,7 +769,7 @@ impl ShellSession {
             return;
         };
         self.dashboard_update(Event::Arrange {
-            profile: storage_profile(layout.profile),
+            profile: layout.profile,
             metric: kind,
             change: PlacementChange::Resize(size),
         });
@@ -789,7 +789,7 @@ impl ShellSession {
             return;
         };
         self.dashboard_update(Event::Arrange {
-            profile: storage_profile(layout.profile),
+            profile: layout.profile,
             metric: kind,
             change: PlacementChange::MoveBy {
                 columns: column_delta,
@@ -904,9 +904,9 @@ impl ShellSession {
         kind: ui::SystemStatusWidgetKind,
         coordinates: CellPosition,
     ) {
-        if !self.dashboard_model().editing {
+        let Some(origin) = self.dashboard_model().draft.cloned() else {
             return;
-        }
+        };
         let Some((_, layout)) = self.system_status_layout() else {
             return;
         };
@@ -914,48 +914,35 @@ impl ShellSession {
             return;
         };
         self.select_system_status_widget(kind);
-        self.pages.system_status.system_status_widget_drag = Some(SystemStatusWidgetDragState {
-            kind: storage_widget_kind(kind),
-            profile: storage_profile(layout.profile),
-            origin: self
-                .dashboard_model()
-                .draft
-                .cloned()
-                .expect("dashboard edit draft checked"),
+        self.pages.system_status.system_status_widget_drag = Some(ui::DashboardDrag::new(
             grab,
-        });
+            storage_widget_kind(kind),
+            origin,
+        ));
     }
 
     pub(in crate::session) fn update_system_status_widget_drag(
         &mut self,
         coordinates: CellPosition,
     ) {
-        let Some(drag) = self.pages.system_status.system_status_widget_drag.clone() else {
-            return;
-        };
-        let Some((_, layout)) = self.system_status_layout() else {
-            return;
-        };
-        let Some((column, row)) = layout.widget_drop(drag.grab, coordinates) else {
-            return;
-        };
-        self.dashboard_update(Event::Arrange {
-            profile: drag.profile,
-            metric: drag.kind,
-            change: PlacementChange::Drag {
-                origin: drag.origin,
-                column,
-                row,
-            },
-        });
+        if let Some((_, layout)) = self.system_status_layout()
+            && let Some(drag) = self.pages.system_status.system_status_widget_drag.as_mut()
+        {
+            drag.update(&layout, coordinates);
+        }
     }
 
     pub(in crate::session) fn finish_system_status_widget_drag(
         &mut self,
         coordinates: CellPosition,
     ) {
-        self.update_system_status_widget_drag(coordinates);
-        self.pages.system_status.system_status_widget_drag = None;
+        let measured = self.system_status_layout();
+        if let Some(drag) = self.pages.system_status.system_status_widget_drag.take()
+            && let Some((_, layout)) = measured
+            && let Some(event) = drag.finish(&layout, coordinates)
+        {
+            self.dashboard_update(event);
+        }
         self.clamp_system_status_dashboard_scroll();
     }
 
@@ -1236,14 +1223,5 @@ pub(in crate::session) const fn storage_widget_kind(
         ui::SystemStatusWidgetKind::UptimeLoad => storage::SystemStatusWidgetKind::UptimeLoad,
         ui::SystemStatusWidgetKind::TopProcesses => storage::SystemStatusWidgetKind::TopProcesses,
         ui::SystemStatusWidgetKind::Diagnostics => storage::SystemStatusWidgetKind::Diagnostics,
-    }
-}
-
-pub(in crate::session) const fn storage_profile(
-    profile: ui::SystemStatusDashboardProfile,
-) -> storage::DashboardProfile {
-    match profile {
-        ui::SystemStatusDashboardProfile::Wide => storage::DashboardProfile::Wide,
-        ui::SystemStatusDashboardProfile::Narrow => storage::DashboardProfile::Narrow,
     }
 }

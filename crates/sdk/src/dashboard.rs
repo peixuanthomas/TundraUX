@@ -144,8 +144,8 @@ pub enum PlacementChange {
         columns: i16,
         rows: i16,
     },
-    Drag {
-        origin: SystemStatusDashboardConfig,
+    Place {
+        expected: SystemStatusDashboardConfig,
         column: u8,
         row: u16,
     },

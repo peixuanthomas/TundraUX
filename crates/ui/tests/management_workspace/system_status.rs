@@ -141,7 +141,7 @@ fn logical_scroll_scrollbar_and_widget_hits() {
         system_status_hit_test(&l, (bar.x, bar.y)),
         Some(SystemStatusHitTarget::Scrollbar)
     );
-    let w = l.widgets.iter().find(|w| !w.preview).unwrap();
+    let w = &l.widgets[0];
     assert_eq!(
         system_status_hit_test(&l, (w.area.x, w.area.y)),
         Some(SystemStatusHitTarget::Widget(w.kind))
@@ -679,6 +679,10 @@ fn dashboard_focus_and_drag_follow_the_measured_profile() {
     let narrow = system_status_layout(Rect::new(0, 0, 64, 18), &m);
     assert_ne!(layout.profile, narrow.profile);
     assert_eq!(narrow.widget_drop(grab, point), None);
+    assert_eq!(
+        layout.widget_drop(grab, (layout.canvas.right(), point.1)),
+        None
+    );
     assert_eq!(narrow.widget_neighbor(&m, Some(cpu), 1, 0), Some(memory));
 }
 

@@ -24,8 +24,6 @@ pub struct SystemStatusWidgetLayout {
     pub logical_column: u16,
     pub logical_row: u16,
     pub area: Rect,
-    pub preview: bool,
-    pub preview_valid: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SystemStatusRowLayout {
@@ -164,7 +162,7 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
     } else {
         SystemStatusDashboardProfile::Narrow
     };
-    let column_count: u16 = if wide { 8 } else { 4 };
+    let column_count = u16::from(profile.columns());
     let action_bar = bar.layout(footer);
     let action_rect = |id: &str| {
         action_bar
@@ -249,24 +247,9 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
                 logical_column: w.column,
                 logical_row: w.row,
                 area: rect_for(w.column, w.row, w.size),
-                preview: false,
-                preview_valid: true,
             })
             .collect()
     };
-    if let Some(d) = model.dashboard.dragging.filter(|_| model.dashboard.editing) {
-        if let Some(source) = all.iter().find(|w| w.kind == d.kind) {
-            widgets.push(SystemStatusWidgetLayout {
-                kind: d.kind,
-                size: source.size,
-                logical_column: d.column,
-                logical_row: d.row,
-                area: rect_for(d.column, d.row, source.size).intersection(canvas),
-                preview: true,
-                preview_valid: d.valid,
-            });
-        }
-    }
     // Detail tables and diagnostics reuse the established inner content geometry.
     if detail.is_some() {
         widgets.clear();
@@ -595,12 +578,7 @@ pub fn system_status_hit_test(
     {
         return Some(SystemStatusHitTarget::Scrollbar);
     }
-    if let Some(w) = l
-        .widgets
-        .iter()
-        .rev()
-        .find(|w| !w.preview && rect_contains(w.area, x, y))
-    {
+    if let Some(w) = l.widgets.iter().rev().find(|w| rect_contains(w.area, x, y)) {
         return Some(SystemStatusHitTarget::Widget(w.kind));
     }
     if let Some((column, _)) = l

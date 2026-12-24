@@ -175,7 +175,7 @@ pub(super) struct SystemStatusPageState {
     pub(super) system_status_add_picker: Option<SystemStatusAddPickerState>,
     pub(super) system_status_size_picker: Option<ui::SystemStatusSizePickerViewModel>,
     pub(super) system_status_discard_confirm_selected: bool,
-    pub(super) system_status_widget_drag: Option<SystemStatusWidgetDragState>,
+    pub(super) system_status_widget_drag: Option<ui::DashboardDrag>,
     pub(super) system_status_process_sort: ui::SystemStatusProcessSort,
     pub(super) system_status_selected_row: usize,
     pub(super) system_status_scroll_offset: usize,

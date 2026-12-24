@@ -58,8 +58,9 @@ pub struct DashboardLayout {
     pub placements: Vec<WidgetPlacement>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DashboardProfile {
+    #[default]
     Wide,
     Narrow,
 }
