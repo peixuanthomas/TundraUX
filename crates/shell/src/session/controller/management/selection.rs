@@ -44,6 +44,7 @@ impl ShellSession {
 
     pub(super) fn toggle_management_selection_mode(&mut self) {
         let state = &mut self.pages.management.management_state;
+        state.selection_anchor.set(None);
         state.application.update(AppEvent::ToggleSelection);
         state.actions_focused = false;
         state.revision = state.revision.wrapping_add(1);
@@ -60,8 +61,10 @@ impl ShellSession {
             return;
         };
         let key = state.application.page().record_key;
+        let id = row_id(key, row);
+        state.selection_anchor.set(Some(id.clone()));
         state.application.update(AppEvent::Select {
-            id: row_id(key, row),
+            id,
             previous: state
                 .snapshot
                 .rows
@@ -78,22 +81,17 @@ impl ShellSession {
         if index >= state.snapshot.rows.len() {
             return;
         }
-        let page = state.application.page();
-        let key = page.record_key;
+        let key = state.application.page().record_key;
         let rows = &state.snapshot.rows;
-        let anchor = page
-            .state
-            .anchor
-            .as_ref()
-            .and_then(|id| rows.iter().position(|row| row_id(key, row) == *id))
-            .unwrap_or(state.selected.min(rows.len() - 1));
+        let range = state.selection_anchor.range(
+            index,
+            state.selected.min(rows.len() - 1),
+            |id| rows.iter().position(|row| row_id(key, row) == id),
+            |position| rows.get(position).map(|row| row_id(key, row)),
+        );
         state.application.update(AppEvent::Range {
             id: row_id(key, &rows[index]),
-            anchor: row_id(key, &rows[anchor]),
-            records: rows[anchor.min(index)..=anchor.max(index)]
-                .iter()
-                .map(|row| row_id(key, row))
-                .collect(),
+            records: rows[range].iter().map(|row| row_id(key, row)).collect(),
             additive,
         });
         state.selected = index;

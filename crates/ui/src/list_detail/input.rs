@@ -329,7 +329,7 @@ impl ListDetailController {
             let mut selection = page.selection.clone();
             selection.mode = false;
             selection.batch = None;
-            self.anchor.clone_from(&selection.current);
+            self.anchor.set(selection.current.clone());
             return Some(Event::Selection(selection));
         } else if self.focus == Focus::Search
             || !self.search.value().is_empty()
@@ -357,7 +357,7 @@ impl ListDetailController {
         } else {
             selection.batch = None;
         }
-        self.anchor.clone_from(&selection.current);
+        self.anchor.set(selection.current.clone());
         self.focus = Focus::List;
         Some(Event::Selection(selection))
     }
@@ -373,7 +373,7 @@ impl ListDetailController {
         match gesture {
             None => {
                 if selection.batch.is_none() {
-                    self.anchor = Some(record.id.clone());
+                    self.anchor.set(Some(record.id.clone()));
                 }
                 selection.current = Some(record.id.clone());
             }
@@ -383,20 +383,24 @@ impl ListDetailController {
                     selection.current.clone(),
                     gesture == ListPointerSelection::Toggle,
                 );
-                self.anchor = Some(record.id.clone());
+                self.anchor.set(Some(record.id.clone()));
             }
             Some(ListPointerSelection::Range { additive }) => {
-                let anchor = self
-                    .anchor
-                    .as_ref()
-                    .and_then(|id| self.positions.get(id))
-                    .copied()
-                    .or_else(|| self.current_position())
-                    .unwrap_or(index);
-                self.anchor = self.record(page, anchor).map(|row| row.id.clone());
+                let current = self.current_position().unwrap_or(index);
+                let range = self.anchor.range(
+                    index,
+                    current,
+                    |id| self.positions.get(id).copied(),
+                    |position| {
+                        self.order
+                            .get(position)
+                            .and_then(|&row| page.rows.get(row))
+                            .map(|row| row.id.clone())
+                    },
+                );
                 selection.choose_range(
                     record.id.clone(),
-                    (anchor.min(index)..=anchor.max(index))
+                    range
                         .filter_map(|row| self.record(page, row))
                         .map(|row| row.id.clone()),
                     additive,

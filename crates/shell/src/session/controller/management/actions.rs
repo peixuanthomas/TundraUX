@@ -566,6 +566,7 @@ impl ShellSession {
                 .as_ref()
                 .map(|q| q.scope.clone())
                 .unwrap_or_default();
+            state.selection_anchor.set(None);
             state.application.update(AppEvent::Scope(scope));
             self.refresh_management();
             return;

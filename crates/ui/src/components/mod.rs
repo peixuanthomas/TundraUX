@@ -63,7 +63,9 @@ pub(crate) use grid::GridDensity;
 pub use grid::{GridItemLayout, GridLayout};
 pub use grid_reorder::{GridDrag, GridDropSide, GridDropTarget};
 pub(crate) use grid_reorder::{grid_drag_label, grid_drop_target, render_grid_drop_indicator};
-pub use list::{List, ListItem, ListNavigation, ListPointerSelection, ListViewport};
+pub use list::{
+    List, ListItem, ListNavigation, ListPointerSelection, ListRangeAnchor, ListViewport,
+};
 pub use metric_card::MetricCard;
 pub use nav_rail::{NavRail, NavRailItem};
 pub use page_action_bar::{

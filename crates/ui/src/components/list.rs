@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -43,6 +45,38 @@ impl ListPointerSelection {
         } else {
             Self::Single
         }
+    }
+}
+
+/// Keeps a range start by record ID as the visible list order changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ListRangeAnchor(Option<String>);
+
+impl ListRangeAnchor {
+    pub fn set(&mut self, id: Option<String>) {
+        self.0 = id;
+    }
+
+    pub fn retain(&mut self, present: impl FnOnce(&str) -> bool) {
+        if self.0.as_deref().is_some_and(|id| !present(id)) {
+            self.0 = None;
+        }
+    }
+
+    /// Resolves the inclusive range in visible order, using the current row if needed.
+    pub fn range(
+        &mut self,
+        target: usize,
+        current: usize,
+        position: impl FnOnce(&str) -> Option<usize>,
+        id_at: impl FnOnce(usize) -> Option<String>,
+    ) -> RangeInclusive<usize> {
+        let anchor = self.0.as_deref().and_then(position);
+        let anchor = anchor.unwrap_or_else(|| {
+            self.0 = id_at(current);
+            current
+        });
+        anchor.min(target)..=anchor.max(target)
     }
 }
 

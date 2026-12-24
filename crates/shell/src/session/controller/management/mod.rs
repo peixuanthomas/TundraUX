@@ -138,6 +138,7 @@ pub(in crate::session) struct ManagementState {
     snapshot_query: Option<ManagementQuery>,
     last_language_attempt: Option<(String, u64)>,
     selected: usize,
+    selection_anchor: ui::components::ListRangeAnchor,
     application: Application,
     scroll: usize,
     list_scroll_explicit: bool,
@@ -200,6 +201,7 @@ impl ManagementState {
         let (app, effects) = crate::process_host::registry::launch_management(kind)
             .unwrap_or_else(|| Application::launch(Application::default, Default::default()));
         self.application = app;
+        self.selection_anchor.set(None);
         if let Some(query) = &mut self.query {
             for &(key, value) in self.application.page().query_defaults {
                 query
@@ -304,8 +306,11 @@ impl ManagementState {
     }
 
     fn publish_records(&mut self) {
+        let records = Arc::new(self.records());
+        self.selection_anchor
+            .retain(|id| records.rows.iter().any(|row| row.id == id));
         self.application.update(AppEvent::Loaded {
-            records: Arc::new(self.records()),
+            records,
             fallback: self.selected,
         });
         let page = self.application.page();
@@ -685,11 +690,13 @@ impl ShellSession {
         let language = (self.language.code().into(), self.language.generation());
         let state = &mut self.pages.management.management_state;
         if state.application.page().state.scope != query.scope {
+            state.selection_anchor.set(None);
             state
                 .application
                 .update(AppEvent::Scope(query.scope.clone()));
         }
         if state.application.page().state.filter != query.filter {
+            state.selection_anchor.set(None);
             state
                 .application
                 .update(AppEvent::Filter(query.filter.clone()));

@@ -171,7 +171,6 @@ mod tests {
         app.update(load(&["12:first", "23:same"]));
         app.update(Event::Range {
             id: "23:same".into(),
-            anchor: "12:first".into(),
             records: vec!["12:first".into(), "23:same".into()],
             additive: false,
         });
