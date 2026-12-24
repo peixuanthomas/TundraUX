@@ -272,9 +272,16 @@ def main():
                     shell.send(b"\r")
                     shell.wait(warning, present=False)
             shell.send(b"\r")
-            shell.wait("Frame shape")
-            shell.send(F10)
-            shell.wait("Home")
+            for control in ("setup.border.square", "setup.icons.ascii"):
+                shell.until_snapshot(lambda frame: any(
+                    node["actionable"] and node["id"].endswith(control) for node in frame["nodes"]))
+                shell.send(F10)
+            guide = "modal/first-run-guide.close"
+            frame = shell.until_snapshot(lambda frame: any(
+                node["id"] == guide and node["actionable"] for node in frame["nodes"]))
+            shell.tap(frame, guide)
+            shell.until_snapshot(lambda frame: frame["page"] == "Home" and any(
+                "/home.entry." in node["id"] and node["actionable"] for node in frame["nodes"]))
             shell.send(b"\x1b[H\r")
             shell.until_snapshot(lambda frame: frame["page"] == "Explorer" and any(
                 node["id"] == "page/explorer.address.edit" and node["actionable"]
