@@ -1060,7 +1060,10 @@ fn auto_admin_picker_requires_confirmation_with_mouse_or_touch() {
                 );
                 let layout = ui::settings_layout(main, &model);
                 let option = layout
-                    .picker_options
+                    .picker
+                    .as_ref()
+                    .unwrap()
+                    .options
                     .iter()
                     .find(|option| option.index == index)
                     .unwrap()
@@ -1516,6 +1519,119 @@ fn editor_settings_save_normalized_explorer_open_suffixes() {
     );
 }
 
+fn settings_layout_for_test(state: &ShellSession) -> ui::SettingsLayout {
+    let (width, height) = state.terminal_size();
+    let main = match ui::compute_shell_layout(Rect::new(0, 0, width, height)) {
+        ui::ShellLayout::Full { main, .. } | ui::ShellLayout::Compact(main) => main,
+    };
+    ui::settings_layout(main, &state.to_settings_view_model().unwrap())
+}
+
+#[test]
+fn settings_paging_uses_the_rendered_body_and_picker_height() {
+    let fixture = FixtureRoot::new("settings-page-size");
+    let platform = mock_platform(fixture.path());
+    initialize_profiles(&platform);
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_field(&mut state, &platform, SettingsField::ColorScheme);
+    press(&mut state, &platform, "Enter");
+    press(&mut state, &platform, "Home");
+    let layout = settings_layout_for_test(&state);
+    let first_page = usize::from(layout.picker.as_ref().unwrap().list.height);
+    assert!(
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap()
+            .options
+            .len()
+            > first_page
+    );
+    press(&mut state, &platform, "PageDown");
+    assert_eq!(
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap()
+            .selected_index,
+        first_page
+    );
+    state.apply_input_with_platform(InputEvent::resize(108, 20), &platform);
+    let short = settings_layout_for_test(&state);
+    assert!(
+        short
+            .picker
+            .as_ref()
+            .unwrap()
+            .options
+            .iter()
+            .any(|option| option.index == first_page)
+    );
+    let second_page = usize::from(short.picker.as_ref().unwrap().list.height);
+    assert!(second_page < first_page);
+    press(&mut state, &platform, "PageUp");
+    assert_eq!(
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap()
+            .selected_index,
+        first_page - second_page
+    );
+    press(&mut state, &platform, "Esc");
+    state.apply_input_with_platform(InputEvent::resize(120, 10), &platform);
+    press(&mut state, &platform, "Home");
+    let layout = settings_layout_for_test(&state);
+    assert!(layout.max_scroll_offset > 0);
+    press(&mut state, &platform, "PageDown");
+    assert_eq!(
+        settings_layout_for_test(&state).scroll_offset,
+        layout.detail.height.min(layout.max_scroll_offset)
+    );
+    press(&mut state, &platform, "PageUp");
+    assert_eq!(settings_layout_for_test(&state).scroll_offset, 0);
+}
+
+#[test]
+fn settings_picker_commits_only_a_matching_release() {
+    let fixture = FixtureRoot::new("settings-picker-drag");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut state = start_as_system_user(&platform, "NormalUser");
+    open_settings_from_home(&mut state, &platform);
+    select_field(&mut state, &platform, SettingsField::ColorScheme);
+    press(&mut state, &platform, "Enter");
+    let saved = || {
+        manager
+            .load_profile("NormalUser")
+            .unwrap()
+            .unwrap()
+            .appearance
+            .color_scheme
+    };
+    let before = saved();
+    let layout = settings_layout_for_test(&state);
+    let row = layout.picker.as_ref().unwrap().options[1].area;
+    let point = (row.x, row.y);
+    let left = ui::MouseButton::Left;
+    for cancellation in [InputEvent::mouse_drag(left, (0, 0)), InputEvent::FocusLost] {
+        state.apply_input_with_platform(InputEvent::mouse_down(left, point), &platform);
+        assert!(state.to_settings_view_model().unwrap().picker.is_some());
+        state.apply_input_with_platform(cancellation, &platform);
+        state.apply_input_with_platform(InputEvent::mouse_up(left, point), &platform);
+        state.apply_input_with_platform(InputEvent::FocusGained, &platform);
+        assert_eq!(saved(), before);
+    }
+    state.apply_input_with_platform(InputEvent::mouse_down(left, point), &platform);
+    state.apply_input_with_platform(InputEvent::mouse_up(left, point), &platform);
+    assert!(state.to_settings_view_model().unwrap().picker.is_none());
+    assert_ne!(saved(), before);
+}
+
 #[test]
 fn picker_wheel_scrolls_visible_rows_without_changing_the_choice() {
     let fixture = FixtureRoot::new("picker-wheel");
@@ -1531,7 +1647,7 @@ fn picker_wheel_scrolls_visible_rows_without_changing_the_choice() {
     let layout =
         |state: &ShellSession| ui::settings_layout(main, &state.to_settings_view_model().unwrap());
     let picker = |state: &ShellSession| state.to_settings_view_model().unwrap().picker.unwrap();
-    let list = layout(&state).picker_list.unwrap();
+    let list = layout(&state).picker.as_ref().unwrap().list;
     let point = (list.x, list.y);
     let wheel = |state: &mut ShellSession, direction, point| {
         state.apply_input_with_platform(InputEvent::mouse_scroll(direction, point), &platform);
@@ -1549,7 +1665,10 @@ fn picker_wheel_scrolls_visible_rows_without_changing_the_choice() {
         wheel(&mut state, shell::ScrollDirection::Down, point);
     }
     assert_eq!(picker(&state).selected_index, original);
-    assert_eq!(layout(&state).picker_options[0].index, max_start);
+    assert_eq!(
+        layout(&state).picker.as_ref().unwrap().options[0].index,
+        max_start
+    );
     wheel(&mut state, shell::ScrollDirection::Up, point);
     assert!(picker(&state).window_start < max_start);
     assert_eq!(picker(&state).selected_index, original);
@@ -1558,7 +1677,14 @@ fn picker_wheel_scrolls_visible_rows_without_changing_the_choice() {
     for _ in 0..max_start {
         wheel(&mut state, shell::ScrollDirection::Down, point);
     }
-    let last = layout(&state).picker_options.last().unwrap().area;
+    let last = layout(&state)
+        .picker
+        .as_ref()
+        .unwrap()
+        .options
+        .last()
+        .unwrap()
+        .area;
     let point = (last.x, last.y);
     state.apply_input_with_platform(
         InputEvent::mouse_down(ui::MouseButton::Left, point),
@@ -2392,6 +2518,28 @@ fn picker_search_edits_at_the_visible_cursor() {
             .unwrap()
             .query,
         "Eng"
+    );
+    let edit = settings_layout_for_test(&state)
+        .picker
+        .unwrap()
+        .edit
+        .unwrap();
+    let point = (edit.x, edit.y);
+    for event in [
+        InputEvent::mouse_down(ui::MouseButton::Left, point),
+        InputEvent::mouse_up(ui::MouseButton::Left, point),
+    ] {
+        state.apply_input_with_platform(event, &platform);
+    }
+    press(&mut state, &platform, "Z");
+    assert_eq!(
+        state
+            .to_settings_view_model()
+            .unwrap()
+            .picker
+            .unwrap()
+            .query,
+        "ZEng"
     );
     press(&mut state, &platform, "Esc");
 }

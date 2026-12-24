@@ -435,15 +435,13 @@ impl ShellSession {
                         return regions;
                     } else if layout.animation_editor.is_some() {
                         return regions;
-                    } else if let Some(picker) = model.picker.as_ref() {
-                        let list = layout.picker_list.unwrap_or_default();
+                    } else if let (Some(picker), Some(measured)) = (&model.picker, layout.picker) {
                         add(
                             TouchScroll::SettingsPicker,
-                            (picker.options.len() > usize::from(list.height) && !list.is_empty())
-                                .then(|| Rect::new(list.right() - 1, list.y, 1, list.height)),
+                            measured.scrollbar,
                             picker.options.len(),
-                            usize::from(list.height),
-                            picker.viewport_start(usize::from(list.height)),
+                            usize::from(measured.list.height),
+                            measured.viewport.start(),
                         );
                     } else if layout.overlay_apply.is_none() && layout.update_confirmation.is_none()
                     {

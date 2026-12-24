@@ -534,7 +534,10 @@ fn picker_options_take_hit_priority_and_respect_the_visible_window() {
 
     assert_eq!(
         layout
-            .picker_options
+            .picker
+            .as_ref()
+            .unwrap()
+            .options
             .iter()
             .map(|option| option.index)
             .collect::<Vec<_>>(),
@@ -549,8 +552,8 @@ fn picker_options_take_hit_priority_and_respect_the_visible_window() {
         ));
     }
     let layout = settings_layout(Rect::new(0, 0, 120, 32), &model);
-    assert_eq!(layout.picker_options[0].index, 1);
-    let option = layout.picker_options[0];
+    assert_eq!(layout.picker.as_ref().unwrap().options[0].index, 1);
+    let option = layout.picker.as_ref().unwrap().options[0];
     assert_eq!(
         settings_hit_test(&layout, (option.area.x, option.area.y)),
         Some(SettingsHitTarget::PickerOption(1))
@@ -706,7 +709,13 @@ fn picker_truncates_wide_labels_by_terminal_columns() {
     let layout = settings_layout(Rect::new(0, 0, 80, 24), &model);
     assert_eq!(
         wide_cells,
-        usize::from(layout.picker_options[0].area.width.saturating_sub(3) / 2)
+        usize::from(
+            layout.picker.as_ref().unwrap().options[0]
+                .area
+                .width
+                .saturating_sub(3)
+                / 2
+        )
     );
     assert_eq!(ellipsis_cells, 1);
 

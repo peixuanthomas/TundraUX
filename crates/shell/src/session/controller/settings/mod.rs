@@ -311,8 +311,14 @@ impl ShellSession {
                 let last = self.settings_visible_fields().len().saturating_sub(1);
                 self.select_settings_field_at(last);
             }
-            InputKey::PageUp => self.scroll_settings(-6),
-            InputKey::PageDown => self.scroll_settings(6),
+            InputKey::PageUp | InputKey::PageDown => {
+                if let Some(direction) = ui::components::ListNavigation::from_key(key)
+                    && let Some(layout) = self.current_settings_layout()
+                    && let Some(state) = self.pages.settings.settings_state.as_mut()
+                {
+                    state.scroll_offset = layout.page_offset(direction);
+                }
+            }
             InputKey::Left => {
                 if self
                     .pages
@@ -375,8 +381,8 @@ impl ShellSession {
                 return;
             };
             let point = input.coordinates();
-            if let Some(list) = layout.picker_list {
-                if rect_contains(list, point) {
+            if let Some(picker) = &layout.picker {
+                if rect_contains(picker.list, point) {
                     self.handle_touch_pages_pointer(input);
                 }
                 return;
@@ -406,7 +412,13 @@ impl ShellSession {
                     return;
                 }
             }
-            self.scroll_settings(delta as i16);
+            if let Some(state) = self.pages.settings.settings_state.as_mut() {
+                state.scroll_offset = settings_scroll_offset(
+                    layout.scroll_offset,
+                    delta as i16,
+                    layout.max_scroll_offset,
+                );
+            }
             self.refresh_hit_map();
             return;
         }
@@ -422,12 +434,7 @@ impl ShellSession {
         let Some(model) = self.to_settings_view_model() else {
             return;
         };
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let app_area = match self.shell_layout_for(area) {
-            ui::ShellLayout::Compact(compact) => compact,
-            ui::ShellLayout::Full { main, .. } => main,
-        };
-        let layout = ui::settings_layout(app_area, &model);
+        let layout = ui::settings_layout(self.touch_main(), &model);
         match ui::settings_hit_test(&layout, coordinates) {
             Some(ui::SettingsHitTarget::Application(application)) => {
                 self.select_settings_application(application)
@@ -466,6 +473,19 @@ impl ShellSession {
                 }
                 self.notify_settings_selection();
                 self.activate_selected_setting(platform);
+            }
+            Some(ui::SettingsHitTarget::PickerSearch(edit)) => {
+                if let Some(picker) = self
+                    .pages
+                    .settings
+                    .settings_state
+                    .as_mut()
+                    .and_then(|state| state.picker.as_mut())
+                {
+                    picker
+                        .editing
+                        .handle_event(&mut picker.query, InputEvent::Mouse(input), edit);
+                }
             }
             Some(ui::SettingsHitTarget::PickerOption(index)) => {
                 if let Some(state) = self.pages.settings.settings_state.as_mut()
@@ -605,22 +625,10 @@ impl ShellSession {
             state.selected_field = field;
         }
         if let Some(layout) = self.current_settings_layout()
-            && let Some(row) = layout.selected_field_row
             && let Some(state) = self.pages.settings.settings_state.as_mut()
         {
-            state.scroll_offset = if row < layout.scroll_offset {
-                row
-            } else if row.saturating_add(layout.selected_field_height)
-                > layout.scroll_offset.saturating_add(layout.detail.height)
-            {
-                row.saturating_add(layout.selected_field_height)
-                    .saturating_sub(layout.detail.height)
-            } else {
-                layout.scroll_offset
-            }
-            .min(layout.max_scroll_offset);
+            state.scroll_offset = layout.reveal_selection();
         }
-        self.clamp_settings_scroll();
         self.notify_settings_selection();
         if field == ui::SettingsField::UpdateGitTree
             && let Some(graph) = self.current_update_graph()
@@ -663,24 +671,9 @@ impl ShellSession {
             .unwrap_or_default()
     }
 
-    pub(in crate::session) fn scroll_settings(&mut self, delta: i16) {
-        let Some(layout) = self.current_settings_layout() else {
-            return;
-        };
-        let next = settings_scroll_offset(layout.scroll_offset, delta, layout.max_scroll_offset);
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.scroll_offset = next;
-        }
-    }
-
     pub(in crate::session) fn current_settings_layout(&self) -> Option<ui::SettingsLayout> {
         let model = self.to_settings_view_model()?;
-        let terminal = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let main = match self.shell_layout_for(terminal) {
-            ui::ShellLayout::Compact(compact) => compact,
-            ui::ShellLayout::Full { main, .. } => main,
-        };
-        Some(ui::settings_layout(main, &model))
+        Some(ui::settings_layout(self.touch_main(), &model))
     }
 
     pub(in crate::session) fn current_update_graph(&self) -> Option<ui::SettingsUpdateGraphLayout> {
@@ -688,14 +681,13 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn clamp_settings_scroll(&mut self) {
-        let Some(scroll_offset) = self
-            .current_settings_layout()
-            .map(|layout| layout.scroll_offset)
-        else {
-            return;
-        };
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.scroll_offset = scroll_offset;
+        if let Some(layout) = self.current_settings_layout()
+            && let Some(state) = self.pages.settings.settings_state.as_mut()
+        {
+            state.scroll_offset = layout.scroll_offset;
+            if let (Some(picker), Some(measured)) = (&mut state.picker, layout.picker) {
+                picker.window_start = measured.selection_start();
+            }
         }
     }
 

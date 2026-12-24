@@ -97,6 +97,8 @@ The native package adapter uses the SDK package rules registered by the app for 
 
 Management search places the cursor using the editable rectangle measured by UI, accounting for the localized prefix and available space.
 Management and Logs page keys move by the number of visible records. The Logs Home key still resumes following. Sort and row activation use the records in the current UI viewport, including after a resize.
+Settings keeps a picker choice visible on resize and uses its original option ID to verify a release. A drag or loss of focus cancels the press before any preference is saved.
+
 Management and Logs edit and scroll forms through the same `FormDialog` events. Shell checks current pointer capture and the visible dialog, and Management checks the service field IDs, authorization and target when the form submits.
 The task history service passes source names to the active management page's refresh rules, then applies the returned plan to the authorized data and local history store.
 Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, order the existing records by its timestamp comparison, and restore the viewport using UI's selected and visible event IDs.

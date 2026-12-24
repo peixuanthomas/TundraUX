@@ -4,7 +4,9 @@ mod applications;
 pub use applications::{SettingsApplication, SettingsApplicationsLayout};
 mod forms;
 mod number;
+mod picker;
 pub use number::{SettingsNumberEditorViewModel, SettingsNumberLayout};
+pub use picker::{SettingsPickerLayout, SettingsPickerOptionLayout};
 mod slider;
 pub use slider::SettingsSliderLayout;
 mod update;
@@ -169,13 +171,6 @@ pub struct SettingsPickerViewModel {
     pub searchable: bool,
 }
 
-impl SettingsPickerViewModel {
-    pub fn viewport_start(&self, visible: usize) -> usize {
-        self.window_start
-            .min(self.options.len().saturating_sub(visible))
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsColorEditorViewModel {
     pub editing: crate::components::TextEditState,
@@ -240,12 +235,6 @@ pub struct SettingsFieldLayout {
     pub area: Rect,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SettingsPickerOptionLayout {
-    pub index: usize,
-    pub area: Rect,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsHitTarget {
     Application(SettingsApplication),
@@ -256,6 +245,7 @@ pub enum SettingsHitTarget {
     Category(SettingsCategory),
     Field(SettingsField),
     PickerOption(usize),
+    PickerSearch(Rect),
     ColorEditor,
     WeatherLocationEditor,
     FileExtensionsEditor,
@@ -282,7 +272,7 @@ pub struct SettingsLayout {
     pub category_capacity: usize,
     pub animation_editor: Option<SettingsAnimationLayout>,
     pub number_editor: Option<SettingsNumberLayout>,
-    pub picker_list: Option<Rect>,
+    pub picker: Option<SettingsPickerLayout>,
     pub sliders: Vec<SettingsSliderLayout>,
     pub overlay_apply: Option<Rect>,
     pub overlay_cancel: Option<Rect>,
@@ -291,8 +281,6 @@ pub struct SettingsLayout {
     /// Absolute content row, including card spacing, even when scrolled out of view.
     pub selected_field_row: Option<u16>,
     pub selected_field_height: u16,
-    pub picker_options: Vec<SettingsPickerOptionLayout>,
-    pub picker_dialog: Option<Rect>,
     pub color_editor: Option<Rect>,
     pub weather_location_editor: Option<Rect>,
     pub file_extensions_editor: Option<Rect>,
@@ -301,6 +289,49 @@ pub struct SettingsLayout {
     pub update_confirm_button: Option<Rect>,
     pub update_cancel_button: Option<Rect>,
     pub update_content: Option<SettingsUpdateLayout>,
+}
+
+impl SettingsLayout {
+    pub fn page_offset(&self, direction: crate::components::ListNavigation) -> u16 {
+        crate::components::ListViewport::new(
+            self.content_height,
+            usize::from(self.detail.height),
+            usize::from(self.scroll_offset),
+        )
+        .scroll(direction)
+        .min(usize::from(self.max_scroll_offset)) as u16
+    }
+
+    pub fn reveal_selection(&self) -> u16 {
+        let Some(row) = self.selected_field_row else {
+            return self.scroll_offset;
+        };
+        let end = row.saturating_add(self.selected_field_height);
+        if row < self.scroll_offset {
+            row
+        } else {
+            self.scroll_offset
+                .max(end.saturating_sub(self.detail.height))
+        }
+        .min(self.max_scroll_offset)
+    }
+
+    pub fn picker_button_at(&self, point: (u16, u16)) -> Option<crate::components::ButtonRegion> {
+        let picker = self.picker.as_ref()?;
+        for (id, area) in [
+            ("settings.overlay.apply", self.overlay_apply),
+            ("settings.overlay.cancel", self.overlay_cancel),
+        ] {
+            if let Some(area) = area.filter(|area| contains(*area, point)) {
+                return Some(crate::components::ButtonRegion {
+                    id: id.into(),
+                    area,
+                    disabled: false,
+                });
+            }
+        }
+        picker.button_at(point)
+    }
 }
 
 pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout {
@@ -427,32 +458,10 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         content
     });
 
-    let mut picker_options = Vec::new();
-    let mut picker_dialog = None;
-    let mut picker_list = None;
-    if let Some(picker) = &model.picker {
-        let dialog = settings_picker_dialog(area, picker);
-        picker_dialog = Some(dialog);
-        let list = picker_list_area(
-            dialog,
-            picker.kind == SettingsPickerKind::Timezone,
-            picker.searchable,
-        );
-        picker_list = Some(list);
-        let visible_rows = usize::from(list.height);
-        let rows = picker_rows_area(list, picker.options.len());
-        let start = picker.viewport_start(visible_rows);
-        let end = start.saturating_add(visible_rows).min(picker.options.len());
-        picker_options.extend((start..end).map(|index| SettingsPickerOptionLayout {
-            index,
-            area: Rect::new(
-                rows.x,
-                rows.y.saturating_add((index - start) as u16),
-                rows.width,
-                1,
-            ),
-        }));
-    }
+    let picker = model
+        .picker
+        .as_ref()
+        .map(|picker| SettingsPickerLayout::new(area, picker));
 
     let confirmation = model
         .update
@@ -487,7 +496,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
     let active_editor = form_layout
         .as_ref()
         .map(|layout| layout.form)
-        .or(picker_dialog);
+        .or_else(|| picker.as_ref().map(|layout| layout.dialog.area));
     let overlay_buttons = form_layout
         .as_ref()
         .map(|layout| [layout.submit, layout.cancel])
@@ -521,7 +530,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         category_scrollbar,
         category_window_start: category_start,
         category_capacity,
-        picker_list,
+        picker,
         sliders,
         overlay_apply: overlay_buttons.map(|buttons| buttons[0]),
         overlay_cancel: overlay_buttons.map(|buttons| buttons[1]),
@@ -529,8 +538,6 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         fields,
         selected_field_row,
         selected_field_height,
-        picker_options,
-        picker_dialog,
         color_editor: model
             .color_editor
             .as_ref()
@@ -633,15 +640,15 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
     {
         return Some(SettingsHitTarget::ColorEditor);
     }
-    if let Some(option) = layout
-        .picker_options
-        .iter()
-        .find(|option| contains(option.area, point))
-    {
-        return Some(SettingsHitTarget::PickerOption(option.index));
+    if let Some(picker) = &layout.picker {
+        if let Some(edit) = picker.edit.filter(|area| contains(*area, point)) {
+            return Some(SettingsHitTarget::PickerSearch(edit));
+        }
+        return picker
+            .option_at(point)
+            .map(|option| SettingsHitTarget::PickerOption(option.index));
     }
-    if layout.picker_dialog.is_some()
-        || layout.color_editor.is_some()
+    if layout.color_editor.is_some()
         || layout.weather_location_editor.is_some()
         || layout.file_extensions_editor.is_some()
         || layout.time_sync_server_editor.is_some()
@@ -770,8 +777,8 @@ pub(crate) fn render_settings_overlay_top(
     model: &SettingsViewModel,
     context: &RenderContext,
 ) {
-    if let Some(picker) = &model.picker {
-        render_picker(frame, layout.main, picker, context);
+    if let (Some(choices), Some(measured)) = (&model.picker, &layout.picker) {
+        picker::render_picker(frame, measured, choices, context);
     }
     if let Some(form) = model.form_dialog() {
         form.render_frame(frame, layout.main, context);
@@ -1038,103 +1045,6 @@ fn update_confirmation_chrome(dialog: Rect) -> DialogLayout {
     DialogLayout::with_min_body(dialog, 1, Some("×"), 3)
 }
 
-fn render_picker(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    picker: &SettingsPickerViewModel,
-    context: &RenderContext,
-) {
-    let theme = &DialogLayout::body_theme(context);
-    let dialog = settings_picker_dialog(area, picker);
-    let chrome = picker_chrome(dialog, picker.searchable);
-    chrome.render_frame(frame, &picker.title, context);
-    let query_area = Rect::new(
-        chrome.body.x,
-        chrome.body.y,
-        chrome.body.width,
-        chrome.body.height.min(1),
-    );
-    if picker.searchable {
-        picker
-            .editing
-            .input("settings.picker-search", &picker.query)
-            .with_cursor_symbol("_")
-            .render_borderless_frame_with_prefix(
-                frame,
-                query_area,
-                theme,
-                &i18n::tr!("ui-settings-search-padded"),
-            );
-    }
-    let list = picker_list_area(
-        dialog,
-        picker.kind == SettingsPickerKind::Timezone,
-        picker.searchable,
-    );
-    let rows = picker_rows_area(list, picker.options.len());
-    let visible = usize::from(list.height);
-    let start = picker.viewport_start(visible);
-    let label_width = usize::from(rows.width.saturating_sub(2));
-    let items = picker
-        .options
-        .iter()
-        .enumerate()
-        .map(|(index, option)| {
-            let detail = if option.detail.is_empty() {
-                String::new()
-            } else {
-                format!("  {}", option.detail)
-            };
-            ComponentListItem::new(
-                format!("settings.picker.{}", option.source_index.unwrap_or(index)),
-                truncate(&format!("{}{detail}", option.label), label_width),
-            )
-            .disabled(!option.enabled)
-            .tone(if option.enabled {
-                ComponentTone::Default
-            } else {
-                ComponentTone::Muted
-            })
-        })
-        .collect::<Vec<_>>();
-    let mut component_list = ComponentList::new("settings.picker", items)
-        .with_background(context.theme.surface)
-        .with_viewport_start(start);
-    component_list.set_focused(true);
-    component_list.set_selected(Some(picker.selected_index));
-    component_list.render_borderless_frame(frame, rows, theme);
-    if picker.options.is_empty() {
-        frame.render_widget(
-            Paragraph::new(i18n::tr!("management-empty")).style(theme.muted_style()),
-            rows,
-        );
-    }
-    if picker.options.len() > visible && list.width > 0 && list.height > 0 {
-        Scrollbar::new(picker.options.len(), visible, start).render_frame(
-            frame,
-            Rect::new(list.right() - 1, list.y, 1, list.height),
-            context,
-        );
-    }
-
-    if picker.kind == SettingsPickerKind::Timezone && dialog.width >= 70 {
-        let map = Rect::new(
-            list.right() + 2,
-            list.y,
-            chrome.body.right().saturating_sub(list.right() + 2),
-            list.height,
-        );
-        if let Some(option) = picker.options.get(picker.selected_index) {
-            let mut widget = TimezoneMapWidget::themed(&[], theme)
-                .selected_timezone_id(option.timezone_id.as_deref());
-            if let (Some(longitude), Some(latitude)) = (option.longitude, option.latitude) {
-                widget = widget.city(longitude, latitude);
-            }
-            frame.render_widget(widget, map);
-        }
-    }
-}
-
 pub fn settings_text_input_area(dialog: Rect) -> Rect {
     Rect::new(
         dialog.x.saturating_add(1),
@@ -1260,62 +1170,6 @@ fn settings_card_height(card: &SettingsCardViewModel) -> u16 {
 
 fn settings_card_heading(card: &SettingsCardViewModel) -> u16 {
     u16::from(!card.title.is_empty())
-}
-
-fn picker_list_area(dialog: Rect, timezone: bool, searchable: bool) -> Rect {
-    let mut content = picker_chrome(dialog, searchable).body;
-    let search_rows = if searchable { content.height.min(2) } else { 0 };
-    content.y += search_rows;
-    content.height -= search_rows;
-    if timezone && dialog.width >= 70 {
-        content.width /= 2;
-    }
-    content
-}
-
-fn picker_chrome(dialog: Rect, searchable: bool) -> DialogLayout {
-    DialogLayout::with_min_body(dialog, 1, None, 1 + u16::from(searchable) * 2)
-}
-
-fn picker_rows_area(list: Rect, option_count: usize) -> Rect {
-    Rect::new(
-        list.x,
-        list.y,
-        list.width
-            .saturating_sub(u16::from(option_count > usize::from(list.height)) * 2),
-        list.height,
-    )
-}
-
-fn settings_picker_dialog(area: Rect, picker: &SettingsPickerViewModel) -> Rect {
-    // A timezone map needs its canvas; other pickers grow with their visible rows.
-    if picker.kind == SettingsPickerKind::Timezone {
-        return centered(area, area.width.min(78), area.height.min(24));
-    }
-    let content = picker
-        .options
-        .iter()
-        .map(|option| terminal_width(&format!("{}  {}", option.label, option.detail)) + 2)
-        .max()
-        .unwrap_or(0);
-    let width = content
-        .max(terminal_width(&picker.title))
-        .max(
-            terminal_width(&i18n::tr!("ui-settings-touch-apply"))
-                + terminal_width(&i18n::tr!("ui-settings-touch-cancel"))
-                + 4,
-        )
-        .saturating_add(6)
-        .clamp(32, 78)
-        .min(usize::from(area.width)) as u16;
-    let height = picker
-        .options
-        .len()
-        .max(1)
-        .saturating_add(8 + usize::from(picker.searchable) * 2)
-        .min(24)
-        .min(usize::from(area.height)) as u16;
-    centered(area, width, height)
 }
 
 fn settings_dialog_buttons(dialog: Rect, apply: &str, cancel: &str) -> [Rect; 2] {

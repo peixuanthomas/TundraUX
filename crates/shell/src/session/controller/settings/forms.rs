@@ -27,7 +27,7 @@ impl ShellSession {
                 kind,
                 query: String::new(),
                 selected_index,
-                window_start: selected_index.saturating_sub(4),
+                window_start: 0,
                 image_icons_supported,
             });
             state.color_editor = None;
@@ -35,6 +35,7 @@ impl ShellSession {
             state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
+            self.clamp_settings_scroll();
             self.notify_status(i18n::msg!("settings-choose-value"));
         }
     }
@@ -161,42 +162,6 @@ impl ShellSession {
                     }
                     return;
                 }
-                InputKey::Up | InputKey::BackTab => {
-                    self.select_settings_picker_delta(-1);
-                    return;
-                }
-                InputKey::Down | InputKey::Tab => {
-                    self.select_settings_picker_delta(1);
-                    return;
-                }
-                InputKey::Home => {
-                    self.select_settings_picker_at(0);
-                    return;
-                }
-                InputKey::End => {
-                    let last = self
-                        .pages
-                        .settings
-                        .settings_state
-                        .as_ref()
-                        .and_then(|state| state.picker.as_ref())
-                        .map(|picker| {
-                            settings_picker_options(picker, &self.language_options())
-                                .len()
-                                .saturating_sub(1)
-                        })
-                        .unwrap_or(0);
-                    self.select_settings_picker_at(last);
-                    return;
-                }
-                InputKey::PageUp => {
-                    self.select_settings_picker_delta(-8);
-                    return;
-                }
-                InputKey::PageDown => {
-                    self.select_settings_picker_delta(8);
-                    return;
-                }
                 InputKey::Enter if key.phase == InputPhase::Press => {
                     self.apply_settings_picker_selection();
                     return;
@@ -204,6 +169,9 @@ impl ShellSession {
                 _ => {}
             }
         }
+        let movement = self
+            .current_settings_layout()
+            .and_then(|layout| layout.picker?.navigate(key));
         if let Some(picker) = self
             .pages
             .settings
@@ -211,6 +179,11 @@ impl ShellSession {
             .as_mut()
             .and_then(|state| state.picker.as_mut())
         {
+            if let Some((selected, start)) = movement {
+                picker.selected_index = selected;
+                picker.window_start = start;
+                return;
+            }
             let before = picker.query.clone();
             picker.editing.handle_event(
                 &mut picker.query,
@@ -220,62 +193,6 @@ impl ShellSession {
             if before != picker.query {
                 picker.selected_index = 0;
                 picker.window_start = 0;
-            }
-        }
-    }
-
-    pub(in crate::session) fn select_settings_picker_delta(&mut self, delta: isize) {
-        let count = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .and_then(|state| state.picker.as_ref())
-            .map(|picker| settings_picker_options(picker, &self.language_options()))
-            .map(|options| options.len())
-            .unwrap_or(0);
-        if count == 0 {
-            return;
-        }
-        let current = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .and_then(|state| state.picker.as_ref())
-            .map(|picker| picker.selected_index)
-            .unwrap_or(0) as isize;
-        self.select_settings_picker_at(
-            (current + delta).clamp(0, count.saturating_sub(1) as isize) as usize,
-        );
-    }
-
-    pub(in crate::session) fn select_settings_picker_at(&mut self, index: usize) {
-        let count = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .and_then(|state| state.picker.as_ref())
-            .map(|picker| settings_picker_options(picker, &self.language_options()))
-            .map(|options| options.len())
-            .unwrap_or(0);
-        let visible = self
-            .current_settings_layout()
-            .and_then(|layout| layout.picker_list)
-            .map_or(1, |list| usize::from(list.height).max(1));
-        if let Some(state) = self.pages.settings.settings_state.as_mut()
-            && let Some(picker) = state.picker.as_mut()
-            && count > 0
-        {
-            picker.selected_index = index.min(count - 1);
-            if picker.selected_index < picker.window_start {
-                picker.window_start = picker.selected_index;
-            } else if picker.selected_index >= picker.window_start.saturating_add(visible) {
-                picker.window_start = picker
-                    .selected_index
-                    .saturating_add(1)
-                    .saturating_sub(visible);
             }
         }
     }

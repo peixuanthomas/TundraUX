@@ -152,6 +152,17 @@ impl ShellSession {
                 .into_iter()
                 .find(|button| rect_contains(button.area, point));
         }
+        if self.active_screen() == ShellScreen::Settings
+            && self
+                .pages
+                .settings
+                .settings_state
+                .as_ref()
+                .is_some_and(|state| state.picker.is_some())
+            && let Some(layout) = self.current_settings_layout()
+        {
+            return layout.picker_button_at(point);
+        }
         if self.touch_scrollbar_at(point) {
             return None;
         }

@@ -98,7 +98,7 @@ impl TemplateLayout {
                     .number_editor
                     .as_ref()
                     .map(|editor| editor.dialog)
-                    .or(layout.picker_dialog)
+                    .or_else(|| layout.picker.as_ref().map(|picker| picker.dialog.area))
                     .or(layout.animation_editor.as_ref().map(|editor| editor.form))
                     .or(layout.color_editor)
                     .or(layout.weather_location_editor)
