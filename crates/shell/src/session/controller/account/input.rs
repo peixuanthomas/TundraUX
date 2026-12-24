@@ -5,18 +5,14 @@ impl ShellSession {
         &self,
         key: &KeyInput,
     ) -> (RoutedTarget, ShellCommand) {
-        let component = self.setup_active_key_component();
-        let target = RoutedTarget::Component(component);
-        if !key.phase.is_press_like() || self.pages.setup.model().saving {
+        let view = self.to_setup_view_model();
+        let target = RoutedTarget::Component(ShellComponent::Wizard(
+            view.interaction.focused.unwrap_or("Wizard"),
+        ));
+        if !key.phase.is_press_like() || view.page.saving {
             return (target, ShellCommand::Noop);
         }
-        let pressing = key.phase == InputPhase::Press;
-        let scrollable_list = matches!(
-            component,
-            ShellComponent::SetupTimezone | ShellComponent::SetupTheme
-        );
         use crate::process_host::registry::Entry;
-        use tundra_sdk::help::Key;
         // Shift can remain down while moving through wizard choices.
         let shortcut = if key.modifiers.shift
             && !matches!(
@@ -29,52 +25,35 @@ impl ShellSession {
         } else {
             key.shortcut()
         };
-        let direction = if matches!(
-            shortcut,
-            Some(Key::BackTab | Key::Left | Key::Up | Key::PageUp | Key::Home)
-        ) {
-            -1
-        } else {
-            1
-        };
-        let command = match shortcut.and_then(|key| Entry::Setup.command(key)) {
-            Some("submit") if pressing => ShellCommand::SetupPrimaryAction,
-            Some("back") if pressing => ShellCommand::SetupPreviousStep,
-            Some("defaults") if pressing => ShellCommand::SetupUseDefaults,
-            Some("activate") if pressing => ShellCommand::SetupActivateFocused { enter: false },
-            Some("enter") if pressing => ShellCommand::SetupActivateFocused { enter: true },
-            Some("focus") => ShellCommand::SetupFocus(direction),
-            Some("choice") => ShellCommand::SetupChoice(direction),
-            Some("list") => match component {
-                ShellComponent::SetupLanguage => ShellCommand::SetupLanguageDelta(direction),
-                ShellComponent::SetupTimezone => ShellCommand::SetupTimezoneDelta(direction),
-                ShellComponent::SetupTheme => ShellCommand::SetupThemeDelta(direction),
-                _ => ShellCommand::SetupFocus(direction),
-            },
-            Some("page") if scrollable_list => ShellCommand::SetupListPage(direction),
-            Some("ends") if scrollable_list => ShellCommand::SetupChoice(if direction < 0 {
-                isize::MIN
-            } else {
-                isize::MAX
-            }),
-            _ => ShellCommand::RecordInput,
-        };
+        let pressing = key.phase == InputPhase::Press;
+        let layout = ui::setup_layout(self.touch_main(), &view);
+        let command = shortcut
+            .and_then(|key| {
+                let command = Entry::Setup.command(key)?;
+                view.keyboard_action(command, key, pressing, &layout)
+            })
+            .map_or(ShellCommand::RecordInput, ShellCommand::WizardInput);
         (target, command)
+    }
+
+    pub(in crate::session) fn setup_control_at(
+        &self,
+        point: CellPosition,
+    ) -> Option<ui::WizardControl> {
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &model);
+        layout.button_at(point).cloned()
     }
 
     pub(in crate::session) fn setup_button_at(
         &self,
         point: CellPosition,
     ) -> Option<ui::components::ButtonRegion> {
-        let model = self.to_setup_view_model();
-        let layout = ui::setup_layout(self.touch_main(), &model);
-        SETUP_FIELDS.into_iter().find_map(|field| {
-            let (index, area) = setup_option_at(&layout, field, point)?;
-            Some(ui::components::ButtonRegion {
-                id: model.button_id(field, index).into(),
-                area,
-                disabled: !model.option_enabled(field, index),
-            })
+        let control = self.setup_control_at(point)?;
+        Some(ui::components::ButtonRegion {
+            id: control.automation_id.clone().into(),
+            area: control.area,
+            disabled: !control.enabled,
         })
     }
 

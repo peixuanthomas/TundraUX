@@ -36,21 +36,18 @@ fn system_user_starts_with_new_preferences_and_returns_directly_to_home() {
         let manager = startup.storage_manager.clone().unwrap();
         let mut state = ShellSession::new_with_startup(default_config(), (108, 20), startup);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-        assert_eq!(
-            state.to_setup_view_model().step,
-            ui::SetupStep::LanguageTime
-        );
+        assert_eq!(state.to_setup_view_model().page.step, "language-time");
         assert!(manager.load_profile(username).unwrap().is_none());
         assert!(manager.load_clock().unwrap().profiles.is_empty());
 
-        focus_setup(&mut state, ShellComponent::SetupTimezone);
+        focus_setup(&mut state, ShellComponent::Wizard("SetupTimezone"));
         state.apply_input_with_platform(InputEvent::from_key_label("Down"), &platform);
         let timezone = state
             .to_setup_view_model()
-            .selected_timezone()
+            .page
+            .selection("SetupTimezone")
             .unwrap()
-            .id
-            .clone();
+            .to_owned();
         assert_ne!(manager.load_config().unwrap().timezone, timezone);
         state.apply_input_with_platform(function_key(9), &platform);
         assert_eq!(state.active_screen(), ShellScreen::Home);
@@ -109,8 +106,8 @@ fn first_run_rail_revisits_only_completed_steps_without_losing_choices() {
     let startup = prepare_shell_startup(&platform).unwrap();
     let manager = startup.storage_manager.clone().unwrap();
     let mut state = ShellSession::new_with_startup(default_config(), (108, 20), startup);
-    let language_rail = ShellComponent::SetupReviewLanguageTime;
-    let theme_rail = ShellComponent::SetupReviewThemeFrame;
+    let language_rail = ShellComponent::Wizard("SetupReviewLanguageTime");
+    let theme_rail = ShellComponent::Wizard("SetupReviewThemeFrame");
     let is_clickable = |state: &ShellSession, component| {
         state
             .hit_map()
@@ -122,35 +119,29 @@ fn first_run_rail_revisits_only_completed_steps_without_losing_choices() {
     assert!(!is_clickable(&state, theme_rail));
 
     state.apply_input(function_key(10));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     assert!(is_clickable(&state, language_rail));
     assert!(!is_clickable(&state, theme_rail));
     let language = component_center(&state, language_rail);
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, language));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, (0, 0)));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     state.apply_input(InputEvent::from_key_label("Esc"));
-    assert_eq!(
-        state.to_setup_view_model().step,
-        ui::SetupStep::LanguageTime
-    );
+    assert_eq!(state.to_setup_view_model().page.step, "language-time");
     assert!(!is_clickable(&state, theme_rail));
 
     state.apply_input(function_key(10));
-    focus_setup(&mut state, ShellComponent::SetupBorder);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
     state.apply_input(InputEvent::from_key_label("Right"));
     state.apply_input(function_key(10));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    assert_eq!(state.to_setup_view_model().page.step, "icons-motion");
     assert!(is_clickable(&state, theme_rail));
     let language = component_center(&state, language_rail);
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, language));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    assert_eq!(state.to_setup_view_model().page.step, "icons-motion");
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, language));
-    assert_eq!(
-        state.to_setup_view_model().step,
-        ui::SetupStep::LanguageTime
-    );
+    assert_eq!(state.to_setup_view_model().page.step, "language-time");
     assert!(!is_clickable(&state, language_rail));
     assert!(is_clickable(&state, theme_rail));
 
@@ -158,8 +149,8 @@ fn first_run_rail_revisits_only_completed_steps_without_losing_choices() {
     assert_eq!(state.focused_component(), theme_rail);
     state.apply_input(InputEvent::key(InputKey::Enter));
     let theme = state.to_setup_view_model();
-    assert_eq!(theme.step, ui::SetupStep::ThemeFrame);
-    assert_eq!(theme.border_shape, ui::BorderShape::Square);
+    assert_eq!(theme.page.step, "theme-frame");
+    assert_eq!(theme.page.appearance.unwrap().square, true);
     assert!(manager.load_profile("operator").unwrap().is_none());
 }
 
@@ -171,24 +162,35 @@ fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_ste
     let manager = startup.storage_manager.clone().unwrap();
     let mut state = ShellSession::new_with_startup(default_config(), (120, 40), startup);
     let initial = state.to_setup_view_model();
-    assert_eq!(initial.step, ui::SetupStep::LanguageTime);
-    assert!(!initial.system_timezone);
+    assert_eq!(initial.page.step, "language-time");
+    assert!(matches!(
+        initial.page.preview,
+        tundra_sdk::wizard::Preview::Clock { system: false, .. }
+    ));
     state.apply_input(InputEvent::from_key_label("Down"));
-    focus_setup(&mut state, ShellComponent::SetupTimezone);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupTimezone"));
     state.apply_input(InputEvent::from_key_label("Down"));
     let language_time = state.to_setup_view_model();
-    let language = language_time.selected_language().unwrap().code.clone();
-    let timezone = language_time.selected_timezone().unwrap().id.clone();
-    assert_ne!(language, initial.selected_language().unwrap().code);
-    assert_ne!(timezone, initial.selected_timezone().unwrap().id);
+    let language = language_time
+        .page
+        .selection("SetupLanguage")
+        .unwrap()
+        .to_owned();
+    let timezone = language_time
+        .page
+        .selection("SetupTimezone")
+        .unwrap()
+        .to_owned();
+    assert_ne!(language, initial.page.selection("SetupLanguage").unwrap());
+    assert_ne!(timezone, initial.page.selection("SetupTimezone").unwrap());
 
     state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
-    focus_setup(&mut state, ShellComponent::SetupColorMode);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
+    focus_setup(&mut state, ShellComponent::Wizard("SetupColorMode"));
     state.apply_input(InputEvent::from_key_label("Right"));
     let classic = state.to_setup_view_model();
-    assert_eq!(classic.color_mode, ui::SetupColorMode::Classic);
-    assert!(!classic.field_enabled(ui::SetupField::Theme));
+    assert!(!classic.page.appearance.as_ref().unwrap().full_color);
+    assert!(!classic.page.field("SetupTheme").unwrap().enabled());
     assert_eq!(
         ui::setup_render_context(&classic, &ui::RenderContext::default())
             .capabilities
@@ -196,14 +198,17 @@ fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_ste
         ui::ColorCapability::Ansi
     );
     state.apply_input(InputEvent::from_key_label("Left"));
-    focus_setup(&mut state, ShellComponent::SetupTheme);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupTheme"));
     state.apply_input(InputEvent::from_key_label("End"));
-    focus_setup(&mut state, ShellComponent::SetupBorder);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
     state.apply_input(InputEvent::from_key_label("Right"));
     let model = state.to_setup_view_model();
     let schemes = ascii_assets::color_schemes();
-    assert_eq!(model.color_scheme, schemes.len() - 1);
-    let selected = &schemes[model.color_scheme];
+    let selected = schemes.last().unwrap();
+    assert_eq!(
+        model.page.selection("SetupTheme"),
+        Some(selected.id.as_str())
+    );
     let context = ui::setup_render_context(&model, &ui::RenderContext::default());
     let [_, r, g, b] = selected.canvas.to_be_bytes();
     assert_eq!(context.theme.canvas, ratatui::style::Color::Rgb(r, g, b));
@@ -213,31 +218,34 @@ fn setup_previews_appearance_preserves_choices_on_back_and_saves_after_three_ste
     );
 
     state.apply_input(function_key(10));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
-    focus_setup(&mut state, ShellComponent::SetupMotion);
+    assert_eq!(state.to_setup_view_model().page.step, "icons-motion");
+    focus_setup(&mut state, ShellComponent::Wizard("SetupMotion"));
     state.apply_input(InputEvent::from_key_label("Right"));
-    assert!(state.to_setup_view_model().reduced_motion);
-    for step in [ui::SetupStep::ThemeFrame, ui::SetupStep::LanguageTime] {
+    assert!(state.to_setup_view_model().page.selection("SetupMotion") == Some("reduced"));
+    for step in ["theme-frame", "language-time"] {
         state.apply_input(InputEvent::from_key_label("Esc"));
-        assert_eq!(state.to_setup_view_model().step, step);
+        assert_eq!(state.to_setup_view_model().page.step, step);
     }
     let restored = state.to_setup_view_model();
     assert_eq!(
-        restored.selected_language(),
-        language_time.selected_language()
+        restored.page.selection("SetupLanguage"),
+        language_time.page.selection("SetupLanguage")
     );
     assert_eq!(
-        restored.selected_timezone(),
-        language_time.selected_timezone()
+        restored.page.selection("SetupTimezone"),
+        language_time.page.selection("SetupTimezone")
     );
     state.apply_input(InputEvent::from_key_label("Enter"));
     let restored = state.to_setup_view_model();
-    assert_eq!(restored.color_scheme, model.color_scheme);
-    assert_eq!(restored.border_shape, model.border_shape);
+    assert_eq!(
+        restored.page.selection("SetupTheme"),
+        model.page.selection("SetupTheme")
+    );
+    assert_eq!(restored.page.appearance, model.page.appearance);
     state.apply_input(InputEvent::from_key_label("Enter"));
-    assert!(state.to_setup_view_model().reduced_motion);
+    assert!(state.to_setup_view_model().page.selection("SetupMotion") == Some("reduced"));
     assert!(manager.load_profile("operator").unwrap().is_none());
-    let finish = component_center(&state, ShellComponent::SetupNext);
+    let finish = component_center(&state, ShellComponent::Wizard("SetupNext"));
     state.apply_input(InputEvent::mouse_down(PointerButton::Left, finish));
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
     state.apply_input(InputEvent::mouse_up(PointerButton::Left, finish));

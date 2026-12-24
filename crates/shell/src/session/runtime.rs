@@ -1282,7 +1282,10 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
             let setup_clock_visible = desktop_visible
                 && state.window_owner != WindowOwner::Shell
                 && state.content_screen() == ShellScreen::FirstRunSetup
-                && state.pages.setup.model().step == ui::SetupStep::LanguageTime;
+                && matches!(
+                    state.pages.setup.model().preview,
+                    tundra_sdk::wizard::Preview::Clock { .. }
+                );
             redraw.observe_header_clock(
                 frame_now,
                 header_clock_visible || setup_clock_visible,

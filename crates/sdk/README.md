@@ -109,3 +109,5 @@ Run `cargo test --locked -p tundra-sdk -p 'app-*'` and `bash scripts/check-sdk-d
 Grid order requests identify a moved entry and its neighbor by ID. The grid App rechecks that both entries are visible and the current order can be changed before it asks the host to save.
 
 Grid Apps supply display text and action labels through the grid page. Hosts send grid events to ask for a launch decision, to display a confirmation, and to publish addition results.
+
+A wizard App declares its ordered steps, current choices by value, and navigation actions in its page. Preview data describes text, a clock, a window or icon samples. The UI sends a field and selected value or a navigation action ID. The first-run preference service still accepts the existing preferences and returns a request-scoped save result.

@@ -251,7 +251,7 @@ fn app_host_draws_grid_images_only_when_supported_and_selected() {
 
 #[test]
 fn setup_can_veto_window_close_and_then_finish_after_its_save() {
-    use tundra_sdk::wizard::{Effect, Event, Field};
+    use tundra_sdk::wizard::{Effect, Environment, Event};
     with_browser_host(|host| {
         host.state.window_owner = WindowOwner::App(WindowApplication::Setup);
         host.state.reset_navigation(ShellScreen::FirstRunSetup);
@@ -262,16 +262,17 @@ fn setup_can_veto_window_close_and_then_finish_after_its_save() {
         host.state
             .pages
             .setup
-            .update(Event::Initialize(Default::default()));
+            .update(Event::Load(Environment::default()));
         host.request_close();
         host.check_close();
         assert_eq!(host.state.window_close, WindowClose::Cancelled);
 
         host.state.window_close = WindowClose::Idle;
-        let save = host.state.pages.setup.update(Event::Choose {
-            field: Field::Defaults,
-            index: 0,
-        });
+        let save = host
+            .state
+            .pages
+            .setup
+            .update(Event::Invoke("SetupDefaults"));
         let [Effect::Save { request, .. }] = save.as_slice() else {
             panic!("expected setup save");
         };

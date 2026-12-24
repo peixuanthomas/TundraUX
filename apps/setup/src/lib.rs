@@ -1,11 +1,12 @@
 #![doc = include_str!("../README.md")]
 
 mod help;
+mod page;
 pub use help::help;
 
 use tundra_sdk::wizard::{
-    Actions, Choices, Draft, Effect, Environment, Event, Field, Page, Preferences, Step,
-    WizardTemplate, setup_timezone_options,
+    Capabilities, Effect, Environment, Event, Graphics, Page, Preferences, WizardTemplate,
+    setup_timezone_options,
 };
 use tundra_sdk::{App, Close, Instance, Launch, RequestId, Text, msg};
 
@@ -14,7 +15,31 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     chinese: include_str!("../locales/zh-CN/setup.ftl"),
 };
 
-pub const FIELD_KEYS: [(&str, Field); 7] = [
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    #[default]
+    LanguageTime,
+    ThemeFrame,
+    IconsMotion,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Field {
+    ReviewLanguageTime,
+    ReviewThemeFrame,
+    Language,
+    Timezone,
+    ColorMode,
+    Theme,
+    Border,
+    Icons,
+    Motion,
+    Defaults,
+    Back,
+    Next,
+}
+
+const FIELD_KEYS: [(&str, Field); 7] = [
     ("language", Field::Language),
     ("timezone", Field::Timezone),
     ("appearance.color_mode", Field::ColorMode),
@@ -24,28 +49,21 @@ pub const FIELD_KEYS: [(&str, Field); 7] = [
     ("appearance.motion_preference", Field::Motion),
 ];
 
-pub fn activate(field: Field, enter: bool) -> Option<Event> {
-    use Field::*;
-    let target = match field {
-        ReviewLanguageTime | ReviewThemeFrame | Back | Next | Defaults => field,
-        _ if enter => Next,
-        Language | Timezone | Theme => return None,
-        _ => return Some(Event::Adjust(field, 1)),
-    };
-    Some(Event::Choose {
-        field: target,
-        index: 0,
-    })
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Draft {
+    language: usize,
+    timezone: usize,
+    classic: bool,
+    theme: usize,
+    square: bool,
+    images: bool,
+    reduced_motion: bool,
 }
 
+type Actions = [std::ops::Range<usize>; Field::Next as usize + 1];
+
 pub fn create() -> Instance<WizardTemplate> {
-    Instance::new(Setup {
-        timezones: setup_timezone_options()
-            .into_iter()
-            .map(|option| option.id)
-            .collect(),
-        ..Default::default()
-    })
+    Instance::new(Setup::new())
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -53,7 +71,7 @@ struct Setup {
     step: Step,
     completed: Option<Step>,
     draft: Draft,
-    choices: Choices,
+    choices: Capabilities,
     environment: Environment,
     timezones: Vec<String>,
     extra_timezone: Option<String>,
@@ -64,6 +82,16 @@ struct Setup {
 }
 
 impl Setup {
+    fn new() -> Self {
+        Self {
+            timezones: setup_timezone_options()
+                .into_iter()
+                .map(|option| option.id)
+                .collect(),
+            ..Default::default()
+        }
+    }
+
     fn load(&mut self, env: Environment) {
         let current = &env.current;
         let mut timezones = std::mem::take(&mut self.timezones);
@@ -83,7 +111,7 @@ impl Setup {
                 .choices
                 .languages
                 .iter()
-                .position(|code| code == &env.active_language)
+                .position(|option| option.code == env.active_language)
                 .unwrap_or(0),
             timezone: timezones
                 .iter()
@@ -98,7 +126,7 @@ impl Setup {
             square: current.square,
             classic: current.classic,
             reduced_motion: current.reduced_motion,
-            images: if env.external_config || self.choices.locked.contains(&Field::Icons) {
+            images: if env.external_config || self.locked(Field::Icons) {
                 current.images
             } else {
                 env.default_images
@@ -129,14 +157,14 @@ impl Setup {
 
     fn language(&self) -> &str {
         let env = &self.environment;
-        if self.choices.locked.contains(&Field::Language) {
+        if self.locked(Field::Language) {
             return &env.current.language;
         }
         self.choices
             .languages
             .get(self.draft.language)
             .or_else(|| self.choices.languages.first())
-            .map_or("en-US", String::as_str)
+            .map_or("en-US", |option| option.code.as_str())
     }
 
     fn preferences(&self, defaults: bool) -> Preferences {
@@ -145,7 +173,7 @@ impl Setup {
         result.language = self.language().into();
         if self.system_timezone() {
             result.timezone = None;
-        } else if !self.choices.locked.contains(&Field::Timezone) {
+        } else if !self.locked(Field::Timezone) {
             result.timezone = self
                 .timezones
                 .get(self.draft.timezone)
@@ -169,9 +197,9 @@ impl Setup {
             result.images = self.draft.images;
         }
         // A terminal fallback must not write an omitted field into an external file.
-        if self.choices.locked.contains(&Field::Icons) {
+        if self.locked(Field::Icons) {
             result.images = env.current.images;
-        } else if !self.choices.images
+        } else if self.choices.graphics != Graphics::Available
             && !(env.external_config && result.images == env.current.images)
         {
             result.images = false;
@@ -197,7 +225,7 @@ impl Setup {
         }
         let choices = &self.choices;
         for &field in self.fields() {
-            if !choices.locked.contains(&field) {
+            if !self.locked(field) {
                 actions[field as usize] = match field {
                     Language => 0..self.choices.languages.len(),
                     Timezone => 0..self.timezone_count(),
@@ -205,7 +233,7 @@ impl Setup {
                     Theme if choices.full_color && !self.draft.classic => {
                         0..self.choices.themes.len()
                     }
-                    Icons => usize::from(!choices.images)..2,
+                    Icons => usize::from(choices.graphics != Graphics::Available)..2,
                     Motion | Border => 0..2,
                     _ => 0..0,
                 };
@@ -225,30 +253,10 @@ impl Setup {
         actions
     }
 
-    fn adjust(&mut self, field: Field, delta: isize) -> Vec<Effect> {
-        use Field::*;
-        let choices = &self.choices;
-        let draft = self.draft;
-        let index = match field {
-            Language if !choices.languages.is_empty() => (draft.language as isize + delta)
-                .rem_euclid(self.choices.languages.len() as isize)
-                as usize,
-            Timezone => draft
-                .timezone
-                .saturating_add_signed(delta)
-                .min(self.timezone_count().saturating_sub(1)),
-            Theme => draft
-                .theme
-                .saturating_add_signed(delta)
-                .min(self.choices.themes.len().saturating_sub(1)),
-            ColorMode if !choices.full_color => usize::from(delta > 0),
-            ColorMode => usize::from(!draft.classic),
-            Border => usize::from(!draft.square),
-            Icons => usize::from(draft.images && choices.images),
-            Motion => usize::from(!draft.reduced_motion),
-            _ => return Vec::new(),
-        };
-        self.choose(field, index)
+    fn locked(&self, field: Field) -> bool {
+        FIELD_KEYS
+            .iter()
+            .any(|(key, entry)| *entry == field && self.choices.locked.contains(key))
     }
 
     fn choose(&mut self, field: Field, index: usize) -> Vec<Effect> {
@@ -258,7 +266,11 @@ impl Setup {
             return Vec::new();
         }
         match field {
-            Language => return vec![Effect::PreviewLanguage(index)],
+            Language => {
+                return vec![Effect::PreviewLanguage(
+                    self.choices.languages[index].code.clone(),
+                )];
+            }
             Timezone => self.draft.timezone = index,
             ColorMode => self.draft.classic = index == 1,
             Theme => self.draft.theme = index,
@@ -305,27 +317,66 @@ impl App<WizardTemplate> for Setup {
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Load(env) => self.load(env),
-            Event::Initialize(draft) => {
-                self.step = Step::LanguageTime;
-                self.completed = None;
-                self.draft = draft;
-                self.error = None;
-                self.saving = false;
-                self.finished = false;
+            Event::Configure(choices) => {
+                if let Some(code) = self
+                    .choices
+                    .languages
+                    .get(self.draft.language)
+                    .map(|option| &option.code)
+                {
+                    self.draft.language = choices
+                        .languages
+                        .iter()
+                        .position(|option| &option.code == code)
+                        .unwrap_or(0);
+                }
+                if let Some(theme) = self.choices.themes.get(self.draft.theme) {
+                    self.draft.theme = choices
+                        .themes
+                        .iter()
+                        .position(|option| option == theme)
+                        .unwrap_or(0);
+                }
+                self.choices = choices;
             }
-            Event::Configure(choices) => self.choices = choices,
-            Event::Choose { field, index } => return self.choose(field, index),
-            Event::Adjust(field, delta) => return self.adjust(field, delta),
-            Event::LanguageChanged(index) if !self.saving => {
-                self.draft.language = index;
-                self.error = None;
+            Event::Choose { field, value } => {
+                let page = self.page();
+                if let Some(index) = page.field(field).and_then(|field| {
+                    field
+                        .choices
+                        .iter()
+                        .position(|choice| choice.enabled && choice.value == value)
+                }) && let Some(field) = self
+                    .fields()
+                    .iter()
+                    .copied()
+                    .find(|candidate| candidate.id() == field)
+                {
+                    return self.choose(field, index);
+                }
+            }
+            Event::Invoke(id) => {
+                if let Some(field) = Field::NAVIGATION.into_iter().find(|field| field.id() == id) {
+                    return self.choose(field, 0);
+                }
+            }
+            Event::LanguageChanged(code) if !self.saving => {
+                if let Some(index) = self
+                    .choices
+                    .languages
+                    .iter()
+                    .position(|option| option.code == code)
+                {
+                    self.draft.language = index;
+                    self.error = None;
+                }
             }
             Event::Saved(request, result) if self.saving && request == self.request => {
                 self.saving = false;
                 match result {
                     Ok(()) => {
                         self.finished = true;
-                        return vec![Effect::Complete];
+                        return vec![Effect::Complete(msg!("app-setup-complete").into())];
                     }
                     Err(error) => self.error = Some(error),
                 }
@@ -335,22 +386,8 @@ impl App<WizardTemplate> for Setup {
         Vec::new()
     }
 
-    fn page(&self) -> Page<'_> {
-        Page {
-            id: "setup",
-            title: msg!("app-setup-name").into(),
-            step: self.step,
-            actions: self.actions(),
-            fields: self.fields(),
-            samples: ["builtin.explorer", "builtin.settings"],
-            completed: self.completed,
-            draft: self.draft,
-            language: self.language(),
-            system_timezone: self.system_timezone(),
-            extra_timezone: self.extra_timezone.as_deref(),
-            saving: self.saving,
-            error: self.error.as_ref(),
-        }
+    fn page(&self) -> Page {
+        self.wizard_page()
     }
 
     fn request_close(&mut self) -> Close {
@@ -363,3 +400,6 @@ impl App<WizardTemplate> for Setup {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

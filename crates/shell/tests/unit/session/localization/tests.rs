@@ -181,7 +181,7 @@ fn failed_reload_preserves_snapshot_configuration_and_setup_selection() {
         std::fs::read(&f.storage.layout().config_path).unwrap(),
         config
     );
-    assert_eq!(f.state.pages.setup.model().draft.language, 1);
+    assert_eq!(f.state.pages.setup.model().language, "zh-CN");
     assert!(
         f.state
             .app
@@ -436,22 +436,22 @@ fn discovered_language_rows_share_setup_render_and_mouse_geometry() {
     f.state.save_region_picker_value(Some("en-US".into()), None);
     f.state
         .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    f.state.pages.setup.set_step(ui::SetupStep::LanguageTime);
+    f.state.pages.setup.set_step("language-time");
     let _language = i18n::enter_snapshot(f.state.language.clone());
-    f.state.pages.common.focused_component = ShellComponent::SetupLanguage;
+    f.state.pages.common.focused_component = ShellComponent::Wizard("SetupLanguage");
     f.state.refresh_hit_map();
     let count = f.state.language_options().len();
     assert_eq!(count, 3);
     let model = f.state.to_setup_view_model();
     let layout = ui::setup_layout(f.state.touch_main(), &model);
-    let buttons = layout.options(ui::SetupField::Language);
+    let buttons = layout.options("SetupLanguage");
     assert_eq!(buttons.len(), count);
     for (index, button) in buttons.iter().enumerate() {
         assert!(!button.is_empty());
         let point = (button.x + button.width / 2, button.y);
         assert_eq!(
             f.state.hit_map.target_at(point),
-            Some(ShellComponent::SetupLanguage)
+            Some(ShellComponent::Wizard("SetupLanguage"))
         );
         assert_eq!(f.state.setup_language_index_at(point), Some(index));
     }
@@ -480,14 +480,22 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
     f.state
         .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
     let initial = f.state.to_setup_view_model();
-    let last = initial.languages.len() - 1;
+    let last = initial.page.field("SetupLanguage").unwrap().choices.len() - 1;
     let layout = ui::setup_layout(f.state.touch_main(), &initial);
-    assert!(layout.options(ui::SetupField::Language)[last].is_empty());
+    assert!(layout.options("SetupLanguage")[last].is_empty());
 
     f.state.apply_input(InputEvent::from_key_label("Up"));
 
     let selected = f.state.to_setup_view_model();
-    assert_eq!(selected.selected_language_index, last);
+    assert_eq!(
+        selected
+            .page
+            .field("SetupLanguage")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        last
+    );
     assert_eq!(f.state.language.code(), "zz-XX");
     assert_eq!(
         f.state
@@ -496,7 +504,7 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
         "Localized X"
     );
     let layout = ui::setup_layout(f.state.touch_main(), &selected);
-    let option = layout.options(ui::SetupField::Language)[last];
+    let option = layout.options("SetupLanguage")[last];
     assert!(!option.is_empty());
     assert_eq!(
         f.state.setup_language_index_at((option.x, option.y)),
@@ -509,16 +517,24 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
         (option.x, option.y),
     ));
     let after_wheel = f.state.to_setup_view_model();
-    assert_eq!(after_wheel.selected_language_index, last);
+    assert_eq!(
+        after_wheel
+            .page
+            .field("SetupLanguage")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        last
+    );
     assert_eq!(f.state.language.code(), "zz-XX");
-    assert!(after_wheel.scroll_offset < scrolled);
+    assert!(after_wheel.interaction.page_offset < scrolled);
     f.state.apply_input(InputEvent::Resize {
         width: 109,
         height: 20,
     });
     assert_eq!(
-        f.state.to_setup_view_model().scroll_offset,
-        after_wheel.scroll_offset
+        f.state.to_setup_view_model().interaction.page_offset,
+        after_wheel.interaction.page_offset
     );
 }
 

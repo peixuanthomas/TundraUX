@@ -318,22 +318,22 @@ fn setup_goes_to_each_previous_step_and_stays_on_language_and_time() {
         while state.notification_dismiss_active_modal_without_response() {}
         state.platform_kind = platform;
         state.reset_navigation(ShellScreen::FirstRunSetup);
-        state.pages.setup.set_step(ui::SetupStep::IconsMotion);
+        state.pages.setup.set_step("icons-motion");
         state.refresh_hit_map();
         let area = state
             .hit_map()
             .regions()
             .iter()
-            .find(|region| region.component == ShellComponent::SetupBack)
+            .find(|region| region.component == ShellComponent::Wizard("SetupBack"))
             .expect("setup has its own Previous button")
             .area;
         let point = (area.x + area.width / 2, area.y + area.height / 2);
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert_eq!(state.pages.setup.model().step, ui::SetupStep::IconsMotion);
+        assert_eq!(state.pages.setup.model().step, "icons-motion");
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert_eq!(state.pages.setup.model().step, ui::SetupStep::ThemeFrame);
+        assert_eq!(state.pages.setup.model().step, "theme-frame");
         back(&mut state, false);
-        assert_eq!(state.pages.setup.model().step, ui::SetupStep::LanguageTime);
+        assert_eq!(state.pages.setup.model().step, "language-time");
         assert!(state.back_action().is_none());
         back(&mut state, false);
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);

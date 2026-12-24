@@ -11,6 +11,7 @@ enum InputMode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::session) struct ButtonPointerCapture {
+    pub(super) wizard_event: Option<tundra_sdk::wizard::Event>,
     pub region: ui::components::ButtonRegion,
     pub page: PageInstanceId,
     pub overlay: Option<String>,

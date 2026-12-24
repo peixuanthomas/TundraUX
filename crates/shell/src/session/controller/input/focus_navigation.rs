@@ -138,8 +138,8 @@ impl ShellSession {
             && focused_component != self.pages.common.focused_component
         {
             self.pages.common.focused_component = focused_component;
-            if let Some(field) = setup_field_for_component(self.pages.common.focused_component) {
-                self.pages.setup.setup_focused_field = field;
+            if let ShellComponent::Wizard(field) = self.pages.common.focused_component {
+                self.pages.setup.interaction.focused = Some(field);
             }
         }
     }
@@ -168,11 +168,9 @@ impl ShellSession {
         let screen = self.content_screen();
         if screen == ShellScreen::FirstRunSetup {
             return match content {
-                ui::ContentArea::Wizard(model) => SETUP_FIELDS
-                    .into_iter()
-                    .filter(|field| model.field_enabled(*field))
-                    .map(setup_component_for_field)
-                    .collect(),
+                ui::ContentArea::Wizard(model) => {
+                    model.focus_order().map(ShellComponent::Wizard).collect()
+                }
                 _ => self.setup_focus_order(),
             };
         }

@@ -368,7 +368,10 @@ pub(in crate::session) fn build_mode_label() -> &'static str {
     }
 }
 
-pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::LocalizedMessage {
+pub(in crate::session) fn component_message(
+    state: &ShellSession,
+    component: ShellComponent,
+) -> i18n::LocalizedText {
     match component {
         ShellComponent::CompactHome => i18n::msg!("shell-component-compact-home"),
         ShellComponent::TopBar => i18n::msg!("shell-component-top-bar"),
@@ -398,19 +401,22 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::DiagnosticsRepairDialog => {
             i18n::msg!("shell-component-diagnostics-repair-dialog")
         }
-        ShellComponent::HomeEdit => i18n::msg!("app-home-edit"),
-        ShellComponent::SetupReviewLanguageTime => i18n::msg!("app-setup-language-time"),
-        ShellComponent::SetupReviewThemeFrame => i18n::msg!("app-setup-theme-frame"),
-        ShellComponent::SetupLanguage => i18n::msg!("shell-component-setup-language"),
-        ShellComponent::SetupTimezone => i18n::msg!("shell-component-setup-timezone"),
-        ShellComponent::SetupColorMode => i18n::msg!("settings-color-mode"),
-        ShellComponent::SetupTheme => i18n::msg!("settings-theme"),
-        ShellComponent::SetupBorder => i18n::msg!("settings-border-shape"),
-        ShellComponent::SetupIcons => i18n::msg!("settings-default-icon-mode"),
-        ShellComponent::SetupMotion => i18n::msg!("settings-motion"),
-        ShellComponent::SetupDefaults => i18n::msg!("app-setup-use-defaults"),
-        ShellComponent::SetupBack => i18n::msg!("app-setup-touch-back"),
-        ShellComponent::SetupNext => i18n::msg!("regression-setup-next"),
+        ShellComponent::HomeEdit => {
+            use tundra_sdk::App;
+            let page = state.home_grid();
+            return match page.page().labels() {
+                tundra_sdk::grid::Labels::Shortcuts(labels) => labels.organize.into(),
+                _ => page.page().title,
+            };
+        }
+        ShellComponent::Wizard(id) => {
+            let page = state.pages.setup.model();
+            return page
+                .action(id)
+                .map(|action| action.label.clone())
+                .or_else(|| page.field(id).map(|field| field.label.clone()))
+                .unwrap_or(page.heading);
+        }
         ShellComponent::Explorer => i18n::msg!("shell-component-explorer"),
         ShellComponent::Launcher => i18n::msg!("shell-component-launcher"),
         ShellComponent::CommandLine => i18n::msg!("shell-component-command-line"),
@@ -422,4 +428,5 @@ pub(in crate::session) fn component_message(component: ShellComponent) -> i18n::
         ShellComponent::NotificationDialog => i18n::msg!("shell-component-notification-dialog"),
         ShellComponent::ContextMenu => i18n::msg!("shell-component-context-menu"),
     }
+    .into()
 }

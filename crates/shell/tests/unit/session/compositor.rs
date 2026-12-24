@@ -77,7 +77,7 @@ fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
                 ..Default::default()
             },
         ));
-    state.pages.setup.set_step(ui::SetupStep::IconsMotion);
+    state.pages.setup.set_step("icons-motion");
     state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
     let probe = ui::TerminalGraphicsProbe::from_terminal_capabilities(
         ui::EditorGraphicsProtocol::Kitty,
@@ -138,8 +138,8 @@ fn setup_images_use_native_pixels_and_clear_on_resize_modal_and_ascii_mode() {
     assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 2);
 
     state.pages.setup.update(tundra_sdk::wizard::Event::Choose {
-        field: ui::SetupField::Icons,
-        index: 1,
+        field: "SetupIcons",
+        value: "ascii".into(),
     });
     assert_eq!(paint(&mut state, &mut compositor, &mut terminal), 0);
     assert_eq!(removals(&mut compositor), 2);

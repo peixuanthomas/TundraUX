@@ -8,4 +8,6 @@ The host supplies available languages, themes, locked fields, launch overrides a
 
 Run `cargo test --locked -p app-setup` without a terminal or Shell process.
 
-[Wizard commands](src/help.rs) supply key bindings and localized help together. The host uses them for step changes and option selection, and suppresses repeat presses for save and reset.
+[Wizard commands](src/help.rs) supply key bindings and localized help together. UI uses them for step changes and option selection and handles key repeats for save and reset.
+
+Setup declares each step, choice, review action and preview in [its wizard page](src/page.rs). The UI turns keyboard and pointer input into stable field, option and action IDs. Theme and locale refreshes keep the selected values and the App revalidates their availability before applying them. The host accepts and persists the requested preferences through the existing account services.

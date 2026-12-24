@@ -578,7 +578,7 @@ impl ShellSession {
                 self.move_focus(ui::FocusDirection::Next);
                 self.notify_status(i18n::LocalizedText::from(i18n::msg!(
                     "shell-focus-arg1",
-                    arg1 = component_message(self.pages.common.focused_component)
+                    arg1 = component_message(self, self.pages.common.focused_component)
                 )));
                 ShellAction::Redraw
             }
@@ -586,48 +586,12 @@ impl ShellSession {
                 self.move_focus(ui::FocusDirection::Previous);
                 self.notify_status(i18n::LocalizedText::from(i18n::msg!(
                     "shell-focus-arg1",
-                    arg1 = component_message(self.pages.common.focused_component)
+                    arg1 = component_message(self, self.pages.common.focused_component)
                 )));
                 ShellAction::Redraw
             }
-            ShellCommand::SetupPreviousStep => {
-                self.setup_previous_step();
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupUseDefaults => {
-                self.setup_use_defaults();
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupPrimaryAction => {
-                self.setup_primary_action();
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupLanguageDelta(delta) => {
-                self.setup_select_language_delta(delta);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupTimezoneDelta(delta) => {
-                self.setup_select_timezone_delta(delta);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupThemeDelta(delta) => {
-                self.setup_select_theme_delta(delta);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupListPage(direction) => {
-                self.setup_move_list_page(direction);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupFocus(direction) => {
-                self.move_setup_focus(direction);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupChoice(direction) => {
-                self.setup_change_choice(direction);
-                ShellAction::Redraw
-            }
-            ShellCommand::SetupActivateFocused { enter } => {
-                self.setup_activate_focused(enter);
+            ShellCommand::WizardInput(input) => {
+                self.setup_input(input);
                 ShellAction::Redraw
             }
             ShellCommand::ActivateSetup {
@@ -1980,7 +1944,7 @@ impl ShellSession {
                 };
                 self.notify_status(i18n::LocalizedText::from(i18n::msg!(
                     "shell-arg1-activated-by-click-label",
-                    arg1 = component_message(target),
+                    arg1 = component_message(self, target),
                     click_label = click_label
                 )));
                 ShellAction::Redraw
@@ -2031,7 +1995,7 @@ impl ShellSession {
                 let status = match target {
                     Some(target) => i18n::LocalizedText::from(i18n::msg!(
                         "shell-context-menu-arg1",
-                        arg1 = component_message(target)
+                        arg1 = component_message(self, target)
                     )),
                     None => i18n::LocalizedText::from(i18n::msg!("shell-context-menu")),
                 };

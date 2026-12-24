@@ -15,6 +15,7 @@ pub(super) struct SetupIcons {
 }
 
 struct SetupIcon {
+    id: &'static str,
     area: Rect,
     image: Option<CachedLauncherIcon>,
     shown: bool,
@@ -34,12 +35,16 @@ impl SetupIcons {
         let placements =
             ui::setup_icon_preview_areas_with_layout(layout.main, model, layout.wizard(model));
         for (slot, (id, area)) in self.icons.iter_mut().zip(placements) {
-            if slot.as_ref().is_some_and(|icon| icon.area == area) {
+            if slot
+                .as_ref()
+                .is_some_and(|icon| icon.id == id && icon.area == area)
+            {
                 continue;
             }
             retire(slot, &mut self.repaint, cleanup);
             if !area.is_empty() {
                 *slot = Some(SetupIcon {
+                    id,
                     area,
                     image: assets
                         .app_icon_image_bytes(id)
@@ -63,7 +68,7 @@ impl SetupIcons {
         for (index, slot) in self.icons.iter_mut().enumerate() {
             let Some(icon) = slot else { continue };
             let area = icon.area;
-            if wanted.is_some_and(|choices| choices[index].1 == area) {
+            if wanted.is_some_and(|choices| choices[index] == (icon.id, area)) {
                 if let Some(image) = &icon.image {
                     frame.render_widget(Clear, area);
                     frame.buffer_mut().set_style(area, Style::new().bg(surface));
