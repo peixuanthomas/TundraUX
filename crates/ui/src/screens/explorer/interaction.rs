@@ -147,6 +147,10 @@ impl ExplorerInteraction {
         self.follows_focus = false;
     }
 
+    pub fn reveal_focus(&mut self) {
+        self.follows_focus = true;
+    }
+
     pub fn layout_focus(&mut self, focus: ExplorerFocus, layout: &ExplorerLayout) {
         self.focus = focus;
         if focus == ExplorerFocus::Sidebar {
@@ -224,6 +228,7 @@ impl ExplorerInteraction {
         rows: ExplorerRows<'_>,
         index: usize,
     ) -> Option<FileSelection> {
+        self.reveal_focus();
         self.choose(rows, index, index, Choose::Toggle)
     }
 

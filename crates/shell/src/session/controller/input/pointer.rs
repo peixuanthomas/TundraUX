@@ -302,6 +302,9 @@ impl ShellSession {
                     .find(|button| {
                         button.id.as_str() != "editor.markdown-reading-toggle"
                             && !button.id.as_str().starts_with("settings.update.commit.")
+                            && !button.id.as_str().starts_with("explorer.selection.")
+                            && !button.id.as_str().starts_with("explorer.toolbar.")
+                            && !button.id.as_str().starts_with("explorer.context.")
                             && rect_contains(button.area, point)
                     })
                     .cloned()

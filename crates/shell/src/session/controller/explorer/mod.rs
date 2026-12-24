@@ -590,6 +590,9 @@ impl ShellSession {
                     let interaction = &mut self.pages.explorer.interaction;
                     let index = interaction.focused_index(rows, state.selection_reference());
                     interaction.set_anchor_to_focus(rows, index);
+                    if command == ExplorerCommand::SelectAll {
+                        interaction.reveal_focus();
+                    }
                 }
             }
             _ => {}
